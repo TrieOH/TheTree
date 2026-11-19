@@ -58,7 +58,7 @@ const getNavItems = (
 ): NavItemType[] =>
   [
     { id: 'home', label: 'Home', icon: Home, href: '/' },
-    { id: 'events', label: 'Evento', icon: Calendar, href: '/events' },
+    { id: 'events', label: 'Eventos', icon: Calendar, href: '/events' },
     {
       id: 'admin',
       label: 'Admin',

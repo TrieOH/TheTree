@@ -6,6 +6,7 @@ import CalendarIcon from "~icons/lucide/calendar";
 import MapPinIcon from "~icons/lucide/map-pin";
 import ShareIcon from "~icons/lucide/share-2";
 import ArrowRightIcon from "~icons/lucide/arrow-right";
+import ArrowLeftIcon from "~icons/lucide/arrow-left";
 import { publicEventBySlugQueryOptions } from "@/features/events/api";
 import type { EventI } from "@/features/events/model";
 import { ContactSection } from "@/features/events/ui/ContactSection";
@@ -24,6 +25,7 @@ import { resolveStorageUrl } from "@/shared/lib/storage-url";
 const Calendar = CalendarIcon as unknown as () => JSX.Element;
 const MapPin = MapPinIcon as unknown as () => JSX.Element;
 const Share = ShareIcon as unknown as () => JSX.Element;
+const ArrowLeft = ArrowLeftIcon as unknown as (props: { class?: string }) => JSX.Element;
 const ArrowRight = ArrowRightIcon as unknown as (props: { class?: string }) => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/")({
@@ -103,6 +105,13 @@ function EventContent(props: { event: EventI }) {
             <div class="h-full w-full bg-linear-to-br from-muted via-primary/25 to-secondary/25" />
           )}
         </div>
+        <Link
+          to="/events"
+          class="absolute left-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-background/80 py-2 pl-3 pr-4 text-sm font-medium shadow-sm backdrop-blur-sm transition-colors hover:bg-background sm:left-6 sm:top-6"
+        >
+          <ArrowLeft class="size-4" />
+          Eventos
+        </Link>
         <button
           type="button"
           aria-label="Compartilhar evento"

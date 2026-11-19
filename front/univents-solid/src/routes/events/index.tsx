@@ -180,7 +180,7 @@ function EventsShell(props: {
         <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4">
           <div class="flex items-center gap-3">
             <div class="size-8">
-              <Logo variant="icon" imgClassName="object-left" />
+              <Logo home variant="icon" imgClassName="object-left" />
             </div>
             <h1 class="border-l border-border pl-3 text-lg font-semibold md:text-xl">
               Eventos{" "}

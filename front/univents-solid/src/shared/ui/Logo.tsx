@@ -1,4 +1,6 @@
 import type { JSX } from '@solidjs/web';
+import { Link } from '@tanstack/solid-router';
+import { Show } from 'solid-js';
 
 import { useTheme } from '@/shared/lib/theme';
 
@@ -7,6 +9,8 @@ export interface LogoProps extends JSX.HTMLAttributes<HTMLDivElement> {
   theme?: 'light' | 'dark' | 'default' | 'auto';
   priority?: boolean;
   imgClassName?: string;
+  /** Makes the logo a link to the home page, the usual way back from any screen. */
+  home?: boolean;
 }
 
 export default function Logo(props: LogoProps) {
@@ -36,11 +40,10 @@ export default function Logo(props: LogoProps) {
     />
   );
 
-  return (
-    <div
-      {...props}
-      class={`relative flex h-full w-full items-center justify-center ${props.class ?? ''}`}
-    >
+  const wrapperClass = () =>
+    `relative flex h-full w-full items-center justify-center ${props.class ?? ''}`;
+  const images = (
+    <>
       {variant() === 'responsive' && (
         <>
           {image('complete', 'hidden md:block')}
@@ -49,6 +52,26 @@ export default function Logo(props: LogoProps) {
       )}
       {variant() === 'complete' && image('complete', 'block')}
       {variant() === 'icon' && image('icon', 'block')}
-    </div>
+    </>
+  );
+
+  return (
+    <Show
+      when={props.home}
+      fallback={
+        <div {...props} class={wrapperClass()}>
+          {images}
+        </div>
+      }
+    >
+      <Link
+        to="/"
+        search={{ as: 'guest' }}
+        aria-label="Univents, ir para o início"
+        class={`${wrapperClass()} rounded-md`}
+      >
+        {images}
+      </Link>
+    </Show>
   );
 }
