@@ -5,6 +5,7 @@ import type {
   ProgramParticipationStatus,
 } from "@trieoh/univents-api/schemas";
 import { buttonVariants, cn } from "@trieoh/ui-solid";
+import { For, Show, createSignal, onSettled } from "solid-js";
 
 const time = (value: string) =>
   new Date(value).toLocaleTimeString("pt-BR", {
@@ -28,40 +29,88 @@ export function ProgramDayCard(props: {
   const items = () => props.items.slice(0, props.maxItems ?? props.items.length);
   return (
     <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-      {items().map(({ program, occurrence }) => (
-        <li class="flex items-center gap-3 px-3 py-3 sm:gap-5 sm:px-5 sm:py-4">
-          <div class="w-12 shrink-0 text-xs tabular-nums text-muted-foreground sm:w-28 sm:text-sm">
-            <span class="block font-medium text-foreground sm:inline">
-              {time(occurrence.starts_at)}
-            </span>
-            <span class="hidden sm:inline"> – </span>
-            <span class="block sm:inline">{time(occurrence.ends_at)}</span>
-          </div>
-          <div class="min-w-0 flex-1">
-            <h4 class="text-sm font-semibold leading-snug text-card-foreground sm:text-[15px]">
-              {program.name}
-            </h4>
-            <p
-              class={`mt-0.5 text-xs text-muted-foreground ${props.showFullDescription ? "" : "line-clamp-1"}`}
-            >
-              {program.kind === "checkpoint" ? "Checkpoint" : "Atividade"}
-              {program.description ? ` · ${program.description}` : ""}
-            </p>
-          </div>
-          {program.kind === "activity" ? (
-            <RegistrationButton
-              program={program}
-              occurrenceId={occurrence.id}
-              registration={props.registration}
-            />
-          ) : (
-            <span class="hidden shrink-0 text-xs text-muted-foreground sm:block">
-              Sem inscrição
-            </span>
-          )}
-        </li>
-      ))}
+      <For each={items()}>
+        {({ program, occurrence }) => (
+          <ProgramRow
+            program={program}
+            occurrence={occurrence}
+            registration={props.registration}
+          />
+        )}
+      </For>
     </ul>
+  );
+}
+
+/** Descriptions can be long: two lines by default, expandable on demand. */
+function ProgramRow(props: {
+  program: Program;
+  occurrence: ProgramOccurrence;
+  registration: ProgramDayCardProps["registration"];
+}) {
+  const [expanded, setExpanded] = createSignal(false);
+  // Measured, not guessed: the button shows only when the text is really cut.
+  const [truncated, setTruncated] = createSignal(false);
+  let text: HTMLParagraphElement | undefined;
+  const measure = () => {
+    if (text && !expanded()) setTruncated(text.scrollHeight > text.clientHeight + 1);
+  };
+  onSettled(() => {
+    measure();
+    if (!text) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(text);
+    return () => observer.disconnect();
+  });
+  return (
+    <li class="flex items-start gap-3 px-3 py-3 sm:gap-5 sm:px-5 sm:py-4">
+      <div class="w-12 shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground sm:w-28 sm:text-sm">
+        <span class="block font-medium text-foreground sm:inline">
+          {time(props.occurrence.starts_at)}
+        </span>
+        <span class="hidden sm:inline"> – </span>
+        <span class="block sm:inline">{time(props.occurrence.ends_at)}</span>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h4 class="wrap-break-word text-sm font-semibold leading-snug text-card-foreground sm:text-[15px]">
+          {props.program.name}
+        </h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">
+          {props.program.kind === "checkpoint" ? "Checkpoint" : "Atividade"}
+        </p>
+        <Show when={props.program.description}>
+          <p
+            ref={(element) => {
+              text = element;
+            }}
+            class={`mt-1 wrap-break-word whitespace-pre-line text-xs leading-relaxed text-muted-foreground ${expanded() ? "" : "line-clamp-2"}`}
+          >
+            {props.program.description}
+          </p>
+          <Show when={truncated() || expanded()}>
+            <button
+              type="button"
+              aria-expanded={expanded() ? "true" : "false"}
+              class="mt-1 text-xs font-medium text-primary hover:underline"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded() ? "Ver menos" : "Ver mais"}
+            </button>
+          </Show>
+        </Show>
+      </div>
+      {props.program.kind === "activity" ? (
+        <RegistrationButton
+          program={props.program}
+          occurrenceId={props.occurrence.id}
+          registration={props.registration}
+        />
+      ) : (
+        <span class="hidden shrink-0 text-xs text-muted-foreground sm:block">
+          Sem inscrição
+        </span>
+      )}
+    </li>
   );
 }
 
