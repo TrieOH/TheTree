@@ -135,6 +135,23 @@ const EDITION_FIELDS: MultiStepField<FormInternalValues>[] = [
   },
 ];
 
+const DESCRIPTION_FIELDS: MultiStepField<FormInternalValues>[] = [
+  {
+    name: "tagline",
+    label: "Chamada da edição",
+    placeholder: "Uma frase para apresentar esta edição",
+    hint: "Exibida junto ao nome da edição na página pública.",
+  },
+  {
+    kind: "textarea",
+    name: "description",
+    label: "Descrição da edição",
+    placeholder: "Apresente a proposta, os temas e o público desta edição...",
+    hint: "Texto exibido na página pública. Se ficar vazio, será usada a descrição do evento.",
+    rows: 5,
+  },
+];
+
 const SCHEDULE_FIELDS: MultiStepField<FormInternalValues>[] = [
   {
     kind: "datetime-local",
@@ -249,8 +266,8 @@ export function ManageEditionDialog(props: ManageEditionDialogProps): JSX.Elemen
       ends_at: raw.ends_at ? new Date(raw.ends_at).toISOString() : "",
       location_name: raw.location_name?.trim() || null,
       location_description: raw.location_description?.trim() || props.edition?.location_description || null,
-      tagline: raw.tagline?.trim() || props.edition?.tagline || null,
-      description: raw.description?.trim() || props.edition?.description || null,
+      tagline: raw.tagline.trim() || null,
+      description: raw.description.trim() || null,
       contact_email: raw.contact_email?.trim() || props.edition?.contact_email || null,
       registration_opens_at: raw.registration_opens_at
         ? new Date(raw.registration_opens_at).toISOString()
@@ -284,12 +301,12 @@ export function ManageEditionDialog(props: ManageEditionDialogProps): JSX.Elemen
     }
   };
 
-  const steps: MultiStepItem<FormInternalValues>[] = [
+  const steps = createMemo<MultiStepItem<FormInternalValues>[]>(() => [
     {
       id: "edicao",
       title: "Edição",
-      description: "Nome e identificador",
-      fields: EDITION_FIELDS,
+      description: props.edition ? "Nome e apresentação" : "Nome e identificador",
+      fields: props.edition ? [...EDITION_FIELDS, ...DESCRIPTION_FIELDS] : EDITION_FIELDS,
     },
     {
       id: "cronograma",
@@ -318,6 +335,7 @@ export function ManageEditionDialog(props: ManageEditionDialogProps): JSX.Elemen
             label: "Término",
             value: () => formatDisplayDate(values().ends_at),
           },
+          ...(props.edition ? [{ label: "Descrição da edição", value: () => values().description || "Usar descrição do evento", fullWidth: true }] : []),
           {
             label: "Local",
             value: () => values().location_name || "Não informado",
@@ -382,7 +400,7 @@ export function ManageEditionDialog(props: ManageEditionDialogProps): JSX.Elemen
         ),
       },
     },
-  ];
+  ]);
 
   return (
     <MultiStepDialog<FormInternalValues>
@@ -396,7 +414,7 @@ export function ManageEditionDialog(props: ManageEditionDialogProps): JSX.Elemen
       }
       currentStep={currentStep()}
       onStepChange={setCurrentStep}
-      steps={steps}
+      steps={steps()}
       values={values()}
       errors={errors()}
       onChange={(key, val) => update(key, val as FormInternalValues[typeof key])}
