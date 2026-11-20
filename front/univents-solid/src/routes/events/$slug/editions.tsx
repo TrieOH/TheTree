@@ -1,11 +1,13 @@
+import { Button, EmptyState, PaginatedContainer, type SortState } from "@trieoh/ui-solid";
 import { Link, createFileRoute } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import type { JSX } from "@solidjs/web";
-import { For, Show, untrack } from "solid-js";
+import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 import ArrowLeftIcon from "~icons/lucide/arrow-left";
 import { allPublicEditionsQueryOptions } from "@/features/editions/api";
 import type { EditionI } from "@/features/editions/model";
-import { EditionSummaryCard } from "@/features/editions/ui/EditionSummaryCard";
+import { EditionArchiveCard } from "@/features/editions/ui/EditionArchiveCard";
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import { publicEventBySlugQueryOptions } from "@/features/events/api";
 import type { EventI } from "@/features/events/model";
 import { appQueryClient } from "@/shared/lib/query-client";
@@ -20,6 +22,10 @@ export const Route = createFileRoute("/events/$slug/editions")({
     warmQuery(appQueryClient, publicEventBySlugQueryOptions(params.slug)),
   head: ({ params }) => ({
     meta: [{ title: `Edições ${params.slug} - Univents` }],
+  }),
+  validateSearch: (search: Record<string, unknown>): { q?: string; status?: "future" | "past" } => ({
+    q: typeof search.q === "string" ? search.q : undefined,
+    status: search.status === "future" || search.status === "past" ? search.status : undefined,
   }),
   component: EditionsPage,
 });
@@ -51,8 +57,13 @@ function EditionsContent(props: { event: EventI }) {
       slug={event.slug}
       title={
         <>
-          <p class="text-sm text-muted-foreground">{event.full_name}</p>
-          <h1 class="text-3xl font-semibold tracking-tight">Edições</h1>
+          <div class="flex items-center gap-3 min-w-0 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+            <span class="h-px w-6 shrink-0 bg-primary/50" /><span class="min-w-0 wrap-break-word">{event.full_name}</span>
+          </div>
+          <div class="mt-3 grid gap-3 sm:mt-5 sm:gap-5 md:grid-cols-[1.3fr_1fr] md:items-end">
+            <h1 class="max-w-2xl text-3xl font-semibold leading-[1.05] tracking-tighter sm:text-6xl lg:text-7xl"><span class="sm:hidden">Todas as edições</span><span class="hidden sm:inline">Um evento.<br /><span class="text-muted-foreground">Muitas histórias.</span></span></h1>
+            <p class="max-w-sm text-sm leading-relaxed text-muted-foreground sm:text-base md:justify-self-end">Veja os próximos encontros e revisite a programação e os detalhes das edições anteriores.</p>
+          </div>
         </>
       }
     >
@@ -62,64 +73,98 @@ function EditionsContent(props: { event: EventI }) {
         skeleton={
           <div class="grid gap-3 md:grid-cols-2">
             <For each={[1, 2, 3, 4]}>
-              {() => <div class="h-28 animate-pulse rounded-xl bg-muted" />}
+              {() => <div class="h-40 animate-pulse rounded-2xl bg-muted" />}
             </For>
           </div>
         }
       >
-        {(editions) => <EditionGroups editions={editions()} />}
+        {(editions) => <EditionGroups editions={editions()} eventSlug={event.slug} />}
       </QueryBoundary>
     </Shell>
   );
 }
 
-function EditionGroups(props: { editions: EditionI[] }) {
-  const now = Date.now();
-  const editions = untrack(() => props.editions);
-  const byStart = (a: EditionI, b: EditionI) => a.starts_at.localeCompare(b.starts_at);
-  const current = editions
-    .filter((edition) => new Date(edition.ends_at).getTime() >= now)
-    .sort(byStart);
-  const past = editions
-    .filter((edition) => new Date(edition.ends_at).getTime() < now)
-    .sort((a, b) => byStart(b, a));
+const STATUS_FILTERS = [
+  { value: "all", label: "Todas" },
+  { value: "future", label: "Próximas" },
+  { value: "past", label: "Anteriores" },
+] as const;
 
-  if (editions.length === 0) {
-    return (
-      <p class="py-10 text-center text-sm text-muted-foreground">
-        Este evento ainda não tem edições publicadas.
-      </p>
-    );
-  }
-  return (
-    <div class="space-y-8">
-      <Group title="Em andamento e próximas" editions={current} />
-      <Group title="Anteriores" editions={past} />
-    </div>
-  );
-}
+function EditionGroups(props: { editions: EditionI[]; eventSlug: string }) {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const featured = createMemo(() => selectPublicEdition(props.editions));
+  const catalog = createMemo(() => props.editions.filter((edition) => edition.status !== "active"));
+  const filtered = createMemo(() => catalog().filter((edition) => !search().status || edition.status === search().status));
+  const [sort, setSort] = createSignal<SortState<EditionI>>({ field: "starts_at", direction: "desc" });
+  const setQuery = (q: string) => void navigate({ search: (previous) => ({ ...previous, q: q || undefined }), replace: true, resetScroll: false });
+  const setStatus = (status: typeof STATUS_FILTERS[number]["value"]) => void navigate({ search: (previous) => ({ ...previous, status: status === "all" ? undefined : status }), replace: true, resetScroll: false });
 
-function Group(props: { title: string; editions: EditionI[] }) {
   return (
-    <Show when={props.editions.length > 0}>
-      <section>
-        <h2 class="mb-3 text-sm font-semibold text-muted-foreground">
-          {props.title}
-        </h2>
-        <div class="grid gap-3 md:grid-cols-2">
-          <For each={props.editions}>
-            {(edition) => <EditionSummaryCard edition={edition} />}
+    <div class="space-y-7 sm:space-y-9">
+      <Show when={featured()} keyed>
+        {(edition) => (
+          <section aria-label="Edição em destaque">
+            <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{edition.status === "active" ? "Acontecendo agora" : edition.status === "future" ? "Próximo encontro" : "Última edição"}</h2>
+            <EditionArchiveCard edition={edition} eventSlug={props.eventSlug} featured />
+          </section>
+        )}
+      </Show>
+      <section aria-label="Catálogo de edições" class="border-t border-border pt-6">
+        <div class="mb-4 flex items-baseline justify-between gap-3">
+          <h2 class="text-xl font-semibold tracking-tight">Explore as edições</h2>
+          <span class="text-xs tabular-nums text-muted-foreground">{catalog().length} no catálogo</span>
+        </div>
+        <div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por status">
+          <For each={STATUS_FILTERS}>
+            {(filter) => (
+              <Button size="sm" variant={(search().status ?? "all") === filter.value ? "default" : "outline"} aria-pressed={(search().status ?? "all") === filter.value ? "true" : "false"} onClick={() => setStatus(filter.value)} class="min-h-10 rounded-full">
+                {filter.label}
+              </Button>
+            )}
           </For>
         </div>
+        <Show when={search().status ?? "all"} keyed>
+          {(_status) => (
+            <PaginatedContainer<EditionI>
+              items={filtered()}
+              pageSize={6}
+              layout="grid"
+              minItemWidth="20rem"
+              gap="3"
+              filterValue={search().q ?? ""}
+              onFilterChange={setQuery}
+              filterFields={["name", "slug", "starts_at", "location_name"]}
+              filterPlaceholder="Buscar por nome, ano ou local"
+              itemLabel="edições"
+              sort={sort()}
+              onSortChange={setSort}
+              sortFields={[
+                { key: "starts_at", label: "Data", ascLabel: "Mais antigas primeiro", descLabel: "Mais recentes primeiro" },
+                { key: "name", label: "Nome" },
+              ]}
+              renderItems={(slice) => (
+                <For each={slice} keyed={(edition) => edition.id}>
+                  {(edition) => <EditionArchiveCard edition={edition()} eventSlug={props.eventSlug} />}
+                </For>
+              )}
+              emptyState={
+                <EmptyState title="Nenhuma edição encontrada" description="Tente outro nome, ano ou local, ou altere o filtro de status." action={
+                  <Button variant="outline" onClick={() => void navigate({ search: {}, replace: true, resetScroll: false })}>Limpar filtros</Button>
+                } />
+              }
+            />
+          )}
+        </Show>
       </section>
-    </Show>
+    </div>
   );
 }
 
 function Shell(props: { slug?: string; title: JSX.Element; children?: JSX.Element }) {
   return (
-    <div class="min-h-screen bg-background px-4 pb-24 pt-4 md:pt-6">
-      <div class="mx-auto w-full max-w-3xl">
+    <div class="min-h-screen bg-background px-4 pb-36 pt-4 sm:px-8 md:pt-8">
+      <div class="mx-auto w-full max-w-6xl">
         <Show when={props.slug}>
           {(slug) => (
             <Link
@@ -131,7 +176,7 @@ function Shell(props: { slug?: string; title: JSX.Element; children?: JSX.Elemen
             </Link>
           )}
         </Show>
-        <header class="mb-6 mt-3 space-y-1">{props.title}</header>
+        <header class="mb-5 mt-5 border-b border-border pb-6 sm:mb-8 sm:mt-12 sm:pb-10">{props.title}</header>
         {props.children}
       </div>
     </div>
