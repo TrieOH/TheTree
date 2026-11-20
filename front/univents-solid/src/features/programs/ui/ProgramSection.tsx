@@ -6,10 +6,10 @@ import type {
   ProgramParticipationStatus,
 } from "@trieoh/univents-api/schemas";
 import { Show, createSignal, untrack } from "solid-js";
-import { Tabs } from "@trieoh/ui-solid";
 import { useDeregisterOccurrenceMutation, useRegisterOccurrenceMutation } from "@/features/programs/api/mutations";
 import { toast } from "@/shared/ui/toast";
 import { ProgramDayCard } from "./ProgramDayCard";
+import { ProgramDayPicker, initialDay } from "./ProgramDayPicker";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import ArrowRightIcon from "~icons/lucide/arrow-right";
 import type { JSX } from "@solidjs/web";
@@ -131,17 +131,13 @@ export function ProgramSection(props: {
       void toggle(occurrenceId, registered),
   };
 
-  const [selected, setSelected] = createSignal(days[0]?.date.slice(0, 10) ?? "");
+  const pickerDays = days.map((day) => ({
+    key: day.date.slice(0, 10),
+    date: day.date,
+  }));
+  const [selected, setSelected] = createSignal(initialDay(pickerDays));
   const current = () =>
     days.find((day) => day.date.slice(0, 10) === selected()) ?? days[0];
-  const dayLabel = (value: string) =>
-    new Date(value)
-      .toLocaleDateString("pt-BR", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-      })
-      .replace(/\./g, "");
 
   if (days.length === 0) {
     return complete ? <p class="py-10 text-center text-muted-foreground">Nenhuma atividade programada.</p> : <p class="py-10 text-center text-sm text-muted-foreground">A programação ainda não foi divulgada.</p>;
@@ -160,16 +156,10 @@ export function ProgramSection(props: {
         </div>
       )}
       <Show when={days.length > 1}>
-        <Tabs
-          variant="pills"
-          ariaLabel="Dia da programação"
-          class="mx-auto max-w-3xl"
+        <ProgramDayPicker
+          days={pickerDays}
           value={selected()}
           onChange={setSelected}
-          items={days.map((day) => ({
-            id: day.date.slice(0, 10),
-            label: dayLabel(day.date),
-          }))}
         />
       </Show>
       <Show when={current()} keyed>

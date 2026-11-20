@@ -63,8 +63,8 @@ function ProgramRow(props: {
     return () => observer.disconnect();
   });
   return (
-    <li class="flex items-start gap-3 px-3 py-3 sm:gap-5 sm:px-5 sm:py-4">
-      <div class="w-12 shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground sm:w-28 sm:text-sm">
+    <li class="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:items-start sm:gap-x-5 sm:px-5 sm:py-4">
+      <div class="pt-0.5 text-xs tabular-nums text-muted-foreground sm:w-28 sm:text-sm">
         <span class="block font-medium text-foreground sm:inline">
           {time(props.occurrence.starts_at)}
         </span>
@@ -104,9 +104,10 @@ function ProgramRow(props: {
           program={props.program}
           occurrenceId={props.occurrence.id}
           registration={props.registration}
+          class="col-start-2 sm:col-start-3 sm:row-start-1"
         />
       ) : (
-        <span class="hidden shrink-0 text-xs text-muted-foreground sm:block">
+        <span class="hidden text-xs text-muted-foreground sm:block">
           Sem inscrição
         </span>
       )}
@@ -118,6 +119,7 @@ function RegistrationButton(props: {
   program: Program;
   occurrenceId: string;
   registration: ProgramDayCardProps["registration"];
+  class?: string;
 }) {
   const status = () => props.registration.statuses().get(props.occurrenceId);
   const registered = () => status() === "registered";
@@ -158,7 +160,8 @@ function RegistrationButton(props: {
       disabled={pending() || blocked()}
       class={cn(
         buttonVariants({ variant: registered() ? "ghost" : "outline", size: "sm" }),
-        "shrink-0 text-xs",
+        "h-auto min-h-8 justify-self-start whitespace-normal py-1.5 text-left text-xs sm:justify-self-end sm:whitespace-nowrap",
+        props.class,
       )}
       onClick={() =>
         props.registration.toggle(props.occurrenceId, registered())
