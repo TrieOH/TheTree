@@ -1,23 +1,28 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import {
+  EmptyState,
+  PaginatedContainer,
+  type SortState,
+} from "@trieoh/ui-solid";
+import type { Event } from "@trieoh/univents-api/schemas";
 import type { JSX } from "@solidjs/web";
-import SearchIcon from "~icons/lucide/search";
-import SlidersIcon from "~icons/lucide/sliders-horizontal";
-import { Schema, createSchema } from "@/shared/lib/effect-schema";
-import { matchesEventQuery } from "@/features/events/lib/event-search";
+import { For, createSignal } from "solid-js";
+import CalendarIcon from "~icons/lucide/calendar";
 import { allPublicEventsQueryOptions } from "@/features/events/api";
+import { Schema, createSchema } from "@/shared/lib/effect-schema";
 import { EventCard } from "@/widgets/landing/ui/EventCard";
 import Logo from "@/shared/ui/Logo";
-import { Drawer } from "@/shared/ui/Drawer";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
 
-const Search = SearchIcon as unknown as () => JSX.Element;
-const Sliders = SlidersIcon as unknown as () => JSX.Element;
+const Calendar = CalendarIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
 
-// `q` comes from the home search; the events page narrows the list by it.
+// `q` keeps the search in the URL, so it survives reloads and can be shared; the
+// home search lands here with it already filled in.
 const searchSchema = createSchema(
   Schema.Struct({ q: Schema.optional(Schema.String) }),
 );
@@ -31,178 +36,104 @@ export const Route = createFileRoute("/events/")({
 
 function EventsPage() {
   const eventsQuery = useQuery(() => allPublicEventsQueryOptions());
-  const [filter, setFilter] = createSignal<"all" | "series">("all");
-  const [drawerOpen, setDrawerOpen] = createSignal(false);
   const search = Route.useSearch();
+  const navigate = useNavigate();
+  const [sort, setSort] = createSignal<SortState<Event>>({
+    field: "created_at",
+    direction: "desc",
+  });
 
-  const visibleEvents = createMemo(() =>
-    [...(eventsQuery().data ?? [])]
-      .sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-      )
-      .filter(() => filter() === "all")
-      .filter((event) => matchesEventQuery(event, search().q)),
-  );
+  const setQuery = (value: string) =>
+    void navigate({
+      to: "/events",
+      search: value.trim() ? { q: value } : {},
+      replace: true,
+    } as never);
 
-  // The shell never remounts: the header, logo and filters stay put while the
+  // The shell never remounts: the header and the page title stay put while the
   // body goes skeleton -> list, instead of swapping one whole page for another.
-  return (
-    <EventsShell
-      count={eventsQuery().data ? String(visibleEvents().length) : "…"}
-      actions={
-        <Show when={eventsQuery().data}>
-          <EventFilters
-            filter={filter}
-            setFilter={setFilter}
-            drawerOpen={drawerOpen}
-            setDrawerOpen={setDrawerOpen}
-          />
-        </Show>
-      }
-    >
-      <QueryBoundary
-        query={eventsQuery}
-        what="os eventos"
-        skeleton={
-          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 md:gap-8">
-            <For each={[1, 2, 3, 4]}>
-              {() => (
-                <div class="aspect-4/3 animate-pulse rounded-2xl bg-muted" />
-              )}
-            </For>
-          </div>
-        }
-      >
-        {() => (
-          <Show
-            when={visibleEvents().length > 0}
-            fallback={
-              <div class="flex flex-col items-center justify-center space-y-6 py-12 md:py-16">
-                <div class="flex size-16 items-center justify-center rounded-full bg-muted">
-                  <Search />
-                </div>
-                <div class="space-y-1 text-center">
-                  <h2 class="text-lg font-medium">Nenhum evento encontrado</h2>
-                  <p class="text-sm text-muted-foreground">
-                    Tente ajustar os filtros ou volte mais tarde.
-                  </p>
-                </div>
-              </div>
-            }
-          >
-            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 md:gap-8">
-              <For each={visibleEvents()}>
-                {(event, index) => <EventCard event={event} index={index()} />}
-              </For>
-            </div>
-          </Show>
-        )}
-      </QueryBoundary>
-    </EventsShell>
-  );
-}
-
-function EventFilters(props: {
-  filter: () => "all" | "series";
-  setFilter: (value: "all" | "series") => void;
-  drawerOpen: () => boolean;
-  setDrawerOpen: (value: boolean) => void;
-}) {
-  return (
-    <>
-      <div class="hidden rounded-lg bg-muted p-1 sm:flex">
-        <FilterButton
-          active={props.filter() === "all"}
-          onClick={() => props.setFilter("all")}
-        >
-          Todos
-        </FilterButton>
-        <FilterButton
-          active={props.filter() === "series"}
-          onClick={() => props.setFilter("series")}
-        >
-          Séries
-        </FilterButton>
-      </div>
-      <button
-        type="button"
-        aria-label="Filtrar eventos"
-        class={`flex size-9 items-center justify-center rounded-lg sm:hidden ${props.drawerOpen() ? "bg-muted" : "hover:bg-muted"}`}
-        onClick={() => props.setDrawerOpen(true)}
-      >
-        <Sliders />
-      </button>
-      <Drawer
-        open={props.drawerOpen()}
-        title="Filtrar eventos"
-        onClose={() => props.setDrawerOpen(false)}
-      >
-        <div class="space-y-1">
-          <FilterButton
-            active={props.filter() === "all"}
-            onClick={() => {
-              props.setFilter("all");
-              props.setDrawerOpen(false);
-            }}
-          >
-            Todos os eventos
-          </FilterButton>
-          <FilterButton
-            active={props.filter() === "series"}
-            onClick={() => {
-              props.setFilter("series");
-              props.setDrawerOpen(false);
-            }}
-          >
-            Apenas séries
-          </FilterButton>
-        </div>
-      </Drawer>
-    </>
-  );
-}
-
-function FilterButton(props: {
-  active: boolean;
-  onClick: () => void;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      class={`rounded-md px-3 py-1.5 text-sm transition-all ${props.active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-      onClick={() => props.onClick()}
-    >
-      {props.children}
-    </button>
-  );
-}
-
-function EventsShell(props: {
-  count: string;
-  actions?: JSX.Element;
-  children: JSX.Element;
-}) {
   return (
     <div class="min-h-screen bg-background pb-24">
       <header class="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-xl">
-        <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4">
-          <div class="flex items-center gap-3">
-            <div class="size-8">
-              <Logo home variant="icon" imgClassName="object-left" />
-            </div>
-            <h1 class="border-l border-border pl-3 text-lg font-semibold md:text-xl">
-              Eventos{" "}
-              <span class="ml-2 text-sm font-normal text-muted-foreground">
-                ({props.count})
-              </span>
-            </h1>
+        <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <div class="size-8">
+            <Logo home variant="icon" imgClassName="object-left" />
           </div>
-          <div class="ml-auto flex items-center gap-2">{props.actions}</div>
+          <h1 class="border-l border-border pl-3 text-lg font-semibold md:text-xl">
+            Eventos
+          </h1>
         </div>
       </header>
-      <div class="mx-auto max-w-7xl px-4 py-8 md:py-12">{props.children}</div>
+      <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+        <QueryBoundary
+          query={eventsQuery}
+          what="os eventos"
+          skeleton={
+            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <For each={[1, 2, 3, 4, 5, 6]}>
+                {() => (
+                  <div class="aspect-4/3 animate-pulse rounded-2xl bg-muted" />
+                )}
+              </For>
+            </div>
+          }
+        >
+          {(events) => (
+            <PaginatedContainer<Event>
+              items={events()}
+              layout="grid"
+              minItemWidth="16rem"
+              maxRows={(columns) => (columns === 1 ? 6 : 3)}
+              gap="4"
+              sort={sort()}
+              onSortChange={setSort}
+              sortFields={[
+                {
+                  key: "created_at",
+                  label: "Publicação",
+                  ascLabel: "Mais antigos primeiro",
+                  descLabel: "Mais recentes primeiro",
+                  comparator: (a, b) => a.created_at.localeCompare(b.created_at),
+                },
+                {
+                  key: "full_name",
+                  label: "Nome",
+                  ascLabel: "A → Z",
+                  descLabel: "Z → A",
+                },
+              ]}
+              filterValue={search().q ?? ""}
+              onFilterChange={setQuery}
+              filterFields={["full_name", "acronym", "description"]}
+              filterPlaceholder="Buscar eventos pelo nome ou sigla..."
+              itemLabel="eventos"
+              renderItems={(slice, options) => (
+                <For each={slice}>
+                  {(event, index) => (
+                    <EventCard
+                      event={event}
+                      index={index()}
+                      animate={options.animate}
+                    />
+                  )}
+                </For>
+              )}
+              emptyState={
+                <EmptyState
+                  class="border-0 bg-transparent px-0 py-4 shadow-none"
+                  icon={<Calendar class="size-6" />}
+                  title="Nenhum evento encontrado"
+                  description={
+                    search().q
+                      ? "Nenhum evento tem esse nome ou sigla. Tente outro termo."
+                      : "Assim que novos eventos forem publicados, eles aparecem aqui."
+                  }
+                />
+              }
+            />
+          )}
+        </QueryBoundary>
+      </main>
     </div>
   );
 }
