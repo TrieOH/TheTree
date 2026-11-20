@@ -1,3 +1,4 @@
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import type { QueryClient } from "@tanstack/query-core";
 import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
@@ -45,17 +46,13 @@ export type CheckoutPageData = {
   heldTicket: MyTicket | null;
 };
 
-export const checkoutPageQueryOptions = (slug: string) => ({
-  queryKey: purchaseKeys.page(slug, true),
+export const checkoutPageQueryOptions = (slug: string, editionId?: string) => ({
+  queryKey: [...purchaseKeys.page(slug, true), editionId ?? null],
   queryFn: async ({ client }: { client: QueryClient }): Promise<CheckoutPageData | null> => {
     const event = await client.fetchQuery(publicEventBySlugQueryOptions(slug));
     if (!event) return null;
     const editions = await client.fetchQuery(allPublicEditionsQueryOptions(event.id));
-    const now = Date.now();
-    const sorted = [...editions].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    const edition = sorted.find((item) => new Date(item.starts_at).getTime() <= now && new Date(item.ends_at).getTime() >= now)
-      ?? sorted.find((item) => new Date(item.starts_at).getTime() > now)
-      ?? sorted.at(-1);
+    const edition = selectPublicEdition(editions, editionId);
     if (!edition) return null;
     // Only drives a "you already hold a ticket" warning, and goes through the
     // session: it must not stop the checkout from opening.

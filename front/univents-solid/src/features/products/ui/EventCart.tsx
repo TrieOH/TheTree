@@ -148,6 +148,7 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
                     <Link
                       to="/events/$slug/checkout"
                       params={{ slug: slug() }}
+                      search={{ edition: props.editionId }}
                       class="flex h-10 w-full items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground"
                     >
                       Comprar

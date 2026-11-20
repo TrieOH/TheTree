@@ -1,3 +1,4 @@
+import { editionSearch } from "@/features/editions/model/public-edition";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useQueryClient, useQuery } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
@@ -16,27 +17,35 @@ import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 const ArrowLeft = ArrowLeftIcon as unknown as () => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/programs")({
-  loader: ({ params, context }) =>
+  loaderDeps: ({ search }) => ({ edition: search.edition }),
+  loader: ({ params, context, deps }) =>
     warmQuery(
       appQueryClient,
       programPageQueryOptions(
         params.slug,
         context.session?.isAuthenticated === true,
         appQueryClient,
+        deps.edition,
       ),
     ),
   head: ({ params }) => ({ meta: [{ title: `Programação ${params.slug} - Univents` }] }),
+  validateSearch: (search: Record<string, unknown>): { edition?: string; day?: string } => ({
+    ...editionSearch(search),
+    day: typeof search.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.day) ? search.day : undefined,
+  }),
   component: ProgramsPage,
 });
 
 function ProgramsPage() {
   const params = Route.useParams();
+  const search = Route.useSearch();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
   const dataQuery = useQuery(() => programPageQueryOptions(
     params().slug,
     isAuthenticated(),
     queryClient,
+    search().edition,
   ));
   return (
     <QueryBoundary
@@ -64,6 +73,7 @@ function ProgramsPage() {
                       <Link
                         to="/events/$slug"
                         params={{ slug: loaded.event.slug }}
+                        search={{ edition: edition.id }}
                         class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                       >
                         <ArrowLeft /> Evento
@@ -71,7 +81,7 @@ function ProgramsPage() {
                       <div class="mt-5 text-center">
                         <p class="text-xs font-semibold uppercase tracking-[0.2em] text-primary">Agenda do evento</p>
                         <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Programação completa</h1>
-                        <p class="mx-auto mt-3 max-w-xl text-muted-foreground">Confira todos os horários e atividades do evento.</p>
+                        <p class="mx-auto mt-3 max-w-xl text-muted-foreground">{edition.name} — confira todos os horários e atividades.</p>
                       </div>
                     </header>
                     <ProgramSection
@@ -83,6 +93,7 @@ function ProgramsPage() {
                       heldTicket={loaded.heldTicket}
                       participations={loaded.participations}
                       complete
+                      initialSelectedDay={search().day}
                     />
                   </div>
                 </div>

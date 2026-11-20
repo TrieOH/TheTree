@@ -1,3 +1,4 @@
+import { editionSearch } from "@/features/editions/model/public-edition";
 import { appSessionStorage } from "@/shared/lib/browser-storage";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
@@ -42,17 +43,19 @@ const LucideAlertTriangle = AlertTriangleRaw as Component<{ class?: string }>;
 
 export const Route = createFileRoute("/events/$slug/checkout")({
   beforeLoad: requireAuth,
+  validateSearch: editionSearch,
   component: CheckoutPage,
 });
 
 function CheckoutPage() {
   const params = Route.useParams();
+  const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const submitCheckoutMutation = useCreateCheckoutMutation();
   const { auth } = useAuth();
   const [submitting, setSubmitting] = createSignal(false);
   const dataQuery = useQuery<CheckoutPageData | null>(() =>
-    checkoutPageQueryOptions(params().slug),
+    checkoutPageQueryOptions(params().slug, search().edition),
   );
 
   const submitCheckout = async (
@@ -178,7 +181,7 @@ function CheckoutForm(props: {
         </p>
         <Link
           to="/events/$slug/store"
-          search={{ tab: "products" }}
+          search={{ tab: "products", edition: props.editionId }}
           params={{ slug: props.slug }}
           class="inline-flex h-9 items-center justify-center bg-primary px-4 text-sm font-medium text-primary-foreground"
         >

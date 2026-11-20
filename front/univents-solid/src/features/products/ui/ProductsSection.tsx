@@ -54,7 +54,7 @@ export function ProductsSection(props: {
             class={buttonVariants({ variant: "ghost", size: "sm" })}
             to="/events/$slug/store"
             params={{ slug: props.eventSlug }}
-            search={{ tab: "products" }}
+            search={{ tab: "products", edition: props.editionId }}
           >
             Ver todos os produtos
             <ArrowRight />

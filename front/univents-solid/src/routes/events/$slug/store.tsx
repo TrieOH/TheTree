@@ -1,3 +1,4 @@
+import { editionSearch } from "@/features/editions/model/public-edition";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
@@ -27,16 +28,19 @@ const ArrowLeft = ArrowLeftIcon as unknown as () => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/store")({
   validateSearch: (search: Record<string, unknown>) => ({
+    ...editionSearch(search),
     tab:
       search.tab === "products" ? ("products" as const) : ("tickets" as const),
   }),
-  loader: ({ params, context }) =>
+  loaderDeps: ({ search }) => ({ edition: search.edition }),
+  loader: ({ params, context, deps }) =>
     warmQuery(
       appQueryClient,
       storePageQueryOptions(
         params.slug,
         context.session?.isAuthenticated === true,
         appQueryClient,
+        deps.edition,
       ),
     ),
   head: ({ params }) => ({
@@ -54,6 +58,7 @@ function StorePage() {
     params().slug,
     isAuthenticated(),
     queryClient,
+    search().edition,
   ));
   return (
     <QueryBoundary
@@ -145,6 +150,7 @@ function StoreContent(props: {
           <Link
             to="/events/$slug"
             params={{ slug: eventSlug }}
+            search={{ edition: props.edition.id }}
             class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ArrowLeft /> Evento
@@ -157,7 +163,7 @@ function StoreContent(props: {
               Ingressos e produtos
             </h1>
             <p class="mx-auto mt-3 max-w-xl text-muted-foreground">
-              Encontre ingressos e produtos para {props.event.full_name}.
+              {props.edition.name} — ingressos e produtos de {props.event.full_name}.
             </p>
           </div>
         </header>

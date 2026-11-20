@@ -1,3 +1,4 @@
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
   getOccurrence,
@@ -41,13 +42,14 @@ export const programPageQueryOptions = (
   slug: string,
   authenticated: boolean,
   client: QueryClient,
+  editionId?: string,
 ) => ({
-  queryKey: programKeys.page(slug, authenticated),
+  queryKey: [...programKeys.page(slug, authenticated), editionId ?? null],
   queryFn: async (): Promise<ProgramPageData | null> => {
     const event = await client.fetchQuery(publicEventBySlugQueryOptions(slug));
     if (!event) return null;
     const editions = await client.fetchQuery(allPublicEditionsQueryOptions(event.id));
-    const edition = editions.find((item) => new Date(item.ends_at).getTime() >= Date.now()) ?? editions.at(-1);
+    const edition = selectPublicEdition(editions, editionId);
     if (!edition) return { event, edition: null, programs: [], occurrences: [], heldTicket: null, participations: [], authenticated };
     const [programs, occurrences, heldTicket, participations] = await Promise.all([
       client.fetchQuery(programsQueryOptions(edition.id)),

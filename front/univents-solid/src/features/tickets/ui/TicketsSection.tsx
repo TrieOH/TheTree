@@ -52,7 +52,7 @@ export function TicketsSection(props: {
             class={buttonVariants({ variant: "ghost", size: "sm" })}
             to="/events/$slug/store"
             params={{ slug: props.eventSlug }}
-            search={{ tab: "tickets" }}
+            search={{ tab: "tickets", edition: props.editionId }}
           >
             Ver todos os ingressos
             <ArrowRight />

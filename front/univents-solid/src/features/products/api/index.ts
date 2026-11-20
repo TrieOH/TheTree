@@ -1,3 +1,4 @@
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import { orvalItems } from "@trieoh/api-client";
 import {
   listEditionProducts,
@@ -61,15 +62,14 @@ export const storePageQueryOptions = (
   slug: string,
   authenticated: boolean,
   client: QueryClient,
+  editionId?: string,
 ) => ({
-  queryKey: productKeys.storePage(slug, authenticated),
+  queryKey: [...productKeys.storePage(slug, authenticated), editionId ?? null],
   queryFn: async (): Promise<StorePageData | null> => {
     const event = await client.fetchQuery(publicEventBySlugQueryOptions(slug));
     if (!event) return null;
     const editions = await client.fetchQuery(allPublicEditionsQueryOptions(event.id));
-    const edition =
-      editions.find((item) => new Date(item.ends_at).getTime() >= Date.now()) ??
-      editions.at(-1);
+    const edition = selectPublicEdition(editions, editionId);
     if (!edition) return { event, edition: null };
     const [tickets, products, stock, heldTicket] = await Promise.all([
       client.fetchQuery(ticketsQueryOptions(edition.id)),

@@ -15,6 +15,8 @@ import ArrowRightIcon from "~icons/lucide/arrow-right";
 import type { JSX } from "@solidjs/web";
 import { buttonVariants } from "@trieoh/ui-solid";
 
+const PREVIEW_OCCURRENCES = 4;
+
 const ArrowRight = ArrowRightIcon as unknown as () => JSX.Element;
 
 
@@ -27,6 +29,7 @@ export function ProgramSection(props: {
   heldTicket: MyTicket | null;
   participations: MyParticipation[];
   complete?: boolean;
+  initialSelectedDay?: string;
 }) {
   const {
     programItems,
@@ -89,7 +92,7 @@ export function ProgramSection(props: {
     if (!authenticated) {
       void navigate({
         to: "/auth",
-        search: { redirect: `/events/${eventSlug}` },
+        search: { redirect: `/events/${eventSlug}?edition=${encodeURIComponent(props.editionId)}` },
       });
       return;
     }
@@ -97,7 +100,7 @@ export function ProgramSection(props: {
       void navigate({
         to: "/events/$slug/store",
         params: { slug: eventSlug },
-        search: { tab: "tickets" },
+        search: { tab: "tickets", edition: props.editionId },
       });
       return;
     }
@@ -135,7 +138,10 @@ export function ProgramSection(props: {
     key: day.date.slice(0, 10),
     date: day.date,
   }));
-  const [selected, setSelected] = createSignal(initialDay(pickerDays));
+  const initialSelection = untrack(() => props.initialSelectedDay);
+  const [selected, setSelected] = createSignal(
+    pickerDays.some((day) => day.key === initialSelection) ? initialSelection! : initialDay(pickerDays),
+  );
   const current = () =>
     days.find((day) => day.date.slice(0, 10) === selected()) ?? days[0];
 
@@ -165,10 +171,15 @@ export function ProgramSection(props: {
       <Show when={current()} keyed>
         {(day) => (
           <div class="mx-auto mt-4 max-w-3xl">
+            {!complete && (
+              <p class="mb-3 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                Mostrando {Math.min(PREVIEW_OCCURRENCES, day.items.length)} de {day.items.length} {day.items.length === 1 ? "horário neste dia" : "horários neste dia"}
+              </p>
+            )}
             <ProgramDayCard
               date={day.date}
               items={day.items}
-              maxItems={day.items.length}
+              maxItems={complete ? day.items.length : PREVIEW_OCCURRENCES}
               showFullDescription={complete}
               registration={registration}
             />
@@ -178,11 +189,14 @@ export function ProgramSection(props: {
       {!complete && (
         <div class="mt-2 text-center">
           <Link
-            class={buttonVariants({ variant: "ghost", size: "sm" })}
+            class={`${buttonVariants({ variant: "ghost", size: "sm" })} h-auto max-w-full whitespace-normal py-3`}
             to="/events/$slug/programs"
             params={{ slug: props.eventSlug }}
+            search={{ edition: props.editionId, day: selected() }}
           >
-            Programação completa
+            {current() && current()!.items.length > PREVIEW_OCCURRENCES
+              ? `Programação completa (+${current()!.items.length - PREVIEW_OCCURRENCES} horários neste dia)`
+              : "Ver programação completa"}
             <ArrowRight />
           </Link>
         </div>
