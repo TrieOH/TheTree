@@ -116,7 +116,6 @@ export function RevokeSignatureView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -150,7 +149,6 @@ export function RevokeSignatureView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Fechar
@@ -182,7 +180,6 @@ export function RevokeSignatureView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -286,7 +283,6 @@ export function RevokeSignatureView(
             <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-border">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer text-center py-2 sm:py-0"
               >
                 Cancelar

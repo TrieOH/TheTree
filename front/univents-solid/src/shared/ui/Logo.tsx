@@ -66,7 +66,6 @@ export default function Logo(props: LogoProps) {
     >
       <Link
         to="/"
-        search={{ as: 'guest' }}
         aria-label="Univents, ir para o início"
         class={`${wrapperClass()} rounded-md`}
       >

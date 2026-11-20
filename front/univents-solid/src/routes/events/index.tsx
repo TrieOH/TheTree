@@ -4,6 +4,8 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import SearchIcon from "~icons/lucide/search";
 import SlidersIcon from "~icons/lucide/sliders-horizontal";
+import { Schema, createSchema } from "@/shared/lib/effect-schema";
+import { matchesEventQuery } from "@/features/events/lib/event-search";
 import { allPublicEventsQueryOptions } from "@/features/events/api";
 import { EventCard } from "@/widgets/landing/ui/EventCard";
 import Logo from "@/shared/ui/Logo";
@@ -15,7 +17,13 @@ import { warmQuery } from "@/shared/lib/route-data";
 const Search = SearchIcon as unknown as () => JSX.Element;
 const Sliders = SlidersIcon as unknown as () => JSX.Element;
 
+// `q` comes from the home search; the events page narrows the list by it.
+const searchSchema = createSchema(
+  Schema.Struct({ q: Schema.optional(Schema.String) }),
+);
+
 export const Route = createFileRoute("/events/")({
+  validateSearch: (search) => searchSchema.parse(search),
   loader: () => warmQuery(appQueryClient, allPublicEventsQueryOptions()),
   head: () => ({ meta: [{ title: "Eventos - Univents" }] }),
   component: EventsPage,
@@ -25,6 +33,7 @@ function EventsPage() {
   const eventsQuery = useQuery(() => allPublicEventsQueryOptions());
   const [filter, setFilter] = createSignal<"all" | "series">("all");
   const [drawerOpen, setDrawerOpen] = createSignal(false);
+  const search = Route.useSearch();
 
   const visibleEvents = createMemo(() =>
     [...(eventsQuery().data ?? [])]
@@ -32,7 +41,8 @@ function EventsPage() {
         (a, b) =>
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       )
-      .filter(() => filter() === "all"),
+      .filter(() => filter() === "all")
+      .filter((event) => matchesEventQuery(event, search().q)),
   );
 
   // The shell never remounts: the header, logo and filters stay put while the

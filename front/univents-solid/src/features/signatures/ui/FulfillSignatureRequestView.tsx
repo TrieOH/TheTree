@@ -300,7 +300,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -348,7 +347,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Fechar
@@ -377,7 +375,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -409,7 +406,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial

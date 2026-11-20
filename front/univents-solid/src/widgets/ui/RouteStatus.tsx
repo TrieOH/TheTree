@@ -22,7 +22,6 @@ function HomeLink() {
   return (
     <Link
       to="/"
-      search={{ as: "guest" }}
       class="inline-flex h-9 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted"
     >
       Ir para o início
