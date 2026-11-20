@@ -163,6 +163,8 @@ const prefersReducedMotion = () =>
  * native Web Animations API and one shared `IntersectionObserver`, so a page
  * full of them costs no animation library. Content stays visible without
  * JavaScript, with `prefers-reduced-motion`, or with `animate={false}`.
+ * While waiting, the content is `visibility: hidden`, so it cannot be clicked,
+ * focused or read by a screen reader before it is shown.
  */
 export function Reveal(props: RevealProps): JSX.Element {
   const variant = () => props.variant ?? "slide";
@@ -241,8 +243,8 @@ export function Reveal(props: RevealProps): JSX.Element {
       component={tag()}
       class={cn(
         props.stagger === undefined
-          ? "data-[reveal=hidden]:opacity-0"
-          : "data-[reveal=hidden]:*:opacity-0",
+          ? "data-[reveal=hidden]:invisible data-[reveal=hidden]:opacity-0"
+          : "data-[reveal=hidden]:*:invisible data-[reveal=hidden]:*:opacity-0",
         props.class,
       )}
       ref={(value: HTMLElement) => {
