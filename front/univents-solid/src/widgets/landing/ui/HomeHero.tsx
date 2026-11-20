@@ -85,7 +85,7 @@ export function HomeHero() {
           </li>
           <li>
             <a href="#how" class={chipClass}>
-              Como comprar
+              Como funciona
             </a>
           </li>
         </ul>

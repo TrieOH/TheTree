@@ -58,12 +58,20 @@ function OrganizerPage() {
             <div class="size-10">
               <Logo home variant="icon" priority imgClassName="object-left" />
             </div>
-            <Link
-              to="/events"
-              class={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              Ver eventos
-            </Link>
+            <nav aria-label="Principal" class="flex items-center gap-1">
+              <Link
+                to="/"
+                class={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                Início
+              </Link>
+              <Link
+                to="/events"
+                class={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                Eventos
+              </Link>
+            </nav>
           </div>
           <div class="max-w-2xl space-y-5 pt-6">
             <h1 class="font-heading text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
