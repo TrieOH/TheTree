@@ -10,7 +10,7 @@ import { Tabs } from "@trieoh/ui-solid";
 import { useDeregisterOccurrenceMutation, useRegisterOccurrenceMutation } from "@/features/programs/api/mutations";
 import { toast } from "@/shared/ui/toast";
 import { ProgramDayCard } from "./ProgramDayCard";
-import { Link } from "@tanstack/solid-router";
+import { Link, useNavigate } from "@tanstack/solid-router";
 import ArrowRightIcon from "~icons/lucide/arrow-right";
 import type { JSX } from "@solidjs/web";
 import { buttonVariants } from "@trieoh/ui-solid";
@@ -82,17 +82,23 @@ export function ProgramSection(props: {
     ),
   );
   const [pending, setPending] = createSignal<string>();
+  const navigate = useNavigate();
   const registerMutation = useRegisterOccurrenceMutation();
   const deregisterMutation = useDeregisterOccurrenceMutation();
   const toggle = async (occurrenceId: string, registered: boolean) => {
     if (!authenticated) {
-      window.location.href = `/auth?redirect=${encodeURIComponent(
-        `/events/${eventSlug}`,
-      )}`;
+      void navigate({
+        to: "/auth",
+        search: { redirect: `/events/${eventSlug}` },
+      });
       return;
     }
     if (!heldTicket) {
-      window.location.href = `/events/${eventSlug}/store?tab=tickets`;
+      void navigate({
+        to: "/events/$slug/store",
+        params: { slug: eventSlug },
+        search: { tab: "tickets" },
+      });
       return;
     }
     setPending(occurrenceId);
