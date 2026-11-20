@@ -1,7 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/solid-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
   EmptyState,
+  buttonVariants,
   PaginatedContainer,
   type SortState,
 } from "@trieoh/ui-solid";
@@ -53,26 +54,37 @@ function EventsPage() {
   // The shell never remounts: the header and the page title stay put while the
   // body goes skeleton -> list, instead of swapping one whole page for another.
   return (
-    <div class="min-h-screen bg-background pb-24">
-      <header class="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-xl">
-        <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
-          <div class="size-8">
-            <Logo home variant="icon" imgClassName="object-left" />
+    <div class="min-h-screen bg-background pb-24 text-foreground antialiased">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <header class="flex h-16 items-center justify-between gap-4 pr-10">
+          <div class="size-10">
+            <Logo home variant="icon" priority imgClassName="object-left" />
           </div>
-          <h1 class="border-l border-border pl-3 text-lg font-semibold md:text-xl">
+          <Link
+            to="/organizar"
+            class={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Para organizadores
+          </Link>
+        </header>
+        <div class="pb-6 pt-4 md:pt-8">
+          <h1 class="text-3xl font-semibold tracking-tight md:text-4xl">
             Eventos
           </h1>
+          <p class="mt-2 max-w-xl text-sm text-muted-foreground md:text-base">
+            Escolha um evento para ver programação, edições e ingressos.
+          </p>
         </div>
-      </header>
-      <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+      </div>
+      <main class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <QueryBoundary
           query={eventsQuery}
           what="os eventos"
           skeleton={
-            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
               <For each={[1, 2, 3, 4, 5, 6]}>
                 {() => (
-                  <div class="aspect-4/3 animate-pulse rounded-2xl bg-muted" />
+                  <div class="aspect-4/3 animate-pulse rounded-xl bg-muted" />
                 )}
               </For>
             </div>
@@ -82,9 +94,9 @@ function EventsPage() {
             <PaginatedContainer<Event>
               items={events()}
               layout="grid"
-              minItemWidth="16rem"
+              minItemWidth="14rem"
               maxRows={(columns) => (columns === 1 ? 6 : 3)}
-              gap="4"
+              gap="3"
               sort={sort()}
               onSortChange={setSort}
               sortFields={[
