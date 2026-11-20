@@ -21,7 +21,7 @@ export function EditionSummaryCard(props: { edition: EditionI }) {
     resolveStorageUrl(props.edition.banner_url ?? props.edition.logo_url ?? "");
 
   return (
-    <article class="group flex min-w-64 max-w-96 flex-1 overflow-hidden rounded-xl border border-border/60 bg-card transition-all duration-200 hover:border-border hover:shadow-md">
+    <article class="group flex min-w-0 flex-1 overflow-hidden rounded-xl border border-border/60 bg-card transition-all duration-200 hover:border-border hover:shadow-md">
       <div class="relative w-24 shrink-0 overflow-hidden bg-muted">
         {bannerOrLogo() ? (
           <img
@@ -51,10 +51,10 @@ export function EditionSummaryCard(props: { edition: EditionI }) {
             )}
           >
             {status() === "closed"
-              ? "CLOSED"
+              ? "ENCERRADA"
               : status() === "active"
-                ? "LIVE"
-                : "UPCOMING"}
+                ? "EM ANDAMENTO"
+                : "EM BREVE"}
           </span>
         </div>
         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">

@@ -223,7 +223,7 @@ function EditionBody(props: { event: EventI; editions: EditionI[] }) {
               anteriores.
             </p>
           </div>
-          <div class="flex flex-wrap gap-4">
+          <div class="grid gap-3 md:grid-cols-2">
             {otherEditions.slice(0, 5).map((edition) => (
               <EditionSummaryCard edition={edition} />
             ))}
