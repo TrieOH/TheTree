@@ -4,12 +4,7 @@ import type {
   ProgramOccurrence,
   ProgramParticipationStatus,
 } from "@trieoh/univents-api/schemas";
-import type { JSX } from "@solidjs/web";
-import ActivityIcon from "~icons/lucide/activity";
-import LogInIcon from "~icons/lucide/log-in";
-
-const Activity = ActivityIcon as unknown as () => JSX.Element;
-const LogIn = LogInIcon as unknown as () => JSX.Element;
+import { buttonVariants, cn } from "@trieoh/ui-solid";
 
 const time = (value: string) =>
   new Date(value).toLocaleTimeString("pt-BR", {
@@ -30,58 +25,43 @@ export function ProgramDayCard(props: {
     toggle: (occurrenceId: string, registered: boolean) => void;
   };
 }) {
+  const items = () => props.items.slice(0, props.maxItems ?? props.items.length);
   return (
-    <article class="flex w-80 max-w-full flex-col rounded-2xl p-6">
-      <h3 class="mb-6 flex min-h-9 w-full items-center justify-center rounded-xl bg-primary/10 px-4 py-2 text-center text-sm font-bold capitalize leading-none tracking-wide text-primary">
-        {new Date(props.date).toLocaleDateString("pt-BR", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-        })}
-      </h3>
-      <div class="flex flex-col">
-        {props.items.slice(0, props.maxItems ?? 3).map(({ program, occurrence }, index) => (
-          <div class="flex gap-4">
-            <div class="relative flex shrink-0 flex-col items-center">
-              <span
-                class={`z-10 flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                  program.kind === "checkpoint"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                <span class="size-4">
-                  {program.kind === "checkpoint" ? <LogIn /> : <Activity />}
-                </span>
-              </span>
-              {index < Math.min(props.items.length, props.maxItems ?? 3) - 1 && (
-                <span class="min-h-6 w-px flex-1 rounded-full bg-border" />
-              )}
-            </div>
-            <div class="flex-1 pb-6">
-              <span class="text-xs font-semibold text-primary">
-                {time(occurrence.starts_at)} – {time(occurrence.ends_at)}
-              </span>
-              <h4 class="mt-1 text-[15px] font-bold leading-snug text-card-foreground">
-                {program.name}
-              </h4>
-              {program.description && (
-                <p class={`mt-1 text-xs leading-relaxed text-muted-foreground ${props.showFullDescription ? "" : "line-clamp-2"}`}>
-                  {program.description}
-                </p>
-              )}
-              {program.kind === "activity" && (
-                <RegistrationButton
-                  program={program}
-                  occurrenceId={occurrence.id}
-                  registration={props.registration}
-                />
-              )}
-            </div>
+    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+      {items().map(({ program, occurrence }) => (
+        <li class="flex items-center gap-3 px-3 py-3 sm:gap-5 sm:px-5 sm:py-4">
+          <div class="w-12 shrink-0 text-xs tabular-nums text-muted-foreground sm:w-28 sm:text-sm">
+            <span class="block font-medium text-foreground sm:inline">
+              {time(occurrence.starts_at)}
+            </span>
+            <span class="hidden sm:inline"> – </span>
+            <span class="block sm:inline">{time(occurrence.ends_at)}</span>
           </div>
-        ))}
-      </div>
-    </article>
+          <div class="min-w-0 flex-1">
+            <h4 class="text-sm font-semibold leading-snug text-card-foreground sm:text-[15px]">
+              {program.name}
+            </h4>
+            <p
+              class={`mt-0.5 text-xs text-muted-foreground ${props.showFullDescription ? "" : "line-clamp-1"}`}
+            >
+              {program.kind === "checkpoint" ? "Checkpoint" : "Atividade"}
+              {program.description ? ` · ${program.description}` : ""}
+            </p>
+          </div>
+          {program.kind === "activity" ? (
+            <RegistrationButton
+              program={program}
+              occurrenceId={occurrence.id}
+              registration={props.registration}
+            />
+          ) : (
+            <span class="hidden shrink-0 text-xs text-muted-foreground sm:block">
+              Sem inscrição
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -127,11 +107,10 @@ function RegistrationButton(props: {
     <button
       type="button"
       disabled={pending() || blocked()}
-      class={`mt-3 inline-flex h-8 items-center rounded-md border px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-        registered()
-          ? "border-border bg-background text-muted-foreground hover:bg-muted"
-          : "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-      }`}
+      class={cn(
+        buttonVariants({ variant: registered() ? "ghost" : "outline", size: "sm" }),
+        "shrink-0 text-xs",
+      )}
       onClick={() =>
         props.registration.toggle(props.occurrenceId, registered())
       }

@@ -9,6 +9,8 @@ import type {
   TicketType,
   MyTicket,
 } from "@trieoh/univents-api/schemas";
+import type { JSX } from "@solidjs/web";
+import ArrowLeftIcon from "~icons/lucide/arrow-left";
 import { For, Show, createMemo, createSignal, untrack } from "solid-js";
 import type { EventI } from "@/features/events/model";
 import { storePageQueryOptions } from "@/features/products/api";
@@ -20,6 +22,8 @@ import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
 import { PageNotice } from "@/shared/ui/PageNotice";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
+
+const ArrowLeft = ArrowLeftIcon as unknown as () => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/store")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -141,9 +145,9 @@ function StoreContent(props: {
           <Link
             to="/events/$slug"
             params={{ slug: eventSlug }}
-            class="text-sm font-medium text-muted-foreground"
+            class="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            ← Evento
+            <ArrowLeft /> Evento
           </Link>
           <div class="mt-5 text-center">
             <p class="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
@@ -189,7 +193,7 @@ function StoreContent(props: {
             </div>
           }
         >
-          <div class="mt-8 flex flex-wrap justify-center gap-6 sm:justify-start">
+          <div class="mt-8 grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),20rem))] justify-center gap-4">
             <For each={props.tickets}>
               {(ticket) => (
                 <TicketCard

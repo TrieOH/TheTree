@@ -11,6 +11,12 @@ import { useDeregisterOccurrenceMutation, useRegisterOccurrenceMutation } from "
 import { toast } from "@/shared/ui/toast";
 import { ProgramDayCard } from "./ProgramDayCard";
 import { Link } from "@tanstack/solid-router";
+import ArrowRightIcon from "~icons/lucide/arrow-right";
+import type { JSX } from "@solidjs/web";
+import { buttonVariants } from "@trieoh/ui-solid";
+
+const ArrowRight = ArrowRightIcon as unknown as () => JSX.Element;
+
 
 export function ProgramSection(props: {
   programs: Program[];
@@ -136,14 +142,22 @@ export function ProgramSection(props: {
   }
 
   return (
-    <section class="w-full py-6">
+    <section class="w-full py-8">
+      {!complete && (
+        <div class="mb-6 text-center">
+          <h2 class="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Programação
+          </h2>
+          <p class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
+            Confira as atividades e checkpoints do evento.
+          </p>
+        </div>
+      )}
       <Show when={days.length > 1}>
         <Tabs
           variant="pills"
-          size="sm"
           ariaLabel="Dia da programação"
           class="mx-auto max-w-3xl"
-          listClass="overflow-x-auto"
           value={selected()}
           onChange={setSelected}
           items={days.map((day) => ({
@@ -154,7 +168,7 @@ export function ProgramSection(props: {
       </Show>
       <Show when={current()} keyed>
         {(day) => (
-          <div class="mx-auto flex max-w-xl justify-center">
+          <div class="mx-auto mt-4 max-w-3xl">
             <ProgramDayCard
               date={day.date}
               items={day.items}
@@ -168,11 +182,12 @@ export function ProgramSection(props: {
       {!complete && (
         <div class="mt-2 text-center">
           <Link
-            class="text-sm font-semibold text-primary"
+            class={buttonVariants({ variant: "ghost", size: "sm" })}
             to="/events/$slug/programs"
             params={{ slug: props.eventSlug }}
           >
-            Programação completa →
+            Programação completa
+            <ArrowRight />
           </Link>
         </div>
       )}
