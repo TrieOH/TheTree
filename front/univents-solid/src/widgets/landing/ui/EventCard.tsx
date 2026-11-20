@@ -2,6 +2,12 @@ import { Link } from "@tanstack/solid-router";
 import { cn } from "@trieoh/ui-solid";
 import type { Event } from "@trieoh/univents-api/schemas";
 import { Show } from "solid-js";
+import ChevronRightIcon from "~icons/lucide/chevron-right";
+import type { JSX } from "@solidjs/web";
+
+const ChevronRight = ChevronRightIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import { Reveal } from "@/shared/ui/Reveal";
 
@@ -27,16 +33,16 @@ export function EventCard(props: {
         to="/events/$slug"
         params={{ slug: props.event.slug }}
         class={cn(
-          "group relative block min-w-0 overflow-hidden rounded-xl border border-border bg-card transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md hover:shadow-foreground/5",
+          "group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-lg border p-2 md:block md:rounded-xl md:p-0 border-border bg-card transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md hover:shadow-foreground/5",
           props.class,
         )}
       >
-        <div class="relative aspect-16/10 overflow-hidden bg-muted">
+        <div class="relative size-11 shrink-0 overflow-hidden rounded-md bg-muted md:aspect-16/10 md:size-auto md:rounded-none">
           <Show
             when={visual()}
             fallback={
               <div class="flex h-full items-center justify-center bg-linear-to-br from-muted to-muted/50">
-                <span class="text-xl font-semibold text-muted-foreground/40">
+                <span class="text-sm font-semibold md:text-xl text-muted-foreground/40">
                   {props.event.acronym ?? props.event.full_name.charAt(0)}
                 </span>
               </div>
@@ -52,7 +58,7 @@ export function EventCard(props: {
             )}
           </Show>
         </div>
-        <div class="space-y-0.5 p-3">
+        <div class="min-w-0 flex-1 space-y-0.5 md:p-3">
           <h3 class="line-clamp-1 text-sm font-semibold tracking-tight text-foreground">
             {props.event.full_name}
           </h3>
@@ -60,6 +66,7 @@ export function EventCard(props: {
             {props.event.acronym ?? props.event.description}
           </p>
         </div>
+        <ChevronRight class="size-4 shrink-0 text-muted-foreground md:hidden" />
       </Link>
     </Reveal>
   );

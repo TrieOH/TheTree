@@ -81,10 +81,10 @@ function EventsPage() {
           query={eventsQuery}
           what="os eventos"
           skeleton={
-            <div class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+            <div class="grid grid-cols-1 gap-2 md:grid-cols-3 md:gap-3 lg:grid-cols-4">
               <For each={[1, 2, 3, 4, 5, 6]}>
                 {() => (
-                  <div class="aspect-4/3 animate-pulse rounded-xl bg-muted" />
+                  <div class="h-15 animate-pulse rounded-lg md:aspect-4/3 md:h-auto md:rounded-xl bg-muted" />
                 )}
               </For>
             </div>
@@ -95,8 +95,8 @@ function EventsPage() {
               items={events()}
               layout="grid"
               minItemWidth="14rem"
-              maxRows={(columns) => (columns === 1 ? 6 : 3)}
-              gap="3"
+              maxRows={(columns) => (columns === 1 ? 8 : 3)}
+              gap="2"
               sort={sort()}
               onSortChange={setSort}
               sortFields={[
