@@ -53,33 +53,25 @@ function OrganizerPage() {
       <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Pulled up so the first section's title peeks in above the fold: cut-off
             content is the cue that the page keeps going. */}
-        <header class="space-y-6 pb-12 md:pb-16">
+        <header class="space-y-6 pb-12 md:pb-16 lg:space-y-8">
           <div class="flex h-16 items-center justify-between gap-4 pr-10">
             <div class="size-10">
               <Logo home variant="icon" priority imgClassName="object-left" />
             </div>
-            <nav aria-label="Principal" class="flex items-center gap-1">
-              <Link
-                to="/"
-                class={buttonVariants({ variant: "ghost", size: "sm" })}
-              >
-                Início
-              </Link>
-              <Link
-                to="/events"
-                class={buttonVariants({ variant: "ghost", size: "sm" })}
-              >
-                Eventos
-              </Link>
-            </nav>
+            <Link
+              to="/"
+              class={buttonVariants({ variant: "ghost", size: "sm" })}
+            >
+              Para participantes
+            </Link>
           </div>
-          <div class="max-w-2xl space-y-5 pt-6">
-            <h1 class="font-heading text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
+          <div class="max-w-2xl space-y-6">
+            <h1 class="font-heading text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl md:text-6xl">
               Organize seus eventos,
               <br />
               <span class="text-muted-foreground">do cadastro à venda.</span>
             </h1>
-            <p class="text-base leading-relaxed text-muted-foreground">
+            <p class="max-w-xl text-base leading-relaxed text-muted-foreground">
               Cadastre o evento, configure ingressos, produtos e programação, e
               acompanhe as vendas pelo painel.
             </p>

@@ -429,7 +429,8 @@ export function NavigationDock(props: NavigationDockProps) {
 
     const activeItem = [...navItems()].reverse().find((item) => {
       if (!item.href) return false;
-      if (item.href === '/') return path === '/';
+      // The organizer page is the other face of the home.
+      if (item.href === '/') return path === '/' || path === '/organizar';
       return path.startsWith(item.href);
     });
 
