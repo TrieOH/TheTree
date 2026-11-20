@@ -1,14 +1,10 @@
 import type { JSX } from "@solidjs/web";
-import { Button, DropdownMenu, cn } from "@trieoh/ui-solid";
+import { Button, DatePicker, cn } from "@trieoh/ui-solid";
 import { For, createEffect, createSignal, onSettled } from "solid-js";
-import CheckIcon from "~icons/lucide/check";
-import ChevronDownIcon from "~icons/lucide/chevron-down";
 import ChevronLeftIcon from "~icons/lucide/chevron-left";
 import ChevronRightIcon from "~icons/lucide/chevron-right";
 
 type Icon = (props: { class?: string }) => JSX.Element;
-const Check = CheckIcon as unknown as Icon;
-const ChevronDown = ChevronDownIcon as unknown as Icon;
 const ChevronLeft = ChevronLeftIcon as unknown as Icon;
 const ChevronRight = ChevronRightIcon as unknown as Icon;
 
@@ -21,13 +17,6 @@ const short = (value: string) =>
   new Date(value)
     .toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })
     .replace(/\./g, "");
-const long = (value: string) =>
-  new Date(value).toLocaleDateString("pt-BR", {
-    weekday: "short",
-    day: "numeric",
-    month: "long",
-  });
-
 /** The day to open on: today, else the next one with activities, else the last. */
 export function initialDay(days: PickerDay[], now = new Date()): string {
   const today = now.toLocaleDateString("sv-SE");
@@ -63,7 +52,7 @@ export function ProgramDayPicker(props: {
         <ChevronLeft class="size-4" />
       </Button>
       {compact() ? (
-        <DayMenu days={props.days} value={props.value} onChange={props.onChange} />
+        <DayCalendar days={props.days} value={props.value} onChange={props.onChange} />
       ) : (
         <DayPills days={props.days} value={props.value} onChange={props.onChange} />
       )}
@@ -153,64 +142,26 @@ function DayPills(props: {
   );
 }
 
-/** For long events: one button with the chosen day and a menu grouped by week. */
-function DayMenu(props: {
+/** For long events: the shared calendar, with only the days that have activities enabled. */
+function DayCalendar(props: {
   days: PickerDay[];
   value: string;
   onChange: (key: string) => void;
 }) {
-  const current = () => props.days.find((day) => day.key === props.value);
-  const position = () =>
-    props.days.findIndex((day) => day.key === props.value) + 1;
-
-  const items = () => {
-    const weeks = new Map<string, PickerDay[]>();
-    for (const day of props.days) {
-      const start = weekStart(day.key);
-      weeks.set(start, [...(weeks.get(start) ?? []), day]);
-    }
-    return [...weeks.entries()].flatMap(([start, days]) => [
-      { id: `week-${start}`, separator: true as const, label: weekLabel(days) },
-      ...days.map((day) => ({
-        id: day.key,
-        label: long(day.date),
-        icon: day.key === props.value ? <Check class="size-4" /> : <span class="size-4" />,
-        onSelect: () => props.onChange(day.key),
-      })),
-    ]);
-  };
-
+  const keys = () => new Set(props.days.map((day) => day.key));
+  const toKey = (date: Date) => date.toLocaleDateString("sv-SE");
   return (
-    <DropdownMenu
+    <DatePicker
       ariaLabel="Escolher o dia"
-      width={260}
-      trigger={(trigger) => (
-        <Button {...trigger} variant="outline" class="min-w-0 flex-1 justify-between">
-          <span class="truncate">
-            {current() ? long(current()!.date) : "Escolher o dia"}
-          </span>
-          <span class="flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
-            {position()} de {props.days.length}
-            <ChevronDown class="size-4" />
-          </span>
-        </Button>
-      )}
-      items={items()}
+      class="min-w-0 flex-1 justify-start"
+      clearable={false}
+      value={new Date(`${props.value}T12:00:00`)}
+      min={new Date(`${props.days[0].key}T00:00:00`)}
+      max={new Date(`${props.days[props.days.length - 1].key}T23:59:59`)}
+      isDateDisabled={(date) => !keys().has(toKey(date))}
+      onChange={(date) => {
+        if (date) props.onChange(toKey(date));
+      }}
     />
   );
-}
-
-/** Monday of the week that holds the day, as yyyy-mm-dd. */
-function weekStart(key: string): string {
-  const date = new Date(`${key}T12:00:00`);
-  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-  return date.toLocaleDateString("sv-SE");
-}
-
-function weekLabel(days: PickerDay[]): string {
-  const day = (value: string) =>
-    new Date(value).toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(/\./g, "");
-  const first = days[0].date;
-  const last = days[days.length - 1].date;
-  return first === last ? day(first) : `${day(first)} – ${day(last)}`;
 }
