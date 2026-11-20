@@ -48,7 +48,7 @@ export function HomeHero() {
   return (
     <section
       aria-labelledby="home-title"
-      class="grid items-start gap-10 pb-12 pt-6 [@media(max-height:640px)]:pb-3 lg:min-h-[calc(100svh-18rem)] lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16 lg:pt-8"
+      class="grid items-start gap-10 pb-12 pt-6 [@media(max-height:640px)]:pb-3 lg:min-h-[calc(100svh-21rem)] lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16 lg:pt-8"
     >
       <div class="space-y-6 [@media(max-height:640px)]:space-y-4">
         <h1

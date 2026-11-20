@@ -80,7 +80,11 @@ const faqs: FAQItem[] = [
 export function HomeInfo() {
   return (
     <div class="space-y-20 pb-20 md:space-y-32 md:pb-32">
-      <Reveal as="section" class="space-y-8 md:space-y-12">
+      <Reveal
+        as="section"
+        rootMargin="0px"
+        class="space-y-8 md:space-y-12"
+      >
         <div class="space-y-2 text-center">
           <p class="text-xs uppercase tracking-wider text-muted-foreground md:text-sm">
             Para participantes
@@ -92,6 +96,7 @@ export function HomeInfo() {
         </div>
         <Reveal
           stagger={0.06}
+          rootMargin="0px"
           class="grid gap-x-6 gap-y-8 sm:grid-cols-2 md:gap-x-8 md:gap-y-12 lg:grid-cols-3"
         >
           <For each={features}>
