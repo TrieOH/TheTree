@@ -19,36 +19,17 @@ export function TicketsSection(props: {
   );
   return (
     <Show when={props.tickets.length > 0}>
-      <section class="w-full py-10">
-        <div class="mb-8 text-center">
-          <h2 class="text-3xl font-semibold tracking-tight text-foreground">
-            Ingressos
-          </h2>
-          <p class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Escolha o tipo de ingresso que melhor se encaixa na sua experiência
-            no evento.
-          </p>
-        </div>
-        <div class="mx-auto flex max-w-5xl justify-center gap-4">
+      <section class="w-full py-6">
+        <div class="mx-auto grid max-w-5xl justify-items-center gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <For each={props.tickets.slice(0, 3)}>
             {(ticket, index) => (
-              <div
-                class={
-                  index() === 1
-                    ? "hidden shrink-0 sm:block"
-                    : index() === 2
-                      ? "hidden shrink-0 lg:block"
-                      : "shrink-0"
-                }
-              >
-                <TicketCard
-                  ticket={ticket}
-                  editionId={props.editionId}
-                  stock={stock().get(ticket.id)}
-                  featured={props.tickets.length > 2 && index() === 1}
-                  heldTicket={props.heldTicket}
-                />
-              </div>
+              <TicketCard
+                ticket={ticket}
+                editionId={props.editionId}
+                stock={stock().get(ticket.id)}
+                featured={props.tickets.length > 2 && index() === 1}
+                heldTicket={props.heldTicket}
+              />
             )}
           </For>
         </div>

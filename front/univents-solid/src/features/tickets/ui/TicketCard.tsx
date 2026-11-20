@@ -42,7 +42,7 @@ export function TicketCard(props: {
 
   return (
     <article
-      class={`relative flex h-64 w-72 flex-col overflow-hidden rounded-2xl border p-5 transition-all duration-300 hover:border-border hover:shadow-md ${props.featured
+      class={`relative flex h-64 w-full max-w-80 flex-col overflow-hidden rounded-2xl border p-5 transition-all duration-300 hover:border-border hover:shadow-md ${props.featured
         ? "border-primary/25 bg-primary/4 shadow-lg shadow-primary/5 lg:scale-105"
         : "border-border/60 bg-card"
         }`}

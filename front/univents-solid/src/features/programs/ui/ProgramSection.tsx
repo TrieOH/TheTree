@@ -5,11 +5,11 @@ import type {
   ProgramOccurrence,
   ProgramParticipationStatus,
 } from "@trieoh/univents-api/schemas";
-import { For, createSignal, untrack } from "solid-js";
+import { Show, createSignal, untrack } from "solid-js";
+import { Tabs } from "@trieoh/ui-solid";
 import { useDeregisterOccurrenceMutation, useRegisterOccurrenceMutation } from "@/features/programs/api/mutations";
 import { toast } from "@/shared/ui/toast";
 import { ProgramDayCard } from "./ProgramDayCard";
-import { Carousel } from "@/widgets/carousel/Carousel";
 import { Link } from "@tanstack/solid-router";
 
 export function ProgramSection(props: {
@@ -65,7 +65,6 @@ export function ProgramSection(props: {
         a.occurrence.starts_at.localeCompare(b.occurrence.starts_at),
       ),
     }))
-    .slice(0, complete ? undefined : 3);
   const [statuses, setStatuses] = createSignal<
     ReadonlyMap<string, ProgramParticipationStatus>
   >(
@@ -120,76 +119,63 @@ export function ProgramSection(props: {
       void toggle(occurrenceId, registered),
   };
 
-  const renderDay = (day: (typeof days)[number]) => (
-    <ProgramDayCard
-      date={day.date}
-      items={day.items}
-      maxItems={complete ? undefined : 3}
-      showFullDescription={complete}
-      registration={registration}
-    />
-  );
+  const [selected, setSelected] = createSignal(days[0]?.date.slice(0, 10) ?? "");
+  const current = () =>
+    days.find((day) => day.date.slice(0, 10) === selected()) ?? days[0];
+  const dayLabel = (value: string) =>
+    new Date(value)
+      .toLocaleDateString("pt-BR", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })
+      .replace(/\./g, "");
 
   if (days.length === 0) {
-    return complete ? <p class="py-10 text-center text-muted-foreground">Nenhuma atividade programada.</p> : null;
+    return complete ? <p class="py-10 text-center text-muted-foreground">Nenhuma atividade programada.</p> : <p class="py-10 text-center text-sm text-muted-foreground">A programação ainda não foi divulgada.</p>;
   }
 
   return (
-    <section class="w-full py-10">
-      {!complete && <div class="mb-8 text-center">
-        <h2 class="text-3xl font-semibold tracking-tight text-foreground">
-          Programação
-        </h2>
-        <p class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Confira as atividades e checkpoints do evento.
-        </p>
-      </div>}
-      {complete ? (
-        <Carousel
-          items={days}
-          itemMinWidth={320}
-          itemMaxWidth={320}
-          gap={24}
-          scrollBy={"page"}
-          arrowPosition="top"
-          renderItem={renderDay}
-          className="mx-auto max-w-7xl"
+    <section class="w-full py-6">
+      <Show when={days.length > 1}>
+        <Tabs
+          variant="pills"
+          size="sm"
+          ariaLabel="Dia da programação"
+          class="mx-auto max-w-3xl"
+          listClass="overflow-x-auto"
+          value={selected()}
+          onChange={setSelected}
+          items={days.map((day) => ({
+            id: day.date.slice(0, 10),
+            label: dayLabel(day.date),
+          }))}
         />
-      ) : <div class="mx-auto flex flex-nowrap justify-center gap-5">
-        <For each={days}>
-          {(day, index) => (
-            <div
-              class={
-                index() === 1
-                  ? "hidden items-start gap-5 md:flex"
-                  : index() === 2
-                    ? "hidden items-start gap-5 lg:flex"
-                    : "flex items-start gap-5"
-              }
-            >
-              {renderDay(day)}
-              {index() < days.length - 1 && (
-                <div
-                  class={
-                    index() === 0
-                      ? "hidden w-px self-stretch rounded-full bg-border md:block"
-                      : "hidden w-px self-stretch rounded-full bg-border lg:block"
-                  }
-                />
-              )}
-            </div>
-          )}
-        </For>
-      </div>}
-      {!complete && <div class="mt-6 text-center">
-        <Link
-          class="text-sm font-semibold text-primary"
-          to="/events/$slug/programs"
-          params={{ slug: props.eventSlug }}
-        >
-          Programação Completa →
-        </Link>
-      </div>}
+      </Show>
+      <Show when={current()} keyed>
+        {(day) => (
+          <div class="mx-auto flex max-w-xl justify-center">
+            <ProgramDayCard
+              date={day.date}
+              items={day.items}
+              maxItems={day.items.length}
+              showFullDescription={complete}
+              registration={registration}
+            />
+          </div>
+        )}
+      </Show>
+      {!complete && (
+        <div class="mt-2 text-center">
+          <Link
+            class="text-sm font-semibold text-primary"
+            to="/events/$slug/programs"
+            params={{ slug: props.eventSlug }}
+          >
+            Programação completa →
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

@@ -22,15 +22,7 @@ export function ProductsSection(props: {
 
   return (
     <Show when={products().length > 0}>
-      <section class="w-full py-5">
-        <div class="mb-8 text-center">
-          <h2 class="text-3xl font-semibold tracking-tight text-foreground">
-            Produtos
-          </h2>
-          <p class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Itens exclusivos disponíveis para esta edição do evento.
-          </p>
-        </div>
+      <section class="w-full py-6">
         <div class="mx-auto flex max-w-6xl flex-wrap justify-start gap-5">
           <For each={products().slice(0, 3)}>
             {({ product, variants }) => (

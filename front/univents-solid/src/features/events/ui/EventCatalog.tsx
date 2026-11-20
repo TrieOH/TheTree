@@ -10,7 +10,8 @@ import type {
   TicketType,
 } from "@trieoh/univents-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { untrack } from "solid-js";
+import { Tabs } from "@trieoh/ui-solid";
+import { Show, createSignal, untrack } from "solid-js";
 import {
   productsQueryOptions,
   productVariantsQueryOptions,
@@ -110,33 +111,66 @@ function LiveCatalog(props: {
 
   const stock = useInventoryStream(editionId, initialStock);
 
+  const sections = () => {
+    const items: { id: CatalogTab; label: string; count?: number }[] = [];
+    if (props.catalog.tickets.length > 0)
+      items.push({ id: "tickets", label: "Ingressos", count: props.catalog.tickets.length });
+    if (props.catalog.occurrences.length > 0)
+      items.push({ id: "program", label: "Programação" });
+    const products = props.catalog.productsWithVariants.filter(
+      ({ variants }) => variants.length > 0,
+    );
+    if (products.length > 0)
+      items.push({ id: "products", label: "Produtos", count: products.length });
+    return items;
+  };
+  const [tab, setTab] = createSignal<CatalogTab>();
+  const active = () => tab() ?? sections()[0]?.id;
+
   return (
-    <>
-      <TicketsSection
-        tickets={props.catalog.tickets}
-        stock={stock()}
-        eventSlug={props.eventSlug}
-        editionId={props.editionId}
-        heldTicket={props.catalog.heldTicket}
-      />
-      <ProgramSection
-        programs={props.catalog.programs}
-        occurrences={props.catalog.occurrences}
-        eventSlug={props.eventSlug}
-        editionId={props.editionId}
-        authenticated={props.catalog.authenticated}
-        heldTicket={props.catalog.heldTicket}
-        participations={props.catalog.participations}
-      />
-      <ProductsSection
-        products={props.catalog.productsWithVariants}
-        stock={stock()}
-        eventSlug={props.eventSlug}
-        editionId={props.editionId}
-      />
-    </>
+    <Show when={sections().length > 0}>
+      <div class="mt-8">
+        <Tabs
+          ariaLabel="Seções do evento"
+          fullWidth
+          items={sections()}
+          value={active()}
+          onChange={setTab}
+        />
+        <Show when={active() === "tickets"}>
+          <TicketsSection
+            tickets={props.catalog.tickets}
+            stock={stock()}
+            eventSlug={props.eventSlug}
+            editionId={props.editionId}
+            heldTicket={props.catalog.heldTicket}
+          />
+        </Show>
+        <Show when={active() === "program"}>
+          <ProgramSection
+            programs={props.catalog.programs}
+            occurrences={props.catalog.occurrences}
+            eventSlug={props.eventSlug}
+            editionId={props.editionId}
+            authenticated={props.catalog.authenticated}
+            heldTicket={props.catalog.heldTicket}
+            participations={props.catalog.participations}
+          />
+        </Show>
+        <Show when={active() === "products"}>
+          <ProductsSection
+            products={props.catalog.productsWithVariants}
+            stock={stock()}
+            eventSlug={props.eventSlug}
+            editionId={props.editionId}
+          />
+        </Show>
+      </div>
+    </Show>
   );
 }
+
+type CatalogTab = "tickets" | "program" | "products";
 
 type Catalog = {
   tickets: TicketType[];
