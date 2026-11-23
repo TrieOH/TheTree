@@ -1,5 +1,5 @@
 import { useMatches } from "@tanstack/solid-router";
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 
 declare module "@tanstack/solid-router" {
@@ -22,9 +22,11 @@ export function PageFrame(props: ParentProps) {
     select: (matches) => matches.some((match) => match.staticData?.ownsMain),
   });
 
+  const Frame = dynamic(() => (ownsMain() ? "div" : "main"));
+
   return (
-    <Dynamic component={ownsMain() ? "div" : "main"} id="main-content" tabindex="-1">
+    <Frame id="main-content" tabindex="-1" class="focus:outline-none">
       {props.children}
-    </Dynamic>
+    </Frame>
   );
 }
