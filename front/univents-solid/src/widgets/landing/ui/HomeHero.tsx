@@ -49,9 +49,9 @@ export function HomeHero() {
   return (
     <section
       aria-labelledby="home-title"
-      class="grid items-start gap-10 pb-12 pt-6 [@media(max-height:640px)]:pb-3 lg:min-h-[calc(100svh-21rem)] lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16 lg:pt-8"
+      class="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-7 sm:gap-10 pb-12 pt-6 [@media(max-height:640px)]:pb-3 lg:min-h-[calc(100svh-21rem)] lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16 lg:pt-8"
     >
-      <div class="space-y-6 [@media(max-height:640px)]:space-y-4">
+      <div class="min-w-0 space-y-6 [@media(max-height:640px)]:space-y-4">
         <h1
           id="home-title"
           class="font-heading text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl md:text-6xl"
@@ -74,7 +74,11 @@ export function HomeHero() {
                 </Link>
               }
             >
-              <Link to="/profile" search={{ tab: "purchases" }} class={chipClass}>
+              <Link
+                to="/profile"
+                search={{ tab: "purchases" }}
+                class={chipClass}
+              >
                 Minhas compras
               </Link>
             </Show>
@@ -90,9 +94,10 @@ export function HomeHero() {
             </a>
           </li>
         </ul>
-        <div class="max-w-xl">
-          <div role="search" class="flex gap-2">
+        <div class="w-full min-w-0 max-w-xl">
+          <div role="search" class="flex min-w-0 gap-2">
             <SearchInput
+              class="min-w-0 flex-1"
               aria-label="Buscar eventos"
               placeholder="Buscar eventos pelo nome ou sigla..."
               value={query()}
@@ -107,6 +112,7 @@ export function HomeHero() {
                   {...trigger}
                   variant="outline"
                   size="icon"
+                  class="shrink-0"
                   aria-label="Ordenar eventos"
                 >
                   <Sliders class="size-4" />
@@ -121,7 +127,11 @@ export function HomeHero() {
             />
           </div>
         </div>
-        <Link to="/events" class={buttonVariants({ size: "lg" })}>
+        <Link
+          to="/events"
+          search={query().trim() ? { q: query().trim() } : {}}
+          class={buttonVariants({ size: "lg" })}
+        >
           Explorar eventos
         </Link>
       </div>
@@ -143,53 +153,47 @@ function FeaturedEvents(props: { query: string; sort: Sort }) {
   const eventsQuery = useQuery(allPublicEventsQueryOptions());
 
   return (
-    <div id="featured" class="scroll-mt-6">
-    <Card class="space-y-4 p-5">
-      <div class="flex items-center justify-between gap-3">
+    <div
+      id="featured"
+      class="min-w-0 scroll-mt-6 lg:min-h-92 lg:[@media(max-height:640px)]:min-h-74"
+    >
+      <Card class="min-w-0 space-y-4 p-3 sm:p-5">
         <h2 class="text-base font-semibold">Eventos em destaque</h2>
-        <Link
-          to="/events"
-          search={props.query.trim() ? { q: props.query.trim() } : {}}
-          class="text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          Ver todos
-        </Link>
-      </div>
-      <QueryBoundary
-        query={eventsQuery}
-        what="os eventos em destaque"
-        skeleton={
-          <div class="space-y-3">
-            <For each={[1, 2, 3, 4]}>
-              {() => <div class="h-14 animate-pulse rounded-lg bg-muted" />}
-            </For>
-          </div>
-        }
-      >
-        {(events) => (
-          <Show
-            when={pick(events(), props.query, props.sort).length > 0}
-            fallback={
-              <p class="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
-                <SearchOff />
-                {props.query.trim()
-                  ? "Nenhum evento com esse nome."
-                  : "Ainda não há eventos publicados."}
-              </p>
-            }
-          >
-            <ul class="space-y-2">
-              <For each={pick(events(), props.query, props.sort).slice(0, 4)}>
-                {(event) => (
-                  <li class="[@media(max-height:640px)]:nth-[n+4]:hidden">
-                    <FeaturedRow event={event} />
-                  </li>
-                )}
+        <QueryBoundary
+          query={eventsQuery}
+          what="os eventos em destaque"
+          skeleton={
+            <div class="space-y-3">
+              <For each={[1, 2, 3, 4]}>
+                {() => <div class="h-14 animate-pulse rounded-lg bg-muted" />}
               </For>
-            </ul>
-          </Show>
-        )}
-      </QueryBoundary>
+            </div>
+          }
+        >
+          {(events) => (
+            <Show
+              when={pick(events(), props.query, props.sort).length > 0}
+              fallback={
+                <p class="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
+                  <SearchOff />
+                  {props.query.trim()
+                    ? "Nenhum evento com esse nome."
+                    : "Ainda não há eventos publicados."}
+                </p>
+              }
+            >
+              <ul class="space-y-2">
+                <For each={pick(events(), props.query, props.sort).slice(0, 4)}>
+                  {(event) => (
+                    <li class="[@media(max-height:640px)]:nth-[n+4]:hidden">
+                      <FeaturedRow event={event} />
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+          )}
+        </QueryBoundary>
       </Card>
     </div>
   );
@@ -202,7 +206,7 @@ function FeaturedRow(props: { event: Event }) {
     <Link
       to="/events/$slug"
       params={{ slug: props.event.slug }}
-      class="group flex items-center gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted"
+      class="group flex min-w-0 items-center gap-2 rounded-lg border border-border p-2 sm:gap-3 sm:p-3 transition-colors hover:bg-muted"
     >
       <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary text-xs font-semibold text-primary-foreground">
         <Show
@@ -214,7 +218,7 @@ function FeaturedRow(props: { event: Event }) {
       </span>
       <span class="min-w-0 flex-1">
         <Show when={props.event.acronym}>
-          <span class="block text-xs text-muted-foreground">
+          <span class="block truncate text-xs text-muted-foreground">
             {props.event.acronym}
           </span>
         </Show>

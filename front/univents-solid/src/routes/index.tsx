@@ -21,7 +21,8 @@ export const Route = createFileRoute("/")({
   head: () => ({ meta: [{ title: "Univents" }] }),
   validateSearch: (search) => searchSchema.parse(search),
   beforeLoad: ({ search }) => {
-    if (search.as === "host") throw redirect({ to: "/organizar", replace: true });
+    if (search.as === "host")
+      throw redirect({ to: "/organizar", replace: true });
   },
   loader: () => warmQuery(appQueryClient, allPublicEventsQueryOptions()),
   component: HomePage,
@@ -31,8 +32,8 @@ function HomePage() {
   return (
     <div class="relative min-h-screen overflow-x-hidden bg-background pb-20 text-foreground antialiased md:pb-0">
       <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <header class="flex h-16 items-center justify-between gap-4 pr-10">
-          <div class="size-10">
+        <header class="flex h-16 items-center justify-between gap-2 sm:gap-4 sm:pr-10">
+          <div class="size-10 shrink-0">
             <Logo home variant="icon" priority imgClassName="object-left" />
           </div>
           <Link
