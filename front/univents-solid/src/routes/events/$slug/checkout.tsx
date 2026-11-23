@@ -98,6 +98,7 @@ function CheckoutPage() {
         slug: loaded.event.slug,
         name: loaded.event.full_name,
         editionId: loaded.edition.id,
+        editionName: loaded.edition.name,
         contactEmail: loaded.event.contact_email,
       });
       useCart(loaded.edition.id).clear();

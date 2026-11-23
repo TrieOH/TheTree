@@ -8,6 +8,7 @@ export type CheckoutEvent = {
   slug: string;
   name: string;
   editionId: string;
+  editionName?: string;
   contactEmail?: string;
 };
 
@@ -23,27 +24,33 @@ export const checkoutEventQueryOptions = (editionId: string) => ({
       `purchase-event:${editionId}`,
       null,
     );
-    if (
+    const cached =
       saved?.editionId === editionId &&
       typeof saved.slug === "string" &&
       typeof saved.name === "string"
-    )
-      return saved;
-    const events = await client.fetchQuery(allPublicEventsQueryOptions());
+        ? saved
+        : null;
+    if (cached?.editionName) return cached;
+    const events = await degradeTo(
+      client.fetchQuery(allPublicEventsQueryOptions()),
+      [],
+    );
     for (const event of events) {
       const editions = await degradeTo(
         client.fetchQuery(allPublicEditionsQueryOptions(event.id)),
         [],
       );
-      if (editions.some((edition) => edition.id === editionId)) {
+      const edition = editions.find((item) => item.id === editionId);
+      if (edition) {
         return {
           slug: event.slug,
           name: event.full_name,
           editionId,
+          editionName: edition.name,
           contactEmail: event.contact_email ?? undefined,
         };
       }
     }
-    return null;
+    return cached;
   },
 });

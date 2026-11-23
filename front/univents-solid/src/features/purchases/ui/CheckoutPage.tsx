@@ -1,3 +1,7 @@
+import {
+  downloadPurchaseReceipt,
+  paymentLabel,
+} from "../model/purchase-receipt";
 import { Button, buttonVariants } from "@trieoh/ui-solid";
 import { checkoutEventQueryOptions } from "../api/checkout-event";
 import { reservationSeconds, reservationClock } from "../model/reservation";
@@ -104,6 +108,21 @@ export default function CheckoutPage(props: {
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copyTimer));
   const catalogData = () => catalogQuery().data ?? {};
+  const [downloading, setDownloading] = createSignal(false);
+  const [receiptError, setReceiptError] = createSignal(false);
+
+  const downloadReceipt = async () => {
+    if (downloading()) return;
+    setReceiptError(false);
+    setDownloading(true);
+    try {
+      await downloadPurchaseReceipt(props.purchase, catalogData(), event());
+    } catch {
+      setReceiptError(true);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const [copied, setCopied] = createSignal(false);
   const [qrImage, setQrImage] = createSignal<string>();
@@ -479,14 +498,7 @@ export default function CheckoutPage(props: {
               <span class="sr-only">Forma de pagamento</span>
 
               <span class="font-medium text-foreground">
-                {props.purchase.payment_method === "pix"
-                  ? "Pix"
-                  : props.purchase.payment_method === "credit_card"
-                    ? "Cartão de crédito"
-                    : (props.purchase.payment_method ??
-                      (props.purchase.total_cents === 0
-                        ? "Gratuito"
-                        : "Cartão"))}
+                {paymentLabel(props.purchase)}
               </span>
             </div>
 
@@ -526,7 +538,10 @@ export default function CheckoutPage(props: {
               to="/profile"
               search={{ tab: "purchases" }}
               class={buttonVariants({
-                class: "min-h-11 w-full flex-none md:w-auto md:flex-1",
+                class:
+                  props.purchase.status === "approved"
+                    ? "min-h-11 w-full"
+                    : "min-h-11 w-full flex-none md:w-auto md:flex-1",
               })}
             >
               {props.purchase.status === "approved"
@@ -534,45 +549,68 @@ export default function CheckoutPage(props: {
                 : "Acompanhar minhas compras"}
             </Link>
             <Show
-              when={event()}
+              when={props.purchase.status === "approved"}
               fallback={
-                <Link
-                  to="/events"
-                  class={buttonVariants({
-                    variant: "outline",
-                    class: "min-h-11 w-full flex-none md:w-auto md:flex-1",
-                  })}
+                <Show
+                  when={event()}
+                  fallback={
+                    <Link
+                      to="/events"
+                      class={buttonVariants({
+                        variant: "outline",
+                        class: "min-h-11 w-full flex-none md:w-auto md:flex-1",
+                      })}
+                    >
+                      Ver eventos
+                    </Link>
+                  }
                 >
-                  Ver eventos
-                </Link>
+                  {(loaded) => (
+                    <Link
+                      to="/events/$slug"
+                      params={{ slug: loaded().slug }}
+                      search={{ edition: props.purchase.edition_id }}
+                      class={buttonVariants({
+                        variant: "outline",
+                        class: "min-h-11 w-full flex-none md:w-auto md:flex-1",
+                      })}
+                    >
+                      {["expired", "failed", "rejected", "cancelled"].includes(
+                        props.purchase.status,
+                      )
+                        ? "Conferir ingressos novamente"
+                        : "Voltar ao evento"}
+                    </Link>
+                  )}
+                </Show>
               }
             >
-              {(loaded) => (
-                <Link
-                  to="/events/$slug"
-                  params={{ slug: loaded().slug }}
-                  search={{ edition: props.purchase.edition_id }}
-                  class={buttonVariants({
-                    variant: "outline",
-                    class: "min-h-11 w-full flex-none md:w-auto md:flex-1",
-                  })}
-                >
-                  {["expired", "failed", "rejected", "cancelled"].includes(
-                    props.purchase.status,
-                  )
-                    ? "Conferir ingressos novamente"
-                    : "Voltar ao evento"}
-                </Link>
-              )}
+              <Button
+                variant="outline"
+                class="min-h-11 w-full flex-none md:w-auto md:flex-1"
+                disabled={downloading()}
+                onClick={downloadReceipt}
+              >
+                {downloading() ? "Preparando recibo…" : "Baixar recibo"}
+              </Button>
+              <Link
+                to="/"
+                class={buttonVariants({
+                  variant: "outline",
+                  class: "min-h-11 w-full flex-none md:w-auto md:flex-1",
+                })}
+              >
+                Voltar ao início
+              </Link>
+              <Show when={receiptError()}>
+                <p role="alert" class="w-full text-sm">
+                  Não foi possível baixar o recibo. Tente novamente.
+                </p>
+              </Show>
             </Show>
             <Show when={isPending()}>
               <p class="w-full text-xs text-muted-foreground">
                 O pedido continua pendente ao sair desta tela.
-              </p>
-            </Show>
-            <Show when={props.purchase.status === "approved"}>
-              <p class="w-full text-xs text-muted-foreground">
-                Seus ingressos e itens estão vinculados a esta compra.
               </p>
             </Show>
           </div>
