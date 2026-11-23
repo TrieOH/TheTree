@@ -24,7 +24,7 @@ export function OrderSummary(props: OrderSummaryProps) {
 
   return (
     <div class="w-full min-w-0">
-      <div class="flex items-center gap-3 border-b border-border pb-4">
+      <div class="flex items-center gap-3 border-b border-border pb-3">
         <span class="flex size-9 shrink-0 items-center justify-center bg-primary/10 text-primary">
           <Package class="size-4" />
         </span>
@@ -39,7 +39,7 @@ export function OrderSummary(props: OrderSummaryProps) {
           {(item) => {
             const subtotal = () => item.price_cents * item.quantity;
             return (
-              <div class="flex items-center gap-3 py-4">
+              <div class="flex items-center gap-3 py-3">
                 <span class="min-w-6 shrink-0 text-xs font-semibold text-primary">{item.quantity}×</span>
                 <div class="min-w-0 flex-1">
                   <p class="text-sm font-semibold leading-snug text-foreground">{item.name}</p>
@@ -52,7 +52,7 @@ export function OrderSummary(props: OrderSummaryProps) {
         </For>
       </div>
 
-      <div class="flex items-end justify-between gap-4 border-t border-border px-1 py-3">
+      <div class="flex items-end justify-between gap-4 border-t border-border px-1 pt-3">
         <div>
           <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total do pedido</p>
           <p class="mt-0.5 text-xs text-muted-foreground">

@@ -1,4 +1,4 @@
-import { Show, createSignal, createEffect, onCleanup, type Component } from "solid-js";
+import { Show, createSignal, createEffect, type Component } from "solid-js";
 import { Portal } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import XRaw from "~icons/lucide/x";
@@ -38,7 +38,7 @@ export function PaymentFormSheet(props: PaymentFormSheetProps) {
         props.onReady();
       }, 500);
 
-      onCleanup(() => clearTimeout(timer));
+      return () => clearTimeout(timer);
     },
   );
 

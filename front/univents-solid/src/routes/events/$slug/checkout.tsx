@@ -1,14 +1,18 @@
+import {
+  AlertModal,
+  Button,
+  Input,
+  FormError,
+  Switch,
+  MultiStepStepper,
+} from "@trieoh/ui-solid";
+import { classifyError } from "@/shared/lib/service-error";
 import { editionSearch } from "@/features/editions/model/public-edition";
 import { appSessionStorage } from "@/shared/lib/browser-storage";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import {
-  Show,
-  createSignal,
-  untrack,
-  type Component,
-} from "solid-js";
+import { Show, createSignal, untrack, type Component } from "solid-js";
 import CheckRaw from "~icons/lucide/check";
 import GiftRaw from "~icons/lucide/gift";
 import LockRaw from "~icons/lucide/lock";
@@ -22,7 +26,6 @@ import {
   type CheckoutPayment,
 } from "@/features/purchases/model/checkout";
 import { requireAuth } from "@/features/auths/lib/route-guard";
-import { toast } from "@/shared/ui/toast";
 import { myTicketQueryOptions } from "@/features/tickets/api";
 import {
   checkoutPageQueryOptions,
@@ -54,39 +57,72 @@ function CheckoutPage() {
   const submitCheckoutMutation = useCreateCheckoutMutation();
   const { auth } = useAuth();
   const [submitting, setSubmitting] = createSignal(false);
+  const [submitError, setSubmitError] = createSignal<string>();
+  const [checkPurchases, setCheckPurchases] = createSignal(false);
   const dataQuery = useQuery<CheckoutPageData | null>(() =>
     checkoutPageQueryOptions(params().slug, search().edition),
   );
 
   const submitCheckout = async (
     loaded: CheckoutPageData,
-    items: ReturnType<typeof useCart>["items"] extends () => infer T ? T : never,
+    items: ReturnType<typeof useCart>["items"] extends () => infer T
+      ? T
+      : never,
     payment?: CheckoutPayment,
     gift?: { name: string; email: string },
   ) => {
+    if (submitting()) return;
+    setSubmitError(undefined);
+    setCheckPurchases(false);
     const actor = auth.profile();
     if (!actor?.id || !actor.email) {
-      toast.error("Complete sua conta antes de comprar.");
+      setSubmitError("Complete sua conta antes de comprar.");
       return;
     }
     setSubmitting(true);
     try {
       const result = await submitCheckoutMutation.mutateAsync({
         editionId: loaded.edition.id,
-        data: checkoutRequest(items, { id: actor.id, email: actor.email }, payment, gift),
+        data: checkoutRequest(
+          items,
+          { id: actor.id, email: actor.email },
+          payment,
+          gift,
+        ),
       });
-      appSessionStorage.set(`purchase-ws:${result.purchase_id}`, result.ws_token);
+      appSessionStorage.set(
+        `purchase-ws:${result.purchase_id}`,
+        result.ws_token,
+      );
+      appSessionStorage.setJson(`purchase-event:${loaded.edition.id}`, {
+        slug: loaded.event.slug,
+        name: loaded.event.full_name,
+        editionId: loaded.edition.id,
+        contactEmail: loaded.event.contact_email,
+      });
       useCart(loaded.edition.id).clear();
       await navigate({
         to: "/checkouts/$purchaseId",
         params: { purchaseId: result.purchase_id },
       });
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível iniciar o pagamento.",
+      const failure = classifyError(
+        error instanceof Error ? (error.cause ?? error) : error,
       );
+      if (failure.status === 409) {
+        setSubmitError(
+          "Algum item ou condição do pedido mudou. Volte ao evento e revise seu carrinho.",
+        );
+      } else if (failure.status === 400 && payment) {
+        setSubmitError(
+          "Não foi possível iniciar o pagamento. Confira os dados e tente novamente ou escolha outra forma de pagamento.",
+        );
+      } else {
+        setCheckPurchases(true);
+        setSubmitError(
+          "Não conseguimos verificar se o pedido foi criado. Veja suas compras antes de tentar novamente.",
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -113,7 +149,9 @@ function CheckoutPage() {
               eventName={loaded.event.full_name}
               slug={loaded.event.slug}
               submitting={submitting()}
-              accountEmail={auth.profile()?.email ?? ""}
+              submitError={submitError()}
+              checkPurchases={checkPurchases()}
+              contactEmail={loaded.event.contact_email ?? undefined}
               heldTicket={Boolean(loaded.heldTicket)}
               payssagePublicKey={loaded.event.payssage_public_key ?? undefined}
               submit={(items, payment, gift) =>
@@ -130,7 +168,7 @@ function CheckoutPage() {
 /** The form's header and its two columns (summary, payment) at the loaded sizes. */
 function CheckoutSkeleton() {
   return (
-    <div class="mx-auto w-full max-w-6xl px-4 pb-44 pt-6 sm:px-6 md:pb-36 md:pt-12">
+    <div class="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pb-36 md:pt-12">
       <div class="mb-6 space-y-3 border-b border-border pb-5 md:mb-8 md:pb-6">
         <div class="h-6 w-48 animate-pulse rounded bg-muted" />
         <div class="h-8 w-56 animate-pulse rounded bg-muted" />
@@ -149,28 +187,70 @@ function CheckoutForm(props: {
   eventName: string;
   slug: string;
   submitting: boolean;
-  accountEmail: string;
+  submitError?: string;
+  checkPurchases?: boolean;
+  contactEmail?: string;
   heldTicket: boolean;
   payssagePublicKey?: string;
   submit: (
-    items: ReturnType<typeof useCart>["items"] extends () => infer T ? T : never,
+    items: ReturnType<typeof useCart>["items"] extends () => infer T
+      ? T
+      : never,
     payment?: CheckoutPayment,
     gift?: { name: string; email: string },
   ) => Promise<void>;
 }) {
   const cart = useCart(untrack(() => props.editionId));
+  const navigate = Route.useNavigate();
   const [gift, setGift] = createSignal(false);
   const [giftName, setGiftName] = createSignal("");
   const [giftEmail, setGiftEmail] = createSignal("");
+  const [attempted, setAttempted] = createSignal(false);
+  const [leaveOpen, setLeaveOpen] = createSignal(false);
+  const nameError = () =>
+    attempted() && gift() && !giftName().trim()
+      ? "Informe o nome de quem receberá o ingresso."
+      : undefined;
+  const emailError = () =>
+    attempted() &&
+    gift() &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmail().trim())
+      ? "Informe um e-mail válido para entregar o ingresso."
+      : undefined;
+  const ticketError = () => hasTicket() && heldTicket() && !gift();
+  const validate = () => {
+    setAttempted(true);
+    if (nameError() || emailError() || ticketError()) {
+      document
+        .getElementById(
+          ticketError()
+            ? "gift-switch"
+            : nameError()
+              ? "gift-name"
+              : "gift-email",
+        )
+        ?.focus();
+      return false;
+    }
+    return !props.submitting;
+  };
+  const returnToEvent = () => {
+    void navigate({
+      to: "/events/$slug",
+      params: { slug: props.slug },
+      search: { edition: props.editionId },
+    });
+  };
 
   const hasTicket = () => cart.items().some((item) => item.type === "ticket");
   const totalCents = cart.total;
 
   // Ticket query to show held-ticket warning
-  const ticketQuery = useQuery(() =>
-    myTicketQueryOptions(untrack(() => props.editionId)),
-  );
-  const heldTicket = () => ticketQuery().data ?? null;
+  const ticketQuery = useQuery(() => ({
+    ...myTicketQueryOptions(untrack(() => props.editionId)),
+  }));
+  const paymentUnavailable = () => totalCents() > 0 && !props.payssagePublicKey;
+  const heldTicket = () => props.heldTicket || Boolean(ticketQuery().data);
 
   if (cart.items().length === 0) {
     return (
@@ -192,18 +272,7 @@ function CheckoutForm(props: {
   }
 
   const handleSubmitPayment = (payment?: CheckoutPayment) => {
-    if (hasTicket() && heldTicket() && !gift()) {
-      toast.warning("Você já possui um ingresso. Marque a compra como presente para continuar.");
-      return;
-    }
-    if (gift() && !giftName().trim()) {
-      toast.error("Informe o nome de quem receberá o presente");
-      return;
-    }
-    if (gift() && !giftEmail().includes("@")) {
-      toast.error("Informe um e-mail válido para o presente.");
-      return;
-    }
+    if (!validate()) return;
     void props.submit(
       cart.items(),
       payment,
@@ -214,22 +283,17 @@ function CheckoutForm(props: {
   };
 
   return (
-    <div class="mx-auto w-full max-w-6xl px-4 pb-44 pt-6 sm:px-6 md:pb-36 md:pt-12">
+    <div class="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pb-24 lg:pb-8 lg:pt-4">
       {/* Header + stepper */}
-      <div class="mb-6 border-b border-border pb-5 md:mb-8 md:pb-6">
-        <div class="mb-3 flex items-center gap-2 text-xs font-medium text-primary md:mb-4">
-          <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <LucideCheck class="size-3.5" />
-          </span>
-          <span class="hidden sm:inline">Pedido conferido</span>
-          <span class="h-px w-6 bg-border sm:w-8" />
-          <span class="flex size-6 shrink-0 items-center justify-center rounded-full border border-primary">
-            2
-          </span>
-          <span class="text-muted-foreground">
-            {totalCents() === 0 ? "Confirmação" : "Pagamento"}
-          </span>
-        </div>
+      <div class="mb-6 border-b border-border pb-5 lg:mb-4 lg:pb-3">
+        <MultiStepStepper
+          steps={[
+            { title: "Conferir pedido" },
+            { title: totalCents() === 0 ? "Confirmação" : "Pagamento" },
+          ]}
+          currentStep={0}
+          class="mb-3 max-w-lg"
+        />
         <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">
           Finalizar compra
         </h1>
@@ -238,78 +302,92 @@ function CheckoutForm(props: {
         </p>
       </div>
 
-      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-8">
-        <div class="space-y-4 lg:space-y-5">
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-5">
+        <div class="space-y-4 lg:space-y-3">
           {/* Order summary */}
-          <section class="rounded-md border border-border bg-card p-4 shadow-sm sm:p-5 md:p-6">
+          <section class="rounded-md border border-border bg-card p-4 shadow-sm sm:p-5 lg:p-4">
             <OrderSummary
               items={cart.items()}
               totalCents={totalCents()}
               title="Seu pedido"
             />
+            <a
+              href="#payment-section"
+              class="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4 md:hidden"
+            >
+              {paymentUnavailable()
+                ? "Ver opções do evento"
+                : totalCents() === 0
+                  ? "Ir para confirmação"
+                  : "Ir para pagamento"}
+            </a>
           </section>
 
           {/* Gift section */}
           <Show when={hasTicket()}>
-            <section class="rounded-md border border-border bg-card p-4 shadow-sm sm:p-5 md:p-6">
-              <Show when={heldTicket()}>
+            <section class="rounded-md border border-border bg-card p-4 shadow-sm sm:p-5 lg:p-4">
+              <Show when={ticketError()}>
                 <div class="mb-5 flex gap-3 border-l-2 border-amber-500 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
                   <LucideAlertTriangle class="mt-0.5 size-4 shrink-0" />
-                  <p>
-                    Você já possui um ingresso.
-                    Para comprar outro, marque abaixo que ele é um presente.
+                  <p id="ticket-error">
+                    Você já possui um ingresso. Para comprar outro, marque
+                    abaixo que ele é um presente.
                   </p>
                 </div>
               </Show>
 
-              <button
-                type="button"
-                aria-pressed={gift() ? 'true' : 'false'}
-                onClick={() => setGift((v) => !v)}
-                class="flex w-full items-center gap-3 text-left focus-visible:outline-none sm:gap-4"
-              >
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary sm:size-11">
-                  <LucideGift class="size-5" />
-                </span>
-                <span class="flex-1">
-                  <span class="block text-sm font-semibold sm:text-base">
+              <div class="flex items-center gap-4">
+                <LucideGift class="size-5 shrink-0 text-primary" />
+                <label for="gift-switch" class="flex-1 cursor-pointer">
+                  <span class="block font-semibold">
                     Este ingresso é um presente?
                   </span>
-                  <span class="block text-xs text-muted-foreground sm:text-sm">
-                    Enviaremos o ingresso diretamente para quem você escolher.
+                  <span class="block text-sm text-muted-foreground">
+                    Enviaremos o ingresso para quem você escolher.
                   </span>
-                </span>
-                <span
-                  class={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${gift() ? 'border-primary bg-primary' : 'border-border bg-muted'}`}
-                >
-                  <span
-                    class={`absolute inset-y-0 my-auto size-4 rounded-full shadow-sm ring-1 transition-all ${gift() ? 'translate-x-6 bg-primary-foreground ring-primary-foreground/30' : 'translate-x-1 bg-background ring-border'}`}
-                  />
-                </span>
-              </button>
+                </label>
+                <Switch
+                  id="gift-switch"
+                  checked={gift()}
+                  onChange={setGift}
+                  disabled={props.submitting}
+                  aria-describedby={ticketError() ? "ticket-error" : undefined}
+                />
+              </div>
 
               <Show when={gift()}>
-                <div class="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-5 sm:grid-cols-2">
+                <div class="mt-3 grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
                   <div class="space-y-2">
                     <label for="gift-name" class="block text-sm font-medium">
                       Nome de quem vai receber
                     </label>
-                    <input
+                    <Input
                       id="gift-name"
                       required
+                      disabled={props.submitting}
+                      aria-invalid={Boolean(nameError())}
+                      aria-describedby={
+                        nameError() ? "gift-name-error" : undefined
+                      }
                       value={giftName()}
                       onInput={(e) => setGiftName(e.currentTarget.value)}
                       placeholder="Nome completo"
                       class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
                     />
+                    <FormError id="gift-name-error">{nameError()}</FormError>
                   </div>
                   <div class="space-y-2">
                     <label for="gift-email" class="block text-sm font-medium">
                       E-mail para entrega
                     </label>
-                    <input
+                    <Input
                       id="gift-email"
                       type="email"
+                      disabled={props.submitting}
+                      aria-invalid={Boolean(emailError())}
+                      aria-describedby={
+                        emailError() ? "gift-email-error" : undefined
+                      }
                       required
                       autocomplete="email"
                       value={giftEmail()}
@@ -317,11 +395,12 @@ function CheckoutForm(props: {
                       placeholder="presente@exemplo.com"
                       class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
                     />
+                    <FormError id="gift-email-error">{emailError()}</FormError>
                   </div>
                   <p class="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
                     <LucideMail class="size-3.5 shrink-0" /> O presenteado
                     receberá as instruções após a confirmação
-                    {totalCents() === 0 ? '.' : ' do pagamento.'}
+                    {totalCents() === 0 ? "." : " do pagamento."}
                   </p>
                 </div>
               </Show>
@@ -334,7 +413,7 @@ function CheckoutForm(props: {
           id="payment-section"
           class="scroll-mt-20 overflow-hidden rounded-md border border-primary/20 bg-card shadow-md shadow-primary/5 lg:sticky lg:top-6"
         >
-          <div class="border-b border-border bg-primary/5 p-5 sm:p-6">
+          <div class="border-b border-border bg-primary/5 p-5 lg:p-4">
             <div class="mb-2 flex items-center gap-2 text-primary">
               <Show
                 when={totalCents() === 0}
@@ -347,36 +426,69 @@ function CheckoutForm(props: {
               </span>
             </div>
             <h2 class="text-lg font-bold sm:text-xl">
-              {totalCents() === 0
-                ? 'Confirme seu pedido'
-                : 'Como você prefere pagar?'}
+              {paymentUnavailable()
+                ? "Pagamento indisponível"
+                : totalCents() === 0
+                  ? "Confirme seu pedido"
+                  : "Como você prefere pagar?"}
             </h2>
-            <p class="mt-1 text-sm text-muted-foreground">
-              {totalCents() === 0
-                ? 'Nenhum dado de pagamento será necessário.'
-                : 'Escolha uma opção para continuar com segurança.'}
-            </p>
+            <Show when={!paymentUnavailable()}>
+              <p class="mt-1 text-sm text-muted-foreground">
+                {totalCents() === 0
+                  ? "Nenhum dado de pagamento será necessário."
+                  : "Escolha uma opção para continuar com segurança."}
+              </p>
+            </Show>
           </div>
 
-          <div class="p-5 sm:p-6">
+          <div class="p-5 lg:p-4">
+            <Show when={props.submitError}>
+              <div
+                role="alert"
+                class="mb-3 space-y-1 border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-sm"
+              >
+                <p class="font-semibold">Confira antes de continuar</p>
+                <p>{props.submitError}</p>
+                <Show when={props.checkPurchases}>
+                  <Link
+                    to="/profile"
+                    search={{ tab: "purchases" }}
+                    class="text-sm underline underline-offset-4"
+                  >
+                    Ver minhas compras
+                  </Link>
+                </Show>
+              </div>
+            </Show>
             <Show
               when={totalCents() === 0}
               fallback={
                 <Show
                   when={props.payssagePublicKey}
                   fallback={
-                    <p class="text-sm text-muted-foreground">
-                      Este evento ainda não configurou o recebimento de pagamentos.
-                    </p>
+                    <div class="space-y-3 text-sm">
+                      <p class="text-muted-foreground">
+                        A organização ainda não habilitou os pagamentos deste
+                        evento.
+                      </p>
+                      <Show when={props.contactEmail}>
+                        <a
+                          href={`mailto:${props.contactEmail}`}
+                          class="block underline underline-offset-4"
+                        >
+                          Falar com a organização
+                        </a>
+                      </Show>
+                    </div>
                   }
                 >
-                  {(key) => (
-                    <PaymentProviderSelector
-                      amount={totalCents()}
-                      sellerPublicKey={key()}
-                      handleSubmit={(payment) => handleSubmitPayment(payment)}
-                    />
-                  )}
+                  <PaymentProviderSelector
+                    disabled={props.submitting || ticketError()}
+                    beforeSelect={validate}
+                    amount={totalCents()}
+                    sellerPublicKey={props.payssagePublicKey ?? ""}
+                    handleSubmit={(payment) => handleSubmitPayment(payment)}
+                  />
                 </Show>
               }
             >
@@ -390,64 +502,67 @@ function CheckoutForm(props: {
                     Conclua agora sem informar dados de pagamento.
                   </p>
                 </div>
-                <button
+                <Button
                   type="button"
-                  class="h-12 w-full flex items-center justify-between rounded-md bg-primary px-5 text-base font-semibold text-primary-foreground shadow-md shadow-primary/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                  disabled={props.submitting}
+                  class="h-10 w-full"
+                  disabled={props.submitting || ticketError()}
                   onClick={() => handleSubmitPayment()}
                 >
-                  <Show when={!props.submitting} fallback="Confirmando…">
-                    <span>
-                      <span class="sm:hidden">Finalizar grátis</span>
-                      <span class="hidden sm:inline">Finalizar pedido gratuito</span>
-                    </span>
-                    <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15">
-                      <LucideCheck class="size-4" />
-                    </span>
-                  </Show>
-                </button>
+                  {props.submitting
+                    ? "Confirmando…"
+                    : "Finalizar pedido gratuito"}
+                </Button>
               </div>
             </Show>
+            <Button
+              variant={paymentUnavailable() ? "outline" : "destructive"}
+              class={
+                paymentUnavailable()
+                  ? "mt-3 h-10 w-full"
+                  : "mt-2 h-10 w-full bg-red-700 text-white hover:bg-red-800"
+              }
+              disabled={props.submitting}
+              onClick={() =>
+                paymentUnavailable() ? returnToEvent() : setLeaveOpen(true)
+              }
+            >
+              {paymentUnavailable() ? "Voltar ao evento" : "Cancelar compra"}
+            </Button>
           </div>
 
-          {/* Footer badges */}
-          <div class="grid grid-cols-2 gap-3 border-t border-border bg-muted/30 px-5 py-4 text-xs text-muted-foreground sm:px-6">
-            <span class="flex items-center gap-2">
-              <Show
-                when={totalCents() === 0}
-                fallback={<LucideShieldCheck class="size-4 shrink-0 text-primary" />}
-              >
+          <Show when={!paymentUnavailable()}>
+            <div class="grid grid-cols-2 gap-3 border-t border-border bg-muted/30 px-5 py-3 text-xs text-muted-foreground sm:px-6">
+              <span class="flex items-center gap-2">
+                <Show
+                  when={totalCents() === 0}
+                  fallback={
+                    <LucideShieldCheck class="size-4 shrink-0 text-primary" />
+                  }
+                >
+                  <LucideCheck class="size-4 shrink-0 text-primary" />
+                </Show>
+                {totalCents() === 0 ? "Sem cobrança" : "Pagamento protegido"}
+              </span>
+              <span class="flex items-center gap-2">
                 <LucideCheck class="size-4 shrink-0 text-primary" />
-              </Show>
-              {totalCents() === 0 ? 'Sem cobrança' : 'Pagamento protegido'}
-            </span>
-            <span class="flex items-center gap-2">
-              <LucideCheck class="size-4 shrink-0 text-primary" />
-              {totalCents() === 0 ? 'Confirmação imediata' : 'Status em tempo real'}
-            </span>
-          </div>
+                {totalCents() === 0
+                  ? "Confirmação imediata"
+                  : "Status em tempo real"}
+              </span>
+            </div>
+          </Show>
         </section>
       </div>
 
-      {/* Sticky mobile summary bar */}
-      <div class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur supports-backdrop-filter:bg-card/80 md:hidden">
-        <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <div>
-            <p class="text-xs text-muted-foreground">Total</p>
-            <p class="text-lg font-bold leading-tight">
-              {totalCents() === 0 ? 'Gratuito' : formatMoney(totalCents())}
-            </p>
-          </div>
-          <a href="#payment-section">
-            <button
-              type="button"
-              class="h-10 px-6 rounded-md bg-primary text-sm font-semibold text-primary-foreground shadow transition-colors"
-            >
-              {totalCents() === 0 ? 'Finalizar pedido' : 'Ir para pagamento'}
-            </button>
-          </a>
-        </div>
-      </div>
+      <AlertModal
+        open={leaveOpen()}
+        onOpenChange={setLeaveOpen}
+        title="Cancelar checkout?"
+        description="Seus itens permanecem no carrinho. Nenhum pagamento será iniciado ao sair desta tela."
+        confirmLabel="Voltar ao evento"
+        cancelLabel="Continuar compra"
+        onConfirm={returnToEvent}
+      />
     </div>
   );
 }

@@ -50,7 +50,7 @@ interface PaymentMethodSelectorProps {
 
 export function PaymentMethodSelector(props: PaymentMethodSelectorProps) {
   return (
-    <div class="w-full min-w-0 space-y-4">
+    <div class="w-full min-w-0 space-y-2">
       {/* Header */}
       <div class="flex items-center gap-2 pb-2 border-b border-border">
         <Lock class="w-4 h-4 text-primary" />
@@ -80,7 +80,7 @@ export function PaymentMethodSelector(props: PaymentMethodSelectorProps) {
                   }}
                   disabled={isDisabled()}
                   class={
-                    'w-full flex items-center gap-3 p-3 text-left transition-all rounded-none border' +
+                    'w-full flex items-center gap-3 px-3 py-2 text-left transition-all rounded-none border' +
                     (isSelected() ? ' border-primary' : ' border-border') +
                     (isDisabled() ? ' opacity-50 cursor-not-allowed' : '')
                   }

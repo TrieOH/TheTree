@@ -21,6 +21,8 @@ export {
 } from "./button";
 export {
   Field,
+  FormError,
+  type FormErrorProps,
   Input,
   Label,
   Textarea,
