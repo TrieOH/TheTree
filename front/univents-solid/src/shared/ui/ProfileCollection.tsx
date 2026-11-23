@@ -47,7 +47,7 @@ export function ProfileCollection<T>(props: {
       renderItems={(slice) => props.renderItems(slice)}
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none sm:px-0 sm:py-6"
+          variant="plain"
           icon={<SearchX class="size-6" aria-hidden="true" />}
           title="Nenhum resultado"
           description="Tente outro termo ou limpe os filtros para ver todos os registros."

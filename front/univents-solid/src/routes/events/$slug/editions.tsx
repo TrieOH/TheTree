@@ -1,3 +1,4 @@
+import CalendarDays from "~icons/lucide/calendar-days";
 import { Button, EmptyState, PaginatedContainer, type SortState } from "@trieoh/ui-solid";
 import { Link, createFileRoute } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
@@ -150,9 +151,20 @@ function EditionGroups(props: { editions: EditionI[]; eventSlug: string }) {
                 </For>
               )}
               emptyState={
-                <EmptyState title="Nenhuma edição encontrada" description="Tente outro nome, ano ou local, ou altere o filtro de status." action={
-                  <Button variant="outline" onClick={() => void navigate({ search: {}, replace: true, resetScroll: false })}>Limpar filtros</Button>
-                } />
+                <EmptyState
+                  variant="plain"
+                  icon={<CalendarDays class="size-6" aria-hidden="true" />}
+                  title="Nenhuma edição encontrada"
+                  description="Tente outro nome, ano ou local, ou altere o filtro de status."
+                  action={
+                    <Button
+                      variant="outline"
+                      onClick={() => void navigate({ search: {}, replace: true, resetScroll: false })}
+                    >
+                      Limpar filtros
+                    </Button>
+                  }
+                />
               }
             />
           )}

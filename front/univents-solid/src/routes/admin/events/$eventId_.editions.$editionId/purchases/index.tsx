@@ -159,7 +159,7 @@ function AdminEditionPurchasesContent(props: {
       itemLabel="compras"
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none"
+          variant="plain"
           icon={<ShoppingBag class="size-6 text-foreground/70" />}
           eyebrow="Compras da edição"
           title="Nenhuma compra encontrada"

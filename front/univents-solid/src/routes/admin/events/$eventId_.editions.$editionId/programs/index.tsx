@@ -565,6 +565,7 @@ function AdminProgramsRoute(): JSX.Element {
             itemLabel="programas"
             emptyState={
               <EmptyState
+                variant="plain"
                 icon={<CalendarDays class="size-6 text-foreground/70" />}
                 eyebrow="Programação"
                 title="Nenhum programa cadastrado"

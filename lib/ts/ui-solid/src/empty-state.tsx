@@ -5,6 +5,7 @@ import { cn } from "./lib/cn";
 
 export interface EmptyStateProps {
   shape?: Shape;
+  variant?: "card" | "plain";
   /** Pass an icon element; this package deliberately carries no icon library. */
   icon?: JSX.Element;
   eyebrow?: JSX.Element;
@@ -18,12 +19,18 @@ export function EmptyState(props: EmptyStateProps) {
   return (
     <div
       class={cn(
-        "relative overflow-hidden rounded-2xl border border-border/60 bg-card px-6 py-8 text-center shadow-sm sm:px-8 sm:py-10",
+        "relative text-center",
+        props.variant === "plain"
+          ? "px-0 py-4 sm:py-6"
+          : "overflow-hidden rounded-2xl border border-border/60 bg-card px-6 py-8 shadow-sm sm:px-8 sm:py-10",
         shapeClass(props.shape, "surface"),
         props.class,
       )}
     >
-      <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_42%)]" />
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_42%)]"
+      />
 
       <div class="relative z-10 mx-auto flex max-w-md flex-col items-center">
         <Show when={props.eyebrow}>

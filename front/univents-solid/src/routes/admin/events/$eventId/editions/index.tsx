@@ -257,7 +257,7 @@ function AdminEventEditionsContent(props: {
       itemLabel="edições"
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none"
+          variant="plain"
           icon={<CalendarDays class="size-6 text-foreground/70" />}
           eyebrow="Edições do evento"
           title="Nenhuma edição cadastrada"

@@ -427,7 +427,7 @@ function AdminEditionBadgesRoute(): JSX.Element {
                 itemLabel="templates"
                 emptyState={
                   <EmptyState
-                    class="border-0 bg-transparent px-0 py-4 shadow-none"
+                    variant="plain"
                     icon={<BadgeCheck class="size-6 text-foreground/70" />}
                     eyebrow="Crachás da edição"
                     title="Nenhum template cadastrado"
@@ -552,7 +552,7 @@ function AdminEditionBadgesRoute(): JSX.Element {
                 }
                 emptyState={
                   <EmptyState
-                    class="border-0 bg-transparent px-0 py-4 shadow-none"
+                    variant="plain"
                     icon={<BadgeCheck class="size-6 text-foreground/70" />}
                     eyebrow="Crachás emitidos"
                     title="Nenhum crachá emitido"

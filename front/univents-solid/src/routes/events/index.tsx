@@ -133,7 +133,7 @@ function EventsPage() {
               )}
               emptyState={
                 <EmptyState
-                  class="border-0 bg-transparent px-0 py-4 shadow-none"
+                  variant="plain"
                   icon={<Calendar class="size-6" />}
                   title="Nenhum evento encontrado"
                   description={

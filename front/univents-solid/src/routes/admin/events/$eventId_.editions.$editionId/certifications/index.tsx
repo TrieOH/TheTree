@@ -170,7 +170,7 @@ function AdminEditionCertificationsRoute(): JSX.Element {
               itemLabel="templates"
               emptyState={
                 <EmptyState
-                  class="border-0 bg-transparent px-0 py-4 shadow-none"
+                  variant="plain"
                   icon={<Award class="size-6 text-foreground/70" />}
                   eyebrow="Certificações"
                   title="Nenhum template cadastrado"
