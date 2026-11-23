@@ -1,6 +1,13 @@
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { JSX } from "@solidjs/web";
-import { type Accessor, For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import {
+  type Accessor,
+  For,
+  Show,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from "solid-js";
 import { QrRenderer } from "@/features/editor/qr-renderer";
 import { StaticText } from "@/features/editor/static-text";
 import { DEFAULT_BADGE_TEMPLATE } from "../default-template";
@@ -65,7 +72,11 @@ function previewText(
         text: run.text.replace(/\{\{([^}]+)\}\}/g, (_, rawKey: string) => {
           const key = rawKey.trim();
           if (v[key] !== undefined && v[key] !== "") return v[key];
-          if (key === "ticket_name" || key === "ticket_type" || key === "ticket") {
+          if (
+            key === "ticket_name" ||
+            key === "ticket_type" ||
+            key === "ticket"
+          ) {
             const ticketVal = v.ticket_name ?? v.ticket_type ?? v.ticket;
             if (ticketVal) return ticketVal;
           }
@@ -224,6 +235,10 @@ function BadgeElementPreview(props: {
   actionUrl: Accessor<string>;
 }): JSX.Element {
   const el = () => props.element;
+  const image = () => {
+    const element = el();
+    return element.type === "image" ? element : undefined;
+  };
 
   return (
     <div
@@ -249,12 +264,19 @@ function BadgeElementPreview(props: {
         />
       </Show>
 
-      <Show when={el().type === "image"}>
-        <img
-          src={resolveStorageUrl((el() as Extract<BadgeElement, { type: "image" }>).src)}
-          alt="Elemento"
-          class="h-full w-full object-contain pointer-events-none"
-        />
+      <Show when={image()}>
+        {(item) => (
+          <img
+            src={resolveStorageUrl(item().src)}
+            alt=""
+            class="h-full w-full pointer-events-none"
+            style={{
+              "object-fit": item().fit,
+              opacity: item().opacity,
+              "border-radius": `${item().radius}px`,
+            }}
+          />
+        )}
       </Show>
 
       <Show when={el().type === "qr"}>
