@@ -21,7 +21,7 @@ export function ProfileTabContent(props: {
   ownProfile: boolean;
 }) {
   return (
-    <div class="mx-auto mt-5 max-w-7xl px-4">
+    <div class="mx-auto mt-5 w-full min-w-0 max-w-7xl px-3 sm:px-4">
       <Switch>
         <Match when={props.tab === "badges"}>
           <BadgesTab

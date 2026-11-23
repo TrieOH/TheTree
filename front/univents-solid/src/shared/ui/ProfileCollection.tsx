@@ -25,6 +25,7 @@ export function ProfileCollection<T>(props: {
     <PaginatedContainer<T>
       items={items()}
       layout="custom"
+      class="max-sm:[&>header]:flex-col max-sm:[&>header]:items-stretch max-sm:[&>header>div]:w-full max-sm:[&>header>div]:basis-auto"
       pageSize={6}
       itemLabel={props.itemLabel}
       filterValue={query()}
@@ -39,7 +40,7 @@ export function ProfileCollection<T>(props: {
           value={filter()}
           options={[{ value: "", label: props.filterLabel }, ...props.filters]}
           searchable={false}
-          class="min-w-44"
+          class="w-full min-w-0 sm:min-w-44"
           onChange={setFilter}
         />
       }

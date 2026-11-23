@@ -31,7 +31,7 @@ export function ProfileHeader(props: {
   const bannerUrl = () => resolveStorageUrl(props.profile.bannerUrl);
 
   return (
-    <section class="relative w-full border-b border-border bg-card shadow-md">
+    <section class="relative min-w-0 w-full border-b border-border bg-card shadow-md">
       <div class="h-40 w-full overflow-hidden bg-background bg-linear-to-br from-primary/40 via-primary/15 to-muted sm:h-48 md:h-56">
         {bannerUrl() && (
           <img
@@ -101,13 +101,13 @@ export function ProfileHeader(props: {
         </div>
       </div>
       <div class="relative mx-auto max-w-7xl">
-        <nav class="flex overflow-x-auto px-4 pr-12 sm:pr-4">
+        <nav aria-label="Abas do perfil" class="flex min-w-0 flex-wrap px-2 sm:px-4">
           <For each={PROFILE_TABS.filter((tab) => props.ownProfile || tab === "about" || tab === "badges")}>
             {(tab) => (
               <button
                 type="button"
                 class={cn(
-                  "shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors",
+                  "min-w-0 flex-1 border-b-2 px-1 py-3 text-xs font-medium transition-colors sm:flex-none sm:px-4 sm:text-sm",
                   props.activeTab === tab
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground",
@@ -119,12 +119,6 @@ export function ProfileHeader(props: {
             )}
           </For>
         </nav>
-        {props.ownProfile && (
-          <div
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-r from-transparent to-card sm:hidden"
-          />
-        )}
       </div>
     </section>
   );
@@ -140,13 +134,13 @@ function Identity(props: {
     <div class={cn(props.centered ? "text-center" : "text-left")}>
       <div
         class={cn(
-          "flex items-baseline gap-2",
+          "flex flex-wrap items-baseline gap-2",
           props.centered && "justify-center",
         )}
       >
         <h1
           class={cn(
-            "font-semibold tracking-tight text-card-foreground",
+            "min-w-0 font-semibold tracking-tight text-card-foreground wrap-anywhere",
             props.centered ? "text-2xl" : "text-3xl",
           )}
         >
@@ -159,7 +153,7 @@ function Identity(props: {
         )}
       </div>
       {props.handle && (
-        <p class="text-sm text-muted-foreground">
+        <p class="text-sm text-muted-foreground wrap-anywhere">
           @{props.handle.replace(/^@/, "")}
         </p>
       )}

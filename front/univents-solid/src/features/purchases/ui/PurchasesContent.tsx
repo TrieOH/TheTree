@@ -119,16 +119,16 @@ function OrderCard(props: { purchase: Purchase }) {
     <Link
       to="/checkouts/$purchaseId"
       params={{ purchaseId: props.purchase.purchase_id }}
-      class="block"
+      class="block min-w-0"
     >
-      <article class="flex gap-3 rounded-md border border-border bg-card p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md sm:p-4">
+      <article class="flex min-w-0 gap-2 rounded-md border border-border bg-card p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md sm:gap-3 sm:p-4">
         <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
           <ShoppingBag />
         </span>
 
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
-            <h3 class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h3 class="w-full min-w-0 text-sm font-semibold text-foreground wrap-anywhere sm:w-auto sm:flex-1">
               {event().data?.name ?? "Pedido"}
             </h3>
             <span class={`shrink-0 text-xs font-medium ${tone()[1]}`}>
@@ -136,8 +136,8 @@ function OrderCard(props: { purchase: Purchase }) {
             </span>
           </div>
 
-          <div class="mt-1 flex items-center justify-between gap-2">
-            <p class="min-w-0 truncate text-xs text-muted-foreground">
+          <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+            <p class="min-w-0 text-xs text-muted-foreground wrap-anywhere">
               {date()} · {itemCount()}
               {payment() && ` · ${payment()}`}
             </p>
