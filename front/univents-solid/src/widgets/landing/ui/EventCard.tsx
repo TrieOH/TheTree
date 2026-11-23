@@ -1,3 +1,4 @@
+import { eventMonogram } from "@/features/events/lib/event-monogram";
 import { Link } from "@tanstack/solid-router";
 import { cn } from "@trieoh/ui-solid";
 import type { Event } from "@trieoh/univents-api/schemas";
@@ -43,7 +44,7 @@ export function EventCard(props: {
             fallback={
               <div class="flex h-full items-center justify-center bg-linear-to-br from-muted to-muted/50">
                 <span class="text-sm font-semibold md:text-xl text-muted-foreground/40">
-                  {props.event.acronym ?? props.event.full_name.charAt(0)}
+                  {eventMonogram(props.event.full_name, props.event.acronym)}
                 </span>
               </div>
             }

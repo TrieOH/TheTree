@@ -1,3 +1,4 @@
+import { eventMonogram } from "@/features/events/lib/event-monogram";
 import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
@@ -203,10 +204,10 @@ function FeaturedRow(props: { event: Event }) {
       params={{ slug: props.event.slug }}
       class="group flex items-center gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted"
     >
-      <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
+      <span class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary text-xs font-semibold text-primary-foreground">
         <Show
           when={logo()}
-          fallback={props.event.acronym ?? props.event.full_name.charAt(0)}
+          fallback={eventMonogram(props.event.full_name, props.event.acronym)}
         >
           <img src={logo()} alt="" class="size-full object-cover" />
         </Show>
