@@ -18,6 +18,7 @@ import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 const ArrowLeft = ArrowLeftIcon as unknown as () => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/editions")({
+  staticData: { publicFooter: true },
   loader: ({ params }) =>
     warmQuery(appQueryClient, publicEventBySlugQueryOptions(params.slug)),
   head: ({ params }) => ({

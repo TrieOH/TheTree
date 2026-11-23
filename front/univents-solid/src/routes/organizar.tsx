@@ -3,9 +3,9 @@ import { Card, buttonVariants } from "@trieoh/ui-solid";
 import { For } from "solid-js";
 import Logo from "@/shared/ui/Logo";
 import { Reveal } from "@/shared/ui/Reveal";
-import { Footer } from "@/widgets/landing/ui/Footer";
 
 export const Route = createFileRoute("/organizar")({
+  staticData: { publicFooter: true },
   head: () => ({ meta: [{ title: "Organizar eventos - Univents" }] }),
   component: OrganizerPage,
 });
@@ -202,7 +202,6 @@ function OrganizerPage() {
         </Reveal>
         </div>
       </div>
-      <Footer />
     </div>
   );
 }

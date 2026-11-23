@@ -29,6 +29,7 @@ const searchSchema = createSchema(
 );
 
 export const Route = createFileRoute("/events/")({
+  staticData: { publicFooter: true },
   validateSearch: (search) => searchSchema.parse(search),
   loader: () => warmQuery(appQueryClient, allPublicEventsQueryOptions()),
   head: () => ({ meta: [{ title: "Eventos - Univents" }] }),

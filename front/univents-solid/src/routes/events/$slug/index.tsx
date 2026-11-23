@@ -27,6 +27,7 @@ const ArrowLeft = ArrowLeftIcon as unknown as (props: { class?: string }) => JSX
 const ArrowRight = ArrowRightIcon as unknown as (props: { class?: string }) => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/")({
+  staticData: { publicFooter: true },
   loader: ({ params }) =>
     warmQuery(appQueryClient, publicEventBySlugQueryOptions(params.slug)),
   head: ({ params }) => ({

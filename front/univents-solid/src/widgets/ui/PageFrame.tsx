@@ -9,6 +9,7 @@ declare module "@tanstack/solid-router" {
      * frame steps back to a plain element instead of nesting a second landmark.
      */
     ownsMain?: boolean;
+    publicFooter?: boolean;
   }
 }
 
@@ -17,7 +18,7 @@ declare module "@tanstack/solid-router" {
  * Exactly one is exposed to assistive tech; routes that bring their own say so
  * with `staticData: { ownsMain: true }`.
  */
-export function PageFrame(props: ParentProps) {
+export function PageFrame(props: ParentProps<{ class?: string }>) {
   const ownsMain = useMatches({
     select: (matches) => matches.some((match) => match.staticData?.ownsMain),
   });
@@ -25,7 +26,11 @@ export function PageFrame(props: ParentProps) {
   const Frame = dynamic(() => (ownsMain() ? "div" : "main"));
 
   return (
-    <Frame id="main-content" tabindex="-1" class="focus:outline-none">
+    <Frame
+      id="main-content"
+      tabindex="-1"
+      class={`focus:outline-none ${props.class ?? ""}`}
+    >
       {props.children}
     </Frame>
   );

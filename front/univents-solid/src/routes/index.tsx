@@ -5,7 +5,6 @@ import Logo from "@/shared/ui/Logo";
 import { allPublicEventsQueryOptions } from "@/features/events/api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
-import { Footer } from "@/widgets/landing/ui/Footer";
 import { HomeHero } from "@/widgets/landing/ui/HomeHero";
 import { HomeInfo } from "@/widgets/landing/ui/HomeInfo";
 
@@ -18,6 +17,7 @@ const searchSchema = createSchema(
 );
 
 export const Route = createFileRoute("/")({
+  staticData: { publicFooter: true },
   head: () => ({ meta: [{ title: "Univents" }] }),
   validateSearch: (search) => searchSchema.parse(search),
   beforeLoad: ({ search }) => {
@@ -47,7 +47,6 @@ function HomePage() {
       <div class="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
         <HomeInfo />
       </div>
-      <Footer />
     </div>
   );
 }

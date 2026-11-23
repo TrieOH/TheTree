@@ -1,28 +1,49 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import type { JSX } from "@solidjs/web";
 import FileText from "~icons/lucide/file-text";
+import { createFileRoute } from "@tanstack/solid-router";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
-const FileTextIcon = FileText as unknown as () => JSX.Element;
+const sections = [
+  {
+    title: "Uso da plataforma",
+    content:
+      "O Univents reúne páginas de eventos e ferramentas para inscrição, compra de ingressos e produtos, consulta à programação e acesso a certificados quando disponibilizados pela organização.",
+  },
+  {
+    title: "Conta e perfil",
+    content:
+      "Use dados corretos ao configurar seu perfil e mantenha suas credenciais protegidas. Ao comprar um ingresso para outra pessoa, confira o nome e o e-mail do destinatário antes de confirmar.",
+  },
+  {
+    title: "Eventos e participação",
+    content:
+      "A organização do evento publica as informações da edição, como datas, local, programação, vagas e opções de inscrição. Confira esses dados na página do evento. Para dúvidas sobre participação ou alterações na programação, procure a organização pelo contato informado no evento.",
+  },
+  {
+    title: "Pedidos e pagamentos",
+    content:
+      "Confira os itens e o valor total antes de concluir o pedido. As formas de pagamento disponíveis aparecem no checkout. Um pedido pendente aguarda confirmação. No Pix, pague dentro do prazo exibido na tela. Você pode acompanhar o status e baixar o recibo de um pedido confirmado pela área de compras.",
+  },
+  {
+    title: "Cancelamentos e reembolsos",
+    content:
+      "Para solicitar ajuda com cancelamento ou reembolso, entre em contato com a organização do evento ou com o suporte do Univents e informe o número do pedido. Sair da tela de pagamento não cancela o pedido. Seus direitos aplicáveis à compra permanecem preservados.",
+  },
+  {
+    title: "Uso responsável",
+    content:
+      "Respeite os demais participantes e organizadores. Não use a plataforma para se passar por outra pessoa, acessar contas sem autorização ou interferir no funcionamento do serviço.",
+  },
+] as const;
 
-const text =
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.";
-export const Route = createFileRoute("/terms")({ component: TermsPage });
-function TermsPage() {
-  return (
+export const Route = createFileRoute("/terms")({
+  staticData: { publicFooter: true },
+  head: () => ({ meta: [{ title: "Termos de uso | Univents" }] }),
+  component: () => (
     <LegalPage
-      icon={() => <FileTextIcon />}
-      label="Legal"
+      icon={<FileText class="size-5" />}
       title="Termos de uso"
-      description="Estes termos descrevem as regras de uso da plataforma, responsabilidades do usuário e condições gerais de acesso."
-      question="Dúvidas sobre os termos de uso?"
-      sections={[
-        "Regras de uso da plataforma",
-        "Responsabilidades do usuário",
-        "Condições gerais de acesso",
-        "Condutas permitidas e proibidas",
-        "Possíveis alterações nos termos",
-      ].map((title, i) => ({ title: `${i + 1}. ${title}`, content: text }))}
+      description="Conheça as condições de uso da plataforma ao navegar, participar de eventos ou realizar uma compra."
+      sections={sections}
     />
-  );
-}
+  ),
+});

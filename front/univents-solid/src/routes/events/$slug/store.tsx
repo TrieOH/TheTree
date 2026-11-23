@@ -27,6 +27,7 @@ import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 const ArrowLeft = ArrowLeftIcon as unknown as () => JSX.Element;
 
 export const Route = createFileRoute("/events/$slug/store")({
+  staticData: { publicFooter: true },
   validateSearch: (search: Record<string, unknown>) => ({
     ...editionSearch(search),
     tab:

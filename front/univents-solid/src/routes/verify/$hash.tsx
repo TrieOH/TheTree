@@ -41,6 +41,7 @@ const FileX2 = FileX2Icon as unknown as (props: { class?: string }) => JSX.Eleme
 const Loader2 = Loader2Icon as unknown as (props: { class?: string }) => JSX.Element;
 
 export const Route = createFileRoute("/verify/$hash")({
+  staticData: { publicFooter: true },
   head: () => ({
     meta: [{ title: "Verificação de Autenticidade de Certificado - Univents" }],
   }),
