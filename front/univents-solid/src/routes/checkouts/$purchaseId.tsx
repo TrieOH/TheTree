@@ -17,13 +17,19 @@ export const Route = createFileRoute("/checkouts/$purchaseId")({
 function CheckoutStatusPage() {
   const params = Route.useParams();
   const navigate = Route.useNavigate();
-  const checkoutQuery = useQuery(() => checkoutQueryOptions(params().purchaseId));
+  const checkoutQuery = useQuery(() => ({
+    ...checkoutQueryOptions(params().purchaseId),
+    refetchInterval: (query) =>
+      query.state.data?.status === "pending" ? 15_000 : false,
+  }));
 
   // Only a definitive "no such checkout" sends the user away. A slow or failing
   // API (or a failed background refresh while the order is on screen) must not
   // eject someone from their own payment.
   const notFound = createMemo(
-    () => checkoutQuery().isError && classifyError(checkoutQuery().error).kind === "not-found",
+    () =>
+      checkoutQuery().isError &&
+      classifyError(checkoutQuery().error).kind === "not-found",
     { name: "CheckoutStatusPage.notFound" },
   );
 
@@ -50,7 +56,14 @@ function CheckoutStatusPage() {
       skeleton={<CheckoutStatusSkeleton />}
       class="mx-auto my-16 max-w-xl"
     >
-      {(checkout) => <CheckoutPage purchase={checkout()} />}
+      {(checkout) => (
+        <CheckoutPage
+          purchase={checkout()}
+          onRefresh={() => {
+            void checkoutQuery().refetch();
+          }}
+        />
+      )}
     </QueryBoundary>
   );
 }
