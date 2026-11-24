@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { Show, createSignal, createEffect, type Component } from "solid-js";
 import { Portal } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
@@ -17,12 +18,13 @@ interface PaymentFormSheetProps {
 }
 
 const methodLabel: Record<string, string> = {
-  credit_card: 'Cartão de crédito',
-  pix: 'Pix',
+  credit_card: "Cartão de crédito",
+  pix: "Pix",
 };
 
 export function PaymentFormSheet(props: PaymentFormSheetProps) {
-  const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768;
+  const isMobile = () =>
+    typeof window !== "undefined" && window.innerWidth < 768;
   const [ready, setReady] = createSignal(false);
 
   createEffect(
@@ -64,15 +66,18 @@ export function PaymentFormSheet(props: PaymentFormSheetProps) {
             <div class="fixed top-0 right-0 bottom-0 z-70 w-105 flex flex-col bg-background border-l border-border shadow-2xl">
               <div class="flex items-center justify-between px-6 py-5 border-b border-border shrink-0">
                 <span class="text-sm font-bold uppercase tracking-wide">
-                  {props.method ? methodLabel[props.method] : ''}
+                  {props.method ? methodLabel[props.method] : ""}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  shape="pill"
+                  aria-label="Fechar formulário de pagamento"
                   onClick={handleClose}
-                  class="p-1 hover:bg-muted rounded-full transition-colors"
+                  class="size-9"
                 >
                   <X class="w-5 h-5 text-muted-foreground" />
-                </button>
+                </Button>
               </div>
 
               <div class="overflow-y-auto px-6 py-5 flex-1">
@@ -98,15 +103,18 @@ export function PaymentFormSheet(props: PaymentFormSheetProps) {
 
             <div class="flex items-center justify-between px-5 py-3 border-b border-border shrink-0">
               <span class="text-sm font-bold uppercase tracking-wide">
-                {props.method ? methodLabel[props.method] : ''}
+                {props.method ? methodLabel[props.method] : ""}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
+                shape="pill"
+                aria-label="Fechar formulário de pagamento"
                 onClick={handleClose}
-                class="p-1 hover:bg-muted rounded-full transition-colors"
+                class="size-9"
               >
                 <X class="w-4 h-4 text-muted-foreground" />
-              </button>
+              </Button>
             </div>
 
             <div class="overflow-y-auto px-5 py-4 flex-1 min-h-75">

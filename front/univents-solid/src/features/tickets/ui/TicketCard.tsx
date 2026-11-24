@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import type { MyTicket, TicketType } from "@trieoh/univents-api/schemas";
 import type { JSX } from "@solidjs/web";
 import { untrack } from "solid-js";
@@ -129,13 +130,10 @@ export function TicketCard(props: {
         </ul>
       )}
       <div class="min-h-4 flex-1" />
-      <button
+      <Button
         type="button"
         disabled={soldOut() || held() || anotherTicket()}
-        class={`inline-flex h-9 w-full items-center justify-center gap-2 rounded-md px-3 text-xs font-semibold ${soldOut() || held() || anotherTicket()
-          ? "bg-muted text-muted-foreground"
-          : "bg-primary text-primary-foreground"
-          }`}
+        class="w-full text-xs font-semibold disabled:bg-muted disabled:text-muted-foreground"
         onClick={() =>
           untrack(() =>
             cart.add({
@@ -160,7 +158,7 @@ export function TicketCard(props: {
               : inCart()
                 ? "Adicionado"
                 : "Adicionar ao carrinho"}
-      </button>
+      </Button>
     </article>
   );
 }

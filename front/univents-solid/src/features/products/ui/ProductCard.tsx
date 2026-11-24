@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { Product, ProductVariant } from "@trieoh/univents-api/schemas";
 import { For, createSignal, untrack } from "solid-js";
@@ -139,10 +140,10 @@ function VariantCard(props: {
           </span>
         </div>
       </div>
-      <button
+      <Button
         type="button"
         disabled={soldOut()}
-        class="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md bg-primary text-xs font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground"
+        class="mt-3 w-full text-xs font-semibold disabled:bg-muted disabled:text-muted-foreground"
         onClick={() =>
           untrack(() =>
             cart.add({
@@ -163,7 +164,7 @@ function VariantCard(props: {
           : inCart()
             ? `Adicionado (${inCart()?.quantity})`
             : "Adicionar ao carrinho"}
-      </button>
+      </Button>
     </div>
   );
 }

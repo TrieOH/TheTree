@@ -1,3 +1,4 @@
+import CalendarDays from "~icons/lucide/calendar-days";
 import type {
   MyParticipation,
   MyTicket,
@@ -13,7 +14,7 @@ import { ProgramDayPicker, initialDay } from "./ProgramDayPicker";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import ArrowRightIcon from "~icons/lucide/arrow-right";
 import type { JSX } from "@solidjs/web";
-import { buttonVariants } from "@trieoh/ui-solid";
+import { EmptyState, buttonVariants } from "@trieoh/ui-solid";
 
 const PREVIEW_OCCURRENCES = 4;
 
@@ -146,7 +147,15 @@ export function ProgramSection(props: {
     days.find((day) => day.date.slice(0, 10) === selected()) ?? days[0];
 
   if (days.length === 0) {
-    return complete ? <p class="py-10 text-center text-muted-foreground">Nenhuma atividade programada.</p> : <p class="py-10 text-center text-sm text-muted-foreground">A programação ainda não foi divulgada.</p>;
+    return (
+      <EmptyState
+        variant="plain"
+        glow={false}
+        icon={<CalendarDays class="size-6" aria-hidden="true" />}
+        title="Nenhuma atividade programada"
+        description="Ainda não há atividades publicadas para esta edição."
+      />
+    );
   }
 
   return (

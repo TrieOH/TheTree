@@ -20,6 +20,7 @@ export interface InputProps {
     | "datetime-local";
   value?: string | number;
   placeholder?: string;
+  pattern?: string;
   disabled?: boolean;
   required?: boolean;
   readonly?: boolean;
@@ -71,6 +72,7 @@ export function Input(props: InputProps) {
       type={props.type ?? "text"}
       value={props.value ?? ""}
       placeholder={props.placeholder}
+      pattern={props.pattern}
       disabled={props.disabled}
       required={props.required}
       readonly={props.readonly}

@@ -33,7 +33,6 @@ import {
 } from "@/features/purchases/api";
 import { OrderSummary } from "@/features/payments/ui/checkout/OrderSummary";
 import { PaymentProviderSelector } from "@/features/payments/ui/PaymentProviderSelector";
-import { formatMoney } from "@/shared/lib/money";
 import { PageNotice } from "@/shared/ui/PageNotice";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 

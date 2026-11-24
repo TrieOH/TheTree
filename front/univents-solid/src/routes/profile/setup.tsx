@@ -1,3 +1,4 @@
+import { Button, Input } from "@trieoh/ui-solid";
 import type { JSX } from "@solidjs/web";
 import { createFileRoute } from "@tanstack/solid-router";
 import { useAuth, AuthLayout } from "@trieoh/identityx-sdk-ts-solid";
@@ -111,24 +112,24 @@ function ProfileSetup(): JSX.Element {
             />
           </div>
           <SetupField label="Nome de usuário" htmlFor="setup-handle">
-            <input
+            <Input
               id="setup-handle"
               required
               pattern="[^\\s/]+"
               autocomplete="username"
               placeholder="como_voce_quer_ser_encontrado"
-              class="w-full rounded-md border border-input bg-background px-3 py-2"
+              class="h-10"
               value={handle()}
               onInput={(event) => setHandle(event.currentTarget.value)}
             />
           </SetupField>
           <SetupField label="Nome civil" htmlFor="setup-legal-name">
-            <input
+            <Input
               id="setup-legal-name"
               required
               autocomplete="name"
               placeholder="Seu nome completo"
-              class="w-full rounded-md border border-input bg-background px-3 py-2"
+              class="h-10"
               value={legalName()}
               onInput={(event) => setLegalName(event.currentTarget.value)}
             />
@@ -137,33 +138,34 @@ function ProfileSetup(): JSX.Element {
             label="Nome social (opcional)"
             htmlFor="setup-preferred-name"
           >
-            <input
+            <Input
               id="setup-preferred-name"
               placeholder="Como prefere ser chamado"
-              class="w-full rounded-md border border-input bg-background px-3 py-2"
+              class="h-10"
               value={preferredName()}
               onInput={(event) => setPreferredName(event.currentTarget.value)}
             />
           </SetupField>
           <div class="mt-3 flex flex-col gap-3">
-            <button
+            <Button
               type="submit"
               disabled={!complete() || saving()}
-              class="flex h-12 items-center justify-center gap-2 rounded-md bg-primary text-base text-primary-foreground disabled:opacity-50"
+              class="h-12 text-base"
             >
               <Save class="size-4" />
               {saving() ? "Salvando…" : "Salvar"}
-            </button>
+            </Button>
             <Show when={complete()}>
-              <button
+              <Button
                 type="button"
                 disabled={saving()}
-                class="flex h-12 items-center justify-center gap-2 rounded-md border border-input text-base disabled:opacity-50"
+                variant="outline"
+                class="h-12 text-base"
                 onClick={() => void save(true)}
               >
                 <UserPen class="size-5" />
                 Personalizar mais
-              </button>
+              </Button>
             </Show>
           </div>
         </form>

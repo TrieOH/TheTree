@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { EventDescription } from "@/features/events/ui/EventDescription";
 import { selectPublicEdition, editionSearch } from "@/features/editions/model/public-edition";
 import { createFileRoute, Link } from "@tanstack/solid-router";
@@ -123,14 +124,16 @@ function EventContent(props: { event: EventI; editionId?: string }) {
           <ArrowLeft class="size-4" />
           Eventos
         </Link>
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="icon"
+          shape="pill"
           aria-label="Compartilhar evento"
-          class="absolute right-4 top-4 z-10 rounded-full border border-border/50 bg-background/80 p-2 shadow-sm backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:bg-background sm:right-6 sm:top-6 sm:p-2.5"
+          class="absolute right-4 top-4 z-10 border-border/50 bg-background/80 shadow-sm backdrop-blur-sm hover:bg-background sm:right-6 sm:top-6"
           onClick={() => void handleShare(event.full_name)}
         >
           <Share />
-        </button>
+        </Button>
         <div class="absolute inset-x-0 top-full z-10 flex -translate-y-1/2 justify-center">
           <div class="flex size-37.5 items-center justify-center overflow-hidden rounded-full border-4 border-accent bg-primary shadow-lg sm:size-40">
             {logoUrl() ? (

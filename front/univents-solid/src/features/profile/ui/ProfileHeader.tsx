@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { For, untrack } from "solid-js";
+import { untrack } from "solid-js";
 import { Link } from "@tanstack/solid-router";
-import { Avatar as UIAvatar, cn } from "@trieoh/ui-solid";
+import { Avatar as UIAvatar, Tabs, cn } from "@trieoh/ui-solid";
 import CalendarIcon from "~icons/lucide/calendar";
 import MailIcon from "~icons/lucide/mail";
 import PencilIcon from "~icons/lucide/pencil";
@@ -101,24 +101,17 @@ export function ProfileHeader(props: {
         </div>
       </div>
       <div class="relative mx-auto max-w-7xl">
-        <nav aria-label="Abas do perfil" class="flex min-w-0 flex-wrap px-2 sm:px-4">
-          <For each={PROFILE_TABS.filter((tab) => props.ownProfile || tab === "about" || tab === "badges")}>
-            {(tab) => (
-              <button
-                type="button"
-                class={cn(
-                  "min-w-0 flex-1 border-b-2 px-1 py-3 text-xs font-medium transition-colors sm:flex-none sm:px-4 sm:text-sm",
-                  props.activeTab === tab
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-                onClick={() => props.onTabChange(tab)}
-              >
-                {PROFILE_TAB_LABELS[tab]}
-              </button>
-            )}
-          </For>
-        </nav>
+        <Tabs
+          ariaLabel="Abas do perfil"
+          size="sm"
+          listClass="px-2 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-1 sm:px-4"
+          items={PROFILE_TABS.filter((tab) => props.ownProfile || tab === "about" || tab === "badges").map((id) => ({
+            id,
+            label: PROFILE_TAB_LABELS[id],
+          }))}
+          value={props.activeTab}
+          onChange={props.onTabChange}
+        />
       </div>
     </section>
   );

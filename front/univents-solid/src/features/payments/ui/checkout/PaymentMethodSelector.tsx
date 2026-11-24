@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { For, Show, type Component } from "solid-js";
 import CreditCardRaw from "~icons/lucide/credit-card";
 import QrCodeRaw from "~icons/lucide/qr-code";
@@ -9,7 +10,7 @@ const QrCode = QrCodeRaw as Component<{ class?: string }>;
 const Lock = LockRaw as Component<{ class?: string }>;
 const AlertTriangle = AlertTriangleRaw as Component<{ class?: string }>;
 
-export type PaymentMethodI = 'credit_card' | 'pix';
+export type PaymentMethodI = "credit_card" | "pix";
 
 interface MethodDef {
   id: PaymentMethodI;
@@ -20,23 +21,23 @@ interface MethodDef {
 
 const methods: MethodDef[] = [
   {
-    id: 'credit_card',
-    label: 'Cartão de crédito',
-    description: 'Até 12 parcelas',
+    id: "credit_card",
+    label: "Cartão de crédito",
+    description: "Até 12 parcelas",
     icon: CreditCard,
   },
   {
-    id: 'pix',
-    label: 'Pix',
-    description: 'Aprovação imediata',
+    id: "pix",
+    label: "Pix",
+    description: "Aprovação imediata",
     icon: QrCode,
   },
 ];
 
 function formatCurrency(cents: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
   }).format(cents / 100);
 }
 
@@ -66,37 +67,40 @@ export function PaymentMethodSelector(props: PaymentMethodSelectorProps) {
             const isSelected = () => props.selectedMethod === method.id;
             const isDisabled = () =>
               (props.disabled ?? false) ||
-              (method.id === 'credit_card' && (props.isTooLowForCreditCard ?? false));
+              (method.id === "credit_card" &&
+                (props.isTooLowForCreditCard ?? false));
 
             const Icon = method.icon;
 
             return (
               <div class="space-y-1">
-                <button
-                  type="button"
-                  data-state={isSelected() ? 'active' : 'inactive'}
+                <Button
+                  variant="outline"
+                  aria-pressed={isSelected() ? "true" : "false"}
                   onClick={() => {
                     if (!isDisabled()) props.onSelectMethod(method.id);
                   }}
                   disabled={isDisabled()}
                   class={
-                    'w-full flex items-center gap-3 px-3 py-2 text-left transition-all rounded-none border' +
-                    (isSelected() ? ' border-primary' : ' border-border') +
-                    (isDisabled() ? ' opacity-50 cursor-not-allowed' : '')
+                    "h-auto w-full justify-start gap-3 px-3 py-2 text-left whitespace-normal" +
+                    (isSelected() ? " border-primary" : " border-border") +
+                    (isDisabled() ? " cursor-not-allowed" : "")
                   }
                 >
                   <Icon
                     class={
-                      'w-5 h-5 shrink-0 transition-colors duration-200' +
-                      (isSelected() ? ' text-primary' : ' text-muted-foreground')
+                      "w-5 h-5 shrink-0 transition-colors duration-200" +
+                      (isSelected()
+                        ? " text-primary"
+                        : " text-muted-foreground")
                     }
                   />
 
                   <div class="flex-1 min-w-0">
                     <p
                       class={
-                        'text-sm font-bold uppercase tracking-wide transition-colors duration-200' +
-                        (isSelected() ? ' text-primary' : ' text-foreground')
+                        "text-sm font-bold uppercase tracking-wide transition-colors duration-200" +
+                        (isSelected() ? " text-primary" : " text-foreground")
                       }
                     >
                       {method.label}
@@ -108,27 +112,32 @@ export function PaymentMethodSelector(props: PaymentMethodSelectorProps) {
 
                   <div
                     class={
-                      'w-4 h-4 border shrink-0 relative overflow-hidden transition-colors duration-200' +
+                      "w-4 h-4 border shrink-0 relative overflow-hidden transition-colors duration-200" +
                       (isSelected()
-                        ? ' border-primary bg-primary'
-                        : ' border-muted-foreground/30')
+                        ? " border-primary bg-primary"
+                        : " border-muted-foreground/30")
                     }
                   >
                     <Show when={isSelected()}>
                       <div class="absolute inset-0 scale-50 bg-primary-foreground" />
                     </Show>
                   </div>
-                </button>
+                </Button>
 
                 {/* Warning below credit card button */}
-                <Show when={method.id === 'credit_card' && (props.isTooLowForCreditCard ?? false)}>
+                <Show
+                  when={
+                    method.id === "credit_card" &&
+                    (props.isTooLowForCreditCard ?? false)
+                  }
+                >
                   <div class="overflow-hidden">
                     <div class="flex items-start gap-2 px-3 py-2 bg-amber-50 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-800">
                       <AlertTriangle class="w-3.5 h-3.5 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
                       <p class="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
-                        Valor mínimo para cartão é{' '}
-                        <span class="font-semibold">R$ 1,00</span>. Use Pix
-                        para este valor.
+                        Valor mínimo para cartão é{" "}
+                        <span class="font-semibold">R$ 1,00</span>. Use Pix para
+                        este valor.
                       </p>
                     </div>
                   </div>

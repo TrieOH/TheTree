@@ -6,6 +6,7 @@ import { cn } from "./lib/cn";
 export interface EmptyStateProps {
   shape?: Shape;
   variant?: "card" | "plain";
+  glow?: boolean;
   /** Pass an icon element; this package deliberately carries no icon library. */
   icon?: JSX.Element;
   eyebrow?: JSX.Element;
@@ -27,10 +28,12 @@ export function EmptyState(props: EmptyStateProps) {
         props.class,
       )}
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_42%)]"
-      />
+      <Show when={props.glow !== false}>
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_42%)]"
+        />
+      </Show>
 
       <div class="relative z-10 mx-auto flex max-w-md flex-col items-center">
         <Show when={props.eyebrow}>
