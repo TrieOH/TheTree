@@ -106,6 +106,7 @@ describe("PaginatedContainer", () => {
           layout="list"
           filterValue={search()}
           onFilterChange={setSearch}
+          filterDebounceMs={0}
           renderItems={(items) => (
             <>
               {items.map((item) => (

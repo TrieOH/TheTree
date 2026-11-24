@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { render, screen, fireEvent, cleanup } from "@solidjs/testing-library";
+import { render, screen, fireEvent, cleanup, waitFor } from "@solidjs/testing-library";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   CertificationList,
@@ -171,9 +171,9 @@ describe("CertificationLists", () => {
     ) as HTMLInputElement;
 
     fireEvent.input(searchInput, { target: { value: "reembolso" } });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(screen.getByText(/reembolso solicitado/i)).toBeDefined();
-    expect(screen.queryByText(/Presença mínima de 75%/i)).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByText(/Presença mínima de 75%/i)).toBeNull();
+    });
+    expect(screen.getByText(/reembolso solicitado/i)).toBeInTheDocument();
   });
 });

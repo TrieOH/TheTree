@@ -238,9 +238,12 @@ it("pages profile badges and narrows the list by type and search", async () => {
   fireEvent.click(view.getByRole("button", { name: "Todos os tipos" }));
   fireEvent.click(await screen.findByRole("option", { name: "Equipe" }));
   expect(view.getAllByRole("link", { name: /^Abrir badge / })).toHaveLength(1);
-  fireEvent.input(view.getByLabelText("Buscar por evento, edição ou crachá"), {
-    target: { value: "sem correspondência" },
-  });
+  const search = view.getByLabelText("Buscar por evento, edição ou crachá");
+  fireEvent.input(search, { target: { value: "sem correspondência" } });
+  expect(search).toHaveValue("sem correspondência");
+  expect(
+    view.getByRole("link", { name: "Abrir badge Crachá Staff" }),
+  ).toBeInTheDocument();
   expect(await view.findByText("Nenhum resultado")).toBeInTheDocument();
   view.unmount();
 });

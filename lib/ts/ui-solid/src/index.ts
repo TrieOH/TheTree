@@ -114,7 +114,7 @@ export {
 export { Checkbox, type CheckboxProps } from "./checkbox";
 export { Card, type CardProps } from "./card";
 export { Link, type LinkProps } from "./link";
-export { SearchInput, type SearchInputProps } from "./search-input";
+export { SearchInput, DebouncedSearchInput, type SearchInputProps, type DebouncedSearchInputProps } from "./search-input";
 export { CodeBlock, type CodeBlockProps } from "./code-block";
 export { shapes, shapeClass, type Shape } from "./lib/shape";
 export { Badge, type BadgeProps } from "./badge";

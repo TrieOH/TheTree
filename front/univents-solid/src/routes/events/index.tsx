@@ -50,6 +50,7 @@ function EventsPage() {
       to: "/events",
       search: value.trim() ? { q: value } : {},
       replace: true,
+      resetScroll: false,
     } as never);
 
   // The shell never remounts: the header and the page title stay put while the

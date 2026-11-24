@@ -16,7 +16,7 @@ import { cn } from "./lib/cn";
 import { Loading } from "./loading";
 import { Pagination } from "./pagination";
 import { Button } from "./button";
-import { SearchInput } from "./search-input";
+import { DebouncedSearchInput } from "./search-input";
 
 export type SortDirection = "asc" | "desc";
 
@@ -93,10 +93,15 @@ export interface PaginatedContainerProps<T> {
   /** Controlled sort, paired with `onSortChange`. */
   sort?: SortState<T>;
 
+  /** Server mode: update the sort and reset the page in this callback. */
   onSortChange?: (sort: SortState<T>) => void;
 
   filterValue?: string;
 
+  /** Delay applying typed search in milliseconds. Defaults to 300. Use 0 to apply immediately. */
+  filterDebounceMs?: number;
+
+  /** Server mode: update the search term and reset the page in this callback. */
   onFilterChange?: (value: string) => void;
 
   filterPlaceholder?: string;
@@ -406,7 +411,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
 
     props.onSortChange?.(next);
 
-    goTo(1);
+    if (!props.pagination) goTo(1);
     setResized(false);
   };
 
@@ -457,15 +462,16 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
       <header class="flex w-full flex-wrap items-center gap-2">
         {/* SEARCH */}
         <Show when={props.onFilterChange}>
-          <SearchInput
+          <DebouncedSearchInput
             class="min-w-0 flex-1 basis-40"
             value={props.filterValue ?? ""}
+            delayMs={props.filterDebounceMs}
             placeholder={props.filterPlaceholder ?? "Buscar…"}
             aria-label={props.filterPlaceholder ?? "Buscar"}
-            disabled={props.loading}
-            onInput={(event) => {
-              goTo(1);
-              props.onFilterChange?.(event.currentTarget.value);
+            disabled={props.loading && !props.pagination}
+            onValueChange={(value) => {
+              if (!props.pagination) goTo(1);
+              props.onFilterChange?.(value);
             }}
           />
         </Show>
