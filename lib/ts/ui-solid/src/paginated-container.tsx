@@ -138,6 +138,8 @@ export interface PaginatedContainerProps<T> {
    * column needs more rows than a three-column grid to fill the same screen.
    */
   maxRows?: number | ((columns: number) => number);
+  /** Grid cells occupied by controls that render alongside the paginated items. */
+  reservedGridSlots?: number;
   /** Hard override for the page size; ignores `maxRows` and the measurement. */
   pageSize?: number;
 }
@@ -332,7 +334,11 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
   const pageSize = () =>
     props.pagination?.pageSize ??
     props.pageSize ??
-    Math.max(1, columns() * rowsFor(columns()));
+    Math.max(
+      1,
+      columns() * rowsFor(columns()) -
+        (props.layout === "grid" ? (props.reservedGridSlots ?? 0) : 0),
+    );
 
   /*
    * Search all searchable data by default.

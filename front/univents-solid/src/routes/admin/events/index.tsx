@@ -175,7 +175,8 @@ function AdminEventsContent(props: {
       items={visible()}
       layout="grid"
       minItemWidth="16rem"
-      maxRows={(columns) => (columns === 1 ? 8 : 2)}
+      maxRows={(columns) => (columns === 1 ? 9 : 3)}
+      reservedGridSlots={1}
       gap="2"
       sort={props.sort}
       onSortChange={props.onSortChange}

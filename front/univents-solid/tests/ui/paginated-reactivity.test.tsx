@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { captureArtifact, expectNoDiagnostics } from "@solidjs/diagnostics";
 import { PaginatedContainer } from "@trieoh/ui-solid";
 import { For, createSignal, flush } from "solid-js";
@@ -76,5 +76,37 @@ it("publishes a single settled search for server pagination", async () => {
     view.unmount();
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it("reserves a cell for the create control in three measured grid rows", async () => {
+  const getComputedStyle = window.getComputedStyle.bind(window);
+  vi.stubGlobal("getComputedStyle", (element: Element, pseudo?: string) => {
+    const style = getComputedStyle(element, pseudo);
+    Object.defineProperty(style, "gridTemplateColumns", { value: "320px 320px 320px" });
+    return style;
+  });
+
+  try {
+    render(() => (
+      <PaginatedContainer
+        items={Array.from({ length: 9 }, (_, index) => index + 1)}
+        layout="grid"
+        maxRows={3}
+        reservedGridSlots={1}
+        renderItems={(slice) => (
+          <>
+            <button type="button">Novo evento</button>
+            <For each={slice}>{(item) => <p>Evento {item}</p>}</For>
+          </>
+        )}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByText("Evento 8")).toBeInTheDocument());
+    expect(screen.queryByText("Evento 9")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Novo evento" })).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
   }
 });
