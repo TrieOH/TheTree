@@ -45,6 +45,7 @@ function ResetPasswordPage() {
         <ModernResetPassword
           token={search().token}
           onSuccess={handleSuccess}
+          onFailed={async (message) => { toast.error(message); }}
           signInRedirect={goToLogin}
         />
       ) : (

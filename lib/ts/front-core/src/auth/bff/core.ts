@@ -505,17 +505,17 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           "/auth/forgot-password",
           "/auth/reset-password",
         ].includes(input.path);
-      const resolution = await validTokens();
+      const resolution = anonymousAuthRequest ? undefined : await validTokens();
       if (
+        resolution &&
         !resolution.success &&
-        !anonymousAuthRequest &&
         (method !== "GET" || !resolution.sessionInvalid)
       ) {
         return resolution.error;
       }
 
       const headers = new Headers(input.headers);
-      if (resolution.success) {
+      if (resolution?.success) {
         headers.set("Authorization", `Bearer ${resolution.tokens.access_token}`);
       }
       if (input.body !== undefined && !headers.has("Content-Type")) {
@@ -538,7 +538,7 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
 
       try {
         let response = await send();
-        if (response.status === 401 && resolution.success) {
+        if (response.status === 401 && resolution?.success) {
           const refreshed = await refreshTokens();
           if (!refreshed.success) return refreshed.error;
           headers.set("Authorization", `Bearer ${refreshed.tokens.access_token}`);

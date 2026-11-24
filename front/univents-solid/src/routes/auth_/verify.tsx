@@ -1,11 +1,9 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import {
-  ModernResendVerification,
-  ModernVerifyEmail,
-  useAuth,
-} from "@trieoh/identityx-sdk-ts-solid";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createFileRoute, useNavigate } from "@tanstack/solid-router";
+import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
+import { Show, createEffect, untrack } from "solid-js";
 
+import { ResendVerificationForm } from "@/features/auths/ui/ResendVerificationForm";
+import { VerifyEmailStatus } from "@/features/auths/ui/VerifyEmailStatus";
 import { AuthActionPage } from "@/features/auths/ui/AuthActionPage";
 import {
   clearAuthReturnTo,
@@ -31,15 +29,15 @@ export const Route = createFileRoute("/auth_/verify")({
       returnTo: parsed.returnTo,
     };
   },
+  head: () => ({ meta: [{ title: "Verificação de e-mail - Univents" }] }),
   staticData: { ownsMain: true },
   component: VerifyEmailPage,
 });
 
 function VerifyEmailPage() {
   const search = Route.useSearch();
-  const { auth } = useAuth();
-  const token = createMemo(() => search().token);
-  const [showHeader, setShowHeader] = createSignal(true);
+  const navigate = useNavigate();
+  const { auth, isAuthenticated } = useAuth();
   const destination = () =>
     safeInternalReturnTo(search().returnTo, readAuthReturnTo(localStorage));
 
@@ -50,36 +48,34 @@ function VerifyEmailPage() {
     },
   );
 
-  const handleSuccess = async () => {
-    const refreshed = await auth.refresh();
-    if (refreshed.success) {
+  const handleSuccess = async (retried: boolean) => {
+    const path = untrack(() => isAuthenticated() ? destination() : undefined);
+    if (!path) return;
+    const refreshed = await auth.refresh().catch(() => null);
+    if (refreshed?.success) {
       clearAuthReturnTo(localStorage);
-      toast.success("E-mail verificado com sucesso.");
-      window.location.assign(destination());
+      if (!retried) toast.success("E-mail verificado com sucesso.");
+      await navigate({ to: path, replace: true });
     }
   };
 
   return (
-    <AuthActionPage
-      title={showHeader() ? "Verificação de e-mail" : undefined}
-      description={
-        showHeader()
-          ? "Confirme seu endereço de e-mail para acessar sua conta."
-          : undefined
-      }
-    >
-      {token() ? (
-        <ModernVerifyEmail
-          token={token()}
-          onSuccess={handleSuccess}
-          onFailed={() => {
-            setShowHeader(false);
-            return Promise.resolve();
-          }}
-        />
-      ) : (
-        <ModernResendVerification email={auth.profile()?.email ?? ""} />
-      )}
+    <AuthActionPage>
+      <Show
+        when={search().token}
+        keyed
+        fallback={<ResendVerificationForm />}
+      >
+        {(currentToken) => (
+          <VerifyEmailStatus
+            token={currentToken}
+            verify={auth.verifyEmail}
+            onVerified={handleSuccess}
+            redirectTo={destination()}
+            returnTo={search().returnTo}
+          />
+        )}
+      </Show>
     </AuthActionPage>
   );
 }

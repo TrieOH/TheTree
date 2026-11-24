@@ -36,8 +36,8 @@ const mockPurchase: EditionPurchase = {
     {
       item_type: "ticket",
       item_id: "ticket-1",
-      quantity: 1,
-      unit_price_cents: 15000,
+      quantity: 2,
+      unit_price_cents: 7500,
     },
   ],
   attendees: [
@@ -121,15 +121,18 @@ describe("AdminPurchaseCard", () => {
     ));
 
     expect(screen.getByText("Aprovado")).toBeInTheDocument();
-    expect(screen.getByText("Pagamento aprovado via Pix")).toBeInTheDocument();
     expect(screen.getByText("comprador@trieoh.com")).toBeInTheDocument();
     expect(screen.getByText("R$ 150,00")).toBeInTheDocument();
+    expect(screen.getByText("Pix · 2 itens")).toBeInTheDocument();
 
     // Toggle attendees details
-    const attendeesBtn = screen.getByRole("button", { name: /1 participante/i });
+    const attendeesBtn = screen.getByRole("button", { name: /comprador@trieoh\.com.*detalhes/i });
+    expect(attendeesBtn).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(attendeesBtn);
 
     await waitFor(() => {
+      expect(attendeesBtn).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByText("Pagamento aprovado via Pix")).toBeInTheDocument();
       expect(screen.getByText("João Silva")).toBeInTheDocument();
       expect(screen.getByText("joao@trieoh.com")).toBeInTheDocument();
     });
