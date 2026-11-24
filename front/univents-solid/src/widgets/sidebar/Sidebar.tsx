@@ -56,6 +56,7 @@ export function Sidebar(): JSX.Element {
           title="Univents"
           subtitle={getAdminShellLabel(location().pathname).title}
           brand={<div class="size-7 shrink-0"><Logo home variant="icon" priority /></div>}
+          collapsedBrand={<div class="size-7 shrink-0"><Logo variant="icon" priority /></div>}
           ariaLabel="Navegação do admin"
           class="bg-card"
           collapsed={compact()}
