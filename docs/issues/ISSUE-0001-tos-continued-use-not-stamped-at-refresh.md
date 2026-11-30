@@ -1,6 +1,6 @@
 # ISSUE-0001: ToS continued-use consent is stamped at login only, not at token refresh
 
-**Status:** open (known gap, accepted for now)
+**Status:** resolved (TRI-27): `authn.Refresh` now calls `StampUse` (option 1 below)
 **Scope:** api/identityx — Terms of Service (`tos_acceptances` ledger)
 **Introduced by:** feat/identityx-terms-of-service
 
