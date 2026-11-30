@@ -28,12 +28,11 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "cancel"}
 	}
 
-	var creds models.MercadoPagoCredentials
-	err = json.Unmarshal(seller.Credentials, &creds)
+	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return fmt.Errorf("error mapping seller credentials: %w", err)
+		return err
 	}
-	if creds.AccessToken == "" {
+	if accessToken == "" {
 		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
 
@@ -47,7 +46,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 
 	resp, err := p.httpClient.R().
 		SetContext(ctx).
-		SetHeader("Authorization", "Bearer "+creds.AccessToken).
+		SetHeader("Authorization", "Bearer "+accessToken).
 		SetBody(body).
 		SetResult(&mpResp).
 		SetResultError(&mpErr).

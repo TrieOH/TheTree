@@ -23,3 +23,12 @@ SET revoked_at = NOW(),
     credentials = '{}'
 WHERE id = @id
   AND revoked_at IS NULL;
+
+-- name: ReplaceSellerCredentials :execrows
+-- Compare-and-swap on the refresh token: only the refresh that started
+-- from the stored pair saves its new one.
+UPDATE sellers
+SET credentials = @credentials
+WHERE id = @id
+  AND revoked_at IS NULL
+  AND credentials->>'refresh_token' = @old_refresh_token::text;

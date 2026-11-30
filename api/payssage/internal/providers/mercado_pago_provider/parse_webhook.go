@@ -47,12 +47,11 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		return nil, fmt.Errorf("resolve seller: %w", err)
 	}
 
-	var creds models.MercadoPagoCredentials
-	err = json.Unmarshal(seller.Credentials, &creds)
+	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshal seller credentials: %w", err)
+		return nil, err
 	}
-	if creds.AccessToken == "" {
+	if accessToken == "" {
 		return nil, &errs.WebhookSellerTokenMissingError{SellerID: seller.ID, IntentID: intent.ID}
 	}
 
@@ -61,7 +60,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 
 	resp, err := p.httpClient.R().
 		SetContext(ctx).
-		SetHeader("Authorization", "Bearer "+creds.AccessToken).
+		SetHeader("Authorization", "Bearer "+accessToken).
 		SetResult(&mpResp).
 		SetResultError(&mpErr).
 		Get("https://api.mercadopago.com/v1/payments/" + envelope.Data.ID)
