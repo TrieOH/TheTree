@@ -1,6 +1,6 @@
 name: Setup Go tools
 description: >
-  sqlc, oapi-codegen, golangci-lint and gotestsum at the versions in
+  sqlc, oapi-codegen, golangci-lint, gotestsum and govulncheck at the versions in
   tools.versions (the same ones `just setup` installs on dev machines), one
   dir each under ~/.local/thetree-tools on a Blacksmith sticky disk. A tool
   is installed only when its dir doesn't hold the pinned version yet, so a
@@ -53,7 +53,12 @@ runs:
           done_ gotestsum "$GOTESTSUM_VERSION"
         fi
 
-        for t in sqlc golangci-lint oapi-codegen gotestsum; do echo "$ROOT/$t" >> "$GITHUB_PATH"; done
+        if want govulncheck "$GOVULNCHECK_VERSION"; then
+          GOBIN="$ROOT/govulncheck" go install "golang.org/x/vuln/cmd/govulncheck@v$GOVULNCHECK_VERSION"
+          done_ govulncheck "$GOVULNCHECK_VERSION"
+        fi
+
+        for t in sqlc golangci-lint oapi-codegen gotestsum govulncheck; do echo "$ROOT/$t" >> "$GITHUB_PATH"; done
         "$GITHUB_WORKSPACE/.github/scripts/metric" setup/go-tools tools_installed "$installed"
 
     - name: Report

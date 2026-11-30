@@ -26,7 +26,6 @@ Rules:
 | 15 | Libs | Config: print env errors one per line | XS | `env` already collects them all, but they come out as one unreadable line | — |
 | 16 | Backend | Revisit ADR-0006 (per-project encryption keys with no consumer) | M | Could delete a whole module; a decision first | — |
 | 17 | Backend | Audit 30 `nolint` and 36 TODO/FIXME | XS | Dead suppressions and stale comments (many TODOs are rows 1 and 6) | — |
-| 18 | CI | `-race`, `go mod tidy` drift check, govulncheck | S | Not in `.github/actions/go/test` today | TRI-25 |
 | 19 | CI | Drop the testcontainers fallback from `lib/go/testdb` | S | CI and `just test-all` use the shared test database (`tools/test-db.sh`) now; only plain `go test` without `TEST_DATABASE_URL` still needs it, and it pulls in ~26 indirect modules | — |
 | 20 | CI | OpenAPI spec linting | S | The specs are the contract for oapi-codegen and orval | — |
 | 21 | CI | Coverage reporting | S | No coverage signal anywhere | — |

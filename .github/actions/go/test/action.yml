@@ -2,7 +2,8 @@ name: Go test
 description: >
   gotestsum over one module. mode=short skips the database-backed tests
   (see lib/go/testdb), the express lane's only test stage; mode=integration
-  runs everything against one shared Postgres (tools/test-db.sh). Records the test counts and the ten
+  runs everything against one shared Postgres (tools/test-db.sh), with the
+  race detector. Records the test counts and the ten
   slowest tests. Requires setup/go-tools and go/generate.
 inputs:
   dir:
@@ -24,7 +25,7 @@ runs:
         case "$MODE" in
           short)       ARGS=(-short -timeout 5m) ;;
           integration)
-            ARGS=(-count=1)
+            ARGS=(-count=1 -race)
             TEST_DATABASE_URL="$("$GITHUB_WORKSPACE/tools/test-db.sh")" || exit 1
             export TEST_DATABASE_URL
             ;;

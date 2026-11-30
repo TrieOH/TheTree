@@ -24,9 +24,14 @@ type Notifier struct {
 
 	mu        sync.Mutex
 	listeners map[string][]func(payload string)
-	conn      *pgx.Conn // dedicated listen connection; nil until started
+	// stopWait cancels the current wait on the dedicated listen connection;
+	// nil while not waiting. Only the listen goroutine touches the
+	// connection itself (a pgx.Conn is not safe for concurrent use), so
+	// Close and DropListenConn cancel the wait instead of closing it.
+	stopWait  context.CancelFunc
 	started   bool
 	closeCh   chan struct{}
+	closeOnce sync.Once
 	wg        sync.WaitGroup
 }
 
@@ -71,28 +76,27 @@ func (n *Notifier) Subscribe(channel string, handler func(payload string)) {
 
 // Close stops the listen loop and closes the dedicated connection. Idempotent.
 func (n *Notifier) Close() {
-	close(n.closeCh)
-	n.mu.Lock()
-	conn := n.conn
-	n.conn = nil
-	n.mu.Unlock()
-	if conn != nil {
-		_ = conn.Close(context.Background())
-	}
+	n.closeOnce.Do(func() { close(n.closeCh) })
+	n.cancelWait()
 	n.wg.Wait()
+}
+
+// cancelWait ends the current wait, if any; the listen loop then closes the
+// connection itself.
+func (n *Notifier) cancelWait() {
+	n.mu.Lock()
+	stop := n.stopWait
+	n.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
 }
 
 // DropListenConn force-closes the dedicated LISTEN connection so the
 // reconnect loop re-establishes it. Test-only: simulates a network blip or
 // server restart. Safe to call when the connection is already gone.
 func (n *Notifier) DropListenConn() {
-	n.mu.Lock()
-	conn := n.conn
-	n.conn = nil
-	n.mu.Unlock()
-	if conn != nil {
-		_ = conn.Close(context.Background())
-	}
+	n.cancelWait()
 }
 
 // run owns the listen loop: connect, LISTEN every subscribed channel, then
@@ -120,23 +124,29 @@ func (n *Notifier) run() {
 		}
 		backoff = 100 * time.Millisecond // reset after a successful connect
 
+		waitCtx, stop := context.WithCancel(context.Background())
 		n.mu.Lock()
-		n.conn = conn
+		n.stopWait = stop
 		n.mu.Unlock()
+		// Close may have run before stopWait was set: don't start waiting.
+		select {
+		case <-n.closeCh:
+			stop()
+		default:
+		}
 
-		err = n.waitForNotifications(conn)
+		err = n.waitForNotifications(waitCtx, conn)
 		_ = conn.Close(context.Background())
 
 		n.mu.Lock()
-		if n.conn == conn {
-			n.conn = nil
-		}
+		n.stopWait = nil
 		n.mu.Unlock()
+		stopped := waitCtx.Err() != nil
+		stop()
 
-		// waitForNotifications only returns on a connection error, so the
-		// dropped-connection warn fires whenever the conn was not closed
-		// intentionally (SA4023: the error is never nil).
-		if !isClosed(conn) {
+		// waitForNotifications only returns on an error; warn unless the
+		// wait was cancelled on purpose (Close or DropListenConn).
+		if !stopped {
 			telemetry.Log().WarnContext(context.Background(), "notifier: listen loop dropped", telemetry.Err(err))
 		}
 		if !sleepCtx(n.closeCh, backoff) {
@@ -175,9 +185,9 @@ func (n *Notifier) connectAndListen() (*pgx.Conn, error) {
 
 // waitForNotifications blocks until the connection drops or closes, fanning
 // each notification out to the channel's handlers.
-func (n *Notifier) waitForNotifications(conn *pgx.Conn) error {
+func (n *Notifier) waitForNotifications(ctx context.Context, conn *pgx.Conn) error {
 	for {
-		notification, err := conn.WaitForNotification(context.Background())
+		notification, err := conn.WaitForNotification(ctx)
 		if err != nil {
 			return err
 		}
@@ -188,12 +198,6 @@ func (n *Notifier) waitForNotifications(conn *pgx.Conn) error {
 			h(notification.Payload)
 		}
 	}
-}
-
-// isClosed reports whether the error came from closing the connection
-// ourselves (Close), in which case the loop should exit silently.
-func isClosed(conn *pgx.Conn) bool {
-	return conn.IsClosed()
 }
 
 func sleepCtx(done <-chan struct{}, d time.Duration) bool {
