@@ -47,6 +47,7 @@ func (m *mpRouter) RoundTrip(r *http.Request) (*http.Response, error) {
 // optional rival write that lands first (a concurrent refresh).
 type credSellers struct {
 	fakeSellers
+
 	rival []byte
 	saved []byte
 }
@@ -105,7 +106,7 @@ func checkoutWith(t *testing.T, p *Provider, seller *models.Seller) error {
 func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{fakeSellers: fakeSellers{seller: sellerWith(wallet.ID, at(2*24*time.Hour))}}
+	sellers := &credSellers{seller: sellerWith(wallet.ID, at(2*24*time.Hour))}
 	rt := &mpRouter{tokenStatus: http.StatusOK, tokenBody: refreshed}
 
 	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
@@ -124,7 +125,7 @@ func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 func TestSellerToken_FreshTokenIsUsedAsIs(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{fakeSellers: fakeSellers{seller: sellerWith(wallet.ID, at(90*24*time.Hour))}}
+	sellers := &credSellers{seller: sellerWith(wallet.ID, at(90*24*time.Hour))}
 	rt := &mpRouter{}
 
 	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
@@ -139,7 +140,7 @@ func TestSellerToken_FreshTokenIsUsedAsIs(t *testing.T) {
 func TestSellerToken_UnknownExpiryIsRefreshedOnce(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{fakeSellers: fakeSellers{seller: sellerWith(wallet.ID, nil)}}
+	sellers := &credSellers{seller: sellerWith(wallet.ID, nil)}
 	rt := &mpRouter{tokenStatus: http.StatusOK, tokenBody: refreshed}
 	p := refreshProvider(sellers, wallet, rt)
 
@@ -157,7 +158,8 @@ func TestSellerToken_UnknownExpiryIsRefreshedOnce(t *testing.T) {
 func TestSellerToken_ExpiredAndRefreshFailsAsksToReconnect(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{fakeSellers: fakeSellers{seller: sellerWith(wallet.ID, at(-time.Hour))}}
+	sellers := &credSellers{seller: sellerWith(wallet.ID, at(-time.Hour))}
+	//nolint:gosec // test fixture, not a real credential
 	rt := &mpRouter{tokenStatus: http.StatusBadRequest, tokenBody: `{"error":"invalid_grant","message":"invalid refresh_token"}`}
 
 	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
@@ -173,7 +175,7 @@ func TestSellerToken_ExpiredAndRefreshFailsAsksToReconnect(t *testing.T) {
 func TestSellerToken_StillValidAndRefreshFailsUsesCurrentToken(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{fakeSellers: fakeSellers{seller: sellerWith(wallet.ID, at(24*time.Hour))}}
+	sellers := &credSellers{seller: sellerWith(wallet.ID, at(24*time.Hour))}
 	rt := &mpRouter{tokenStatus: http.StatusInternalServerError, tokenBody: `{"message":"boom"}`}
 
 	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
@@ -190,7 +192,7 @@ func TestSellerToken_LosingTheRaceUsesTheWinnersToken(t *testing.T) {
 	wallet := &models.Wallet{ID: uuid.New()}
 	//nolint:gosec // test fixture, not a real credential
 	rival, _ := json.Marshal(models.MercadoPagoCredentials{AccessToken: "RIVAL_AT", RefreshToken: "RIVAL_RT", ExpiresAt: at(180 * 24 * time.Hour)})
-	sellers := &credSellers{fakeSellers: fakeSellers{seller: sellerWith(wallet.ID, at(time.Hour))}, rival: rival}
+	sellers := &credSellers{seller: sellerWith(wallet.ID, at(time.Hour)), rival: rival}
 	rt := &mpRouter{tokenStatus: http.StatusOK, tokenBody: refreshed}
 
 	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
