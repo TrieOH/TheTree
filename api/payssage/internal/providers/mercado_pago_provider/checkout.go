@@ -46,17 +46,13 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		feeBps = checkoutData.MarketplaceFeeBPS
 	}
 
-	var creds models.MercadoPagoCredentials
-	err = json.Unmarshal(seller.Credentials, &creds)
+	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return fmt.Errorf("unmarshal seller credentials: %w", err)
+		return err
 	}
-	if creds.AccessToken == "" {
+	if accessToken == "" {
 		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
-
-	// TODO: check token expiry / refresh via creds.RefreshToken before use
-	// once MP token TTL tracking is added to Credentials.
 
 	isPix := checkoutData.PaymentMethodID == "pix"
 
@@ -91,7 +87,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 	var mpResp mpPaymentResponse
 	var mpErr map[string]any
 
-	resp, err := p.postIdempotent(ctx, creds.AccessToken, checkoutIdempotencyKey(intent.ID.String()),
+	resp, err := p.postIdempotent(ctx, accessToken, checkoutIdempotencyKey(intent.ID.String()),
 		"https://api.mercadopago.com/v1/payments", body, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago create payment request: %w", errs.ErrProviderRequestFailed, err)

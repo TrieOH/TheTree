@@ -156,7 +156,7 @@ paths:
                   last_name: Doe
               metadata:
                 order_id: "1234"
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [400, 401, 403, 404, 409, 500]
       responses:
         '201':
           description: Intent created

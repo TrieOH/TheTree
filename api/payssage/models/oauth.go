@@ -51,6 +51,8 @@ type ProviderCredentialData struct {
 	RefreshToken   string `json:"refresh_token,omitempty"`
 	ProviderUserID int    `json:"provider_user_id,omitempty"` // MP seller ID
 	PublicKey      string `json:"public_key,omitempty"`
+	// ExpiresAt is when AccessToken expires (MercadoPago: expires_in).
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 type ConnectInput struct {

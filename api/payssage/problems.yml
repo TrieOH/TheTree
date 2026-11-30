@@ -149,6 +149,18 @@ components:
       required: [seller_id]
       properties:
         seller_id: { type: string, format: uuid, description: "The seller." }
+    SellerReconnectRequired:
+      x-problem:
+        slug: seller-reconnect-required
+        status: 409
+        title: Seller Reconnect Required
+        description: "The seller's provider access expired and could not be renewed, so the seller must connect again."
+        error: SellerReconnectRequiredError
+        detail: 'seller {seller_id} mercadopago access expired and could not be renewed; the seller must connect again'
+      type: object
+      required: [seller_id]
+      properties:
+        seller_id: { type: string, format: uuid, description: "The seller." }
     SellerProviderMismatch:
       x-problem:
         slug: seller-provider-mismatch

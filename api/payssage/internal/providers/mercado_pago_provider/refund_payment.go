@@ -35,12 +35,11 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
 	}
 
-	var creds models.MercadoPagoCredentials
-	err = json.Unmarshal(seller.Credentials, &creds)
+	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return fmt.Errorf("error mapping seller credentials: %w", err)
+		return err
 	}
-	if creds.AccessToken == "" {
+	if accessToken == "" {
 		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
 
@@ -55,7 +54,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 	// MP requires X-Idempotency-Key on refunds (4292 otherwise). The key is
 	// the intent's, so a retried or repeated refund of the same payment is
 	// answered with the first one instead of being applied twice.
-	resp, err := p.postIdempotent(ctx, creds.AccessToken, refundIdempotencyKey(intent.ID.String()),
+	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
 		"https://api.mercadopago.com/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)

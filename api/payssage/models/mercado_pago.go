@@ -1,12 +1,18 @@
 package models
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 type MercadoPagoCredentials struct {
 	PublicKey      string `json:"public_key"`
 	AccessToken    string `json:"access_token"`
 	RefreshToken   string `json:"refresh_token"`
 	ProviderUserID int    `json:"provider_user_id"`
+	// ExpiresAt is when AccessToken expires; nil for credentials saved
+	// before it was tracked.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 type MercadoPagoIntentData struct {

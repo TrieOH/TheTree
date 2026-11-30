@@ -28,6 +28,7 @@ func (p *Provider) ExchangeCode(ctx context.Context, code string) (models.Provid
 		RefreshToken string `json:"refresh_token"`
 		PublicKey    string `json:"public_key"`
 		UserID       int    `json:"user_id"`
+		ExpiresIn    int64  `json:"expires_in"`
 		Error        string `json:"error"`
 		Message      string `json:"message"`
 	}
@@ -57,5 +58,6 @@ func (p *Provider) ExchangeCode(ctx context.Context, code string) (models.Provid
 		RefreshToken:   result.RefreshToken,
 		ProviderUserID: result.UserID,
 		PublicKey:      result.PublicKey,
+		ExpiresAt:      expiresAt(result.ExpiresIn),
 	}, nil
 }
