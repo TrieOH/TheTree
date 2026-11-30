@@ -108,3 +108,4 @@ In your own code:
 - **Logging:** `telemetry.Log()` is the process's `slog` logger. Pass the context (`InfoContext`, `ErrorContext`) so the line gets linked to its trace.
 - **Spans:** `telemetry.StartSpan(ctx, name)`, but only for one step you want to see on its own, like a call to a payment provider. Don't add a span to every repo method, since the query spans are already there.
 - **Errors:** return them. `WriteError` logs a 5xx, and `TraceMiddleware` records it on the span.
+- **Attributes:** the authenticators already put `actor.id`, `project.id` and `auth.credential` on the operation span. For anything else a trace should be searchable by, use `telemetry.Annotate(ctx, attrs...)`, like Payssage does with `payssage.provider`.
