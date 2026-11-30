@@ -1,8 +1,9 @@
 name: Service release
 # Called by deploy.yml for <service>/v* tags. checks: parse the tag, then the
-# ordered R-chain (generate → compile → unit → lint → trivy → integration;
-# express lane stops after unit); trivy scans in the background from right
+# ordered R-chain (generate → tidy → compile → unit → lint → trivy →
+# integration with -race; express lane skips tidy and stops after unit); trivy scans in the background from right
 # after generate; then the release binary, built from the code just tested.
+# govulncheck scans that binary (report-only for now).
 # publish: put that binary in the image (no compile there), push it to GHCR,
 # ship that same image to Cloudflare.
 
@@ -68,6 +69,12 @@ jobs:
           mode: start
           paths: ${{ steps.tag.outputs.dir }} lib/go tools/go
 
+      - name: Tidy drift
+        if: steps.tag.outputs.lane == 'full'
+        uses: ./.github/actions/go/tidy
+        with:
+          dir: ${{ steps.tag.outputs.dir }}
+
       - name: Compile
         uses: ./.github/actions/go/build
         with:
@@ -106,6 +113,13 @@ jobs:
         with:
           dir: ${{ steps.tag.outputs.dir }}
           service: ${{ steps.tag.outputs.artifact }}
+
+      # report-only until its first findings are triaged (TRI-25): then drop
+      # continue-on-error so a reachable vulnerability blocks the release
+      - name: Vulncheck
+        if: steps.tag.outputs.lane == 'full'
+        continue-on-error: true
+        uses: ./.github/actions/go/vulncheck
 
       - name: Flush metrics
         id: metrics

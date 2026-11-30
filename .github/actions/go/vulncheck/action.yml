@@ -1,0 +1,18 @@
+name: Go vulncheck
+description: >
+  govulncheck over the release binary (go/release-binary): reports the known
+  vulnerabilities whose code is linked into what ships, not only present in
+  go.sum. Binary mode, because source mode cannot type-check the Go 1.27
+  standard library yet. Requires setup/go-tools and go/release-binary.
+runs:
+  using: composite
+  steps:
+    - name: Vulncheck
+      shell: bash
+      run: |
+        set -uo pipefail
+        govulncheck -mode=binary "$RUNNER_TEMP/release-bin/server"
+        rc=$?
+        # 3: vulnerabilities found; anything else nonzero: the scan failed
+        "$GITHUB_WORKSPACE/.github/scripts/metric" go/vulncheck affected "$([ $rc -eq 3 ] && echo 1 || echo 0)"
+        exit $rc
