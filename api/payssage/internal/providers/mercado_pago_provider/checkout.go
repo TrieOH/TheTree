@@ -11,7 +11,6 @@ import (
 	"payssage/models"
 	"strconv"
 	"time"
-	"uuid"
 
 	"lib/telemetry"
 )
@@ -89,21 +88,11 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		}
 	}
 
-	// TODO remember to use external group feature we made
-	// TODO: fix the idemp key not being actual idemp
-	idempotencyKey := uuid.NewV7()
-
 	var mpResp mpPaymentResponse
 	var mpErr map[string]any
 
-	resp, err := p.httpClient.R().
-		SetContext(ctx).
-		SetHeader("Authorization", "Bearer "+creds.AccessToken).
-		SetHeader("X-Idempotency-Key", idempotencyKey.String()).
-		SetBody(body).
-		SetResult(&mpResp).
-		SetResultError(&mpErr).
-		Post("https://api.mercadopago.com/v1/payments")
+	resp, err := p.postIdempotent(ctx, creds.AccessToken, checkoutIdempotencyKey(intent.ID.String()),
+		"https://api.mercadopago.com/v1/payments", body, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago create payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
