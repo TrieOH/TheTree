@@ -14,7 +14,6 @@ Rules:
 | 2 | Backend | Timeouts on outbound HTTP: inject one client instead of `http.DefaultClient` | S | 2 calls can hang forever (MercadoPago `exchange_code.go`, `backend/bootspan.go`) | TRI-15 |
 | 3 | Backend | Email provider | M | Email is down everywhere; `lib/go/email` only speaks SMTP | TRI-12 |
 | 4 | Univents | Move realtime to a Durable Object | M | The hub keeps sockets in container memory: open sockets keep the container awake, and it only works with `max_instances: 1` | TRI-16 |
-| 5 | IdentityX | ToS consent edge case (version can move during OAuth) | S | Consent records can be wrong | TRI-28 |
 | 6 | IdentityX, Informd | Delete the model constructors | S | ~8 constructors marked "kill"; build structs directly and validate at use sites | TRI-18 |
 | 7 | Backend | Pagination on list endpoints | M | No `limit`/`cursor` in any of the 4 specs; SDK breaks are fine today | TRI-20 |
 | 8 | Backend | Span enrichment, error marking, `ServiceVersion` | M | Traces lack actor/project/provider; business errors don't mark spans | TRI-23 |

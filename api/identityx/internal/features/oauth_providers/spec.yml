@@ -56,6 +56,10 @@ paths:
         the authorization `code` for tokens, and finishes user
         authentication. Returns the token pair with 201 on first-time
         OAuth logins (account created implicitly).
+
+        A first-time sign-up into a project whose terms of service changed
+        after `/auth/{provider}/connect` is refused as terms not accepted
+        (400), as at connect: show the current terms and connect again.
       security: []
       parameters:
         - name: provider

@@ -53,8 +53,8 @@ DELETE FROM project_oauth_providers
 WHERE id = @id;
 
 -- name: CreateOAuthLoginState :one
-INSERT INTO oauth_login_states (state, provider, project_id, expires_at)
-VALUES (@state, @provider, @project_id, @expires_at)
+INSERT INTO oauth_login_states (state, provider, project_id, expires_at, tos_version)
+VALUES (@state, @provider, @project_id, @expires_at, @tos_version)
 RETURNING *;
 
 -- name: GetOAuthLoginState :one

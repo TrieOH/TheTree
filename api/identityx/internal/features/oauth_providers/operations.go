@@ -144,7 +144,7 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 		if resolved.Disabled {
 			return nil, &errs.ProviderDisabledError{Provider: provider}
 		}
-		actor, err = o.registerNewIdentity(ctx, provider, info, encryptedAccess, encryptedRefresh, tokenExpiresAt, loginState.ProjectID)
+		actor, err = o.registerNewIdentity(ctx, provider, info, encryptedAccess, encryptedRefresh, tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
 	}
 	if err != nil {
 		return nil, err
@@ -168,6 +168,9 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		return "", &errs.UnsupportedProviderError{Provider: provider}
 	}
 
+	// tosVersion is the version the caller agreed to: the callback registers
+	// a new identity only while it is still current.
+	var tosVersion *int
 	if projectID != nil {
 		// The project must exist before its provider row can resolve; a
 		// missing project surfaces as not-found, not as a misconfigured row.
@@ -175,12 +178,15 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		if err != nil {
 			return "", err
 		}
-		_, hasTos, err := o.Tos.CurrentTos(ctx, *projectID)
+		current, hasTos, err := o.Tos.CurrentTos(ctx, *projectID)
 		if err != nil {
 			return "", err
 		}
 		if hasTos && !acceptedTos {
 			return "", errs.ErrTermsNotAccepted
+		}
+		if hasTos {
+			tosVersion = &current.Version
 		}
 	}
 
@@ -192,7 +198,7 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		return "", err
 	}
 
-	state, err := o.createLoginState(ctx, provider, projectID)
+	state, err := o.createLoginState(ctx, provider, projectID, tosVersion)
 	if err != nil {
 		return "", err
 	}
@@ -399,16 +405,17 @@ const oauthStateTTL = 10 * time.Minute
 
 // createLoginState records the connect attempt and returns the opaque state
 // token the provider will hand back on the callback. Deleted there.
-func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID) (string, error) {
+func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, tosVersion *int) (string, error) {
 	token, err := newStateToken()
 	if err != nil {
 		return "", err
 	}
 	_, err = o.LoginStates.CreateState(ctx, models.OAuthLoginState{
-		State:     token,
-		Provider:  models.OAuthProvider(provider),
-		ProjectID: projectID,
-		ExpiresAt: time.Now().Add(oauthStateTTL),
+		State:      token,
+		Provider:   models.OAuthProvider(provider),
+		ProjectID:  projectID,
+		TosVersion: tosVersion,
+		ExpiresAt:  time.Now().Add(oauthStateTTL),
 	})
 	if err != nil {
 		return "", err
@@ -472,6 +479,12 @@ func (o *Operations) updateExistingIdentity(
 // registerNewIdentity creates the actor and its external identity for a
 // first-time OAuth login. When the flow was started from a project, the new
 // actor is scoped to that project so its tokens carry the project id.
+//
+// seenTos is the ToS version current at connect, the one the user agreed
+// to. If an admin published a new version before the callback, the
+// registration is refused with ErrTermsNotAccepted, as at connect, so the
+// front asks for consent again instead of the ledger recording a version
+// the user never saw.
 func (o *Operations) registerNewIdentity(
 	ctx context.Context,
 	provider string,
@@ -480,6 +493,7 @@ func (o *Operations) registerNewIdentity(
 	encryptedRefresh *string,
 	tokenExpiresAt *time.Time,
 	projectID *uuid.UUID,
+	seenTos *int,
 ) (*models.Actor, error) {
 	// The account, its external identity, and its consent row commit
 	// together: a compliance artifact must never exist without the ledger
@@ -516,9 +530,12 @@ func (o *Operations) registerNewIdentity(
 			return nil
 		}
 		var currentTos *models.TermsOfService
-		currentTos, _, tosErr := o.Tos.CurrentTos(ctx, *projectID)
+		currentTos, hasTos, tosErr := o.Tos.CurrentTos(ctx, *projectID)
 		if tosErr != nil {
 			return tosErr
+		}
+		if hasTos && (seenTos == nil || *seenTos != currentTos.Version) {
+			return errs.ErrTermsNotAccepted
 		}
 		return o.Tos.BindRegistration(ctx, actor.ID, *projectID, currentTos)
 	})
