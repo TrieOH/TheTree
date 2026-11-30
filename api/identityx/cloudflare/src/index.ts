@@ -142,7 +142,7 @@ export default {
 		if (request.method === "POST" && CREATES_PROJECT.test(pathname)) {
 			ctx.waitUntil(forgetJWKS(env));
 		}
-		return gateway(request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
+		return gateway("identityx", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
 	},
 
 	async queue(batch, env, ctx) {

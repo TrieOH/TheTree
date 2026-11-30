@@ -58,7 +58,7 @@ export default {
 	async fetch(request, env, ctx) {
 		const { pathname } = new URL(request.url);
 		if (!isRoute(pathname, ROUTES)) return notFound();
-		return gateway(request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
+		return gateway("univents", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
 	},
 
 	async queue(batch, env, ctx) {

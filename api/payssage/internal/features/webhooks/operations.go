@@ -98,7 +98,7 @@ func (o *Operations) dispatchDeliveries(ctx context.Context, event *models.Webho
 }
 
 func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookInput) error {
-	providerEnum, err := providers.FromString(payload.Provider)
+	providerEnum, err := providers.FromString(ctx, payload.Provider)
 	if err != nil {
 		return errs.ErrUnknownWebhookProvider
 	}

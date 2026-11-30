@@ -34,6 +34,30 @@ const DEFAULT_HEADERS = ["Content-Type", "Authorization", "X-Request-ID", "X-API
 
 export type CorsEnv = { CORS_ALLOWED_ORIGINS?: string; CORS_ALLOWED_HEADERS?: string };
 
+// EDGE_CACHE is optional: an Analytics Engine dataset that gets one data
+// point per read the gateway sends through the cache, so the hit rate can
+// be measured. blob1 the app, blob2 the Cf-Cache-Status (lowercased, "none"
+// when the cache set none), blob3 the path; double1 the response status.
+export type EdgeCacheEnv = { EDGE_CACHE?: AnalyticsEngineDataset };
+
+// The dataset the API Workers bind as EDGE_CACHE.
+export const EDGE_CACHE_DATASET = "edge_cache_reads";
+
+// Records how the cache answered one read. Metrics never get in the way of
+// the request.
+export function recordRead(env: EdgeCacheEnv, app: string, request: Request, res: Response): void {
+	try {
+		const status = (res.headers.get("Cf-Cache-Status") ?? "none").toLowerCase();
+		env.EDGE_CACHE?.writeDataPoint({
+			indexes: [app],
+			blobs: [app, status, new URL(request.url).pathname],
+			doubles: [res.status],
+		});
+	} catch {
+		// ignored
+	}
+}
+
 function csv(value: string | undefined): string[] {
 	return (value ?? "")
 		.split(",")
@@ -178,15 +202,20 @@ export async function purgeOrQueue(
 // The gateway's whole request path: preflights answered here, reads
 // through the cache, writes to the container with their purges run after.
 export async function gateway(
+	app: string,
 	request: Request,
-	env: CorsEnv,
+	env: CorsEnv & EdgeCacheEnv,
 	ctx: ExecutionContext,
 	origin: () => Promise<Response>,
 	queue?: Queue<PurgeJob>,
 ): Promise<Response> {
 	const answer = preflight(request, env);
 	if (answer) return answer;
-	if (cacheable(request)) return cached(ctx).fetch(request);
+	if (cacheable(request)) {
+		const res = await cached(ctx).fetch(request);
+		recordRead(env, app, request, res);
+		return res;
+	}
 	const { response, tags } = takePurge(await origin());
 	if (tags.length) ctx.waitUntil(purgeOrQueue(ctx, tags, queue));
 	return response;

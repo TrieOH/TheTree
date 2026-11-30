@@ -103,7 +103,7 @@ export default {
 		if (!READS.has(request.method)) markWrite(env, ctx);
 		// Payssage caches only its spec and problem docs, which change per
 		// deploy, so no write ever purges.
-		return gateway(request, env, ctx, async () => (await instance(env)).fetch(request));
+		return gateway("payssage", request, env, ctx, async () => (await instance(env)).fetch(request));
 	},
 
 	async queue(batch, env, ctx) {

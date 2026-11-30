@@ -36,6 +36,6 @@ export default {
 		if (!isRoute(new URL(request.url).pathname, ROUTES)) return notFound();
 		// Informd caches only its spec and problem docs, which change per
 		// deploy, so no write ever purges.
-		return gateway(request, env, ctx, async () => (await getRandom(env.INFORMD, INSTANCES)).fetch(request));
+		return gateway("informd", request, env, ctx, async () => (await getRandom(env.INFORMD, INSTANCES)).fetch(request));
 	},
 } satisfies ExportedHandler<Env>;

@@ -55,7 +55,7 @@ func (o *Operations) Cancel(ctx context.Context, intentID uuid.UUID) (*models.In
 		return nil, &errs.IntentStatusError{Action: "cancelled", IntentStatus: string(intent.Status)}
 	}
 
-	providerEnum, err := providers.FromString(intent.Provider)
+	providerEnum, err := providers.FromString(ctx, intent.Provider)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (o *Operations) Checkout(ctx context.Context, payload models.CreateIntentIn
 		collectorID = &collector.ID
 	}
 
-	providerEnum, err := providers.FromString(seller.Provider)
+	providerEnum, err := providers.FromString(ctx, seller.Provider)
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +250,7 @@ func (o *Operations) Refund(ctx context.Context, intentID uuid.UUID) (*models.In
 		return nil, &errs.IntentStatusError{Action: "refunded", IntentStatus: string(intent.Status)}
 	}
 
-	providerEnum, err := providers.FromString(intent.Provider)
+	providerEnum, err := providers.FromString(ctx, intent.Provider)
 	if err != nil {
 		return nil, err
 	}
