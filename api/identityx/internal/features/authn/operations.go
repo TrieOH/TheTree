@@ -76,21 +76,26 @@ func (o *Operations) Login(ctx context.Context, in models.IDXLoginInput) (tokens
 	if err != nil {
 		return nil, err
 	}
-	// Continued-use consent stamp: after a version's effective date, the
-	// first login records the ledger row (no-op before the date or when
-	// already accepted). A stamp failure must not block the login — the
-	// use happened either way; log it and move on.
-	if actor.ProjectID != nil {
-		err = o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
-				slog.String("actor_id", actor.ID.String()),
-				slog.String("project_id", actor.ProjectID.String()),
-				telemetry.Err(err),
-			)
-		}
-	}
+	o.stampUse(ctx, actor)
 	return o.Tokens.Mint(ctx, actor)
+}
+
+// stampUse records the continued-use consent stamp: after a version's
+// effective date, the first login or refresh records the ledger row (no-op
+// before the date or when already accepted). A stamp failure must not block
+// the login or refresh — the use happened either way; log it and move on.
+func (o *Operations) stampUse(ctx context.Context, actor *models.Actor) {
+	if actor.ProjectID == nil {
+		return
+	}
+	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
+			slog.String("actor_id", actor.ID.String()),
+			slog.String("project_id", actor.ProjectID.String()),
+			telemetry.Err(err),
+		)
+	}
 }
 
 // Logout ends the session: the tokens module blacklists the access token
@@ -169,9 +174,16 @@ func (o *Operations) ResetPassword(ctx context.Context, in models.ResetPasswordI
 // Refresh rotates the session: the tokens module verifies the old refresh
 // token, blacklists it and the access token it anchors, and mints a fresh
 // pair for the actor. Fail-closed — if the old pair cannot be revoked, no
-// new pair is issued.
+// new pair is issued. A refresh is continued use too, so it stamps the
+// consent ledger like a login does: a user kept signed in across a new
+// version's effective date still gets their row for it.
 func (o *Operations) Refresh(ctx context.Context, refreshToken string) (*models.UserTokensOutput, error) {
-	return o.Tokens.Rotate(ctx, refreshToken)
+	actor, tokens, err := o.Tokens.Rotate(ctx, refreshToken)
+	if err != nil {
+		return nil, err
+	}
+	o.stampUse(ctx, actor)
+	return tokens, nil
 }
 
 func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) error {

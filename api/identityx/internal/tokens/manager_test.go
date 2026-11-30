@@ -389,9 +389,12 @@ func TestRotateBlacklistsOldPairAndMintsNew(t *testing.T) {
 	oldAccessJTI := openAccess(t, old.AccessToken).ID
 	oldRefreshJTI := openRefresh(t, old.RefreshToken).ID
 
-	out, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	actor, out, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if err != nil {
 		t.Fatalf("Rotate: %v", err)
+	}
+	if actor == nil || actor.ID != f.actor.ID {
+		t.Fatalf("Rotate must return the refreshed actor, got %+v", actor)
 	}
 	if out.AccessToken == "" || out.RefreshToken == "" {
 		t.Fatal("want a fresh pair")
@@ -418,7 +421,7 @@ func TestRotateRejectsBlacklistedRefresh(t *testing.T) {
 	old := f.mint(t)
 	f.revoked[openRefresh(t, old.RefreshToken).ID] = true
 
-	_, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if !errors.Is(err, errs.ErrTokenRevoked) {
 		t.Fatalf("want unauthorized for a revoked refresh token, got %v", err)
 	}
@@ -428,7 +431,7 @@ func TestRotateRejectsAccessToken(t *testing.T) {
 	f := newFixture(t)
 	old := f.mint(t)
 
-	_, err := f.mgr.Rotate(context.Background(), old.AccessToken)
+	_, _, err := f.mgr.Rotate(context.Background(), old.AccessToken)
 	if !errors.Is(err, errs.ErrInvalidToken) {
 		t.Fatalf("want invalid token for an access token used to refresh, got %v", err)
 	}
@@ -440,7 +443,7 @@ func TestRotateRejectsAccessToken(t *testing.T) {
 func TestRotateRejectsGarbageRefresh(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.mgr.Rotate(context.Background(), "garbage")
+	_, _, err := f.mgr.Rotate(context.Background(), "garbage")
 	if err == nil {
 		t.Fatal("want an error for a garbage refresh token")
 	}
@@ -449,7 +452,7 @@ func TestRotateRejectsGarbageRefresh(t *testing.T) {
 func TestRotateRejectsExpiredRefresh(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
+	_, _, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
 	if !errors.Is(err, errs.ErrTokenExpired) {
 		t.Fatalf("want token expired for an expired refresh token, got %v", err)
 	}
@@ -463,7 +466,7 @@ func TestRotateCallsAnExpiredRefreshUnderARetiredKeyExpired(t *testing.T) {
 	retired.Status = models.CryptoKeyStatusRetired
 	f.stubKey(&retired)
 
-	_, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
+	_, _, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
 	if !errors.Is(err, errs.ErrTokenExpired) {
 		t.Fatalf("want token expired, got %v", err)
 	}
@@ -474,7 +477,7 @@ func TestRotateFailsClosedOnAppendError(t *testing.T) {
 	old := f.mint(t)
 	f.appendErr = errors.New("blacklist down")
 
-	_, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if err == nil {
 		t.Fatal("rotation must fail when the old pair cannot be blacklisted")
 	}
@@ -572,7 +575,7 @@ func TestRotateRefusesARefreshTokenAnotherRotationClaimed(t *testing.T) {
 	// this one's Verify had already passed.
 	f.appended = append(f.appended, models.BlacklistEntry{Target: openRefresh(t, old.RefreshToken).ID})
 
-	_, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if !errors.Is(err, errs.ErrTokenRevoked) {
 		t.Fatalf("want token revoked when another rotation claimed the refresh token, got %v", err)
 	}
@@ -592,7 +595,7 @@ func TestEndSessionsRefusesTokensSignedBefore(t *testing.T) {
 	if !errors.Is(err, errs.ErrTokenRevoked) {
 		t.Fatalf("want the old access token revoked, got %v", err)
 	}
-	_, err = f.mgr.Rotate(context.Background(), old.RefreshToken)
+	_, _, err = f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if !errors.Is(err, errs.ErrTokenRevoked) {
 		t.Fatalf("want the old refresh token revoked, got %v", err)
 	}

@@ -198,33 +198,37 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 // errors instead of minting on top of it. Blacklisting the refresh token is
 // also the claim on it: of two rotations of the same token, only the one
 // that adds the entry mints, and the other answers token-revoked.
-func (m *Manager) Rotate(ctx context.Context, refreshToken string) (*models.UserTokensOutput, error) {
+func (m *Manager) Rotate(ctx context.Context, refreshToken string) (*models.Actor, *models.UserTokensOutput, error) {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.Rotate")
 	defer span.End()
 
 	refreshClaims := &models.RefreshClaims{}
 	err := m.Verify(ctx, refreshToken, refreshClaims)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	claimed, err := m.blacklist.Append(ctx, m.tokenEntry(refreshClaims, refreshClaims.ID, "refresh"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !claimed {
-		return nil, errs.ErrTokenRevoked
+		return nil, nil, errs.ErrTokenRevoked
 	}
 	_, err = m.blacklist.Append(ctx, m.tokenEntry(refreshClaims, refreshClaims.Sub.AccessJTI.String(), "refresh"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	actor, err := m.actors.GetByID(ctx, refreshClaims.Sub.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return m.Mint(ctx, actor)
+	tokens, err := m.Mint(ctx, actor)
+	if err != nil {
+		return nil, nil, err
+	}
+	return actor, tokens, nil
 }
 
 // Revoke ends a session: it blacklists the access token and, when the
