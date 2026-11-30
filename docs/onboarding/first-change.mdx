@@ -35,7 +35,7 @@ Routes start in the spec, not in Go. Add the path to the feature's `spec.yml`:
               required: [name]
               properties:
                 name: { type: string, minLength: 1 }
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The renamed project
@@ -52,7 +52,7 @@ Then point `api-spec.yml` at it, next to the other project paths:
     $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}'
 ```
 
-`x-problems` lists the errors the route can answer. The shared ones live in `api/problems.yml`.
+`x-problems` lists the problems the handler can answer, by slug. The ones answered before it runs (auth, the scope, a bad body, a 500) come from the spec and aren't listed. The shared problems live in `api/problems.yml`.
 
 ### Generate the code
 
@@ -109,7 +109,7 @@ Return named errors, like `errs.ErrProjectNotFound`. A new error is one entry in
         detail: "another project in this organization already has this name; pick another"
 ```
 
-Add its slug (or its status) to the route's `x-problems`.
+Add its slug to the route's `x-problems`. If you forget, `just gen` fails and names the route and the slug: it checks every list against what the handler can return.
 
 An error that carries data is declared the same way. Give the problem its members, name the error with an `Error` suffix, and write the detail as a template that names members in braces. `just gen` generates a struct with one field per member:
 
