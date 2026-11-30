@@ -62,7 +62,24 @@ A person reads the `detail`, so say what went wrong and what to do about it. The
 | `api/<api>/problems.yml` | Problems several features of one backend share |
 | `api/problems.yml` | Problems every backend answers, like `not-found`, `validation` and `unauthenticated` |
 
-An operation lists what it can answer in `x-problems`, as slugs or statuses. The harness checks each answered problem against that list. One that isn't listed is a warning in production, and a panic in tests and with `DEBUG_MODE`.
+An operation lists the problems its handler can answer in `x-problems`, by slug. You write the list by hand (ADR-0024):
+
+```yaml
+x-problems: [insufficient-role, not-found, edition-slug-taken]
+```
+
+Leave out what's answered before the handler runs. The spec already knows it, and the bundle adds it to every operation:
+
+- a 500, always
+- `validation`, when the operation takes parameters or a body
+- what its security schemes and `x-scope` answer, from `x-before-handler` in `api-spec.yml`
+
+`just gen` then checks each list against the code (`problemgen check`). It follows the errors each handler can return, through the operations, the repos and the database, and fails when the two disagree:
+
+- the handler can return a problem the list leaves out
+- the list names a problem nothing in the handler returns
+
+It follows values, not calls. An error a service only logs, or one it tests with `errors.Is` and turns into another, isn't one the handler returns. From the database it knows that a `:one` query can find no row, and that a write can break the registered constraints on the table it writes (an update, only those reading a column it sets). It doesn't follow errors kept in a struct field or sent over a channel. Those are still caught at runtime: the harness checks each answered problem against the list, and one that isn't listed is a warning in production, and a panic in tests and with `DEBUG_MODE`.
 
 ## Errors with data
 

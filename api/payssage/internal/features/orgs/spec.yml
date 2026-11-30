@@ -11,7 +11,7 @@ paths:
         Lists the organizations the authenticated actor belongs to.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Organizations the actor belongs to
@@ -42,7 +42,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [400, 401, 500]
+      x-problems: [not-found, org-slug-taken]
       responses:
         '201':
           description: Organization created
@@ -63,7 +63,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Organization members
@@ -97,7 +97,7 @@ paths:
             example:
               actor_email: user@example.com
               role: member
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [add-owner-to-org, add-self-to-org, already-org-member, insufficient-role, not-found]
       responses:
         '201':
           description: Member added
@@ -120,7 +120,7 @@ paths:
               $ref: '#/components/schemas/RemoveOrganizationMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found]
       responses:
         '204':
           description: Member removed
@@ -142,7 +142,7 @@ paths:
           description: Member (actor) ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The requested organization member row
@@ -171,7 +171,7 @@ paths:
             x-go-type: string
             type: string
             format: email
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The requested organization member row

@@ -97,7 +97,7 @@ func needsRefresh(creds models.MercadoPagoCredentials) bool {
 // one this refresh started from; otherwise another call won the race, and
 // its pair (re-read) is the one to use.
 func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old, fresh models.MercadoPagoCredentials) (models.MercadoPagoCredentials, error) {
-	raw, err := json.Marshal(fresh)
+	raw, err := json.Marshal(fresh) //nolint:gosec // the seller's own credentials, stored where they're kept
 	if err != nil {
 		return fresh, err
 	}

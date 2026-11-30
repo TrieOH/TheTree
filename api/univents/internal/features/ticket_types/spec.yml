@@ -13,7 +13,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition ticket types
@@ -51,7 +51,7 @@ paths:
               access_level: 0
               price_cents: 15000
               max_quantity: 500
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '201':
           description: Ticket type created
@@ -74,7 +74,7 @@ paths:
           description: Ticket type ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested ticket type
@@ -104,7 +104,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchTicketTypeRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Ticket type updated

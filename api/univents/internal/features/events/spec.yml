@@ -12,7 +12,7 @@ paths:
         Lists publicly visible events (active events with published
         editions). Public.
       security: []
-      x-problems: [500]
+      x-problems: []
       responses:
         '200':
           description: Public events
@@ -47,7 +47,7 @@ paths:
               slug: trieoh-dev-conf
               description: A yearly gathering of TrieOH developers.
               contact_email: events@trieoh.com
-      x-problems: [400, 401, 409, 500]
+      x-problems: [not-found, event-member-exists, event-slug-taken]
       responses:
         '201':
           description: Event created
@@ -73,7 +73,7 @@ paths:
           description: Event slug.
           schema:
             type: string
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested event
@@ -91,7 +91,7 @@ paths:
         Lists the events owned by the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Events owned by the actor
@@ -116,7 +116,7 @@ paths:
         role: owner, admin, or staff).
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Events the actor belongs to
@@ -149,7 +149,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchEventRequest'
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [insufficient-role, not-found, event-slug-taken]
       responses:
         '200':
           description: Event updated
@@ -170,7 +170,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [event-not-draft, insufficient-role, not-found]
       responses:
         '204':
           description: Event published
@@ -187,7 +187,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [event-not-active, insufficient-role, not-found]
       responses:
         '204':
           description: Event discontinued
@@ -204,7 +204,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Event members
@@ -238,7 +238,7 @@ paths:
             example:
               email: user@example.com
               role: staff
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [insufficient-role, not-found, event-member-exists]
       responses:
         '201':
           description: Member added
@@ -281,7 +281,7 @@ paths:
                   x-go-type: string
                   x-oapi-codegen-extra-tags:
                     validate: "required,email"
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, event-member-exists]
       responses:
         '204':
           description: Member removed

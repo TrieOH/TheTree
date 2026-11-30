@@ -25,7 +25,7 @@ paths:
           description: Purchase to bind the token to.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 404, 500]
+      x-problems: [not-found, ws-token-issued]
       responses:
         '200':
           description: The one-time handshake token and its expiry

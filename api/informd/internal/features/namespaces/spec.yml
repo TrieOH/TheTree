@@ -12,7 +12,7 @@ paths:
         Requires a JWT.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Namespaces the actor belongs to
@@ -43,7 +43,7 @@ paths:
               $ref: '#/components/schemas/CreateNamespaceRequest'
             example:
               name: My Workspace
-      x-problems: [400, 401, 500]
+      x-problems: [not-found, namespace-name-taken]
       responses:
         '201':
           description: Namespace created
@@ -64,7 +64,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Namespace members
@@ -98,7 +98,7 @@ paths:
             example:
               user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
               role: member
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [add-owner-to-namespace, add-self-to-namespace, already-namespace-member, insufficient-role, not-found]
       responses:
         '201':
           description: Member added
@@ -121,7 +121,7 @@ paths:
               $ref: '#/components/schemas/RemoveNamespaceMemberRequest'
             example:
               user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [not-namespace-member, insufficient-role, not-found]
       responses:
         '204':
           description: Member removed
@@ -138,7 +138,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Namespace forms
@@ -171,7 +171,7 @@ paths:
               $ref: '../../../api-spec.yml#/components/schemas/CreateFormRequest'
             example:
               title: Registration Form
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, form-name-taken]
       responses:
         '201':
           description: Form created
@@ -192,7 +192,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Archived namespace forms

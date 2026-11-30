@@ -31,7 +31,7 @@ paths:
           description: Social identity provider
           schema:
             $ref: '#/components/schemas/SupportedOAuthProviders'
-      x-problems: [400, 500, 503]
+      x-problems: [provider-not-configured, unsupported-provider, not-found, duplicate-oauth-state]
       responses:
         '200':
           description: Redirect URL for the provider consent screen
@@ -83,7 +83,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [400, 401, 500, 503]
+      x-problems: [missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, tos-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued
@@ -106,7 +106,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
-      x-problems: [400, 404, 500, 503]
+      x-problems: [not-found]
       responses:
         '200':
           description: Enabled providers for the scope
@@ -135,7 +135,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Configured OAuth providers
@@ -174,7 +174,7 @@ paths:
               client_id: 1234567890-abc.apps.googleusercontent.com
               client_secret: GOCSPX-example
               callback_url: https://myapp.example.com/auth/callback
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [insufficient-role, not-found, oauth-provider-configured]
       responses:
         '201':
           description: Provider configured
@@ -206,7 +206,7 @@ paths:
               $ref: '#/components/schemas/UpdateOAuthProviderRequest'
             example:
               client_secret: GOCSPX-new-secret
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Provider updated
@@ -227,7 +227,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Provider removed
@@ -246,7 +246,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Provider disabled
@@ -268,7 +268,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/OAuthProviderID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Provider enabled

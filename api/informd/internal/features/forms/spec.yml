@@ -12,7 +12,7 @@ paths:
         archived). Accepts JWT or API key.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Forms owned by the actor
@@ -43,7 +43,7 @@ paths:
               $ref: '../../../api-spec.yml#/components/schemas/CreateFormRequest'
             example:
               title: Registration Form
-      x-problems: [400, 401, 500]
+      x-problems: [not-found, form-name-taken]
       responses:
         '201':
           description: Form created
@@ -61,7 +61,7 @@ paths:
         Lists the archived forms owned by the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Archived forms owned by the actor
@@ -89,7 +89,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [404, 500]
+      x-problems: [form-not-answerable, not-found]
       responses:
         '200':
           description: Answerable form view
@@ -111,7 +111,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Full form view
@@ -132,7 +132,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Form members
@@ -166,7 +166,7 @@ paths:
             example:
               user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
               role: admin
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [add-self-to-form, already-form-member, form-owner-already-member, insufficient-role, not-found]
       responses:
         '201':
           description: Member added
@@ -189,7 +189,7 @@ paths:
               $ref: '#/components/schemas/RemoveFormMemberRequest'
             example:
               user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [not-form-member, remove-form-owner, remove-self-from-form, insufficient-role, not-found]
       responses:
         '204':
           description: Member removed
@@ -206,7 +206,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [open-not-draft, insufficient-role, not-found]
       responses:
         '200':
           description: Form opened
@@ -227,7 +227,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [close-not-open, insufficient-role, not-found]
       responses:
         '200':
           description: Form closed
@@ -248,7 +248,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [archive-not-closed, insufficient-role, not-found]
       responses:
         '200':
           description: Form archived
@@ -269,7 +269,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
       responses:
         '200':
           description: Form redrafted
@@ -290,7 +290,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Response count

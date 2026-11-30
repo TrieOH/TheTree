@@ -14,7 +14,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: [401, 500, 503]
+      x-problems: []
       responses:
         '200':
           description: Projects the actor belongs to
@@ -50,7 +50,7 @@ paths:
               name: My Project
               domain: https://my-project.example.com
               brand_slug: my-project
-      x-problems: [400, 401, 500, 503]
+      x-problems: [not-found, domain-taken]
       responses:
         '201':
           description: Project created
@@ -73,7 +73,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Project members
@@ -110,7 +110,7 @@ paths:
             example:
               actor_email: user@example.com
               role: member
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [add-owner-to-project, add-self-to-project, already-project-member, insufficient-role, not-found]
       responses:
         '201':
           description: Project member added
@@ -135,7 +135,7 @@ paths:
               $ref: '#/components/schemas/RemoveProjectMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [not-project-member, remove-project-owner, remove-self-from-project, insufficient-role, not-found]
       responses:
         '204':
           description: Project member removed

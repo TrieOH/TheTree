@@ -146,7 +146,7 @@ func startShared(url, mPath string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect to TEST_DATABASE_URL: %w", err)
 	}
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 
 	err = dropStale(ctx, admin)
 	if err != nil {

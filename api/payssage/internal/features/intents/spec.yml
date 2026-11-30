@@ -11,7 +11,7 @@ paths:
         Lists the payment intents created by the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Intents created by the actor
@@ -38,7 +38,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [401, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The requested intent
@@ -61,7 +61,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [401, 404, 409, 500]
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '200':
           description: Intent cancelled
@@ -88,7 +88,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [401, 404, 409, 500]
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '200':
           description: Intent refunded (or refund initiated)
@@ -109,7 +109,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Wallet intents
@@ -156,7 +156,7 @@ paths:
                   last_name: Doe
               metadata:
                 order_id: "1234"
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '201':
           description: Intent created
@@ -177,7 +177,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Organization intents
@@ -221,7 +221,7 @@ paths:
               provider: mercadopago
               status: succeeded
               provider_data: {}
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [invalid-metadata, invalid-provider-data, insufficient-role, not-found, test-mode-only]
       responses:
         '201':
           description: Intent created
@@ -245,7 +245,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [intent-status, insufficient-role, not-found, test-mode-only]
       responses:
         '200':
           description: Intent refunded (simulated)

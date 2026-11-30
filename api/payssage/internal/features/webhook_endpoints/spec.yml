@@ -14,7 +14,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Wallet webhook endpoints
@@ -53,7 +53,7 @@ paths:
             example:
               name: Payment events
               url: https://app.example.com/webhooks/payments
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '201':
           description: Webhook endpoint created
@@ -73,7 +73,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      x-problems: [401, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The requested endpoint
@@ -91,7 +91,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      x-problems: [401, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Endpoint deleted

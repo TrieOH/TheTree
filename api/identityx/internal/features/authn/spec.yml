@@ -12,7 +12,7 @@ paths:
         and 409 once the system has been set up — used by installers to
         decide whether to show the setup form. Public.
       security: []
-      x-problems: [409, 500, 503]
+      x-problems: [setup-complete]
       responses:
         '204':
           description: Setup still pending — the setup form should be shown
@@ -35,7 +35,7 @@ paths:
             example:
               email: admin@trieoh.com
               password: S3curePassw0rd!
-      x-problems: [400, 409, 500]
+      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete]
       responses:
         '201':
           description: First account created; token pair issued
@@ -72,7 +72,7 @@ paths:
               email: user@example.com
               password: S3curePassw0rd!
               accepted_tos: true
-      x-problems: [400, 409, 500, 503]
+      x-problems: [not-found, email-taken-for-scope, tos-already-accepted]
       responses:
         '201':
           description: User registered successfully
@@ -97,7 +97,7 @@ paths:
               $ref: '#/components/schemas/VerifyEmailRequest'
             example:
               token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...  # gitleaks:allow — a truncated JWT header, not a token
-      x-problems: [400, 500, 503]
+      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found]
       responses:
         '204':
           description: Email verified
@@ -121,7 +121,7 @@ paths:
               $ref: '#/components/schemas/ResendVerificationRequest'
             example:
               email: user@example.com
-      x-problems: [400, 500, 503]
+      x-problems: [not-found]
       responses:
         '204':
           description: Verification email sent (or silently skipped)
@@ -145,7 +145,7 @@ paths:
               $ref: '#/components/schemas/ForgotPasswordRequest'
             example:
               email: user@example.com
-      x-problems: [400, 500, 503]
+      x-problems: [not-found]
       responses:
         '204':
           description: Reset link emailed (or silently skipped)
@@ -171,7 +171,7 @@ paths:
             example:
               token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...  # gitleaks:allow — a truncated JWT header, not a token
               password: S3curePassw0rd!
-      x-problems: [400, 500, 503]
+      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted]
       responses:
         '204':
           description: Password reset
@@ -199,7 +199,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [400, 401, 500, 503]
+      x-problems: [invalid-credentials, not-found]
       responses:
         '200':
           description: Login succeeded; token pair issued
@@ -238,7 +238,7 @@ paths:
           description: The refresh token to blacklist.
           schema:
             type: string
-      x-problems: [401, 500, 503]
+      x-problems: [invalid-access-token, not-found, already-blacklisted]
       responses:
         '204':
           description: Logged out successfully
@@ -260,7 +260,7 @@ paths:
           description: The refresh token to exchange.
           schema:
             type: string
-      x-problems: [401, 500, 503]
+      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted]
       responses:
         '200':
           description: New token pair issued
@@ -282,7 +282,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: [401, 500, 503]
+      x-problems: []
       responses:
         '200':
           description: Identity resolved
@@ -305,7 +305,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
-      x-problems: [500, 503]
+      x-problems: [not-found]
       responses:
         '200':
           description: JWKS document
