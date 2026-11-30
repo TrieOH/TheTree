@@ -1,5 +1,4 @@
-// Package testdb spins up disposable Postgres instances backed by
-// testcontainers, for integration tests that need a real database.
+// Package testdb gives integration tests a disposable, migrated Postgres.
 //
 //	pool := testdb.Postgres(t, "../../../../db/migrations")
 //
@@ -9,23 +8,36 @@
 // each test the schema's tables are truncated (RESTART IDENTITY CASCADE),
 // so tests share the container without seeing each other's rows.
 //
-// The container lives for the whole test binary and is removed by the
-// testcontainers reaper (Ryuk) when the process exits, so there is no
-// per-test terminate — starting a container per test was the dominant cost
-// of the test suite.
+// Two backends:
+//
+//   - Shared server: when TEST_DATABASE_URL is set (tools/test-db.sh prints
+//     it; `just test-all` and CI set it), each test binary creates its own
+//     database on that server and migrates it. One server for the whole run,
+//     no container start per binary, and parallel packages still never
+//     truncate each other's rows. Databases left by finished runs are dropped
+//     by the next run.
+//   - testcontainers (fallback, plain `go test`): one container per test
+//     binary, removed by the testcontainers reaper (Ryuk) when the process
+//     exits.
 package testdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"lib/database"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // register the "pgx" database/sql driver for wait.ForSQL
 	"github.com/moby/moby/api/types/network"
@@ -48,10 +60,8 @@ import (
 // of the test body (pgxpool rolls aborted transactions back on release,
 // and the truncate in t.Cleanup would otherwise block on their locks).
 //
-// When no Docker daemon is reachable the test is SKIPPED rather than
-// failed (testcontainers.SkipIfProviderIsNotHealthy): CI unit tests run
-// without docker access, while integration tests execute on the runner
-// (deploy.yml R6).
+// Without TEST_DATABASE_URL and with no Docker daemon reachable, the test is
+// SKIPPED rather than failed (testcontainers.SkipIfProviderIsNotHealthy).
 func Postgres(tb testing.TB, mPath string) *pgxpool.Pool {
 	tb.Helper()
 
@@ -61,17 +71,23 @@ func Postgres(tb testing.TB, mPath string) *pgxpool.Pool {
 		// "integration" (R6, testcontainers on the runner) — see
 		// .github/workflows/deploy.yml.
 		if testing.Short() {
-			t.Skip("testdb: -short mode: skipping testcontainers-backed test")
+			t.Skip("testdb: -short mode: skipping database-backed test")
 		}
-		testcontainers.SkipIfProviderIsNotHealthy(t)
+		if sharedURL() == "" {
+			testcontainers.SkipIfProviderIsNotHealthy(t)
+		}
 	}
 
 	ent := entryFor(mPath)
 	ent.once.Do(func() {
-		ent.pool, ent.err = start(mPath)
+		if url := sharedURL(); url != "" {
+			ent.pool, ent.err = startShared(url, mPath)
+		} else {
+			ent.pool, ent.err = start(mPath)
+		}
 	})
 	if ent.err != nil {
-		tb.Fatalf("testdb: start postgres container: %v", ent.err)
+		tb.Fatalf("testdb: start postgres: %v", ent.err)
 	}
 
 	tb.Cleanup(func() {
@@ -109,6 +125,81 @@ func entryFor(mPath string) *entry {
 	return e
 }
 
+func sharedURL() string { return os.Getenv("TEST_DATABASE_URL") }
+
+// dbPrefix names the databases this package creates on the shared server:
+// testdb_<pid>_<n>. The pid lets a later run tell a finished run's leftovers
+// from a live binary's database.
+const dbPrefix = "testdb_"
+
+var dbSeq atomic.Int64
+
+// startShared creates this binary's own database on the shared server,
+// migrates it and returns a pool on it. It first drops the databases of
+// test processes that are no longer running, so a warm local server does
+// not pile them up.
+func startShared(url, mPath string) (*pgxpool.Pool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	admin, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("connect to TEST_DATABASE_URL: %w", err)
+	}
+	defer admin.Close(ctx)
+
+	err = dropStale(ctx, admin)
+	if err != nil {
+		return nil, fmt.Errorf("drop stale databases: %w", err)
+	}
+
+	name := fmt.Sprintf("%s%d_%d", dbPrefix, os.Getpid(), dbSeq.Add(1))
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize())
+	if err != nil {
+		return nil, fmt.Errorf("create database %s: %w", name, err)
+	}
+
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnConfig.Database = name
+	return connectAndMigrate(ctx, cfg, mPath)
+}
+
+// dropStale drops the databases left by test processes that have exited.
+func dropStale(ctx context.Context, admin *pgx.Conn) error {
+	rows, err := admin.Query(ctx, "SELECT datname FROM pg_database WHERE starts_with(datname, $1)", dbPrefix)
+	if err != nil {
+		return err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		pidPart, _, ok := strings.Cut(strings.TrimPrefix(name, dbPrefix), "_")
+		pid, err := strconv.Atoi(pidPart)
+		if !ok || err != nil || processAlive(pid) {
+			continue
+		}
+		_, err = admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
+		if err != nil {
+			return fmt.Errorf("drop %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func processAlive(pid int) bool {
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	err = p.Signal(syscall.Signal(0))
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
 func start(mPath string) (*pgxpool.Pool, error) {
 	ctx := context.Background()
 	container, err := postgres.Run(ctx, "postgres:18-alpine",
@@ -135,18 +226,29 @@ func start(mPath string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return connectAndMigrate(ctx, cfg, mPath)
+}
+
+// connectAndMigrate opens the pool and applies the migrations at mPath, if any.
+func connectAndMigrate(ctx context.Context, cfg *pgxpool.Config, mPath string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 	err = pool.Ping(ctx)
 	if err != nil {
+		pool.Close()
 		return nil, err
 	}
 
 	if mPath != "" {
 		err := database.RunMigrations(pool, mPath)
 		if err != nil {
+			pool.Close()
 			return nil, fmt.Errorf("migrations: %w", err)
 		}
 	}
