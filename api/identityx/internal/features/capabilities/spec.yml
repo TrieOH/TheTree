@@ -14,7 +14,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Project capabilities
@@ -50,7 +50,7 @@ paths:
             example:
               resource: intents
               action: checkout
-      x-problems: [400, 401, 404, 409, 500, 503]
+      x-problems: [insufficient-role, not-found, capability-exists]
       responses:
         '201':
           description: Capability created

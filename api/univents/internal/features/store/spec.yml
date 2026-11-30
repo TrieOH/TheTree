@@ -16,7 +16,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: Current stock per purchasable item

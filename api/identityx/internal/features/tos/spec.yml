@@ -15,7 +15,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [404, 500, 503]
+      x-problems: [not-found]
       responses:
         '200':
           description: The project's current terms of service
@@ -46,7 +46,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TosContentBody'
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [insufficient-role, not-found, tos-already-exists, tos-exists]
       responses:
         '200':
           description: Terms of service created (v1); notification enqueued
@@ -75,7 +75,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TosContentBody'
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Terms of service updated; notification enqueued
@@ -99,7 +99,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The project's terms acceptances
@@ -128,7 +128,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [actor-not-in-project, not-found, tos-already-accepted]
       responses:
         '200':
           description: Acceptance recorded

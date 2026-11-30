@@ -13,7 +13,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition signatures
@@ -50,7 +50,7 @@ paths:
               signatory_title: Head of Education
               signatory_email: jane@trieoh.com
               image_url: https://cdn.trieoh.com/signatures/jane.png
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '201':
           description: Signature created
@@ -73,7 +73,7 @@ paths:
           description: Signature ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested signature
@@ -97,7 +97,7 @@ paths:
           description: Signature ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Signature deleted
@@ -112,7 +112,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition signature requests
@@ -151,7 +151,7 @@ paths:
               signatory_title: Head of Education
               signatory_email: jane@example.com
               expires_in_days: 14
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, idempotency-key-used]
       responses:
         '201':
           description: Signature request created
@@ -174,7 +174,7 @@ paths:
           description: Signature request ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested signature request
@@ -210,7 +210,7 @@ paths:
                 reason:
                   type: [ string, "null" ]
                   description: Why the request was cancelled.
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [insufficient-role, not-found, signature-request-handled, signature-request-not-pending]
       responses:
         '204':
           description: Signature request cancelled
@@ -247,7 +247,7 @@ paths:
                   description: URL of the uploaded signature image.
             example:
               image_url: https://cdn.trieoh.com/signatures/jane.png
-      x-problems: [400, 401, 404, 409, 500]
+      x-problems: [invalid-signature-token, token-request-edition-mismatch, not-found, signature-request-completed, signature-request-not-pending]
       responses:
         '201':
           description: Signature created from the fulfilled request
@@ -285,7 +285,7 @@ paths:
                   description: Why the request was denied.
             example:
               reason: Signature image no longer available
-      x-problems: [400, 401, 404, 409, 500]
+      x-problems: [invalid-signature-token, token-request-edition-mismatch, not-found, signature-request-handled, signature-request-not-pending]
       responses:
         '204':
           description: Signature request denied
@@ -307,7 +307,7 @@ paths:
           description: HMAC-signed signature token.
           schema:
             type: string
-      x-problems: [400, 401, 404, 500]
+      x-problems: [invalid-signature-token, token-signature-edition-mismatch, not-found]
       responses:
         '204':
           description: Signature revoked

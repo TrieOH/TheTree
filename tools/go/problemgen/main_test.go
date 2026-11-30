@@ -30,6 +30,10 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/BatchItem' } }
+    Unauthenticated:
+      x-problem: { slug: unauthenticated, status: 401, title: Unauthenticated, description: No credentials. }
+    InternalServerError:
+      x-problem: { slug: internal-server-error, status: 500, title: Internal Server Error, description: It broke. }
 `
 
 const ownProblems = `
@@ -164,21 +168,11 @@ func TestBundle(t *testing.T) {
 	}
 }
 
-func TestBundleExpandsStatuses(t *testing.T) {
-	byStatus := strings.Replace(spec, "[payment-rejected, validation, not-found]", "[400, not-found]", 1)
-	bundled, _ := generate(t, fixture(t, ownProblems, byStatus))
+func TestBundleSharesAStatusUnion(t *testing.T) {
+	every400 := strings.Replace(spec, "[payment-rejected, validation, not-found]", "[validation, batch-failed, payment-rejected, not-found]", 1)
+	bundled, _ := generate(t, fixture(t, ownProblems, every400))
 
 	op := dig(t, bundled, "paths", "/pay", "post")
-	got := dig(t, op, "x-problems").([]any)
-	want := []any{"validation", "batch-failed", "payment-rejected", "not-found"}
-	if len(got) != len(want) {
-		t.Fatalf("x-problems = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("x-problems = %v, want %v", got, want)
-		}
-	}
 	if got := dig(t, op, "responses", "400", "$ref"); got != "#/components/responses/Status400Problem" {
 		t.Errorf("400 = %v, want the shared response of every 400 problem", got)
 	}
@@ -188,6 +182,55 @@ func TestBundleExpandsStatuses(t *testing.T) {
 	oneOf := dig(t, bundled, "components", "schemas", "Status400Problem", "oneOf").([]any)
 	if len(oneOf) != 3 {
 		t.Errorf("Status400Problem oneOf = %v, want every 400 problem", oneOf)
+	}
+}
+
+const beforeSpec = `openapi: 3.1.0
+x-before-handler:
+  schemes:
+    bearerAuth: [unauthenticated]
+security:
+  - bearerAuth: []
+paths:
+  /pay/{id}:
+    post:
+      operationId: pay
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      x-problems: [payment-rejected]
+      responses:
+        "200": { description: ok }
+  /health:
+    get:
+      operationId: health
+      security: []
+      x-problems: []
+      responses:
+        "200": { description: ok }
+`
+
+func TestBundleAddsBeforeHandler(t *testing.T) {
+	bundled, _ := generate(t, fixture(t, ownProblems, beforeSpec))
+
+	if _, ok := bundled["x-before-handler"]; ok {
+		t.Error("x-before-handler must not reach the bundle")
+	}
+	slugs := func(path, method string) []any {
+		return dig(t, bundled, "paths", path, method, "x-problems").([]any)
+	}
+	got := slugs("/pay/{id}", "post")
+	want := []any{"validation", "payment-rejected", "unauthenticated", "internal-server-error"}
+	if len(got) != len(want) {
+		t.Fatalf("x-problems = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("x-problems = %v, want %v", got, want)
+		}
+	}
+	// Public and without parameters: only a 500 is answered before it.
+	if got := slugs("/health", "get"); len(got) != 1 || got[0] != "internal-server-error" {
+		t.Errorf("public x-problems = %v, want [internal-server-error]", got)
 	}
 }
 
@@ -218,10 +261,25 @@ func TestRejects(t *testing.T) {
 			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [nope]\n",
 			want: "undeclared problem nope",
 		},
-		"status with no problem": {
+		"a status": {
 			own:  ownProblems,
-			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [418]\n",
-			want: "status 418 has no declared problem",
+			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [404]\n",
+			want: "404 is a status; list the problems by slug",
+		},
+		"a problem answered before the handler": {
+			own:  ownProblems,
+			spec: strings.Replace(beforeSpec, "[payment-rejected]", "[payment-rejected, unauthenticated]", 1),
+			want: "unauthenticated is answered before the handler runs",
+		},
+		"a scheme with no problems": {
+			own:  ownProblems,
+			spec: strings.Replace(beforeSpec, "bearerAuth: [unauthenticated]", "apiKeyAuth: [unauthenticated]", 1),
+			want: "security scheme bearerAuth has no x-before-handler.schemes entry",
+		},
+		"an exception that names no operation": {
+			own:  ownProblems,
+			spec: strings.Replace(beforeSpec, "x-before-handler:\n", "x-before-handler:\n  all: [not-found]\n  except: [nope]\n", 1),
+			want: "x-before-handler.except: no operation nope",
 		},
 		"status declared twice": {
 			own:  ownProblems,

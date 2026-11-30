@@ -18,10 +18,11 @@
 // description) and only its extension members. The bundle merges the files'
 // schemas into the spec, expands each problem into a <Name>Problem schema
 // and response served as application/problem+json, and builds each
-// operation's error responses from its x-problems list (a slug, or a status
-// for every problem declared with it), which the bundle keeps as slugs. The
-// bundle is the Backend's one spec: codegen, orval and /docs/openapi.yml
-// read it. Its info.version comes from the release tags (specVersion).
+// operation's error responses from its x-problems list: the slugs its
+// handler answers, written by hand, plus the problems answered before the
+// handler, which the spec implies (x-before-handler, ADR-0024). The
+// bundle keeps the whole list for the writer. The bundle is the Backend's
+// one spec: codegen, orval and /docs/openapi.yml read it. Its info.version comes from the release tags (specVersion).
 // The package gets one constructor per problem, with the extensions as
 // typed parameters, the docs the harness serves at /problems/{slug}, and
 // Mapper.
@@ -39,6 +40,10 @@
 // spec) and Mapper answers it with its problem, so the Backend's own mapper
 // keeps only the errors the spec can't express. A detail that only repeats
 // the title fails: the detail says what went wrong and what to do.
+//
+// `problemgen check api-spec.yml` runs once the Backend is generated and
+// compares each operation's hand-written x-problems with the errors its
+// handler can return (check.go, flow.go, db.go, rules.go).
 package main
 
 import (
@@ -55,8 +60,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "check" {
+		runCheck(os.Args[2])
+		return
+	}
 	if len(os.Args) != 4 {
 		fmt.Fprintln(os.Stderr, "usage: problemgen <api-spec.yml> <bundled spec out> <problems package file out>")
+		fmt.Fprintln(os.Stderr, "       problemgen check <api-spec.yml>")
 		os.Exit(2)
 	}
 	err := run(os.Args[1], os.Args[2], os.Args[3])

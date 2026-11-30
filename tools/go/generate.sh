@@ -2,7 +2,8 @@
 # Generates one Backend's code from its spec, after sqlc: the bundled spec,
 # the problems package and the Worker's route list (problemgen), the
 # oapi-codegen bindings, and the strict server's Mount and server type
-# (strictmount). The generated code is gitignored except the route list.
+# (strictmount). Then it checks each operation's x-problems against what
+# its handler can return (problemgen check, ADR-0024). The generated code is gitignored except the route list.
 # `just gen`, CI (.github/actions/go/generate) and the Dockerfiles all run
 # this, so the steps live here once.
 #
@@ -36,3 +37,4 @@ go run tools/strictmount internal/openapi/mount.gen.go internal/app/server.gen.g
 # The generated bindings import oapi-codegen/runtime. They are not committed,
 # so `go mod tidy` drops it from go.mod: pin it at generation time.
 go get "github.com/oapi-codegen/runtime@v$OAPI_RUNTIME_VERSION"
+go run tools/problemgen check api-spec.yml

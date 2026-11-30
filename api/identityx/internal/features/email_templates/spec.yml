@@ -17,7 +17,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Effective email templates
@@ -47,7 +47,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/EmailTemplateKind'
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Effective email template
@@ -84,7 +84,7 @@ paths:
               body: |
                 <p>Hi there!</p>
                 <p><a href="{{.ActionURL}}">Confirm my email</a></p>
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [template-render, insufficient-role, not-found, email-template-exists]
       responses:
         '200':
           description: Email template override saved
@@ -107,7 +107,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/EmailTemplateKind'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Email template override removed (default restored)

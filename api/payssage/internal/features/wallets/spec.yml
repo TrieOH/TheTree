@@ -11,7 +11,7 @@ paths:
         Lists the wallets owned by the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Wallets owned by the actor
@@ -45,7 +45,7 @@ paths:
             example:
               name: Main Wallet
               organization_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [400, 401, 500]
+      x-problems: [insufficient-role, not-found, org-wallet-name-taken, personal-wallet-taken]
       responses:
         '201':
           description: Wallet created
@@ -66,7 +66,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [401, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The requested wallet
@@ -96,7 +96,7 @@ paths:
               $ref: '#/components/schemas/SetFeeBPSRequest'
             example:
               fee_bps: 100
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Fee updated
@@ -122,7 +122,7 @@ paths:
               $ref: '#/components/schemas/SetSandboxRequest'
             example:
               sandbox: true
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Sandbox state updated
@@ -148,7 +148,7 @@ paths:
               $ref: '#/components/schemas/BindCollectorRequest'
             example:
               collector_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-resource-owner, not-found]
       responses:
         '204':
           description: Collector bound
@@ -163,7 +163,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-resource-owner, not-found]
       responses:
         '204':
           description: Collector unbound
@@ -180,7 +180,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Organization wallets

@@ -15,7 +15,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Step fields
@@ -55,7 +55,7 @@ paths:
               position_hint: 1
               required: true
               type: string
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, field-key-taken]
       responses:
         '201':
           description: Field created
@@ -84,7 +84,7 @@ paths:
               type: array
               items:
                 $ref: '#/components/schemas/UpdateFieldRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [batch-failed, fields-across-steps, insufficient-role, not-found]
       responses:
         '204':
           description: Fields updated
@@ -104,7 +104,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
         - $ref: '#/components/parameters/FieldID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Select configuration
@@ -139,7 +139,7 @@ paths:
                   value: a
                 - label: Option B
                   value: b
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [invalid-select-options, insufficient-role, not-found]
       responses:
         '200':
           description: Select configuration updated
@@ -162,7 +162,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
         - $ref: '#/components/parameters/FieldID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Field deleted

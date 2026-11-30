@@ -100,6 +100,7 @@ type bundler struct {
 	components   map[string][]namedNode
 	problems     []*problem
 	sharedErrors []*sharedError
+	operations   []operation // filled by bundle
 }
 
 func load(specPath string) (*bundler, error) {
@@ -575,93 +576,256 @@ func (p *problem) schema() *yaml.Node {
 	)
 }
 
+// operation is one operation's problems, as the bundle lists them: the
+// ones its handler answers, listed by hand, and the ones answered before
+// the handler runs, which the spec implies (`problemgen check` compares the
+// first with the code).
+type operation struct {
+	ID     string
+	Where  string
+	Listed []string // x-problems as authored
+	Before []string // implied by its security, x-scope and request
+}
+
+// beforeHandler is a Backend's x-before-handler: the problems its
+// middlewares answer before a handler runs. all is every operation's but
+// except's (a guard some operations skip); schemes and scopes are what each
+// security scheme and each x-scope answers.
+type beforeHandler struct {
+	all     []string
+	except  []string
+	schemes map[string][]string
+	scopes  map[string][]string
+}
+
+// The problems every operation can answer before or around its handler:
+// a 500, and a request that doesn't bind or validate.
+const (
+	internalSlug   = "internal-server-error"
+	validationSlug = "validation"
+)
+
+func (b *bundler) readBeforeHandler(bySlug map[string]*problem) (*beforeHandler, error) {
+	bh := &beforeHandler{schemes: map[string][]string{}, scopes: map[string][]string{}}
+	decl := get(b.root, "x-before-handler")
+	if decl == nil {
+		return bh, nil
+	}
+	slugList := func(where string, list *yaml.Node) ([]string, error) {
+		if list.Kind != yaml.SequenceNode {
+			return nil, fmt.Errorf("x-before-handler.%s: not a list", where)
+		}
+		var out []string
+		for _, e := range list.Content {
+			if _, ok := bySlug[e.Value]; !ok {
+				return nil, fmt.Errorf("x-before-handler.%s: names undeclared problem %s", where, e.Value)
+			}
+			out = append(out, e.Value)
+		}
+		return out, nil
+	}
+	read := func(section string, into map[string][]string) error {
+		m := get(decl, section)
+		if m == nil {
+			return nil
+		}
+		if m.Kind != yaml.MappingNode {
+			return fmt.Errorf("x-before-handler.%s: not a mapping", section)
+		}
+		for i := 0; i < len(m.Content); i += 2 {
+			key := m.Content[i].Value
+			slugs, err := slugList(section+"."+key, m.Content[i+1])
+			if err != nil {
+				return err
+			}
+			into[key] = slugs
+		}
+		return nil
+	}
+	var err error
+	for i := 0; i < len(decl.Content); i += 2 {
+		k, v := decl.Content[i].Value, decl.Content[i+1]
+		switch k {
+		case "all":
+			bh.all, err = slugList(k, v)
+		case "except":
+			if v.Kind != yaml.SequenceNode {
+				return nil, errors.New("x-before-handler.except: not a list of operationIds")
+			}
+			for _, e := range v.Content {
+				bh.except = append(bh.except, e.Value)
+			}
+		case "schemes", "scopes":
+		default:
+			return nil, fmt.Errorf("x-before-handler: unknown key %s (all, except, schemes, scopes)", k)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	err = read("schemes", bh.schemes)
+	if err != nil {
+		return nil, err
+	}
+	err = read("scopes", bh.scopes)
+	if err != nil {
+		return nil, err
+	}
+	remove(b.root, "x-before-handler")
+	return bh, nil
+}
+
+// before is what op answers before its handler runs: a 500 always, a
+// validation problem when it takes parameters or a body, and what its
+// security schemes and x-scope answer.
+func (bh *beforeHandler) before(root, item, op *yaml.Node) ([]string, error) {
+	out := []string{internalSlug}
+	add := func(slugs ...string) {
+		for _, s := range slugs {
+			if !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	if id := get(op, "operationId"); id == nil || !slices.Contains(bh.except, id.Value) {
+		add(bh.all...)
+	}
+	if get(op, "requestBody") != nil || hasItems(get(op, "parameters")) || hasItems(get(item, "parameters")) {
+		add(validationSlug)
+	}
+	security := get(op, "security")
+	if security == nil {
+		security = get(root, "security")
+	}
+	if security != nil {
+		for _, req := range security.Content {
+			for i := 0; i < len(req.Content); i += 2 {
+				scheme := req.Content[i].Value
+				slugs, ok := bh.schemes[scheme]
+				if !ok {
+					return nil, fmt.Errorf("security scheme %s has no x-before-handler.schemes entry", scheme)
+				}
+				add(slugs...)
+			}
+		}
+	}
+	if scope := get(op, "x-scope"); scope != nil {
+		slugs, ok := bh.scopes[scope.Value]
+		if !ok {
+			return nil, fmt.Errorf("x-scope %s has no x-before-handler.scopes entry", scope.Value)
+		}
+		add(slugs...)
+	}
+	return out, nil
+}
+
+func hasItems(n *yaml.Node) bool { return n != nil && len(n.Content) > 0 }
+
 func (b *bundler) operationResponses() error {
 	bySlug := map[string]*problem{}
 	for _, p := range b.problems {
 		bySlug[p.Slug] = p
 	}
+	bh, err := b.readBeforeHandler(bySlug)
+	if err != nil {
+		return err
+	}
 	paths := get(b.root, "paths")
 	if paths == nil {
 		return nil
 	}
-	shared := get(get(b.root, "components"), "responses")
 	for i := 0; i < len(paths.Content); i += 2 {
 		path, item := paths.Content[i].Value, paths.Content[i+1]
 		for _, method := range methods {
 			op := get(item, method)
-			if op == nil {
+			if op == nil || get(op, "x-problems") == nil {
 				continue
 			}
-			list := get(op, "x-problems")
-			if list == nil {
-				continue
-			}
-			where := strings.ToUpper(method) + " " + path
-			byStatus, err := b.listed(list, bySlug)
+			err := b.operationProblems(bh, bySlug, strings.ToUpper(method)+" "+path, item, op)
 			if err != nil {
-				return fmt.Errorf("%s: x-problems: %w", where, err)
+				return err
 			}
-			responses := ensure(op, "responses")
-			statuses := make([]int, 0, len(byStatus))
-			for s := range byStatus {
-				statuses = append(statuses, s)
-			}
-			slices.Sort(statuses)
-			for _, status := range statuses {
-				code := strconv.Itoa(status)
-				if get(responses, code) != nil {
-					return fmt.Errorf("%s: %s is declared both in responses and by x-problems", where, code)
-				}
-				resp, err := b.response(shared, status, byStatus[status])
-				if err != nil {
-					return fmt.Errorf("%s: %w", where, err)
-				}
-				set(responses, code, resp)
-			}
-			set(op, "x-problems", node(slugsOf(byStatus, statuses)))
+		}
+	}
+	for _, id := range bh.except {
+		if !slices.ContainsFunc(b.operations, func(o operation) bool { return o.ID == id }) {
+			return fmt.Errorf("x-before-handler.except: no operation %s", id)
 		}
 	}
 	return nil
 }
 
-// listed reads an operation's x-problems: a slug names one problem, a
-// status every problem declared with it. Statuses are the coarse form
-// until each operation lists its own problems.
-func (b *bundler) listed(list *yaml.Node, bySlug map[string]*problem) (map[int][]*problem, error) {
-	if list.Kind != yaml.SequenceNode {
-		return nil, errors.New("not a list")
+// operationProblems turns one operation's x-problems, and the problems
+// answered before its handler, into its error responses.
+func (b *bundler) operationProblems(bh *beforeHandler, bySlug map[string]*problem, where string, item, op *yaml.Node) error {
+	listed, err := b.listed(get(op, "x-problems"), bySlug)
+	if err != nil {
+		return fmt.Errorf("%s: x-problems: %w", where, err)
 	}
+	before, err := bh.before(b.root, item, op)
+	if err != nil {
+		return fmt.Errorf("%s: %w", where, err)
+	}
+	for _, slug := range listed {
+		if slices.Contains(before, slug) {
+			return fmt.Errorf("%s: x-problems: %s is answered before the handler runs, so the spec lists it already; drop it", where, slug)
+		}
+	}
+	// In declared order, whichever order the list has.
 	byStatus := map[int][]*problem{}
-	add := func(p *problem) {
-		if !slices.Contains(byStatus[p.Status], p) {
+	for _, p := range b.problems {
+		if slices.Contains(listed, p.Slug) || slices.Contains(before, p.Slug) {
 			byStatus[p.Status] = append(byStatus[p.Status], p)
 		}
 	}
+	id := ""
+	if n := get(op, "operationId"); n != nil {
+		id = n.Value
+	}
+	b.operations = append(b.operations, operation{ID: id, Where: where, Listed: listed, Before: before})
+
+	shared := get(get(b.root, "components"), "responses")
+	responses := ensure(op, "responses")
+	statuses := make([]int, 0, len(byStatus))
+	for s := range byStatus {
+		statuses = append(statuses, s)
+	}
+	slices.Sort(statuses)
+	for _, status := range statuses {
+		code := strconv.Itoa(status)
+		if get(responses, code) != nil {
+			return fmt.Errorf("%s: %s is declared both in responses and by x-problems", where, code)
+		}
+		resp, err := b.response(shared, status, byStatus[status])
+		if err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
+		set(responses, code, resp)
+	}
+	set(op, "x-problems", node(slugsOf(byStatus, statuses)))
+	return nil
+}
+
+// listed reads an operation's x-problems: the slugs of the problems its
+// handler answers, each once.
+func (b *bundler) listed(list *yaml.Node, bySlug map[string]*problem) ([]string, error) {
+	if list.Kind != yaml.SequenceNode {
+		return nil, errors.New("not a list")
+	}
+	var slugs []string
 	for _, entry := range list.Content {
 		if entry.Tag == "!!int" {
-			status, err := strconv.Atoi(entry.Value)
-			if err != nil {
-				return nil, err
-			}
-			ps := b.withStatus(status)
-			if len(ps) == 0 {
-				return nil, fmt.Errorf("status %d has no declared problem", status)
-			}
-			for _, p := range ps {
-				add(p)
-			}
-			continue
+			return nil, fmt.Errorf("%s is a status; list the problems by slug", entry.Value)
 		}
-		p, ok := bySlug[entry.Value]
-		if !ok {
+		if _, ok := bySlug[entry.Value]; !ok {
 			return nil, fmt.Errorf("names undeclared problem %s", entry.Value)
 		}
-		if slices.Contains(byStatus[p.Status], p) {
+		if slices.Contains(slugs, entry.Value) {
 			return nil, fmt.Errorf("names %s twice", entry.Value)
 		}
-		add(p)
+		slugs = append(slugs, entry.Value)
 	}
-	return byStatus, nil
+	return slugs, nil
 }
 
 // slugsOf is the bundle's x-problems: every listed problem's slug, by
@@ -846,6 +1010,15 @@ func set(m *yaml.Node, key string, v *yaml.Node) {
 }
 
 // ensure returns m's mapping under key, adding an empty one if missing.
+func remove(m *yaml.Node, key string) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content = append(m.Content[:i], m.Content[i+2:]...)
+			return
+		}
+	}
+}
+
 func ensure(m *yaml.Node, key string) *yaml.Node {
 	if v := get(m, key); v != nil {
 		return v

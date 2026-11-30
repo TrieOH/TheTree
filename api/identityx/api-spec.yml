@@ -107,6 +107,20 @@ externalDocs:
   description: Full TrieOH documentation
   url: https://docs.trieoh.com
 
+# The problems answered before a handler runs (ADR-0024): what each
+# security scheme and x-scope answers, and what every operation does.
+# problemgen adds them to every operation's x-problems, with a 500 and,
+# for an operation that takes parameters or a body, a validation problem.
+x-before-handler:
+  # The setup guard, on every operation but the two that check setup.
+  all: [setup-required, setup-check-failed]
+  except: [getSetup, postSetup]
+  schemes:
+    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked]
+    apiKeyAuth: [unauthenticated, invalid-api-key, api-key-expired]
+  scopes:
+    platform-only: [unauthenticated, platform-only]
+
 # Either bearer token OR api key satisfies auth where not overridden per
 # operation. Routes with `security: []` are public.
 security:

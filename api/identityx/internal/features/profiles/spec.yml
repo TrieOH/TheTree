@@ -15,7 +15,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      x-problems: [401, 404, 500, 503]
+      x-problems: [not-found, handle-taken]
       responses:
         '200':
           description: Actor profile
@@ -46,7 +46,7 @@ paths:
             example:
               profile:
                 full_name: Jane Doe
-      x-problems: [400, 401, 404, 500, 503]
+      x-problems: [profile-schema-violation, not-profile-owner, not-found, handle-taken]
       responses:
         '200':
           description: Profile upserted
@@ -68,7 +68,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      x-problems: [401, 404, 500, 503]
+      x-problems: [actor-outside-project, not-found, handle-taken]
       responses:
         '200':
           description: Actor profile
@@ -97,7 +97,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpsertProfileRequest'
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [profile-schema-violation, actor-outside-project, insufficient-role, not-found, handle-taken]
       responses:
         '200':
           description: Profile upserted
@@ -118,7 +118,7 @@ paths:
       security: []
       parameters:
         - $ref: '#/components/parameters/ProfileHandle'
-      x-problems: [401, 404, 500, 503]
+      x-problems: [not-found, handle-taken]
       responses:
         '200':
           description: Actor profile
@@ -141,7 +141,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: [401, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Outdated platform actor profiles
@@ -172,7 +172,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Outdated project actor profiles
