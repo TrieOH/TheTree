@@ -82,6 +82,17 @@ httpcache.Purge(ctx, cachetags.EventEditions(edition.EventID)) // in PatchEditio
 
 The edge reads those headers, removes them, and purges on writes. A cached response never includes data from other entities. For example, Univents' edition list carries no ticket stock, so a purge never has to reach past the data it names. `d.Chains` refuses `x-cache` on anything other than a public GET, because a cached response is the same for every caller.
 
+Every read the gateway sends through the cache is written to the `edge_cache_reads` Analytics Engine dataset with its `Cf-Cache-Status` (blob1 the app, blob2 the status, blob3 the path, double1 the response status). The hit rate per app:
+
+```sql
+SELECT blob1 AS app,
+  sumIf(_sample_interval, blob2 IN ('hit', 'revalidated', 'updating')) / SUM(_sample_interval) AS hit_rate,
+  SUM(_sample_interval) AS reads
+FROM edge_cache_reads
+WHERE timestamp > NOW() - INTERVAL '7' DAY
+GROUP BY app
+```
+
 ## Telemetry
 
 Traces, metrics and logs go to Grafana Cloud over OTLP, but only when the `OTEL_EXPORTER_OTLP_*` variables are set. Every backend gets the following without writing any code:
