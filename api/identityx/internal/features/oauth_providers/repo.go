@@ -45,12 +45,13 @@ func mapProjectOAuthProvider(src sqlc.ProjectOauthProvider) models.ProjectOAuthP
 
 func mapOAuthLoginState(src sqlc.OauthLoginState) models.OAuthLoginState {
 	return models.OAuthLoginState{
-		ID:        src.ID,
-		State:     src.State,
-		Provider:  models.OAuthProvider(src.Provider),
-		ProjectID: src.ProjectID,
-		CreatedAt: src.CreatedAt,
-		ExpiresAt: src.ExpiresAt,
+		ID:         src.ID,
+		State:      src.State,
+		Provider:   models.OAuthProvider(src.Provider),
+		ProjectID:  src.ProjectID,
+		TosVersion: src.TosVersion,
+		CreatedAt:  src.CreatedAt,
+		ExpiresAt:  src.ExpiresAt,
 	}
 }
 
@@ -67,10 +68,11 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.ProjectOAuthProvid
 
 func (repo *Repo) CreateState(ctx context.Context, state models.OAuthLoginState) (*models.OAuthLoginState, error) {
 	row, err := repo.db(ctx).CreateOAuthLoginState(ctx, sqlc.CreateOAuthLoginStateParams{
-		State:     state.State,
-		Provider:  string(state.Provider),
-		ProjectID: state.ProjectID,
-		ExpiresAt: state.ExpiresAt,
+		State:      state.State,
+		Provider:   string(state.Provider),
+		ProjectID:  state.ProjectID,
+		ExpiresAt:  state.ExpiresAt,
+		TosVersion: state.TosVersion,
 	})
 	return database.One(row, err, repo.dbe, mapOAuthLoginState)
 }

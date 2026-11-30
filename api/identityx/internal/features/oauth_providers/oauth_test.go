@@ -83,6 +83,7 @@ type oauthRepos struct {
 	external  ports.ExternalIdentitiesRepo
 	providers ports.ProjectOAuthProvidersRepo
 	states    ports.OAuthLoginStatesRepo
+	tos       ports.TosRepo
 }
 
 // newOAuthOps creates a fresh set of per-test mocks and wires the
@@ -99,6 +100,7 @@ func newOAuthOps(t *testing.T) (*Operations, *oauthRepos) {
 		external:  mock.Mock[ports.ExternalIdentitiesRepo](),
 		providers: mock.Mock[ports.ProjectOAuthProvidersRepo](),
 		states:    mock.Mock[ports.OAuthLoginStatesRepo](),
+		tos:       mock.Mock[ports.TosRepo](),
 	}
 	ops := New(Deps{
 		Providers:   r.providers,
@@ -108,7 +110,7 @@ func newOAuthOps(t *testing.T) (*Operations, *oauthRepos) {
 		Actors:      r.actors,
 		Authz:       authz.New(mock.Mock[ports.OrganizationRepo](), r.projects, mock.Mock[ports.PlatformRolesRepo]()),
 		Tokens:      tokens.NewManager(r.keys, r.blacklist, r.actors, mock.Mock[ports.ProjectRepo](), tokens.Config{Vault: testVault}),
-		Tos:         newTosOps(),
+		Tos:         newTosOpsWith(r.tos),
 		Client:      resty.New(),
 		Meta:        testProviderMeta(t),
 		Tx:          database.NoTx{},
@@ -118,9 +120,12 @@ func newOAuthOps(t *testing.T) (*Operations, *oauthRepos) {
 }
 
 // newTosOps builds a tos operations over per-test mockio repos.
-func newTosOps() *tos.Operations {
+func newTosOps() *tos.Operations { return newTosOpsWith(mock.Mock[ports.TosRepo]()) }
+
+// newTosOpsWith builds a tos operations over the given terms repo.
+func newTosOpsWith(repo ports.TosRepo) *tos.Operations {
 	return tos.New(tos.Deps{
-		Tos:      mock.Mock[ports.TosRepo](),
+		Tos:      repo,
 		Projects: mock.Mock[ports.ProjectRepo](),
 		Actors:   mock.Mock[ports.ActorRepo](),
 		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), mock.Mock[ports.ProjectRepo](), mock.Mock[ports.PlatformRolesRepo]()),
@@ -297,6 +302,34 @@ func TestConnectProjectUsesProjectCredentials(t *testing.T) {
 	}
 	if len(created) != 1 || created[0].ProjectID == nil || *created[0].ProjectID != projectID {
 		t.Fatalf("state must carry the project, got %+v", created)
+	}
+}
+
+func TestConnectRecordsTosVersionOnState(t *testing.T) {
+	projectID := uuid.New()
+	ops, r := newOAuthOps(t)
+	mock.When(r.projects.GetByID(mock.AnyContext(), mock.Equal(projectID))).
+		ThenReturn(&models.Project{ID: projectID}, nil)
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 3}, nil)
+	mock.When(r.providers.GetByProjectAndProvider(mock.AnyContext(), mock.Equal(projectID), mock.Equal(models.GoogleIdentityProvider))).
+		ThenReturn(&models.ProjectOAuthProviders{
+			ID: uuid.New(), ProjectID: projectID, Provider: models.GoogleIdentityProvider,
+			ClientID: "proj-client-id", EncryptedClientSecret: encryptedProjectSecret(t), Enabled: true,
+		}, nil)
+	created := mock.Captor[models.OAuthLoginState]()
+	mock.When(r.states.CreateState(mock.AnyContext(), created.Capture())).
+		ThenAnswer(func(args []any) []any {
+			s := args[1].(models.OAuthLoginState)
+			return []any{&s, nil}
+		})
+
+	_, err := ops.Connect(context.Background(), "google", &projectID, true)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if got := created.Last().TosVersion; got == nil || *got != 3 {
+		t.Fatalf("state must carry the terms version the user agreed to (3), got %v", got)
 	}
 }
 
@@ -677,4 +710,85 @@ func TestCallbackPlatformLoginCreatesPlatformActorWhenProjectIdentityExists(t *t
 		t.Fatalf("platform login must create a platform-scoped actor, got %v", actor.ProjectID)
 	}
 	_, _ = mock.Verify(r.actors, mock.Times(1)).Register(mock.AnyContext(), mock.Any[models.Actor]())
+}
+
+// stubProjectSignup wires a first-time project sign-up up to the ToS check:
+// the login state (with the version seen at connect), the provider row, no
+// existing identity, and actor and identity creation.
+func stubProjectSignup(t *testing.T, r *oauthRepos, projectID uuid.UUID, seenTos *int) {
+	t.Helper()
+	state := projectState(projectID)
+	state.TosVersion = seenTos
+	mock.When(r.states.GetByState(mock.AnyContext(), mock.Equal(state.State))).ThenReturn(&state, nil)
+	mock.When(r.states.DeleteState(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil)
+	mock.When(r.providers.GetByProjectAndProvider(mock.AnyContext(), mock.Equal(projectID), mock.Equal(models.GoogleIdentityProvider))).
+		ThenReturn(&models.ProjectOAuthProviders{
+			ID: uuid.New(), ProjectID: projectID, Provider: models.GoogleIdentityProvider,
+			ClientID: "proj-client-id", EncryptedClientSecret: encryptedProjectSecret(t), Enabled: true,
+		}, nil)
+	mock.When(r.external.GetByProviderAndSubject(mock.AnyContext(), mock.Equal("google"), mock.Equal("subject-1"), mock.Equal(state.ProjectID))).
+		ThenReturn(nil, database.ErrNotFound)
+	mock.When(r.actors.Register(mock.AnyContext(), mock.Any[models.Actor]())).
+		ThenAnswer(func(args []any) []any {
+			a := args[1].(models.Actor)
+			a.ID = uuid.New()
+			return []any{&a, nil}
+		})
+	mock.When(r.external.Create(mock.AnyContext(), mock.Any[models.ActorExternalIdentities]())).
+		ThenAnswer(func(args []any) []any {
+			e := args[1].(models.ActorExternalIdentities)
+			return []any{&e, nil}
+		})
+}
+
+func TestCallbackSignupRefusedWhenTosChangedSinceConnect(t *testing.T) {
+	projectID := uuid.New()
+	ops, r := newOAuthOps(t)
+	stubProjectSignup(t, r, projectID, new(1))
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2}, nil)
+
+	_, err := ops.Callback(context.Background(), "google", "code", "state-token")
+	if !errors.Is(err, errs.ErrTermsNotAccepted) {
+		t.Fatalf("a sign-up whose terms changed since connect must ask for consent again, got %v", err)
+	}
+	_, _ = mock.Verify(r.tos, mock.Never()).RecordAcceptance(mock.AnyContext(), mock.Any[models.TosAcceptance]())
+}
+
+func TestCallbackSignupRefusedWhenTosAddedSinceConnect(t *testing.T) {
+	projectID := uuid.New()
+	ops, r := newOAuthOps(t)
+	stubProjectSignup(t, r, projectID, nil)
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1}, nil)
+
+	_, err := ops.Callback(context.Background(), "google", "code", "state-token")
+	if !errors.Is(err, errs.ErrTermsNotAccepted) {
+		t.Fatalf("a sign-up into terms published after connect must ask for consent, got %v", err)
+	}
+}
+
+func TestCallbackSignupRecordsTosSeenAtConnect(t *testing.T) {
+	projectID := uuid.New()
+	pair := mintPair(t)
+	ops, r := newOAuthOps(t)
+	stubProjectSignup(t, r, projectID, new(2))
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2}, nil)
+	accepted := mock.Captor[models.TosAcceptance]()
+	mock.When(r.tos.RecordAcceptance(mock.AnyContext(), accepted.Capture())).
+		ThenAnswer(func(args []any) []any {
+			a := args[1].(models.TosAcceptance)
+			return []any{&a, nil}
+		})
+	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
+		ThenReturn(&pair.key, nil)
+
+	_, err := ops.Callback(context.Background(), "google", "code", "state-token")
+	if err != nil {
+		t.Fatalf("Callback: %v", err)
+	}
+	if got := accepted.Last(); got.TosVersion != 2 {
+		t.Fatalf("want the acceptance of version 2, got %+v", got)
+	}
 }
