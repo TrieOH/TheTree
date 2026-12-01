@@ -68,9 +68,9 @@
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
 		"APP_NAME": "univents",
-		"APP_URL": "https://dev.univents.com.br",
+		"APP_URL": "https://univents.com.br",
 		"API_URL": "https://api.univents.com.br",
-		"CORS_ALLOWED_ORIGINS": "https://dev.univents.com.br,https://portal.trieoh.com",
+		"CORS_ALLOWED_ORIGINS": "https://univents.com.br,https://portal.trieoh.com",
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY,Refresh-Token",
 		"PROFILE_PORT": "6063",
 		"REQUIRE_VERIFIED_EMAIL": "true",
