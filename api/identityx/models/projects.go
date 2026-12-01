@@ -7,26 +7,36 @@ import (
 )
 
 type Project struct {
-	ID               uuid.UUID       `json:"id"`
-	OrganizationID   *uuid.UUID      `json:"organization_id"`
-	OwnerID          uuid.UUID       `json:"owner_id"`
-	BrandSlug        string          `json:"brand_slug"         validate:"required,min=3,max=32"`
-	Name             string          `json:"name"               validate:"required,min=3"`
-	Domain           *string         `json:"domain"             validate:"omitempty,url"`
-	DomainVerifiedAt *time.Time      `json:"domain_verified_at"`
-	Metadata         json.RawMessage `json:"metadata"`
-	CreatedAt        time.Time       `json:"created_at"`
-	DeletedAt        *time.Time      `json:"deleted_at"`
+	ID               uuid.UUID  `json:"id"`
+	OrganizationID   *uuid.UUID `json:"organization_id"`
+	OwnerID          uuid.UUID  `json:"owner_id"`
+	BrandSlug        string     `json:"brand_slug"         validate:"required,min=3,max=32"`
+	Name             string     `json:"name"               validate:"required,min=3"`
+	Domain           *string    `json:"domain"`
+	DomainVerifiedAt *time.Time `json:"domain_verified_at"`
+	// DomainToken is the challenge value behind DomainRecord.
+	DomainToken         *string         `json:"-"`
+	DomainCheckedAt     *time.Time      `json:"domain_checked_at"`
+	DomainCheckFailedAt *time.Time      `json:"domain_check_failed_at"`
+	DomainRecord        *DomainRecord   `json:"domain_record"`
+	Metadata            json.RawMessage `json:"metadata"`
+	CreatedAt           time.Time       `json:"created_at"`
+	DeletedAt           *time.Time      `json:"deleted_at"`
 }
 
-type ProjectDomainChallenges struct {
-	ID         uuid.UUID `json:"id"`
-	ProjectID  uuid.UUID `json:"project_id"`
-	Domain     string    `json:"domain"`
-	Token      string    `json:"token"`
-	CreatedAt  time.Time `json:"created_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	VerifiedAt time.Time `json:"verified_at"`
+// DomainRecord is the DNS record a project creates to prove its domain.
+type DomainRecord struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// VerifiedDomain is the domain the project holds verified, or nil.
+func (p *Project) VerifiedDomain() *string {
+	if p == nil || p.DomainVerifiedAt == nil {
+		return nil
+	}
+	return p.Domain
 }
 
 type ProjectRole string

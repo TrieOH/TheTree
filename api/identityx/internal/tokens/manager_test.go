@@ -29,6 +29,7 @@ const (
 // fail-closed path; revoked is consulted at call time, so tests can mark a
 // jti revoked after minting.
 type fixture struct {
+	projects    ports.ProjectRepo
 	mgr         *Manager
 	keys        ports.CryptoKeysRepo
 	bl          ports.BlacklistRepo
@@ -115,8 +116,9 @@ func newFixture(t *testing.T) *fixture {
 	actors := mock.Mock[ports.ActorRepo]()
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
+	f.projects = mock.Mock[ports.ProjectRepo]()
 	f.now = time.Now().UTC()
-	f.mgr = NewManager(keys, bl, actors, mock.Mock[ports.ProjectRepo](), Config{
+	f.mgr = NewManager(keys, bl, actors, f.projects, Config{
 		Issuer:     testIssuer,
 		AccessTTL:  testAccessTTL,
 		RefreshTTL: testRefreshTTL,
@@ -378,6 +380,33 @@ func TestMintLinksRefreshToAccessJTI(t *testing.T) {
 	}
 	if access.Issuer != testIssuer || refresh.Issuer != testIssuer {
 		t.Fatalf("both tokens must carry the configured issuer")
+	}
+}
+
+func TestMintAudienceAndDomain(t *testing.T) {
+	f := newFixture(t)
+
+	platform := openAccess(t, f.mint(t).AccessToken)
+	if len(platform.Audience) != 1 || platform.Audience[0] != testIssuer || platform.Sub.Domain != nil {
+		t.Fatalf("platform token: aud=%v domain=%v; want the issuer and no domain", platform.Audience, platform.Sub.Domain)
+	}
+
+	projectID := uuid.New()
+	f.actor.ProjectID = &projectID
+	domain := "payssage.trieoh.com"
+	project := &models.Project{ID: projectID, Domain: &domain}
+	mock.When(f.projects.GetByID(mock.AnyContext(), mock.Equal(projectID))).ThenReturn(project, nil)
+
+	unverified := openAccess(t, f.mint(t).AccessToken)
+	if len(unverified.Audience) != 1 || unverified.Audience[0] != projectID.String() || unverified.Sub.Domain != nil {
+		t.Fatalf("unverified project token: aud=%v domain=%v; want the project id and no domain", unverified.Audience, unverified.Sub.Domain)
+	}
+
+	now := time.Now()
+	project.DomainVerifiedAt = &now
+	verified := openAccess(t, f.mint(t).AccessToken)
+	if verified.Sub.Domain == nil || *verified.Sub.Domain != domain || verified.Issuer != testIssuer {
+		t.Fatalf("verified project token: domain=%v iss=%q; want %q and the issuer", verified.Sub.Domain, verified.Issuer, domain)
 	}
 }
 

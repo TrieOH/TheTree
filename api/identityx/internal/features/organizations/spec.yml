@@ -182,9 +182,9 @@ paths:
               $ref: '#/components/schemas/CreateOrgProjectRequest'
             example:
               name: Checkout Service
-              domain: https://checkout.trieoh.com
+              domain: checkout.trieoh.com
               brand_slug: trieoh-checkout
-      x-problems: [insufficient-role, not-found, domain-taken]
+      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken]
       responses:
         '201':
           description: Organization project created
@@ -472,10 +472,8 @@ components:
           type: string
           minLength: 3
         domain:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,url"
           type: [ string, "null" ]
-          format: uri
+          description: Hostname to register, unverified. A URL is stripped to its host.
         brand_slug:
           x-oapi-codegen-extra-tags:
             validate: "required"

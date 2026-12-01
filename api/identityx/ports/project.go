@@ -3,6 +3,7 @@ package ports
 import (
 	"IdentityX/models"
 	"context"
+	"time"
 	"uuid"
 )
 
@@ -20,4 +21,21 @@ type ProjectRepo interface {
 	GetMember(ctx context.Context, actorID, projectID uuid.UUID) (*models.ProjectMember, error)
 	GetRole(ctx context.Context, actorID, projectID uuid.UUID) (models.ProjectRole, error)
 	ListMembers(ctx context.Context, projectID uuid.UUID) ([]models.ProjectMember, error)
+}
+
+// ProjectDomainRepo is the domain-verification side of a project: the
+// projects feature verifies, the recheck job re-verifies.
+type ProjectDomainRepo interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*models.Project, error)
+	// SetDomain replaces the project's domain and token (both nil clears
+	// it) and drops any verification.
+	SetDomain(ctx context.Context, id uuid.UUID, domain, token *string) (*models.Project, error)
+	// GetVerifiedDomainHolder is the project holding domain verified;
+	// ErrProjectNotFound when none does.
+	GetVerifiedDomainHolder(ctx context.Context, domain string) (*models.Project, error)
+	// MarkDomainVerified verifies the project's domain if it's still domain.
+	MarkDomainVerified(ctx context.Context, id uuid.UUID, domain string, now time.Time) (*models.Project, error)
+	UnverifyDomain(ctx context.Context, id uuid.UUID) error
+	ListVerifiedDomains(ctx context.Context) ([]models.Project, error)
+	RecordDomainCheck(ctx context.Context, id uuid.UUID, checkedAt time.Time, failedAt *time.Time) error
 }

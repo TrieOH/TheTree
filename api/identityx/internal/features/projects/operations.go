@@ -5,6 +5,7 @@ package projects
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/domains"
 	"IdentityX/internal/keys"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -26,6 +27,9 @@ type Deps struct {
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
+	// Domains and DNS verify the project's domain.
+	Domains ports.ProjectDomainRepo
+	DNS     domains.Resolver
 }
 
 type Operations struct{ Deps }
@@ -93,12 +97,18 @@ func (o *Operations) Create(ctx context.Context, in models.CreateProjectInput) (
 		return nil, err
 	}
 
+	domain, token, err := domains.Register(in.Domain)
+	if err != nil {
+		return nil, err
+	}
+
 	project := &models.Project{
-		OwnerID:   ident.Sub.ID,
-		Name:      in.Name,
-		BrandSlug: in.BrandSlug,
-		Domain:    in.Domain,
-		Metadata:  json.RawMessage("{}"),
+		OwnerID:     ident.Sub.ID,
+		Name:        in.Name,
+		BrandSlug:   in.BrandSlug,
+		Domain:      domain,
+		DomainToken: token,
+		Metadata:    json.RawMessage("{}"),
 	}
 	err = validator.Validate(project)
 	if err != nil {

@@ -9,12 +9,14 @@ import (
 )
 
 type AccessSub struct {
-	ID         uuid.UUID        `json:"id"`
-	ProjectID  *uuid.UUID       `json:"project_id"`
-	Email      *string          `json:"email"`
-	Type       ActorType        `json:"type"`
-	VerifiedAt *time.Time       `json:"verified_at"`
-	Metadata   *json.RawMessage `json:"metadata"`
+	ID         uuid.UUID  `json:"id"`
+	ProjectID  *uuid.UUID `json:"project_id"`
+	Email      *string    `json:"email"`
+	Type       ActorType  `json:"type"`
+	VerifiedAt *time.Time `json:"verified_at"`
+	// Domain is the project's verified domain, absent when it has none.
+	Domain   *string          `json:"domain,omitempty"`
+	Metadata *json.RawMessage `json:"metadata"`
 }
 
 type AccessClaims struct {
