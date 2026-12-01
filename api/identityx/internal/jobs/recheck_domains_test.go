@@ -44,15 +44,15 @@ func TestRecheckPassingClearsGrace(t *testing.T) {
 	started := now.Add(-48 * time.Hour)
 	p := verifiedProject(&started)
 	repo := recheck(t, p, fakeDNS{values: []string{"idx-verify=tok"}}, now)
-	mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal[*time.Time](nil))
+	_ = mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal[*time.Time](nil))
 }
 
 func TestRecheckMissingStartsGrace(t *testing.T) {
 	now := time.Now()
 	p := verifiedProject(nil)
 	repo := recheck(t, p, fakeDNS{}, now)
-	mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal(&now))
-	mock.Verify(repo, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
+	_ = mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal(&now))
+	_ = mock.Verify(repo, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
 }
 
 func TestRecheckMissingPastGraceUnverifies(t *testing.T) {
@@ -60,12 +60,12 @@ func TestRecheckMissingPastGraceUnverifies(t *testing.T) {
 	started := now.Add(-DomainGracePeriod)
 	p := verifiedProject(&started)
 	repo := recheck(t, p, fakeDNS{}, now)
-	mock.Verify(repo, mock.Once()).UnverifyDomain(mock.AnyContext(), mock.Equal(p.ID))
+	_ = mock.Verify(repo, mock.Once()).UnverifyDomain(mock.AnyContext(), mock.Equal(p.ID))
 }
 
 func TestRecheckLookupFailureChangesNothing(t *testing.T) {
 	p := verifiedProject(nil)
 	repo := recheck(t, p, fakeDNS{err: domains.ErrLookupFailed}, time.Now())
-	mock.Verify(repo, mock.Never()).RecordDomainCheck(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[time.Time](), mock.Any[*time.Time]())
-	mock.Verify(repo, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
+	_ = mock.Verify(repo, mock.Never()).RecordDomainCheck(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[time.Time](), mock.Any[*time.Time]())
+	_ = mock.Verify(repo, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
 }

@@ -28,9 +28,10 @@ func Constraints() database.ConstraintErrors {
 		"chk_org_members_role": errs.ErrInvalidOrgRole,
 
 		// projects
-		"uniq_verified_domain":  errs.ErrDomainTaken,
-		"chk_brand_slug_format": errs.ErrInvalidBrandSlugFormat,
-		"chk_brand_slug_length": errs.ErrInvalidBrandSlugLength,
+		"uniq_verified_domain":     errs.ErrDomainTaken,
+		"chk_project_domain_token": errs.ErrInvalidDomain,
+		"chk_brand_slug_format":    errs.ErrInvalidBrandSlugFormat,
+		"chk_brand_slug_length":    errs.ErrInvalidBrandSlugLength,
 
 		// project_members
 		"chk_project_members_role": errs.ErrInvalidProjectRole,

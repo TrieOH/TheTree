@@ -12,7 +12,8 @@ import (
 
 func TestNormalize(t *testing.T) {
 	ok := map[string]string{
-		"payssage.trieoh.com":                   "payssage.trieoh.com",
+		"payssage.trieoh.com": "payssage.trieoh.com",
+		//nolint:gocritic // the surrounding whitespace is the case under test
 		"  Payssage.TrieOH.com. ":               "payssage.trieoh.com",
 		"https://dev.payssage.trieoh.com/login": "dev.payssage.trieoh.com",
 		"http://univents.com.br:8080":           "univents.com.br",

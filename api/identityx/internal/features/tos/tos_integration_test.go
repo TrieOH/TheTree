@@ -66,11 +66,12 @@ func setupTosFixture(t *testing.T) *tosFixture {
 	}
 	domain := "https://acme.com.br"
 	project, err := r.Projects.Create(ctx, models.Project{
-		OwnerID:   owner.ID,
-		Name:      "Acme",
-		BrandSlug: "acmetos",
-		Domain:    &domain,
-		Metadata:  json.RawMessage("{}"),
+		OwnerID:     owner.ID,
+		Name:        "Acme",
+		BrandSlug:   "acmetos",
+		Domain:      &domain,
+		DomainToken: new("tos-test-token"),
+		Metadata:    json.RawMessage("{}"),
 	})
 	if err != nil {
 		t.Fatalf("create project: %v", err)
