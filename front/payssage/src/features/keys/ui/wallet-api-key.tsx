@@ -20,7 +20,7 @@ export function WalletApiKey({ wallet }: { wallet: WalletI }) {
         data: {
           projectId: auth.profile()?.project_id ?? "",
           subjectId: wallet.owner_id,
-          payload: { name: `${wallet.name} API key`, capabilities: [] },
+          payload: { name: `${wallet.name} API key` },
         },
       }),
     onSuccess: (result) => {
