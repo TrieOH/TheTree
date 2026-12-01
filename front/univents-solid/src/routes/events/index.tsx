@@ -1,8 +1,7 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/solid-router";
+import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
   EmptyState,
-  buttonVariants,
   PaginatedContainer,
   type SortState,
 } from "@trieoh/ui-solid";
@@ -13,7 +12,7 @@ import CalendarIcon from "~icons/lucide/calendar";
 import { allPublicEventsQueryOptions } from "@/features/events/api";
 import { Schema, createSchema } from "@/shared/lib/effect-schema";
 import { EventCard } from "@/widgets/landing/ui/EventCard";
-import Logo from "@/shared/ui/Logo";
+import { PublicHeader } from "@/widgets/landing/ui/PublicHeader";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
@@ -58,17 +57,7 @@ function EventsPage() {
   return (
     <div class="min-h-screen bg-background pb-24 text-foreground antialiased">
       <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <header class="flex h-16 items-center justify-between gap-4 pr-10">
-          <div class="size-10">
-            <Logo home variant="icon" priority imgClassName="object-left" />
-          </div>
-          <Link
-            to="/organizar"
-            class={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Para organizadores
-          </Link>
-        </header>
+        <PublicHeader />
         <div class="pb-6 pt-4 md:pt-8">
           <h1 class="text-3xl font-semibold tracking-tight md:text-4xl">
             Eventos
