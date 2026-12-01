@@ -29,7 +29,7 @@ export const SERVICES: readonly Service[] = [
     name: "IdentityX",
     description: "Login, accounts, organizations, projects and API keys.",
     apiUrl: "https://api.identityx.trieoh.com",
-    front: "https://dev.identityx.com.br",
+    front: "https://identityx.com.br",
     dir: "api/identityx",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
