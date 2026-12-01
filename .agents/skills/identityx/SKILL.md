@@ -1,6 +1,6 @@
 ---
 name: identityx
-description: Use the IdentityX service — auth, actors, projects, service API keys, capabilities. Use when working on or calling api/identityx, bootstrapping a fresh environment (setup → projects → svc actors → API keys), creating users/actors or API keys, wiring IDENTITY_X_* envs, or when another service (payssage, univents, informd) needs its identity project configured.
+description: Use the IdentityX service — auth, actors, projects, service API keys. Use when working on or calling api/identityx, bootstrapping a fresh environment (setup → projects → svc actors → API keys), creating users/actors or API keys, wiring IDENTITY_X_* envs, or when another service (payssage, univents, informd) needs its identity project configured.
 ---
 
 # IdentityX
@@ -53,7 +53,6 @@ Then set the service's env: `IDENTITY_X_PROJECT_ID=<project>`, `IDENTITY_X_API_K
 - **Introspect** (what backends do to resolve an API key): `GET /auth/introspect` with `Authorization: Bearer <jwt>` **or** `X-API-Key: <raw key>`. Response is the fun envelope: `data.subject.id`, `data.subject.project_id`, `data.cred.type` (`token`|`api_key`).
 - **Members**: `POST /projects/{id}/members` `{actor_email, role}` (owner/admin/member); `POST /organizations/{id}/members` for orgs.
 - **Actors**: `GET /projects/{id}/actors`, `GET /projects/{id}/actors/{id}`, `GET /projects/{id}/actors/{email}:by_email` — open to project **users** (svc accounts included, no membership row needed) and project members; platform-level clients pass only as members, never by being platform-level. Not public. `createActor` stays platform-level only.
-- **Capabilities**: `GET/POST /projects/{id}/capabilities`; keys can be scoped by capability ids.
 - **OAuth providers** (Google, GitHub…): `GET/POST /projects/{id}/oauth-providers`; the browser flow is `/auth/{provider}/connect` → `/auth/{provider}/callback`.
 
 ## Gotchas (learned the hard way)
@@ -68,6 +67,6 @@ Then set the service's env: `IDENTITY_X_PROJECT_ID=<project>`, `IDENTITY_X_API_K
 
 ## Pointers
 
-- `api/identityx/api-spec.yml` — the full contract (authn, actors, projects, orgs, apikeys, capabilities, profiles, email-templates).
+- `api/identityx/api-spec.yml` — the full contract (authn, actors, projects, orgs, apikeys, profiles, email-templates).
 - `CONTEXT.md` — Actor / Organization / Project / Project user vs member definitions.
 - Sibling skills: `payssage` (its wallet owner is the payssage svc actor), `univents` (its users/buyers are project users here).
