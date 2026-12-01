@@ -11,7 +11,7 @@ const authSearchSchema = z.object({
   redirect: z.string().optional().catch(""),
 });
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/auth")({
   validateSearch: (search) => authSearchSchema.parse(search),
   beforeLoad: (ctx) => {
     requireGuest(ctx);
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/")({
 function App() {
   const [isLogin, setIsLogin] = useState(true);
 
-  const search = useSearch({ from: "/" });
+  const search = useSearch({ from: "/auth" });
   const { handleLoginSuccess } = useAuthActions();
 
   const onLoginSuccess = async () => {
