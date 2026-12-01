@@ -1,14 +1,6 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { LayoutContext } from "@trieoh/ui-react";
-import {
-  Component,
-  Fingerprint,
-  IdCard,
-  KeySquare,
-  Link2,
-  Mail,
-  User2,
-} from "lucide-react";
+import { Component, IdCard, KeySquare, Link2, Mail, User2 } from "lucide-react";
 import { useState } from "react";
 import z from "zod";
 import { cn } from "@/shared/lib/utils";
@@ -41,13 +33,6 @@ function ProjectLayout() {
       to: "/admin/projects/$projectID/actors",
       params: { projectID },
       icon: Component,
-      exact: true,
-    },
-    {
-      label: "Capabilities",
-      to: "/admin/projects/$projectID/capabilities",
-      params: { projectID },
-      icon: Fingerprint,
       exact: true,
     },
     {

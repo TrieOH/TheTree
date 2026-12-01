@@ -5,7 +5,6 @@ import {
   Component,
   Ellipsis,
   ExternalLink,
-  Fingerprint,
   FolderKanban,
   Globe,
   Users2,
@@ -70,20 +69,6 @@ function MenuItems({
       >
         <Component className="mr-2 size-4" />
         View Actors
-      </Item>
-      <Item
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          navigate({
-            to: "/admin/projects/$projectID/capabilities",
-            params: { projectID: data.id },
-            search: { organizationID: data.organization_id || undefined },
-          });
-        }}
-      >
-        <Fingerprint className="mr-2 size-4" />
-        View Capabilities
       </Item>
       <Item
         onClick={(e) => {
