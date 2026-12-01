@@ -77,15 +77,15 @@
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
 		"APP_NAME": "payssage",
-		"APP_URL": "https://dev.payssage.trieoh.com",
+		"APP_URL": "https://payssage.trieoh.com",
 		"API_URL": "https://api.payssage.trieoh.com",
-		"CORS_ALLOWED_ORIGINS": "https://dev.payssage.trieoh.com,https://portal.trieoh.com",
+		"CORS_ALLOWED_ORIGINS": "https://payssage.trieoh.com,https://portal.trieoh.com",
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY,refresh_token",
 		"PROFILE_PORT": "6062",
 		"TEST_MODE": "false",
 		"IDENTITY_X_URL": "https://api.identityx.trieoh.com",
 		"IDENTITY_X_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0",
-		"MP_REDIRECT_URI": "https://dev.payssage.trieoh.com/callback/mercadopago",
+		"MP_REDIRECT_URI": "https://payssage.trieoh.com/callback/mercadopago",
 		// Grafana Cloud OTLP gateway; the container appends /v1/<signal> (lib/go/telemetry).
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp",
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)
