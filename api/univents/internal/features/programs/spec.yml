@@ -315,8 +315,9 @@ paths:
         caller must hold a confirmed (paid or free) ticket in the
         occurrence's edition, and the activity's access rules apply:
         `staff_only` programs require an event staff role, and
-        `min_access_level` gates on the ticket's access level. Inside a
-        transaction the occurrence row is locked, occupancy is checked
+        `min_access_level` gates on the ticket's access level. Paid
+        programs are sold through checkout only, and checkpoints take no
+        sign-ups, so both are rejected. Inside a transaction the occurrence row is locked, occupancy is checked
         against `max_capacity`, and a duplicate active registration is
         rejected (409) — the partial unique index
         (`uniq_program_participations_active_per_occurrence_attendee`) is
@@ -331,7 +332,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [access-level, insufficient-role, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
+      x-problems: [register-for-checkpoint, access-level, insufficient-role, payment-required-for-activity, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
       responses:
         '201':
           description: The created participation
@@ -785,6 +786,24 @@ components:
         description: "A confirmed ticket is required to register for activities."
         error: ErrTicketRequiredForActivity
         detail: "registering for activities needs a confirmed ticket for the edition; buy a ticket, or finish paying for it, first"
+
+    PaymentRequiredForActivity:
+      x-problem:
+        slug: payment-required-for-activity
+        status: 403
+        title: Payment Required For Activity
+        description: "Paid activities can't be joined by self-service registration."
+        error: ErrPaymentRequiredForActivity
+        detail: "this activity is paid, so it can't be joined by registering; buy it through checkout"
+
+    RegisterForCheckpoint:
+      x-problem:
+        slug: register-for-checkpoint
+        status: 400
+        title: Register For Checkpoint
+        description: "Checkpoints take no registrations."
+        error: ErrRegisterForCheckpoint
+        detail: "checkpoints take no registrations; staff check attendees in when they pass"
 
     TicketRequiredForCheckpoint:
       x-problem:

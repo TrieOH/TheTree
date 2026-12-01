@@ -3,6 +3,7 @@ package programs_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"lib/database"
 	"net/http"
 
+	"univents/errs"
 	"univents/internal/authz"
 	programs "univents/internal/features/programs"
 	"univents/models"
@@ -481,5 +483,55 @@ func TestParticipants_NonStaff403(t *testing.T) {
 	_, err := h.ops.Participants(context.Background(), occ.ID, userID)
 	if err == nil || statusOf(err) != http.StatusForbidden {
 		t.Fatalf("want 403, got %v", err)
+	}
+}
+
+func TestRegister_PaidProgram403(t *testing.T) {
+	h := newHarness(t)
+	occ := occurrence(uuid.New(), uuid.New(), new(int(10)))
+	reg := confirmedRegistration(uuid.New(), occ.EditionID)
+	prog := program(occ.ProgramID, nil, false)
+	prog.Price = new(int64(5000))
+	h.stubEligible(t, occ, reg, prog)
+
+	_, err := h.ops.Register(context.Background(), occ.ID, *reg.AttendeeUserID)
+	if !errors.Is(err, errs.ErrPaymentRequiredForActivity) || statusOf(err) != http.StatusForbidden {
+		t.Fatalf("want payment-required 403, got %v", err)
+	}
+	_, _ = mock.Verify(h.participations, mock.Never()).CreateParticipation(mock.AnyContext(), mock.Any[*models.ProgramParticipation]())
+}
+
+func TestRegister_Checkpoint400(t *testing.T) {
+	h := newHarness(t)
+	occ := occurrence(uuid.New(), uuid.New(), new(int(10)))
+	reg := confirmedRegistration(uuid.New(), occ.EditionID)
+	prog := program(occ.ProgramID, nil, false)
+	prog.Kind = models.ProgramKindCheckpoint
+	h.stubEligible(t, occ, reg, prog)
+
+	_, err := h.ops.Register(context.Background(), occ.ID, *reg.AttendeeUserID)
+	if !errors.Is(err, errs.ErrRegisterForCheckpoint) || statusOf(err) != http.StatusBadRequest {
+		t.Fatalf("want register-for-checkpoint 400, got %v", err)
+	}
+	_, _ = mock.Verify(h.participations, mock.Never()).CreateParticipation(mock.AnyContext(), mock.Any[*models.ProgramParticipation]())
+}
+
+// The capacity comes from the locked row: one lowered after the first read
+// still refuses the sign-up.
+func TestRegister_FullOnLockedRow409(t *testing.T) {
+	h := newHarness(t)
+	occ := occurrence(uuid.New(), uuid.New(), new(int(10)))
+	reg := confirmedRegistration(uuid.New(), occ.EditionID)
+	h.stubEligible(t, occ, reg, program(occ.ProgramID, nil, false))
+
+	locked := *occ
+	locked.MaxCapacity = new(int(3))
+	mock.When(h.occurrences.GetOccurrenceByIDForUpdate(mock.AnyContext(), mock.Equal(occ.ID))).ThenReturn(&locked, nil)
+	mock.When(h.participations.GetActiveByOccurrenceAndRegistration(mock.AnyContext(), mock.Equal(occ.ID), mock.Equal(reg.ID))).ThenReturn(nil, notFound())
+	mock.When(h.participations.CountActiveByOccurrence(mock.AnyContext(), mock.Equal(occ.ID))).ThenReturn(int64(3), nil)
+
+	_, err := h.ops.Register(context.Background(), occ.ID, *reg.AttendeeUserID)
+	if !errors.Is(err, errs.ErrOccurrenceFull) {
+		t.Fatalf("want occurrence full, got %v", err)
 	}
 }
