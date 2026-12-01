@@ -224,7 +224,8 @@ paths:
       summary: Add an event member
       description: |
         Adds an actor (by email) to the event with the given role. The
-        authenticated actor must be an owner or admin.
+        authenticated actor must be an owner or admin, and an owner to
+        grant the `owner` role.
       security:
         - bearerAuth: []
       parameters:
@@ -254,7 +255,9 @@ paths:
       summary: Remove an event member
       description: |
         Removes a member from the event by email. The authenticated actor
-        must be an owner or admin. NOTE: the `user_id` path parameter is
+        must be an owner or admin, and an owner to remove a member with
+        the `owner` role. The event's owner can't be removed. NOTE: the
+        `user_id` path parameter is
         part of the interface but the member to remove is identified by
         the request body email.
       security:
@@ -281,7 +284,7 @@ paths:
                   x-go-type: string
                   x-oapi-codegen-extra-tags:
                     validate: "required,email"
-      x-problems: [insufficient-role, not-found, event-member-exists]
+      x-problems: [remove-event-owner, insufficient-role, not-found, event-member-exists]
       responses:
         '204':
           description: Member removed
@@ -418,6 +421,15 @@ components:
         description: "Another event already uses this slug."
         error: ErrEventSlugTaken
         detail: "another event already uses this slug, and slugs are unique; choose a different slug"
+
+    RemoveEventOwner:
+      x-problem:
+        slug: remove-event-owner
+        status: 400
+        title: Remove Event Owner
+        description: "Cannot remove owner of the event."
+        error: ErrRemoveEventOwner
+        detail: "the event's owner can't be removed from it"
 
     EventMemberExists:
       x-problem:

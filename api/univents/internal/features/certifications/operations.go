@@ -175,6 +175,16 @@ func (o *Operations) ListCertTemplateLinks(ctx context.Context, templateID uuid.
 }
 
 func (o *Operations) ListCertsByEdition(ctx context.Context, editionID uuid.UUID) ([]models.Certification, error) {
+	edition, err := o.Editions.GetByID(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleStaff)
+	if err != nil {
+		return nil, err
+	}
+
 	return o.Certs.ListByEdition(ctx, editionID)
 }
 
@@ -183,6 +193,16 @@ func (o *Operations) ListCertsByUser(ctx context.Context, userID uuid.UUID) ([]m
 }
 
 func (o *Operations) ListEmissionErrors(ctx context.Context, editionID uuid.UUID) ([]models.CertEmissionError, error) {
+	edition, err := o.Editions.GetByID(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
 	return o.Certs.ListEmissionErrorsByEdition(ctx, editionID)
 }
 

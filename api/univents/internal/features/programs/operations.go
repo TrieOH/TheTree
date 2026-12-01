@@ -465,8 +465,10 @@ func (o *Operations) checkProgramAccess(ctx context.Context, occ *models.Program
 
 // Register signs the caller up for an occurrence (self-service). Flow:
 // resolve + permission-check (confirmed ticket, staff_only, access level),
-// then inside a tx: row-lock the occurrence (serializes concurrent
-// sign-ups), 409 on double registration, 409 when full, insert. The partial
+// refuse checkpoints (attendees never register for them) and paid programs
+// (only checkout sells those), then inside a tx: row-lock the occurrence
+// (serializes concurrent sign-ups), 409 on double registration, 409 when
+// full, insert. The partial
 // unique index
 // (uniq_program_participations_active_per_occurrence_attendee) is the
 // atomic backstop for two racing inserts. On success the occurrence's stock
@@ -477,16 +479,22 @@ func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUI
 		return nil, err
 	}
 
-	reg, _, err := o.checkEligible(ctx, occ, userID)
+	reg, program, err := o.checkEligible(ctx, occ, userID)
 	if err != nil {
 		return nil, err
+	}
+	if program.Kind == models.ProgramKindCheckpoint {
+		return nil, errs.ErrRegisterForCheckpoint
+	}
+	if program.Price != nil && *program.Price > 0 {
+		return nil, errs.ErrPaymentRequiredForActivity
 	}
 
 	var part *models.ProgramParticipation
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		// Lock the occurrence row: two concurrent sign-ups serialize here,
 		// so the count below cannot oversell the last slot.
-		_, err := o.Occurrences.GetOccurrenceByIDForUpdate(ctx, occurrenceID)
+		occ, err := o.Occurrences.GetOccurrenceByIDForUpdate(ctx, occurrenceID)
 		if err != nil {
 			return err
 		}
