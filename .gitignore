@@ -20,6 +20,7 @@ dist
 # 🔐 ENVIRONMENT
 # =============================================================
 *.env
+*.env.bak
 .env.local
 !*.example.env
 !.*.example.env
