@@ -1,6 +1,6 @@
 {
   "name": "@trieoh/identityx-sdk-ts-solid",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "type": "module",
   "exports": {
     ".": {
@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@trieoh/envoy-fetch-ts": "catalog:",
-    "@trieoh/identityx-sdk-ts": "catalog:"
+    "@trieoh/identityx-sdk-ts": "^0.17.2"
   },
   "devDependencies": {
     "@solidjs/web": "catalog:solid",

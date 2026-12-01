@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "catalog:",
-    "@trieoh/identityx-sdk-ts": "catalog:",
+    "@trieoh/identityx-sdk-ts": "^0.17.2",
     "@trieoh/envoy-fetch-ts": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
