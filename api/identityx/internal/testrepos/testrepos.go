@@ -10,7 +10,6 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/blacklist"
-	"IdentityX/internal/features/capabilities"
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/oauth_providers"
@@ -29,7 +28,6 @@ type Repos struct {
 	Authn              *authn.Repo
 	ActionTokens       *action_tokens.Repo
 	Blacklist          *blacklist.Repo
-	Capabilities       *capabilities.Repo
 	CryptoKeys         *crypto_keys.Repo
 	EmailTemplates     *email_templates.Repo
 	Organizations      *organizations.Repo
@@ -50,7 +48,6 @@ func New(q *sqlc.Queries) *Repos {
 		Authn:              authnRepo,
 		ActionTokens:       action_tokens.NewRepo(q),
 		Blacklist:          blacklist.NewRepo(q),
-		Capabilities:       capabilities.NewRepo(q),
 		CryptoKeys:         crypto_keys.NewRepo(q),
 		EmailTemplates:     email_templates.NewRepo(q),
 		Organizations:      organizations.NewRepo(q),

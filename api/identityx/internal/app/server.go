@@ -4,7 +4,6 @@ import (
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
-	"IdentityX/internal/features/capabilities"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
@@ -21,7 +20,6 @@ type operations struct {
 	actors         *actors.Operations
 	apiKeys        *api_keys.Operations
 	authn          *authn.Operations
-	capabilities   *capabilities.Operations
 	emailTemplates *email_templates.Operations
 	oauthProviders *oauth_providers.Operations
 	organizations  *organizations.Operations
@@ -36,7 +34,6 @@ func newServer(ops operations, st *setup.State) *server {
 		actorsHandlers:         actors.NewHandlers(ops.actors),
 		apiKeysHandlers:        api_keys.NewHandlers(ops.apiKeys),
 		authnHandlers:          authn.NewHandlers(ops.authn, st),
-		capabilitiesHandlers:   capabilities.NewHandlers(ops.capabilities),
 		emailTemplatesHandlers: email_templates.NewHandlers(ops.emailTemplates),
 		oauthProvidersHandlers: oauth_providers.NewHandlers(ops.oauthProviders),
 		organizationsHandlers:  organizations.NewHandlers(ops.organizations),

@@ -91,9 +91,6 @@ tags:
   - name: apikeys
     description: API key issuance, rotation, and revocation
 
-  - name: capabilities
-    description: Capability and permission grants for actors and projects
-
   - name: actors
     description: Actor lifecycle management (creation, lookup, deactivation)
 
@@ -276,9 +273,6 @@ paths:
 
   /oauth-providers/{oauth_provider_id}/enable:
     $ref: './internal/features/oauth_providers/spec.yml#/paths/~1oauth-providers~1{oauth_provider_id}~1enable'
-
-  /projects/{project_id}/capabilities:
-    $ref: './internal/features/capabilities/spec.yml#/paths/~1projects~1{project_id}~1capabilities'
 
   /profile-schema:
     $ref: './internal/features/profile_schemas/spec.yml#/paths/~1profile-schema'

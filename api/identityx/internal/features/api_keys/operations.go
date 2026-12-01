@@ -8,7 +8,6 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
-	"encoding/json"
 	"fmt"
 	"lib/apikeys"
 	"lib/telemetry"
@@ -20,12 +19,11 @@ import (
 )
 
 type Deps struct {
-	HmacSecret   []byte
-	Actors       ports.ActorRepo
-	APIKeys      ports.APIKeysRepo
-	Capabilities ports.CapabilityRepo
-	Projects     ports.ProjectRepo
-	Authz        *authz.Service
+	HmacSecret []byte
+	Actors     ports.ActorRepo
+	APIKeys    ports.APIKeysRepo
+	Projects   ports.ProjectRepo
+	Authz      *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -33,12 +31,10 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 // Authenticate resolves a raw API key into the caller's identity: parse,
-// prefix lookup, HMAC verification, expiry, actor resolution, and
-// capability shaping all happen here, behind the same seam the minting
-// side (Create) crosses. The auth middleware calls this instead of
-// reaching into the repos, so key verification and key minting live in
-// one module and the capability format (resource:action pairs on the
-// identity's subject) has a single home.
+// prefix lookup, HMAC verification, expiry and actor resolution all happen
+// here, behind the same seam the minting side (Create) crosses. The auth
+// middleware calls this instead of reaching into the repos, so key
+// verification and key minting live in one module.
 func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.Identity, error) {
 	key, err := apikeys.ParseAPIKey(rawKey)
 	if err != nil {
@@ -68,25 +64,14 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 		return nil, errs.ErrInvalidAPIKey
 	}
 
-	caps, err := o.Capabilities.ListByAPIKeyPrefix(ctx, key.DisplayPrefix)
-	if err != nil {
-		return nil, err
-	}
-	pairs := make([]string, len(caps))
-	for i, c := range caps {
-		pairs[i] = c.Resource + ":" + c.Action
-	}
-	capJSON, _ := json.Marshal(pairs)
-
-	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix), slog.Any("capabilities", pairs))
+	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix))
 	return &models.Identity{
 		Sub: models.Subject{
-			ID:           actor.ID,
-			ProjectID:    actor.ProjectID,
-			Email:        actor.Email,
-			Type:         actor.Type,
-			Capabilities: capJSON,
-			Metadata:     actor.Metadata,
+			ID:        actor.ID,
+			ProjectID: actor.ProjectID,
+			Email:     actor.Email,
+			Type:      actor.Type,
+			Metadata:  actor.Metadata,
 		},
 		Cred: models.Credential{
 			ID:   &apiKey.ID,
@@ -153,16 +138,6 @@ func (o *Operations) createInternal(ctx context.Context, project models.Project,
 		actorID = *payload.SubjectID
 	}
 
-	if len(payload.Capabilities) > 0 {
-		valid, err := o.Capabilities.ValidateCapabilities(ctx, &project.ID, payload.Capabilities)
-		if err != nil {
-			return nil, nil, err
-		}
-		if !valid {
-			return nil, nil, errs.ErrInvalidCapabilities
-		}
-	}
-
 	var generated *apikeys.GeneratedAPIKey
 	generated, err = apikeys.GenerateAPIKey(project.BrandSlug, payload.Env, o.HmacSecret)
 	if err != nil {
@@ -182,13 +157,6 @@ func (o *Operations) createInternal(ctx context.Context, project models.Project,
 	created, err = o.APIKeys.Create(ctx, apiKey)
 	if err != nil {
 		return nil, nil, err
-	}
-
-	if len(payload.Capabilities) > 0 {
-		err = o.Capabilities.AssignToAPIKey(ctx, created.ID, payload.Capabilities, ident.Sub.ID)
-		if err != nil {
-			return nil, nil, err
-		}
 	}
 
 	return created, generated, nil

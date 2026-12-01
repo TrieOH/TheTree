@@ -49,12 +49,11 @@ func newTestOps(t *testing.T, project *models.Project, role models.ProjectRole) 
 			ThenReturn(role, nil)
 	}
 	o.ops = New(Deps{
-		HmacSecret:   []byte("test-hmac-secret"),
-		Actors:       o.actors,
-		APIKeys:      o.apiKeys,
-		Capabilities: mock.Mock[ports.CapabilityRepo](),
-		Projects:     o.projects,
-		Authz:        authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
+		HmacSecret: []byte("test-hmac-secret"),
+		Actors:     o.actors,
+		APIKeys:    o.apiKeys,
+		Projects:   o.projects,
+		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
 	})
 	return o
 }

@@ -277,8 +277,7 @@ paths:
       description: |
         Returns the identity resolved from the current credential — the
         actor (subject) plus the credential type used (JWT token or API
-        key). API keys authenticate with their full raw key; the subject
-        carries the key's capability grants.
+        key). API keys authenticate with their full raw key.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -453,7 +452,7 @@ components:
         path: IdentityX/models
       type: object
       description: The actor this identity resolves to. Mirrors `models.Subject`.
-      required: [id, type, capabilities]
+      required: [id, type]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -475,12 +474,6 @@ components:
             When the actor's email was verified (via the verification link
             or an OAuth provider). Null means unverified; downstream
             applications decide what to do with it.
-        capabilities:
-          type: [ object, "null" ]
-          description: |
-            Actor's capability grants as a JSON array of `resource:action`
-            strings (JSON-encoded array carried in a JSON field). Shape is
-            opaque to the API contract.
         metadata:
           type: [ object, "null" ]
           description: Arbitrary actor metadata, opaque to the API contract.
