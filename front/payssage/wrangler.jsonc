@@ -31,7 +31,7 @@
         "VITE_POSTHOG_KEY": "phc_",
         "VITE_TRIEOH_AUTH_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0", // public: inlined into the browser bundle. gitleaks:allow
         "VITE_SUPPORTED_PROVIDERS": "mercadopago",
-        "VITE_INTENT_TEST_MODE": "true"
+        "VITE_INTENT_TEST_MODE": "false"
     }
     /**
     * Smart Placement
