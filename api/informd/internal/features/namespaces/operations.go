@@ -145,7 +145,12 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddNamespaceM
 		return errs.ErrAddOwnerToNamespace
 	}
 
-	_, err = o.Authz.Namespace(ctx, payload.NamespaceID, models.NamespaceMemberRoleAdmin)
+	// only an owner grants the owner role
+	minRole := models.NamespaceMemberRoleAdmin
+	if payload.Role == models.NamespaceMemberRoleOwner {
+		minRole = models.NamespaceMemberRoleOwner
+	}
+	_, err = o.Authz.Namespace(ctx, payload.NamespaceID, minRole)
 	if err != nil {
 		return err
 	}
@@ -218,12 +223,24 @@ func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveName
 		return err
 	}
 
-	_, err = o.Namespaces.GetMember(ctx, payload.UserID, namespace.ID)
+	if payload.UserID == namespace.OwnerID {
+		return errs.ErrRemoveNamespaceOwner
+	}
+
+	member, err := o.Namespaces.GetMember(ctx, payload.UserID, namespace.ID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
 	if err != nil {
 		return errs.ErrNotNamespaceMember
+	}
+
+	// only an owner removes another owner
+	if member.Role == models.NamespaceMemberRoleOwner {
+		_, err = o.Authz.Namespace(ctx, payload.NamespaceID, models.NamespaceMemberRoleOwner)
+		if err != nil {
+			return err
+		}
 	}
 
 	return o.Namespaces.RemoveMember(ctx, payload.UserID, payload.NamespaceID)

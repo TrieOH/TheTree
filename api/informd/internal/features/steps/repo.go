@@ -57,6 +57,11 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Step) (*models.Ste
 	return database.One(sqlcStep, err, repo.dbe, mapStep)
 }
 
+func (repo *Repo) GetInForm(ctx context.Context, formID, id uuid.UUID) (*models.Step, error) {
+	sqlcStep, err := repo.db(ctx).GetStepInForm(ctx, sqlc.GetStepInFormParams{ID: id, FormID: formID})
+	return database.One(sqlcStep, err, repo.dbe, mapStep)
+}
+
 func (repo *Repo) List(ctx context.Context, formID uuid.UUID) ([]models.Step, error) {
 	sqlcForm, err := repo.db(ctx).ListStepsByFormID(ctx, formID)
 	return database.Many(sqlcForm, err, repo.dbe, mapStep)

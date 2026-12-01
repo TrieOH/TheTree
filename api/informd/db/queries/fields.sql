@@ -7,6 +7,13 @@ RETURNING *;
 SELECT * FROM fields
 WHERE id = $1;
 
+-- name: GetFieldInStep :one
+SELECT f.* FROM fields f
+INNER JOIN steps s ON f.step_id = s.id
+WHERE f.id = @id
+  AND f.step_id = @step_id
+  AND s.form_id = @form_id;
+
 -- name: ListFieldsByStepID :many
 SELECT * FROM fields
 WHERE step_id = $1

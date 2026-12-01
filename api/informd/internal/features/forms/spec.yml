@@ -152,7 +152,8 @@ paths:
       summary: Add a form member
       description: |
         Adds an actor (by user ID) to the form with the given role. The
-        actor must be an admin or owner of the form.
+        actor must be an admin or owner of the form, and an owner to
+        grant the `owner` role.
       security:
         - bearerAuth: []
       parameters:
@@ -176,7 +177,8 @@ paths:
       summary: Remove a form member
       description: |
         Removes an actor (by user ID) from the form. The actor must be
-        an admin or owner of the form.
+        an admin or owner of the form, and an owner to remove a member
+        with the `owner` role. The form's owner can't be removed.
       security:
         - bearerAuth: []
       parameters:
