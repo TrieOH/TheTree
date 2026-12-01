@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@trieoh/envoy-fetch-ts": "catalog:",
-    "@trieoh/identityx-sdk-ts": "^0.17.2"
+    "@trieoh/identityx-sdk-ts": "catalog:"
   },
   "devDependencies": {
     "@solidjs/web": "catalog:solid",
