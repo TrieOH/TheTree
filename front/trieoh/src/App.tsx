@@ -34,7 +34,7 @@ const products = [
   {
     id: "identityx",
     name: "IdentityX",
-    href: "https://dev.identityx.com.br",
+    href: "https://identityx.com.br",
     category: "Identidade e acesso",
     number: "01",
     title: "O ponto de partida de cada conexão.",
