@@ -210,9 +210,9 @@ components:
         slug: domain-taken
         status: 409
         title: Domain Taken
-        description: "This domain is already verified by another project."
+        description: "Another project holds this domain verified."
         error: ErrDomainTaken
-        detail: "another project has already verified this domain, and a domain belongs to one project; use a different domain, or remove it from the other project first"
+        detail: "another project holds this domain verified and its challenge record is still published; the domain moves here once that record is removed and you verify again"
     OAuthProviderConfigured:
       x-problem:
         slug: oauth-provider-configured

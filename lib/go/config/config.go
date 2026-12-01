@@ -62,6 +62,10 @@ type IdentityX struct {
 	URL       string    `env:"IDENTITY_X_URL,required"`
 	APIKey    string    `env:"IDENTITY_X_API_KEY,required"`
 	ProjectID uuid.UUID `env:"IDENTITY_X_PROJECT_ID,required"`
+	// Issuer is the iss IdentityX signs with; empty means the SDK default.
+	Issuer string `env:"IDENTITY_X_ISSUER"`
+	// Domain pins the project's verified domain in tokens; empty skips it.
+	Domain string `env:"IDENTITY_X_DOMAIN"`
 }
 
 // CORS is the CORS pair, unprefixed. Both are comma-separated.
@@ -129,6 +133,8 @@ func IdentityXConfig(i IdentityX, debug bool) idx.Config {
 		BaseURL:   i.URL,
 		APIKey:    i.APIKey,
 		ProjectID: i.ProjectID,
+		Issuer:    i.Issuer,
+		Domain:    i.Domain,
 		Debug:     debug,
 	}
 }

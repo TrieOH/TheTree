@@ -5,6 +5,7 @@ package organizations
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/domains"
 	"IdentityX/internal/keys"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -212,12 +213,18 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateOrgProje
 		return nil, err
 	}
 
+	domain, token, err := domains.Register(in.Domain)
+	if err != nil {
+		return nil, err
+	}
+
 	project := &models.Project{
 		OrganizationID: &in.OrganizationID,
 		OwnerID:        org.OwnerID,
 		Name:           in.Name,
 		BrandSlug:      in.BrandSlug,
-		Domain:         in.Domain,
+		Domain:         domain,
+		DomainToken:    token,
 		Metadata:       json.RawMessage("{}"),
 	}
 	err = validator.Validate(project)

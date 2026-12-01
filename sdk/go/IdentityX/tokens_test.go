@@ -56,9 +56,10 @@ func (v *verifier) sign(t *testing.T, claims jwt.Claims) string {
 	return signed
 }
 
-func registered() jwt.RegisteredClaims {
+func (v *verifier) registered() jwt.RegisteredClaims {
 	return jwt.RegisteredClaims{
-		Issuer:    "https://identityx.com.br",
+		Issuer:    DefaultIssuer,
+		Audience:  jwt.ClaimStrings{v.client.projectID.String()},
 		ID:        uuid.New().String(),
 		IssuedAt:  jwt.NewNumericDate(time.Now()),
 		ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
@@ -68,7 +69,7 @@ func registered() jwt.RegisteredClaims {
 func TestVerifyAccessTokenAcceptsAccessToken(t *testing.T) {
 	v := newVerifier(t)
 	id := uuid.New()
-	token := v.sign(t, &AccessClaims{RegisteredClaims: registered(), Sub: AccessSub{ID: id, Type: "human"}})
+	token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: id, Type: "human"}})
 
 	claims, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
 	if err != nil {
@@ -81,10 +82,45 @@ func TestVerifyAccessTokenAcceptsAccessToken(t *testing.T) {
 
 func TestVerifyAccessTokenRejectsRefreshToken(t *testing.T) {
 	v := newVerifier(t)
-	token := v.sign(t, &RefreshClaims{RegisteredClaims: registered(), Sub: RefreshSub{ID: uuid.New(), AccessJTI: uuid.New()}})
+	token := v.sign(t, &RefreshClaims{RegisteredClaims: v.registered(), Sub: RefreshSub{ID: uuid.New(), AccessJTI: uuid.New()}})
 
 	_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
 	if _, ok := errors.AsType[*InvalidTokenError](err); !ok {
 		t.Fatalf("want InvalidTokenError for a refresh token, got %v", err)
+	}
+}
+
+func TestVerifyAccessTokenRefusesAnotherProjectsAudience(t *testing.T) {
+	v := newVerifier(t)
+	reg := v.registered()
+	reg.Audience = jwt.ClaimStrings{uuid.New().String()}
+	token := v.sign(t, &AccessClaims{RegisteredClaims: reg, Sub: AccessSub{ID: uuid.New(), Type: "human"}})
+
+	_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
+	var audErr *InvalidAudienceError
+	if !errors.As(err, &audErr) {
+		t.Fatalf("err = %v, want InvalidAudienceError", err)
+	}
+}
+
+func TestVerifyAccessTokenChecksPinnedDomain(t *testing.T) {
+	v := newVerifier(t)
+	v.client.domain = "payssage.trieoh.com"
+	other := "evil.example.com"
+
+	for name, domain := range map[string]*string{"missing": nil, "different": &other} {
+		token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: uuid.New(), Type: "human", Domain: domain}})
+		_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
+		var domErr *InvalidDomainError
+		if !errors.As(err, &domErr) {
+			t.Fatalf("%s: err = %v, want InvalidDomainError", name, err)
+		}
+	}
+
+	pinned := "payssage.trieoh.com"
+	token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: uuid.New(), Type: "human", Domain: &pinned}})
+	_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
+	if err != nil {
+		t.Fatalf("pinned domain: %v", err)
 	}
 }

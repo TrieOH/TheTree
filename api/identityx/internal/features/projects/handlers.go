@@ -63,3 +63,27 @@ func (h *Handlers) RemoveProjectMember(ctx context.Context, req openapi.RemovePr
 	}
 	return openapi.RemoveProjectMember204Response{}, nil
 }
+
+func (h *Handlers) SetProjectDomain(ctx context.Context, req openapi.SetProjectDomainRequestObject) (openapi.SetProjectDomainResponseObject, error) {
+	project, err := h.ops.SetDomain(ctx, req.ProjectId, req.Body.Domain)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetProjectDomain200JSONResponse(*project), nil
+}
+
+func (h *Handlers) RemoveProjectDomain(ctx context.Context, req openapi.RemoveProjectDomainRequestObject) (openapi.RemoveProjectDomainResponseObject, error) {
+	err := h.ops.RemoveDomain(ctx, req.ProjectId)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.RemoveProjectDomain204Response{}, nil
+}
+
+func (h *Handlers) VerifyProjectDomain(ctx context.Context, req openapi.VerifyProjectDomainRequestObject) (openapi.VerifyProjectDomainResponseObject, error) {
+	project, err := h.ops.VerifyDomain(ctx, req.ProjectId)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.VerifyProjectDomain200JSONResponse(*project), nil
+}

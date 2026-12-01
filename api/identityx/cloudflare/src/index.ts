@@ -43,7 +43,7 @@ const CREATES_PROJECT = /^(\/organizations\/[^/]+)?\/projects$/;
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
 	// One daily run, so the cron wakes the container once a day.
-	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "keys.rotate"],
+	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "keys.rotate", "domains.recheck"],
 };
 
 // Reads, with Workers Caching in front (ADR-0020).

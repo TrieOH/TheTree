@@ -163,7 +163,12 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 	accessExpiresAt := now.Add(m.cfg.AccessTTL)
 	refreshExpiresAt := now.Add(m.cfg.RefreshTTL)
 
-	accessPayload, err := m.newAccessToken(*actor, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
+	domain, err := m.verifiedDomain(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	accessPayload, err := m.newAccessToken(*actor, domain, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
 	if err != nil {
 		return nil, err
 	}
@@ -441,9 +446,32 @@ func tokenJTI(claims jwt.Claims) string {
 	}
 }
 
+// verifiedDomain is the domain the actor's project holds verified, nil for
+// platform actors and projects without one.
+func (m *Manager) verifiedDomain(ctx context.Context, actor *models.Actor) (*string, error) {
+	if actor.ProjectID == nil {
+		return nil, nil
+	}
+	project, err := m.projects.GetByID(ctx, *actor.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	return project.VerifiedDomain(), nil
+}
+
+// audience is who a token is for: its project, or IdentityX itself for
+// platform actors. It never changes for a project, unlike its domain, so
+// apps can pin it in config.
+func (m *Manager) audience(projectID *uuid.UUID) jwt.ClaimStrings {
+	if projectID == nil {
+		return jwt.ClaimStrings{m.cfg.Issuer}
+	}
+	return jwt.ClaimStrings{projectID.String()}
+}
+
 // newAccessToken builds the signing string (header.payload) of an access
 // token for the actor, stamped with the given jti, kid, and lifetime.
-func (m *Manager) newAccessToken(actor models.Actor, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
+func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
 	claims := models.AccessClaims{
 		Sub: models.AccessSub{
 			ID:         actor.ID,
@@ -451,7 +479,9 @@ func (m *Manager) newAccessToken(actor models.Actor, jti, kid uuid.UUID, expires
 			Email:      actor.Email,
 			Type:       actor.Type,
 			VerifiedAt: actor.VerifiedAt,
+			Domain:     domain,
 		},
+		Audience:  m.audience(actor.ProjectID),
 		ExpiresAt: jwt.NewNumericDate(expiresAt),
 		Issuer:    m.cfg.Issuer,
 		ID:        jti.String(),

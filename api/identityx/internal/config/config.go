@@ -37,6 +37,10 @@ type Config struct {
 	AccessTokenLifetime  time.Duration `env:"ACCESS_TOKEN_LIFETIME,required"`
 	RefreshTokenLifetime time.Duration `env:"REFRESH_TOKEN_LIFETIME,required"`
 
+	// Domain verification: the DNS-over-HTTPS (JSON) endpoint that looks
+	// up challenge records.
+	DomainDoHURL string `env:"DOMAIN_DOH_URL" envDefault:"https://cloudflare-dns.com/dns-query"`
+
 	// Action tokens (email verify / password reset links)
 	EmailVerifyTokenTTL time.Duration `env:"EMAIL_VERIFY_TOKEN_TTL" envDefault:"10m"`
 	EmailResetTokenTTL  time.Duration `env:"EMAIL_RESET_TOKEN_TTL"  envDefault:"10m"`

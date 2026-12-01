@@ -7,6 +7,7 @@ import (
 
 	"IdentityX/internal/authz"
 	"IdentityX/internal/config"
+	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/action_tokens"
 	"IdentityX/internal/features/actors"
@@ -92,11 +93,15 @@ func Build(cfg config.Config) backend.BuildFunc {
 		// creates or rotates at boot is announced through a job, and an
 		// enqueue before Serve is dropped, which left the Worker's cached
 		// JWKS without the new key.
+		dns := domains.NewDoH(cfg.DomainDoHURL)
+
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
 			Queries:      q,
 			ActionTokens: actionTokens,
 			Keys:         keysMgr,
 			Email:        d.Email,
+			Projects:     projectsRepo,
+			DNS:          dns,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		// Every scope has keys before the router accepts traffic; the
@@ -158,7 +163,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				Profiles: profilesRepo, Schemas: profileSchemasRepo, Actors: actorsRepo, Authz: authzSvc,
 			}),
 			projects: projects.New(projects.Deps{
-				Projects: projectsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx,
+				Projects: projectsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx, Domains: projectsRepo, DNS: dns,
 			}),
 			tos: tosOps,
 		}
