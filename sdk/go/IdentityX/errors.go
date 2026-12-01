@@ -70,6 +70,28 @@ func (e *InvalidIssuerError) Error() string {
 	return fmt.Sprintf("idx: invalid token issuer: got %q, expected %q", e.Got, e.Expected)
 }
 
+// InvalidAudienceError is returned when the token's aud claim doesn't name
+// the configured project.
+type InvalidAudienceError struct {
+	Got      []string
+	Expected string
+}
+
+func (e *InvalidAudienceError) Error() string {
+	return fmt.Sprintf("idx: invalid token audience: got %q, expected %q", e.Got, e.Expected)
+}
+
+// InvalidDomainError is returned when Config.Domain is set and the token's
+// subject.domain doesn't match it.
+type InvalidDomainError struct {
+	Got      string
+	Expected string
+}
+
+func (e *InvalidDomainError) Error() string {
+	return fmt.Sprintf("idx: invalid token domain: got %q, expected %q", e.Got, e.Expected)
+}
+
 // --------------------------------------------------------------------------
 // JWKS / key errors — infra or config problems
 // --------------------------------------------------------------------------

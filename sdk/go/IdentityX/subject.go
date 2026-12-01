@@ -23,6 +23,7 @@ type Subject struct {
 	Email      *string         `json:"email"`
 	Type       ActorType       `json:"type"`
 	VerifiedAt *time.Time      `json:"verified_at"`
+	Domain     *string         `json:"domain,omitempty"`
 	Metadata   json.RawMessage `json:"metadata"`
 }
 

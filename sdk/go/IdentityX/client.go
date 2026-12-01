@@ -13,17 +13,29 @@ import (
 	"resty.dev/v3"
 )
 
+// DefaultIssuer is the iss IdentityX's hosted instance signs with.
+const DefaultIssuer = "https://identityx.com.br"
+
 type Config struct {
 	BaseURL   string
 	APIKey    string
 	ProjectID uuid.UUID
-	Debug     bool
+	// Issuer is the iss tokens must carry: the IdentityX instance's ISSUER.
+	// Empty means DefaultIssuer.
+	Issuer string
+	// Domain, when set, pins the project's verified domain: tokens must
+	// carry it in subject.domain. Leave it empty to accept tokens with any
+	// domain or none.
+	Domain string
+	Debug  bool
 }
 
 type Client struct {
 	http *resty.Client
 
 	projectID uuid.UUID
+	issuer    string
+	domain    string
 
 	Tokens *TokenService
 	Actors *ActorService
@@ -48,9 +60,16 @@ func NewClient(cfg Config) (*Client, error) {
 		SetHeader("X-API-Key", cfg.APIKey).
 		SetDebug(cfg.Debug)
 
+	issuer := cfg.Issuer
+	if issuer == "" {
+		issuer = DefaultIssuer
+	}
+
 	c := &Client{
 		http:      hc,
 		projectID: cfg.ProjectID,
+		issuer:    issuer,
+		domain:    cfg.Domain,
 	}
 
 	c.Tokens = &TokenService{client: c, cacheTTL: time.Hour}

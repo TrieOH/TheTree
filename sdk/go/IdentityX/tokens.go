@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -17,12 +18,14 @@ import (
 )
 
 type AccessSub struct {
-	ID         uuid.UUID       `json:"id"`
-	ProjectID  *uuid.UUID      `json:"project_id"`
-	Email      *string         `json:"email"`
-	Type       ActorType       `json:"type"`
-	VerifiedAt *time.Time      `json:"verified_at"`
-	Metadata   json.RawMessage `json:"metadata"`
+	ID         uuid.UUID  `json:"id"`
+	ProjectID  *uuid.UUID `json:"project_id"`
+	Email      *string    `json:"email"`
+	Type       ActorType  `json:"type"`
+	VerifiedAt *time.Time `json:"verified_at"`
+	// Domain is the project's verified domain, nil when it has none.
+	Domain   *string         `json:"domain,omitempty"`
+	Metadata json.RawMessage `json:"metadata"`
 }
 
 type AccessClaims struct {
@@ -169,7 +172,7 @@ func (s *TokenService) decodeKey(key JWK) (any, error) {
 }
 
 // VerifyAccessToken fully validates a raw access token string: signature,
-// expiry, nbf, and issuer. Returns the parsed AccessClaims on success.
+// expiry, nbf, issuer, audience and, when pinned, domain. Returns the parsed AccessClaims on success.
 func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (*AccessClaims, error) {
 	claims := &AccessClaims{}
 
@@ -236,11 +239,23 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 		return nil, &TokenNotYetValidError{ValidAt: claims.NotBefore.Time}
 	}
 
-	// Issuer validation.
-	expectedIssuer := "https://identityx.com.br"
-	// TODO: Implement url challenge for custom issuer
-	if claims.Issuer != expectedIssuer {
-		return nil, &InvalidIssuerError{Got: claims.Issuer, Expected: expectedIssuer}
+	if claims.Issuer != s.client.issuer {
+		return nil, &InvalidIssuerError{Got: claims.Issuer, Expected: s.client.issuer}
+	}
+
+	// The audience is the project the token was minted for: a token from
+	// another project, even one signed by the same IdentityX, is refused.
+	project := s.client.projectID.String()
+	if !slices.Contains(claims.Audience, project) {
+		return nil, &InvalidAudienceError{Got: claims.Audience, Expected: project}
+	}
+
+	if s.client.domain != "" && (claims.Sub.Domain == nil || *claims.Sub.Domain != s.client.domain) {
+		got := ""
+		if claims.Sub.Domain != nil {
+			got = *claims.Sub.Domain
+		}
+		return nil, &InvalidDomainError{Got: got, Expected: s.client.domain}
 	}
 
 	err = ensureNotRefresh(parser, tokenStr)
