@@ -293,32 +293,14 @@ IDX Create Actor
     ...    json=${body}    headers=${headers}    expected_status=any
     RETURN    ${response}
 
-# ── capabilities, api keys ────────────────────────────────────────────────
-
-IDX List Capabilities
-    [Arguments]    ${access_token}    ${project_id}
-    ${headers}=    Bearer    ${access_token}
-    ${response}=    GET On Session    idx    /projects/${project_id}/capabilities
-    ...    headers=${headers}    expected_status=any
-    RETURN    ${response}
-
-IDX Create Capability
-    [Arguments]    ${access_token}    ${project_id}    ${resource}    ${action}
-    ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    resource=${resource}    action=${action}
-    ${response}=    POST On Session    idx    /projects/${project_id}/capabilities
-    ...    json=${body}    headers=${headers}    expected_status=any
-    RETURN    ${response}
+# ── api keys ──────────────────────────────────────────────────────────────
 
 IDX Create API Key
-    [Documentation]    Bound to the caller (no subject_id). Optionally restricted
-    ...    to capability ids and given an expiry.
-    [Arguments]    ${access_token}    ${project_id}    ${name}    ${capabilities}=${None}    ${expires_at}=${None}
+    [Documentation]    Bound to the caller (no subject_id). Optionally given an
+    ...    expiry.
+    [Arguments]    ${access_token}    ${project_id}    ${name}    ${expires_at}=${None}
     ${headers}=    Bearer    ${access_token}
     &{body}=    Create Dictionary    name=${name}    env=sandbox
-    IF    $capabilities is not None
-        Set To Dictionary    ${body}    capabilities=${capabilities}
-    END
     IF    $expires_at is not None
         Set To Dictionary    ${body}    expires_at=${expires_at}
     END

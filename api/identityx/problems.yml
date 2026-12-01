@@ -237,14 +237,6 @@ components:
         description: "An API key with this display prefix already exists."
         error: ErrAPIKeyPrefixTaken
         detail: "an API key with this display prefix already exists; create the key again to get a new prefix"
-    CapabilityExists:
-      x-problem:
-        slug: capability-exists
-        status: 409
-        title: Capability Exists
-        description: "A capability with this resource and action already exists for this scope."
-        error: ErrCapabilityExists
-        detail: "a capability with this resource and action already exists here; reuse it instead of creating a duplicate"
     ProjectProfileSchemaExists:
       x-problem:
         slug: project-profile-schema-exists
@@ -322,7 +314,6 @@ x-shared-errors:
     ErrPlatformRoleNotFound: "platform role not found"
     ErrAPIKeyNotFound: "api key not found"
     ErrCryptoKeyNotFound: "crypto key not found"
-    ErrCapabilityNotFound: "capability not found"
     ErrActionTokenNotFound: "action token not found"
     ErrProfileSchemaNotFound: "profile schema not found"
     ErrBlacklistEntryNotFound: "blacklist entry not found"

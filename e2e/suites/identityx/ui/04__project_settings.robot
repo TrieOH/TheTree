@@ -12,15 +12,6 @@ An owner creates an API key through the app
     Then they are told "API key created successfully"
     And the new key is shown once
 
-An owner adds a capability through the app
-    Given a signed-in user who owns a project
-    And they are signed in to the IdentityX app
-    When they open their project in the app
-    And they open the project's "capabilities" tab
-    And they add the capability "orders:refund" through the app
-    Then they are told "Capability created successfully"
-    And the page reads "orders"
-
 An owner rewrites the verification email subject through the app
     Given a signed-in user who owns a project
     And they are signed in to the IdentityX app

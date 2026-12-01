@@ -66,10 +66,6 @@ function RouteComponent() {
   const introspectResponse = data?.success ? data.data : undefined;
   const introspectError = data && !data.success ? data : undefined;
 
-  const capabilities = Object.values(
-    introspectResponse?.subject.capabilities ?? {},
-  ).map(String);
-
   return (
     <div className="min-w-75 w-full max-w-5xl mx-auto flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       {/* Header */}
@@ -246,40 +242,12 @@ function RouteComponent() {
                       project_id: introspectResponse.subject.project_id,
                       email: introspectResponse.subject.email,
                       type: introspectResponse.subject.type,
-                      capabilities: capabilities,
                       metadata: Object.values(
                         introspectResponse.subject.metadata ?? {},
                       ).map(String),
                     },
                   }}
                 />
-              </div>
-            </div>
-
-            {/* Capabilities */}
-            <div className="w-full rounded-xl border border-border/60 bg-card shadow-sm overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-border/60">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Capabilities
-                </span>
-              </div>
-              <div className="p-4">
-                {capabilities.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {capabilities.map((key) => (
-                      <span
-                        key={key}
-                        className="text-[11px] font-mono px-2 py-1 rounded-md bg-muted/50 border border-border/60 text-muted-foreground"
-                      >
-                        {key}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground text-center py-2 italic">
-                    No capabilities
-                  </p>
-                )}
               </div>
             </div>
           </div>

@@ -2,7 +2,6 @@ import { createDefaultFetchClient, type DefaultFetchResult } from "@trieoh/envoy
 import type {
   ApiKeyCreateResponseI,
   // ApiKeyI,
-  CapabilityI,
   ActorI,
   CreateActorRequestI,
   CreateIdentityXAccessClientConfig,
@@ -48,11 +47,6 @@ export class IdentityXAccessClient {
     //   this.client.get<ApiKeyI[]>(`/projects/${projectId}/api-keys`),
     create: (projectId: string, payload: CreateApiKeyRequest) =>
       this.client.post<ApiKeyCreateResponseI>(`/projects/${projectId}/api_keys`, payload),
-  };
-
-  capabilities = {
-    list: (projectId: string) =>
-      this.client.get<unknown>(`/projects/${projectId}/capabilities`).then(items<CapabilityI>),
   };
 
   actors = {

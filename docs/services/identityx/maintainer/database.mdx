@@ -81,7 +81,7 @@ A repo reads its connection with `database.Queries(ctx, ...)`, which uses the tr
 | `crypto_keys` | Every signing and encryption key, sealed with the master key |
 | `blacklist_entries` | Ended tokens, and actors whose sessions were all ended |
 | `action_tokens` | One row per email link, so each link works once |
-| `api_keys`, `capabilities`, `api_key_capabilities`, `actor_capabilities` | API keys and what they may do |
+| `api_keys` | API keys, stored as an HMAC hash and found by their display prefix |
 | `oauth_login_states` | Short-lived state while someone signs in with Google or GitHub |
 | `terms_of_service`, `tos_acceptances` | Each version of a project's terms, and who accepted which |
 

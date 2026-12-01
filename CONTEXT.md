@@ -39,7 +39,7 @@ A person's public face in IdentityX: name, picture and socials.
 The versioned shape a project's profiles follow. When a new version arrives, profiles that fit it move to it, and the rest are flagged for an admin.
 
 **API key**:
-A long-lived secret a service uses instead of signing in. It carries the capabilities it was given.
+A long-lived secret a service uses instead of signing in. It acts as the actor it was made for.
 
 **Action token**:
 A single-use link token, like the one in a verify or reset email.

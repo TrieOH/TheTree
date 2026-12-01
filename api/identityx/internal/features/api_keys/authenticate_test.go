@@ -2,7 +2,6 @@ package api_keys
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -24,7 +23,6 @@ import (
 type authTestOps struct {
 	apiKeys  ports.APIKeysRepo
 	actors   ports.ActorRepo
-	caps     ports.CapabilityRepo
 	projects ports.ProjectRepo
 	orgs     ports.OrganizationRepo
 	ops      *Operations
@@ -36,17 +34,15 @@ func newAuthTestOps(t *testing.T, secret []byte) *authTestOps {
 	o := &authTestOps{
 		apiKeys:  mock.Mock[ports.APIKeysRepo](),
 		actors:   mock.Mock[ports.ActorRepo](),
-		caps:     mock.Mock[ports.CapabilityRepo](),
 		projects: mock.Mock[ports.ProjectRepo](),
 		orgs:     mock.Mock[ports.OrganizationRepo](),
 	}
 	o.ops = New(Deps{
-		HmacSecret:   secret,
-		Actors:       o.actors,
-		APIKeys:      o.apiKeys,
-		Capabilities: o.caps,
-		Projects:     o.projects,
-		Authz:        authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
+		HmacSecret: secret,
+		Actors:     o.actors,
+		APIKeys:    o.apiKeys,
+		Projects:   o.projects,
+		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
 	})
 	return o
 }
@@ -78,10 +74,6 @@ func TestAuthenticateValidKeyShapesIdentity(t *testing.T) {
 	o := newAuthTestOps(t, secret)
 	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
 	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
-	mock.When(o.caps.ListByAPIKeyPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn([]models.Capability{
-		{Resource: "projects", Action: "read"},
-		{Resource: "profiles", Action: "write"},
-	}, nil)
 
 	ident, err := o.ops.Authenticate(context.Background(), raw)
 	if err != nil {
@@ -101,27 +93,6 @@ func TestAuthenticateValidKeyShapesIdentity(t *testing.T) {
 	}
 	if ident.Cred.Raw != raw {
 		t.Fatalf("cred raw = %q, want the presented key", ident.Cred.Raw)
-	}
-	wantCaps, _ := json.Marshal([]string{"projects:read", "profiles:write"})
-	if string(ident.Sub.Capabilities) != string(wantCaps) {
-		t.Fatalf("capabilities = %s, want %s", ident.Sub.Capabilities, wantCaps)
-	}
-}
-
-func TestAuthenticateNoCapabilitiesYieldsEmptyList(t *testing.T) {
-	secret := []byte("test-hmac-secret")
-	raw, apiKey, actor := mintedKey(t, secret, nil)
-	o := newAuthTestOps(t, secret)
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
-	mock.When(o.caps.ListByAPIKeyPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn([]models.Capability{}, nil)
-
-	ident, err := o.ops.Authenticate(context.Background(), raw)
-	if err != nil {
-		t.Fatalf("Authenticate: %v", err)
-	}
-	if string(ident.Sub.Capabilities) != "[]" {
-		t.Fatalf("capabilities = %s, want []", ident.Sub.Capabilities)
 	}
 }
 
@@ -196,20 +167,3 @@ func TestAuthenticateUnknownActorRejected(t *testing.T) {
 		t.Fatalf("want forbidden, got %v", err)
 	}
 }
-
-func TestAuthenticateCapabilityErrorSurfacesRaw(t *testing.T) {
-	secret := []byte("test-hmac-secret")
-	raw, apiKey, actor := mintedKey(t, secret, nil)
-	o := newAuthTestOps(t, secret)
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
-	mock.When(o.caps.ListByAPIKeyPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).
-		ThenReturn(nil, errDBDown)
-
-	_, err := o.ops.Authenticate(context.Background(), raw)
-	if !errors.Is(err, errDBDown) {
-		t.Fatalf("want internal, got %v", err)
-	}
-}
-
-var errDBDown = errors.New("db down")

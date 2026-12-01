@@ -49,9 +49,6 @@ func Constraints() database.ConstraintErrors {
 		// api_keys
 		"uniq_idx_api_keys_display_prefix": errs.ErrAPIKeyPrefixTaken,
 
-		// capabilities
-		"uniq_capability_per_scope": errs.ErrCapabilityExists,
-
 		// profile schemas
 		"uniq_project_profile_schema_project_id": errs.ErrProjectProfileSchemaExists,
 		"uniq_profile_schema_version_per_scope":  errs.ErrProfileSchemaVersionExists,

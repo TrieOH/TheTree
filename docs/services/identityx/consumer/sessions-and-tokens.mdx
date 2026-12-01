@@ -74,7 +74,6 @@ The token keeps the actor under `subject`:
     "email": "user@example.com",
     "type": "human",
     "verified_at": "2026-01-01T12:00:00Z",
-    "capabilities": null,
     "metadata": null
   },
   "iss": "https://identityx.com.br",
@@ -90,7 +89,7 @@ The token keeps the actor under `subject`:
 | `subject.project_id` | The actor's project, or `null` for a platform actor |
 | `subject.type` | `human`, `service` or `machine` |
 | `subject.verified_at` | When the email was verified, or `null` |
-| `subject.capabilities`, `subject.metadata` | Always `null` today |
+| `subject.metadata` | Always `null` today |
 | `jti` | The token's own id |
 | `iat`, `exp` | When it was signed, and when it expires (Unix seconds) |
 

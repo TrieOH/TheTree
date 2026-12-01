@@ -13,7 +13,6 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/blacklist"
-	"IdentityX/internal/features/capabilities"
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/oauth_providers"
@@ -50,7 +49,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 		authnRepo := authn.NewRepo(q) // also the external identities
 		actionTokensRepo := action_tokens.NewRepo(q)
 		blacklistRepo := blacklist.NewRepo(q)
-		capabilitiesRepo := capabilities.NewRepo(q)
 		cryptoKeysRepo := crypto_keys.NewRepo(q)
 		emailTemplatesRepo := email_templates.NewRepo(q)
 		organizationsRepo := organizations.NewRepo(q)
@@ -132,14 +130,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			actors: actors.New(actors.Deps{Actors: actorsRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
-				Capabilities: capabilitiesRepo, Projects: projectsRepo, Authz: authzSvc,
+				Projects: projectsRepo, Authz: authzSvc,
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, PlatformRoles: platformRolesRepo, Tokens: tokensMgr,
 				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Tx: d.Tx,
-			}),
-			capabilities: capabilities.New(capabilities.Deps{
-				Actors: actorsRepo, Capabilities: capabilitiesRepo, Projects: projectsRepo, Authz: authzSvc,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
