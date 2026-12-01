@@ -21,7 +21,6 @@ export interface TokenSubject {
   email: string | null;
   verified_at: string | null;
   type: ActorType;
-  capabilities: { [key: string]: JsonValue } | null;
   metadata: { [key: string]: JsonValue } | null;
 }
 
