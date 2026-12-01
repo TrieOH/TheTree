@@ -21,6 +21,8 @@ const buttonVariants = cva(
           "bg-transparent text-primary border-transparent shadow-none hover:bg-primary/10 hover:shadow-none",
         destructive:
           "bg-destructive text-destructive-foreground border-destructive shadow-[1px_1px_0_0_var(--color-destructive)] hover:shadow-[2px_2px_0_0_var(--color-destructive)]",
+        accent:
+          "bg-accent text-accent-foreground font-normal border-accent shadow-[1px_1px_0_0_var(--color-accent)] hover:shadow-[2px_2px_0_0_var(--color-accent)]",
         "accent-solid":
           "text-primary-foreground bg-primary border-accent shadow-[1px_1px_0_0_var(--color-accent)] hover:shadow-[2px_2px_0_0_var(--color-accent)]",
       },
