@@ -239,7 +239,7 @@ Notes:
 
 - `idx account add --api-key <key>` → validates immediately via
   `GET /auth/introspect` (accepts `X-API-Key`) → stores identity (project,
-  actor type, capabilities) with the key. **Works today.**
+  actor type) with the key. **Works today.**
 - `idx account login --email --password` → `POST /auth/login?project_id=` →
   token pair stored.
 - `idx account login --provider google|github` → OAuth flow (see Gaps §1 —
@@ -329,7 +329,6 @@ New code gets `*_test.go` in the existing `httptest` table style
 | `AddMember(ctx, projectID, email, role) (*Member, error)` | `POST /projects/{id}/members` |
 | `ListMembers(ctx, projectID) ([]Member, error)` | `GET /projects/{id}/members` |
 | `CreateAPIKey(ctx, projectID, req) (*APIKey, error)` — **raw key in response** | `POST /projects/{id}/api_keys` |
-| `ListCapabilities(ctx, projectID)` | `GET /projects/{id}/capabilities` |
 | **Orgs:** | |
 | `ListOrganizations(ctx) ([]Org, error)` | `GET /organizations` |
 | `CreateOrganization(ctx, name, slug) (*Org, error)` | `POST /organizations` |
@@ -429,9 +428,8 @@ idx
     ├── actors create --project-id --type service|human|machine \
     │        --auth-method api_key|password [--email]
     ├── api-keys create --project-id --subject-id --name --env \
-    │        [--capabilities …] [--expires-at] [--save-account <name>]   # RAW KEY once
+    │        [--expires-at] [--save-account <name>]   # RAW KEY once
     ├── members add|list --project-id
-    ├── capabilities list --project-id
     ├── oauth-providers list --project-id
     ├── oauth-providers add --project-id --provider --client-id --client-secret --callback-url
     ├── oauth-providers update --id [--client-id --client-secret --callback-url]
