@@ -1,6 +1,6 @@
 {
   "name": "@trieoh/identityx-access-sdk-ts",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "SDK focused on IdentityX API keys and actors",
   "main": "./dist/index.js",
