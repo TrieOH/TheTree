@@ -189,7 +189,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [insufficient-role, not-found, domain-taken]
+      x-problems: [insufficient-role, not-found, domain-taken, invalid-domain]
       responses:
         '204':
           description: Domain removed

@@ -450,6 +450,7 @@ func tokenJTI(claims jwt.Claims) string {
 // platform actors and projects without one.
 func (m *Manager) verifiedDomain(ctx context.Context, actor *models.Actor) (*string, error) {
 	if actor.ProjectID == nil {
+		//nolint:nilnil // platform actors have no project, so no domain: a normal state
 		return nil, nil
 	}
 	project, err := m.projects.GetByID(ctx, *actor.ProjectID)

@@ -62,7 +62,7 @@ func (r *DoH) LookupTXT(ctx context.Context, name string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrLookupFailed, err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w: resolver answered %d", ErrLookupFailed, res.StatusCode)
 	}
