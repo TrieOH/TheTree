@@ -1,6 +1,6 @@
 {
   "name": "@trieoh/identityx-sdk-ts-solid",
-  "version": "0.16.5",
+  "version": "0.17.1",
   "type": "module",
   "exports": {
     ".": {
