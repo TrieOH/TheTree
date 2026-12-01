@@ -20,6 +20,8 @@ export interface TokenSubject {
   project_id: string | null;
   email: string | null;
   verified_at: string | null;
+  /** The project's verified domain; absent when it has none. */
+  domain?: string;
   type: ActorType;
   metadata: { [key: string]: JsonValue } | null;
 }
@@ -27,6 +29,8 @@ export interface TokenSubject {
 export interface TokenClaims {
   subject: TokenSubject;
   iss: string;
+  /** The project ID the token was minted for (the issuer for platform tokens). */
+  aud: string | string[];
   exp: number;
   iat: number;
   jti: string;
