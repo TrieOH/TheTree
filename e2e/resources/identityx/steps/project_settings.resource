@@ -1,13 +1,12 @@
 *** Settings ***
 Documentation       Sentences about what a project owner configures over the API:
-...                 capabilities and API keys, email templates, terms of service,
+...                 API keys, email templates, terms of service,
 ...                 profile schemas and profiles, and social login providers.
 Library             Collections
 Resource            common.resource
 
 
 *** Variables ***
-${CAPABILITY}           ${None}
 ${API_KEY}              ${None}
 ${OAUTH_PROVIDER}       ${None}
 ${HANDLE}               ${None}
@@ -19,37 +18,10 @@ ${CUSTOM_BODY}          <p>Hi {{.Email}}!</p><p><a href="{{.ActionURL}}">Confirm
 
 
 *** Keywords ***
-# ── capabilities and api keys ─────────────────────────────────────────────
-
-They define the capability "${resource}:${action}"
-    ${response}=    IDX Create Capability    ${TOKENS}[access_token]    ${PROJECT}[id]    ${resource}    ${action}
-    Remember The Response    ${response}
-
-The project has the capability "${resource}:${action}"
-    ${response}=    IDX Create Capability    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]    ${resource}    ${action}
-    Response Status Should Be    201    ${response}
-    ${capability}=    Data Of    ${response}
-    VAR    ${CAPABILITY}    ${capability}    scope=TEST
-
-The capability is created
-    Response Status Should Be    201    ${RESPONSE}
-    ${capability}=    Data Of    ${RESPONSE}
-    VAR    ${CAPABILITY}    ${capability}    scope=TEST
-
-The capability shows in the project's capabilities
-    ${response}=    IDX List Capabilities    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]
-    Response Status Should Be    200    ${response}
-    ${ids}=    Ids Of    ${response}
-    List Should Contain Value    ${ids}    ${CAPABILITY}[id]
+# ── api keys ──────────────────────────────────────────────────────────────
 
 They create an API key for the project
     ${response}=    IDX Create API Key    ${TOKENS}[access_token]    ${PROJECT}[id]    e2e
-    Remember The Response    ${response}
-
-They create an API key restricted to that capability
-    ${capabilities}=    Create List    ${CAPABILITY}[id]
-    ${response}=    IDX Create API Key    ${TOKENS}[access_token]    ${PROJECT}[id]    e2e-restricted
-    ...    capabilities=${capabilities}
     Remember The Response    ${response}
 
 They create an API key that already expired
@@ -81,12 +53,6 @@ The API key authenticates as them
     ${identity}=    Data Of    ${response}
     Should Be Equal    ${identity}[subject][id]    ${me}[id]
     Should Be Equal    ${identity}[cred][type]    api_key
-
-The API key carries the capability "${grant}"
-    ${response}=    IDX Introspect With API Key    ${API_KEY}
-    Response Status Should Be    200    ${response}
-    ${identity}=    Data Of    ${response}
-    List Should Contain Value    ${identity}[subject][capabilities]    ${grant}
 
 The API key is refused
     ${response}=    IDX Introspect With API Key    ${API_KEY}

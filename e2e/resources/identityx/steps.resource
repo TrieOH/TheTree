@@ -7,8 +7,8 @@ Documentation       The English the IdentityX scenarios are written in. Each ste
 ...                 The sentences live in steps/, one file per area:
 ...                 common (state, the stack, actors, generic outcomes), accounts
 ...                 (registration, sessions, recovery), tenants (organizations,
-...                 projects, members, actors), project_settings (capabilities,
-...                 API keys, email templates, terms, profiles, social login) and
+...                 projects, members, actors), project_settings
+...                 (API keys, email templates, terms, profiles, social login) and
 ...                 app (the browser).
 Resource            steps/common.resource
 Resource            steps/accounts.resource
