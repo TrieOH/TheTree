@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Component, Globe, IdCard, KeySquare, Link2, Mail } from "lucide-react";
 import { ShadowButton } from "@/shared/ui/buttons/ShadowButton";
+import { Dither } from "@/shared/ui/Dither";
 
 export const Route = createFileRoute("/")({
   component: App,
@@ -81,7 +82,17 @@ function App() {
   return (
     <div className="min-h-screen">
       <main>
-        <section className="flex min-h-[72svh] flex-col items-center justify-center gap-16 px-6 pt-16 pb-10">
+        <section className="relative isolate flex min-h-[72svh] flex-col items-center justify-center gap-16 px-6 pt-16 pb-10">
+          <Dither
+            className="pointer-events-none absolute inset-0 -z-10 opacity-60 [mask-composite:intersect] [mask-image:radial-gradient(ellipse_at_center,transparent_15%,black_75%),linear-gradient(to_bottom,black_55%,transparent)]"
+            backgroundColor="transparent"
+            waveColorVar="--foreground"
+            pixelSize={3}
+            colorNum={4}
+            waveSpeed={0.04}
+            mouseRadius={0.35}
+            mouseEffect="ripple"
+          />
           <h1 className="font-heading text-6xl font-bold tracking-tight sm:text-7xl">
             Identity
             <span className="text-[1.4em] leading-none text-accent">X</span>
