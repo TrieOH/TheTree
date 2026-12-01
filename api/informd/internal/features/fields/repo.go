@@ -121,6 +121,15 @@ func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Field, err
 	return database.One(sqlcField, err, repo.dbe, mapField)
 }
 
+func (repo *Repo) GetInStep(ctx context.Context, formID, stepID, id uuid.UUID) (*models.Field, error) {
+	sqlcField, err := repo.db(ctx).GetFieldInStep(ctx, sqlc.GetFieldInStepParams{
+		ID:     id,
+		StepID: stepID,
+		FormID: formID,
+	})
+	return database.One(sqlcField, err, repo.dbe, mapField)
+}
+
 func (repo *Repo) GetSelectConfig(ctx context.Context, fieldID uuid.UUID) (*models.FieldSelectConfig, error) {
 	sqlcConfig, err := repo.db(ctx).GetFieldSelectConfig(ctx, fieldID)
 	return database.One(sqlcConfig, err, repo.dbe, mapFieldSelectConfig)
