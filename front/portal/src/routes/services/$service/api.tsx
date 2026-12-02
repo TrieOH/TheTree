@@ -53,12 +53,29 @@ function Reference(props: { api: ApiModel }) {
   const operations = createMemo(() => props.api.tags.flatMap((tag) => tag.operations));
   const [openOps, setOpenOps] = createSignal<ReadonlySet<string>>(new Set(), { name: "api-open-ops" });
   const [shutTags, setShutTags] = createSignal<ReadonlySet<string>>(new Set(), { name: "api-shut-tags" });
-  const [openGroups, setOpenGroups] = createSignal<ReadonlySet<string>>(new Set(), { name: "api-open-groups" });
   const [active, setActive] = createSignal<string | null>(null, { name: "api-active" });
   const [sheet, setSheet] = createSignal(false, { name: "api-sheet" });
   const activeOp = () => operations().find((op) => op.id === active()) ?? null;
   const tagOf = (id: string) => props.api.tags.find((tag) => tag.operations.some((op) => op.id === id))?.name ?? null;
   const shownIn = (ops: readonly ApiOperation[]) => ops.filter(filter.matches).length;
+
+  // The list follows the reading: the group being read is open and the others
+  // closed, until the reader opens or closes groups themselves; that choice
+  // lasts until the reading moves into another group.
+  const readingTag = createMemo(() => (active() ? tagOf(active()!) : null), { name: "api-reading-tag" });
+  const [groupChoice, setGroupChoice] = createSignal<{ at: string | null; open: ReadonlySet<string> } | null>(null, {
+    name: "api-group-choice",
+  });
+  const openGroups = createMemo<ReadonlySet<string>>(
+    () => {
+      const choice = groupChoice();
+      const at = readingTag();
+      if (choice && choice.at === at) return choice.open;
+      return at ? new Set([at]) : new Set();
+    },
+    { name: "api-open-groups" },
+  );
+  const toggleGroup = (tag: string) => setGroupChoice({ at: readingTag(), open: toggled(openGroups(), tag) });
 
   let rail: HTMLElement | undefined;
 
@@ -99,18 +116,12 @@ function Reference(props: { api: ApiModel }) {
     };
   });
 
-  // The list follows the reading: the group being read opens (the others
-  // close) and the endpoint stays in view in the rail's own scroll.
+  // The endpoint being read stays in view in the rail's own scroll, once its
+  // group has finished opening.
   createEffect(
-    () => activeOp()?.id ?? null,
+    () => active(),
     (id) => {
       if (!id) return;
-      const tag = tagOf(id);
-      let wait = 140;
-      if (tag && !filter.filtering() && !openGroups().has(tag)) {
-        setOpenGroups(new Set([tag]));
-        wait = 300;
-      }
       setTimeout(() => {
         const scroller = rail?.querySelector<HTMLElement>("[data-api-nav-scroll]");
         const link = scroller?.querySelector<HTMLElement>(`[data-nav-op="${CSS.escape(id)}"]`);
@@ -123,7 +134,7 @@ function Reference(props: { api: ApiModel }) {
             behavior: reduceMotion() ? "auto" : "smooth",
           });
         }
-      }, wait);
+      }, 300);
     },
   );
 
@@ -158,7 +169,7 @@ function Reference(props: { api: ApiModel }) {
       filter={filter}
       active={active()}
       openGroups={openGroups()}
-      onGroup={(tag) => setOpenGroups((set) => toggled(set, tag))}
+      onGroup={toggleGroup}
       onGo={goTo}
       onAnchor={() => setSheet(false)}
       primary={primary}

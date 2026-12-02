@@ -1,6 +1,6 @@
 import { CodeBlock, cn } from "@trieoh/ui-solid";
 import type { JSX } from "@solidjs/web";
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import BoxIcon from "~icons/lucide/box";
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 import ChevronIcon from "~icons/lucide/chevron-right";
@@ -70,14 +70,7 @@ export function OperationSection(props: {
   onToggle: () => void;
 }) {
   // Built the first time it opens, then kept, so a closed card keeps what was typed into it.
-  const [opened, setOpened] = createSignal(false, { name: "op-opened" });
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (open) setOpened(true);
-    },
-  );
-  const showBody = () => opened() || props.open;
+  const showBody = createMemo<boolean>((was) => !!was || props.open, { name: "op-built" });
 
   return (
     <article id={operationAnchor(props.op)} data-operation={props.op.id} class="scroll-mt-4 max-lg:scroll-mt-[108px]">

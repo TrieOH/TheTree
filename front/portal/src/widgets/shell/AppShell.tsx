@@ -1,4 +1,4 @@
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { Link, useLocation } from "@tanstack/solid-router";
 import { cn, Drawer } from "@trieoh/ui-solid";
 import { For, Show, createContext, createEffect, createSignal, onSettled, useContext } from "solid-js";
@@ -56,10 +56,7 @@ function NavLink(props: { to: string; icon?: (p: { class?: string }) => JSX.Elem
       aria-current={active() ? "page" : undefined}
       title={mini() && typeof props.children === "string" ? props.children : undefined}
     >
-      <Show when={props.icon}>{(Icon) => {
-        const I = Icon();
-        return <I class="size-4 shrink-0" />;
-      }}</Show>
+      <Show when={props.icon}>{(Icon) => <Dynamic component={Icon()} class="size-4 shrink-0" />}</Show>
       <span>{props.children}</span>
     </Link>
   );
