@@ -777,6 +777,36 @@ func TestCheckout_Gifting_TwoTicketsSameType(t *testing.T) {
 	}
 }
 
+// TestCheckout_SameTicketTypeTwoAttendeesLastUnit pins TRI-63: the cart's
+// demand is summed per ticket type, so two attendee lines against the last
+// unit are a 409, not an oversell.
+func TestCheckout_SameTicketTypeTwoAttendeesLastUnit(t *testing.T) {
+	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+		return pixIntent(), nil
+	})
+	fx := seedStore(t, r)
+	lastUnit, err := r.TicketTypes.Create(context.Background(), &models.TicketType{
+		EditionID:   fx.editionID,
+		Name:        "Last unit",
+		PriceCents:  1000,
+		MaxQuantity: new(int(1)),
+	})
+	if err != nil {
+		t.Fatalf("seed ticket: %v", err)
+	}
+	buyerID, friendID := uuid.New(), uuid.New()
+	fs.actors.seed("buyer@example.com", buyerID)
+	fs.actors.seed("friend@example.com", friendID)
+
+	_, err = ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
+		ticketLine(lastUnit.ID, selfAttendee(buyerID)),
+		ticketLine(lastUnit.ID, &checkouts.Attendee{UserID: &friendID, Email: "friend@example.com", Name: "Friend"}),
+	))
+	if statusOf(err) != http.StatusConflict {
+		t.Fatalf("err = %v, want 409 (2 tickets against max_quantity 1)", err)
+	}
+}
+
 // TestCheckout_Concurrency_LastUnit pins the row-lock guarantee: two
 // simultaneous checkouts on the last unit of an item → exactly one
 // succeeds, the other 409s (no oversell).

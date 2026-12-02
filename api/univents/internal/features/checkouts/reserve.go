@@ -29,6 +29,11 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			return err
 		}
 
+		err = checkNoFreeGifts(priced, purchaserID)
+		if err != nil {
+			return err
+		}
+
 		unavailable, err := o.checkAvailability(ctx, editionID, priced)
 		if err != nil {
 			return err
@@ -173,6 +178,24 @@ func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, line
 	return out, nil
 }
 
+// checkNoFreeGifts refuses a free ticket (price 0) for anyone but the
+// purchaser: gifting free tickets would let one person claim free spots
+// for others. Runs after pricing (the price is read from the locked row)
+// and after resolveAttendees, which ties the purchaser's own lines to
+// their id.
+func checkNoFreeGifts(priced []pricedLine, purchaserID uuid.UUID) error {
+	for _, pl := range priced {
+		if pl.Line.ItemType != models.PurchaseItemTypeTicket || pl.UnitPrice != 0 {
+			continue
+		}
+		a := pl.Line.Attendee
+		if a == nil || a.UserID == nil || *a.UserID != purchaserID {
+			return fielderr.On(errs.ErrFreeTicketGift, "items[].attendee", pl.Line.ItemID.String())
+		}
+	}
+	return nil
+}
+
 // checkAvailability reads the edition's stock position inside the tx (the
 // availability ledger sums purchase_items of pending/approved purchases;
 // the current purchase is not inserted yet, so it never counts itself) and
@@ -187,18 +210,29 @@ func (o *Operations) checkAvailability(ctx context.Context, editionID uuid.UUID,
 		stock[a.ItemID] = a
 	}
 
-	var unavailable []uuid.UUID
+	// Several ticket lines may share a ticket type (one per attendee), so
+	// the cart's demand is summed per item before it is compared to stock.
+	requested := make(map[uuid.UUID]int64, len(priced))
+	var order []uuid.UUID
 	for _, pl := range priced {
-		a, ok := stock[pl.Line.ItemID]
+		if _, ok := requested[pl.Line.ItemID]; !ok {
+			order = append(order, pl.Line.ItemID)
+		}
+		requested[pl.Line.ItemID] += int64(pl.Line.Quantity)
+	}
+
+	var unavailable []uuid.UUID
+	for _, id := range order {
+		a, ok := stock[id]
 		if !ok {
-			unavailable = append(unavailable, pl.Line.ItemID)
+			unavailable = append(unavailable, id)
 			continue
 		}
 		if a.BaseQuantity == nil {
 			continue // unlimited — never sold out
 		}
-		if int64(*a.BaseQuantity)-a.ReservedQuantity < int64(pl.Line.Quantity) {
-			unavailable = append(unavailable, pl.Line.ItemID)
+		if int64(*a.BaseQuantity)-a.ReservedQuantity < requested[id] {
+			unavailable = append(unavailable, id)
 		}
 	}
 	return unavailable, nil

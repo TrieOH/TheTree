@@ -114,6 +114,9 @@ type harness struct {
 	registrations    ports.RegistrationRepo
 	productPurchases ports.ProductPurchaseRepo
 	participations   ports.ProgramParticipationRepo
+	ticketTypes      ports.TicketTypeRepo
+	products         ports.ProductRepo
+	occurrences      ports.ProgramOccurrenceRepo
 	badges           webhooks.Badges
 	jobs             webhooks.Jobs
 	notifier         *recordingNotifier
@@ -128,6 +131,9 @@ func newHarness(t *testing.T) *harness {
 		registrations:    mock.Mock[ports.RegistrationRepo](),
 		productPurchases: mock.Mock[ports.ProductPurchaseRepo](),
 		participations:   mock.Mock[ports.ProgramParticipationRepo](),
+		ticketTypes:      mock.Mock[ports.TicketTypeRepo](),
+		products:         mock.Mock[ports.ProductRepo](),
+		occurrences:      mock.Mock[ports.ProgramOccurrenceRepo](),
 		badges:           mock.Mock[webhooks.Badges](),
 		jobs:             mock.Mock[webhooks.Jobs](),
 		notifier:         &recordingNotifier{},
@@ -137,6 +143,9 @@ func newHarness(t *testing.T) *harness {
 		Registrations:    h.registrations,
 		ProductPurchases: h.productPurchases,
 		Participations:   h.participations,
+		TicketTypes:      h.ticketTypes,
+		Products:         h.products,
+		Occurrences:      h.occurrences,
 		Badges:           h.badges,
 		Notifier:         h.notifier,
 		Jobs:             h.jobs,

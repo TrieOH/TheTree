@@ -103,6 +103,9 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 // resolveAttendees resolves every ticket attendee's identity against
 // IdentityX (HTTP — outside the checkout tx) and dedupes the cart:
 //
+//   - attendee with the purchaser's own email → the purchaser's ticket, tied
+//     to the purchaser's id (a gift to yourself is not a gift); a different
+//     user_id with that email is a 400.
 //   - attendee with only an email → tie the account's actor id when the
 //     email has one (existing account — the gift is already bound to the
 //     person); otherwise the gift stays email-only (nil user id, the
@@ -124,6 +127,8 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID, lines []CheckoutLine) ([]CheckoutLine, error) {
 	out := append([]CheckoutLine(nil), lines...)
 	seen := make(map[string]bool, len(out))
+	var purchaserEmail *string // looked up once, on the first ticket line
+	var err error
 	for i := range out {
 		line := &out[i]
 		if line.ItemType != models.PurchaseItemTypeTicket || line.Attendee == nil {
@@ -136,32 +141,25 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 		}
 		line.Attendee.Email = email
 
-		// One lookup per attendee: ErrActorNotFound means the email has no
-		// account in the univents identityx project.
-		actor, err := o.Actors.GetByEmail(ctx, email)
-		switch {
-		case err != nil && !errors.Is(err, ports.ErrActorNotFound):
-			// IdentityX unreachable — fail the checkout closed: an attendee
-			// whose account cannot be verified must not be silently gifted
-			// as email-only (they may already hold a ticket).
-			return nil, err
-		case errors.Is(err, ports.ErrActorNotFound) && line.Attendee.UserID != nil:
-			// A user_id was claimed for an email with no account — the pair
-			// cannot both be true.
-			return nil, fielderr.On(errs.ErrAttendeeEmailUnknown, fmt.Sprintf("items[%d].attendee.email", i), email)
-		case errors.Is(err, ports.ErrActorNotFound):
-			// No account yet — email-only gift; keep the nil user id.
-		case actor.VerifiedAt == nil && actor.ID != purchaserID:
-			// Unverified account — the address isn't proven theirs, so the
-			// gift waits for whoever verifies it.
-			if line.Attendee.UserID != nil && *line.Attendee.UserID != actor.ID {
+		// A line for the purchaser's own email is the purchaser's ticket,
+		// not a gift: tie it to their id whatever GetByEmail would return
+		// (IdentityX may hold a second account with the same email).
+		if purchaserEmail == nil {
+			purchaserEmail, err = o.purchaserEmail(ctx, purchaserID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if *purchaserEmail != "" && email == *purchaserEmail {
+			if line.Attendee.UserID != nil && *line.Attendee.UserID != purchaserID {
 				return nil, fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), line.Attendee.UserID.String())
 			}
-			line.Attendee.UserID = nil
-		case line.Attendee.UserID == nil:
-			line.Attendee.UserID = &actor.ID
-		case actor.ID != *line.Attendee.UserID:
-			return nil, fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), line.Attendee.UserID.String())
+			line.Attendee.UserID = &purchaserID
+		} else {
+			err = o.resolveByEmail(ctx, purchaserID, i, line.Attendee)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		// Post-resolution dedup: two lines that resolve to the same person
@@ -177,4 +175,53 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 		seen[key] = true
 	}
 	return out, nil
+}
+
+// resolveByEmail ties an attendee (not the purchaser's own email) to the
+// account its email belongs to, per the rules on resolveAttendees. One
+// lookup per attendee: ErrActorNotFound means the email has no account in
+// the univents identityx project.
+func (o *Operations) resolveByEmail(ctx context.Context, purchaserID uuid.UUID, i int, att *Attendee) error {
+	actor, err := o.Actors.GetByEmail(ctx, att.Email)
+	switch {
+	case err != nil && !errors.Is(err, ports.ErrActorNotFound):
+		// IdentityX unreachable — fail the checkout closed: an attendee
+		// whose account cannot be verified must not be silently gifted
+		// as email-only (they may already hold a ticket).
+		return err
+	case errors.Is(err, ports.ErrActorNotFound) && att.UserID != nil:
+		// A user_id was claimed for an email with no account — the pair
+		// cannot both be true.
+		return fielderr.On(errs.ErrAttendeeEmailUnknown, fmt.Sprintf("items[%d].attendee.email", i), att.Email)
+	case errors.Is(err, ports.ErrActorNotFound):
+		// No account yet — email-only gift; keep the nil user id.
+	case actor.VerifiedAt == nil && actor.ID != purchaserID:
+		// Unverified account — the address isn't proven theirs, so the
+		// gift waits for whoever verifies it.
+		if att.UserID != nil && *att.UserID != actor.ID {
+			return fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), att.UserID.String())
+		}
+		att.UserID = nil
+	case att.UserID == nil:
+		att.UserID = &actor.ID
+	case actor.ID != *att.UserID:
+		return fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), att.UserID.String())
+	}
+	return nil
+}
+
+// purchaserEmail returns the purchaser's normalized account email, or ""
+// when the account has none (or IdentityX no longer knows it). A failure to
+// reach IdentityX fails the checkout closed, like the attendee lookups.
+func (o *Operations) purchaserEmail(ctx context.Context, purchaserID uuid.UUID) (*string, error) {
+	actor, err := o.Actors.GetByID(ctx, purchaserID)
+	switch {
+	case errors.Is(err, ports.ErrActorNotFound):
+		return new(""), nil
+	case err != nil:
+		return nil, err
+	case actor.Email == nil:
+		return new(""), nil
+	}
+	return new(strings.TrimSpace(strings.ToLower(*actor.Email))), nil
 }

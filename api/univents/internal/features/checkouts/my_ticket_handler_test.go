@@ -49,13 +49,8 @@ func TestMyTicket_UnverifiedAccountClaimsNothing(t *testing.T) {
 	buyerID, attackerID := uuid.New(), uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
 
-	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
-	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "victim@example.com", Name: "Victim"}),
-	))
-	if err != nil {
-		t.Fatalf("gift checkout: %v", err)
-	}
+	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
+		&checkouts.Attendee{Email: "victim@example.com", Name: "Victim"})
 	fs.actors.seedUnverified("victim@example.com", attackerID)
 
 	ticket, err := ops.MyTicket(context.Background(), fx.editionID, attackerID)

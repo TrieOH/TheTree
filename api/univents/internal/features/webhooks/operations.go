@@ -19,6 +19,7 @@ import (
 	libjobs "lib/jobs"
 	"lib/telemetry"
 	"log/slog"
+	"sort"
 	"time"
 	"univents/errs"
 	"univents/internal/features/checkouts/jobs"
@@ -65,11 +66,16 @@ type Deps struct {
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
 	Participations   ports.ProgramParticipationRepo
-	Badges           Badges
-	Notifier         Notifier
-	Jobs             Jobs
-	Tx               database.TxRunner
-	Secret           string
+	// TicketTypes, Products and Occurrences lock a late-approved purchase's
+	// item rows before its stock is re-checked, the same lock checkout takes.
+	TicketTypes ports.TicketTypeRepo
+	Products    ports.ProductRepo
+	Occurrences ports.ProgramOccurrenceRepo
+	Badges      Badges
+	Notifier    Notifier
+	Jobs        Jobs
+	Tx          database.TxRunner
+	Secret      string
 }
 
 type Operations struct {
@@ -149,33 +155,39 @@ func (o *Operations) approvePending(ctx context.Context, purchase *models.Purcha
 // state). Re-check availability of every item (split 3 semantics): fully
 // available → honor the order (approve as above); otherwise → refund
 // deferred (D1): keep expired, set status_reason, NOTIFY, and log loudly
-// for manual reconciliation.
+// for manual reconciliation. The item rows are locked and the stock read
+// inside the approve tx, so a concurrent checkout can't take the same last
+// units between the check and the approval.
 func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase) error {
-	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
-	if err != nil {
-		return err
-	}
-	availability, err := o.Purchases.Availability(ctx, purchase.EditionID)
-	if err != nil {
-		return err
-	}
-
-	if !fullyAvailable(items, availability) {
-		reason := statusReasonRefundedAfterExpiry
-		updated, err := o.Purchases.UpdateStatus(ctx, purchase.ID, models.PurchaseStatusExpired, &reason)
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 		if err != nil {
 			return err
 		}
-		o.notify(ctx, updated, items, models.PurchaseStatusExpired)
-		telemetry.Log().ErrorContext(ctx, "webhook: late approval without full stock — refund deferred (D1), manual reconciliation needed",
-			slog.String("purchase_id", purchase.ID.String()),
-			slog.String("intent_id", intentIDString(purchase)),
-			slog.String("edition_id", purchase.EditionID.String()))
-		return nil
-	}
+		err = o.lockItems(ctx, items)
+		if err != nil {
+			return err
+		}
+		availability, err := o.Purchases.Availability(ctx, purchase.EditionID)
+		if err != nil {
+			return err
+		}
 
-	// Honor the order: approve from expired, same as the pending path.
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if !fullyAvailable(items, availability) {
+			reason := statusReasonRefundedAfterExpiry
+			updated, err := o.Purchases.UpdateStatus(ctx, purchase.ID, models.PurchaseStatusExpired, &reason)
+			if err != nil {
+				return err
+			}
+			o.notify(ctx, updated, items, models.PurchaseStatusExpired)
+			telemetry.Log().ErrorContext(ctx, "webhook: late approval without full stock — refund deferred (D1), manual reconciliation needed",
+				slog.String("purchase_id", purchase.ID.String()),
+				slog.String("intent_id", intentIDString(purchase)),
+				slog.String("edition_id", purchase.EditionID.String()))
+			return nil
+		}
+
+		// Honor the order: approve from expired, same as the pending path.
 		updated, err := o.Purchases.UpdateStatusIf(ctx, purchase.ID,
 			models.PurchaseStatusExpired, models.PurchaseStatusApproved, nil)
 		if err != nil {
@@ -186,6 +198,42 @@ func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase)
 		}
 		return o.flipConfirmed(ctx, updated)
 	})
+}
+
+// lockItems locks the purchase's item rows FOR UPDATE in checkout's order
+// (item type, then id — checkouts.lockAndPrice), so a late approval and a
+// checkout on the same items serialize without deadlocking. Each row is
+// locked once even when several items share it (one ticket item per
+// attendee).
+func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem) error {
+	sorted := append([]models.PurchaseItem(nil), items...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].ItemType != sorted[j].ItemType {
+			return sorted[i].ItemType < sorted[j].ItemType
+		}
+		return sorted[i].ItemID.String() < sorted[j].ItemID.String()
+	})
+
+	locked := make(map[uuid.UUID]bool, len(sorted))
+	for _, item := range sorted {
+		if locked[item.ItemID] {
+			continue
+		}
+		locked[item.ItemID] = true
+		var err error
+		switch item.ItemType {
+		case models.PurchaseItemTypeTicket:
+			_, err = o.TicketTypes.GetByIDForUpdate(ctx, item.ItemID)
+		case models.PurchaseItemTypeProduct:
+			_, err = o.Products.GetVariantByIDForUpdate(ctx, item.ItemID)
+		case models.PurchaseItemTypeProgramOccurrence:
+			_, err = o.Occurrences.GetOccurrenceByIDForUpdate(ctx, item.ItemID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // flipConfirmed materializes the approval (D4), inside the approve tx:
@@ -266,15 +314,21 @@ func fullyAvailable(items []models.PurchaseItem, availability []models.ItemAvail
 	for _, a := range availability {
 		stock[a.ItemID] = a
 	}
+	// A purchase holds one ticket item per attendee, so several items may
+	// share a ticket type: sum the demand per item before comparing.
+	requested := make(map[uuid.UUID]int64, len(items))
 	for _, item := range items {
-		a, ok := stock[item.ItemID]
+		requested[item.ItemID] += int64(item.Quantity)
+	}
+	for id, qty := range requested {
+		a, ok := stock[id]
 		if !ok {
 			return false // item missing from the availability read — treat as unavailable
 		}
 		if a.BaseQuantity == nil {
 			continue // unlimited — never sold out
 		}
-		if int64(*a.BaseQuantity)-a.ReservedQuantity < int64(item.Quantity) {
+		if int64(*a.BaseQuantity)-a.ReservedQuantity < qty {
 			return false
 		}
 	}
