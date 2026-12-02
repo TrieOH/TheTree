@@ -22,16 +22,18 @@ const (
 type PurchaseItemType string
 
 const (
-	PurchaseItemTypeTicket            PurchaseItemType = "ticket"
-	PurchaseItemTypeProduct           PurchaseItemType = "product"
+	PurchaseItemTypeTicket  PurchaseItemType = "ticket"
+	PurchaseItemTypeProduct PurchaseItemType = "product"
+	// PurchaseItemTypeProgramOccurrence is never bought (programs aren't
+	// sold); it labels occurrence capacity in the store's availability.
 	PurchaseItemTypeProgramOccurrence PurchaseItemType = "program_occurrence"
 )
 
-// Purchase is one Edition-scoped order (tickets/products/program spots),
+// Purchase is one Edition-scoped order (tickets and products),
 // created at checkout. `PayssageIntentID` is the correlation key — the
 // webhook receiver matches on it, never on a provider-specific id (D2).
 // `purchase_items` is the availability ledger; materialized rows
-// (registrations/product_purchases/program_participations) follow it in the
+// (registrations/product_purchases) follow it in the
 // same tx (D4) and are flipped on approve/cancel/expire.
 type Purchase struct {
 	ID               uuid.UUID      `json:"id"`
@@ -66,7 +68,6 @@ type PurchaseItem struct {
 	UnitPriceCents    int64            `json:"unit_price_cents"`
 	RegistrationID    *uuid.UUID       `json:"registration_id"`
 	ProductPurchaseID *uuid.UUID       `json:"product_purchase_id"`
-	ParticipationID   *uuid.UUID       `json:"participation_id"`
 }
 
 // WsToken is a one-time handshake token for the per-purchase WebSocket

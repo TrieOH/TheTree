@@ -19,8 +19,11 @@ export function buildCheckoutRequest({
   payment?: SubmitPaymentPayloadI;
 }): CreateCheckoutRequest {
   const checkoutItems = items.flatMap<CheckoutItem>((item) => {
-    const itemType =
-      item.type === "activity" ? "program_occurrence" : item.type;
+    // Programs aren't sold; people join them through the free sign-up.
+    if (item.type === "activity") {
+      return [];
+    }
+    const itemType = item.type;
     if (itemType !== "ticket") {
       return [
         { item_type: itemType, item_id: item.id, quantity: item.quantity },

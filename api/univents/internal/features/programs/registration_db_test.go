@@ -104,7 +104,6 @@ func seedActivity(t *testing.T, r *testrepos.Repos) fixture {
 
 	program, err := r.Programs.Create(ctx, &models.Program{
 		EditionID: edition.ID, Kind: models.ProgramKindActivity, Name: "Workshop",
-		Price: new(int64(0)),
 	})
 	if err != nil {
 		t.Fatalf("seed program: %v", err)

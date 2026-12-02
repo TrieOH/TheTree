@@ -103,14 +103,6 @@ components:
         description: "This product is already in this purchase."
         error: ErrProductLineInPurchase
         detail: "this purchase already has a line for this product; change that line's quantity instead"
-    ProgramLineInPurchase:
-      x-problem:
-        slug: program-line-in-purchase
-        status: 409
-        title: Program Line In Purchase
-        description: "This program occurrence is already in this purchase."
-        error: ErrProgramLineInPurchase
-        detail: "this purchase already has a line for this activity session; a session is bought once per purchase"
     WSTokenIssued:
       x-problem:
         slug: ws-token-issued
@@ -154,5 +146,5 @@ x-shared-errors:
     ErrInvalidBadgeEmissionStatus: "badge emission status must be one of: active, revoked"
     ErrInvalidBadgeTemplateScope: "badge template scope must be the edition default (null) or staff (staff, without a ticket type)"
     ErrInvalidPurchaseStatus: "purchase status must be one of: pending, approved, expired, cancelled, failed, rejected, refunded"
-    ErrInvalidPurchaseItemType: "purchase item type must be one of: ticket, product, program_occurrence"
+    ErrInvalidPurchaseItemType: "purchase item type must be one of: ticket, product"
     ErrPurchaseItemQuantity: "purchase item quantity must be greater than zero"

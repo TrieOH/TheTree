@@ -37,7 +37,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReceivePayssageWebhookRequest'
-      x-problems: [invalid-payssage-webhook-signature, invalid-request, not-found, badge-emitted, occurrence-registration-taken, pending-purchase-exists, ticket-held]
+      x-problems: [invalid-payssage-webhook-signature, invalid-request, not-found, badge-emitted, pending-purchase-exists, ticket-held]
       responses:
         '204':
           description: Webhook acknowledged (processed or expected-ignored)

@@ -34,19 +34,16 @@ func (o *Operations) validatePayment(in CheckoutInput) error {
 
 // validateLines enforces the cart shape: quantity > 0; ticket lines are
 // one-per-person (quantity 1 + an attendee — gifting sends one line per
-// person, so the same ticket type may repeat); product/program lines are
-// unique per item; program lines are quantity 1 and require ≥1 ticket line
-// in the same cart (D4b — a participation attaches to the ticket's
-// registration).
+// person, so the same ticket type may repeat); product lines are unique
+// per item. Programs aren't sold: a program_occurrence line is an invalid
+// item type (people join programs through the free sign-up).
 func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error) {
 	if len(items) == 0 {
 		return nil, fielderr.On(errs.ErrNoItems, "items", "min=1")
 	}
 
 	seenProduct := make(map[uuid.UUID]bool, len(items))
-	seenProgram := make(map[uuid.UUID]bool, len(items))
 	seenAttendee := make(map[string]bool, len(items))
-	hasTicket := false
 
 	for i, line := range items {
 		field := fmt.Sprintf("items[%d]", i)
@@ -75,28 +72,16 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 				return nil, fielderr.On(errs.ErrOneTicketPerPerson, field+".attendee", "this person already has a ticket in the cart")
 			}
 			seenAttendee[attendeeKey] = true
-			hasTicket = true
 		case models.PurchaseItemTypeProduct:
 			if seenProduct[line.ItemID] {
 				return nil, fielderr.On(errs.ErrDuplicateProductLine, field, "this product is already in the cart")
 			}
 			seenProduct[line.ItemID] = true
-		case models.PurchaseItemTypeProgramOccurrence:
-			if line.Quantity != 1 {
-				return nil, fielderr.On(errs.ErrProgramQuantity, field+".quantity", "program lines are quantity 1")
-			}
-			if seenProgram[line.ItemID] {
-				return nil, fielderr.On(errs.ErrDuplicateProgramLine, field, "this program occurrence is already in the cart")
-			}
-			seenProgram[line.ItemID] = true
 		default:
-			return nil, fielderr.On(errs.ErrInvalidItemType, field+".item_type", "one of ticket, product, program_occurrence")
+			return nil, fielderr.On(errs.ErrInvalidItemType, field+".item_type", "one of ticket, product")
 		}
 	}
 
-	if len(seenProgram) > 0 && !hasTicket {
-		return nil, fielderr.On(errs.ErrProgramNeedsTicketInCart, "items", "a participation attaches to a ticket's registration")
-	}
 	return items, nil
 }
 

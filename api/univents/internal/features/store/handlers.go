@@ -30,7 +30,7 @@ func (h *Handlers) ListEditionStoreStock(ctx context.Context, req openapi.ListEd
 	for _, it := range items {
 		data = append(data, openapi.StoreStockItem{
 			Id:       it.ID,
-			ItemType: openapi.PurchaseItemType(it.ItemType),
+			ItemType: openapi.StockItemType(it.ItemType),
 			Stock:    it.Stock,
 		})
 	}

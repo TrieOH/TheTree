@@ -95,7 +95,6 @@ func seedPurchase(t *testing.T, r *testrepos.Repos, editionID, purchaserID uuid.
 	items := []models.PurchaseItem{
 		{ItemType: models.PurchaseItemTypeTicket, ItemID: uuid.New(), Quantity: 1, UnitPriceCents: 1000},
 		{ItemType: models.PurchaseItemTypeProduct, ItemID: uuid.New(), Quantity: 2, UnitPriceCents: 5000},
-		{ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: uuid.New(), Quantity: 1, UnitPriceCents: 2000},
 	}
 	for i := range items {
 		items[i].PurchaseID = purchase.ID
@@ -130,11 +129,8 @@ func newResumeOps(t *testing.T, intents checkouts.IntentClient) (*testrepos.Repo
 		Events:           r.Events,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Programs:         r.Programs,
-		Occurrences:      r.Occurrences,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
-		Participations:   r.Programs,
 		Tx:               tx,
 		Intents:          intents,
 		WalletID:         uuid.Nil(),

@@ -14,7 +14,7 @@ const item = (overrides: Partial<CartItem>): CartItem => ({
 });
 
 describe("buildCheckoutRequest", () => {
-  it("maps products, activities and one attendee per ticket", () => {
+  it("maps products and one attendee per ticket, and drops activities", () => {
     const request = buildCheckoutRequest({
       items: [
         item({ id: "product", quantity: 2 }),
@@ -27,11 +27,6 @@ describe("buildCheckoutRequest", () => {
 
     expect(request.items).toEqual([
       { item_type: "product", item_id: "product", quantity: 2 },
-      {
-        item_type: "program_occurrence",
-        item_id: "activity",
-        quantity: 1,
-      },
       {
         item_type: "ticket",
         item_id: "ticket",

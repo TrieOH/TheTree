@@ -90,33 +90,13 @@ func seedExpiring(t *testing.T, r *testrepos.Repos, status models.PurchaseStatus
 	if err != nil {
 		t.Fatalf("seed variant: %v", err)
 	}
-	program, err := r.Programs.Create(ctx, &models.Program{
-		EditionID: edition.ID,
-		Kind:      models.ProgramKindActivity,
-		Name:      "Workshop",
-		Price:     new(int64(2000)),
-	})
-	if err != nil {
-		t.Fatalf("seed program: %v", err)
-	}
-	occurrence, err := r.Programs.CreateOccurrence(ctx, &models.ProgramOccurrence{
-		ProgramID:   program.ID,
-		EditionID:   edition.ID,
-		StartsAt:    time.Now().Add(2 * time.Hour),
-		EndsAt:      time.Now().Add(3 * time.Hour),
-		MaxCapacity: new(int(3)),
-	})
-	if err != nil {
-		t.Fatalf("seed occurrence: %v", err)
-	}
-
 	purchaserID := uuid.New()
 	jobID := int64(1)
 	purchase, err := r.Purchases.CreatePurchase(ctx, &models.Purchase{
 		EditionID:   edition.ID,
 		PurchaserID: purchaserID,
 		Status:      status,
-		TotalCents:  8000,
+		TotalCents:  6000,
 		Currency:    "BRL",
 		ExpiresAt:   time.Now().Add(10 * time.Minute),
 		RiverJobID:  &jobID,
@@ -148,20 +128,9 @@ func seedExpiring(t *testing.T, r *testrepos.Repos, status models.PurchaseStatus
 	if err != nil {
 		t.Fatalf("seed product purchase: %v", err)
 	}
-	part, err := r.Programs.CreateParticipation(ctx, &models.ProgramParticipation{
-		EditionID:      edition.ID,
-		OccurrenceID:   occurrence.ID,
-		RegistrationID: reg.ID,
-		Status:         models.ProgramParticipationStatusRegistered,
-	})
-	if err != nil {
-		t.Fatalf("seed participation: %v", err)
-	}
-
 	items := []models.PurchaseItem{
 		{ItemType: models.PurchaseItemTypeTicket, ItemID: ticket.ID, Quantity: 1, UnitPriceCents: 1000, RegistrationID: &reg.ID},
 		{ItemType: models.PurchaseItemTypeProduct, ItemID: variant.ID, Quantity: 1, UnitPriceCents: 5000, ProductPurchaseID: &pp.ID},
-		{ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: occurrence.ID, Quantity: 1, UnitPriceCents: 2000, ParticipationID: &part.ID},
 	}
 	for i := range items {
 		items[i].PurchaseID = purchase.ID
@@ -180,7 +149,7 @@ func newWorker(t *testing.T) (*testrepos.Repos, *jobs.ExpirePurchaseWorker, *rec
 	tx := database.NewPGXTxRunner(pool)
 	r := testrepos.New(q)
 	notifier := &recordingNotifier{}
-	w := jobs.NewExpirePurchaseWorker(r.Purchases, r.Registrations, r.Products, r.Programs, notifier, tx)
+	w := jobs.NewExpirePurchaseWorker(r.Purchases, r.Registrations, r.Products, notifier, tx)
 	return r, w, notifier
 }
 
@@ -190,8 +159,8 @@ func run(t *testing.T, w *jobs.ExpirePurchaseWorker, purchaseID uuid.UUID) error
 }
 
 // TestExpire_PendingExpires pins the expiry path: purchase → expired,
-// materialized rows flipped (registrations/product_purchases → expired,
-// participations → cancelled), stock freed, notifications fired.
+// materialized rows flipped (registrations/product_purchases → expired),
+// stock freed, notifications fired.
 func TestExpire_PendingExpires(t *testing.T) {
 	r, w, notifier := newWorker(t)
 	purchase, items := seedExpiring(t, r, models.PurchaseStatusPending)

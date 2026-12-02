@@ -12,6 +12,7 @@ import (
 	"lib/testdb"
 	"net/http"
 
+	"univents/errs"
 	"univents/internal/app"
 	"univents/internal/authz"
 	checkouts "univents/internal/features/checkouts"
@@ -38,7 +39,7 @@ type fixture struct {
 }
 
 // seedStore creates the fixture with stock/capacity sized for the tests:
-// ticket max 10 @ 1000, variant stock 5 @ 5000, occurrence capacity 3 @ 2000.
+// ticket max 10 @ 1000, variant stock 5 @ 5000, occurrence capacity 3 (free).
 func seedStore(t *testing.T, r *testrepos.Repos) fixture {
 	t.Helper()
 	return seedStoreOpts(t, r, storeOpts{paymentConfig: true, published: true})
@@ -125,7 +126,6 @@ func seedStoreOpts(t *testing.T, r *testrepos.Repos, o storeOpts) fixture {
 		EditionID: edition.ID,
 		Kind:      models.ProgramKindActivity,
 		Name:      "Workshop",
-		Price:     new(int64(2000)),
 	})
 	if err != nil {
 		t.Fatalf("seed program: %v", err)
@@ -165,7 +165,7 @@ type fakes struct {
 // newOps wires the real repos (disposable Postgres with the real
 // migrations) behind faked external seams: payssage (intent creation),
 // badges, notifier, jobs, ws tokens, identityx actor resolution.
-func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentRequest) (*payssage.Intent, error)) (*testrepos.Repos, *checkouts.Operations, *fakes, *sqlc.Queries) {
+func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentRequest) (*payssage.Intent, error)) (*testrepos.Repos, *checkouts.Operations, *fakes) {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../db/migrations")
 	database.UseConstraints(app.Constraints())
@@ -188,11 +188,8 @@ func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentReques
 		Events:           r.Events,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Programs:         r.Programs,
-		Occurrences:      r.Occurrences,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
-		Participations:   r.Programs,
 		Badges:           fs.badges,
 		Notifier:         fs.notifier,
 		Jobs:             fs.jobs,
@@ -203,7 +200,7 @@ func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentReques
 		Actors:           fs.actors,
 		Authz:            authz.New(r.Events),
 	})
-	return r, ops, fs, q
+	return r, ops, fs
 }
 
 // TestCheckout_HappyPathPix pins the full money path: a pix checkout
@@ -211,7 +208,7 @@ func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentReques
 // ws token issued in-tx), creates the intent, stores intent id + QR, and
 // never self-approves (D3).
 func TestCheckout_HappyPathPix(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -219,7 +216,7 @@ func TestCheckout_HappyPathPix(t *testing.T) {
 	fs.actors.seed("buyer@example.com", purchaserID)
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
-		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID)), productLine(fx.variantID, 2), programLine(fx.occurrenceID)))
+		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID)), productLine(fx.variantID, 2)))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -258,8 +255,8 @@ func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *fakes, purc
 	if res.Status != models.PurchaseStatusPending {
 		t.Fatalf("status = %s, want pending (never self-approve, D3)", res.Status)
 	}
-	if res.TotalCents != 1000+2*5000+2000 {
-		t.Fatalf("total = %d, want 13000 (server-computed prices)", res.TotalCents)
+	if res.TotalCents != 1000+2*5000 {
+		t.Fatalf("total = %d, want 11000 (server-computed prices)", res.TotalCents)
 	}
 	if res.PayssageIntentID == nil {
 		t.Fatal("intent_id missing")
@@ -273,8 +270,8 @@ func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *fakes, purc
 	if res.WsToken == "" {
 		t.Fatal("ws_token missing")
 	}
-	if res.Items == nil || len(res.Items) != 3 {
-		t.Fatalf("items = %+v, want 3 lines", res.Items)
+	if res.Items == nil || len(res.Items) != 2 {
+		t.Fatalf("items = %+v, want 2 lines", res.Items)
 	}
 
 	assertPersistedPix(t, r, res)
@@ -284,7 +281,7 @@ func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *fakes, purc
 	if err != nil {
 		t.Fatalf("load items: %v", err)
 	}
-	if items[0].RegistrationID == nil || items[1].ProductPurchaseID == nil || items[2].ParticipationID == nil {
+	if items[0].RegistrationID == nil || items[1].ProductPurchaseID == nil {
 		t.Fatalf("materialization links missing: %+v", items)
 	}
 	reg, err := r.Registrations.GetByID(context.Background(), *items[0].RegistrationID)
@@ -313,7 +310,7 @@ func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *fakes, purc
 // returns a succeeded intent, but the purchase stays pending — only the
 // webhook confirms.
 func TestCheckout_CardStaysPending(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		if req.CheckoutProviderData["payment_method_id"] != "visa" {
 			t.Errorf("provider payment_method_id = %v, want visa", req.CheckoutProviderData["payment_method_id"])
 		}
@@ -369,7 +366,7 @@ func TestCheckout_CardStaysPending(t *testing.T) {
 // approved purchase, materialized rows confirmed (+ badge emit), no intent,
 // no expiry job.
 func TestCheckout_FreeOrderConfirmsImmediately(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return nil, errors.New("payssage must not be called for free orders")
 	})
 	fx := seedStore(t, r)
@@ -424,7 +421,7 @@ func TestCheckout_FreeOrderConfirmsImmediately(t *testing.T) {
 // TestCheckout_OutOfStock409 pins availability: buying more than the
 // remaining stock 409s listing the unavailable item.
 func TestCheckout_OutOfStock409(t *testing.T) {
-	r, ops, _, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -440,7 +437,7 @@ func TestCheckout_OutOfStock409(t *testing.T) {
 // TestCheckout_UnknownItem400 pins the item-list validation contract:
 // unknown item ids are 400 (the cart is wrong), not 404.
 func TestCheckout_UnknownItem400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, nil)
+	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -453,7 +450,7 @@ func TestCheckout_UnknownItem400(t *testing.T) {
 
 // TestCheckout_ItemNotInEdition400 pins edition scoping on item ids.
 func TestCheckout_ItemNotInEdition400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, nil)
+	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
 	other := seedStore(t, r)
 	buyerID := uuid.New()
@@ -469,7 +466,7 @@ func TestCheckout_ItemNotInEdition400(t *testing.T) {
 // TestCheckout_MissingPaymentConfig400 pins the gate: an event without a
 // connected seller + public key cannot take payments.
 func TestCheckout_MissingPaymentConfig400(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStoreOpts(t, r, storeOpts{paymentConfig: false, published: true})
 	_, err := ops.Checkout(context.Background(), fx.editionID, uuid.New(),
 		pixInput(productLine(fx.variantID, 1)))
@@ -480,7 +477,7 @@ func TestCheckout_MissingPaymentConfig400(t *testing.T) {
 
 // TestCheckout_DraftEdition400 pins the published gate.
 func TestCheckout_DraftEdition400(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStoreOpts(t, r, storeOpts{paymentConfig: true, published: false})
 	_, err := ops.Checkout(context.Background(), fx.editionID, uuid.New(),
 		pixInput(productLine(fx.variantID, 1)))
@@ -492,7 +489,7 @@ func TestCheckout_DraftEdition400(t *testing.T) {
 // TestCheckout_TicketValidation400 pins the ticket line contract:
 // quantity must be 1 and an attendee is required.
 func TestCheckout_TicketValidation400(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
 	// quantity 2 on a ticket line.
@@ -511,20 +508,23 @@ func TestCheckout_TicketValidation400(t *testing.T) {
 	}
 }
 
-// TestCheckout_ProgramWithoutTicket400 pins D4b.
-func TestCheckout_ProgramWithoutTicket400(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+// TestCheckout_ProgramLine400 pins that programs aren't sold (TRI-185): a
+// program line is an invalid item type, even next to a ticket.
+func TestCheckout_ProgramLine400(t *testing.T) {
+	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
-	_, err := ops.Checkout(context.Background(), fx.editionID, uuid.New(),
-		pixInput(programLine(fx.occurrenceID)))
-	if err == nil || statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("err = %v, want BAD_REQUEST", err)
+	purchaserID := uuid.New()
+	fs.actors.seed("buyer@example.com", purchaserID)
+	_, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
+		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID)), programLine(fx.occurrenceID)))
+	if !errors.Is(err, errs.ErrInvalidItemType) || statusOf(err) != http.StatusBadRequest {
+		t.Fatalf("err = %v, want 400 invalid-item-type", err)
 	}
 }
 
 // TestCheckout_DuplicateProduct400 pins one line per product item.
 func TestCheckout_DuplicateProduct400(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 	_, err := ops.Checkout(context.Background(), fx.editionID, uuid.New(),
 		pixInput(productLine(fx.variantID, 1), productLine(fx.variantID, 1)))
@@ -536,7 +536,7 @@ func TestCheckout_DuplicateProduct400(t *testing.T) {
 // TestCheckout_SecondPending409 pins the partial unique index: a second
 // checkout while a pending purchase exists for the same user+edition 409s.
 func TestCheckout_SecondPending409(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -562,7 +562,7 @@ func TestCheckout_SecondPending409(t *testing.T) {
 // payment error so the buyer can retry immediately.
 func TestCheckout_IntentFailureReverts(t *testing.T) {
 	calls := 0
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		calls++
 		if calls == 1 {
 			return nil, &payssage.APIError{StatusCode: 400, Message: "card rejected"}
@@ -604,7 +604,7 @@ func TestCheckout_IntentFailureReverts(t *testing.T) {
 // when storing the intent id back fails, the intent is best-effort
 // cancelled and the error surfaces.
 func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -630,7 +630,7 @@ func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 // rule: two ticket lines for the same attendee (e.g. two tickets for
 // yourself) are rejected with 400 before anything is reserved.
 func TestCheckout_TwoTicketsForSelf400(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 
@@ -654,7 +654,7 @@ func TestCheckout_TwoTicketsForSelf400(t *testing.T) {
 // cannot be ticketed again — neither for themselves nor as a gifted
 // recipient.
 func TestCheckout_AlreadyHoldsTicket409(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -701,7 +701,7 @@ func TestCheckout_AlreadyHoldsTicket409(t *testing.T) {
 // attendee whose registration is still pending gets 409 until it expires or
 // cancels.
 func TestCheckout_PendingReservationBlocks409(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -730,7 +730,7 @@ func TestCheckout_PendingReservationBlocks409(t *testing.T) {
 // model: two ticket lines for the same ticket type create two registrations
 // (one per attendee), each linked from its own purchase_items row.
 func TestCheckout_Gifting_TwoTicketsSameType(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -781,7 +781,7 @@ func TestCheckout_Gifting_TwoTicketsSameType(t *testing.T) {
 // demand is summed per ticket type, so two attendee lines against the last
 // unit are a 409, not an oversell.
 func TestCheckout_SameTicketTypeTwoAttendeesLastUnit(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -811,7 +811,7 @@ func TestCheckout_SameTicketTypeTwoAttendeesLastUnit(t *testing.T) {
 // simultaneous checkouts on the last unit of an item → exactly one
 // succeeds, the other 409s (no oversell).
 func TestCheckout_Concurrency_LastUnit(t *testing.T) {
-	r, ops, _, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -856,43 +856,5 @@ func TestCheckout_Concurrency_LastUnit(t *testing.T) {
 	}
 	if successes != 1 || conflicts != 1 {
 		t.Fatalf("successes/conflicts = %d/%d, want 1/1 (row locks, no oversell)", successes, conflicts)
-	}
-}
-
-// TestCheckout_ProgramItemAttachesToTicket pins D4b's participation link:
-// the participation row carries the first ticket registration's id.
-func TestCheckout_ProgramItemAttachesToTicket(t *testing.T) {
-	r, ops, fs, q := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
-		return pixIntent(), nil
-	})
-	fx := seedStore(t, r)
-	purchaserID := uuid.New()
-	fs.actors.seed("buyer@example.com", purchaserID)
-
-	res, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
-		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID)), programLine(fx.occurrenceID)))
-	if err != nil {
-		t.Fatalf("Checkout: %v", err)
-	}
-	if res.TotalCents != 1000+2000 {
-		t.Fatalf("total = %d, want 3000", res.TotalCents)
-	}
-
-	items, err := r.Purchases.ListItemsByPurchase(context.Background(), res.PurchaseID)
-	if err != nil {
-		t.Fatalf("load items: %v", err)
-	}
-	ticketItem, programItem := items[0], items[1]
-	if ticketItem.RegistrationID == nil || programItem.ParticipationID == nil {
-		t.Fatalf("links missing: %+v / %+v", ticketItem, programItem)
-	}
-
-	part, err := q.GetProgramParticipationByID(context.Background(), *programItem.ParticipationID)
-	if err != nil {
-		t.Fatalf("load participation: %v", err)
-	}
-	if part.RegistrationID != *ticketItem.RegistrationID {
-		t.Fatalf("participation registration = %s, want %s (the ticket's registration)",
-			part.RegistrationID, *ticketItem.RegistrationID)
 	}
 }

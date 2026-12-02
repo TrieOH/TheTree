@@ -561,7 +561,12 @@ components:
 
     PurchaseItemType:
       type: string
-      description: What kind of item a purchase line refers to — one of the three purchasable tables (D4).
+      description: What kind of item a purchase line refers to — a ticket type or a product variant (D4). Programs aren't sold; people join them through the free sign-up.
+      enum: [ticket, product]
+
+    StockItemType:
+      type: string
+      description: What kind of item a storefront stock position refers to. Program occurrences have a capacity, filled by the free sign-up.
       enum: [ticket, product, program_occurrence]
 
     PurchaseItem:

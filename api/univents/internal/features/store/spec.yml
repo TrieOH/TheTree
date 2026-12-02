@@ -41,7 +41,7 @@ components:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         item_type:
-          $ref: '../../../api-spec.yml#/components/schemas/PurchaseItemType'
+          $ref: '../../../api-spec.yml#/components/schemas/StockItemType'
         stock:
           type: [ integer, "null" ]
           description: Available units (base − reserved); null = unlimited.

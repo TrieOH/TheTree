@@ -82,7 +82,6 @@ func seedFixture(t *testing.T, q *sqlc.Queries) fixture {
 		EditionID: edition.ID,
 		Kind:      string(models.ProgramKindActivity),
 		Name:      "Workshop",
-		Price:     2000,
 	})
 	if err != nil {
 		t.Fatalf("seed program: %v", err)
@@ -175,20 +174,9 @@ func TestCreatePurchaseWithItemsInOneTx(t *testing.T) {
 			return err
 		}
 
-		part, err := r.Programs.CreateParticipation(ctx, &models.ProgramParticipation{
-			EditionID:      fx.editionID,
-			OccurrenceID:   fx.occurrenceID,
-			RegistrationID: reg.ID,
-			Status:         models.ProgramParticipationStatusRegistered,
-		})
-		if err != nil {
-			return err
-		}
-
 		for _, item := range []*models.PurchaseItem{
 			{ItemType: models.PurchaseItemTypeTicket, ItemID: fx.ticketID, Quantity: 1, UnitPriceCents: 1000, RegistrationID: &reg.ID},
 			{ItemType: models.PurchaseItemTypeProduct, ItemID: fx.variantID, Quantity: 1, UnitPriceCents: 5000, ProductPurchaseID: &pp.ID},
-			{ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: fx.occurrenceID, Quantity: 1, UnitPriceCents: 2000, ParticipationID: &part.ID},
 		} {
 			item.PurchaseID = p.ID
 			_, err := r.Purchases.CreatePurchaseItem(ctx, item)
@@ -214,8 +202,8 @@ func TestCreatePurchaseWithItemsInOneTx(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListItems: %v", err)
 	}
-	if len(items) != 3 {
-		t.Fatalf("items = %d, want 3", len(items))
+	if len(items) != 2 {
+		t.Fatalf("items = %d, want 2", len(items))
 	}
 	for _, item := range items {
 		switch item.ItemType {
@@ -227,11 +215,25 @@ func TestCreatePurchaseWithItemsInOneTx(t *testing.T) {
 			if item.ProductPurchaseID == nil {
 				t.Fatal("product item missing product purchase link")
 			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				t.Fatal("program item missing participation link")
-			}
 		}
+	}
+}
+
+// TestProgramPurchaseItemRefused pins that programs aren't sold: the
+// database refuses a program_occurrence purchase line.
+func TestProgramPurchaseItemRefused(t *testing.T) {
+	r, q, _ := newRepo(t)
+	fx := seedFixture(t, q)
+	ctx := context.Background()
+	p, err := r.Purchases.CreatePurchase(ctx, purchase(uuid.New(), fx.editionID, models.PurchaseStatusPending))
+	if err != nil {
+		t.Fatalf("CreatePurchase: %v", err)
+	}
+	_, err = r.Purchases.CreatePurchaseItem(ctx, &models.PurchaseItem{
+		PurchaseID: p.ID, ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: fx.occurrenceID, Quantity: 1,
+	})
+	if err == nil {
+		t.Fatal("program_occurrence purchase item was stored; want the type check to refuse it")
 	}
 }
 

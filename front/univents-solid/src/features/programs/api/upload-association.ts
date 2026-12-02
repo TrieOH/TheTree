@@ -42,7 +42,6 @@ async function associateProgramImage(
         min_access_level: program.min_access_level ?? 0,
         staff_only: Boolean(program.staff_only),
         banner_url: uploadedUrl,
-        price: program.price ?? undefined,
       }),
     );
 

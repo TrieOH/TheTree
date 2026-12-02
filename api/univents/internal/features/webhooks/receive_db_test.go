@@ -76,10 +76,9 @@ func (r *recordingJobs) insertedArgs() []libjobs.Job {
 }
 
 type dbFixture struct {
-	editionID    uuid.UUID
-	ticketID     uuid.UUID
-	variantID    uuid.UUID
-	occurrenceID uuid.UUID
+	editionID uuid.UUID
+	ticketID  uuid.UUID
+	variantID uuid.UUID
 }
 
 func seedDBFixture(t *testing.T, q *sqlc.Queries) dbFixture {
@@ -134,26 +133,7 @@ func seedDBFixture(t *testing.T, q *sqlc.Queries) dbFixture {
 	if err != nil {
 		t.Fatalf("seed variant: %v", err)
 	}
-	program, err := q.CreateProgram(ctx, sqlc.CreateProgramParams{
-		EditionID: edition.ID,
-		Kind:      string(models.ProgramKindActivity),
-		Name:      "Workshop",
-		Price:     2000,
-	})
-	if err != nil {
-		t.Fatalf("seed program: %v", err)
-	}
-	occurrence, err := q.CreateProgramOccurrence(ctx, sqlc.CreateProgramOccurrenceParams{
-		ProgramID:   program.ID,
-		EditionID:   edition.ID,
-		StartsAt:    time.Now().Add(2 * time.Hour),
-		EndsAt:      time.Now().Add(3 * time.Hour),
-		MaxCapacity: new(int(3)),
-	})
-	if err != nil {
-		t.Fatalf("seed occurrence: %v", err)
-	}
-	return dbFixture{edition.ID, ticket.ID, variant.ID, occurrence.ID}
+	return dbFixture{edition.ID, ticket.ID, variant.ID}
 }
 
 // pendingPurchaseSeed is the set of rows a split-7 checkout would create.
@@ -161,7 +141,6 @@ type pendingPurchaseSeed struct {
 	purchaseID uuid.UUID
 	regID      uuid.UUID
 	ppID       uuid.UUID
-	partID     uuid.UUID
 	intentID   uuid.UUID
 }
 
@@ -182,7 +161,7 @@ func seedPendingPurchase(t *testing.T, r *testrepos.Repos, fx dbFixture, runner 
 			EditionID:        fx.editionID,
 			PurchaserID:      purchaserID,
 			Status:           models.PurchaseStatusPending,
-			TotalCents:       8000,
+			TotalCents:       6000,
 			Currency:         "BRL",
 			ExpiresAt:        time.Now().Add(10 * time.Minute),
 			PayssageIntentID: &intentID,
@@ -220,21 +199,9 @@ func seedPendingPurchase(t *testing.T, r *testrepos.Repos, fx dbFixture, runner 
 		}
 		seed.ppID = pp.ID
 
-		part, err := r.Programs.CreateParticipation(ctx, &models.ProgramParticipation{
-			EditionID:      fx.editionID,
-			OccurrenceID:   fx.occurrenceID,
-			RegistrationID: reg.ID,
-			Status:         models.ProgramParticipationStatusRegistered,
-		})
-		if err != nil {
-			return err
-		}
-		seed.partID = part.ID
-
 		for _, item := range []*models.PurchaseItem{
 			{ItemType: models.PurchaseItemTypeTicket, ItemID: fx.ticketID, Quantity: 1, UnitPriceCents: 1000, RegistrationID: &reg.ID},
 			{ItemType: models.PurchaseItemTypeProduct, ItemID: fx.variantID, Quantity: 1, UnitPriceCents: 5000, ProductPurchaseID: &pp.ID},
-			{ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: fx.occurrenceID, Quantity: 1, UnitPriceCents: 2000, ParticipationID: &part.ID},
 		} {
 			item.PurchaseID = p.ID
 			_, err := r.Purchases.CreatePurchaseItem(ctx, item)
@@ -271,10 +238,8 @@ func TestReceiveDB_ApproveEndToEnd(t *testing.T) {
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
-		Participations:   r.Programs,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Occurrences:      r.Programs,
 		Badges:           badges,
 		Notifier:         notifier,
 		Jobs:             enq,
@@ -313,16 +278,6 @@ func TestReceiveDB_ApproveEndToEnd(t *testing.T) {
 	}
 	if ppStatus != "confirmed" {
 		t.Fatalf("product_purchase status = %s, want confirmed", ppStatus)
-	}
-
-	// program_participations stay registered on approval (D4).
-	var partStatus string
-	err = pool.QueryRow(ctx, "SELECT status FROM program_participations WHERE id = $1", seed.partID).Scan(&partStatus)
-	if err != nil {
-		t.Fatalf("program_participations read: %v", err)
-	}
-	if partStatus != "registered" {
-		t.Fatalf("participation status = %s, want registered", partStatus)
 	}
 
 	emitted := badges.ids()
@@ -405,10 +360,8 @@ func TestReceiveDB_ApproveGiftEmailOnly(t *testing.T) {
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
-		Participations:   r.Programs,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Occurrences:      r.Programs,
 		Badges:           badges,
 		Notifier:         &recordingNotifier{},
 		Jobs:             enq,
@@ -474,10 +427,8 @@ func TestReceiveDB_DuplicateDeliveryIsNoOp(t *testing.T) {
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
-		Participations:   r.Programs,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Occurrences:      r.Programs,
 		Badges:           badges,
 		Notifier:         notifier,
 		Jobs:             enq,
@@ -532,10 +483,8 @@ func TestReceiveDB_RefundEndToEnd(t *testing.T) {
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
-		Participations:   r.Programs,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Occurrences:      r.Programs,
 		Badges:           badges,
 		Notifier:         notifier,
 		Jobs:             enq,
@@ -578,15 +527,6 @@ func TestReceiveDB_RefundEndToEnd(t *testing.T) {
 	}
 	if ppStatus != "cancelled" {
 		t.Fatalf("product_purchase status = %s, want cancelled", ppStatus)
-	}
-
-	var partStatus string
-	err = pool.QueryRow(ctx, "SELECT status FROM program_participations WHERE id = $1", seed.partID).Scan(&partStatus)
-	if err != nil {
-		t.Fatalf("program_participations read: %v", err)
-	}
-	if partStatus != "cancelled" {
-		t.Fatalf("participation status = %s, want cancelled", partStatus)
 	}
 
 	// Badge emitted on approve, revoked on refund.
