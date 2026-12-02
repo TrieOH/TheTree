@@ -71,7 +71,7 @@ type Trusted struct {
 // e.g. "univents,10.0.0.0/8".
 func ParseTrusted(list string) (Trusted, error) {
 	t := Trusted{hosts: map[string]bool{}}
-	for _, item := range strings.Split(list, ",") {
+	for item := range strings.SplitSeq(list, ",") {
 		item = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(item)), ".")
 		switch {
 		case item == "":
@@ -82,7 +82,8 @@ func ParseTrusted(list string) (Trusted, error) {
 			}
 			t.nets = append(t.nets, p.Masked())
 		default:
-			if ip, err := netip.ParseAddr(item); err == nil {
+			ip, err := netip.ParseAddr(item)
+			if err == nil {
 				t.nets = append(t.nets, netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()))
 				continue
 			}
@@ -117,7 +118,7 @@ func (t Trusted) allows(ip netip.Addr) bool { return IsPublic(ip) || t.trustsIP(
 func (t Trusted) CheckURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrNotPublic, err)
+		return fmt.Errorf("%w: %w", ErrNotPublic, err)
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if host == "" {
@@ -125,7 +126,7 @@ func (t Trusted) CheckURL(raw string) error {
 	}
 	ip, ipErr := netip.ParseAddr(host)
 	trusted := t.trustsHost(host) || (ipErr == nil && t.trustsIP(ip))
-	if u.Scheme != "https" && !(trusted && u.Scheme == "http") {
+	if u.Scheme != "https" && (!trusted || u.Scheme != "http") {
 		return fmt.Errorf("%w: the URL must use https", ErrNotPublic)
 	}
 	if trusted {
@@ -166,7 +167,8 @@ func (t Trusted) NewClient(timeout time.Duration) *resty.Client {
 	open := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	guarded := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: t.control}
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if host, _, err := net.SplitHostPort(addr); err == nil && t.trustsHost(host) {
+		host, _, err := net.SplitHostPort(addr)
+		if err == nil && t.trustsHost(host) {
 			return open.DialContext(ctx, network, addr)
 		}
 		return guarded.DialContext(ctx, network, addr)

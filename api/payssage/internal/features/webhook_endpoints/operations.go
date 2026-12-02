@@ -34,7 +34,8 @@ func (o *Operations) Create(ctx context.Context, input models.CreateWebhookEndpo
 		return nil, err
 	}
 
-	if err := o.Trusted.CheckURL(input.URL); err != nil {
+	err = o.Trusted.CheckURL(input.URL)
+	if err != nil {
 		return nil, errs.ErrWebhookURLNotAllowed
 	}
 

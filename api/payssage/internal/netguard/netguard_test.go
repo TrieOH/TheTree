@@ -95,7 +95,8 @@ func TestTrustedHosts(t *testing.T) {
 			t.Errorf("CheckURL(%q) = %v, want ok=%v", raw, err, ok)
 		}
 	}
-	if _, err := ParseTrusted("10.0.0.0/99"); err == nil {
+	_, err = ParseTrusted("10.0.0.0/99")
+	if err == nil {
 		t.Error("ParseTrusted accepted a bad CIDR")
 	}
 }
@@ -115,7 +116,8 @@ func TestClientTrustedHostReachesInternal(t *testing.T) {
 	if err != nil || resp.String() != "ok" {
 		t.Fatalf("trusted host: resp %v err %v", resp, err)
 	}
-	if _, err := c.R().Get(internal.URL); !errors.Is(err, ErrNotPublic) {
+	_, err = c.R().Get(internal.URL)
+	if !errors.Is(err, ErrNotPublic) {
 		t.Fatalf("untrusted IP: err = %v, want ErrNotPublic", err)
 	}
 }
