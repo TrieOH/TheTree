@@ -20,6 +20,8 @@ type Deps struct {
 	Wallets   ports.WalletRepo
 	Orgs      ports.OrganizationRepo
 	Authz     *authz.Service
+	// Trusted is the operator's allowlist of internal webhook hosts.
+	Trusted netguard.Trusted
 }
 
 type Operations struct{ Deps }
@@ -32,7 +34,7 @@ func (o *Operations) Create(ctx context.Context, input models.CreateWebhookEndpo
 		return nil, err
 	}
 
-	if err := netguard.CheckURL(input.URL); err != nil {
+	if err := o.Trusted.CheckURL(input.URL); err != nil {
 		return nil, errs.ErrWebhookURLNotAllowed
 	}
 

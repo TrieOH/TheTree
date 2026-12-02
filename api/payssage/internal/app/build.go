@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"lib/backend"
@@ -39,6 +40,10 @@ const httpTimeout = 15 * time.Second
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		httpClient := resty.New().SetTimeout(httpTimeout)
+		trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
+		if err != nil {
+			return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
+		}
 
 		q := sqlc.New(d.DB)
 		orgsRepo := orgs.NewRepo(q)
@@ -65,7 +70,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Events:     eventsRepo,
 			Endpoints:  endpointsRepo,
 			// Tenant URLs get their own client that only reaches public IPs.
-			HTTPClient: netguard.NewClient(httpTimeout),
+			HTTPClient: trusted.NewClient(httpTimeout),
 			Enqueuer:   d.Jobs,
 		}), jobs.Periodic()...)
 
@@ -96,6 +101,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			})),
 			webhookEndpointsHandlers: webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
 				Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+				Trusted: trusted,
 			})),
 			webhookEventsHandlers: webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 				Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,

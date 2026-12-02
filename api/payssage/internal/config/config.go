@@ -17,6 +17,11 @@ type Config struct {
 	// TestMode turns on the /testmode routes, which fake provider outcomes.
 	// Never on in production.
 	TestMode bool `env:"TEST_MODE"`
+
+	// WebhookTrustedHosts lists internal destinations tenant webhooks may
+	// reach (hostnames, IPs, CIDRs, comma-separated), e.g. a sibling service
+	// on the same Docker network. Empty allows public hosts only.
+	WebhookTrustedHosts string `env:"WEBHOOK_TRUSTED_HOSTS"`
 }
 
 type MercadoPagoConfig struct {

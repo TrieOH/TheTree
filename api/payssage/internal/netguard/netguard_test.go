@@ -3,6 +3,7 @@ package netguard
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -47,7 +48,7 @@ func TestCheckURL(t *testing.T) {
 		"https://intranet/hook":                        false,
 		"https:///nohost":                              false,
 	} {
-		err := CheckURL(raw)
+		err := Trusted{}.CheckURL(raw)
 		if ok && err != nil {
 			t.Errorf("CheckURL(%q) = %v, want nil", raw, err)
 		}
@@ -65,11 +66,56 @@ func TestClientRefusesLoopback(t *testing.T) {
 	}))
 	defer internal.Close()
 
-	resp, err := NewClient(5 * time.Second).R().SetContext(context.Background()).Post(internal.URL)
+	resp, err := Trusted{}.NewClient(5 * time.Second).R().SetContext(context.Background()).Post(internal.URL)
 	if err == nil {
 		t.Fatalf("reached %s: status %d body %q", internal.URL, resp.StatusCode(), resp.String())
 	}
 	if !errors.Is(err, ErrNotPublic) {
 		t.Fatalf("err = %v, want ErrNotPublic", err)
+	}
+}
+
+func TestTrustedHosts(t *testing.T) {
+	tr, err := ParseTrusted(" univents , 10.0.0.0/8,172.18.0.5 ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for raw, ok := range map[string]bool{
+		"http://univents:8080/webhooks/payssage": true,
+		"https://univents/webhooks":              true,
+		"http://10.1.2.3/hook":                   true,
+		"http://172.18.0.5/hook":                 true,
+		"http://172.18.0.6/hook":                 false,
+		"http://payssage-db:5432/":               false,
+		"http://127.0.0.1:6062/debug/pprof/":     false,
+		"ftp://univents/":                        false,
+	} {
+		err := tr.CheckURL(raw)
+		if ok != (err == nil) {
+			t.Errorf("CheckURL(%q) = %v, want ok=%v", raw, err, ok)
+		}
+	}
+	if _, err := ParseTrusted("10.0.0.0/99"); err == nil {
+		t.Error("ParseTrusted accepted a bad CIDR")
+	}
+}
+
+// A trusted hostname reaches an internal server; the same server by IP
+// stays blocked.
+func TestClientTrustedHostReachesInternal(t *testing.T) {
+	internal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer internal.Close()
+	_, port, _ := net.SplitHostPort(internal.Listener.Addr().String())
+
+	tr, _ := ParseTrusted("localhost")
+	c := tr.NewClient(5 * time.Second)
+	resp, err := c.R().Get("http://localhost:" + port)
+	if err != nil || resp.String() != "ok" {
+		t.Fatalf("trusted host: resp %v err %v", resp, err)
+	}
+	if _, err := c.R().Get(internal.URL); !errors.Is(err, ErrNotPublic) {
+		t.Fatalf("untrusted IP: err = %v, want ErrNotPublic", err)
 	}
 }

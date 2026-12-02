@@ -3,9 +3,13 @@
 // returns an HTTP client that refuses to connect to a non-public address,
 // so a host that resolves (or later rebinds) to an internal IP still can't
 // be reached.
+//
+// Trusted lists the internal hosts the operator allows anyway, e.g. a
+// sibling service on the same Docker network when running on a VPS.
 package netguard
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -56,23 +60,78 @@ func IsPublic(ip netip.Addr) bool {
 	return true
 }
 
+// Trusted is the operator's allowlist of internal destinations: hostnames
+// (matched exactly) and IP prefixes. The zero value trusts nothing.
+type Trusted struct {
+	hosts map[string]bool
+	nets  []netip.Prefix
+}
+
+// ParseTrusted reads a comma-separated list of hostnames, IPs and CIDRs,
+// e.g. "univents,10.0.0.0/8".
+func ParseTrusted(list string) (Trusted, error) {
+	t := Trusted{hosts: map[string]bool{}}
+	for _, item := range strings.Split(list, ",") {
+		item = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(item)), ".")
+		switch {
+		case item == "":
+		case strings.Contains(item, "/"):
+			p, err := netip.ParsePrefix(item)
+			if err != nil {
+				return Trusted{}, fmt.Errorf("trusted host %q: %w", item, err)
+			}
+			t.nets = append(t.nets, p.Masked())
+		default:
+			if ip, err := netip.ParseAddr(item); err == nil {
+				t.nets = append(t.nets, netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()))
+				continue
+			}
+			t.hosts[item] = true
+		}
+	}
+	return t, nil
+}
+
+func (t Trusted) trustsHost(host string) bool {
+	return t.hosts[strings.TrimSuffix(strings.ToLower(host), ".")]
+}
+
+func (t Trusted) trustsIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	for _, p := range t.nets {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// allows reports whether the client may connect to ip.
+func (t Trusted) allows(ip netip.Addr) bool { return IsPublic(ip) || t.trustsIP(ip) }
+
 // CheckURL screens a tenant URL before it is saved: it must be https, and
-// its host can't be an internal name or a non-public IP literal. Hostnames
-// aren't resolved here; the client from NewClient checks the IP it actually
-// connects to.
-func CheckURL(raw string) error {
+// its host can't be an internal name or a non-public IP literal, unless t
+// trusts the host (then http is fine too, as inside a Docker network).
+// Hostnames aren't resolved here; the client from NewClient checks the IP
+// it actually connects to.
+func (t Trusted) CheckURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNotPublic, err)
-	}
-	if u.Scheme != "https" {
-		return fmt.Errorf("%w: the URL must use https", ErrNotPublic)
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if host == "" {
 		return fmt.Errorf("%w: the URL has no host", ErrNotPublic)
 	}
-	if ip, err := netip.ParseAddr(host); err == nil {
+	ip, ipErr := netip.ParseAddr(host)
+	trusted := t.trustsHost(host) || (ipErr == nil && t.trustsIP(ip))
+	if u.Scheme != "https" && !(trusted && u.Scheme == "http") {
+		return fmt.Errorf("%w: the URL must use https", ErrNotPublic)
+	}
+	if trusted {
+		return nil
+	}
+	if ipErr == nil {
 		if !IsPublic(ip) {
 			return fmt.Errorf("%w: %s", ErrNotPublic, ip)
 		}
@@ -88,25 +147,33 @@ func CheckURL(raw string) error {
 
 // control runs after DNS resolution, right before each connect, so it sees
 // the IP actually dialed.
-func control(_, address string, _ syscall.RawConn) error {
+func (t Trusted) control(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrNotPublic, address)
 	}
-	if !IsPublic(ap.Addr()) {
+	if !t.allows(ap.Addr()) {
 		return fmt.Errorf("%w: %s", ErrNotPublic, ap.Addr())
 	}
 	return nil
 }
 
 // NewClient returns a client for calls to tenant URLs: it connects only to
-// public IPs, ignores proxy settings (a proxy would hide the real target from
-// the check) and doesn't follow redirects.
-func NewClient(timeout time.Duration) *resty.Client {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: control}
+// public IPs or ones t trusts (a trusted hostname may resolve anywhere),
+// ignores proxy settings (a proxy would hide the real target from the check)
+// and doesn't follow redirects.
+func (t Trusted) NewClient(timeout time.Duration) *resty.Client {
+	open := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	guarded := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: t.control}
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, _, err := net.SplitHostPort(addr); err == nil && t.trustsHost(host) {
+			return open.DialContext(ctx, network, addr)
+		}
+		return guarded.DialContext(ctx, network, addr)
+	}
 	transport := &http.Transport{
 		Proxy:                 nil,
-		DialContext:           dialer.DialContext,
+		DialContext:           dial,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
 		IdleConnTimeout:       90 * time.Second,
