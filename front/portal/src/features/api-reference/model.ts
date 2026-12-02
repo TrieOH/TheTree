@@ -44,3 +44,29 @@ export function refOf(node: SchemaNode | null | undefined): string | null {
 export const operationAnchor = (op: ApiOperation) => `op-${op.id}`;
 export const schemaAnchor = (name: string) => `model-${name}`;
 export const tagAnchor = (tag: string) => `tag-${tag}`;
+
+export const isPublic = (op: ApiOperation) => op.auth.length === 0;
+
+/**
+ * Problems an operation answers before its handler runs: request validation
+ * when it takes input, and whatever its security schemes' chains answer
+ * (lib/go/httpserver/auth.go, lib/go/backend/identityx). The spec's
+ * x-problems lists only the handler's own.
+ */
+const BEFORE: Record<string, string[]> = {
+  bearerAuth: ["unauthenticated", "invalid-token", "token-expired", "email-not-verified"],
+  apiKeyAuth: ["unauthenticated", "api-keys-not-accepted"],
+};
+
+export function beforeHandler(op: ApiOperation): string[] {
+  const out: string[] = [];
+  if (op.parameters.length || op.requestBody) out.push("validation");
+  for (const scheme of op.auth) for (const slug of BEFORE[scheme] ?? []) if (!out.includes(slug)) out.push(slug);
+  return out;
+}
+
+/** Models are closed <details>; a link to one opens it. */
+export function openModel(name: string) {
+  const details = document.getElementById(schemaAnchor(name));
+  if (details instanceof HTMLDetailsElement) details.open = true;
+}

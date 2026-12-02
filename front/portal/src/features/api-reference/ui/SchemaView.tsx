@@ -2,7 +2,7 @@ import { cn } from "@trieoh/ui-solid";
 import { For, Show, createSignal } from "solid-js";
 import BoxIcon from "~icons/lucide/box";
 import ChevronIcon from "~icons/lucide/chevron-right";
-import { refOf, schemaAnchor, typeLabel, type SchemaNode } from "../model";
+import { openModel, refOf, schemaAnchor, typeLabel, type SchemaNode } from "../model";
 
 /** A type, linking to its model when it is (or holds) a named one; models carry a box icon. */
 export function TypeText(props: { node: SchemaNode | null | undefined }) {
@@ -15,6 +15,7 @@ export function TypeText(props: { node: SchemaNode | null | undefined }) {
       {(name) => (
         <a
           href={`#${schemaAnchor(name())}`}
+          onClick={() => openModel(name())}
           title={`Model ${name()}`}
           class="inline-flex items-center gap-1 font-mono text-[12px] text-accent hover:underline"
         >
