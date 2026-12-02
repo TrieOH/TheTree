@@ -47,7 +47,7 @@ The kit reads a few extensions that plain OpenAPI doesn't have:
 
 | Extension | Where | What it does |
 | --- | --- | --- |
-| `x-problems` | an operation | The problems its handler can answer, by slug, written by hand. The bundle adds the ones answered before the handler and turns them all into error responses. `just gen` fails when the list and the code disagree, and the harness warns about (or panics on, in tests) any problem it answers that isn't listed. See [Errors](/docs/backend/errors). |
+| `x-problems` | an operation | The problems its handler can answer, by slug, written by hand. The bundle adds the ones answered before the handler, marks those in the operation's own `x-before-handler` list, and turns them all into error responses. `just gen` fails when the list and the code disagree, and the harness warns about (or panics on, in tests) any problem it answers that isn't listed. See [Errors](/docs/backend/errors). |
 | `x-before-handler` | `api-spec.yml` | The problems answered before a handler runs: what each security scheme and `x-scope` answers, and what every operation answers (IdentityX's setup guard) |
 | `x-problem` | a schema | Declares a problem: its slug, status, title, and the Go error it comes from. See [Errors](/docs/backend/errors). |
 | `x-shared-errors` | a backend's `problems.yml` | Named errors answered with a shared problem, like `ErrStepNotFound` answered as `not-found` |
