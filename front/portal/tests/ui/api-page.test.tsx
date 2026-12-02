@@ -54,8 +54,9 @@ describe("API reference", () => {
 
     fireEvent.click(view.getByRole("tab", { name: /Problems/ }));
     await waitFor(() => expect(container.querySelector("a[href='/problems/shared/invalid-token']")).toBeNull());
-    // Before-handler problems come from the bearer chain.
-    expect(view.getAllByText("before handler").length).toBeGreaterThan(0);
+    // As the served spec marks them (x-before-handler), never the 500 every endpoint answers.
+    expect(view.getAllByText("before handler")).toHaveLength(op.before.filter((slug) => slug !== "internal-server-error").length);
+    expect(view.queryByText("internal-server-error")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: /invalid-token/ }));
     await waitFor(() => expect(container.querySelector("a[href='/problems/shared/invalid-token']")).not.toBeNull());
   });

@@ -802,7 +802,17 @@ func (b *bundler) operationProblems(bh *beforeHandler, bySlug map[string]*proble
 		}
 		set(responses, code, resp)
 	}
-	set(op, "x-problems", node(slugsOf(byStatus, statuses)))
+	all := slugsOf(byStatus, statuses)
+	set(op, "x-problems", node(all))
+	// Which of them are answered before the handler runs, so readers of the
+	// bundle (the portal's API reference) can tell them apart.
+	answeredBefore := []string{}
+	for _, slug := range all {
+		if slices.Contains(before, slug) {
+			answeredBefore = append(answeredBefore, slug)
+		}
+	}
+	set(op, "x-before-handler", node(answeredBefore))
 	return nil
 }
 

@@ -228,6 +228,11 @@ func TestBundleAddsBeforeHandler(t *testing.T) {
 			t.Errorf("x-problems = %v, want %v", got, want)
 		}
 	}
+	// The bundle marks which of them are answered before the handler.
+	before := dig(t, bundled, "paths", "/pay/{id}", "post", "x-before-handler").([]any)
+	if len(before) != 3 || before[0] != "validation" || before[1] != "unauthenticated" || before[2] != "internal-server-error" {
+		t.Errorf("x-before-handler = %v, want [validation unauthenticated internal-server-error]", before)
+	}
 	// Public and without parameters: only a 500 is answered before it.
 	if got := slugs("/health", "get"); len(got) != 1 || got[0] != "internal-server-error" {
 		t.Errorf("public x-problems = %v, want [internal-server-error]", got)

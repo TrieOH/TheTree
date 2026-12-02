@@ -24,6 +24,7 @@ const op: ApiOperation = {
   requestBody: { contentType: "application/json", schema: null, example: '{\n  "name": "string"\n}', required: true },
   responses: [],
   problems: [],
+  before: [],
 };
 
 const empty: TryValues = { baseUrl: "", credentials: {}, params: {}, body: null };
