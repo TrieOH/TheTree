@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"lib/backend"
@@ -18,6 +19,7 @@ import (
 	"payssage/internal/features/webhook_events"
 	"payssage/internal/features/webhooks"
 	"payssage/internal/jobs"
+	"payssage/internal/netguard"
 	"payssage/internal/openapi"
 	"payssage/internal/providers"
 	"payssage/internal/providers/mercado_pago_provider"
@@ -38,6 +40,10 @@ const httpTimeout = 15 * time.Second
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		httpClient := resty.New().SetTimeout(httpTimeout)
+		trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
+		if err != nil {
+			return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
+		}
 
 		q := sqlc.New(d.DB)
 		orgsRepo := orgs.NewRepo(q)
@@ -63,7 +69,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Deliveries: deliveriesRepo,
 			Events:     eventsRepo,
 			Endpoints:  endpointsRepo,
-			HTTPClient: httpClient,
+			// Tenant URLs get their own client that only reaches public IPs.
+			HTTPClient: trusted.NewClient(httpTimeout),
 			Enqueuer:   d.Jobs,
 		}), jobs.Periodic()...)
 
@@ -94,6 +101,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			})),
 			webhookEndpointsHandlers: webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
 				Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+				Trusted: trusted,
 			})),
 			webhookEventsHandlers: webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 				Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,

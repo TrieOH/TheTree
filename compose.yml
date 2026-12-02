@@ -190,6 +190,9 @@ services:
     env_file:
       - .env
       - api/payssage/.env
+    environment:
+      # Univents gets its payment webhooks over the internal network.
+      WEBHOOK_TRUSTED_HOSTS: ${WEBHOOK_TRUSTED_HOSTS:-univents}
 
   informd:
     container_name: informd

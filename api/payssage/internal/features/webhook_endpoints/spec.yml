@@ -53,7 +53,7 @@ paths:
             example:
               name: Payment events
               url: https://app.example.com/webhooks/payments
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, webhook-url-not-allowed]
       responses:
         '201':
           description: Webhook endpoint created
@@ -139,3 +139,12 @@ components:
             validate: "required,url"
           type: string
           format: uri
+
+    WebhookURLNotAllowed:
+      x-problem:
+        slug: webhook-url-not-allowed
+        status: 400
+        title: Webhook URL Not Allowed
+        description: "Webhook URL not allowed."
+        error: ErrWebhookURLNotAllowed
+        detail: "the webhook url must use https and point to a public host, not localhost or a private, loopback or link-local address"
