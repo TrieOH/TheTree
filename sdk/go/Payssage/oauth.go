@@ -3,6 +3,7 @@ package payssage
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"uuid"
 )
 
@@ -38,8 +39,12 @@ type ConnectProviderPayload struct {
 // and after the flow completes Payssage redirects the browser to
 // FinalRedirectURL.
 func (c *Client) ConnectProvider(ctx context.Context, provider string, req ConnectProviderRequest) (string, error) {
+	switch provider {
+	case "", ".", "..":
+		return "", fmt.Errorf("payssage: invalid provider %q", provider)
+	}
 	var out string
-	err := c.do(ctx, "POST", fmt.Sprintf("/providers/%s/connect", provider), ConnectProviderPayload(req), &out)
+	err := c.do(ctx, "POST", fmt.Sprintf("/providers/%s/connect", url.PathEscape(provider)), ConnectProviderPayload(req), &out)
 	if err != nil {
 		return "", err
 	}
