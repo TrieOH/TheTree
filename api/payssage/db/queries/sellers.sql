@@ -32,3 +32,11 @@ SET credentials = @credentials
 WHERE id = @id
   AND revoked_at IS NULL
   AND credentials->>'refresh_token' = @old_refresh_token::text;
+
+-- name: ListActiveSellersByProviderUserID :many
+-- One provider account can be a seller in several wallets.
+SELECT *
+FROM sellers
+WHERE provider = @provider
+  AND provider_user_id = @provider_user_id
+  AND revoked_at IS NULL;
