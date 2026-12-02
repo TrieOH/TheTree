@@ -20,7 +20,6 @@ type Program struct {
 	Description    *string     `json:"description"`
 	MinAccessLevel *int        `json:"min_access_level"`
 	StaffOnly      bool        `json:"staff_only"`
-	Price          *int64      `json:"price"`
 	BannerURL      *string     `json:"banner_url"`
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      *time.Time  `json:"updated_at"`
@@ -98,7 +97,6 @@ type CreateProgramInput struct {
 	Description    *string
 	MinAccessLevel *int
 	StaffOnly      bool
-	Price          *int64
 }
 
 type PatchProgramInput struct {
@@ -108,7 +106,6 @@ type PatchProgramInput struct {
 	Description    *string
 	MinAccessLevel *int
 	StaffOnly      bool
-	Price          *int64
 	BannerURL      *string
 }
 

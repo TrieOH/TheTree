@@ -63,7 +63,6 @@ func mapPurchaseItem(src sqlc.PurchaseItem) models.PurchaseItem {
 		UnitPriceCents:    src.UnitPriceCents,
 		RegistrationID:    src.RegistrationID,
 		ProductPurchaseID: src.ProductPurchaseID,
-		ParticipationID:   src.ParticipationID,
 	}
 }
 
@@ -145,7 +144,6 @@ func (repo *Repo) CreatePurchaseItem(ctx context.Context, toCreate *models.Purch
 		UnitPriceCents:    toCreate.UnitPriceCents,
 		RegistrationID:    toCreate.RegistrationID,
 		ProductPurchaseID: toCreate.ProductPurchaseID,
-		ParticipationID:   toCreate.ParticipationID,
 	})
 	return database.One(result, err, repo.dbe, mapPurchaseItem)
 }

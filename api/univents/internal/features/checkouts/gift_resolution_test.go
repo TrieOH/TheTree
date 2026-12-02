@@ -43,7 +43,7 @@ func giftRegistration(t *testing.T, r *testrepos.Repos, res *checkouts.CheckoutR
 // attendee_user_id (the ticket is claimable after they create an account)
 // and the email is normalized (trim + lowercase) at checkout.
 func TestCheckout_GiftEmailOnlyUnknownAccount(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -68,7 +68,7 @@ func TestCheckout_GiftEmailOnlyUnknownAccount(t *testing.T) {
 // attendee whose email already has an account is bound to that actor id at
 // checkout (the gift is never left unclaimed for an existing user).
 func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
@@ -92,7 +92,7 @@ func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
 // an attendee whose user_id does not belong to the email is rejected 400
 // (the pair cannot both be true).
 func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	accountID := uuid.New()
@@ -112,7 +112,7 @@ func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
 // check's other side: a user_id claimed for an email that has no account at
 // all is inconsistent — the email cannot belong to the claimed user.
 func TestCheckout_GiftIdWithoutAccountEmail400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -128,7 +128,7 @@ func TestCheckout_GiftIdWithoutAccountEmail400(t *testing.T) {
 // TestCheckout_GiftTwoEmailOnlySameAddress400 pins the cart dedup for
 // accountless recipients: two lines for the same email are one person.
 func TestCheckout_GiftTwoEmailOnlySameAddress400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -146,7 +146,7 @@ func TestCheckout_GiftTwoEmailOnlySameAddress400(t *testing.T) {
 // dedup: an email-only line that resolves to an account collides with an
 // explicit id line for the same person.
 func TestCheckout_GiftResolvedAndExplicitSamePerson400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
@@ -167,7 +167,7 @@ func TestCheckout_GiftResolvedAndExplicitSamePerson400(t *testing.T) {
 // that already holds an active registration is 409, whether the first gift
 // is pending or confirmed.
 func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -198,7 +198,7 @@ func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
 // whether the recipient has an account or not, and nothing is created.
 func TestCheckout_FreeTicketGift400(t *testing.T) {
 	for _, hasAccount := range []bool{false, true} {
-		r, ops, fs, _ := newOps(t, pixFn)
+		r, ops, fs := newOps(t, pixFn)
 		fx := seedStore(t, r)
 		buyerID := uuid.New()
 		fs.actors.seed("buyer@example.com", buyerID)
@@ -223,7 +223,7 @@ func TestCheckout_FreeTicketGift400(t *testing.T) {
 // a free ticket for yourself and a paid ticket for a friend in one cart
 // is fine.
 func TestCheckout_FreeTicketWithPaidGift(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID, friendID := uuid.New(), uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -244,7 +244,7 @@ func TestCheckout_FreeTicketWithPaidGift(t *testing.T) {
 // second account with that email and GetByEmail returns the other one.
 func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 	for _, free := range []bool{false, true} {
-		r, ops, fs, _ := newOps(t, pixFn)
+		r, ops, fs := newOps(t, pixFn)
 		fx := seedStore(t, r)
 		googleID, passwordID := uuid.New(), uuid.New()
 		fs.actors.seed("caio@example.com", googleID)
@@ -273,7 +273,7 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 // TestCheckout_OwnEmailWithOtherUserID400 pins that the purchaser's email
 // can't be paired with someone else's user_id.
 func TestCheckout_OwnEmailWithOtherUserID400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID, otherID := uuid.New(), uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -292,7 +292,7 @@ func TestCheckout_OwnEmailWithOtherUserID400(t *testing.T) {
 // gift stays email-only until the address is verified.
 func TestCheckout_GiftToUnverifiedAccountStaysEmailOnly(t *testing.T) {
 	for _, sendID := range []bool{false, true} {
-		r, ops, fs, _ := newOps(t, pixFn)
+		r, ops, fs := newOps(t, pixFn)
 		fx := seedStore(t, r)
 		buyerID, squatterID := uuid.New(), uuid.New()
 		fs.actors.seed("buyer@example.com", buyerID)
@@ -316,7 +316,7 @@ func TestCheckout_GiftToUnverifiedAccountStaysEmailOnly(t *testing.T) {
 // TestCheckout_UnverifiedPurchaserKeepsOwnTicket pins the exemption: the
 // purchaser's own ticket is tied to them even before they verify.
 func TestCheckout_UnverifiedPurchaserKeepsOwnTicket(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seedUnverified("buyer@example.com", buyerID)

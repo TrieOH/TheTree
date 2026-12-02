@@ -166,7 +166,6 @@ func (o *Operations) CreateProgram(ctx context.Context, payload models.CreatePro
 		Description:    payload.Description,
 		MinAccessLevel: payload.MinAccessLevel,
 		StaffOnly:      payload.StaffOnly,
-		Price:          payload.Price,
 	}
 
 	return o.Programs.Create(ctx, program)
@@ -391,7 +390,6 @@ func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgr
 		Description:    payload.Description,
 		MinAccessLevel: payload.MinAccessLevel,
 		StaffOnly:      payload.StaffOnly,
-		Price:          payload.Price,
 		BannerURL:      payload.BannerURL,
 	}
 
@@ -465,8 +463,8 @@ func (o *Operations) checkProgramAccess(ctx context.Context, occ *models.Program
 
 // Register signs the caller up for an occurrence (self-service). Flow:
 // resolve + permission-check (confirmed ticket, staff_only, access level),
-// refuse checkpoints (attendees never register for them) and paid programs
-// (only checkout sells those), then inside a tx: row-lock the occurrence
+// refuse checkpoints (attendees never register for them), then inside a
+// tx: row-lock the occurrence
 // (serializes concurrent sign-ups), 409 on double registration, 409 when
 // full, insert. The partial
 // unique index
@@ -485,9 +483,6 @@ func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUI
 	}
 	if program.Kind == models.ProgramKindCheckpoint {
 		return nil, errs.ErrRegisterForCheckpoint
-	}
-	if program.Price != nil && *program.Price > 0 {
-		return nil, errs.ErrPaymentRequiredForActivity
 	}
 
 	var part *models.ProgramParticipation

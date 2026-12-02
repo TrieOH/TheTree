@@ -44,7 +44,6 @@ func mapProgram(src sqlc.Program) models.Program {
 		Description:    src.Description,
 		MinAccessLevel: src.MinAccessLevel,
 		StaffOnly:      src.StaffOnly,
-		Price:          &src.Price,
 		BannerURL:      src.BannerUrl,
 		CreatedAt:      src.CreatedAt,
 		UpdatedAt:      src.UpdatedAt,
@@ -95,7 +94,6 @@ func mapMyParticipation(src sqlc.ListActiveProgramParticipationsByEditionAndRegi
 			Description:    src.ProgramDescription,
 			MinAccessLevel: src.ProgramMinAccessLevel,
 			StaffOnly:      src.ProgramStaffOnly,
-			Price:          &src.ProgramPrice,
 			BannerURL:      src.ProgramBannerUrl,
 		},
 		Occurrence: models.ProgramOccurrence{
@@ -122,13 +120,6 @@ func mapParticipant(src sqlc.ListProgramParticipationsByOccurrenceRow) models.Pr
 	}
 }
 
-func priceValue(p *int64) int64 {
-	if p == nil {
-		return 0
-	}
-	return *p
-}
-
 func (repo *Repo) Create(ctx context.Context, toCreate *models.Program) (*models.Program, error) {
 	result, err := repo.db(ctx).CreateProgram(ctx, sqlc.CreateProgramParams{
 		EditionID:      toCreate.EditionID,
@@ -137,7 +128,6 @@ func (repo *Repo) Create(ctx context.Context, toCreate *models.Program) (*models
 		Description:    toCreate.Description,
 		MinAccessLevel: toCreate.MinAccessLevel,
 		StaffOnly:      toCreate.StaffOnly,
-		Price:          priceValue(toCreate.Price),
 	})
 	return database.One(result, err, repo.dbe, mapProgram)
 }
@@ -165,14 +155,6 @@ func (repo *Repo) DeleteOccurrence(ctx context.Context, id uuid.UUID) (*models.P
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Program, error) {
 	result, err := repo.db(ctx).GetProgramByID(ctx, id)
-	return database.One(result, err, repo.dbe, mapProgram)
-}
-
-// GetByIDForUpdate is the row-lock variant used inside the checkout tx
-// (split 7): serializes concurrent checkouts on the same program (price
-// read) before availability is checked.
-func (repo *Repo) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.Program, error) {
-	result, err := repo.db(ctx).GetProgramByIDForUpdate(ctx, id)
 	return database.One(result, err, repo.dbe, mapProgram)
 }
 
@@ -330,7 +312,6 @@ func (repo *Repo) Patch(ctx context.Context, id uuid.UUID, program *models.Progr
 		Description:    program.Description,
 		MinAccessLevel: program.MinAccessLevel,
 		StaffOnly:      program.StaffOnly,
-		Price:          priceValue(program.Price),
 		BannerUrl:      program.BannerURL,
 		ID:             id,
 	})

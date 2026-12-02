@@ -65,12 +65,10 @@ type Deps struct {
 	Purchases        ports.PurchaseRepo
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
-	Participations   ports.ProgramParticipationRepo
-	// TicketTypes, Products and Occurrences lock a late-approved purchase's
+	// TicketTypes and Products lock a late-approved purchase's
 	// item rows before its stock is re-checked, the same lock checkout takes.
 	TicketTypes ports.TicketTypeRepo
 	Products    ports.ProductRepo
-	Occurrences ports.ProgramOccurrenceRepo
 	Badges      Badges
 	Notifier    Notifier
 	Jobs        Jobs
@@ -226,8 +224,6 @@ func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem)
 			_, err = o.TicketTypes.GetByIDForUpdate(ctx, item.ItemID)
 		case models.PurchaseItemTypeProduct:
 			_, err = o.Products.GetVariantByIDForUpdate(ctx, item.ItemID)
-		case models.PurchaseItemTypeProgramOccurrence:
-			_, err = o.Occurrences.GetOccurrenceByIDForUpdate(ctx, item.ItemID)
 		}
 		if err != nil {
 			return err
@@ -238,9 +234,7 @@ func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem)
 
 // flipConfirmed materializes the approval (D4), inside the approve tx:
 // registrations pending→confirmed (+ badge emit — no-op for non-confirmed),
-// product_purchases pending→confirmed, program_participations stay
-// registered (attendance is tracked against the ticket's registration).
-// Then NOTIFYs stock deltas and the purchase event.
+// product_purchases pending→confirmed. Then NOTIFYs stock deltas and the purchase event.
 func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchase) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 	if err != nil {
@@ -274,8 +268,6 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 			if err != nil {
 				return err
 			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			// program_participations stay registered on approval (D4).
 		}
 	}
 
@@ -415,7 +407,7 @@ func (o *Operations) cancel(ctx context.Context, purchase *models.Purchase, to m
 }
 
 // flipCancelled materializes the cancellation (D4), inside the same tx:
-// registrations/product_purchases/participations flipped to cancelled, then
+// registrations/product_purchases flipped to cancelled, then
 // NOTIFY with the purchase's target status (stock freed + purchase event).
 func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchase, to models.PurchaseStatus) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
@@ -442,16 +434,6 @@ func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchas
 				continue
 			}
 			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				telemetry.Log().WarnContext(ctx, "webhook: program item without participation",
-					slog.String("purchase_id", purchase.ID.String()))
-				continue
-			}
-			_, err := o.Participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}
@@ -589,7 +571,7 @@ func (o *Operations) refund(ctx context.Context, purchase *models.Purchase) erro
 }
 
 // flipRefunded materializes the refund (slice 3), inside the same tx:
-// registrations/product_purchases/participations flipped to cancelled and the
+// registrations/product_purchases flipped to cancelled and the
 // ticket badges revoked (a refunded buyer must not keep a badge), then NOTIFY
 // stock deltas (item ids) so the SSE relay re-reads availability. The D9
 // purchase event is deliberately NOT published — the buyer's WS socket closed
@@ -624,16 +606,6 @@ func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase
 				continue
 			}
 			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				telemetry.Log().WarnContext(ctx, "webhook: refunded program item without participation",
-					slog.String("purchase_id", purchase.ID.String()))
-				continue
-			}
-			_, err := o.Participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}

@@ -17,7 +17,7 @@ import (
 // TestGetEditionMyTicket_NoTicketIsNullBody pins the wire contract of "no
 // ticket": a 200 whose body is null, not a panic.
 func TestGetEditionMyTicket_NoTicketIsNullBody(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
 	ctx := idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: uuid.New()}})
@@ -42,7 +42,7 @@ func TestGetEditionMyTicket_NoTicketIsNullBody(t *testing.T) {
 // TestMyTicket_UnverifiedAccountClaimsNothing pins that an account that
 // never proved it owns its email can't take the gift sent to that address.
 func TestMyTicket_UnverifiedAccountClaimsNothing(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)

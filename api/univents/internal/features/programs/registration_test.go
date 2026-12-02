@@ -486,21 +486,6 @@ func TestParticipants_NonStaff403(t *testing.T) {
 	}
 }
 
-func TestRegister_PaidProgram403(t *testing.T) {
-	h := newHarness(t)
-	occ := occurrence(uuid.New(), uuid.New(), new(int(10)))
-	reg := confirmedRegistration(uuid.New(), occ.EditionID)
-	prog := program(occ.ProgramID, nil, false)
-	prog.Price = new(int64(5000))
-	h.stubEligible(t, occ, reg, prog)
-
-	_, err := h.ops.Register(context.Background(), occ.ID, *reg.AttendeeUserID)
-	if !errors.Is(err, errs.ErrPaymentRequiredForActivity) || statusOf(err) != http.StatusForbidden {
-		t.Fatalf("want payment-required 403, got %v", err)
-	}
-	_, _ = mock.Verify(h.participations, mock.Never()).CreateParticipation(mock.AnyContext(), mock.Any[*models.ProgramParticipation]())
-}
-
 func TestRegister_Checkpoint400(t *testing.T) {
 	h := newHarness(t)
 	occ := occurrence(uuid.New(), uuid.New(), new(int(10)))

@@ -80,7 +80,6 @@ func Constraints() database.ConstraintErrors {
 		"chk_purchase_items_quantity_positive": errs.ErrPurchaseItemQuantity,
 		"uniq_purchase_items_ticket_unit":      errs.ErrTicketUnitInPurchase,
 		"uniq_purchase_items_product_line":     errs.ErrProductLineInPurchase,
-		"uniq_purchase_items_program_line":     errs.ErrProgramLineInPurchase,
 
 		// ws_tokens
 		"uniq_ws_tokens_token_hash": errs.ErrWSTokenIssued,

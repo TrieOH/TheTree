@@ -92,11 +92,8 @@ type Deps struct {
 	Events           ports.EventRepo
 	TicketTypes      ports.TicketTypeRepo
 	Products         ports.ProductRepo // product variants (variants live on the products repo)
-	Programs         ports.ProgramRepo
-	Occurrences      ports.ProgramOccurrenceRepo
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
-	Participations   ports.ProgramParticipationRepo
 	Badges           Badges
 	Notifier         Notifier
 	Jobs             Jobs

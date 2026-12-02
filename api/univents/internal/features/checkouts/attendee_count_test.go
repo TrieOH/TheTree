@@ -41,7 +41,7 @@ type regRepo interface {
 // confirmed (paid) registrations count; pending reservations and
 // cancelled/expired rows do not.
 func TestAttendeeCount_CountsConfirmedOnly(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
 	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusConfirmed)
@@ -63,7 +63,7 @@ func TestAttendeeCount_CountsConfirmedOnly(t *testing.T) {
 // TestAttendeeCount_OtherEditionExcluded pins edition scoping: registrations
 // of a sibling edition never leak into the count.
 func TestAttendeeCount_OtherEditionExcluded(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 	other := seedStore(t, r)
 
@@ -83,7 +83,7 @@ func TestAttendeeCount_OtherEditionExcluded(t *testing.T) {
 // TestAttendeeCount_EmptyEditionIsZero pins that an edition with no
 // confirmed registrations is 0, not an error.
 func TestAttendeeCount_EmptyEditionIsZero(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
 	count, err := ops.AttendeeCount(context.Background(), fx.editionID)
@@ -98,7 +98,7 @@ func TestAttendeeCount_EmptyEditionIsZero(t *testing.T) {
 // TestAttendeeCount_UnknownEditionNotFound pins the 404 contract: the count
 // read exists, the edition does not.
 func TestAttendeeCount_UnknownEditionNotFound(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	seedStore(t, r)
 
 	_, err := ops.AttendeeCount(context.Background(), uuid.New())

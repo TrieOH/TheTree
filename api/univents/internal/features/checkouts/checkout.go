@@ -54,8 +54,8 @@ type Payer struct {
 }
 
 // CheckoutLine is one requested cart line. Ticket lines are one-per-person
-// (quantity 1, one attendee); product lines carry quantity; program lines
-// are quantity 1 (one session) and attach to a ticket's registration.
+// (quantity 1, one attendee); product lines carry quantity. Programs aren't
+// sold.
 type CheckoutLine struct {
 	ItemType models.PurchaseItemType
 	ItemID   uuid.UUID
@@ -353,7 +353,7 @@ func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, item
 }
 
 // flipCancelled materializes the revert (D4), inside the revert tx:
-// registrations/product_purchases/participations → cancelled.
+// registrations/product_purchases → cancelled.
 func (o *Operations) flipCancelled(ctx context.Context, items []models.PurchaseItem) error {
 	for _, item := range items {
 		switch item.ItemType {
@@ -370,14 +370,6 @@ func (o *Operations) flipCancelled(ctx context.Context, items []models.PurchaseI
 				continue
 			}
 			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				continue
-			}
-			_, err := o.Participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}

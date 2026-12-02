@@ -51,7 +51,6 @@ paths:
               description: Welcome and keynote session.
               min_access_level: 0
               staff_only: false
-              price: 0
       x-problems: [insufficient-role, not-found]
       responses:
         '201':
@@ -315,9 +314,9 @@ paths:
         caller must hold a confirmed (paid or free) ticket in the
         occurrence's edition, and the activity's access rules apply:
         `staff_only` programs require an event staff role, and
-        `min_access_level` gates on the ticket's access level. Paid
-        programs are sold through checkout only, and checkpoints take no
-        sign-ups, so both are rejected. Inside a transaction the occurrence row is locked, occupancy is checked
+        `min_access_level` gates on the ticket's access level. Checkpoints
+        take no sign-ups, so they are rejected. Programs are free; this is
+        the only way to join one. Inside a transaction the occurrence row is locked, occupancy is checked
         against `max_capacity`, and a duplicate active registration is
         rejected (409) — the partial unique index
         (`uniq_program_participations_active_per_occurrence_attendee`) is
@@ -332,7 +331,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [register-for-checkpoint, access-level, insufficient-role, payment-required-for-activity, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
+      x-problems: [register-for-checkpoint, access-level, insufficient-role, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
       responses:
         '201':
           description: The created participation
@@ -538,10 +537,6 @@ components:
           description: Minimum ticket access level required; null = open to all.
         staff_only:
           type: boolean
-        price:
-          type: [ integer, "null" ]
-          format: int64
-          description: Price in integer cents; null = free.
         banner_url:
           type: [ string, "null" ]
           format: uri
@@ -586,9 +581,6 @@ components:
           minimum: 0
         staff_only:
           type: boolean
-        price:
-          type: [ integer, "null" ]
-          format: int64
 
     PatchProgramRequest:
       type: object
@@ -611,9 +603,6 @@ components:
           minimum: 0
         staff_only:
           type: boolean
-        price:
-          type: [ integer, "null" ]
-          format: int64
         banner_url:
           type: [ string, "null" ]
           format: uri
@@ -786,15 +775,6 @@ components:
         description: "A confirmed ticket is required to register for activities."
         error: ErrTicketRequiredForActivity
         detail: "registering for activities needs a confirmed ticket for the edition; buy a ticket, or finish paying for it, first"
-
-    PaymentRequiredForActivity:
-      x-problem:
-        slug: payment-required-for-activity
-        status: 403
-        title: Payment Required For Activity
-        description: "Paid activities can't be joined by self-service registration."
-        error: ErrPaymentRequiredForActivity
-        detail: "this activity is paid, so it can't be joined by registering; buy it through checkout"
 
     RegisterForCheckpoint:
       x-problem:

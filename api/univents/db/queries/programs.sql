@@ -97,7 +97,6 @@ SELECT
     p.description                  AS program_description,
     p.min_access_level             AS program_min_access_level,
     p.staff_only                   AS program_staff_only,
-    p.price                        AS program_price,
     p.banner_url                   AS program_banner_url,
     po.starts_at                   AS occurrence_starts_at,
     po.ends_at                     AS occurrence_ends_at,
@@ -130,8 +129,8 @@ WHERE pp.occurrence_id = @occurrence_id
 ORDER BY pp.created_at;
 
 -- name: CreateProgram :one
-INSERT INTO programs (edition_id, kind, name, description, min_access_level, staff_only, price)
-VALUES (@edition_id, @kind, @name, @description, @min_access_level, @staff_only, @price)
+INSERT INTO programs (edition_id, kind, name, description, min_access_level, staff_only)
+VALUES (@edition_id, @kind, @name, @description, @min_access_level, @staff_only)
 RETURNING *;
 
 -- name: GetProgramByID :one
@@ -139,16 +138,6 @@ SELECT *
 FROM programs
 WHERE id = @id
   AND deleted_at IS NULL;
-
--- name: GetProgramByIDForUpdate :one
--- Row-lock variant for the checkout tx (split 7): serializes concurrent
--- checkouts on the same program (price read) before availability is
--- checked.
-SELECT *
-FROM programs
-WHERE id = @id
-  AND deleted_at IS NULL
-FOR UPDATE;
 
 -- name: ListProgramsByEdition :many
 SELECT *
@@ -165,7 +154,6 @@ SET
     description      = @description,
     min_access_level = @min_access_level,
     staff_only       = @staff_only,
-    price            = @price,
     banner_url       = @banner_url,
     updated_at       = now()
 WHERE id = @id

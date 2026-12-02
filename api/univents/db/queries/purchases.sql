@@ -4,8 +4,8 @@ VALUES (@edition_id, @purchaser_id, @status, @status_reason, @total_cents, @curr
 RETURNING *;
 
 -- name: CreatePurchaseItem :one
-INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_price_cents, registration_id, product_purchase_id, participation_id)
-VALUES (@purchase_id, @item_type, @item_id, @quantity, @unit_price_cents, @registration_id, @product_purchase_id, @participation_id)
+INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_price_cents, registration_id, product_purchase_id)
+VALUES (@purchase_id, @item_type, @item_id, @quantity, @unit_price_cents, @registration_id, @product_purchase_id)
 RETURNING *;
 
 -- name: GetPurchaseByID :one
@@ -145,10 +145,9 @@ WHERE pv.edition_id = @edition_id
 
 -- name: ListProgramOccurrenceAvailability :many
 -- Stock position for program occurrences: occupancy = active participations
--- (registered/attended/no_show). Paid spots materialize a participation at
--- checkout, so this single count covers both the purchase and self-service
--- paths; cancelled frees the slot (refund/expiry/deregister). base =
--- max_capacity, null = unlimited.
+-- (registered/attended/no_show) from the free sign-up; cancelled frees the
+-- slot. base = max_capacity, null = unlimited. Programs aren't sold, so no
+-- purchase reserves a spot.
 SELECT
     po.id                AS item_id,
     po.max_capacity      AS base_quantity,
