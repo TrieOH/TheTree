@@ -18,6 +18,7 @@ import (
 	"payssage/internal/features/webhook_events"
 	"payssage/internal/features/webhooks"
 	"payssage/internal/jobs"
+	"payssage/internal/netguard"
 	"payssage/internal/openapi"
 	"payssage/internal/providers"
 	"payssage/internal/providers/mercado_pago_provider"
@@ -63,7 +64,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Deliveries: deliveriesRepo,
 			Events:     eventsRepo,
 			Endpoints:  endpointsRepo,
-			HTTPClient: httpClient,
+			// Tenant URLs get their own client that only reaches public IPs.
+			HTTPClient: netguard.NewClient(httpTimeout),
 			Enqueuer:   d.Jobs,
 		}), jobs.Periodic()...)
 

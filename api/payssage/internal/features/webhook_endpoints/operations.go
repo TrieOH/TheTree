@@ -7,7 +7,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"payssage/errs"
 	"payssage/internal/authz"
+	"payssage/internal/netguard"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
@@ -28,6 +30,10 @@ func (o *Operations) Create(ctx context.Context, input models.CreateWebhookEndpo
 	_, err := o.Authz.Wallet(ctx, input.WalletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
+	}
+
+	if err := netguard.CheckURL(input.URL); err != nil {
+		return nil, errs.ErrWebhookURLNotAllowed
 	}
 
 	secretBytes := make([]byte, 32)
