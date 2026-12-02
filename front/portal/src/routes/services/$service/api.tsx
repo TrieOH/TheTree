@@ -177,8 +177,8 @@ function Reference(props: { api: ApiModel }) {
   );
 
   return (
-    <div class="grid justify-end gap-10 lg:grid-cols-[minmax(0,860px)_260px] xl:grid-cols-[minmax(0,860px)_280px]">
-      <div class="min-w-0 pb-36 lg:pt-8">
+    <div class="grid lg:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_280px]">
+      <div class="min-w-0 pb-36 lg:px-8 lg:pt-8">
         {/* Phones and tablets: a bar that says where you are and opens the list. */}
         <button
           type="button"
@@ -208,7 +208,7 @@ function Reference(props: { api: ApiModel }) {
           <ChevronDownIcon class="size-3.5 text-muted-foreground" />
         </button>
 
-        <div class="flex flex-col gap-9">
+        <div class="mx-auto flex w-full max-w-[860px] flex-col gap-9">
           <header>
             <nav class="flex items-center gap-2 text-[13px] text-muted-foreground">
               <Link to="/services/$service" params={{ service: data().service.id }} class="hover:text-foreground">

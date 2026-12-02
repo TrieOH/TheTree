@@ -265,7 +265,7 @@ export function AppShell(props: { children: JSX.Element }) {
         <SidebarContent />
       </Drawer>
 
-      <main id="main-content" class={cn("min-w-0", wide() ? "px-4 py-6 lg:py-0 lg:pl-6 lg:pr-0" : "px-4 py-10 sm:px-8 lg:py-14")}>
+      <main id="main-content" class={cn("min-w-0", wide() ? "px-4 py-6 lg:p-0" : "px-4 py-10 sm:px-8 lg:py-14")}>
         <div class={cn("mx-auto w-full", !wide() && (dashboard() ? "max-w-[1040px]" : "max-w-[760px]"))}>
           {props.children}
         </div>
