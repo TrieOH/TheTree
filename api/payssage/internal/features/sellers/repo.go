@@ -64,6 +64,14 @@ func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]model
 	return database.Many(sqlcSellers, err, repo.dbe, mapSeller)
 }
 
+func (repo *Repo) ListActiveByProviderUserID(ctx context.Context, provider, providerUserID string) ([]models.Seller, error) {
+	sqlcSellers, err := repo.db(ctx).ListActiveSellersByProviderUserID(ctx, sqlc.ListActiveSellersByProviderUserIDParams{
+		Provider:       provider,
+		ProviderUserID: providerUserID,
+	})
+	return database.Many(sqlcSellers, err, repo.dbe, mapSeller)
+}
+
 func (repo *Repo) ReplaceCredentials(ctx context.Context, id uuid.UUID, oldRefreshToken string, credentials []byte) (bool, error) {
 	n, err := repo.db(ctx).ReplaceSellerCredentials(ctx, sqlc.ReplaceSellerCredentialsParams{
 		ID:              id,

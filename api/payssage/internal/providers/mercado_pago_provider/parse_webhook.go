@@ -1,6 +1,7 @@
 package mercado_pago_provider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,12 +11,15 @@ import (
 	"net/http"
 	"payssage/errs"
 	"payssage/models"
+	"slices"
+	"uuid"
 )
 
 func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (*models.WebhookParseResult, error) {
 	var envelope struct {
-		Type   string `json:"type"`
-		Action string `json:"action"`
+		Type   string      `json:"type"`
+		Action string      `json:"action"`
+		UserID json.Number `json:"user_id"` // the MP account the payment belongs to
 		Data   struct {
 			ID string `json:"id"`
 		} `json:"data"`
@@ -34,44 +38,18 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		return nil, errs.ErrWebhookMissingDataID
 	}
 
+	var mpResp *mpPaymentResponse
 	intent, err := p.intents.GetByProviderTransactionID(ctx, "mercadopago", envelope.Data.ID)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, &errs.WebhookIntentNotFoundError{PaymentID: envelope.Data.ID}
-		}
-		return nil, fmt.Errorf("resolve intent for payment %s: %w", envelope.Data.ID, err)
+	switch {
+	case err == nil:
+		mpResp, err = p.fetchIntentPayment(ctx, intent, envelope.Data.ID)
+	case errors.Is(err, database.ErrNotFound):
+		intent, mpResp, err = p.resolveByReference(ctx, envelope.UserID.String(), envelope.Data.ID)
+	default:
+		err = fmt.Errorf("resolve intent for payment %s: %w", envelope.Data.ID, err)
 	}
-
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
-	if err != nil {
-		return nil, fmt.Errorf("resolve seller: %w", err)
-	}
-
-	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
 		return nil, err
-	}
-	if accessToken == "" {
-		return nil, &errs.WebhookSellerTokenMissingError{SellerID: seller.ID, IntentID: intent.ID}
-	}
-
-	var mpResp mpPaymentResponse
-	var mpErr map[string]any
-
-	resp, err := p.httpClient.R().
-		SetContext(ctx).
-		SetHeader("Authorization", "Bearer "+accessToken).
-		SetResult(&mpResp).
-		SetResultError(&mpErr).
-		Get("https://api.mercadopago.com/v1/payments/" + envelope.Data.ID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: mercadopago fetch payment request: %w", errs.ErrProviderRequestFailed, err)
-	}
-	if resp.IsStatusFailure() {
-		return nil, mapMPError(ctx, "fetch payment", resp.StatusCode(), resp.ResultError(),
-			slog.String("intent_id", intent.ID.String()),
-			slog.String("payment_id", envelope.Data.ID),
-		)
 	}
 
 	intent.Status = p.NormalizeStatus(mpResp.Status)
@@ -79,9 +57,12 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 
 	var providerData models.MercadoPagoIntentData
 	_ = json.Unmarshal(intent.ProviderData, &providerData)
+	// Set when the intent was found by its external_reference.
+	providerData.OrderID = cmp.Or(providerData.OrderID, envelope.Data.ID)
+	providerData.TransactionID = cmp.Or(providerData.TransactionID, envelope.Data.ID)
 	providerData.OrderStatus = mpResp.Status
 	providerData.OrderStatusDetail = mpResp.StatusDetail
-	applySettlement(&providerData, &mpResp)
+	applySettlement(&providerData, mpResp)
 	providerDataBytes, err := json.Marshal(&providerData)
 	if err != nil {
 		return nil, fmt.Errorf("marshal provider data: %w", err)
@@ -100,4 +81,103 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		EventType:    "payment." + string(updatedIntent.Status),
 		StatusDetail: (*string)(updatedIntent.StatusDetail),
 	}, nil
+}
+
+// fetchIntentPayment reads a payment from MercadoPago with the token of the
+// intent's seller.
+func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent, paymentID string) (*mpPaymentResponse, error) {
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve seller: %w", err)
+	}
+	accessToken, err := p.sellerAccessToken(ctx, seller)
+	if err != nil {
+		return nil, err
+	}
+	if accessToken == "" {
+		return nil, &errs.WebhookSellerTokenMissingError{SellerID: seller.ID, IntentID: intent.ID}
+	}
+	return p.fetchPayment(ctx, accessToken, paymentID, slog.String("intent_id", intent.ID.String()))
+}
+
+// resolveByReference finds the intent of a payment that no intent knows yet:
+// checkout saves the intent before charging, so a payment whose answer was
+// lost, or whose webhook beats checkout's update, has an intent without its
+// payment ID. The payment's external_reference is the intent ID. The payment
+// is read with a token of the MP account the webhook names, and the intent's
+// seller must be that account, so a payment can't claim another tenant's
+// intent.
+func (p *Provider) resolveByReference(ctx context.Context, mpUserID, paymentID string) (*models.Intent, *mpPaymentResponse, error) {
+	notFound := &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
+	if mpUserID == "" {
+		return nil, nil, notFound
+	}
+	sellers, err := p.sellers.ListActiveByProviderUserID(ctx, "mercadopago", mpUserID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve sellers of MP user %s: %w", mpUserID, err)
+	}
+
+	// Any of the account's sellers can read the payment. A token error is
+	// returned, not swallowed, so MercadoPago retries the webhook.
+	var accessToken string
+	var tokenErr error
+	for i := range sellers {
+		accessToken, err = p.sellerAccessToken(ctx, &sellers[i])
+		if err != nil {
+			tokenErr = err
+			continue
+		}
+		if accessToken != "" {
+			break
+		}
+	}
+	if accessToken == "" {
+		return nil, nil, cmp.Or(tokenErr, error(notFound))
+	}
+
+	mpResp, err := p.fetchPayment(ctx, accessToken, paymentID)
+	if err != nil {
+		return nil, nil, err
+	}
+	intentID, err := uuid.Parse(mpResp.ExternalReference)
+	if err != nil {
+		return nil, nil, notFound
+	}
+	intent, err := p.intents.GetByID(ctx, intentID)
+	if errors.Is(err, database.ErrNotFound) {
+		return nil, nil, notFound
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve intent %s: %w", intentID, err)
+	}
+
+	ownSeller := slices.ContainsFunc(sellers, func(s models.Seller) bool { return s.ID == intent.SellerID })
+	var providerData models.MercadoPagoIntentData
+	_ = json.Unmarshal(intent.ProviderData, &providerData)
+	// A payment ID already on the intent is another payment for it: leave it.
+	otherPayment := providerData.TransactionID != "" && providerData.TransactionID != paymentID
+	if intent.Provider != "mercadopago" || !ownSeller || otherPayment {
+		return nil, nil, notFound
+	}
+	return intent, mpResp, nil
+}
+
+// fetchPayment GETs a MercadoPago payment.
+func (p *Provider) fetchPayment(ctx context.Context, accessToken, paymentID string, attrs ...any) (*mpPaymentResponse, error) {
+	var mpResp mpPaymentResponse
+	var mpErr map[string]any
+	resp, err := p.httpClient.R().
+		SetContext(ctx).
+		SetHeader("Authorization", "Bearer "+accessToken).
+		SetResult(&mpResp).
+		SetResultError(&mpErr).
+		Get("https://api.mercadopago.com/v1/payments/" + paymentID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: mercadopago fetch payment request: %w", errs.ErrProviderRequestFailed, err)
+	}
+	if resp.IsStatusFailure() {
+		return nil, mapMPError(ctx, "fetch payment", resp.StatusCode(), resp.ResultError(),
+			append(attrs, slog.String("payment_id", paymentID))...)
+	}
+	return &mpResp, nil
 }
