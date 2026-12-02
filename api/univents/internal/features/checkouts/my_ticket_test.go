@@ -7,6 +7,7 @@ import (
 
 	"net/http"
 	checkouts "univents/internal/features/checkouts"
+	"univents/internal/testrepos"
 	"univents/models"
 
 	"sdk/payssage"
@@ -29,6 +30,26 @@ func seedFreeTicket(t *testing.T, r interface {
 		t.Fatalf("seed free ticket: %v", err)
 	}
 	return ticket
+}
+
+// checkoutConfirmedGift checks out a paid ticket for attendee and confirms
+// it the way the webhook does on approval (free tickets can't be gifted).
+func checkoutConfirmedGift(t *testing.T, r *testrepos.Repos, ops *checkouts.Operations, editionID, ticketID, buyerID uuid.UUID, attendee *checkouts.Attendee) {
+	t.Helper()
+	ctx := context.Background()
+	res, err := ops.Checkout(ctx, editionID, buyerID, pixInput(ticketLine(ticketID, attendee)))
+	if err != nil {
+		t.Fatalf("gift checkout: %v", err)
+	}
+	reg := giftRegistration(t, r, res)
+	_, err = r.Purchases.UpdateStatus(ctx, res.PurchaseID, models.PurchaseStatusApproved, nil)
+	if err != nil {
+		t.Fatalf("approve purchase: %v", err)
+	}
+	_, err = r.Registrations.UpdateStatus(ctx, reg.ID, models.RegistrationStatusConfirmed, nil)
+	if err != nil {
+		t.Fatalf("confirm registration: %v", err)
+	}
 }
 
 // TestMyTicket_ReturnsHeldTicket pins the read: a confirmed registration
@@ -177,19 +198,8 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	recipientID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
 
-	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
-	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err != nil {
-		t.Fatalf("gift checkout: %v", err)
-	}
-	// The gift email job was enqueued at confirmation; the badge was not
-	// emitted for real (the free-order emit call happens, but the real
-	// service skips accountless registrations).
-	if len(fs.jobs.giftEmailArgs()) != 1 {
-		t.Fatalf("gifts.send_email jobs = %d, want 1", len(fs.jobs.giftEmailArgs()))
-	}
+	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
+		&checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"})
 
 	// The recipient created their account under the gifted email after the
 	// gift — the claim matches by the account's own email.
@@ -201,8 +211,8 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MyTicket(recipient): %v", err)
 	}
-	if ticket == nil || ticket.TicketType.ID != freeTicket.ID {
-		t.Fatalf("ticket = %+v, want the gifted free ticket", ticket)
+	if ticket == nil || ticket.TicketType.ID != fx.ticketID {
+		t.Fatalf("ticket = %+v, want the gifted ticket", ticket)
 	}
 	if ticket.Status != models.RegistrationStatusConfirmed {
 		t.Fatalf("status = %s, want confirmed", ticket.Status)
@@ -216,10 +226,9 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 		t.Fatalf("attendee_user_id = %v, want the recipient %s (claimed)", reg.AttendeeUserID, recipientID)
 	}
 
-	// The claim emitted the deferred badge: 1 call at checkout (skipped by
-	// the real service for accountless) + 1 at claim.
-	if got := fs.badges.emittedCount(); got != 2 {
-		t.Fatalf("badge emits = %d, want 2 (checkout call + claim emit)", got)
+	// The claim emitted the deferred badge (the paid checkout emits none).
+	if got := fs.badges.emittedCount(); got != 1 {
+		t.Fatalf("badge emits = %d, want 1 (claim emit)", got)
 	}
 }
 
@@ -235,16 +244,11 @@ func TestMyTicket_ClaimIsIdempotent(t *testing.T) {
 	recipientID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
 
-	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
-	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err != nil {
-		t.Fatalf("gift checkout: %v", err)
-	}
+	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
+		&checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"})
 	fs.actors.seed("friend@example.com", recipientID)
 
-	_, err = ops.MyTicket(context.Background(), fx.editionID, recipientID)
+	_, err := ops.MyTicket(context.Background(), fx.editionID, recipientID)
 	if err != nil {
 		t.Fatalf("MyTicket (claim): %v", err)
 	}

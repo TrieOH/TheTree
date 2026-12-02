@@ -127,7 +127,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			})),
 			webhooksHandlers: webhooks.NewHandlers(webhooks.New(webhooks.Deps{
 				Purchases: purchasesRepo, Registrations: registrationsRepo, ProductPurchases: productsRepo,
-				Participations: programsRepo, Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx,
+				Participations: programsRepo, TicketTypes: ticketTypesRepo, Products: productsRepo,
+				Occurrences: programsRepo, Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx,
 				Secret: cfg.PayssageWebhookSecret,
 			})),
 			checkoutsHandlers: checkouts.NewHandlers(checkouts.New(checkouts.Deps{

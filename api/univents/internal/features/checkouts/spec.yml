@@ -37,7 +37,10 @@ paths:
         resolves every ticket attendee's email against IdentityX: an attendee
         without `user_id` is tied to the account when one exists (or stays
         email-only — no account yet); an attendee with both id and email is
-        verified to be the same user (mismatch → 400). Buying N tickets for
+        verified to be the same user (mismatch → 400). A line with the
+        purchaser's own email is the purchaser's ticket, never a gift. Free
+        tickets (price 0) can't be gifted: every free ticket line must be
+        for the purchaser (400). Buying N tickets for
         the same ticket type sends N lines. One active ticket per person per
         edition is enforced — the same attendee cannot appear twice in the
         cart (400), and any attendee who already holds a pending/confirmed
@@ -83,7 +86,7 @@ paths:
                 - item_type: product
                   item_id: 5fa85f64-5717-4562-b3fc-2c963f66afa6
                   quantity: 2
-      x-problems: [attendee-email-unknown, attendee-user-mismatch, card-token-required, duplicate-product-line, duplicate-program-line, edition-not-published, installments-below-one, invalid-item-type, invalid-payment-method, item-not-in-edition, no-items, no-payment-config, one-ticket-per-person, payment-method-id-required, payment-rejected, program-needs-ticket, program-needs-ticket-in-cart, program-quantity, quantity-below-one, ticket-needs-attendee, ticket-needs-attendee-email, ticket-quantity, unknown-item, not-found, badge-emitted, items-unavailable, occurrence-registration-taken, pending-purchase-exists, person-has-ticket, product-line-in-purchase, program-line-in-purchase, ticket-held, ticket-unit-in-purchase, ws-token-issued]
+      x-problems: [attendee-email-unknown, attendee-user-mismatch, card-token-required, free-ticket-gift, duplicate-product-line, duplicate-program-line, edition-not-published, installments-below-one, invalid-item-type, invalid-payment-method, item-not-in-edition, no-items, no-payment-config, one-ticket-per-person, payment-method-id-required, payment-rejected, program-needs-ticket, program-needs-ticket-in-cart, program-quantity, quantity-below-one, ticket-needs-attendee, ticket-needs-attendee-email, ticket-quantity, unknown-item, not-found, badge-emitted, items-unavailable, occurrence-registration-taken, pending-purchase-exists, person-has-ticket, product-line-in-purchase, program-line-in-purchase, ticket-held, ticket-unit-in-purchase, ws-token-issued]
       responses:
         '201':
           description: Purchase created
@@ -596,6 +599,15 @@ components:
         description: "Attendee user_id does not match the email."
         error: ErrAttendeeUserMismatch
         detail: "the attendee's user_id and email belong to different accounts; send one of them, or both for the same account"
+
+    FreeTicketGift:
+      x-problem:
+        slug: free-ticket-gift
+        status: 400
+        title: Free Ticket Gift
+        description: "A free ticket is for someone other than the purchaser."
+        error: ErrFreeTicketGift
+        detail: "free tickets can't be gifted; each person takes their own free ticket"
 
     CardTokenRequired:
       x-problem:
