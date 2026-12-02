@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, waitFor, within } from "@solidjs/testing-library";
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from "@tanstack/solid-router";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadApi, typeLabel } from "../../src/features/api-reference/model";
 import { OperationSection } from "../../src/features/api-reference/ui/OperationSection";
@@ -26,58 +27,62 @@ describe("API reference", () => {
     expect(api?.baseUrl).toBe("{API_URL}");
   });
 
-  it("writes an endpoint out in full, problems folded", async () => {
+  it("opens an endpoint to its tabs, with problems from the auth chain and the handler", async () => {
     const api = (await loadApi("payssage"))!;
     const op = api.tags.flatMap((tag) => tag.operations).find((o) => o.id === "listOrganizationMembers")!;
     const router = createRouter({
       routeTree: createRootRoute({
-        component: () => <OperationSection op={op} service="payssage" auth={api.auth} />,
+        component: () => {
+          const [open, setOpen] = createSignal(false);
+          return (
+            <OperationSection op={op} service="payssage" api={api} open={open()} active={false} query="" onToggle={() => setOpen(!open())} />
+          );
+        },
       }),
       history: createMemoryHistory({ initialEntries: ["/"] }),
     });
     const { container } = render(() => <RouterProvider router={router} />);
     const view = within(container);
 
-    expect(await view.findByText("List organization members")).toBeInTheDocument();
-    expect(view.getByText("organization_id")).toBeInTheDocument();
-    expect(view.getByText(/Auth: bearerAuth/)).toBeInTheDocument();
-    expect(container.querySelector("a[href='#model-OrganizationMember']")?.textContent).toBe("OrganizationMember[]");
+    fireEvent.click(await view.findByRole("button", { name: /List organization members/ }));
+    // Opens on Request.
+    expect(await view.findByText("organization_id")).toBeInTheDocument();
+    expect(view.getByRole("tab", { name: "Request" }).getAttribute("aria-selected")).toBe("true");
 
-    expect(container.querySelector("a[href='/problems/shared/not-found']")).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: /Problems/ }));
-    await waitFor(() => expect(container.querySelector("a[href='/problems/shared/not-found']")).not.toBeNull());
+    fireEvent.click(view.getByRole("tab", { name: "Response" }));
+    await waitFor(() => expect(container.querySelector("a[href='#model-OrganizationMember']")?.textContent).toContain("OrganizationMember[]"));
+
+    fireEvent.click(view.getByRole("tab", { name: /Problems/ }));
+    await waitFor(() => expect(container.querySelector("a[href='/problems/shared/invalid-token']")).toBeNull());
+    // Before-handler problems come from the bearer chain.
+    expect(view.getAllByText("before handler").length).toBeGreaterThan(0);
+    fireEvent.click(view.getByRole("button", { name: /invalid-token/ }));
+    await waitFor(() => expect(container.querySelector("a[href='/problems/shared/invalid-token']")).not.toBeNull());
   });
 
-  it("opens a try-it overlay whose snippet follows the fields", async () => {
+  it("tries an endpoint from an address bar whose snippet follows the fields", async () => {
     const api = (await loadApi("payssage"))!;
     const op = api.tags.flatMap((tag) => tag.operations).find((o) => o.id === "listOrganizationMembers")!;
     const router = createRouter({
       routeTree: createRootRoute({
-        component: () => <OperationSection op={op} service="payssage" auth={api.auth} />,
+        component: () => <OperationSection op={op} service="payssage" api={api} open active={false} query="" onToggle={() => {}} />,
       }),
       history: createMemoryHistory({ initialEntries: ["/"] }),
     });
     const { container } = render(() => <RouterProvider router={router} />);
-    const view = within(document.body);
+    const view = within(container);
 
-    fireEvent.click(await within(container).findByRole("button", { name: "Try it" }));
-    const dialog = await view.findByRole("dialog");
-    const panel = within(dialog);
+    fireEvent.click(await view.findByRole("tab", { name: /Try/ }));
+    const send = await view.findByRole("button", { name: /Send/ });
+    expect(send).toBeDisabled();
+    expect(view.getByText("Set API_URL with the globe to send.")).toBeInTheDocument();
 
-    expect(panel.getByRole("button", { name: /Send/ })).toBeDisabled();
-    // Send comes first, above the fields; the header has the dialog's close button.
-    const sendButton = panel.getByRole("button", { name: /Send/ });
-    expect(sendButton.compareDocumentPosition(panel.getByLabelText("Base URL")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(panel.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
-    expect(panel.getByText("Set the base URL to send.")).toBeInTheDocument();
-    await waitFor(() => expect(dialog.textContent).toContain("{API_URL}/organizations/{organization_id}/members"));
+    fireEvent.input(view.getByLabelText(/organization_id/), { target: { value: "org_9" } });
+    fireEvent.input(view.getByLabelText("Base URL"), { target: { value: "http://localhost:8080" } });
+    await waitFor(() => expect(container.textContent).toContain("http://localhost:8080/organizations/org_9/members"));
+    expect(view.getByRole("button", { name: /Send/ })).toBeEnabled();
 
-    fireEvent.input(panel.getByLabelText(/organization_id/), { target: { value: "org_9" } });
-    fireEvent.input(panel.getByLabelText("Base URL"), { target: { value: "http://localhost:8080" } });
-    await waitFor(() => expect(dialog.textContent).toContain("http://localhost:8080/organizations/org_9/members"));
-    expect(panel.getByRole("button", { name: /Send/ })).toBeEnabled();
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    fireEvent.input(view.getByLabelText("Base URL"), { target: { value: "{{NOPE}}" } });
+    await waitFor(() => expect(view.getByText(/\{\{NOPE\}\} isn't a variable yet/)).toBeInTheDocument());
   });
 });
