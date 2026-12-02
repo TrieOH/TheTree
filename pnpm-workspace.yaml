@@ -157,6 +157,7 @@ overrides:
   seroval: 1.6.11
   seroval-plugins: 1.6.11
   source-map-js: ">=1.2.2 <2"
+  ws: ">=8.23.0"
 
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
