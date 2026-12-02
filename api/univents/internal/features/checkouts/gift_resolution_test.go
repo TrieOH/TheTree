@@ -236,3 +236,48 @@ func TestCheckout_GiftEmailOnlyFreeOrder(t *testing.T) {
 	// Badge emission for accountless recipients is deferred (no profile to
 	// attach it to) — covered by the badges-package unit test.
 }
+
+// TestCheckout_GiftToUnverifiedAccountStaysEmailOnly pins that an account
+// that never verified its email doesn't receive the gift: anyone can sign up
+// with someone else's address. With or without the account's id sent, the
+// gift stays email-only until the address is verified.
+func TestCheckout_GiftToUnverifiedAccountStaysEmailOnly(t *testing.T) {
+	for _, sendID := range []bool{false, true} {
+		r, ops, fs, _ := newOps(t, pixFn)
+		fx := seedStore(t, r)
+		buyerID, squatterID := uuid.New(), uuid.New()
+		fs.actors.seed("buyer@example.com", buyerID)
+		fs.actors.seedUnverified("friend@example.com", squatterID)
+
+		attendee := &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}
+		if sendID {
+			attendee.UserID = &squatterID
+		}
+		res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(ticketLine(fx.ticketID, attendee)))
+		if err != nil {
+			t.Fatalf("Checkout (id sent: %v): %v", sendID, err)
+		}
+		reg := giftRegistration(t, r, res)
+		if reg.AttendeeUserID != nil {
+			t.Fatalf("attendee_user_id = %v (id sent: %v), want nil: the account isn't verified", reg.AttendeeUserID, sendID)
+		}
+	}
+}
+
+// TestCheckout_UnverifiedPurchaserKeepsOwnTicket pins the exemption: the
+// purchaser's own ticket is tied to them even before they verify.
+func TestCheckout_UnverifiedPurchaserKeepsOwnTicket(t *testing.T) {
+	r, ops, fs, _ := newOps(t, pixFn)
+	fx := seedStore(t, r)
+	buyerID := uuid.New()
+	fs.actors.seedUnverified("buyer@example.com", buyerID)
+
+	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID))))
+	if err != nil {
+		t.Fatalf("Checkout: %v", err)
+	}
+	reg := giftRegistration(t, r, res)
+	if reg.AttendeeUserID == nil || *reg.AttendeeUserID != buyerID {
+		t.Fatalf("attendee_user_id = %v, want the purchaser %s", reg.AttendeeUserID, buyerID)
+	}
+}

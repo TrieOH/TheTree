@@ -306,6 +306,8 @@ func (o *Operations) ListByUser(ctx context.Context, userID uuid.UUID) (*models.
 // badge appears the moment the recipient's profile loads. A profile
 // requires an account, so the account email deterministically resolves the
 // gifts — no edition-scoped UI visit needed (unlike the my-ticket claim).
+// Only a verified email claims: anyone can sign up with someone else's
+// address, and this read is public, so no middleware checked it.
 // Best-effort: a claim or emit hiccup is logged and never fails the read
 // (badges must render even if IdentityX is flaky).
 func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
@@ -315,7 +317,7 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 			slog.String("user_id", userID.String()), telemetry.Err(err))
 		return
 	}
-	if actor.Email == nil {
+	if actor.Email == nil || actor.VerifiedAt == nil {
 		return
 	}
 	email := strings.TrimSpace(strings.ToLower(*actor.Email))

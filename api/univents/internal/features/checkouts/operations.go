@@ -295,8 +295,9 @@ func (o *Operations) MyTicket(ctx context.Context, editionID, userID uuid.UUID) 
 // IdentityX) is matched against active gifts (attendee_user_id NULL) and
 // the registration is tied to their actor id. A confirmed claim emits the
 // deferred badge. Idempotent: once claimed, the id is set and the my-ticket
-// read finds the registration directly (this path no longer runs). No gift
-// → nil, nil.
+// read finds the registration directly (this path no longer runs). Only a
+// verified email claims: anyone can sign up with someone else's address. No
+// gift → nil, nil.
 func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, userID uuid.UUID) (*models.Registration, error) {
 	actor, err := o.Actors.GetByID(ctx, userID)
 	if err != nil {
@@ -306,8 +307,8 @@ func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, use
 		}
 		return nil, err
 	}
-	if actor.Email == nil {
-		//nolint:nilnil // no email on the account — cannot match a gift
+	if actor.Email == nil || actor.VerifiedAt == nil {
+		//nolint:nilnil // no verified email on the account — cannot match a gift
 		return nil, nil
 	}
 	email := strings.TrimSpace(strings.ToLower(*actor.Email))

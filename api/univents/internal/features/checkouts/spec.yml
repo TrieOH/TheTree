@@ -190,7 +190,7 @@ paths:
         registration (`attendee_user_id` = caller) in `pending` (reserved,
         unpaid) or `confirmed` (paid) state — with its ticket type, so the
         front can show upgrade options on the more expensive ticket types.
-        `data` is `null` when the caller holds no ticket (normal flow: they
+        The body is `null` when the caller holds no ticket (normal flow: they
         buy fresh). Read-only; never transitions state. The upgrade itself
         is a follow-up — this is only the "what do I hold" read.
       security:

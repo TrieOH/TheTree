@@ -1,11 +1,20 @@
 -- name: UpsertBadgeEmission :one
 INSERT INTO badge_emissions (edition_id, user_id, origin, registration_id)
 VALUES (@edition_id, @user_id, @origin, @registration_id)
+-- A re-emission for a new registration (a refund, then a new ticket) moves
+-- the badge to it, so that registration's refund revokes it, and clears the
+-- email mark so the new ticket's badge is emailed. A retry for the same
+-- registration keeps the mark: the email goes out once.
 ON CONFLICT (edition_id, user_id, origin) DO UPDATE
 SET
-    status        = 'active',
-    status_reason = NULL,
-    updated_at    = now()
+    status          = 'active',
+    status_reason   = NULL,
+    registration_id = EXCLUDED.registration_id,
+    email_sent_at   = CASE
+        WHEN badge_emissions.registration_id IS DISTINCT FROM EXCLUDED.registration_id THEN NULL
+        ELSE badge_emissions.email_sent_at
+    END,
+    updated_at      = now()
 RETURNING *;
 
 -- name: RevokeBadgeEmission :exec

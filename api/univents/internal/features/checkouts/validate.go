@@ -107,6 +107,10 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 //     email has one (existing account — the gift is already bound to the
 //     person); otherwise the gift stays email-only (nil user id, the
 //     recipient claims it after creating an account).
+//   - an account whose email isn't verified never gets someone else's
+//     ticket: anyone can sign up with another person's address. The gift
+//     stays email-only, with or without a user id sent, and is claimed once
+//     the address is verified. The purchaser's own line is exempt.
 //   - attendee with both id and email → the email must resolve to that
 //     same actor (GetByEmail + id compare): a different actor, or an email
 //     with no account at all, is a 400 — the pair is inconsistent.
@@ -117,7 +121,7 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 // them lowercased. A failure to reach IdentityX fails the checkout closed:
 // an attendee whose account cannot be verified must not be silently gifted
 // as email-only (they may hold a ticket already).
-func (o *Operations) resolveAttendees(ctx context.Context, lines []CheckoutLine) ([]CheckoutLine, error) {
+func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID, lines []CheckoutLine) ([]CheckoutLine, error) {
 	out := append([]CheckoutLine(nil), lines...)
 	seen := make(map[string]bool, len(out))
 	for i := range out {
@@ -147,6 +151,13 @@ func (o *Operations) resolveAttendees(ctx context.Context, lines []CheckoutLine)
 			return nil, fielderr.On(errs.ErrAttendeeEmailUnknown, fmt.Sprintf("items[%d].attendee.email", i), email)
 		case errors.Is(err, ports.ErrActorNotFound):
 			// No account yet — email-only gift; keep the nil user id.
+		case actor.VerifiedAt == nil && actor.ID != purchaserID:
+			// Unverified account — the address isn't proven theirs, so the
+			// gift waits for whoever verifies it.
+			if line.Attendee.UserID != nil && *line.Attendee.UserID != actor.ID {
+				return nil, fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), line.Attendee.UserID.String())
+			}
+			line.Attendee.UserID = nil
 		case line.Attendee.UserID == nil:
 			line.Attendee.UserID = &actor.ID
 		case actor.ID != *line.Attendee.UserID:

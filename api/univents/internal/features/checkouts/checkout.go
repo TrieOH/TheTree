@@ -132,7 +132,7 @@ func (o *Operations) Checkout(ctx context.Context, editionID, purchaserID uuid.U
 	//    (HTTP — outside the tx): tie the account's actor id when the email
 	//    has one, verify id+email pairs, dedupe the cart. Mismatches and
 	//    unknown emails with a claimed id → 400.
-	lines, err = o.resolveAttendees(ctx, lines)
+	lines, err = o.resolveAttendees(ctx, purchaserID, lines)
 	if err != nil {
 		return nil, err
 	}
