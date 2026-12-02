@@ -79,7 +79,10 @@ export interface ApiOperation {
   requestBody: (ApiBody & { required: boolean }) | null;
   /** Successful responses; failures are the problem slugs below. */
   responses: ApiResponse[];
+  /** Every problem it can answer (the bundle's x-problems). */
   problems: string[];
+  /** Those of them answered before the handler runs (the bundle's x-before-handler). */
+  before: string[];
 }
 
 export interface ApiAuth {
@@ -238,6 +241,7 @@ function rawModel(doc: Json): ApiModel {
         requestBody: body ? { ...body, required: resolve(doc, op.requestBody).required === true } : null,
         responses,
         problems: Array.isArray(op["x-problems"]) ? (op["x-problems"] as string[]) : [],
+        before: Array.isArray(op["x-before-handler"]) ? (op["x-before-handler"] as string[]) : [],
       };
       for (const tag of (op.tags as string[] | undefined) ?? ["other"]) {
         byTag.set(tag, [...(byTag.get(tag) ?? []), operation]);

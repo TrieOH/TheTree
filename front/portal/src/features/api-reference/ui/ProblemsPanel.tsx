@@ -5,7 +5,7 @@ import ChevronIcon from "~icons/lucide/chevron-right";
 import type { ServiceId } from "@/features/catalog/services";
 import { exampleBody, findProblem, statusText, type ProblemDoc, type ProblemSet } from "@/features/problems/model";
 import { StatusPill } from "@/features/problems/ui/ProblemList";
-import { beforeHandler, type ApiOperation } from "../model";
+import type { ApiOperation } from "../model";
 import { Fold } from "./Fold";
 
 export interface ProblemRow {
@@ -15,7 +15,12 @@ export interface ProblemRow {
   before: boolean;
 }
 
-/** Every problem an operation can answer, lowest status first. */
+/**
+ * Every problem an operation can answer, lowest status first, as the served
+ * spec lists them: its x-problems, with x-before-handler marking those
+ * answered by auth or validation. The 500 every endpoint can answer is
+ * left out, as the page's overview says.
+ */
 export function problemRows(op: ApiOperation, service: ServiceId): ProblemRow[] {
   const find = (slug: string) => {
     const own = findProblem(service, slug);
@@ -23,50 +28,18 @@ export function problemRows(op: ApiOperation, service: ServiceId): ProblemRow[] 
     const shared = findProblem("shared", slug);
     return shared ? { problem: shared, set: "shared" as ProblemSet } : null;
   };
-  const before = beforeHandler(op);
-  const rows = [
-    ...before.map((slug) => ({ slug, before: true })),
-    ...op.problems.filter((slug) => !before.includes(slug)).map((slug) => ({ slug, before: false })),
-  ].flatMap(({ slug, before }) => {
-    const found = find(slug);
-    return found ? [{ ...found, before }] : [];
-  });
-  return rows.sort(
-    (a, b) =>
-      a.problem.status - b.problem.status ||
-      Number(a.before) - Number(b.before) ||
-      a.problem.slug.localeCompare(b.problem.slug),
-  );
-}
-
-// What the shared problems send as `detail` when the spec gives none: the
-// text of the Go error that matched (lib/go/httpserver/auth.go,
-// lib/go/backend/identityx, lib/go/authz). Typed errors vary.
-const KNOWN: Record<string, { bearer?: string; all?: string[]; varies?: string }> = {
-  unauthenticated: {
-    bearer: "this operation needs a bearer token; send it as Authorization: Bearer <token>",
-    all: [
-      "no authentication provided: expected X-API-Key or Authorization: Bearer <token>",
-      "this operation needs an API key; send it in the X-API-Key header",
-    ],
-  },
-  "email-not-verified": { all: ["verified email required"] },
-  "insufficient-role": { all: ["your role here doesn't allow this operation; ask an admin or the owner for a higher role"] },
-  "api-keys-not-accepted": { all: ["this service doesn't accept API keys; send a bearer token from IdentityX instead"] },
-  "not-found": { all: ["not found"], varies: "or names what's missing, like “event not found”" },
-  validation: { varies: "names what's wrong; errors lists each field" },
-  "invalid-token": {
-    varies: "says what's wrong with the token: it doesn't parse, its signature or issuer is wrong, or it isn't valid yet",
-  },
-  "token-expired": { varies: "says when the token expired" },
-};
-
-function detailsOf(problem: ProblemDoc, op: ApiOperation): { list: string[]; varies?: string } {
-  if (problem.detail) return { list: [problem.detail] };
-  const known = KNOWN[problem.slug];
-  if (!known) return { list: [], varies: "the text of the error that matched" };
-  const list = known.bearer && op.auth.includes("bearerAuth") ? [known.bearer] : (known.all ?? []);
-  return { list, varies: known.varies };
+  return op.problems
+    .filter((slug) => slug !== "internal-server-error")
+    .flatMap((slug) => {
+      const found = find(slug);
+      return found ? [{ ...found, before: op.before.includes(slug) }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.problem.status - b.problem.status ||
+        Number(a.before) - Number(b.before) ||
+        a.problem.slug.localeCompare(b.problem.slug),
+    );
 }
 
 /** The Problems tab: grouped by status, each row opening in place. */
@@ -101,11 +74,8 @@ function Row(props: { row: ProblemRow; op: ApiOperation }) {
   const [open, setOpen] = createSignal(false, { name: "problem-row-open" });
   const [copied, setCopied] = createSignal(false, { name: "problem-row-copied" });
   const problem = () => props.row.problem;
-  const details = () => detailsOf(problem(), props.op);
   const copy = () => {
-    const body = JSON.parse(exampleBody(problem())) as Record<string, unknown>;
-    body.detail = details().list[0] ?? problem().description ?? problem().title;
-    navigator.clipboard?.writeText(JSON.stringify(body, null, 2)).catch(() => {});
+    navigator.clipboard?.writeText(exampleBody(problem())).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1200);
   };
@@ -136,16 +106,9 @@ function Row(props: { row: ProblemRow; op: ApiOperation }) {
             <dd class="[overflow-wrap:anywhere]">{problem().title}</dd>
             <dt class="text-muted-foreground">detail</dt>
             <dd class="[overflow-wrap:anywhere]">
-              <Show
-                when={details().list.length}
-                fallback={<span class="text-muted-foreground">Varies: {details().varies}</span>}
-              >
-                <ul class="flex flex-col gap-0.5">
-                  <For each={details().list}>{(text) => <li class="font-mono text-[12.5px]">{text}</li>}</For>
-                </ul>
-                <Show when={details().varies}>
-                  <div class="text-muted-foreground">{details().varies}</div>
-                </Show>
+              {/* Only the spec's own detail; without one the API sends the matched error's text. */}
+              <Show when={problem().detail} fallback={<span class="text-muted-foreground">Varies: the text of the error that matched</span>}>
+                {(detail) => <span class="font-mono text-[12.5px]">{detail()}</span>}
               </Show>
             </dd>
             <Show when={problem().description}>
