@@ -138,17 +138,50 @@ func (o *Operations) Checkout(ctx context.Context, payload models.CreateIntentIn
 		ExternalGroup: payload.ExternalGroup,
 	}
 
+	// Save the intent before charging, so a charge never exists without its
+	// intent: the payment webhook finds it, and nothing is lost if the
+	// update below fails.
+	_, err = o.Intents.Create(ctx, *intent)
+	if err != nil {
+		return nil, err
+	}
+
 	err = provider.Checkout(ctx, intent, payload.CheckoutData)
 	if err != nil {
+		o.failCheckout(ctx, intent, err)
 		return nil, err
 	}
 
-	created, err := o.Intents.Create(ctx, *intent)
+	updated, err := o.Intents.Update(ctx, *intent)
 	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "checkout charged but intent update failed",
+			slog.String("provider", intent.Provider),
+			slog.String("intent_id", intent.ID.String()),
+			telemetry.Err(err),
+		)
 		return nil, err
 	}
 
-	return created, nil
+	return updated, nil
+}
+
+// failCheckout marks a saved intent failed when its checkout surely created
+// no payment. When the outcome is unknown (the request never got an answer,
+// or the provider answered 5xx) the intent stays pending: the provider may
+// have charged, and the payment webhook settles it.
+func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, cause error) {
+	var perr *errs.ProviderError
+	if errors.Is(cause, errs.ErrProviderRequestFailed) || (errors.As(cause, &perr) && perr.Status >= 500) {
+		return
+	}
+	intent.Status = models.IntentStatusFailed
+	_, err := o.Intents.Update(context.WithoutCancel(ctx), *intent)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "error marking intent failed",
+			slog.String("intent_id", intent.ID.String()),
+			telemetry.Err(err),
+		)
+	}
 }
 
 func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error) {

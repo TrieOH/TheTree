@@ -345,12 +345,12 @@ components:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         currency:
           x-oapi-codegen-extra-tags:
-            validate: "required"
+            validate: "required,iso4217"
           type: string
           description: ISO 4217 currency code (e.g. `BRL`).
         amount_cents:
           x-oapi-codegen-extra-tags:
-            validate: "required"
+            validate: "required,gt=0"
           type: integer
           format: int64
           description: Amount in integer cents.
