@@ -6,6 +6,11 @@ name: Pages release
 
 on:
   workflow_call:
+    inputs:
+      runner:
+        description: "runs-on for every job: Blacksmith, or GitHub's runners once the month's budget is spent (deploy.yml)"
+        type: string
+        required: true
     outputs:
       artifact:
         value: ${{ jobs.checks.outputs.artifact }}
@@ -27,7 +32,7 @@ defaults:
 
 jobs:
   checks:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ${{ inputs.runner }}
     outputs:
       artifact: ${{ steps.tag.outputs.artifact }}
       version: ${{ steps.tag.outputs.version }}
@@ -35,7 +40,7 @@ jobs:
       dir: ${{ steps.tag.outputs.dir }}
       metrics: ${{ steps.metrics.outputs.metrics }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Parse tag
         id: tag
@@ -87,7 +92,7 @@ jobs:
 
   publish:
     needs: checks
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ${{ inputs.runner }}
     concurrency:
       group: release-${{ needs.checks.outputs.artifact }}
       cancel-in-progress: false
@@ -99,7 +104,7 @@ jobs:
       VERSION: ${{ needs.checks.outputs.version }}
       DIR: ${{ needs.checks.outputs.dir }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Supersede guard
         id: guard

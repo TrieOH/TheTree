@@ -143,9 +143,12 @@ function PlanUsage(props: { data: MetricsPayload }) {
   const daysLeft = () => Math.max(0, Math.ceil((Date.parse(props.data.cycle.end) - Date.now()) / 86_400_000));
   const ranked = createMemo(() =>
     props.data.usage
+      .filter((usage) => !usage.cycle)
       .map((usage) => ({ usage, end: projectedShare(usage, pace()) ?? usage.used / usage.included }))
       .sort((a, b) => b.end - a.end),
   );
+  // on their own calendar-month cycle, so outside the Workers ranking
+  const ci = () => props.data.usage.filter((usage) => usage.resource === "ci_minutes");
   const major = () => ranked().filter((row) => row.end >= MINOR_SHARE);
   const minor = () => ranked().filter((row) => row.end < MINOR_SHARE);
   return (
@@ -161,6 +164,13 @@ function PlanUsage(props: { data: MetricsPayload }) {
           <For each={major()}>{(row) => <UsageBar usage={row.usage} pace={pace()} />}</For>
         </div>
       </PageSection>
+      <Show when={ci().length > 0}>
+        <PageSection title="Blacksmith CI" aside="free minutes, per calendar month, from the release reports">
+          <div class="space-y-6">
+            <For each={ci()}>{(usage) => <UsageBar usage={usage} pace={pace()} />}</For>
+          </div>
+        </PageSection>
+      </Show>
       <Show when={minor().length > 0}>
         <PageSection title="Barely used" aside="under 1% by the end of the cycle">
           <Table
