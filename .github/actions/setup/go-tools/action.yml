@@ -2,18 +2,20 @@ name: Setup Go tools
 description: >
   sqlc, oapi-codegen, golangci-lint, gotestsum and govulncheck at the versions in
   tools.versions (the same ones `just setup` installs on dev machines), one
-  dir each under ~/.local/thetree-tools on a Blacksmith sticky disk. A tool
-  is installed only when its dir doesn't hold the pinned version yet, so a
-  bump reinstalls just that tool. Requires setup/go (`go install`).
+  dir each under ~/.local/thetree-tools, kept in the Actions cache per
+  tools.versions. A tool is installed only when its dir doesn't hold the
+  pinned version yet, so a bump (a new cache entry, restored from the last
+  one) reinstalls just that tool. Requires setup/go (`go install`).
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup/versions
 
-    - name: Mount tools
-      uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+    - name: Tools cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: ${{ github.repository }}-go-tools
+        key: go-tools-${{ hashFiles('tools.versions') }}
+        restore-keys: go-tools-
         path: ~/.local/thetree-tools
 
     - name: Install missing tools

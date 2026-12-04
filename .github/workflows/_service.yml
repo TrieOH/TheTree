@@ -9,6 +9,11 @@ name: Service release
 
 on:
   workflow_call:
+    inputs:
+      runner:
+        description: "runs-on for every job: Blacksmith, or GitHub's runners once the month's budget is spent (deploy.yml)"
+        type: string
+        required: true
     outputs:
       artifact:
         value: ${{ jobs.checks.outputs.artifact }}
@@ -30,7 +35,7 @@ defaults:
 
 jobs:
   checks:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ${{ inputs.runner }}
     outputs:
       artifact: ${{ steps.tag.outputs.artifact }}
       version: ${{ steps.tag.outputs.version }}
@@ -38,7 +43,7 @@ jobs:
       dir: ${{ steps.tag.outputs.dir }}
       metrics: ${{ steps.metrics.outputs.metrics }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Parse tag
         id: tag
@@ -128,7 +133,7 @@ jobs:
 
   publish:
     needs: checks
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ${{ inputs.runner }}
     # one release of an artifact ships at a time, in order; release/guard
     # skips a tag a newer one already superseded
     concurrency:
@@ -145,7 +150,7 @@ jobs:
       VERSION: ${{ needs.checks.outputs.version }}
       IMAGE: ghcr.io/trieoh/${{ needs.checks.outputs.artifact }}:${{ needs.checks.outputs.version }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Supersede guard
         id: guard
@@ -181,13 +186,10 @@ jobs:
           name: release-bin
           path: ${{ runner.temp }}/release-bin
 
-      # Registry: GHCR, auth via the job's own GITHUB_TOKEN. The build runs
-      # through Blacksmith's cached builder (docs.blacksmith.sh/blacksmith-caching/docker-builds).
+      # Registry: GHCR, auth via the job's own GITHUB_TOKEN.
       - name: Setup Docker builder
         if: steps.guard.outputs.superseded != 'true'
-        uses: useblacksmith/setup-docker-builder@9657a6e02ca6445e6d6ce5ffaf370f4828dea50d # v2.4.0
-        with:
-          cache-key: release/${{ env.SERVICE }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to GHCR
         if: steps.guard.outputs.superseded != 'true'
@@ -199,13 +201,15 @@ jobs:
 
       # The image is checks' release binary in distroless (api/Dockerfile.release),
       # also loaded into this job's Docker for the smoke test and the
-      # Cloudflare push.
+      # Cloudflare push. No layer cache: it is two COPYs onto a base image,
+      # and Blacksmith bills its layer cache as storage.
       - name: Build & push image
         id: img
         if: steps.guard.outputs.superseded != 'true'
-        # The ~3 s dockereng/export-build pull after each build is Blacksmith's
-        # own build reporting; it runs whatever DOCKER_BUILD_SUMMARY says.
-        uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_SUMMARY: "false"
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: ${{ runner.temp }}/release-bin
           file: api/Dockerfile.release

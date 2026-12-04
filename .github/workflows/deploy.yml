@@ -18,6 +18,10 @@ name: Deploy
 # Worker Version ID. NO :latest is ever pushed. release.json is printed to the
 # run log and summary. Whatever happens, `report` tells the dev portal the
 # outcome and every step's timing and metrics.
+#
+# Blacksmith has no spending cap, so `runner` is one: once this month's free
+# minutes are nearly used, releases run on GitHub's own runners (free for a
+# public repo) until the 1st. See .github/scripts/blacksmith-budget.py.
 
 on:
   push:
@@ -29,7 +33,29 @@ permissions:
   contents: read
 
 jobs:
+  runner:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read # this month's runs and their jobs
+    outputs:
+      label: ${{ steps.budget.outputs.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - name: Blacksmith budget
+        id: budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLACKSMITH_RUNNER: blacksmith-4vcpu-ubuntu-2404
+          FALLBACK_RUNNER: ubuntu-24.04
+          # of the 3,000 free 2 vCPU minutes; the rest is room for runs in flight
+          STOP_AT: "2600"
+        run: python3 -I .github/scripts/blacksmith-budget.py
+
   service:
+    needs: runner
     if: >-
       !startsWith(github.ref_name, 'pages/') &&
       !contains(github.ref_name, '-ui/') &&
@@ -38,32 +64,45 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/_service.yml
+    with:
+      runner: ${{ needs.runner.outputs.label }}
     secrets: inherit
 
   front:
+    needs: runner
     if: contains(github.ref_name, '-ui/')
     uses: ./.github/workflows/_front.yml
+    with:
+      runner: ${{ needs.runner.outputs.label }}
     secrets: inherit
 
   sdk:
+    needs: runner
     if: contains(github.ref_name, '-sdk-ts/')
     uses: ./.github/workflows/_sdk.yml
+    with:
+      runner: ${{ needs.runner.outputs.label }}
 
   pages:
+    needs: runner
     if: startsWith(github.ref_name, 'pages/')
     uses: ./.github/workflows/_pages.yml
+    with:
+      runner: ${{ needs.runner.outputs.label }}
     secrets: inherit
 
   # Every release, whatever stage it stopped at, reports to the dev portal.
+  # Always on GitHub's runners: a few seconds of work that Blacksmith would
+  # bill as a whole 4 vCPU minute.
   report:
     needs: [service, front, sdk, pages]
     if: always()
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read # this run's jobs, steps and logs
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Report to the portal
         uses: ./.github/actions/release/report

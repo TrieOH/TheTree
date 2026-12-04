@@ -1,21 +1,23 @@
 name: Go lint
 description: >
   golangci-lint over one module, from the repo root config, with its analysis
-  cache on a sticky disk per module. Requires setup/go-tools.
+  cache in the Actions cache per module, saved when the linter or the
+  dependencies change. Requires setup/go-tools.
 inputs:
   dir:
     description: the module, e.g. api/identityx
     required: true
   cache-scope:
-    description: which cache disk to use, e.g. the service name
+    description: which cache to use, e.g. the service name
     required: true
 runs:
   using: composite
   steps:
-    - name: Mount cache
-      uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+    - name: Lint cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: ${{ github.repository }}-golangci-${{ inputs.cache-scope }}
+        key: golangci-${{ inputs.cache-scope }}-${{ env.GOLANGCI_LINT_VERSION }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: golangci-${{ inputs.cache-scope }}-${{ env.GOLANGCI_LINT_VERSION }}-
         path: ~/.cache/golangci-lint
 
     - name: Lint
