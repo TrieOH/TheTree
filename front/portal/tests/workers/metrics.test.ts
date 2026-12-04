@@ -191,6 +191,16 @@ describe("syncMetrics", () => {
   it("serves status, success rate, plan usage, Workers and Neon", async () => {
     stubApis();
     await syncMetrics(env, NOW);
+    // Blacksmith minutes this month: 61 s on 4 vCPU is 4, a GitHub runner and October are free
+    const job = env.DB.prepare(
+      "INSERT INTO ci_jobs (run_id, attempt, name, status, started_at, completed_at, runner) VALUES (?, 1, ?, 'completed', ?, ?, ?)",
+    );
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM ci_jobs"),
+      job.bind(1, "service / checks", "2026-11-02T10:00:00Z", "2026-11-02T10:01:01Z", "blacksmith-4vcpu-ubuntu-2404-a1"),
+      job.bind(1, "report", "2026-11-02T10:02:00Z", "2026-11-02T10:02:20Z", "GitHub Actions 1000000198"),
+      job.bind(2, "service / checks", "2026-10-31T10:00:00Z", "2026-10-31T10:30:00Z", "blacksmith-4vcpu-ubuntu-2404-b2"),
+    ]);
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const payload = await readApi();
     vi.useRealTimers();
@@ -208,6 +218,12 @@ describe("syncMetrics", () => {
     expect(usage.kv_writes.used).toBe(170);
     expect(usage.emails_sent).toMatchObject({ used: 42, included: 3000 });
     expect(payload.cycle.start).toBe("2026-10-24T00:00:00Z");
+    expect(usage.ci_minutes).toMatchObject({
+      used: 4,
+      included: 3000,
+      stopsAt: 2600,
+      cycle: { start: "2026-11-01T00:00:00.000Z", end: "2026-12-01T00:00:00.000Z" },
+    });
 
     expect(payload.workers.map((w) => [w.script, w.kind])).toEqual([
       ["payssage-api", "api"],

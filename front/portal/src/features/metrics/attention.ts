@@ -83,9 +83,8 @@ export function needsAttention(data: MetricsPayload, now = new Date()): Attentio
     }
   }
 
-  const pace = cyclePace(data.cycle, now);
   for (const usage of data.usage) {
-    const projected = projectedShare(usage, pace);
+    const projected = projectedShare(usage, cyclePace(usage.cycle ?? data.cycle, now));
     const limit = usage.stopsAt ? usage.stopsAt / usage.included : 1;
     if (projected !== null && projected > Math.min(USAGE_PROJECTED_SHARE, limit)) {
       items.push({
