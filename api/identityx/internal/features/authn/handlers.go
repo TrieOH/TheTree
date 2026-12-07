@@ -125,9 +125,10 @@ func (h *Handlers) PostRefresh(ctx context.Context, req openapi.PostRefreshReque
 
 func (h *Handlers) PostRegister(ctx context.Context, req openapi.PostRegisterRequestObject) (openapi.PostRegisterResponseObject, error) {
 	err := h.ops.Register(ctx, models.IDXRegisterInput{
-		Email:     req.Body.Email,
-		Password:  req.Body.Password,
-		ProjectID: req.Params.ProjectId,
+		Email:       req.Body.Email,
+		Password:    req.Body.Password,
+		ProjectID:   req.Params.ProjectId,
+		AcceptedTos: req.Body.AcceptedTos != nil && *req.Body.AcceptedTos,
 	})
 	if err != nil {
 		return nil, err
