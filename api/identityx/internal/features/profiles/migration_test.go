@@ -331,7 +331,11 @@ func TestGetPlatformProfileMigratesWithPlatformSchema(t *testing.T) {
 	captor := mock.Captor[*uuid.UUID]()
 	mock.When(schemas.Get(mock.AnyContext(), captor.Capture())).ThenReturn(schemaOf(nil, 2), nil)
 
-	got, err := testOps(profiles, schemas, mock.Mock[ports.ActorRepo](), mock.Mock[ports.ProjectRepo]()).GetPlatformProfile(testIdentity(), actorID)
+	actors := mock.Mock[ports.ActorRepo]()
+	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
+		ThenReturn(&models.Actor{ID: actorID, Type: models.HumanActorType}, nil)
+
+	got, err := testOps(profiles, schemas, actors, mock.Mock[ports.ProjectRepo]()).GetPlatformProfile(testIdentity(), actorID)
 	if err != nil {
 		t.Fatalf("GetPlatformProfile: %v", err)
 	}
@@ -765,4 +769,29 @@ func TestGetProfileAfterSchemaShrinksV1ToV2(t *testing.T) {
 	if doc["legalName"] != "Jane Doe" {
 		t.Fatalf("migrated doc must keep legalName, got %s", migrated.Profile)
 	}
+}
+
+func TestGetPlatformProfileRejectsProjectActor(t *testing.T) {
+	mock.SetUp(t)
+	actorID, projectID := uuid.New(), uuid.New()
+	profile := &models.ActorProfile{
+		ActorID:       actorID,
+		Profile:       json.RawMessage(`{"full_name":"Jane","display_name":"JD"}`),
+		SchemaVersion: 1,
+	}
+	profiles := mock.Mock[ports.ProfileRepo]()
+	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.SetMigrationState(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[int](), mock.Any[bool]())).
+		ThenReturn(profile, nil)
+	schemas := mock.Mock[ports.ProfileSchemaRepo]()
+	// platform schema is at v2; the project actor's profile is at v1
+	mock.When(schemas.Get(mock.AnyContext(), mock.Any[*uuid.UUID]())).ThenReturn(schemaOf(nil, 2), nil)
+	actors := mock.Mock[ports.ActorRepo]()
+	mockProjectActor(actors, actorID, projectID)
+
+	_, err := testOps(profiles, schemas, actors, mock.Mock[ports.ProjectRepo]()).GetPlatformProfile(testIdentity(), actorID)
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("want not-found for a project actor on the platform route, got %v", err)
+	}
+	_, _ = mock.Verify(profiles, mock.Never()).SetMigrationState(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[int](), mock.Any[bool]())
 }
