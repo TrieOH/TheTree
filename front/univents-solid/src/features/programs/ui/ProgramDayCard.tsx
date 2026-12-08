@@ -4,7 +4,7 @@ import type {
   ProgramOccurrence,
   ProgramParticipationStatus,
 } from "@trieoh/univents-api/schemas";
-import { buttonVariants, cn } from "@trieoh/ui-solid";
+import { Button, cn } from "@trieoh/ui-solid";
 import { For, Show, createSignal, onSettled } from "solid-js";
 
 const time = (value: string) =>
@@ -88,14 +88,14 @@ function ProgramRow(props: {
             {props.program.description}
           </p>
           <Show when={truncated() || expanded()}>
-            <button
-              type="button"
+            <Button
+              variant="link"
               aria-expanded={expanded() ? "true" : "false"}
-              class="mt-1 text-xs font-medium text-primary hover:underline"
+              class="mt-1 h-auto px-0 text-xs"
               onClick={() => setExpanded((value) => !value)}
             >
               {expanded() ? "Ver menos" : "Ver mais"}
-            </button>
+            </Button>
           </Show>
         </Show>
       </div>
@@ -155,11 +155,11 @@ function RegistrationButton(props: {
                     : "Inscrever-se";
 
   return (
-    <button
-      type="button"
+    <Button
+      variant={registered() ? "ghost" : "outline"}
+      size="sm"
       disabled={pending() || blocked()}
       class={cn(
-        buttonVariants({ variant: registered() ? "ghost" : "outline", size: "sm" }),
         "h-auto min-h-8 justify-self-start whitespace-normal py-1.5 text-left text-xs sm:justify-self-end sm:whitespace-nowrap",
         props.class,
       )}
@@ -168,7 +168,7 @@ function RegistrationButton(props: {
       }
     >
       {pending() ? "Salvando…" : label()}
-    </button>
+    </Button>
   );
 }
 

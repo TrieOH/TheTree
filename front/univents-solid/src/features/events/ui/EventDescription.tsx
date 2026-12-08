@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { Show, createSignal, onSettled } from "solid-js";
 
 export function EventDescription(props: { text: string }) {
@@ -26,14 +27,14 @@ export function EventDescription(props: { text: string }) {
         {props.text}
       </p>
       <Show when={truncated() || expanded()}>
-        <button
-          type="button"
+        <Button
+          variant="link"
           aria-expanded={expanded() ? "true" : "false"}
           onClick={() => setExpanded((value) => !value)}
-          class="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          class="mt-1 min-h-11 px-0"
         >
           {expanded() ? "Ver menos" : "Ver mais"}
-        </button>
+        </Button>
       </Show>
     </div>
   );
