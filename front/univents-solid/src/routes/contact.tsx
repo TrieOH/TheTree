@@ -1,7 +1,7 @@
 import Headset from "~icons/lucide/headset";
 import Mail from "~icons/lucide/mail";
 import { createFileRoute } from "@tanstack/solid-router";
-import { Button, Field, Input, Textarea } from "@trieoh/ui-solid";
+import { Button, Field, InputLabel, Textarea } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
 
 const SUPPORT_EMAIL = "suporte@trieoh.com";
@@ -77,16 +77,12 @@ function ContactPage() {
               Revise e envie por lá.
             </p>
           </div>
-          <Field label="Assunto" required>
-            {({ id }) => (
-              <Input
-                id={id}
-                required
-                value={subject()}
-                onInput={(event) => setSubject(event.currentTarget.value)}
-              />
-            )}
-          </Field>
+          <InputLabel
+            label="Assunto"
+            required
+            value={subject()}
+            onInput={(event) => setSubject(event.currentTarget.value)}
+          />
           <Field label="Mensagem" required>
             {({ id }) => (
               <Textarea

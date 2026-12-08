@@ -4,7 +4,7 @@ import { Show, createEffect, createSignal } from "solid-js";
 import LoaderCircleIcon from "~icons/lucide/loader-circle";
 import TrashIcon from "~icons/lucide/trash";
 
-import { Button, Dialog, Field, Input } from "@trieoh/ui-solid";
+import { Button, Dialog, InputLabel } from "@trieoh/ui-solid";
 import type { EventMemberWithEmailI } from "../model/member";
 
 const LoaderCircle = LoaderCircleIcon as unknown as (props: { class?: string }) => JSX.Element;
@@ -91,19 +91,14 @@ export function RemoveEventMemberDialog(props: RemoveEventMemberDialogProps): JS
     >
       <Show when={memberEmail()}>
         <div class="py-2">
-          <Field label="Confirmar e-mail do membro">
-            {({ id, describedBy }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                type="email"
-                value={confirmEmail()}
-                onInput={(e) => setConfirmEmail(e.currentTarget.value)}
-                placeholder={memberEmail()}
-                autocomplete="email"
-              />
-            )}
-          </Field>
+          <InputLabel
+            type="email"
+            label="Confirmar e-mail do membro"
+            value={confirmEmail()}
+            onInput={(e) => setConfirmEmail(e.currentTarget.value)}
+            placeholder={memberEmail()}
+            autocomplete="email"
+          />
         </div>
       </Show>
     </Dialog>

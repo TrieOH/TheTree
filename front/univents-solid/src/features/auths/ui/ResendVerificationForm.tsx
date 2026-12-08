@@ -1,6 +1,6 @@
 import { Show, createSignal, onCleanup } from "solid-js";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { Button, Input } from "@trieoh/ui-solid";
+import { Button, InputLabel } from "@trieoh/ui-solid";
 import MailCheck from "~icons/lucide/mail-check";
 import ArrowRight from "~icons/lucide/arrow-right";
 import { toast } from "@/shared/ui/toast";
@@ -59,18 +59,15 @@ export function ResendVerificationForm() {
               Informe o endereço usado no cadastro para solicitar outro link.
             </p>
           </header>
-          <div class="space-y-1.5">
-            <label for="verification-email" class="block text-sm font-medium">E-mail da conta</label>
-            <Input
-              id="verification-email"
-              name="email"
-              type="email"
-              autocomplete="email"
-              value={auth.profile()?.email ?? ""}
-              class="h-10"
-              required
-            />
-          </div>
+          <InputLabel
+            id="verification-email"
+            name="email"
+            type="email"
+            label="E-mail da conta"
+            autocomplete="email"
+            value={auth.profile()?.email ?? ""}
+            required
+          />
           <Button type="submit" class="h-10 w-full justify-between" disabled={sending()}>
             {sending() ? "Solicitando…" : "Solicitar novo link"}
             <ArrowRight class="size-4" aria-hidden="true" />

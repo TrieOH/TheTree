@@ -1,8 +1,7 @@
 import {
   AlertModal,
   Button,
-  Input,
-  FormError,
+  InputLabel,
   Switch,
   MultiStepStepper,
 } from "@trieoh/ui-solid";
@@ -357,46 +356,28 @@ function CheckoutForm(props: {
 
               <Show when={gift()}>
                 <div class="mt-3 grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
-                  <div class="space-y-2">
-                    <label for="gift-name" class="block text-sm font-medium">
-                      Nome de quem vai receber
-                    </label>
-                    <Input
-                      id="gift-name"
-                      required
-                      disabled={props.submitting}
-                      aria-invalid={Boolean(nameError())}
-                      aria-describedby={
-                        nameError() ? "gift-name-error" : undefined
-                      }
-                      value={giftName()}
-                      onInput={(e) => setGiftName(e.currentTarget.value)}
-                      placeholder="Nome completo"
-                      class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-                    />
-                    <FormError id="gift-name-error">{nameError()}</FormError>
-                  </div>
-                  <div class="space-y-2">
-                    <label for="gift-email" class="block text-sm font-medium">
-                      E-mail para entrega
-                    </label>
-                    <Input
-                      id="gift-email"
-                      type="email"
-                      disabled={props.submitting}
-                      aria-invalid={Boolean(emailError())}
-                      aria-describedby={
-                        emailError() ? "gift-email-error" : undefined
-                      }
-                      required
-                      autocomplete="email"
-                      value={giftEmail()}
-                      onInput={(e) => setGiftEmail(e.currentTarget.value)}
-                      placeholder="presente@exemplo.com"
-                      class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-                    />
-                    <FormError id="gift-email-error">{emailError()}</FormError>
-                  </div>
+                  <InputLabel
+                    id="gift-name"
+                    label="Nome de quem vai receber"
+                    required
+                    disabled={props.submitting}
+                    error={nameError() || undefined}
+                    value={giftName()}
+                    onInput={(e) => setGiftName(e.currentTarget.value)}
+                    placeholder="Nome completo"
+                  />
+                  <InputLabel
+                    id="gift-email"
+                    type="email"
+                    label="E-mail para entrega"
+                    required
+                    disabled={props.submitting}
+                    error={emailError() || undefined}
+                    autocomplete="email"
+                    value={giftEmail()}
+                    onInput={(e) => setGiftEmail(e.currentTarget.value)}
+                    placeholder="presente@exemplo.com"
+                  />
                   <p class="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
                     <LucideMail class="size-3.5 shrink-0" /> O presenteado
                     receberá as instruções após a confirmação

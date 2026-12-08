@@ -9,7 +9,7 @@ import ChevronRightIcon from "~icons/lucide/chevron-right";
 import FilterIcon from "~icons/lucide/filter";
 import GripVerticalIcon from "~icons/lucide/grip-vertical";
 import PlusIcon from "~icons/lucide/plus";
-import SearchIcon from "~icons/lucide/search";
+import { SearchInput } from "@trieoh/ui-solid";
 import { AlertModal } from "@/widgets/ui/AlertModal";
 import { Combobox, type ComboboxOption } from "@/shared/ui/Combobox";
 import { toISODate } from "../lib/date";
@@ -45,7 +45,6 @@ const ChevronRight = ChevronRightIcon as unknown as (props: { class?: string }) 
 const Filter = FilterIcon as unknown as (props: { class?: string }) => JSX.Element;
 const GripVertical = GripVerticalIcon as unknown as (props: { class?: string }) => JSX.Element;
 const Plus = PlusIcon as unknown as (props: { class?: string }) => JSX.Element;
-const Search = SearchIcon as unknown as (props: { class?: string }) => JSX.Element;
 
 export interface CalendarEditorProps {
   eventId: string;
@@ -732,19 +731,12 @@ function CalendarWorkspace(props: CalendarEditorProps): JSX.Element {
                   </div>
 
                   {/* Search */}
-                  <div class="space-y-1">
-                    <label class="text-[11px] font-medium text-muted-foreground">Buscar programa</label>
-                    <div class="relative">
-                      <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                      <input
-                        type="text"
-                        placeholder="Nome ou descrição..."
-                        value={programSearch()}
-                        onInput={(e) => setProgramSearch(e.currentTarget.value)}
-                        class="w-full rounded-md border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                      />
-                    </div>
-                  </div>
+                  <SearchInput
+                    aria-label="Buscar programa"
+                    placeholder="Buscar programa por nome ou descrição..."
+                    value={programSearch()}
+                    onInput={(e) => setProgramSearch(e.currentTarget.value)}
+                  />
 
                   {/* Kind */}
                   <div class="space-y-1">
