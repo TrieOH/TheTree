@@ -17,6 +17,7 @@ export interface InputProps {
     | "tel"
     | "number"
     | "date"
+    | "time"
     | "datetime-local";
   value?: string | number;
   placeholder?: string;
@@ -65,7 +66,9 @@ export function Input(props: InputProps) {
   };
 
   const isDateOrTime = () =>
-    props.type === "date" || props.type === "datetime-local";
+    props.type === "date" ||
+    props.type === "time" ||
+    props.type === "datetime-local";
 
   return (
     <input
