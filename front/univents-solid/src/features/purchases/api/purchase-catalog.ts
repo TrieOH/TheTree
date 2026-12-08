@@ -36,12 +36,12 @@ export async function resolvePurchaseCatalog(
   items: PurchaseCatalogItem[],
 ): Promise<PurchaseCatalog> {
   const getVariants = async (editionId: string) => {
-    const products = await queryClient.fetchQuery(
+    const products = await queryClient.query(
       productsQueryOptions(editionId),
     );
     const groups = await Promise.all(
       products.map((product) =>
-        queryClient.fetchQuery(productVariantsQueryOptions(product.id)),
+        queryClient.query(productVariantsQueryOptions(product.id)),
       ),
     );
     return groups.flat();
@@ -53,7 +53,7 @@ export async function resolvePurchaseCatalog(
       .map(async (item) => {
         try {
           if (item.item_type === "ticket") {
-            const tickets = await queryClient.fetchQuery(
+            const tickets = await queryClient.query(
               ticketsQueryOptions(item.edition_id),
             );
             const ticket = tickets.find(({ id }) => id === item.item_id);
@@ -81,10 +81,10 @@ export async function resolvePurchaseCatalog(
             ] as const;
           }
 
-          const occurrence = await queryClient.fetchQuery(
+          const occurrence = await queryClient.query(
             occurrenceQueryOptions(item.item_id),
           );
-          const programs = await queryClient.fetchQuery(
+          const programs = await queryClient.query(
             programsQueryOptions(item.edition_id),
           );
           const program = programs.find((c) => c.id === occurrence.program_id);

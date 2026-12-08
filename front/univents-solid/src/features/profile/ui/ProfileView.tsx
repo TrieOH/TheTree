@@ -20,6 +20,7 @@ import { ProfileTabContent } from "./ProfileTabContent";
 import { isProfileTabAvailable, type ProfileTab } from "../model/profile-tabs";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 import { classifyError } from "@/shared/lib/service-error";
+import { prefetchQuery } from "@/shared/lib/route-data";
 
 export interface ProfileViewProps {
   actorId: string;
@@ -78,7 +79,7 @@ export function ProfileView(props: ProfileViewProps): JSX.Element {
   createEffect(
     () => data()?.actor_id,
     (actorId) => {
-      if (actorId) void queryClient.prefetchQuery(userBadgesQueryOptions(actorId));
+      if (actorId) void prefetchQuery(queryClient, userBadgesQueryOptions(actorId));
     },
   );
   const publicIdentifier = createMemo(

@@ -77,7 +77,7 @@ export function fetchCachedActorProfile(
   actorId: string,
   load: (id: string) => Promise<{ success: boolean; data?: ActorProfile; code?: number }>,
 ): Promise<ActorProfile | null> {
-  return queryClient.fetchQuery({
+  return queryClient.query({
     queryKey: profileKeys.detail(actorId),
     queryFn: async () => {
       const res = await load(actorId);

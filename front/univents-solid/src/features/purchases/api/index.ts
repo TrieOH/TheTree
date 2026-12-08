@@ -49,14 +49,14 @@ export type CheckoutPageData = {
 export const checkoutPageQueryOptions = (slug: string, editionId?: string) => ({
   queryKey: [...purchaseKeys.page(slug, true), editionId ?? null],
   queryFn: async ({ client }: { client: QueryClient }): Promise<CheckoutPageData | null> => {
-    const event = await client.fetchQuery(publicEventBySlugQueryOptions(slug));
+    const event = await client.query(publicEventBySlugQueryOptions(slug));
     if (!event) return null;
-    const editions = await client.fetchQuery(allPublicEditionsQueryOptions(event.id));
+    const editions = await client.query(allPublicEditionsQueryOptions(event.id));
     const edition = selectPublicEdition(editions, editionId);
     if (!edition) return null;
     // Only drives a "you already hold a ticket" warning, and goes through the
     // session: it must not stop the checkout from opening.
-    const heldTicket = await degradeTo(client.fetchQuery(myTicketQueryOptions(edition.id)), null);
+    const heldTicket = await degradeTo(client.query(myTicketQueryOptions(edition.id)), null);
     return { event, edition, heldTicket };
   },
 });

@@ -32,12 +32,12 @@ export const checkoutEventQueryOptions = (editionId: string) => ({
         : null;
     if (cached?.editionName) return cached;
     const events = await degradeTo(
-      client.fetchQuery(allPublicEventsQueryOptions()),
+      client.query(allPublicEventsQueryOptions()),
       [],
     );
     for (const event of events) {
       const editions = await degradeTo(
-        client.fetchQuery(allPublicEditionsQueryOptions(event.id)),
+        client.query(allPublicEditionsQueryOptions(event.id)),
         [],
       );
       const edition = editions.find((item) => item.id === editionId);
