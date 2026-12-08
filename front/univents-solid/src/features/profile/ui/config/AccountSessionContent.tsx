@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
   Show,
@@ -149,14 +150,14 @@ export function AccountSessionContent() {
                       when={!verifiedAt() && email()}
                     >
                       {(currentEmail) => (
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
                           disabled={resending()}
-                          class="h-9 w-full shrink-0 rounded-md border border-border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                          class="w-full shrink-0 px-3 sm:w-auto"
                           onClick={() => resendVerification(currentEmail())}
                         >
                           {resending() ? "Enviando…" : "Reenviar verificação"}
-                        </button>
+                        </Button>
                       )}
                     </Show>
                   </div>

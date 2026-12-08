@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
@@ -51,18 +52,18 @@ export function LogoutCard() {
         </div>
       </div>
 
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         disabled={isLoading()}
         onClick={onLogout}
-        class="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md border border-destructive/25 bg-destructive/10 px-3 text-xs font-semibold text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:size-4"
+        class="mt-3 w-full border border-destructive/25 bg-destructive/10 px-3 text-xs font-semibold text-destructive hover:bg-destructive hover:text-destructive-foreground [&>svg]:size-4"
       >
         <LogOut />
 
         {isLoading()
           ? "Saindo..."
           : "Sair da conta"}
-      </button>
+      </Button>
     </div>
   );
 }
