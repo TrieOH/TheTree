@@ -157,12 +157,12 @@ export function Combobox(props: ComboboxProps): JSX.Element {
         ? [
             "peer rounded-t-md border-b border-input bg-transparent px-3 enabled:hover:bg-muted focus:border-primary focus:shadow-[inset_0_-1px_var(--primary)] aria-expanded:border-primary",
             props.label ? "h-16 pt-6 pb-2" : isSm() ? "h-8 text-xs" : "h-9",
-            shapeClass(props.shape),
+            shapeClass(props.shape ?? "soft"),
             "rounded-b-none",
           ]
         : [
             "border border-border bg-background hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-            shapeClass(props.shape),
+            shapeClass(props.shape ?? "soft"),
             isSm() ? "h-8 px-2.5 text-xs" : "h-9 px-3 text-sm",
           ],
       props.triggerClass ?? props.triggerClassName,
@@ -193,7 +193,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
               "flex items-center justify-center border border-border bg-background text-foreground transition-colors outline-none",
               "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               "disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
-              shapeClass(props.shape),
+              shapeClass(props.shape ?? "soft"),
               isSm() ? "size-8" : "size-9",
               props.triggerClass ?? props.triggerClassName,
             )}
@@ -247,7 +247,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
             }}
             class={cn(
               "z-50 overflow-hidden border border-border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95",
-              shapeClass(props.shape),
+              shapeClass(props.shape ?? "soft"),
               props.dropdownClass ?? props.dropdownClassName,
             )}
           >
