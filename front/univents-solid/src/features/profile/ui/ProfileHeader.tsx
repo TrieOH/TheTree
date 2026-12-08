@@ -104,7 +104,7 @@ export function ProfileHeader(props: {
         <Tabs
           ariaLabel="Abas do perfil"
           size="sm"
-          listClass="px-2 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-1 sm:px-4"
+          listClass="px-2 shadow-none max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-1 sm:px-4"
           items={availableProfileTabs(props.ownProfile).map((id) => ({
             id,
             label: PROFILE_TAB_LABELS[id],
