@@ -7,6 +7,7 @@ import ShieldAlertIcon from "~icons/lucide/shield-alert";
 import SparklesIcon from "~icons/lucide/sparkles";
 
 import {
+  Checkbox,
   MultiStepDialog,
   type MultiStepItem,
   cn,
@@ -328,23 +329,15 @@ export function ManageProgramDialog(props: ManageProgramDialogProps): JSX.Elemen
             layout: "full",
             render: (fieldProps) => (
               <div class="w-full pt-1">
-                <label class="flex items-center gap-3 rounded-xl border border-border/70 bg-card p-3.5 transition-colors hover:bg-muted/40 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    id={fieldProps.ids?.id}
-                    checked={Boolean(fieldProps.value)}
-                    onChange={(e) => fieldProps.onChange(e.currentTarget.checked)}
-                    class="size-4 rounded border-border text-primary focus:ring-primary"
-                  />
-                  <div class="space-y-0.5">
-                    <span class="text-xs font-semibold text-foreground block">
-                      Apenas para equipe (Staff only)
-                    </span>
-                    <span class="text-[11px] text-muted-foreground block">
-                      Visível e gerenciável somente por membros autorizados da equipe
-                    </span>
-                  </div>
-                </label>
+                <Checkbox
+                  id={fieldProps.ids?.id}
+                  size="sm"
+                  position="left"
+                  checked={Boolean(fieldProps.value)}
+                  onChange={fieldProps.onChange}
+                  label="Apenas para equipe (Staff only)"
+                  description="Visível e gerenciável somente por membros autorizados da equipe"
+                />
               </div>
             ),
           },

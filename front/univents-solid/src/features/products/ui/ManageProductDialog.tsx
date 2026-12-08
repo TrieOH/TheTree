@@ -1,11 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { Show, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import ShieldCheckIcon from "~icons/lucide/shield-check";
 
 import {
+  Checkbox,
   MultiStepDialog,
   type MultiStepItem,
-  cn,
 } from "@trieoh/ui-solid";
 import { formatPrice } from "@/shared/lib/money";
 import { getFieldErrors } from "@/shared/lib/effect-schema";
@@ -178,63 +178,22 @@ export function ManageProductDialog(props: ManageProductDialogProps) {
           name: "requires_registration",
           label: "Exigir cadastro do comprador",
           kind: "custom",
-          render: (ctx) => {
-            const checked = () => Boolean(ctx.value);
-            return (
-              <div
-                class={cn(
-                  "flex items-start gap-3 rounded-xl border p-3.5 transition-colors cursor-pointer select-none",
-                  checked()
-                    ? "border-primary/50 bg-primary/5"
-                    : "border-border hover:bg-muted/30",
-                )}
-                onClick={() => ctx.onChange(!checked())}
-              >
-                <div class="mt-0.5 shrink-0 text-muted-foreground">
-                  <ShieldCheck class="size-5" />
-                </div>
-                <div class="flex-1 space-y-0.5">
-                  <label
-                    for={ctx.ids.id}
-                    class="text-xs font-semibold text-foreground cursor-pointer block"
-                  >
-                    Exigir cadastro do comprador
-                  </label>
-                  <p class="text-xs text-muted-foreground">
-                    Quando ativado, o comprador precisará preencher os dados de cadastro ao comprar este produto.
-                  </p>
-                </div>
-                <input
-                  id={ctx.ids.id}
-                  type="checkbox"
-                  checked={checked()}
-                  onChange={(e) => ctx.onChange(e.currentTarget.checked)}
-                  class="sr-only"
-                />
-                <div
-                  class={cn(
-                    "size-4 rounded border transition-colors flex items-center justify-center mt-0.5 shrink-0",
-                    checked()
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-input bg-background",
-                  )}
-                  aria-hidden="true"
-                >
-                  <Show when={checked()}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="3"
-                      class="size-3"
-                    >
-                      <path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                  </Show>
-                </div>
-              </div>
-            );
-          },
+          render: (ctx) => (
+            <Checkbox
+              id={ctx.ids.id}
+              position="left"
+              alignment="start"
+              checked={Boolean(ctx.value)}
+              onChange={ctx.onChange}
+              label={
+                <span class="inline-flex items-center gap-2">
+                  <ShieldCheck class="size-4 text-muted-foreground" />
+                  Exigir cadastro do comprador
+                </span>
+              }
+              description="Quando ativado, o comprador precisará preencher os dados de cadastro ao comprar este produto."
+            />
+          ),
         },
       ],
     };

@@ -2,7 +2,7 @@ import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Button, buttonVariants, cn } from "@trieoh/ui-solid";
+import { Button, Checkbox, buttonVariants, cn } from "@trieoh/ui-solid";
 import { Show, createMemo, createSignal } from "solid-js";
 
 import CheckCircle2Icon from "~icons/lucide/check-circle-2";
@@ -256,28 +256,15 @@ export function RevokeSignatureView(
             </div>
 
             {/* Confirmation Checkbox */}
-            <div class="flex items-center gap-3 rounded-lg border border-border/80 bg-muted/20 p-3.5">
-              <input
-                id="confirm-revoke-signature"
-                type="checkbox"
-                checked={confirmed()}
-                onInput={(e) => {
-                  const target = (e.target ?? e.currentTarget) as HTMLInputElement;
-                  setConfirmed(target.checked);
-                }}
-                onChange={(e) => {
-                  const target = (e.target ?? e.currentTarget) as HTMLInputElement;
-                  setConfirmed(target.checked);
-                }}
-                class="size-4 rounded border-border text-destructive focus:ring-destructive cursor-pointer shrink-0"
-              />
-              <label
-                for="confirm-revoke-signature"
-                class="text-xs text-muted-foreground leading-normal select-none cursor-pointer"
-              >
-                Confirmo que desejo revogar definitivamente esta assinatura digital.
-              </label>
-            </div>
+            <Checkbox
+              id="confirm-revoke-signature"
+              size="sm"
+              position="left"
+              checked={confirmed()}
+              onChange={setConfirmed}
+              label="Confirmo que desejo revogar definitivamente esta assinatura digital."
+              class="text-muted-foreground"
+            />
 
             {/* Actions Bar */}
             <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-border">
