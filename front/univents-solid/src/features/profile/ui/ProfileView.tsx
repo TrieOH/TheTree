@@ -16,7 +16,7 @@ import { ProfileEmptyState } from "./ProfileEmptyState";
 import { ProfileHeader } from "./ProfileHeader";
 import { ProfileSkeleton } from "./ProfileSkeleton";
 import { ProfileTabContent } from "./ProfileTabContent";
-import type { ProfileTab } from "../model/profile-tabs";
+import { isProfileTabAvailable, type ProfileTab } from "../model/profile-tabs";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 import { classifyError } from "@/shared/lib/service-error";
 
@@ -65,6 +65,12 @@ export function ProfileView(props: ProfileViewProps): JSX.Element {
       )
     );
   });
+  // The URL can name an owner-only tab (a bookmark, or the session ending while
+  // it is open). Without ownership it falls back to "about" instead of mounting
+  // queries that need a session.
+  const activeTab = createMemo<ProfileTab>(() =>
+    isProfileTabAvailable(props.activeTab, own()) ? props.activeTab : "about",
+  );
   const publicIdentifier = createMemo(
     () => data()?.handle ?? data()?.actor_id ?? props.actorId,
   );
@@ -104,14 +110,14 @@ export function ProfileView(props: ProfileViewProps): JSX.Element {
               profileUrl={`${typeof window !== "undefined" ? window.location.origin : ""}/profile/${data()?.handle ?? data()?.actor_id ?? ""}`}
               handle={data()?.handle ?? undefined}
               ownProfile={own()}
-              activeTab={props.activeTab}
+              activeTab={activeTab()}
               onTabChange={props.onTabChange}
             />
             <Show
-              when={props.activeTab === "about"}
+              when={activeTab() === "about"}
               fallback={
                 <ProfileTabContent
-                  tab={props.activeTab as Exclude<ProfileTab, "about">}
+                  tab={activeTab() as Exclude<ProfileTab, "about">}
                   actorId={data()?.actor_id || props.actorId}
                   publicIdentifier={publicIdentifier()}
                   participantName={participantName()}

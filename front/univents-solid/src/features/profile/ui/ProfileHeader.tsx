@@ -9,7 +9,7 @@ import SettingsIcon from "~icons/lucide/settings";
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { UniventsProfile } from "../model/profile-data";
 import { ProfileShareButton } from "./ProfileShareButton";
-import { PROFILE_TABS, PROFILE_TAB_LABELS, type ProfileTab } from "../model/profile-tabs";
+import { PROFILE_TAB_LABELS, availableProfileTabs, type ProfileTab } from "../model/profile-tabs";
 
 const Calendar = CalendarIcon as unknown as (p: {
   class?: string;
@@ -105,7 +105,7 @@ export function ProfileHeader(props: {
           ariaLabel="Abas do perfil"
           size="sm"
           listClass="px-2 max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-1 sm:px-4"
-          items={PROFILE_TABS.filter((tab) => props.ownProfile || tab === "about" || tab === "badges").map((id) => ({
+          items={availableProfileTabs(props.ownProfile).map((id) => ({
             id,
             label: PROFILE_TAB_LABELS[id],
           }))}
