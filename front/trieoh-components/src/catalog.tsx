@@ -29,6 +29,8 @@ import {
   SearchInput,
   CodeBlock,
   Input,
+  InputLabel,
+  type InputLabelVariant,
   Textarea,
   Label,
   Field,
@@ -968,6 +970,40 @@ export function createCatalog(options: {
           placeholder={String(v.placeholder)}
           disabled={!!v.disabled}
           aria-label="Exemplo de entrada"
+        />
+      ),
+    },
+    {
+      name: "InputLabel",
+      group: "Formulários",
+      description: "Campo com rótulo integrado em quatro estilos. O sublinhado ganha fundo ao passar o mouse ou receber foco.",
+      defaults: {
+        label: "Nome completo",
+        variant: "underline",
+        value: "Albert Einstein",
+        placeholder: "",
+        disabled: false,
+        required: false,
+      },
+      controls: [
+        text("label", "Rótulo"),
+        select("variant", "Estilo", ["underline", "outlined", "outlined-top", "outlined-contained"]),
+        text("value", "Valor"),
+        text("placeholder", "Placeholder"),
+        text("disabled", "Desabilitado"),
+        text("required", "Obrigatório"),
+      ],
+      render: (v, update) => (
+        <InputLabel
+          class={String(v.class)}
+          shape={v.shape as Shape}
+          label={String(v.label)}
+          variant={v.variant as InputLabelVariant}
+          value={String(v.value)}
+          placeholder={String(v.placeholder)}
+          disabled={!!v.disabled}
+          required={!!v.required}
+          onInput={(event) => update("value", event.currentTarget.value)}
         />
       ),
     },
@@ -2357,6 +2393,7 @@ export function createCatalog(options: {
     Button: "soft",
     Card: "round",
     Input: "soft",
+    InputLabel: "soft",
     Textarea: "soft",
     Combobox: "soft",
     CodeBlock: "soft",

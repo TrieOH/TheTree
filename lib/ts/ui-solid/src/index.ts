@@ -32,6 +32,7 @@ export {
   type TextareaProps,
   type TextareaResize,
 } from "./input";
+export { InputLabel, type InputLabelProps, type InputLabelVariant } from "./input-label";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { CardSkeleton, Skeleton, type SkeletonProps } from "./skeleton";
 export {

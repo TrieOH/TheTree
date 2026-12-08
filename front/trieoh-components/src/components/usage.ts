@@ -85,6 +85,10 @@ export function usage(name: string, v: Values): string {
       jsx = `<${name} aria-label="${name === "Input" ? "E-mail" : "Descrição"}"\\n  ${prop("placeholder")} ${prop("disabled")} ${extras}\\n  value={value()} onInput={event => setValue(event.currentTarget.value)}\\n/>`;
       break;
     }
+    case "InputLabel":
+      setup = state(q("value") ?? '""');
+      jsx = `<InputLabel label={${q("label")}} ${prop("variant")} ${prop("placeholder")} ${prop("disabled")} ${prop("required")}\n  value={value()} onInput={event => setValue(event.currentTarget.value)}\n/>`;
+      break;
     case "Label":
       imports += ", Input";
       jsx = `<Label for={${q("for")}}>{${q("children")}}</Label>\\n<Input id={${q("for")}} />`;
