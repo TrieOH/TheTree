@@ -1,0 +1,48 @@
+diff --git a/dist/cjs/link.cjs b/dist/cjs/link.cjs
+--- a/dist/cjs/link.cjs
++++ b/dist/cjs/link.cjs
+@@ -153,7 +153,7 @@ function useLinkProps(options) {
+ 		doPreload();
+ 	};
+ 	const handleLeave = () => {
+-		if (preload() === "intent") cancelPreload();
++		if (solid_js.untrack(preload) === "intent") cancelPreload();
+ 	};
+ 	const onClick = createComposedHandler(() => local.onClick, handleClick);
+ 	const onBlur = createComposedHandler(() => local.onBlur, handleLeave);
+diff --git a/dist/esm/link.js b/dist/esm/link.js
+--- a/dist/esm/link.js
++++ b/dist/esm/link.js
+@@ -151,7 +151,7 @@ function useLinkProps(options) {
+ 		doPreload();
+ 	};
+ 	const handleLeave = () => {
+-		if (preload() === "intent") cancelPreload();
++		if (Solid.untrack(preload) === "intent") cancelPreload();
+ 	};
+ 	const onClick = createComposedHandler(() => local.onClick, handleClick);
+ 	const onBlur = createComposedHandler(() => local.onBlur, handleLeave);
+diff --git a/dist/source/link.jsx b/dist/source/link.jsx
+--- a/dist/source/link.jsx
++++ b/dist/source/link.jsx
+@@ -235,7 +235,7 @@ export function useLinkProps(options) {
+         doPreload();
+     };
+     const handleLeave = () => {
+-        if (preload() === 'intent') {
++        if (Solid.untrack(preload) === 'intent') {
+             cancelPreload();
+         }
+     };
+diff --git a/src/link.tsx b/src/link.tsx
+--- a/src/link.tsx
++++ b/src/link.tsx
+@@ -334,7 +334,7 @@ export function useLinkProps<
+   }
+ 
+   const handleLeave = () => {
+-    if (preload() === 'intent') {
++    if (Solid.untrack(preload) === 'intent') {
+       cancelPreload()
+     }
+   }
