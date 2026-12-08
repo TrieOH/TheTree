@@ -153,12 +153,20 @@ test TARGET="":
     pkgs="$(just _go-pkgs "{{TARGET}}")"
     gotestsum --format testdox --format-hide-empty-pkg -- -short $pkgs
 
-# Go tests including integration tests (needs Docker for testcontainers).
+# Go tests including integration tests, against the shared test database
+# (started or reused by tools/test-db.sh; needs Docker).
 test-all TARGET="":
     #!/usr/bin/env bash
     set -euo pipefail
     pkgs="$(just _go-pkgs "{{TARGET}}")"
+    export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
     gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
+
+# Start (or reuse) the shared test database and print its URL. Export it as
+# TEST_DATABASE_URL to run integration tests with plain `go test`; `down`
+# removes it.
+test-db ACTION="":
+    tools/test-db.sh {{ACTION}}
 
 # golangci-lint. Target: a backend, lib, sdk, tools, or nothing for all.
 lint TARGET="":
@@ -319,6 +327,7 @@ setup:
     go install github.com/sqlc-dev/sqlc/cmd/sqlc@v$SQLC_VERSION
     go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$GOLANGCI_LINT_VERSION
     go install gotest.tools/gotestsum@v$GOTESTSUM_VERSION
+    go install golang.org/x/vuln/cmd/govulncheck@v$GOVULNCHECK_VERSION
     go install github.com/zricethezav/gitleaks/v8@v$GITLEAKS_VERSION
     curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v$TRIVY_VERSION/contrib/install.sh \
         | sh -s -- -b "$HOME/.local/bin" "v$TRIVY_VERSION"

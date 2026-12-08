@@ -5,9 +5,9 @@ description: >
   finish step. mode=start launches the scan in the background, so it runs
   while the job compiles and tests; mode=finish waits for it, prints each
   path's table, records the findings per severity and sets the result. The
-  trivy binary and its vulnerability DB live on a sticky disk: the binary is
-  installed once per version and trivy refreshes the DB itself when it is a
-  day old.
+  trivy binary and its vulnerability DB live in the Actions cache, one entry
+  per version a day: the binary is installed once per version and trivy
+  refreshes the DB itself when it is a day old.
 inputs:
   mode:
     description: start or finish
@@ -22,11 +22,18 @@ runs:
     - uses: ./.github/actions/setup/versions
       if: inputs.mode == 'start'
 
-    - name: Mount cache
+    - name: Today
+      id: today
       if: inputs.mode == 'start'
-      uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+      shell: bash
+      run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache
+      if: inputs.mode == 'start'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: ${{ github.repository }}-trivy
+        key: trivy-${{ env.TRIVY_VERSION }}-${{ steps.today.outputs.day }}
+        restore-keys: trivy-${{ env.TRIVY_VERSION }}-
         path: ~/.cache/trivy
 
     - name: Start

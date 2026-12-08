@@ -17,8 +17,8 @@ paths:
         the last unit (the loser gets 409 listing the unavailable items).
 
         Flow: one transaction materializes the pending purchase (`purchases`
-        + `purchase_items` + `registrations` / `product_purchases` /
-        `program_participations`) and schedules the expiry job
+        + `purchase_items` + `registrations` / `product_purchases`) and
+        schedules the expiry job
         (`purchases.expire`, +10:01); the Payssage intent is created after
         commit; the intent id is stored back on the purchase in a second
         transaction. Only the Payssage webhook confirms payment (D3) —
@@ -37,14 +37,16 @@ paths:
         resolves every ticket attendee's email against IdentityX: an attendee
         without `user_id` is tied to the account when one exists (or stays
         email-only — no account yet); an attendee with both id and email is
-        verified to be the same user (mismatch → 400). Buying N tickets for
+        verified to be the same user (mismatch → 400). A line with the
+        purchaser's own email is the purchaser's ticket, never a gift. Free
+        tickets (price 0) can't be gifted: every free ticket line must be
+        for the purchaser (400). Buying N tickets for
         the same ticket type sends N lines. One active ticket per person per
         edition is enforced — the same attendee cannot appear twice in the
         cart (400), and any attendee who already holds a pending/confirmed
         registration for the edition is rejected (409); cancelled/expired
-        registrations free the slot. Program lines require ≥1 ticket line in
-        the same cart (a participation attaches to the ticket's
-        registration); program quantity is fixed at 1.
+        registrations free the slot. Programs aren't sold: people join them
+        through the free sign-up (`registerOccurrence`).
 
         One active `pending` purchase per user+edition is enforced by a
         partial unique index — a second checkout returns 409 with the
@@ -83,7 +85,7 @@ paths:
                 - item_type: product
                   item_id: 5fa85f64-5717-4562-b3fc-2c963f66afa6
                   quantity: 2
-      x-problems: [400, 401, 404, 409, 500]
+      x-problems: [attendee-email-unknown, attendee-user-mismatch, card-token-required, free-ticket-gift, duplicate-product-line, edition-not-published, installments-below-one, invalid-item-type, invalid-payment-method, item-not-in-edition, no-items, no-payment-config, one-ticket-per-person, payment-method-id-required, payment-rejected, quantity-below-one, ticket-needs-attendee, ticket-needs-attendee-email, ticket-quantity, unknown-item, not-found, badge-emitted, items-unavailable, pending-purchase-exists, person-has-ticket, product-line-in-purchase, ticket-held, ticket-unit-in-purchase, ws-token-issued]
       responses:
         '201':
           description: Purchase created
@@ -115,7 +117,7 @@ paths:
           description: Purchase ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: Purchase state with items
@@ -140,7 +142,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/PurchaseID'
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [free-order-refund, payment-rejected, insufficient-role, not-found, already-refunded, purchase-status]
       responses:
         '200':
           description: Refund initiated (purchase still approved until the webhook confirms)
@@ -165,7 +167,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The edition's purchases
@@ -190,14 +192,14 @@ paths:
         registration (`attendee_user_id` = caller) in `pending` (reserved,
         unpaid) or `confirmed` (paid) state — with its ticket type, so the
         front can show upgrade options on the more expensive ticket types.
-        `data` is `null` when the caller holds no ticket (normal flow: they
+        The body is `null` when the caller holds no ticket (normal flow: they
         buy fresh). Read-only; never transitions state. The upgrade itself
         is a follow-up — this is only the "what do I hold" read.
       security:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 404, 500]
+      x-problems: [not-found, badge-emitted, ticket-held]
       responses:
         '200':
           description: The caller's ticket, or null when they hold none
@@ -222,7 +224,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The confirmed attendee count
@@ -287,7 +289,7 @@ components:
 
     CheckoutItem:
       type: object
-      description: "One requested cart line. Ticket lines are one-per-person: `quantity` is fixed at 1 and `attendee` carries the assigned person (self or gifted). Product lines carry quantity and no attendee; program lines are quantity=1 (one session) with no attendee."
+      description: "One requested cart line. Ticket lines are one-per-person: `quantity` is fixed at 1 and `attendee` carries the assigned person (self or gifted). Product lines carry quantity and no attendee."
       required: [item_type, item_id, quantity]
       properties:
         item_type:
@@ -299,7 +301,7 @@ components:
             validate: "min=1"
           type: integer
           minimum: 1
-          description: Product lines may exceed 1; ticket and program lines must be 1.
+          description: Product lines may exceed 1; ticket lines must be 1.
         attendee:
           allOf:
             - $ref: '#/components/schemas/CheckoutAttendee'
@@ -460,7 +462,7 @@ components:
         title: Edition Not Published
         description: "Edition is not published."
         error: ErrEditionNotPublished
-        message: "this edition isn't published yet, so it can't be bought from or registered for; publish it first"
+        detail: "this edition isn't published yet, so it can't be bought from or registered for; publish it first"
 
     NoPaymentConfig:
       x-problem:
@@ -469,7 +471,7 @@ components:
         title: No Payment Config
         description: "Event has no payment config."
         error: ErrNoPaymentConfig
-        message: "this event hasn't connected a payment account, so it can't sell paid items; ask its organizer to connect one"
+        detail: "this event hasn't connected a payment account, so it can't sell paid items; ask its organizer to connect one"
 
     NoItems:
       x-problem:
@@ -478,7 +480,7 @@ components:
         title: No Items
         description: "Checkout requires at least one item."
         error: ErrNoItems
-        message: "the cart is empty; add at least one item to check out"
+        detail: "the cart is empty; add at least one item to check out"
 
     QuantityBelowOne:
       x-problem:
@@ -487,7 +489,7 @@ components:
         title: Quantity Below One
         description: "Item quantity must be at least 1."
         error: ErrQuantityBelowOne
-        message: "every item's quantity must be at least 1"
+        detail: "every item's quantity must be at least 1"
 
     TicketQuantity:
       x-problem:
@@ -496,7 +498,7 @@ components:
         title: Ticket Quantity
         description: "Ticket lines are one per person (quantity must be 1)."
         error: ErrTicketQuantity
-        message: "a ticket line is one person's ticket, so its quantity must be 1; add one line per attendee"
+        detail: "a ticket line is one person's ticket, so its quantity must be 1; add one line per attendee"
 
     TicketNeedsAttendee:
       x-problem:
@@ -505,7 +507,7 @@ components:
         title: Ticket Needs Attendee
         description: "Ticket lines require an attendee."
         error: ErrTicketNeedsAttendee
-        message: "every ticket line needs the attendee it is for"
+        detail: "every ticket line needs the attendee it is for"
 
     TicketNeedsAttendeeEmail:
       x-problem:
@@ -514,7 +516,7 @@ components:
         title: Ticket Needs Attendee Email
         description: "Ticket lines require an attendee email."
         error: ErrTicketNeedsAttendeeEmail
-        message: "every ticket line needs its attendee's email"
+        detail: "every ticket line needs its attendee's email"
 
     OneTicketPerPerson:
       x-problem:
@@ -523,7 +525,7 @@ components:
         title: One Ticket Per Person
         description: "Only one ticket per person."
         error: ErrOneTicketPerPerson
-        message: "the cart has more than one ticket for the same person, and each person holds one ticket per edition"
+        detail: "the cart has more than one ticket for the same person, and each person holds one ticket per edition"
 
     DuplicateProductLine:
       x-problem:
@@ -532,25 +534,7 @@ components:
         title: Duplicate Product Line
         description: "Duplicate product line."
         error: ErrDuplicateProductLine
-        message: "the cart has the same product twice; merge them into one line with the combined quantity"
-
-    ProgramQuantity:
-      x-problem:
-        slug: program-quantity
-        status: 400
-        title: Program Quantity
-        description: "Program lines are one session per purchase (quantity must be 1)."
-        error: ErrProgramQuantity
-        message: "an activity line is one seat in one session, so its quantity must be 1"
-
-    DuplicateProgramLine:
-      x-problem:
-        slug: duplicate-program-line
-        status: 400
-        title: Duplicate Program Line
-        description: "Duplicate program line."
-        error: ErrDuplicateProgramLine
-        message: "the cart has the same activity session twice; keep one line"
+        detail: "the cart has the same product twice; merge them into one line with the combined quantity"
 
     InvalidItemType:
       x-problem:
@@ -559,25 +543,7 @@ components:
         title: Invalid Item Type
         description: "Invalid item_type."
         error: ErrInvalidItemType
-        message: "item_type must be ticket, product or program_occurrence"
-
-    ProgramNeedsTicket:
-      x-problem:
-        slug: program-needs-ticket
-        status: 400
-        title: Program Needs Ticket
-        description: "Program items require a ticket item."
-        error: ErrProgramNeedsTicket
-        message: "activities can only be bought together with a ticket in the same cart; add a ticket"
-
-    ProgramNeedsTicketInCart:
-      x-problem:
-        slug: program-needs-ticket-in-cart
-        status: 400
-        title: Program Needs Ticket In Cart
-        description: "Program items require a ticket item in the same cart."
-        error: ErrProgramNeedsTicketInCart
-        message: "activities attach to a ticket's registration, and the cart has no ticket; add a ticket to the same cart"
+        detail: "item_type must be ticket or product; activities are joined through the free sign-up, not bought"
 
     AttendeeEmailUnknown:
       x-problem:
@@ -586,7 +552,7 @@ components:
         title: Attendee Email Unknown
         description: "Attendee email does not match an account."
         error: ErrAttendeeEmailUnknown
-        message: "no account uses this attendee email; ask the attendee to sign up first, or check the address"
+        detail: "no account uses this attendee email; ask the attendee to sign up first, or check the address"
 
     AttendeeUserMismatch:
       x-problem:
@@ -595,7 +561,16 @@ components:
         title: Attendee User Mismatch
         description: "Attendee user_id does not match the email."
         error: ErrAttendeeUserMismatch
-        message: "the attendee's user_id and email belong to different accounts; send one of them, or both for the same account"
+        detail: "the attendee's user_id and email belong to different accounts; send one of them, or both for the same account"
+
+    FreeTicketGift:
+      x-problem:
+        slug: free-ticket-gift
+        status: 400
+        title: Free Ticket Gift
+        description: "A free ticket is for someone other than the purchaser."
+        error: ErrFreeTicketGift
+        detail: "free tickets can't be gifted; each person takes their own free ticket"
 
     CardTokenRequired:
       x-problem:
@@ -604,7 +579,7 @@ components:
         title: Card Token Required
         description: "Card_token is required for card payments."
         error: ErrCardTokenRequired
-        message: "card payments need card_token, the token the payment form creates for the card"
+        detail: "card payments need card_token, the token the payment form creates for the card"
 
     PaymentMethodIDRequired:
       x-problem:
@@ -613,7 +588,7 @@ components:
         title: Payment Method ID Required
         description: "Payment_method_id is required for card payments."
         error: ErrPaymentMethodIDRequired
-        message: "card payments need payment_method_id, the card brand the payment form detected"
+        detail: "card payments need payment_method_id, the card brand the payment form detected"
 
     InstallmentsBelowOne:
       x-problem:
@@ -622,7 +597,7 @@ components:
         title: Installments Below One
         description: "Installments must be at least 1."
         error: ErrInstallmentsBelowOne
-        message: "installments must be at least 1"
+        detail: "installments must be at least 1"
 
     InvalidPaymentMethod:
       x-problem:
@@ -631,7 +606,7 @@ components:
         title: Invalid Payment Method
         description: "Invalid payment_method."
         error: ErrInvalidPaymentMethod
-        message: "payment_method must be pix, credit_card or debit_card"
+        detail: "payment_method must be pix, credit_card or debit_card"
 
     UnknownItem:
       x-problem:
@@ -640,7 +615,7 @@ components:
         title: Unknown Item
         description: "Unknown item."
         error: ErrUnknownItem
-        message: "the cart has an item that doesn't exist; reload the store and add it again"
+        detail: "the cart has an item that doesn't exist; reload the store and add it again"
 
     ItemNotInEdition:
       x-problem:
@@ -649,7 +624,7 @@ components:
         title: Item Not In Edition
         description: "Item does not belong to this edition."
         error: ErrItemNotInEdition
-        message: "the cart has an item from another edition; check out each edition's items separately"
+        detail: "the cart has an item from another edition; check out each edition's items separately"
 
     PersonHasTicket:
       x-problem:
@@ -658,7 +633,7 @@ components:
         title: Person Has Ticket
         description: "This person already has a ticket for this edition."
         error: ErrPersonHasTicket
-        message: "this person already holds a ticket for this edition, so another can't be bought for them"
+        detail: "this person already holds a ticket for this edition, so another can't be bought for them"
 
     ItemsUnavailable:
       x-problem:
@@ -667,7 +642,7 @@ components:
         title: Items Unavailable
         description: "Some items are no longer available."
         error: ErrItemsUnavailable
-        message: "some items sold out or no longer have enough stock while you checked out; update the cart and try again"
+        detail: "some items sold out or no longer have enough stock while you checked out; update the cart and try again"
 
     PaymentRejected:
       x-problem:
@@ -675,6 +650,8 @@ components:
         status: 400
         title: Payment Rejected
         description: "The payment provider refused the payment."
+        error: PaymentRejectedError
+        detail: 'payment failed: {message}'
       type: object
       required: [message]
       properties:
@@ -688,7 +665,7 @@ components:
         title: Already Refunded
         description: "Purchase already refunded."
         error: ErrAlreadyRefunded
-        message: "this purchase was already refunded; there's nothing more to refund"
+        detail: "this purchase was already refunded; there's nothing more to refund"
 
     FreeOrderRefund:
       x-problem:
@@ -697,7 +674,7 @@ components:
         title: Free Order Refund
         description: "Purchase has no payment intent (free order) and cannot be refunded."
         error: ErrFreeOrderRefund
-        message: "this purchase was free, so there is no payment to refund; cancel the registration instead"
+        detail: "this purchase was free, so there is no payment to refund; cancel the registration instead"
 
     PurchaseStatus:
       x-problem:
@@ -705,6 +682,8 @@ components:
         status: 409
         title: Purchase Status
         description: "The purchase's status does not allow a refund."
+        error: PurchaseStatusError
+        detail: 'purchase cannot be refunded from status "{purchase_status}"'
       type: object
       required: [purchase_status]
       properties:

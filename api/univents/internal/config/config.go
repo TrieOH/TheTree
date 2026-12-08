@@ -4,11 +4,6 @@ import (
 	"uuid"
 
 	libconfig "lib/config"
-	"lib/database"
-	"lib/email"
-	"lib/errx"
-
-	"github.com/caarlos0/env/v11"
 )
 
 type Config struct {
@@ -17,6 +12,8 @@ type Config struct {
 	libconfig.CORS
 
 	Postgres libconfig.Postgres `envPrefix:"UNIVENTS_"`
+	SMTP     libconfig.SMTP
+	Jobs     libconfig.Jobs
 
 	// Feature fields
 	AppURL string `env:"APP_URL,required"`
@@ -42,44 +39,6 @@ type Config struct {
 	ObjStorageUseSSL    bool   `env:"OBJECT_STORAGE_USE_SSL"             envDefault:"true"`
 	ObjStorageRegion    string `env:"OBJECT_STORAGE_REGION"              envDefault:"us-east-1"`
 
-	// SMTP / Email
-	SMTPHost     string `env:"SMTP_HOST,required"`
-	SMTPPort     int    `env:"SMTP_PORT"          envDefault:"587"`
-	SMTPUsername string `env:"SMTP_USERNAME"`
-	SMTPPassword string `env:"SMTP_PASSWORD"`
-	SMTPFrom     string `env:"SMTP_FROM,required"`
-	SMTPTLS      bool   `env:"SMTP_TLS"           envDefault:"true"`
-
 	// Webhook HMAC
 	HmacSecret string `env:"HMAC_SECRET,required"`
-
-	// Background jobs. Empty: run them in-process (local compose). Set: POST
-	// them to this queue producer, which delivers them back to /_jobs.
-	JobsURL string `env:"JOBS_URL"`
-}
-
-// ToDBConfig is the connection only: the schema is migrated outside the
-// API process (`just migrate univents`).
-func (cfg Config) ToDBConfig() database.Config {
-	return libconfig.DBConnectionConfig(cfg.Postgres)
-}
-
-func (cfg Config) ToEmailConfig() email.Config {
-	return email.Config{
-		Host:     cfg.SMTPHost,
-		Port:     cfg.SMTPPort,
-		Username: cfg.SMTPUsername,
-		Password: cfg.SMTPPassword,
-		From:     cfg.SMTPFrom,
-		TLS:      cfg.SMTPTLS,
-	}
-}
-
-func Load() Config {
-	var cfg Config
-	err := env.Parse(&cfg)
-	if err != nil {
-		errx.Exit(err, "error loading config")
-	}
-	return cfg
 }

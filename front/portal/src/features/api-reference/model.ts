@@ -44,3 +44,12 @@ export function refOf(node: SchemaNode | null | undefined): string | null {
 export const operationAnchor = (op: ApiOperation) => `op-${op.id}`;
 export const schemaAnchor = (name: string) => `model-${name}`;
 export const tagAnchor = (tag: string) => `tag-${tag}`;
+
+export const isPublic = (op: ApiOperation) => op.auth.length === 0;
+
+
+/** Models are closed <details>; a link to one opens it. */
+export function openModel(name: string) {
+  const details = document.getElementById(schemaAnchor(name));
+  if (details instanceof HTMLDetailsElement) details.open = true;
+}

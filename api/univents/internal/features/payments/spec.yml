@@ -23,7 +23,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ConnectEventPaymentsRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Provider consent URL and event wallet
@@ -52,7 +52,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CompleteEventPaymentsRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [seller-not-in-platform-wallet, insufficient-role, not-found]
       responses:
         '200':
           description: Event updated
@@ -74,7 +74,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Seller unlinked
@@ -123,4 +123,4 @@ components:
         title: Seller Not In Platform Wallet
         description: "Seller does not belong to the platform payssage wallet."
         error: ErrSellerNotInPlatformWallet
-        message: "that payment account isn't connected to Univents' Payssage wallet; connect it through Univents and try again"
+        detail: "that payment account isn't connected to Univents' Payssage wallet; connect it through Univents and try again"

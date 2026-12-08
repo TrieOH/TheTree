@@ -24,7 +24,7 @@ paths:
           description: Edition slug.
           schema:
             type: string
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested edition
@@ -44,7 +44,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: Public editions
@@ -81,7 +81,7 @@ paths:
               slug: "2026"
               starts_at: '2026-05-04T09:00:00Z'
               ends_at: '2026-05-06T18:00:00Z'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, edition-overlap, edition-slug-taken]
       responses:
         '201':
           description: Edition created
@@ -101,7 +101,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The active edition
@@ -120,7 +120,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Past editions
@@ -145,7 +145,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Upcoming editions
@@ -172,7 +172,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Draft editions
@@ -206,7 +206,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchEditionRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, edition-overlap, edition-slug-taken]
       responses:
         '200':
           description: Edition updated
@@ -229,7 +229,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [edition-already-published, insufficient-role, not-found]
       responses:
         '204':
           description: Edition published
@@ -367,4 +367,13 @@ components:
         title: Edition Already Published
         description: "Edition is already published."
         error: ErrEditionAlreadyPublished
-        message: "this edition is already published"
+        detail: "this edition is already published"
+
+    EditionSlugTaken:
+      x-problem:
+        slug: edition-slug-taken
+        status: 409
+        title: Edition Slug Taken
+        description: "Another edition of the event already uses this slug."
+        error: ErrEditionSlugTaken
+        detail: "this event already has an edition with this slug; choose a different slug"

@@ -12,7 +12,7 @@ paths:
         Lists publicly visible events (active events with published
         editions). Public.
       security: []
-      x-problems: [500]
+      x-problems: []
       responses:
         '200':
           description: Public events
@@ -47,7 +47,7 @@ paths:
               slug: trieoh-dev-conf
               description: A yearly gathering of TrieOH developers.
               contact_email: events@trieoh.com
-      x-problems: [400, 401, 500]
+      x-problems: [not-found, event-member-exists, event-slug-taken]
       responses:
         '201':
           description: Event created
@@ -73,7 +73,7 @@ paths:
           description: Event slug.
           schema:
             type: string
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested event
@@ -91,7 +91,7 @@ paths:
         Lists the events owned by the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Events owned by the actor
@@ -116,7 +116,7 @@ paths:
         role: owner, admin, or staff).
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Events the actor belongs to
@@ -149,7 +149,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchEventRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, event-slug-taken]
       responses:
         '200':
           description: Event updated
@@ -170,7 +170,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [event-not-draft, insufficient-role, not-found]
       responses:
         '204':
           description: Event published
@@ -187,7 +187,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [event-not-active, insufficient-role, not-found]
       responses:
         '204':
           description: Event discontinued
@@ -204,7 +204,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Event members
@@ -224,7 +224,8 @@ paths:
       summary: Add an event member
       description: |
         Adds an actor (by email) to the event with the given role. The
-        authenticated actor must be an owner or admin.
+        authenticated actor must be an owner or admin, and an owner to
+        grant the `owner` role.
       security:
         - bearerAuth: []
       parameters:
@@ -238,7 +239,7 @@ paths:
             example:
               email: user@example.com
               role: staff
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [insufficient-role, not-found, event-member-exists]
       responses:
         '201':
           description: Member added
@@ -254,7 +255,9 @@ paths:
       summary: Remove an event member
       description: |
         Removes a member from the event by email. The authenticated actor
-        must be an owner or admin. NOTE: the `user_id` path parameter is
+        must be an owner or admin, and an owner to remove a member with
+        the `owner` role. The event's owner can't be removed. NOTE: the
+        `user_id` path parameter is
         part of the interface but the member to remove is identified by
         the request body email.
       security:
@@ -281,7 +284,7 @@ paths:
                   x-go-type: string
                   x-oapi-codegen-extra-tags:
                     validate: "required,email"
-      x-problems: [401, 403, 404, 500]
+      x-problems: [remove-event-owner, insufficient-role, not-found, event-member-exists]
       responses:
         '204':
           description: Member removed
@@ -399,7 +402,7 @@ components:
         title: Event Not Draft
         description: "Cannot publish non draft event."
         error: ErrEventNotDraft
-        message: "only a draft event can be published, and this one isn't a draft"
+        detail: "only a draft event can be published, and this one isn't a draft"
 
     EventNotActive:
       x-problem:
@@ -408,4 +411,31 @@ components:
         title: Event Not Active
         description: "Cannot discontinue non active event."
         error: ErrEventNotActive
-        message: "only an active event can be discontinued, and this one isn't active"
+        detail: "only an active event can be discontinued, and this one isn't active"
+
+    EventSlugTaken:
+      x-problem:
+        slug: event-slug-taken
+        status: 409
+        title: Event Slug Taken
+        description: "Another event already uses this slug."
+        error: ErrEventSlugTaken
+        detail: "another event already uses this slug, and slugs are unique; choose a different slug"
+
+    RemoveEventOwner:
+      x-problem:
+        slug: remove-event-owner
+        status: 400
+        title: Remove Event Owner
+        description: "Cannot remove owner of the event."
+        error: ErrRemoveEventOwner
+        detail: "the event's owner can't be removed from it"
+
+    EventMemberExists:
+      x-problem:
+        slug: event-member-exists
+        status: 409
+        title: Event Member Exists
+        description: "The person is already a member of the event."
+        error: ErrEventMemberExists
+        detail: "this person is already a member of the event; to change their role, update their membership instead of adding them again"

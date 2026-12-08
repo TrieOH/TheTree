@@ -35,6 +35,9 @@ function ResetPasswordPage() {
     toast.success(message || "Senha redefinida com sucesso!");
     goToLogin();
   };
+  const handleFailure = async (message: string) => {
+    toast.error(message);
+  };
 
   return (
     <AuthActionPage
@@ -45,7 +48,7 @@ function ResetPasswordPage() {
         <ModernResetPassword
           token={search().token}
           onSuccess={handleSuccess}
-          onFailed={async (message) => { toast.error(message); }}
+          onFailed={handleFailure}
           signInRedirect={goToLogin}
         />
       ) : (

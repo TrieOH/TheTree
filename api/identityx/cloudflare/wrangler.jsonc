@@ -33,21 +33,27 @@
 	// Shared awake-time pool that caps container spend (lib/ts/container-budget).
 	"kv_namespaces": [{ "binding": "BUDGET", "id": "bc65d11390534722b1bfca37d503e99b" }],
 	// One data point per request that had to start the container (@trieoh/container-budget).
-	"analytics_engine_datasets": [{ "binding": "COLD_STARTS", "dataset": "container_cold_starts" }],
+	"analytics_engine_datasets": [
+		{ "binding": "COLD_STARTS", "dataset": "container_cold_starts" },
+		{ "binding": "EDGE_CACHE", "dataset": "edge_cache_reads" }
+	],
 	"durable_objects": {
 		"bindings": [{ "name": "IDENTITYX", "class_name": "IdentityXContainer" }]
 	},
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["IdentityXContainer"] }],
 
 	// Background jobs: the container enqueues through the producer, the
-	// consumer delivers each job back to the container's /events.
+	// consumer delivers each job back to the container's /_jobs and applies
+	// the outcome it answers. Retries and give-ups are the container's
+	// (lib/jobs.DefaultPolicy, 10 attempts); max_retries stays above that so
+	// the dead-letter queue only catches jobs the container never answered.
 	"queues": {
 		"producers": [{ "queue": "identityx-jobs", "binding": "JOBS" }],
 		"consumers": [
 			{
 				"queue": "identityx-jobs",
 				"max_batch_size": 10,
-				"max_retries": 5,
+				"max_retries": 10,
 				"dead_letter_queue": "identityx-jobs-dlq"
 			}
 		]
@@ -64,10 +70,10 @@
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
 		"APP_NAME": "IdentityX",
-		"APP_URL": "https://dev.identityx.com.br",
+		"APP_URL": "https://identityx.com.br",
 		"API_URL": "https://api.identityx.trieoh.com",
 		"ISSUER": "https://identityx.com.br",
-		"CORS_ALLOWED_ORIGINS": "https://dev.identityx.com.br,https://dev.payssage.trieoh.com,https://dev.informd.trieoh.com,https://dev.univents.com.br,https://portal.trieoh.com",
+		"CORS_ALLOWED_ORIGINS": "https://identityx.com.br,https://payssage.trieoh.com,https://informd.trieoh.com,https://univents.com.br,https://portal.trieoh.com",
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,Refresh-Token,X-API-KEY",
 		"DEBUG_MODE": "true",
 		"DISABLE_RATE_LIMIT": "false",
@@ -76,12 +82,13 @@
 		"ROTATE_KEYS_JOB_DURATION": "24h",
 		"ACCESS_TOKEN_LIFETIME": "1h",
 		"REFRESH_TOKEN_LIFETIME": "168h",
-		"GOOGLE_REDIRECT_URI": "https://dev.identityx.com.br/auth/google/callback",
-		"GITHUB_REDIRECT_URI": "https://dev.identityx.com.br/auth/github/callback",
-		"EMAIL_FROM": "identityx@trieoh.com",
-		"SMTP_HOST": "mail.trieoh.com",
-		"SMTP_PORT": "587",
+		"GOOGLE_REDIRECT_URI": "https://identityx.com.br/auth/google/callback",
+		"GITHUB_REDIRECT_URI": "https://identityx.com.br/auth/github/callback",
+		"SMTP_FROM": "identityx@trieoh.com",
+		"SMTP_HOST": "smtp.mx.cloudflare.net",
+		"SMTP_PORT": "465",
 		"SMTP_TLS": "true",
+		"SMTP_MONTHLY_LIMIT": "1800",
 		// Grafana Cloud OTLP gateway; the container appends /v1/<signal> (lib/go/telemetry).
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp",
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)

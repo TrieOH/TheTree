@@ -40,7 +40,6 @@ func (h *Handlers) CreateProgram(ctx context.Context, req openapi.CreateProgramR
 		Description:    req.Body.Description,
 		MinAccessLevel: req.Body.MinAccessLevel,
 		StaffOnly:      staffOnly,
-		Price:          req.Body.Price,
 	})
 	if err != nil {
 		return nil, err
@@ -198,7 +197,6 @@ func (h *Handlers) PatchProgram(ctx context.Context, req openapi.PatchProgramReq
 		Description:    req.Body.Description,
 		MinAccessLevel: req.Body.MinAccessLevel,
 		StaffOnly:      staffOnly,
-		Price:          req.Body.Price,
 		BannerURL:      req.Body.BannerUrl,
 	})
 	if err != nil {

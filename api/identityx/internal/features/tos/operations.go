@@ -210,7 +210,7 @@ func (o *Operations) BindRegistration(ctx context.Context, actorID, projectID uu
 }
 
 // StampUse records a continued-use acceptance: called on a successful
-// login, it pins the current version for the actor when the version has
+// login or token refresh, it pins the current version for the actor when the version has
 // taken effect (past effective_at) and the actor has not accepted it yet.
 // This turns the "continued use constitutes acceptance" clause from a
 // legal fiction into a ledger row — weaker evidence than clickwrap, but

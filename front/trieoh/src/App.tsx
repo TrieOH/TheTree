@@ -34,7 +34,7 @@ const products = [
   {
     id: "identityx",
     name: "IdentityX",
-    href: "https://dev.identityx.com.br",
+    href: "https://identityx.com.br",
     category: "Identidade e acesso",
     number: "01",
     title: "O ponto de partida de cada conexão.",
@@ -66,7 +66,7 @@ const products = [
   {
     id: "informd",
     name: "Informd",
-    href: "https://dev.informd.trieoh.com",
+    href: "https://informd.trieoh.com",
     category: "Formulários e respostas",
     number: "03",
     title: "Perguntas com espaço para respostas.",
@@ -78,7 +78,7 @@ const products = [
   {
     id: "payssage",
     name: "Payssage",
-    href: "https://dev.payssage.trieoh.com",
+    href: "https://payssage.trieoh.com",
     category: "Pagamentos e transações",
     number: "04",
     title: "Uma base para movimentar ideias.",

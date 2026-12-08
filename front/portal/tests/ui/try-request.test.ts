@@ -15,6 +15,7 @@ const op: ApiOperation = {
   deprecated: false,
   auth: ["bearerAuth", "apiKeyAuth"],
   scope: null,
+  cache: null,
   parameters: [
     { name: "wallet_id", in: "path", required: true, description: "", schema: null },
     { name: "limit", in: "query", required: true, description: "", schema: null },
@@ -23,6 +24,7 @@ const op: ApiOperation = {
   requestBody: { contentType: "application/json", schema: null, example: '{\n  "name": "string"\n}', required: true },
   responses: [],
   problems: [],
+  before: [],
 };
 
 const empty: TryValues = { baseUrl: "", credentials: {}, params: {}, body: null };

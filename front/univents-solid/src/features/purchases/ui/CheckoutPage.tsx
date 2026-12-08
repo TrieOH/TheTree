@@ -228,6 +228,23 @@ export default function CheckoutPage(props: {
     },
   );
 
+  const copyPixCode = async () => {
+    setCopyError(undefined);
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(
+        props.purchase.qr_code ?? "",
+      );
+      setCopied(true);
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopyError(
+        "Não foi possível copiar. Selecione o código abaixo ou use o QR Code no aplicativo do banco.",
+      );
+    }
+  };
+
   return (
     <div class="min-h-screen min-w-0 overflow-x-hidden bg-background px-2 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))] text-foreground sm:px-6 min-[360px]:px-4 md:min-h-0 md:pb-28">
       <div class="relative mx-auto grid min-w-0 w-full max-w-5xl overflow-visible rounded-xl border border-dashed border-border bg-card shadow-xl md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -451,22 +468,7 @@ export default function CheckoutPage(props: {
                   <Button
                     variant="outline"
                     class="w-full"
-                    onClick={async () => {
-                      setCopyError(undefined);
-                      setCopied(false);
-                      try {
-                        await navigator.clipboard.writeText(
-                          props.purchase.qr_code ?? "",
-                        );
-                        setCopied(true);
-                        clearTimeout(copyTimer);
-                        copyTimer = setTimeout(() => setCopied(false), 1800);
-                      } catch {
-                        setCopyError(
-                          "Não foi possível copiar. Selecione o código abaixo ou use o QR Code no aplicativo do banco.",
-                        );
-                      }
-                    }}
+                    onClick={copyPixCode}
                   >
                     <Show
                       when={copied()}

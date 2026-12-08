@@ -73,11 +73,16 @@ export interface ApiOperation {
   auth: string[];
   /** Linked-project scope (x-scope), when the operation has one. */
   scope: string | null;
+  /** x-cache: "shared" when the edge keeps the response until a write purges it; null when private. */
+  cache: string | null;
   parameters: ApiParameter[];
   requestBody: (ApiBody & { required: boolean }) | null;
   /** Successful responses; failures are the problem slugs below. */
   responses: ApiResponse[];
+  /** Every problem it can answer (the bundle's x-problems). */
   problems: string[];
+  /** Those of them answered before the handler runs (the bundle's x-before-handler). */
+  before: string[];
 }
 
 export interface ApiAuth {
@@ -231,10 +236,12 @@ function rawModel(doc: Json): ApiModel {
         deprecated: op.deprecated === true,
         auth: [...new Set(security.flatMap((requirement) => Object.keys(requirement)))],
         scope: typeof op["x-scope"] === "string" ? op["x-scope"] : null,
+        cache: typeof op["x-cache"] === "string" ? op["x-cache"] : null,
         parameters,
         requestBody: body ? { ...body, required: resolve(doc, op.requestBody).required === true } : null,
         responses,
         problems: Array.isArray(op["x-problems"]) ? (op["x-problems"] as string[]) : [],
+        before: Array.isArray(op["x-before-handler"]) ? (op["x-before-handler"] as string[]) : [],
       };
       for (const tag of (op.tags as string[] | undefined) ?? ["other"]) {
         byTag.set(tag, [...(byTag.get(tag) ?? []), operation]);

@@ -8,6 +8,7 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"lib/httpserver"
+	"lib/telemetry"
 )
 
 // authPrimitives builds the primitives IdentityX's spec-derived chains
@@ -38,7 +39,7 @@ func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) htt
 				Type: models.TokenCredentialType,
 			},
 		}
-		return models.WithIdentity(ctx, identity), nil
+		return withCaller(ctx, identity), nil
 	}
 
 	apiKeyAuth := func(ctx context.Context, rawKey string) (context.Context, error) {
@@ -46,7 +47,18 @@ func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) htt
 		if err != nil {
 			return nil, err
 		}
-		return models.WithIdentity(ctx, identity), nil
+		return withCaller(ctx, identity), nil
 	}
 	return httpserver.Authenticators{JWT: jwtAuth, APIKey: apiKeyAuth}
+}
+
+// withCaller puts the caller's identity in ctx and records it on the
+// operation span.
+func withCaller(ctx context.Context, ident *models.Identity) context.Context {
+	project := ""
+	if ident.Sub.ProjectID != nil {
+		project = ident.Sub.ProjectID.String()
+	}
+	telemetry.Caller(ctx, ident.Sub.ID.String(), project, string(ident.Cred.Type))
+	return models.WithIdentity(ctx, ident)
 }

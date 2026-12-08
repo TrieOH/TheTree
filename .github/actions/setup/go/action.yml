@@ -1,23 +1,24 @@
 name: Setup Go
 description: >
   Go toolchain (GO_VERSION from tools.versions) with the module and build
-  caches on Blacksmith sticky disks. A sticky disk is found by its key alone,
-  so a release tag reuses what the last release saved; the Actions cache
-  that setup-go would use is visible only to the tag that saved it, so it is
-  off. Run before setup/go-tools (which needs `go install`).
+  caches in the Actions cache, keyed by every go.sum: saved when the
+  dependencies change, restored from the newest entry otherwise. On Blacksmith
+  this cache is free (sticky disks are billed by the GB-month) and is shared
+  across tags while the dashboard's "scope caches to branches" setting is off;
+  on GitHub's runners it is visible only to the tag that saved it, so a
+  release there mostly starts cold. Run before setup/go-tools (which needs
+  `go install`).
 inputs:
   cache-scope:
     description: >
-      which disks to use, e.g. the service name, or fronts. A disk keeps what
-      the last job that used it saved, so workloads with different
-      dependencies (a backend, the fronts' problemgen runs) each get their own.
+      which caches to use, e.g. the service name, or fronts. Workloads with
+      different dependencies (a backend, the fronts' problemgen runs) each get
+      their own.
     required: true
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup/versions
-
-    - uses: ./.github/actions/setup/toolcache
 
     - name: Check go.work directive
       shell: bash
@@ -29,17 +30,19 @@ runs:
         echo "GOMODCACHE=$HOME/go/pkg/mod" >> "$GITHUB_ENV"
         echo "GOCACHE=$HOME/.cache/go-build" >> "$GITHUB_ENV"
 
-    - name: Mount module cache
-      uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+    - name: Module cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: ${{ github.repository }}-go-mod-${{ inputs.cache-scope }}
+        key: go-mod-${{ inputs.cache-scope }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: go-mod-${{ inputs.cache-scope }}-
         path: ~/go/pkg/mod
 
     # build outputs are only valid for one compiler
-    - name: Mount build cache
-      uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+    - name: Build cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: ${{ github.repository }}-go-build-${{ inputs.cache-scope }}-${{ env.GO_VERSION }}
+        key: go-build-${{ inputs.cache-scope }}-${{ env.GO_VERSION }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: go-build-${{ inputs.cache-scope }}-${{ env.GO_VERSION }}-
         path: ~/.cache/go-build
 
     - name: Toolchain
@@ -53,7 +56,7 @@ runs:
       run: |
         go version
         M="$GITHUB_WORKSPACE/.github/scripts/metric"
-        # each cache is its own sticky-disk filesystem: what it uses is its size
-        used() { df -B1 --output=used "$1" 2>/dev/null | tail -1 | tr -d ' ' || echo 0; }
+        # what each cache restored
+        used() { du -sb "$1" 2>/dev/null | cut -f1 || echo 0; }
         "$M" setup/go mod_cache_bytes "$(used "$GOMODCACHE")"
         "$M" setup/go build_cache_bytes "$(used "$GOCACHE")"

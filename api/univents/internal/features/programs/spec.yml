@@ -14,7 +14,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition programs
@@ -51,8 +51,7 @@ paths:
               description: Welcome and keynote session.
               min_access_level: 0
               staff_only: false
-              price: 0
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '201':
           description: Program created
@@ -75,7 +74,7 @@ paths:
           description: Program ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested program
@@ -105,7 +104,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchProgramRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Program updated
@@ -129,7 +128,7 @@ paths:
           description: Program ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The deleted program
@@ -153,7 +152,7 @@ paths:
           description: Program ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Program occurrences
@@ -193,7 +192,7 @@ paths:
               starts_at: '2026-05-04T09:00:00Z'
               ends_at: '2026-05-04T10:30:00Z'
               max_capacity: 200
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '201':
           description: Occurrence created
@@ -213,7 +212,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition occurrences
@@ -242,7 +241,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested occurrence
@@ -272,7 +271,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchProgramOccurrenceRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Occurrence updated
@@ -296,7 +295,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The deleted occurrence
@@ -315,8 +314,9 @@ paths:
         caller must hold a confirmed (paid or free) ticket in the
         occurrence's edition, and the activity's access rules apply:
         `staff_only` programs require an event staff role, and
-        `min_access_level` gates on the ticket's access level. Inside a
-        transaction the occurrence row is locked, occupancy is checked
+        `min_access_level` gates on the ticket's access level. Checkpoints
+        take no sign-ups, so they are rejected. Programs are free; this is
+        the only way to join one. Inside a transaction the occurrence row is locked, occupancy is checked
         against `max_capacity`, and a duplicate active registration is
         rejected (409) — the partial unique index
         (`uniq_program_participations_active_per_occurrence_attendee`) is
@@ -331,7 +331,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [register-for-checkpoint, access-level, insufficient-role, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
       responses:
         '201':
           description: The created participation
@@ -359,7 +359,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [not-found, not-registered, occurrence-registration-taken, registration-locked]
       responses:
         '200':
           description: The cancelled participation
@@ -387,7 +387,7 @@ paths:
           description: Occurrence ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Occurrence participants
@@ -435,7 +435,7 @@ paths:
               $ref: '#/components/schemas/CheckInRequest'
             example:
               attendee_id: 2e6c6b0e-9c2a-4c1e-8d4f-9e1b7f3a5c2d
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [check-in-not-checkpoint, access-level, insufficient-role, ticket-required-for-checkpoint, not-found, occurrence-registration-taken]
       responses:
         '200':
           description: The attendance participation
@@ -465,7 +465,7 @@ paths:
           description: Participation ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [insufficient-role, not-found, occurrence-registration-taken, participation-cancelled]
       responses:
         '200':
           description: The updated participation
@@ -490,7 +490,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The caller's participations, or null without a ticket
@@ -537,10 +537,6 @@ components:
           description: Minimum ticket access level required; null = open to all.
         staff_only:
           type: boolean
-        price:
-          type: [ integer, "null" ]
-          format: int64
-          description: Price in integer cents; null = free.
         banner_url:
           type: [ string, "null" ]
           format: uri
@@ -585,9 +581,6 @@ components:
           minimum: 0
         staff_only:
           type: boolean
-        price:
-          type: [ integer, "null" ]
-          format: int64
 
     PatchProgramRequest:
       type: object
@@ -610,9 +603,6 @@ components:
           minimum: 0
         staff_only:
           type: boolean
-        price:
-          type: [ integer, "null" ]
-          format: int64
         banner_url:
           type: [ string, "null" ]
           format: uri
@@ -784,7 +774,16 @@ components:
         title: Ticket Required For Activity
         description: "A confirmed ticket is required to register for activities."
         error: ErrTicketRequiredForActivity
-        message: "registering for activities needs a confirmed ticket for the edition; buy a ticket, or finish paying for it, first"
+        detail: "registering for activities needs a confirmed ticket for the edition; buy a ticket, or finish paying for it, first"
+
+    RegisterForCheckpoint:
+      x-problem:
+        slug: register-for-checkpoint
+        status: 400
+        title: Register For Checkpoint
+        description: "Checkpoints take no registrations."
+        error: ErrRegisterForCheckpoint
+        detail: "checkpoints take no registrations; staff check attendees in when they pass"
 
     TicketRequiredForCheckpoint:
       x-problem:
@@ -793,7 +792,7 @@ components:
         title: Ticket Required For Checkpoint
         description: "A confirmed ticket is required to pass this checkpoint."
         error: ErrTicketRequiredForCheckpoint
-        message: "passing this checkpoint needs a confirmed ticket for the edition"
+        detail: "passing this checkpoint needs a confirmed ticket for the edition"
 
     AccessLevel:
       x-problem:
@@ -801,6 +800,8 @@ components:
         status: 403
         title: Access Level
         description: "The caller's ticket level does not grant access."
+        error: AccessLevelError
+        detail: 'your ticket level does not grant access to this {kind}'
       type: object
       required: [kind]
       properties:
@@ -813,7 +814,7 @@ components:
         title: Already Registered
         description: "You are already registered for this activity."
         error: ErrAlreadyRegistered
-        message: "you are already registered for this activity session"
+        detail: "you are already registered for this activity session"
 
     OccurrenceFull:
       x-problem:
@@ -822,7 +823,7 @@ components:
         title: Occurrence Full
         description: "This activity occurrence is full."
         error: ErrOccurrenceFull
-        message: "this activity session is full; pick another session"
+        detail: "this activity session is full; pick another session"
 
     NotRegistered:
       x-problem:
@@ -831,7 +832,7 @@ components:
         title: Not Registered
         description: "You are not registered for this activity."
         error: ErrNotRegistered
-        message: "you aren't registered for this activity session, so there's no registration to cancel"
+        detail: "you aren't registered for this activity session, so there's no registration to cancel"
 
     RegistrationLocked:
       x-problem:
@@ -840,7 +841,7 @@ components:
         title: Registration Locked
         description: "Registration is locked: attendance has been marked."
         error: ErrRegistrationLocked
-        message: "attendance was already marked for this registration, so it can no longer be changed or cancelled"
+        detail: "attendance was already marked for this registration, so it can no longer be changed or cancelled"
 
     CheckInNotCheckpoint:
       x-problem:
@@ -849,7 +850,7 @@ components:
         title: Check In Not Checkpoint
         description: "Check-in is only for checkpoint occurrences."
         error: ErrCheckInNotCheckpoint
-        message: "check-in is only for checkpoint sessions; mark attendance for this one instead"
+        detail: "check-in is only for checkpoint sessions; mark attendance for this one instead"
 
     ParticipationCancelled:
       x-problem:
@@ -858,4 +859,4 @@ components:
         title: Participation Cancelled
         description: "Cannot mark attendance: participation was cancelled."
         error: ErrParticipationCancelled
-        message: "this registration was cancelled, so attendance can't be marked for it"
+        detail: "this registration was cancelled, so attendance can't be marked for it"

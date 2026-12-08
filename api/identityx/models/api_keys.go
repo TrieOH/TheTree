@@ -21,12 +21,11 @@ type APIKey struct {
 }
 
 type CreateAPIKeyInput struct {
-	SubjectID    *uuid.UUID  `json:"subject_id"`
-	Capabilities []uuid.UUID `json:"capabilities"`
-	Name         string      `json:"name"`
-	Env          string      `json:"env"`
-	ExpiresAt    *time.Time  `json:"expires_at"`
-	ProjectID    *uuid.UUID
+	SubjectID *uuid.UUID `json:"subject_id"`
+	Name      string     `json:"name"`
+	Env       string     `json:"env"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	ProjectID *uuid.UUID
 }
 
 type CreateAPIKeyResponse struct {

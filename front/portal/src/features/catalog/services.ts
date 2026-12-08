@@ -27,9 +27,9 @@ export const SERVICES: readonly Service[] = [
   {
     id: "identityx",
     name: "IdentityX",
-    description: "Multi-tenant authentication and authorization.",
+    description: "Login, accounts, organizations, projects and API keys.",
     apiUrl: "https://api.identityx.trieoh.com",
-    front: "https://dev.identityx.com.br",
+    front: "https://identityx.com.br",
     dir: "api/identityx",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
@@ -42,9 +42,9 @@ export const SERVICES: readonly Service[] = [
   {
     id: "payssage",
     name: "Payssage",
-    description: "Payment routing on top of MercadoPago.",
+    description: "Payments through MercadoPago.",
     apiUrl: "https://api.payssage.trieoh.com",
-    front: "https://dev.payssage.trieoh.com",
+    front: "https://payssage.trieoh.com",
     dir: "api/payssage",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
@@ -57,9 +57,9 @@ export const SERVICES: readonly Service[] = [
   {
     id: "univents",
     name: "Univents",
-    description: "Events and ticketing for universities.",
+    description: "Events: tickets, check-in, badges and certificates.",
     apiUrl: "https://api.univents.com.br",
-    front: "https://dev.univents.com.br",
+    front: "https://univents.com.br",
     dir: "api/univents",
     analytics: {
       zoneId: "d9faa8d4b3c1255a18993cd7aea4732f",
@@ -72,9 +72,9 @@ export const SERVICES: readonly Service[] = [
   {
     id: "informd",
     name: "Informd",
-    description: "Embeddable form builder.",
+    description: "Forms and their responses.",
     apiUrl: "https://api.informd.trieoh.com",
-    front: "https://dev.informd.trieoh.com",
+    front: "https://informd.trieoh.com",
     dir: "api/informd",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",

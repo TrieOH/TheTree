@@ -7,6 +7,7 @@ import {
 	deliver,
 	enqueue,
 	jobsOutbound,
+	jobsSecret,
 	periodicJobs,
 	runJobs,
 } from "@trieoh/container-budget/jobs";
@@ -42,7 +43,7 @@ const CREATES_PROJECT = /^(\/organizations\/[^/]+)?\/projects$/;
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
 	// One daily run, so the cron wakes the container once a day.
-	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "keys.rotate"],
+	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "keys.rotate", "domains.recheck"],
 };
 
 // Reads, with Workers Caching in front (ADR-0020).
@@ -61,11 +62,18 @@ export class IdentityXContainer extends BudgetedContainer<Env> {
 
 	// JWKS_CHANGED is not work for the queue: the keys changed, so the
 	// cached JWKS is dropped right away.
-	static outboundByHost = jobsOutbound<Env>(async (job, env) => {
-		if (job.kind !== JWKS_CHANGED) return false;
-		await forgetJWKS(env);
-		return true;
-	});
+	// Assigned in a static block, not declared as a static field: the
+	// containers package registers outbound handlers through the inherited
+	// `outboundByHost` setter, and a class field defines its own property
+	// instead, so the handlers never registered and every enqueue went to
+	// the internet (530).
+	static {
+		this.outboundByHost = jobsOutbound<Env>(async (job, env) => {
+			if (job.kind !== JWKS_CHANGED) return false;
+			await forgetJWKS(env);
+			return true;
+		});
+	}
 
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
@@ -78,18 +86,26 @@ async function instance(env: Env) {
 }
 
 async function jwks(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	// One copy per keyset. Only project_id picks a keyset, so any other query
+	// string is dropped: it would otherwise get its own copy and wake the
+	// container to fill it.
+	const url = new URL(request.url);
+	const canonical = new URL(JWKS_PATH, url.origin);
+	const projectID = url.searchParams.get("project_id");
+	if (projectID) canonical.searchParams.set("project_id", projectID);
+
 	const cache = caches.default;
-	const cacheKey = new Request(request.url, { method: "GET" });
+	const cacheKey = new Request(canonical.toString(), { method: "GET" });
 	const hit = await cache.match(cacheKey);
 	if (hit) return hit;
 
-	const kvKey = JWKS_KV_PREFIX + new URL(request.url).search;
+	const kvKey = JWKS_KV_PREFIX + canonical.search;
 	let body = await env.BUDGET.get(kvKey);
 	if (body === null) {
 		// Fill KV even when the caller gives up during a slow cold start, so
 		// the next cold start elsewhere does not wake the container again.
 		const fill = (async () => {
-			const res = await (await instance(env)).fetch(request);
+			const res = await (await instance(env)).fetch(new Request(canonical.toString(), request));
 			if (!res.ok) return res;
 			const text = await res.text();
 			await env.BUDGET.put(kvKey, text, { expirationTtl: JWKS_KV_TTL_SECONDS });
@@ -126,12 +142,11 @@ export default {
 		if (request.method === "POST" && CREATES_PROJECT.test(pathname)) {
 			ctx.waitUntil(forgetJWKS(env));
 		}
-		return gateway(request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
+		return gateway("identityx", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
 	},
 
 	async queue(batch, env, ctx) {
-		// No retryDelay: failed jobs retry on the queue's own delay.
-		await runJobs(batch, ctx, { deliver: async (job) => deliver(await instance(env), job) });
+		await runJobs(batch, ctx, { deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)) });
 	},
 
 	async scheduled(controller, env) {

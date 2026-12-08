@@ -12,7 +12,6 @@ export interface IntrospectSubject {
   project_id?: string;
   email?: string;
   type: IntrospectActorType;
-  capabilities: Record<string, unknown>;
   metadata: Record<string, unknown>;
 }
 

@@ -6,11 +6,13 @@ package jobs
 import (
 	"time"
 
+	"IdentityX/internal/domains"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
+	"IdentityX/ports"
 	"lib/email"
 	libjobs "lib/jobs"
 )
@@ -21,6 +23,8 @@ type Deps struct {
 	ActionTokens *tokens.ActionTokenManager
 	Keys         *keys.Manager
 	Email        email.Sender
+	Projects     ports.ProjectDomainRepo
+	DNS          domains.Resolver
 }
 
 // Registry registers every IdentityX job kind.
@@ -31,9 +35,14 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewRotateKeysWorker(d.Keys).Work)
 	libjobs.Register(reg, workJWKSChanged)
 	libjobs.Register(reg, NewSendAuthEmailWorker(d.Email, email_templates.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS).Work)
 	libjobs.Register(reg, NewSendTosUpdateWorker(d.Email, actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
 	return reg
 }
+
+// DomainRecheckInterval is how often verified domains are re-checked:
+// daily, on the same wake-up as the cleanups.
+const DomainRecheckInterval = 24 * time.Hour
 
 // CleanupInterval is the blacklist and action-token sweep cadence. Lookups
 // already ignore expired rows, so the sweep only bounds table growth; daily
@@ -52,5 +61,6 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: CleanupBlacklistArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupActionTokensArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
+		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}
 }

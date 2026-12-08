@@ -9,6 +9,7 @@ import (
 	"Informd/ports"
 	"context"
 	"lib/database"
+	"lib/validator"
 	"lib/xslices"
 	"uuid"
 )
@@ -28,14 +29,23 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) BulkEdit(ctx context.Context, formID uuid.UUID, payload []models.UpdateStepFieldInput) error {
+// Every operation checks the caller's role on the form, then that the step
+// or field belongs to that form: IDs of other forms are public, and the role
+// says nothing about them.
+
+func (o *Operations) BulkEdit(ctx context.Context, formID, stepID uuid.UUID, payload []models.UpdateStepFieldInput) error {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
 
+	_, err = o.Steps.GetInForm(ctx, formID, stepID)
+	if err != nil {
+		return err
+	}
+
 	for _, p := range payload {
-		if p.StepID != payload[0].StepID {
+		if p.StepID != stepID {
 			return errs.ErrFieldsAcrossSteps
 		}
 	}
@@ -50,18 +60,24 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateStepFieldI
 		return nil, err
 	}
 
-	field, err := models.NewField(
-		payload.StepID,
-		payload.Key,
-		payload.Title,
-		payload.Description,
-		payload.PositionHint,
-		payload.Required,
-		payload.Type,
-		payload.Placeholder,
-		payload.DefaultValue,
-		payload.Config,
-	)
+	field := &models.Field{
+		StepID:       payload.StepID,
+		Key:          payload.Key,
+		Title:        payload.Title,
+		Description:  payload.Description,
+		PositionHint: payload.PositionHint,
+		Required:     payload.Required,
+		Type:         payload.Type,
+		Placeholder:  payload.Placeholder,
+		DefaultValue: payload.DefaultValue,
+		Config:       payload.Config,
+	}
+	err = validator.Validate(field)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Steps.GetInForm(ctx, payload.FormID, payload.StepID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,8 +107,13 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateStepFieldI
 	return created, nil
 }
 
-func (o *Operations) Delete(ctx context.Context, formID, fieldID uuid.UUID) error {
+func (o *Operations) Delete(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	if err != nil {
+		return err
+	}
+
+	_, err = o.Fields.GetInStep(ctx, formID, stepID, fieldID)
 	if err != nil {
 		return err
 	}
@@ -100,8 +121,13 @@ func (o *Operations) Delete(ctx context.Context, formID, fieldID uuid.UUID) erro
 	return o.Fields.Delete(ctx, fieldID)
 }
 
-func (o *Operations) EditSelectConfig(ctx context.Context, formID uuid.UUID, payload models.FieldSelectConfig) (*models.FieldSelectConfig, error) {
+func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, payload models.FieldSelectConfig) (*models.FieldSelectConfig, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Fields.GetInStep(ctx, formID, stepID, payload.FieldID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +135,13 @@ func (o *Operations) EditSelectConfig(ctx context.Context, formID uuid.UUID, pay
 	return o.Fields.UpdateSelectConfig(ctx, payload)
 }
 
-func (o *Operations) GetSelectConfig(ctx context.Context, formID, fieldID uuid.UUID) (*models.FieldSelectConfig, error) {
+func (o *Operations) GetSelectConfig(ctx context.Context, formID, stepID, fieldID uuid.UUID) (*models.FieldSelectConfig, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Fields.GetInStep(ctx, formID, stepID, fieldID)
 	if err != nil {
 		return nil, err
 	}
@@ -120,6 +151,11 @@ func (o *Operations) GetSelectConfig(ctx context.Context, formID, fieldID uuid.U
 
 func (o *Operations) List(ctx context.Context, formID, stepID uuid.UUID) ([]models.Field, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = o.Steps.GetInForm(ctx, formID, stepID)
 	if err != nil {
 		return nil, err
 	}

@@ -253,7 +253,7 @@ catalogs:
       version: 0.4.4
     '@tanstack/devtools-vite':
       specifier: latest
-      version: 0.8.6
+      version: 0.8.7
     '@tanstack/react-devtools':
       specifier: ^0.7.0
       version: 0.7.11
@@ -282,17 +282,17 @@ catalogs:
       specifier: ^0.1.5
       version: 0.1.5
     '@trieoh/identityx-access-sdk-ts':
-      specifier: ^0.1.11
-      version: 0.1.11
+      specifier: ^0.2.2
+      version: 0.2.2
     '@trieoh/identityx-sdk-ts':
-      specifier: ^0.16.4
-      version: 0.16.4
+      specifier: ^0.17.2
+      version: 0.17.2
     '@trieoh/identityx-sdk-ts-react':
-      specifier: ^0.16.0
-      version: 0.16.0
+      specifier: ^0.17.1
+      version: 0.17.1
     '@trieoh/identityx-sdk-ts-solid':
-      specifier: ^0.16.5
-      version: 0.16.5
+      specifier: ^0.17.1
+      version: 0.17.1
     '@types/d3-scale':
       specifier: ^4.0.9
       version: 4.0.9
@@ -386,6 +386,9 @@ catalogs:
     rehype-stringify:
       specifier: ^10.0.1
       version: 10.0.1
+    remark-frontmatter:
+      specifier: ^5.0.0
+      version: 5.0.0
     remark-gfm:
       specifier: ^4.0.1
       version: 4.0.1
@@ -462,7 +465,7 @@ overrides:
   browserslist: 4.28.7
   posthog-js>fflate: ^0.4.9
   fflate: 0.8.3
-  dompurify: 3.4.17
+  dompurify: '>=3.5.0'
   zod: ^4.6.7
   js-yaml: 4.3.2
   nanoid: 3.3.18
@@ -475,6 +478,7 @@ overrides:
   seroval: 1.6.11
   seroval-plugins: 1.6.11
   source-map-js: '>=1.2.2 <2'
+  ws: '>=8.23.0'
 
 packageExtensionsChecksum: sha256-2Kt3mUPbxQ4VjmcX22DmZgXf2842q5Qn20Nvy4wA/Eg=
 
@@ -596,10 +600,10 @@ importers:
         version: link:../../lib/ts/identityx
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
-        version: 0.16.0(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@trieoh/shared-utils':
         specifier: workspace:*
         version: link:../../lib/ts/shared-utils
@@ -729,10 +733,10 @@ importers:
         version: link:../../lib/ts/front-core-react
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
-        version: 0.16.0(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@trieoh/informd-api':
         specifier: workspace:*
         version: link:../../lib/ts/informd
@@ -787,7 +791,7 @@ importers:
         version: 0.2.4(@babel/core@7.29.7(supports-color@10.2.2))(@babel/runtime@8.0.8)(rolldown@1.2.15)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@tanstack/devtools-vite':
         specifier: 'catalog:'
-        version: 0.8.6(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 0.8.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@tanstack/react-devtools':
         specifier: 'catalog:'
         version: 0.7.11(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.15)
@@ -862,13 +866,13 @@ importers:
         version: link:../../lib/ts/front-core-react
       '@trieoh/identityx-access-sdk-ts':
         specifier: 'catalog:'
-        version: 0.1.11
+        version: 0.2.2
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
-        version: 0.16.0(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@trieoh/payssage-api':
         specifier: workspace:*
         version: link:../../lib/ts/payssage
@@ -938,7 +942,7 @@ importers:
         version: 0.4.4
       '@tanstack/devtools-vite':
         specifier: 'catalog:'
-        version: 0.8.6(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 0.8.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@tanstack/react-devtools':
         specifier: 'catalog:'
         version: 0.7.11(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.15)
@@ -1066,6 +1070,9 @@ importers:
       rehype-stringify:
         specifier: 'catalog:'
         version: 10.0.1
+      remark-frontmatter:
+        specifier: 'catalog:'
+        version: 5.0.0(supports-color@10.2.2)
       remark-gfm:
         specifier: 'catalog:'
         version: 4.0.1(supports-color@10.2.2)
@@ -1152,12 +1159,12 @@ importers:
         specifier: catalog:solid
         version: 2.0.0-rc.17
     devDependencies:
-      '@solidjs/diagnostics':
-        specifier: catalog:solid
-        version: 2.0.0-rc.19(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)(vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(jsdom@25.0.1(supports-color@10.2.2))(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@iconify-json/lucide':
         specifier: 'catalog:'
         version: 1.2.148
+      '@solidjs/diagnostics':
+        specifier: catalog:solid
+        version: 2.0.0-rc.19(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)(vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.2)(jsdom@25.0.1(supports-color@10.2.2))(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
         version: 3.0.0-next.52(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(@testing-library/jest-dom@6.9.1)(solid-js@2.0.0-rc.17)(supports-color@10.2.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -1308,13 +1315,13 @@ importers:
         version: link:../../lib/ts/front-core-react
       '@trieoh/identityx-access-sdk-ts':
         specifier: 'catalog:'
-        version: 0.1.11
+        version: 0.2.2
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
-        version: 0.16.0(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@trieoh/ui-react':
         specifier: workspace:*
         version: link:../../lib/ts/ui-react
@@ -1408,7 +1415,7 @@ importers:
         version: 0.4.4
       '@tanstack/devtools-vite':
         specifier: 'catalog:'
-        version: 0.8.6(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 0.8.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@tanstack/react-devtools':
         specifier: 'catalog:'
         version: 0.7.11(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(csstype@3.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.15)
@@ -1483,7 +1490,7 @@ importers:
         version: link:../../lib/ts/front-core-solid
       '@trieoh/identityx-sdk-ts-solid':
         specifier: 'catalog:'
-        version: 0.16.5(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)
+        version: 0.17.1(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)
       '@trieoh/ui-solid':
         specifier: workspace:*
         version: link:../../lib/ts/ui-solid
@@ -1601,7 +1608,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
 
   lib/ts/container-budget:
     dependencies:
@@ -1647,7 +1654,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       wrangler:
         specifier: 'catalog:'
         version: 4.155.0(@types/node@24.19.2)
@@ -1672,10 +1679,10 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
-        version: 0.16.0(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
@@ -1709,10 +1716,10 @@ importers:
         version: link:../front-core
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       '@trieoh/identityx-sdk-ts-solid':
         specifier: 'catalog:'
-        version: 0.16.5(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)
+        version: 0.17.1(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)
       posthog-js:
         specifier: 'catalog:'
         version: 1.441.2(@types/react@19.3.0)(react@19.3.1)
@@ -1782,15 +1789,15 @@ importers:
 
   lib/ts/ui-solid:
     dependencies:
-      d3-shape:
-        specifier: 'catalog:'
-        version: 3.2.0
-      d3-scale:
-        specifier: 'catalog:'
-        version: 4.0.2
       '@tanstack/charts':
         specifier: 'catalog:'
         version: 0.14.0(preact@10.29.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@2.0.0-rc.17)(vue@3.5.44(typescript@7.0.2))
+      d3-scale:
+        specifier: 'catalog:'
+        version: 4.0.2
+      d3-shape:
+        specifier: 'catalog:'
+        version: 3.2.0
       prettier:
         specifier: 3.8.3
         version: 3.8.3
@@ -1801,6 +1808,12 @@ importers:
       '@solidjs/web':
         specifier: catalog:solid
         version: 2.0.0-rc.17(solid-js@2.0.0-rc.17)
+      '@types/d3-scale':
+        specifier: 'catalog:'
+        version: 4.0.9
+      '@types/d3-shape':
+        specifier: 'catalog:'
+        version: 3.2.0
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
@@ -1810,12 +1823,6 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
-      '@types/d3-scale':
-        specifier: 'catalog:'
-        version: 4.0.9
-      '@types/d3-shape':
-        specifier: 'catalog:'
-        version: 3.2.0
       oxlint:
         specifier: 'catalog:'
         version: 1.79.0
@@ -1825,12 +1832,12 @@ importers:
       tailwind-merge:
         specifier: 'catalog:'
         version: 3.7.0
-      unplugin-icons:
-        specifier: 'catalog:'
-        version: 22.5.0(@vue/compiler-sfc@3.5.44)(supports-color@10.2.2)
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      unplugin-icons:
+        specifier: 'catalog:'
+        version: 22.5.0(@vue/compiler-sfc@3.5.44)(supports-color@10.2.2)
 
   lib/ts/univents: {}
 
@@ -1882,7 +1889,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -1934,7 +1941,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.16.4
+        version: 0.17.2
     devDependencies:
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
@@ -4538,8 +4545,8 @@ packages:
     peerDependencies:
       solid-js: 1.9.15
 
-  '@tanstack/devtools-vite@0.8.6':
-    resolution: {integrity: sha512-CkaVqh3P7cJmQ6mMIxQfEmmR8gwlmgRCcoiWOMLigHaPobrrwTqsZvKqvYRHBybZ3ZT1ZSBj5TwlP7ukJJcRlg==}
+  '@tanstack/devtools-vite@0.8.7':
+    resolution: {integrity: sha512-usKCkvLFmm/4JUIPRO7a+inv2pHeB0MtJ/P+CgWhiAeJQHq/Sx9XJSb1nvGELIg4VSDFsuPSQ2FqxQSZONV2kQ==}
     engines: {node: '>=18'}
     peerDependencies:
       vite: ^6.0.0 || ^7.0.0 || ^8.0.0
@@ -5024,25 +5031,25 @@ packages:
   '@trieoh/envoy-fetch-ts@0.1.5':
     resolution: {integrity: sha512-XzkmoMaxT+UkruB0MKoGIzvcePH7Bko9iu+aSdjYCERa2k6FffdN6zNn9kglZpwx5CqtqreDD4YZpOViOCcKKQ==}
 
-  '@trieoh/identityx-access-sdk-ts@0.1.11':
-    resolution: {integrity: sha512-K1gSzgpOfv0g0YtwgkRJFrNZ5kjNgdMzyiWT8Y9yZq+UjfV9MfkjEhvTYLh0v3WYMnJo/eesi9Q0GQTgH4pZCA==}
+  '@trieoh/identityx-access-sdk-ts@0.2.2':
+    resolution: {integrity: sha512-SWZGS42GTvFSFGHDAMGEek8FzrUM2B7ekP545K9VbrXWkvPz3dyKnY/rJPx65TFdKxSu3uLYvMpoXUxW6NT90g==}
 
-  '@trieoh/identityx-sdk-ts-react@0.16.0':
-    resolution: {integrity: sha512-8op3920LUISKJaopCGJgRUbL7jfnyeUZDoKVQXNN30Wj4jeXEgTtREwhfSI/2OEZVEQvTMmnUBJuw59xS4Xiyg==}
+  '@trieoh/identityx-sdk-ts-react@0.17.1':
+    resolution: {integrity: sha512-qxj7DiW3lOGnAfMN9aJ5bEh1Lg7PSxaYRu2WKuLQBCotkRtyZZo+D4Gj9xfe2YeKSZUNpEIZVCx+zZTLM1bh0A==}
     peerDependencies:
       lucide-react: ^1.18.0
       react: ^19.2.0
       react-hook-form: ^7.78.0
       sonner: ^2.0.7
 
-  '@trieoh/identityx-sdk-ts-solid@0.16.5':
-    resolution: {integrity: sha512-iP7xPEYPRKJ+PLdu3F0XGvHDZd1Dn8CA82OlEQL6o/jHjfAZUUjSSpWRvF/E02l621cE5363xzE4S1hIBT36bg==}
+  '@trieoh/identityx-sdk-ts-solid@0.17.1':
+    resolution: {integrity: sha512-vxBWnzfvz4bW1IllxSJetQbLrwuuxQS1979Xs/c5sNG7gsI0uEXaSxwQpp4GKneqDqbt0gSCMjSjKQOdLZ8sWw==}
     peerDependencies:
       '@solidjs/web': 2.0.0-rc.17
       solid-js: 2.0.0-rc.17
 
-  '@trieoh/identityx-sdk-ts@0.16.4':
-    resolution: {integrity: sha512-9M1XnXXRK0eiInYxgVbGnsdluHzENt6eS1Xd/LvJDn02GE1QASP15yHYy1lhhETqjGoY4qYdfp4xa5wik//qmg==}
+  '@trieoh/identityx-sdk-ts@0.17.2':
+    resolution: {integrity: sha512-qoPrVRoVi7O03n5N8yi0YghLKEAQNJzCeGxjAYZZz64UATneROnL6PZZsLJP6DHtdcECfLeWLhakOitUWG9RkQ==}
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -6120,8 +6127,8 @@ packages:
   dom-accessibility-api@0.6.3:
     resolution: {integrity: sha512-7ZgogeTnjuHbo+ct10G9Ffp0mif17idi0IyWNVA/wcwcm7NPOD/WEHVP3n7n3MhXqxoIYm8d6MuZohYWIZ4T3w==}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
@@ -6326,6 +6333,9 @@ packages:
     resolution: {integrity: sha512-/pXxRBtwxY9w8z7YbgsvIPPcPvFDsTbIkWwTQJhzNJPokj+TbN6ftmcv4j/pEQDvOCNnKGDzuk5Bo2oogIOiFg==}
     hasBin: true
 
+  fault@2.0.1:
+    resolution: {integrity: sha512-WtySTkS4OKev5JtpHXnib4Gxiurzh5NCGvWrFaZ34m6JehfTUhKZvn9njTfw48t6JumVQOmrKqpmGcdwxnhqBQ==}
+
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
     engines: {node: '>=12.0.0'}
@@ -6374,6 +6384,10 @@ packages:
   form-data@4.0.6:
     resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
     engines: {node: '>= 6'}
+
+  format@0.2.2:
+    resolution: {integrity: sha512-wzsgA6WOq+09wrU1tsJ09udeR/YZRaeArL9e1wPbFg3GG2yDnC2ldKpxs4xunpFF9DgqCqOIra3bc1HWrJ37Ww==}
+    engines: {node: '>=0.4.x'}
 
   framer-motion@12.43.0:
     resolution: {integrity: sha512-1eaL3RvR/kAlbG7UYcpMptEyzPoENO0c6w7ZnB3/hh2vSAz/6uGAFn6fdoqTBguNstf3MsFhJHsD/0DHiclG+g==}
@@ -6967,6 +6981,9 @@ packages:
   mdast-util-from-markdown@2.1.0:
     resolution: {integrity: sha512-KRLgmPaP2H1ul2bpoJkOS+9pAcDAAj9Nu1mqLnh8NLeJG5tlvj42TH80PIGBpROWlRXLk0lDrWNuZCFy/tsB4A==}
 
+  mdast-util-frontmatter@2.0.1:
+    resolution: {integrity: sha512-LRqI9+wdgC25P0URIJY9vwocIzCcksduHQ9OF2joxQoyTNVduwLAFUzjoopuRJbJAReaKrNQKAZKL3uCMugWJA==}
+
   mdast-util-gfm-autolink-literal@2.0.1:
     resolution: {integrity: sha512-5HVP2MKaP6L+G6YaxPNjuL0BPrq9orG3TsrZ9YXbA3vDw/ACI4MEsnoDpn6ZNm7GnZgtAcONJyPhOP8tNJQavQ==}
 
@@ -7019,6 +7036,9 @@ packages:
 
   micromark-core-commonmark@2.0.4:
     resolution: {integrity: sha512-wxEeE8v8XVvOrxn1TZj74qYhAtTQsSqufHVS3uNVyT1MupXxhyaHk8/9xDNPh9BmL77QNDgWTkZ3RsYHB2ry7w==}
+
+  micromark-extension-frontmatter@2.0.0:
+    resolution: {integrity: sha512-C4AkuM3dA58cgZha7zVnuVxBhDsbttIMiytjgsM2XbHAB2faRVaHRle40558FBN+DJcrLNCoqG5mlrpdU4cRtg==}
 
   micromark-extension-gfm-autolink-literal@2.1.0:
     resolution: {integrity: sha512-oOg7knzhicgQ3t4QCjCWgTmfNhvQbDDnJeVu9v81r7NltNCVmhPy1fJRX27pISafdjL+SVc4d3l48Gb6pbRypw==}
@@ -7637,6 +7657,9 @@ packages:
 
   rehype-stringify@10.0.1:
     resolution: {integrity: sha512-k9ecfXHmIPuFVI61B9DeLPN0qFHfawM6RsuX48hoqlaKSF61RskNjSm1lI8PhBEM0MRdLxVVm4WmTqJQccH9mA==}
+
+  remark-frontmatter@5.0.0:
+    resolution: {integrity: sha512-XTFYvNASMe5iPN0719nPrdItC9aU0ssC4v14mH1BCi1u0n1gAocqcujWUrByftZTbLhRtiKRyjYTSIOcr69UVQ==}
 
   remark-gfm@4.0.1:
     resolution: {integrity: sha512-1quofZ2RQ9EWdeN34S79+KExV1764+wCUGop5CPL1WGdD0ocPpu91lzPGbwWMECpEpd42kJGQwzRfyov9j4yNg==}
@@ -8424,20 +8447,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -8779,7 +8790,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       vite: 8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       wrangler: 4.155.0(@types/node@24.19.2)
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -8793,7 +8804,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       vite: 8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       wrangler: 4.155.0(@types/node@24.19.2)
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -8807,7 +8818,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       vite: 8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
       wrangler: 4.155.0(@types/node@24.19.2)
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -10753,14 +10764,14 @@ snapshots:
 
   '@tanstack/devtools-event-bus@0.3.3':
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
   '@tanstack/devtools-event-bus@0.4.3':
     dependencies:
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -10779,7 +10790,7 @@ snapshots:
     transitivePeerDependencies:
       - csstype
 
-  '@tanstack/devtools-vite@0.8.6(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
+  '@tanstack/devtools-vite@0.8.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
       '@tanstack/devtools-bundler-core': 0.1.4(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@tanstack/devtools-client': 0.0.8
@@ -11440,15 +11451,15 @@ snapshots:
 
   '@trieoh/envoy-fetch-ts@0.1.5': {}
 
-  '@trieoh/identityx-access-sdk-ts@0.1.11':
+  '@trieoh/identityx-access-sdk-ts@0.2.2':
     dependencies:
       '@trieoh/envoy-fetch-ts': 0.1.5
 
-  '@trieoh/identityx-sdk-ts-react@0.16.0(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@trieoh/identityx-sdk-ts-react@0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       '@hookform/resolvers': 5.9.2(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(zod@4.6.7)
       '@trieoh/envoy-fetch-ts': 0.1.5
-      '@trieoh/identityx-sdk-ts': 0.16.4
+      '@trieoh/identityx-sdk-ts': 0.17.2
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       lucide-react: 1.63.0(@types/react@19.3.0)(react@19.3.1)
@@ -11485,14 +11496,14 @@ snapshots:
       - vest
       - yup
 
-  '@trieoh/identityx-sdk-ts-solid@0.16.5(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)':
+  '@trieoh/identityx-sdk-ts-solid@0.17.1(@solidjs/web@2.0.0-rc.17(solid-js@2.0.0-rc.17))(solid-js@2.0.0-rc.17)':
     dependencies:
       '@solidjs/web': 2.0.0-rc.17(solid-js@2.0.0-rc.17)
       '@trieoh/envoy-fetch-ts': 0.1.5
-      '@trieoh/identityx-sdk-ts': 0.16.4
+      '@trieoh/identityx-sdk-ts': 0.17.2
       solid-js: 2.0.0-rc.17
 
-  '@trieoh/identityx-sdk-ts@0.16.4':
+  '@trieoh/identityx-sdk-ts@0.17.2':
     dependencies:
       '@trieoh/envoy-fetch-ts': 0.1.5
       ua-parser-js: 2.0.10
@@ -12583,7 +12594,7 @@ snapshots:
 
   dom-accessibility-api@0.6.3: {}
 
-  dompurify@3.4.17:
+  dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -12865,6 +12876,10 @@ snapshots:
       strnum: 2.5.1
       xml-naming: 0.3.0
 
+  fault@2.0.1:
+    dependencies:
+      format: 0.2.2
+
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
@@ -12916,6 +12931,8 @@ snapshots:
       es-set-tostringtag: 2.1.0
       hasown: 2.0.4
       mime-types: 2.1.35
+
+  format@0.2.2: {}
 
   framer-motion@12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
@@ -13219,7 +13236,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 14.2.0
-      ws: 8.22.0
+      ws: 8.23.1
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -13246,7 +13263,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 14.2.0
-      ws: 8.22.0
+      ws: 8.23.1
       xml-name-validator: 5.0.0
     optionalDependencies:
       canvas: 3.2.3
@@ -13278,7 +13295,7 @@ snapshots:
     optionalDependencies:
       canvg: 3.0.11
       core-js: 3.51.0
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       html2canvas: 1.4.1
 
   katex@0.18.10:
@@ -13487,6 +13504,17 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  mdast-util-frontmatter@2.0.1(supports-color@10.2.2):
+    dependencies:
+      '@types/mdast': 4.0.4
+      devlop: 1.1.0
+      escape-string-regexp: 5.0.0
+      mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
+      mdast-util-to-markdown: 2.2.1
+      micromark-extension-frontmatter: 2.0.0
+    transitivePeerDependencies:
+      - supports-color
+
   mdast-util-gfm-autolink-literal@2.0.1:
     dependencies:
       '@types/mdast': 4.0.4
@@ -13647,7 +13675,7 @@ snapshots:
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
       dayjs: 1.11.23
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       elkjs: 0.12.1
       es-toolkit: 1.53.1
       katex: 0.18.10
@@ -13674,6 +13702,13 @@ snapshots:
       micromark-util-normalize-identifier: 2.0.1
       micromark-util-resolve-all: 2.0.1
       micromark-util-subtokenize: 2.1.0
+      micromark-util-symbol: 2.0.1
+      micromark-util-types: 2.0.3
+
+  micromark-extension-frontmatter@2.0.0:
+    dependencies:
+      fault: 2.0.1
+      micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1
       micromark-util-types: 2.0.3
 
@@ -13944,7 +13979,7 @@ snapshots:
       sharp: 0.35.2
       undici: 7.29.0
       workerd: 1.20260811.1
-      ws: 8.21.0
+      ws: 8.23.1
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - bufferutil
@@ -13956,7 +13991,7 @@ snapshots:
       sharp: 0.35.2
       undici: 7.29.0
       workerd: 1.20260908.1
-      ws: 8.21.0
+      ws: 8.23.1
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - bufferutil
@@ -13968,7 +14003,7 @@ snapshots:
       sharp: 0.35.5(@types/node@24.19.2)
       undici: 7.30.1
       workerd: 1.20261023.1
-      ws: 8.21.0
+      ws: 8.23.1
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -13981,7 +14016,7 @@ snapshots:
       sharp: 0.35.5(@types/node@24.19.2)
       undici: 7.30.1
       workerd: 1.20261023.1
-      ws: 8.21.0
+      ws: 8.23.1
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -14288,7 +14323,7 @@ snapshots:
       '@posthog/core': 1.61.2
       '@posthog/types': 1.418.0
       core-js: 3.51.0
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       fflate: 0.4.9
       preact: 10.29.8
       query-selector-shadow-dom: 1.0.1
@@ -14573,6 +14608,15 @@ snapshots:
       '@types/hast': 3.0.5
       hast-util-to-html: 9.0.6
       unified: 11.0.5
+
+  remark-frontmatter@5.0.0(supports-color@10.2.2):
+    dependencies:
+      '@types/mdast': 4.0.4
+      mdast-util-frontmatter: 2.0.1(supports-color@10.2.2)
+      micromark-extension-frontmatter: 2.0.0
+      unified: 11.0.5
+    transitivePeerDependencies:
+      - supports-color
 
   remark-gfm@4.0.1(supports-color@10.2.2):
     dependencies:
@@ -15463,9 +15507,7 @@ snapshots:
   wrappy@1.0.2:
     optional: true
 
-  ws@8.21.0: {}
-
-  ws@8.22.0: {}
+  ws@8.23.1: {}
 
   xml-name-validator@5.0.0: {}
 

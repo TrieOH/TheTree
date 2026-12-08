@@ -149,12 +149,6 @@ They create the API key "${name}" through the app
     Fill In The Dialog Field    env    sandbox
     Submit The Dialog
 
-They add the capability "${resource}:${action}" through the app
-    Press The Button    Add Capability
-    Fill In The Dialog Field    resource    ${resource}
-    Fill In The Dialog Field    action    ${action}
-    Submit The Dialog
-
 They change the verification email subject to "${subject}" through the app
     Replace The Template Subject    ${subject}
     VAR    ${APP_SUBJECT}    ${subject}    scope=TEST

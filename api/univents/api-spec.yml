@@ -120,7 +120,7 @@ info:
     The harness applies a fixed rate limit of 400 requests/second with a
     burst of 20, keyed by client IP. Exceeded requests receive
     `429 TOO_MANY_REQUESTS`.
-  version: 0.1.0
+  version: 0.0.0-dev # set from the release tag when bundled (tools/go/problemgen)
   contact:
     name: TrieOH
     url: https://trieoh.com/support
@@ -185,6 +185,15 @@ tags:
 externalDocs:
   description: Full TrieOH documentation
   url: https://docs.trieoh.com
+
+# The problems answered before a handler runs (ADR-0024): what each
+# security scheme and x-scope answers, and what every operation does.
+# problemgen adds them to every operation's x-problems, with a 500 and,
+# for an operation that takes parameters or a body, a validation problem.
+x-before-handler:
+  schemes:
+    bearerAuth: [unauthenticated, invalid-token, token-expired, email-not-verified]
+    apiKeyAuth: [unauthenticated, api-keys-not-accepted]
 
 security:
   - bearerAuth: []
@@ -552,7 +561,12 @@ components:
 
     PurchaseItemType:
       type: string
-      description: What kind of item a purchase line refers to — one of the three purchasable tables (D4).
+      description: What kind of item a purchase line refers to — a ticket type or a product variant (D4). Programs aren't sold; people join them through the free sign-up.
+      enum: [ticket, product]
+
+    StockItemType:
+      type: string
+      description: What kind of item a storefront stock position refers to. Program occurrences have a capacity, filled by the free sign-up.
       enum: [ticket, product, program_occurrence]
 
     PurchaseItem:

@@ -4,7 +4,10 @@ import type { ServiceStatus } from "@/widgets/shell/StatusDot";
 // Shared by the Worker (which pulls Cloudflare analytics and Neon into D1 and
 // serves GET /api/metrics) and the pages. Nothing here ever calls a service.
 
-/** What the Workers Paid plan includes per billing cycle. */
+/**
+ * What the Workers Paid plan includes per billing cycle, and Blacksmith's free
+ * CI minutes per calendar month (2 vCPU minutes; a 4 vCPU minute counts as two).
+ */
 export const PLAN = {
   containers_memory: { label: "Container memory", unit: "GiB-h", included: 25 },
   workers_requests: { label: "Workers requests", unit: "requests", included: 10_000_000 },
@@ -13,9 +16,31 @@ export const PLAN = {
   d1_rows_written: { label: "D1 rows written", unit: "rows", included: 50_000_000 },
   kv_reads: { label: "KV reads", unit: "reads", included: 10_000_000 },
   kv_writes: { label: "KV writes, deletes and lists", unit: "operations", included: 1_000_000 },
+  emails_sent: { label: "Emails sent", unit: "emails", included: 3_000 },
+  ci_minutes: { label: "Blacksmith CI minutes", unit: "min", included: 3_000 },
 } as const;
 
 export type PlanResource = keyof typeof PLAN;
+
+/** Where deploy.yml's runner pick moves releases to GitHub's runners (its STOP_AT). */
+export const CI_MINUTES_STOP_AT = 2_600;
+
+/** Blacksmith bills by calendar month (UTC). */
+export function monthBounds(now: Date): { start: Date; end: Date } {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return { start, end };
+}
+
+/**
+ * Blacksmith's own count of a job: whole minutes, rounded up, in 2 vCPU
+ * minutes. 0 for a job that didn't run on Blacksmith.
+ */
+export function blacksmithMinutes(runner: string | null, startedAt: string, completedAt: string): number {
+  const vcpu = Number(/^blacksmith-(\d+)vcpu/.exec(runner ?? "")?.[1] ?? 0);
+  const seconds = Math.max(0, (Date.parse(completedAt) - Date.parse(startedAt)) / 1000);
+  return (Math.ceil(seconds / 60) * vcpu) / 2;
+}
 
 /** Status over the last 24 hours. */
 export const STATUS_WINDOW_HOURS = 24;
@@ -84,6 +109,8 @@ export interface Usage {
   included: number;
   /** The guard's own cut-off, where one exists (containers stop at 90%). */
   stopsAt?: number;
+  /** Its own billing cycle, when it isn't the Workers one (Blacksmith's calendar month). */
+  cycle?: { start: string; end: string };
 }
 
 export interface WorkerStats {

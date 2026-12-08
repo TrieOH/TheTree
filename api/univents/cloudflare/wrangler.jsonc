@@ -33,7 +33,10 @@
 	// Shared awake-time pool that caps container spend (lib/ts/container-budget).
 	"kv_namespaces": [{ "binding": "BUDGET", "id": "bc65d11390534722b1bfca37d503e99b" }],
 	// One data point per request that had to start the container (@trieoh/container-budget).
-	"analytics_engine_datasets": [{ "binding": "COLD_STARTS", "dataset": "container_cold_starts" }],
+	"analytics_engine_datasets": [
+		{ "binding": "COLD_STARTS", "dataset": "container_cold_starts" },
+		{ "binding": "EDGE_CACHE", "dataset": "edge_cache_reads" }
+	],
 	"durable_objects": {
 		"bindings": [{ "name": "UNIVENTS", "class_name": "UniventsContainer" }]
 	},
@@ -41,8 +44,10 @@
 
 	// Background jobs: the container enqueues through the producer (delayed
 	// jobs carry their delay), the consumer delivers each job back to the
-	// container's /events. Retries back off per message (src/index.ts); a
-	// job out of retries lands on the dead-letter queue, kept for inspection.
+	// container's /_jobs and applies the outcome it answers. Retries and
+	// give-ups are the container's (lib/jobs.DefaultPolicy, 10 attempts);
+	// max_retries stays above that, so the dead-letter queue, kept for
+	// inspection, only catches jobs the container never answered.
 	"queues": {
 		"producers": [{ "queue": "univents-jobs", "binding": "JOBS" }],
 		"consumers": [
@@ -63,9 +68,9 @@
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
 		"APP_NAME": "univents",
-		"APP_URL": "https://dev.univents.com.br",
+		"APP_URL": "https://univents.com.br",
 		"API_URL": "https://api.univents.com.br",
-		"CORS_ALLOWED_ORIGINS": "https://dev.univents.com.br,https://portal.trieoh.com",
+		"CORS_ALLOWED_ORIGINS": "https://univents.com.br,https://portal.trieoh.com",
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY,Refresh-Token",
 		"PROFILE_PORT": "6063",
 		"REQUIRE_VERIFIED_EMAIL": "true",
@@ -79,10 +84,11 @@
 		"OBJECT_STORAGE_ENDPOINT": "https://fdc6590fe9b028c608005c515140ff74.r2.cloudflarestorage.com",
 		"OBJECT_STORAGE_USE_SSL": "true",
 		"OBJECT_STORAGE_REGION": "auto",
-		"SMTP_HOST": "mail.trieoh.com",
-		"SMTP_PORT": "587",
+		"SMTP_HOST": "smtp.mx.cloudflare.net",
+		"SMTP_PORT": "465",
 		"SMTP_FROM": "univents@trieoh.com",
 		"SMTP_TLS": "true",
+		"SMTP_MONTHLY_LIMIT": "1000",
 		// Grafana Cloud OTLP gateway; the container appends /v1/<signal> (lib/go/telemetry).
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp",
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)

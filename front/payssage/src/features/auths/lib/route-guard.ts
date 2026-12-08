@@ -9,7 +9,7 @@ type GuardArgs = Parameters<typeof requireAuthBase>[0];
 
 function redirectToLogin(location: ParsedLocation<AnySchema>) {
   throw redirect({
-    to: "/",
+    to: "/auth",
     search: { redirect: location.pathname },
   });
 }

@@ -27,7 +27,7 @@ paths:
                 - field_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
                   answer:
                     value: Jane Doe
-      x-problems: [400, 404, 409, 500]
+      x-problems: [batch-failed, form-not-open-for-responses, not-found, responder-email-taken]
       responses:
         '201':
           description: Response submitted
@@ -70,4 +70,4 @@ components:
         title: Form Not Open For Responses
         description: "Form is not open for responses."
         error: ErrFormNotOpenForResponses
-        message: "this form isn't open, so it doesn't accept responses; ask its owner to open it"
+        detail: "this form isn't open, so it doesn't accept responses; ask its owner to open it"

@@ -14,7 +14,7 @@ paths:
         no state transitions.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: The caller's purchases

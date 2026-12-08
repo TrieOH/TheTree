@@ -33,17 +33,22 @@
 	// Shared awake-time pool that caps container spend (lib/ts/container-budget).
 	"kv_namespaces": [{ "binding": "BUDGET", "id": "bc65d11390534722b1bfca37d503e99b" }],
 	// One data point per request that had to start the container (@trieoh/container-budget).
-	"analytics_engine_datasets": [{ "binding": "COLD_STARTS", "dataset": "container_cold_starts" }],
+	"analytics_engine_datasets": [
+		{ "binding": "COLD_STARTS", "dataset": "container_cold_starts" },
+		{ "binding": "EDGE_CACHE", "dataset": "edge_cache_reads" }
+	],
 	"durable_objects": {
 		"bindings": [{ "name": "PAYSSAGE", "class_name": "PayssageContainer" }]
 	},
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PayssageContainer"] }],
 
 	// Background jobs: the container enqueues through the producer, the
-	// consumer delivers each job back to the container's /events. Retries
-	// back off per message (src/index.ts); a job out of retries lands on the
-	// dead-letter queue, whose consumer runs the give-up job for it
-	// (webhook.deliver → webhook.fail).
+	// consumer delivers each job back to the container's /_jobs and applies
+	// the outcome it answers. Retries and give-ups (webhook.deliver →
+	// webhook.fail) are the container's (internal/jobs, 10 attempts);
+	// max_retries stays above that. A job the container never answered for
+	// lands on the dead-letter queue, whose consumer delivers it dead, so the
+	// container still runs its give-up.
 	"queues": {
 		"producers": [{ "queue": "payssage-jobs", "binding": "JOBS" }],
 		"consumers": [
@@ -72,15 +77,15 @@
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
 		"APP_NAME": "payssage",
-		"APP_URL": "https://dev.payssage.trieoh.com",
+		"APP_URL": "https://payssage.trieoh.com",
 		"API_URL": "https://api.payssage.trieoh.com",
-		"CORS_ALLOWED_ORIGINS": "https://dev.payssage.trieoh.com,https://portal.trieoh.com",
+		"CORS_ALLOWED_ORIGINS": "https://payssage.trieoh.com,https://portal.trieoh.com",
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY,refresh_token",
 		"PROFILE_PORT": "6062",
 		"TEST_MODE": "false",
 		"IDENTITY_X_URL": "https://api.identityx.trieoh.com",
 		"IDENTITY_X_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0",
-		"MP_REDIRECT_URI": "https://dev.payssage.trieoh.com/callback/mercadopago",
+		"MP_REDIRECT_URI": "https://payssage.trieoh.com/callback/mercadopago",
 		// Grafana Cloud OTLP gateway; the container appends /v1/<signal> (lib/go/telemetry).
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp",
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)

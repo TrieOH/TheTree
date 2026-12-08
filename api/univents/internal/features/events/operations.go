@@ -4,6 +4,7 @@ package events
 
 import (
 	"context"
+	"errors"
 	"lib/database"
 	"lib/objectstorage"
 	"lib/telemetry"
@@ -37,7 +38,12 @@ func (o *Operations) AddMember(ctx context.Context, eventID uuid.UUID, payload m
 		return nil, err
 	}
 
-	_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleAdmin)
+	// only an owner grants the owner role
+	minRole := models.EventMemberRoleAdmin
+	if payload.Role == models.EventMemberRoleOwner {
+		minRole = models.EventMemberRoleOwner
+	}
+	_, err = o.Authz.Event(ctx, event.ID, minRole)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +60,7 @@ func (o *Operations) AddMember(ctx context.Context, eventID uuid.UUID, payload m
 
 	err = o.Badges.AwardStaffBadgesForUser(ctx, eventID, actor.ID)
 	if err != nil {
-		telemetry.Log().Error("failed to award staff badges",
+		telemetry.Log().ErrorContext(ctx, "failed to award staff badges",
 			slog.String("event_id", eventID.String()),
 			slog.String("user_id", actor.ID.String()),
 			telemetry.Err(err))
@@ -234,6 +240,23 @@ func (o *Operations) RemoveMember(ctx context.Context, eventID uuid.UUID, payloa
 		return err
 	}
 
+	if actor.ID == event.OwnerID {
+		return errs.ErrRemoveEventOwner
+	}
+
+	// only an owner removes another owner; removing someone who isn't a
+	// member stays a no-op
+	role, err := o.Events.GetRole(ctx, actor.ID, event.ID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return err
+	}
+	if err == nil && role == models.EventMemberRoleOwner {
+		_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleOwner)
+		if err != nil {
+			return err
+		}
+	}
+
 	err = o.Events.RemoveEventMember(ctx, eventID, actor.ID)
 	if err != nil {
 		return err
@@ -241,7 +264,7 @@ func (o *Operations) RemoveMember(ctx context.Context, eventID uuid.UUID, payloa
 
 	err = o.Badges.RevokeStaffBadgesForUser(ctx, eventID, actor.ID)
 	if err != nil {
-		telemetry.Log().Error("failed to revoke staff badges",
+		telemetry.Log().ErrorContext(ctx, "failed to revoke staff badges",
 			slog.String("event_id", eventID.String()),
 			slog.String("user_id", actor.ID.String()),
 			telemetry.Err(err))

@@ -1,6 +1,6 @@
 # IdentityX Access SDK TS
 
-TypeScript SDK focused on IdentityX API keys and project capabilities.
+TypeScript SDK focused on IdentityX API keys and project actors.
 
 ## Install
 
@@ -20,11 +20,8 @@ const client = createIdentityXAccessClient({
 
 const response = await client.apiKeys.create("project-id", {
   name: "Production key",
-  capabilities: [],
   env: "prod",
 });
-
-const capabilities = await client.capabilities.list("project-id");
 
 const actors = await client.actors.list("project-id");
 const actor = await client.actors.getById("project-id", "actor-id");

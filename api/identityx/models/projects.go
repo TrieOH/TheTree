@@ -7,44 +7,36 @@ import (
 )
 
 type Project struct {
-	ID               uuid.UUID       `json:"id"`
-	OrganizationID   *uuid.UUID      `json:"organization_id"`
-	OwnerID          uuid.UUID       `json:"owner_id"`
-	BrandSlug        string          `json:"brand_slug"         validate:"required,min=3,max=32"`
-	Name             string          `json:"name"               validate:"required,min=3"`
-	Domain           *string         `json:"domain"             validate:"omitempty,url"`
-	DomainVerifiedAt *time.Time      `json:"domain_verified_at"`
-	Metadata         json.RawMessage `json:"metadata"`
-	CreatedAt        time.Time       `json:"created_at"`
-	DeletedAt        *time.Time      `json:"deleted_at"`
+	ID               uuid.UUID  `json:"id"`
+	OrganizationID   *uuid.UUID `json:"organization_id"`
+	OwnerID          uuid.UUID  `json:"owner_id"`
+	BrandSlug        string     `json:"brand_slug"         validate:"required,min=3,max=32"`
+	Name             string     `json:"name"               validate:"required,min=3"`
+	Domain           *string    `json:"domain"`
+	DomainVerifiedAt *time.Time `json:"domain_verified_at"`
+	// DomainToken is the challenge value behind DomainRecord.
+	DomainToken         *string         `json:"-"`
+	DomainCheckedAt     *time.Time      `json:"domain_checked_at"`
+	DomainCheckFailedAt *time.Time      `json:"domain_check_failed_at"`
+	DomainRecord        *DomainRecord   `json:"domain_record"`
+	Metadata            json.RawMessage `json:"metadata"`
+	CreatedAt           time.Time       `json:"created_at"`
+	DeletedAt           *time.Time      `json:"deleted_at"`
 }
 
-// TODO: kill this constructor — build the struct directly and validate at use sites.
-func NewProject(ownerID uuid.UUID, slug, name string, domain *string, orgID *uuid.UUID) (*Project, error) {
-	p := &Project{
-		OrganizationID:   orgID,
-		OwnerID:          ownerID,
-		Name:             name,
-		BrandSlug:        slug,
-		Domain:           domain,
-		Metadata:         json.RawMessage("{}"),
-		DomainVerifiedAt: nil,
-	}
-	err := validate.Struct(p)
-	if err != nil {
-		return nil, err
-	}
-	return p, nil
+// DomainRecord is the DNS record a project creates to prove its domain.
+type DomainRecord struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
-type ProjectDomainChallenges struct {
-	ID         uuid.UUID `json:"id"`
-	ProjectID  uuid.UUID `json:"project_id"`
-	Domain     string    `json:"domain"`
-	Token      string    `json:"token"`
-	CreatedAt  time.Time `json:"created_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
-	VerifiedAt time.Time `json:"verified_at"`
+// VerifiedDomain is the domain the project holds verified, or nil.
+func (p *Project) VerifiedDomain() *string {
+	if p == nil || p.DomainVerifiedAt == nil {
+		return nil
+	}
+	return p.Domain
 }
 
 type ProjectRole string
@@ -76,21 +68,6 @@ type ProjectMember struct {
 	Role      ProjectRole     `json:"role"`
 	Metadata  json.RawMessage `json:"metadata"`
 	JoinedAt  time.Time       `json:"joined_at"`
-}
-
-// TODO: kill this constructor — build the struct directly and validate at use sites.
-func NewProjectMember(projectID, actorID uuid.UUID, role ProjectRole) (*ProjectMember, error) {
-	pm := &ProjectMember{
-		ProjectID: projectID,
-		ActorID:   actorID,
-		Role:      role,
-		Metadata:  json.RawMessage("{}"),
-	}
-	err := validate.Struct(pm)
-	if err != nil {
-		return nil, err
-	}
-	return pm, nil
 }
 
 type ProjectOAuthProviders struct {

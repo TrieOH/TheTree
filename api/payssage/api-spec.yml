@@ -87,7 +87,7 @@ info:
     The harness applies a fixed rate limit of 400 requests/second with a
     burst of 20, keyed by client IP. Exceeded requests receive
     `429 TOO_MANY_REQUESTS`.
-  version: 0.1.0
+  version: 0.0.0-dev # set from the release tag when bundled (tools/go/problemgen)
   contact:
     name: TrieOH
     url: https://trieoh.com/support
@@ -135,6 +135,15 @@ tags:
 externalDocs:
   description: Full TrieOH documentation
   url: https://docs.trieoh.com
+
+# The problems answered before a handler runs (ADR-0024): what each
+# security scheme and x-scope answers, and what every operation does.
+# problemgen adds them to every operation's x-problems, with a 500 and,
+# for an operation that takes parameters or a body, a validation problem.
+x-before-handler:
+  schemes:
+    bearerAuth: [unauthenticated, invalid-token, token-expired]
+    apiKeyAuth: [unauthenticated, invalid-api-key, identity-unavailable]
 
 security:
   - bearerAuth: []

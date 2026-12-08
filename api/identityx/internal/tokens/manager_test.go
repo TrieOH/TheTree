@@ -29,6 +29,7 @@ const (
 // fail-closed path; revoked is consulted at call time, so tests can mark a
 // jti revoked after minting.
 type fixture struct {
+	projects    ports.ProjectRepo
 	mgr         *Manager
 	keys        ports.CryptoKeysRepo
 	bl          ports.BlacklistRepo
@@ -43,6 +44,8 @@ type fixture struct {
 	appended    []models.BlacklistEntry
 	appendErr   error
 	appendCalls int
+	// ended holds each actor's EndSessions cutoff, keyed by actor id.
+	ended map[string]time.Time
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -60,7 +63,7 @@ func newFixture(t *testing.T) *fixture {
 		PublicKey: kp.Public, EncryptedPrivateKey: kp.EncryptedPrivate, Algorithm: kp.Algorithm,
 	}
 
-	f := &fixture{key: key, resolvedKey: key, kp: kp, actor: actor, revoked: map[string]bool{}}
+	f := &fixture{key: key, resolvedKey: key, kp: kp, actor: actor, revoked: map[string]bool{}, ended: map[string]time.Time{}}
 
 	keys := mock.Mock[ports.CryptoKeysRepo]()
 	mock.When(keys.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
@@ -78,14 +81,32 @@ func newFixture(t *testing.T) *fixture {
 		ThenAnswer(func(args []any) []any {
 			f.appendCalls++
 			if f.appendErr != nil {
-				return []any{f.appendErr}
+				return []any{false, f.appendErr}
 			}
-			f.appended = append(f.appended, args[1].(models.BlacklistEntry))
+			entry := args[1].(models.BlacklistEntry)
+			// Like ON CONFLICT DO NOTHING: an entry already there is not added.
+			if f.revoked[entry.Target] || hasTarget(f.appended, entry.Target) {
+				return []any{false, nil}
+			}
+			f.appended = append(f.appended, entry)
+			return []any{true, nil}
+		})
+	mock.When(bl.Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).
+		ThenAnswer(func(args []any) []any {
+			entry := args[1].(models.BlacklistEntry)
+			f.ended[entry.Target] = f.now
 			return []any{nil}
 		})
 	mock.When(bl.GetByTargetAndType(mock.AnyContext(), mock.Any[string](), mock.Any[models.BlacklistEntryType]())).
 		ThenAnswer(func(args []any) []any {
 			target := args[1].(string)
+			if args[2].(models.BlacklistEntryType) == models.BlacklistEntryTypeActor {
+				cutoff, ok := f.ended[target]
+				if !ok {
+					return []any{nil, database.ErrNotFound}
+				}
+				return []any{&models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeActor, CreatedAt: cutoff}, nil}
+			}
 			if f.revoked[target] {
 				return []any{&models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken}, nil}
 			}
@@ -95,8 +116,9 @@ func newFixture(t *testing.T) *fixture {
 	actors := mock.Mock[ports.ActorRepo]()
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
+	f.projects = mock.Mock[ports.ProjectRepo]()
 	f.now = time.Now().UTC()
-	f.mgr = NewManager(keys, bl, actors, mock.Mock[ports.ProjectRepo](), Config{
+	f.mgr = NewManager(keys, bl, actors, f.projects, Config{
 		Issuer:     testIssuer,
 		AccessTTL:  testAccessTTL,
 		RefreshTTL: testRefreshTTL,
@@ -303,6 +325,30 @@ func TestVerifyOutdatedKey(t *testing.T) {
 	}
 }
 
+func TestVerifyRejectsRefreshTokenAsAccess(t *testing.T) {
+	f := newFixture(t)
+	out := f.mint(t)
+
+	err := f.mgr.Verify(context.Background(), out.RefreshToken, &models.AccessClaims{})
+	if !errors.Is(err, errs.ErrInvalidToken) {
+		t.Fatalf("want invalid token for a refresh token used as an access token, got %v", err)
+	}
+}
+
+func TestVerifyAcceptsEachKindForItsOwnUse(t *testing.T) {
+	f := newFixture(t)
+	out := f.mint(t)
+
+	err := f.mgr.Verify(context.Background(), out.AccessToken, &models.AccessClaims{})
+	if err != nil {
+		t.Fatalf("access token as access: %v", err)
+	}
+	err = f.mgr.Verify(context.Background(), out.RefreshToken, &models.RefreshClaims{})
+	if err != nil {
+		t.Fatalf("refresh token as refresh: %v", err)
+	}
+}
+
 // ── Mint ─────────────────────────────────────────────────────────────────
 
 func TestMintPinsLifetimesFromConfig(t *testing.T) {
@@ -337,6 +383,33 @@ func TestMintLinksRefreshToAccessJTI(t *testing.T) {
 	}
 }
 
+func TestMintAudienceAndDomain(t *testing.T) {
+	f := newFixture(t)
+
+	platform := openAccess(t, f.mint(t).AccessToken)
+	if len(platform.Audience) != 1 || platform.Audience[0] != testIssuer || platform.Sub.Domain != nil {
+		t.Fatalf("platform token: aud=%v domain=%v; want the issuer and no domain", platform.Audience, platform.Sub.Domain)
+	}
+
+	projectID := uuid.New()
+	f.actor.ProjectID = &projectID
+	domain := "payssage.trieoh.com"
+	project := &models.Project{ID: projectID, Domain: &domain}
+	mock.When(f.projects.GetByID(mock.AnyContext(), mock.Equal(projectID))).ThenReturn(project, nil)
+
+	unverified := openAccess(t, f.mint(t).AccessToken)
+	if len(unverified.Audience) != 1 || unverified.Audience[0] != projectID.String() || unverified.Sub.Domain != nil {
+		t.Fatalf("unverified project token: aud=%v domain=%v; want the project id and no domain", unverified.Audience, unverified.Sub.Domain)
+	}
+
+	now := time.Now()
+	project.DomainVerifiedAt = &now
+	verified := openAccess(t, f.mint(t).AccessToken)
+	if verified.Sub.Domain == nil || *verified.Sub.Domain != domain || verified.Issuer != testIssuer {
+		t.Fatalf("verified project token: domain=%v iss=%q; want %q and the issuer", verified.Sub.Domain, verified.Issuer, domain)
+	}
+}
+
 // ── Rotate ───────────────────────────────────────────────────────────────
 
 func TestRotateBlacklistsOldPairAndMintsNew(t *testing.T) {
@@ -345,9 +418,12 @@ func TestRotateBlacklistsOldPairAndMintsNew(t *testing.T) {
 	oldAccessJTI := openAccess(t, old.AccessToken).ID
 	oldRefreshJTI := openRefresh(t, old.RefreshToken).ID
 
-	out, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	actor, out, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if err != nil {
 		t.Fatalf("Rotate: %v", err)
+	}
+	if actor == nil || actor.ID != f.actor.ID {
+		t.Fatalf("Rotate must return the refreshed actor, got %+v", actor)
 	}
 	if out.AccessToken == "" || out.RefreshToken == "" {
 		t.Fatal("want a fresh pair")
@@ -374,16 +450,29 @@ func TestRotateRejectsBlacklistedRefresh(t *testing.T) {
 	old := f.mint(t)
 	f.revoked[openRefresh(t, old.RefreshToken).ID] = true
 
-	_, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if !errors.Is(err, errs.ErrTokenRevoked) {
 		t.Fatalf("want unauthorized for a revoked refresh token, got %v", err)
+	}
+}
+
+func TestRotateRejectsAccessToken(t *testing.T) {
+	f := newFixture(t)
+	old := f.mint(t)
+
+	_, _, err := f.mgr.Rotate(context.Background(), old.AccessToken)
+	if !errors.Is(err, errs.ErrInvalidToken) {
+		t.Fatalf("want invalid token for an access token used to refresh, got %v", err)
+	}
+	if len(f.appended) != 0 {
+		t.Fatalf("a refused rotation must blacklist nothing, got %v", appendedTargets(f.appended))
 	}
 }
 
 func TestRotateRejectsGarbageRefresh(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.mgr.Rotate(context.Background(), "garbage")
+	_, _, err := f.mgr.Rotate(context.Background(), "garbage")
 	if err == nil {
 		t.Fatal("want an error for a garbage refresh token")
 	}
@@ -392,9 +481,23 @@ func TestRotateRejectsGarbageRefresh(t *testing.T) {
 func TestRotateRejectsExpiredRefresh(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
-	if !errors.Is(err, errs.ErrInvalidToken) {
-		t.Fatalf("want unauthorized for an expired refresh token, got %v", err)
+	_, _, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
+	if !errors.Is(err, errs.ErrTokenExpired) {
+		t.Fatalf("want token expired for an expired refresh token, got %v", err)
+	}
+}
+
+// A key is retired only after every token it signed has expired, so an
+// expired token signed by one answers "expired", not "key retired".
+func TestRotateCallsAnExpiredRefreshUnderARetiredKeyExpired(t *testing.T) {
+	f := newFixture(t)
+	retired := f.key
+	retired.Status = models.CryptoKeyStatusRetired
+	f.stubKey(&retired)
+
+	_, _, err := f.mgr.Rotate(context.Background(), f.mintExpiredRefresh(t))
+	if !errors.Is(err, errs.ErrTokenExpired) {
+		t.Fatalf("want token expired, got %v", err)
 	}
 }
 
@@ -403,7 +506,7 @@ func TestRotateFailsClosedOnAppendError(t *testing.T) {
 	old := f.mint(t)
 	f.appendErr = errors.New("blacklist down")
 
-	_, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if err == nil {
 		t.Fatal("rotation must fail when the old pair cannot be blacklisted")
 	}
@@ -489,5 +592,55 @@ func TestRevokeFailsClosedOnAppendError(t *testing.T) {
 	err := f.mgr.Revoke(context.Background(), pair.AccessToken, pair.RefreshToken)
 	if err == nil {
 		t.Fatal("logout must fail when the access token cannot be blacklisted")
+	}
+}
+
+// ── Concurrent rotation and ended sessions ───────────────────────────────
+
+func TestRotateRefusesARefreshTokenAnotherRotationClaimed(t *testing.T) {
+	f := newFixture(t)
+	old := f.mint(t)
+	// A rotation running at the same moment added the entry first, after
+	// this one's Verify had already passed.
+	f.appended = append(f.appended, models.BlacklistEntry{Target: openRefresh(t, old.RefreshToken).ID})
+
+	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
+	if !errors.Is(err, errs.ErrTokenRevoked) {
+		t.Fatalf("want token revoked when another rotation claimed the refresh token, got %v", err)
+	}
+}
+
+func TestEndSessionsRefusesTokensSignedBefore(t *testing.T) {
+	f := newFixture(t)
+	old := f.mint(t)
+
+	f.now = f.now.Add(time.Minute)
+	err := f.mgr.EndSessions(context.Background(), &f.actor, "password_reset")
+	if err != nil {
+		t.Fatalf("EndSessions: %v", err)
+	}
+
+	err = f.mgr.Verify(context.Background(), old.AccessToken, &models.AccessClaims{})
+	if !errors.Is(err, errs.ErrTokenRevoked) {
+		t.Fatalf("want the old access token revoked, got %v", err)
+	}
+	_, _, err = f.mgr.Rotate(context.Background(), old.RefreshToken)
+	if !errors.Is(err, errs.ErrTokenRevoked) {
+		t.Fatalf("want the old refresh token revoked, got %v", err)
+	}
+}
+
+func TestEndSessionsKeepsTokensSignedAfter(t *testing.T) {
+	f := newFixture(t)
+	err := f.mgr.EndSessions(context.Background(), &f.actor, "password_reset")
+	if err != nil {
+		t.Fatalf("EndSessions: %v", err)
+	}
+
+	// A login in the same second as the reset must work.
+	fresh := f.mint(t)
+	err = f.mgr.Verify(context.Background(), fresh.AccessToken, &models.AccessClaims{})
+	if err != nil {
+		t.Fatalf("want a token minted after the cutoff to verify, got %v", err)
 	}
 }

@@ -15,6 +15,7 @@ type mpPaymentResponse struct {
 	ID                 int64           `json:"id"`
 	Status             string          `json:"status"`
 	StatusDetail       string          `json:"status_detail"`
+	ExternalReference  string          `json:"external_reference"`
 	FeeDetails         json.RawMessage `json:"fee_details"`
 	MoneyReleaseDate   string          `json:"money_release_date"`
 	MoneyReleaseStatus string          `json:"money_release_status"`

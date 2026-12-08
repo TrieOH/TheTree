@@ -8,11 +8,12 @@ import (
 	"lib/backend"
 	"lib/backend/identityx"
 	"lib/backend/postgres"
+	libconfig "lib/config"
 	"lib/errx"
 )
 
 func main() {
-	cfg := config.LoadConfig()
+	cfg := libconfig.Load[config.Config]()
 	errx.Exit(backend.Run(backend.App{
 		Name:   cfg.AppName,
 		Spec:   spec.OpenAPISpec,
@@ -20,10 +21,10 @@ func main() {
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
 			postgres.Module(cfg.Postgres, app.Constraints()),
-			identityx.Module(cfg.IdentityX, identityx.Debug(true)),
+			identityx.Module(cfg.IdentityX),
 		},
 		Build:    app.Build,
-		Errors:   problems.Mapper(app.Problem),
+		Errors:   problems.Mapper(nil),
 		Problems: problems.Docs,
 	}), "informd exited with error")
 }

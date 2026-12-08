@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"lib/database"
+	"lib/validator"
 	idx "sdk/identityx"
 	"time"
 	"uuid"
@@ -44,7 +45,14 @@ func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID u
 		return nil, err
 	}
 
-	form, err := models.NewForm(&namespaceID, namespace.OwnerID, ident.Sub.ID, title)
+	form := &models.Form{
+		NamespaceID: &namespaceID,
+		OwnerID:     namespace.OwnerID,
+		CreatedBy:   ident.Sub.ID,
+		Title:       title,
+		Status:      models.FormStatusDraft,
+	}
+	err = validator.Validate(form)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +145,12 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddNamespaceM
 		return errs.ErrAddOwnerToNamespace
 	}
 
-	_, err = o.Authz.Namespace(ctx, payload.NamespaceID, models.NamespaceMemberRoleAdmin)
+	// only an owner grants the owner role
+	minRole := models.NamespaceMemberRoleAdmin
+	if payload.Role == models.NamespaceMemberRoleOwner {
+		minRole = models.NamespaceMemberRoleOwner
+	}
+	_, err = o.Authz.Namespace(ctx, payload.NamespaceID, minRole)
 	if err != nil {
 		return err
 	}
@@ -171,14 +184,15 @@ func (o *Operations) Create(ctx context.Context, name string) (*models.Namespace
 		return nil, err
 	}
 
-	project, err := models.NewNamespace(ident.Sub.ID, name)
+	namespace := &models.Namespace{OwnerID: ident.Sub.ID, Name: name}
+	err = validator.Validate(namespace)
 	if err != nil {
 		return nil, err
 	}
 
 	var created *models.Namespace
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err = o.Namespaces.Create(ctx, *project)
+		created, err = o.Namespaces.Create(ctx, *namespace)
 		if err != nil {
 			return err
 		}
@@ -209,12 +223,24 @@ func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveName
 		return err
 	}
 
-	_, err = o.Namespaces.GetMember(ctx, payload.UserID, namespace.ID)
+	if payload.UserID == namespace.OwnerID {
+		return errs.ErrRemoveNamespaceOwner
+	}
+
+	member, err := o.Namespaces.GetMember(ctx, payload.UserID, namespace.ID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
 	if err != nil {
 		return errs.ErrNotNamespaceMember
+	}
+
+	// only an owner removes another owner
+	if member.Role == models.NamespaceMemberRoleOwner {
+		_, err = o.Authz.Namespace(ctx, payload.NamespaceID, models.NamespaceMemberRoleOwner)
+		if err != nil {
+			return err
+		}
 	}
 
 	return o.Namespaces.RemoveMember(ctx, payload.UserID, payload.NamespaceID)

@@ -104,7 +104,7 @@ def substeps(job):
     ]
     out, seen = [], {}
     for action_id, end, ms in found[:MAX_SUBSTEPS]:
-        # post steps can repeat an id (two sticky disks' cleanup); keep both
+        # post steps can repeat an id (two caches' post steps); keep both
         seen[action_id] = seen.get(action_id, 0) + 1
         if seen[action_id] > 1:
             action_id = f"{action_id}#{seen[action_id]}"
@@ -122,8 +122,10 @@ def substeps(job):
 
 
 def stage_of(job_name):
-    # reusable workflows name their jobs "<caller> / <job>"
-    return job_name.rsplit(" / ", 1)[-1]
+    # reusable workflows name their jobs "<caller> / <job>"; deploy.yml's
+    # runner pick comes before the tag is parsed, so it counts as parse
+    stage = job_name.rsplit(" / ", 1)[-1]
+    return "parse" if stage == "runner" else stage
 
 
 def needs():

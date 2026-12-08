@@ -42,7 +42,6 @@ type ExpirePurchaseWorker struct {
 	purchases        ports.PurchaseRepo
 	registrations    ports.RegistrationRepo
 	productPurchases ports.ProductPurchaseRepo
-	participations   ports.ProgramParticipationRepo
 	notifier         Notifier
 	tx               database.TxRunner
 }
@@ -51,7 +50,6 @@ func NewExpirePurchaseWorker(
 	purchases ports.PurchaseRepo,
 	registrations ports.RegistrationRepo,
 	productPurchases ports.ProductPurchaseRepo,
-	participations ports.ProgramParticipationRepo,
 	notifier Notifier,
 	tx database.TxRunner,
 ) *ExpirePurchaseWorker {
@@ -59,16 +57,14 @@ func NewExpirePurchaseWorker(
 		purchases:        purchases,
 		registrations:    registrations,
 		productPurchases: productPurchases,
-		participations:   participations,
 		notifier:         notifier,
 		tx:               tx,
 	}
 }
 
 // Work runs the expiry: guarded pending→expired inside a tx, materialized
-// rows flipped (registrations → expired, product_purchases → expired,
-// program_participations → cancelled — there is no expired status), NOTIFY
-// after commit. Returns nil for already-terminal purchases.
+// rows flipped (registrations → expired, product_purchases → expired),
+// NOTIFY after commit. Returns nil for already-terminal purchases.
 func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs) error {
 	purchase, err := w.purchases.GetByID(ctx, args.PurchaseID)
 	if err != nil {
@@ -82,7 +78,7 @@ func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs
 	}
 	if purchase.Status != models.PurchaseStatusPending {
 		// Already approved/cancelled/expired — nothing to do.
-		telemetry.Log().Info("expiry: purchase not pending — no-op",
+		telemetry.Log().InfoContext(ctx, "expiry: purchase not pending — no-op",
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.String("status", string(purchase.Status)))
 		return nil
@@ -118,8 +114,7 @@ func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs
 }
 
 // flipExpired materializes the expiry (D4), inside the expire tx:
-// registrations → expired, product_purchases → expired,
-// program_participations → cancelled (no expired status exists for them).
+// registrations → expired, product_purchases → expired.
 func (w *ExpirePurchaseWorker) flipExpired(ctx context.Context, items []models.PurchaseItem) error {
 	for _, item := range items {
 		switch item.ItemType {
@@ -136,14 +131,6 @@ func (w *ExpirePurchaseWorker) flipExpired(ctx context.Context, items []models.P
 				continue
 			}
 			_, err := w.productPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusExpired, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				continue
-			}
-			_, err := w.participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}
@@ -169,14 +156,14 @@ func (w *ExpirePurchaseWorker) notify(ctx context.Context, purchase *models.Purc
 func (w *ExpirePurchaseWorker) publish(ctx context.Context, payload any) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		telemetry.Log().Error("expiry: marshal notifier payload",
+		telemetry.Log().ErrorContext(ctx, "expiry: marshal notifier payload",
 			slog.String("channel", notify.Channel),
 			telemetry.Err(err))
 		return
 	}
 	err = w.notifier.Notify(ctx, notify.Channel, string(raw))
 	if err != nil {
-		telemetry.Log().Error("expiry: publish to notifier",
+		telemetry.Log().ErrorContext(ctx, "expiry: publish to notifier",
 			slog.String("channel", notify.Channel),
 			slog.String("payload", string(raw)),
 			telemetry.Err(err))

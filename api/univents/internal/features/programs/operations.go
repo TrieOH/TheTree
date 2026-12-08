@@ -55,14 +55,14 @@ func (o *Operations) notifyStock(ctx context.Context, editionID, occurrenceID uu
 		ItemIDs:   []uuid.UUID{occurrenceID},
 	})
 	if err != nil {
-		telemetry.Log().Error("programs: marshal notifier payload",
+		telemetry.Log().ErrorContext(ctx, "programs: marshal notifier payload",
 			slog.String("channel", channelUniventsChanges),
 			telemetry.Err(err))
 		return
 	}
 	err = o.Notifier.Notify(ctx, channelUniventsChanges, string(raw))
 	if err != nil {
-		telemetry.Log().Error("programs: publish to notifier",
+		telemetry.Log().ErrorContext(ctx, "programs: publish to notifier",
 			slog.String("channel", channelUniventsChanges),
 			slog.String("payload", string(raw)),
 			telemetry.Err(err))
@@ -166,7 +166,6 @@ func (o *Operations) CreateProgram(ctx context.Context, payload models.CreatePro
 		Description:    payload.Description,
 		MinAccessLevel: payload.MinAccessLevel,
 		StaffOnly:      payload.StaffOnly,
-		Price:          payload.Price,
 	}
 
 	return o.Programs.Create(ctx, program)
@@ -391,7 +390,6 @@ func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgr
 		Description:    payload.Description,
 		MinAccessLevel: payload.MinAccessLevel,
 		StaffOnly:      payload.StaffOnly,
-		Price:          payload.Price,
 		BannerURL:      payload.BannerURL,
 	}
 
@@ -465,8 +463,10 @@ func (o *Operations) checkProgramAccess(ctx context.Context, occ *models.Program
 
 // Register signs the caller up for an occurrence (self-service). Flow:
 // resolve + permission-check (confirmed ticket, staff_only, access level),
-// then inside a tx: row-lock the occurrence (serializes concurrent
-// sign-ups), 409 on double registration, 409 when full, insert. The partial
+// refuse checkpoints (attendees never register for them), then inside a
+// tx: row-lock the occurrence
+// (serializes concurrent sign-ups), 409 on double registration, 409 when
+// full, insert. The partial
 // unique index
 // (uniq_program_participations_active_per_occurrence_attendee) is the
 // atomic backstop for two racing inserts. On success the occurrence's stock
@@ -477,16 +477,19 @@ func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUI
 		return nil, err
 	}
 
-	reg, _, err := o.checkEligible(ctx, occ, userID)
+	reg, program, err := o.checkEligible(ctx, occ, userID)
 	if err != nil {
 		return nil, err
+	}
+	if program.Kind == models.ProgramKindCheckpoint {
+		return nil, errs.ErrRegisterForCheckpoint
 	}
 
 	var part *models.ProgramParticipation
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		// Lock the occurrence row: two concurrent sign-ups serialize here,
 		// so the count below cannot oversell the last slot.
-		_, err := o.Occurrences.GetOccurrenceByIDForUpdate(ctx, occurrenceID)
+		occ, err := o.Occurrences.GetOccurrenceByIDForUpdate(ctx, occurrenceID)
 		if err != nil {
 			return err
 		}

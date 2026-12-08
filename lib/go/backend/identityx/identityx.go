@@ -21,6 +21,7 @@ import (
 	"lib/backend"
 	libconfig "lib/config"
 	"lib/httpserver"
+	"lib/telemetry"
 
 	idx "sdk/identityx"
 )
@@ -51,7 +52,10 @@ type options struct {
 	httpClient           *http.Client
 }
 
-// Debug turns on the SDK client's request logging.
+// Debug turns on the SDK client's request logging: every request and
+// response, bodies included, goes to stdout. Off by default and never set
+// by a deployed Backend, since IdentityX bodies carry profiles and emails;
+// it's for troubleshooting locally.
 func Debug(on bool) Option {
 	return func(o *options) { o.debug = on }
 }
@@ -119,7 +123,7 @@ func jwtAuth(client *idx.Client, requireVerified bool) func(context.Context, str
 		if requireVerified && claims.Sub.VerifiedAt == nil {
 			return ctx, ErrEmailNotVerified
 		}
-		return idx.WithIdentity(ctx, &idx.Identity{
+		return withCaller(ctx, &idx.Identity{
 			Sub:  idx.SubjectFromAccessSub(claims.Sub),
 			Cred: idx.Credential{Type: "token"},
 		}), nil
@@ -140,8 +144,19 @@ func apiKeyAuth(baseURL string, o options) func(context.Context, string) (contex
 		if err != nil {
 			return ctx, err
 		}
-		return idx.WithIdentity(ctx, ident), nil
+		return withCaller(ctx, ident), nil
 	}
+}
+
+// withCaller puts the caller's identity in ctx and records it on the
+// operation span.
+func withCaller(ctx context.Context, ident *idx.Identity) context.Context {
+	project := ""
+	if ident.Sub.ProjectID != nil {
+		project = ident.Sub.ProjectID.String()
+	}
+	telemetry.Caller(ctx, ident.Sub.ID.String(), project, string(ident.Cred.Type))
+	return idx.WithIdentity(ctx, ident)
 }
 
 // introspect asks IdentityX who owns rawKey. IdentityX answers with the

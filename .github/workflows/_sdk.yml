@@ -7,6 +7,11 @@ name: SDK release
 
 on:
   workflow_call:
+    inputs:
+      runner:
+        description: "runs-on for every job: Blacksmith, or GitHub's runners once the month's budget is spent (deploy.yml)"
+        type: string
+        required: true
     outputs:
       artifact:
         value: ${{ jobs.checks.outputs.artifact }}
@@ -24,13 +29,13 @@ defaults:
 
 jobs:
   checks:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ${{ inputs.runner }}
     outputs:
       artifact: ${{ steps.tag.outputs.artifact }}
       lane: ${{ steps.tag.outputs.lane }}
       metrics: ${{ steps.metrics.outputs.metrics }}
     steps:
-      - uses: useblacksmith/checkout@2b9fe87d796feea153b455ec2f3125b471a7b0e7 # v1.8.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Parse tag
         id: tag

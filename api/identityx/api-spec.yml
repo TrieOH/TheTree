@@ -58,7 +58,7 @@ info:
     burst of 20, keyed by client IP (`RemoteAddr`). Exceeded requests
     receive `429 TOO_MANY_REQUESTS`.
   termsOfService: https://identityx.com.br/terms
-  version: 0.22.0
+  version: 0.0.0-dev # set from the release tag when bundled (tools/go/problemgen)
   contact:
     name: TrieOH
     url: https://trieoh.com/support
@@ -91,9 +91,6 @@ tags:
   - name: apikeys
     description: API key issuance, rotation, and revocation
 
-  - name: capabilities
-    description: Capability and permission grants for actors and projects
-
   - name: actors
     description: Actor lifecycle management (creation, lookup, deactivation)
 
@@ -106,6 +103,20 @@ tags:
 externalDocs:
   description: Full TrieOH documentation
   url: https://docs.trieoh.com
+
+# The problems answered before a handler runs (ADR-0024): what each
+# security scheme and x-scope answers, and what every operation does.
+# problemgen adds them to every operation's x-problems, with a 500 and,
+# for an operation that takes parameters or a body, a validation problem.
+x-before-handler:
+  # The setup guard, on every operation but the two that check setup.
+  all: [setup-required, setup-check-failed]
+  except: [getSetup, postSetup]
+  schemes:
+    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked]
+    apiKeyAuth: [unauthenticated, invalid-api-key, api-key-expired]
+  scopes:
+    platform-only: [unauthenticated, platform-only]
 
 # Either bearer token OR api key satisfies auth where not overridden per
 # operation. Routes with `security: []` are public.
@@ -227,6 +238,12 @@ paths:
   /projects/{project_id}/members:
     $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}~1members'
 
+  /projects/{project_id}/domain:
+    $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}~1domain'
+
+  /projects/{project_id}/domain:verify:
+    $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}~1domain:verify'
+
   /projects/{project_id}/actors:
     $ref: './internal/features/actors/spec.yml#/paths/~1projects~1{project_id}~1actors'
 
@@ -262,9 +279,6 @@ paths:
 
   /oauth-providers/{oauth_provider_id}/enable:
     $ref: './internal/features/oauth_providers/spec.yml#/paths/~1oauth-providers~1{oauth_provider_id}~1enable'
-
-  /projects/{project_id}/capabilities:
-    $ref: './internal/features/capabilities/spec.yml#/paths/~1projects~1{project_id}~1capabilities'
 
   /profile-schema:
     $ref: './internal/features/profile_schemas/spec.yml#/paths/~1profile-schema'
@@ -464,11 +478,28 @@ components:
           minLength: 3
         domain:
           type: [ string, "null" ]
-          format: uri
-          description: Verified custom domain, if configured.
+          format: hostname
+          description: The project's domain, a bare hostname. Verified only when `domain_verified_at` is set.
         domain_verified_at:
           type: [ string, "null" ]
           format: date-time
+          description: When the domain was verified; null while unverified.
+        domain_checked_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: When the domain's record was last checked.
+        domain_check_failed_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: |
+            Set while a verified domain fails its daily re-check: the start
+            of its 7-day grace period. A passing check clears it; at the end
+            of the grace period the domain goes back to unverified.
+        domain_record:
+          oneOf:
+            - $ref: '#/components/schemas/DomainRecord'
+            - type: 'null'
+          description: The TXT record that proves the domain; null when no domain is set.
         metadata:
           type: object
           additionalProperties: true
@@ -478,6 +509,24 @@ components:
         deleted_at:
           type: [ string, "null" ]
           format: date-time
+
+    DomainRecord:
+      x-go-type: models.DomainRecord
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: A DNS record to create. Mirrors `models.DomainRecord`.
+      required: [type, name, value]
+      properties:
+        type:
+          type: string
+          example: TXT
+        name:
+          type: string
+          example: _identityx-challenge.payssage.trieoh.com
+        value:
+          type: string
+          example: idx-verify=3q2-7w...
 
     ProjectRole:
       x-go-type: models.ProjectRole

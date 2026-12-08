@@ -3,29 +3,35 @@
 //
 //   - Enqueuer POSTs each job's Envelope as JSON to a URL. Whatever answers
 //     there (a queue producer) owns delivery and retries. A delayed job
-//     carries its delay in the DelayHeader, in whole seconds.
+//     carries its delay in the DelayHeader, in whole seconds. A POST that
+//     fails outright or answers 5xx is tried again a couple of times, so a
+//     blip on the way to the queue doesn't lose the job.
 //   - Handler serves Path: it receives one Envelope per POST, from the queue
-//     consumer or a scheduler, and dispatches it. 2xx means done; 5xx means
-//     the job failed and should be retried; 4xx means it never will succeed.
+//     consumer or a scheduler, with the delivery's attempt and dead-letter
+//     flag in headers, hands it to jobs.Registry.Handle and answers with the
+//     Outcome (done, retry after N seconds, drop). The consumer applies it
+//     and decides nothing itself.
 //
-// The Envelope is the whole contract, so any queue that can POST JSON can sit
-// in between. Mount Handler only where the outside world cannot reach it.
+// The Envelope and the Outcome are the whole contract, so any queue that can
+// POST JSON can sit in between. Mount Handler only where the outside world
+// cannot reach it.
 package httpjobs
 
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
 	"lib/jobs"
-	"lib/telemetry"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // Path is where Handler is mounted. It must not collide with any API
@@ -36,11 +42,27 @@ const Path = "/_jobs"
 // producer.
 const DelayHeader = "Job-Delay-Seconds"
 
+// AttemptHeader carries a delivery's attempt, 1 on the first, from the
+// queue consumer.
+const AttemptHeader = "Job-Attempt"
+
+// DeadHeader is "true" on a delivery from the dead-letter queue: the queue
+// gave up redelivering the job, and only its give-up runs.
+const DeadHeader = "Job-Dead"
+
+// SecretHeader carries the jobs secret on a delivery to Path, from the
+// queue consumer.
+const SecretHeader = "Jobs-Secret"
+
 // maxEnvelopeBytes bounds one Envelope.
 const maxEnvelopeBytes = 1 << 20
 
 // enqueueTimeout bounds one enqueue POST.
 const enqueueTimeout = 10 * time.Second
+
+// retryBackoff is the wait before each retry of a failed enqueue POST: three
+// tries in all.
+var retryBackoff = []time.Duration{200 * time.Millisecond, 800 * time.Millisecond}
 
 type Enqueuer struct {
 	url    string
@@ -54,7 +76,9 @@ func New(url string) (*Enqueuer, error) {
 	if url == "" {
 		return nil, errors.New("httpjobs: enqueue URL is required")
 	}
-	return &Enqueuer{url: url, client: &http.Client{Timeout: enqueueTimeout}}, nil
+	// otelhttp: the POST is a client span of whatever enqueued the job.
+	client := &http.Client{Timeout: enqueueTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+	return &Enqueuer{url: url, client: client}, nil
 }
 
 func (e *Enqueuer) Enqueue(ctx context.Context, job jobs.Job) error {
@@ -71,7 +95,7 @@ func (e *Enqueuer) EnqueueAfter(ctx context.Context, job jobs.Job, delay time.Du
 }
 
 func (e *Enqueuer) post(ctx context.Context, job jobs.Job, delay time.Duration) error {
-	env, err := jobs.Encode(job)
+	env, err := jobs.Encode(ctx, job)
 	if err != nil {
 		return err
 	}
@@ -79,9 +103,28 @@ func (e *Enqueuer) post(ctx context.Context, job jobs.Job, delay time.Duration) 
 	if err != nil {
 		return fmt.Errorf("httpjobs: encode envelope: %w", err)
 	}
+	for attempt := 0; ; attempt++ {
+		retry, err := e.send(ctx, body, delay)
+		if err == nil {
+			return nil
+		}
+		if !retry || attempt == len(retryBackoff) {
+			return fmt.Errorf("httpjobs: enqueue %s: %w", env.Kind, err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("httpjobs: enqueue %s: %w", env.Kind, errors.Join(err, ctx.Err()))
+		case <-time.After(retryBackoff[attempt]):
+		}
+	}
+}
+
+// send makes one enqueue POST. retry reports whether a failure is worth
+// another try: a transport error or a 5xx is, a 4xx never succeeds.
+func (e *Enqueuer) send(ctx context.Context, body []byte, delay time.Duration) (retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.url, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("httpjobs: build request: %w", err)
+		return false, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if delay > 0 {
@@ -89,21 +132,36 @@ func (e *Enqueuer) post(ctx context.Context, job jobs.Job, delay time.Duration) 
 	}
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("httpjobs: enqueue %s: %w", env.Kind, err)
+		return ctx.Err() == nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxEnvelopeBytes))
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("httpjobs: enqueue %s: status %d", env.Kind, resp.StatusCode)
+		return resp.StatusCode >= 500, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	return nil
+	return false, nil
 }
 
-// Handler dispatches the posted Envelope into registry.
-func Handler(registry *jobs.Registry) http.Handler {
+// Outcome is Handler's answer to a delivery: the jobs.Result, which the
+// queue consumer applies as it stands.
+type Outcome struct {
+	Outcome           jobs.Outcome `json:"outcome"`
+	RetryAfterSeconds int64        `json:"retry_after_seconds,omitempty"`
+}
+
+// Handler hands the posted Envelope to registry.Handle, with the delivery's
+// AttemptHeader and DeadHeader, and answers 200 with its Outcome. With a
+// secret set, a delivery must carry it in SecretHeader or it's refused
+// (401); the queue consumer sends it. A body that isn't an Envelope is a
+// 400, which the consumer drops.
+func Handler(registry *jobs.Registry, secret string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if secret != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get(SecretHeader)), []byte(secret)) != 1 {
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, maxEnvelopeBytes))
@@ -117,15 +175,17 @@ func Handler(registry *jobs.Registry) http.Handler {
 			http.Error(w, "decode envelope", http.StatusBadRequest)
 			return
 		}
-		err = registry.Dispatch(r.Context(), env)
-		switch {
-		case errors.Is(err, jobs.ErrUnknownKind):
-			http.Error(w, "unknown job kind", http.StatusBadRequest)
-		case err != nil:
-			telemetry.Log().Error("job failed", slog.String("kind", env.Kind), telemetry.Err(err))
-			http.Error(w, "job failed", http.StatusInternalServerError)
-		default:
-			w.WriteHeader(http.StatusNoContent)
+		attempt, _ := strconv.Atoi(r.Header.Get(AttemptHeader))
+		res := registry.Handle(r.Context(), jobs.Delivery{
+			Envelope: env,
+			Attempt:  attempt,
+			Dead:     r.Header.Get(DeadHeader) == "true",
+		})
+		out := Outcome{Outcome: res.Outcome}
+		if res.Outcome == jobs.Retry {
+			out.RetryAfterSeconds = int64((res.After + time.Second - 1) / time.Second)
 		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
 	})
 }

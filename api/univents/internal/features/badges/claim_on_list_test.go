@@ -30,7 +30,7 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 
 	// The account exists (a profile requires one) with the gift email.
 	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
-		userID: {ID: userID, Email: new("Sophia@Example.com")},
+		userID: {ID: userID, Email: new("Sophia@Example.com"), VerifiedAt: new(time.Now())},
 	}}
 
 	// Pre-claim state: confirmed gift, no account tied yet.
@@ -140,7 +140,7 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 	regID := uuid.New()
 
 	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
-		userID: {ID: userID, Email: new("sophia@example.com")},
+		userID: {ID: userID, Email: new("sophia@example.com"), VerifiedAt: new(time.Now())},
 	}}
 
 	pending := &models.Registration{
@@ -179,6 +179,31 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 		t.Errorf("want claim email normalized to sophia@example.com, got %q", claimedEmail)
 	}
 	_, _ = mock.Verify(registrations, mock.Times(1)).
+		ClaimAllByAttendeeEmail(mock.AnyContext(), mock.Any[string](), mock.Any[uuid.UUID]())
+	_, _ = mock.Verify(emissions, mock.Never()).Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())
+}
+
+// TestListByUser_UnverifiedAccountClaimsNothing pins that an account that
+// never proved it owns its email can't take the gifts sent to that address.
+func TestListByUser_UnverifiedAccountClaimsNothing(t *testing.T) {
+	mock.SetUp(t)
+
+	userID := uuid.New()
+	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
+		userID: {ID: userID, Email: new("victim@example.com")},
+	}}
+	registrations := mock.Mock[ports.RegistrationRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
+		ThenReturn([]models.BadgeEmissionView{}, nil)
+
+	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo]())
+
+	_, err := ops.ListByUser(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("ListByUser: %v", err)
+	}
+	_, _ = mock.Verify(registrations, mock.Never()).
 		ClaimAllByAttendeeEmail(mock.AnyContext(), mock.Any[string](), mock.Any[uuid.UUID]())
 	_, _ = mock.Verify(emissions, mock.Never()).Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())
 }

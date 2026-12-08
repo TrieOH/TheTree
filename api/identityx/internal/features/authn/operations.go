@@ -76,21 +76,26 @@ func (o *Operations) Login(ctx context.Context, in models.IDXLoginInput) (tokens
 	if err != nil {
 		return nil, err
 	}
-	// Continued-use consent stamp: after a version's effective date, the
-	// first login records the ledger row (no-op before the date or when
-	// already accepted). A stamp failure must not block the login — the
-	// use happened either way; log it and move on.
-	if actor.ProjectID != nil {
-		err = o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
-		if err != nil {
-			telemetry.Log().Error("failed to stamp tos continued-use acceptance",
-				slog.String("actor_id", actor.ID.String()),
-				slog.String("project_id", actor.ProjectID.String()),
-				telemetry.Err(err),
-			)
-		}
-	}
+	o.stampUse(ctx, actor)
 	return o.Tokens.Mint(ctx, actor)
+}
+
+// stampUse records the continued-use consent stamp: after a version's
+// effective date, the first login or refresh records the ledger row (no-op
+// before the date or when already accepted). A stamp failure must not block
+// the login or refresh — the use happened either way; log it and move on.
+func (o *Operations) stampUse(ctx context.Context, actor *models.Actor) {
+	if actor.ProjectID == nil {
+		return
+	}
+	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
+			slog.String("actor_id", actor.ID.String()),
+			slog.String("project_id", actor.ProjectID.String()),
+			telemetry.Err(err),
+		)
+	}
 }
 
 // Logout ends the session: the tokens module blacklists the access token
@@ -128,7 +133,7 @@ func (o *Operations) ForgotPassword(ctx context.Context, in models.ForgotPasswor
 	}
 	err = o.EmailSender.SendReset(ctx, actor, project)
 	if err != nil {
-		telemetry.Log().Error("failed to enqueue password reset email",
+		telemetry.Log().ErrorContext(ctx, "failed to enqueue password reset email",
 			slog.String("actor_id", actor.ID.String()),
 			telemetry.Err(err),
 		)
@@ -138,9 +143,11 @@ func (o *Operations) ForgotPassword(ctx context.Context, in models.ForgotPasswor
 
 // ResetPassword redeems a single-use reset link through the token module:
 // validates the HMAC JWT (signature, purpose, expiry), consumes the jti
-// anti-replay record, and replaces the actor's password hash. Unlike
-// verification, reset is never idempotent — a consumed token is dead, and
-// the user requests a new link if they need another reset.
+// anti-replay record, replaces the actor's password hash, and ends every
+// session the actor had, in one transaction: whoever held the old password
+// may hold a session too. Unlike verification, reset is never idempotent —
+// a consumed token is dead, and the user requests a new link if they need
+// another reset.
 func (o *Operations) ResetPassword(ctx context.Context, in models.ResetPasswordInput) error {
 	actorID, err := o.ActionTokens.Redeem(ctx, models.PasswordResetActionTokenPurpose, in.Token)
 	if err != nil {
@@ -151,15 +158,32 @@ func (o *Operations) ResetPassword(ctx context.Context, in models.ResetPasswordI
 	if err != nil {
 		return err
 	}
-	return o.Actors.UpdatePasswordHash(ctx, actorID, hashed)
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Actors.UpdatePasswordHash(ctx, actorID, hashed)
+		if err != nil {
+			return err
+		}
+		actor, err := o.Actors.GetByID(ctx, actorID)
+		if err != nil {
+			return err
+		}
+		return o.Tokens.EndSessions(ctx, actor, "password_reset")
+	})
 }
 
 // Refresh rotates the session: the tokens module verifies the old refresh
 // token, blacklists it and the access token it anchors, and mints a fresh
 // pair for the actor. Fail-closed — if the old pair cannot be revoked, no
-// new pair is issued.
+// new pair is issued. A refresh is continued use too, so it stamps the
+// consent ledger like a login does: a user kept signed in across a new
+// version's effective date still gets their row for it.
 func (o *Operations) Refresh(ctx context.Context, refreshToken string) (*models.UserTokensOutput, error) {
-	return o.Tokens.Rotate(ctx, refreshToken)
+	actor, tokens, err := o.Tokens.Rotate(ctx, refreshToken)
+	if err != nil {
+		return nil, err
+	}
+	o.stampUse(ctx, actor)
+	return tokens, nil
 }
 
 func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) error {
@@ -223,7 +247,7 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 	// recover via resend-verification.
 	err = o.EmailSender.SendVerify(ctx, actor, project)
 	if err != nil {
-		telemetry.Log().Error("failed to enqueue verification email",
+		telemetry.Log().ErrorContext(ctx, "failed to enqueue verification email",
 			slog.String("actor_id", actor.ID.String()),
 			telemetry.Err(err),
 		)
@@ -242,6 +266,20 @@ func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 
 	var actor *models.Actor
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		// The handler checked setup already, but two first setups can both
+		// pass that check. Under the lock only the first one finds the
+		// database empty.
+		err := o.Actors.LockSetup(ctx)
+		if err != nil {
+			return err
+		}
+		done, err := o.Actors.HasAny(ctx)
+		if err != nil {
+			return err
+		}
+		if done {
+			return errs.ErrSetupComplete
+		}
 		actor, err = o.Actors.Register(ctx, models.Actor{
 			AuthMethod:   models.PasswordAuthMethod,
 			PasswordHash: &hashedPassword,
@@ -314,7 +352,7 @@ func (o *Operations) ResendVerification(ctx context.Context, in models.ResendVer
 	}
 	err = o.EmailSender.SendVerify(ctx, actor, project)
 	if err != nil {
-		telemetry.Log().Error("failed to enqueue verification email",
+		telemetry.Log().ErrorContext(ctx, "failed to enqueue verification email",
 			slog.String("actor_id", actor.ID.String()),
 			telemetry.Err(err),
 		)

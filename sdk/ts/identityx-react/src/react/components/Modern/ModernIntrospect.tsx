@@ -11,7 +11,6 @@ export interface IntrospectData {
     type?: CredentialType;
   };
   subject: {
-    capabilities?: string[];
     email?: string;
     id?: string;
     metadata?: string[];
@@ -31,27 +30,21 @@ const ACTOR_THEME: Record<ActorType, {
   pillBg: string;
   pillText: string;
   pillBorder: string;
-  capBg: string;
-  capText: string;
-  capBorder: string;
 }> = {
   human: {
     gradient: "linear-gradient(135deg, #7F77DD, #AFA9EC)",
     orbBg: "#EEEDFE", orbText: "#534AB7",
     pillBg: "#EEEDFE", pillText: "#3C3489", pillBorder: "#AFA9EC",
-    capBg: "#EEEDFE", capText: "#534AB7", capBorder: "#AFA9EC",
   },
   service: {
     gradient: "linear-gradient(135deg, #1D9E75, #5DCAA5)",
     orbBg: "#E1F5EE", orbText: "#0F6E56",
     pillBg: "#E1F5EE", pillText: "#085041", pillBorder: "#5DCAA5",
-    capBg: "#E1F5EE", capText: "#0F6E56", capBorder: "#5DCAA5",
   },
   machine: {
     gradient: "linear-gradient(135deg, #BA7517, #EF9F27)",
     orbBg: "#FAEEDA", orbText: "#854F0B",
     pillBg: "#FAEEDA", pillText: "#412402", pillBorder: "#EF9F27",
-    capBg: "#FAEEDA", capText: "#854F0B", capBorder: "#EF9F27",
   },
 };
 
@@ -130,8 +123,6 @@ export function ModernIntrospect({ data }: IdentityCardProps) {
   const { subject, cred } = data;
   const actorType: ActorType = subject.type ?? "human";
   const theme = ACTOR_THEME[actorType];
-  const caps = subject.capabilities ?? [];
-  const capLabels = caps.map((c) => String(c));
 
   return (
     <motion.div
@@ -166,9 +157,8 @@ export function ModernIntrospect({ data }: IdentityCardProps) {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 border-b border-border/60 divide-x divide-border/60">
+      <div className="grid grid-cols-2 border-b border-border/60 divide-x divide-border/60">
         {[
-          { label: "Capabilities", value: caps.length },
           { label: "Metadata", value: (subject.metadata ?? []).length },
           { label: "Project", value: subject.project_id?.split("_")[1]?.slice(0, 4) ?? "—" },
         ].map((s) => (
@@ -180,34 +170,12 @@ export function ModernIntrospect({ data }: IdentityCardProps) {
       </div>
 
       {/* Fields */}
-      <div className="py-1.5 border-b border-border/60">
+      <div className="py-1.5">
         <FieldRow icon={User} label="sub id" value={subject.id} />
         <FieldRow icon={FolderOpen} label="project" value={subject.project_id} />
         <FieldRow icon={Key} label="cred id" value={cred.id} />
         <FieldRow icon={Mail} label="email" value={subject.email} />
       </div>
-
-      {/* Capabilities */}
-      {capLabels.length > 0 && (
-        <div className="px-5 py-3 border-b border-border/60">
-          <p className="text-[10px] text-muted-foreground uppercase tracking-wide mb-2">Capabilities</p>
-          <div className="flex flex-wrap gap-1.5">
-            {capLabels.map((cap) => (
-              <span
-                key={cap}
-                className="text-[11px] font-mono px-2.5 py-1 rounded-full border"
-                style={{
-                  background: theme.capBg,
-                  color: theme.capText,
-                  borderColor: theme.capBorder,
-                }}
-              >
-                {cap}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
     </motion.div>
   );
 }

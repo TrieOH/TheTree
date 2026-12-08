@@ -19,6 +19,7 @@ import (
 	libjobs "lib/jobs"
 	"lib/telemetry"
 	"log/slog"
+	"sort"
 	"time"
 	"univents/errs"
 	"univents/internal/features/checkouts/jobs"
@@ -64,12 +65,15 @@ type Deps struct {
 	Purchases        ports.PurchaseRepo
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
-	Participations   ports.ProgramParticipationRepo
-	Badges           Badges
-	Notifier         Notifier
-	Jobs             Jobs
-	Tx               database.TxRunner
-	Secret           string
+	// TicketTypes and Products lock a late-approved purchase's
+	// item rows before its stock is re-checked, the same lock checkout takes.
+	TicketTypes ports.TicketTypeRepo
+	Products    ports.ProductRepo
+	Badges      Badges
+	Notifier    Notifier
+	Jobs        Jobs
+	Tx          database.TxRunner
+	Secret      string
 }
 
 type Operations struct {
@@ -119,7 +123,7 @@ func (o *Operations) approve(ctx context.Context, purchase *models.Purchase) err
 	case models.PurchaseStatusExpired:
 		return o.lateApprove(ctx, purchase)
 	default: // cancelled — terminal
-		telemetry.Log().Warn("webhook: approval for terminal purchase ignored",
+		telemetry.Log().WarnContext(ctx, "webhook: approval for terminal purchase ignored",
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.String("status", string(purchase.Status)))
 		return nil
@@ -149,33 +153,39 @@ func (o *Operations) approvePending(ctx context.Context, purchase *models.Purcha
 // state). Re-check availability of every item (split 3 semantics): fully
 // available → honor the order (approve as above); otherwise → refund
 // deferred (D1): keep expired, set status_reason, NOTIFY, and log loudly
-// for manual reconciliation.
+// for manual reconciliation. The item rows are locked and the stock read
+// inside the approve tx, so a concurrent checkout can't take the same last
+// units between the check and the approval.
 func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase) error {
-	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
-	if err != nil {
-		return err
-	}
-	availability, err := o.Purchases.Availability(ctx, purchase.EditionID)
-	if err != nil {
-		return err
-	}
-
-	if !fullyAvailable(items, availability) {
-		reason := statusReasonRefundedAfterExpiry
-		updated, err := o.Purchases.UpdateStatus(ctx, purchase.ID, models.PurchaseStatusExpired, &reason)
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 		if err != nil {
 			return err
 		}
-		o.notify(ctx, updated, items, models.PurchaseStatusExpired)
-		telemetry.Log().Error("webhook: late approval without full stock — refund deferred (D1), manual reconciliation needed",
-			slog.String("purchase_id", purchase.ID.String()),
-			slog.String("intent_id", intentIDString(purchase)),
-			slog.String("edition_id", purchase.EditionID.String()))
-		return nil
-	}
+		err = o.lockItems(ctx, items)
+		if err != nil {
+			return err
+		}
+		availability, err := o.Purchases.Availability(ctx, purchase.EditionID)
+		if err != nil {
+			return err
+		}
 
-	// Honor the order: approve from expired, same as the pending path.
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if !fullyAvailable(items, availability) {
+			reason := statusReasonRefundedAfterExpiry
+			updated, err := o.Purchases.UpdateStatus(ctx, purchase.ID, models.PurchaseStatusExpired, &reason)
+			if err != nil {
+				return err
+			}
+			o.notify(ctx, updated, items, models.PurchaseStatusExpired)
+			telemetry.Log().ErrorContext(ctx, "webhook: late approval without full stock — refund deferred (D1), manual reconciliation needed",
+				slog.String("purchase_id", purchase.ID.String()),
+				slog.String("intent_id", intentIDString(purchase)),
+				slog.String("edition_id", purchase.EditionID.String()))
+			return nil
+		}
+
+		// Honor the order: approve from expired, same as the pending path.
 		updated, err := o.Purchases.UpdateStatusIf(ctx, purchase.ID,
 			models.PurchaseStatusExpired, models.PurchaseStatusApproved, nil)
 		if err != nil {
@@ -188,11 +198,43 @@ func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase)
 	})
 }
 
+// lockItems locks the purchase's item rows FOR UPDATE in checkout's order
+// (item type, then id — checkouts.lockAndPrice), so a late approval and a
+// checkout on the same items serialize without deadlocking. Each row is
+// locked once even when several items share it (one ticket item per
+// attendee).
+func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem) error {
+	sorted := append([]models.PurchaseItem(nil), items...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].ItemType != sorted[j].ItemType {
+			return sorted[i].ItemType < sorted[j].ItemType
+		}
+		return sorted[i].ItemID.String() < sorted[j].ItemID.String()
+	})
+
+	locked := make(map[uuid.UUID]bool, len(sorted))
+	for _, item := range sorted {
+		if locked[item.ItemID] {
+			continue
+		}
+		locked[item.ItemID] = true
+		var err error
+		switch item.ItemType {
+		case models.PurchaseItemTypeTicket:
+			_, err = o.TicketTypes.GetByIDForUpdate(ctx, item.ItemID)
+		case models.PurchaseItemTypeProduct:
+			_, err = o.Products.GetVariantByIDForUpdate(ctx, item.ItemID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // flipConfirmed materializes the approval (D4), inside the approve tx:
 // registrations pending→confirmed (+ badge emit — no-op for non-confirmed),
-// product_purchases pending→confirmed, program_participations stay
-// registered (attendance is tracked against the ticket's registration).
-// Then NOTIFYs stock deltas and the purchase event.
+// product_purchases pending→confirmed. Then NOTIFYs stock deltas and the purchase event.
 func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchase) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 	if err != nil {
@@ -203,7 +245,7 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
 			if item.RegistrationID == nil {
-				telemetry.Log().Warn("webhook: ticket item without registration",
+				telemetry.Log().WarnContext(ctx, "webhook: ticket item without registration",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
@@ -218,7 +260,7 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 			o.enqueueGiftEmail(ctx, reg)
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
-				telemetry.Log().Warn("webhook: product item without product_purchase",
+				telemetry.Log().WarnContext(ctx, "webhook: product item without product_purchase",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
@@ -226,8 +268,6 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 			if err != nil {
 				return err
 			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			// program_participations stay registered on approval (D4).
 		}
 	}
 
@@ -251,7 +291,7 @@ func (o *Operations) enqueueGiftEmail(ctx context.Context, reg *models.Registrat
 	}
 	err := o.Jobs.EnqueueAfter(ctx, jobs.SendGiftEmailArgs{RegistrationID: reg.ID}, giftEmailDelay)
 	if err != nil {
-		telemetry.Log().Error("webhook: failed to enqueue gift email",
+		telemetry.Log().ErrorContext(ctx, "webhook: failed to enqueue gift email",
 			slog.String("registration_id", reg.ID.String()),
 			telemetry.Err(err))
 	}
@@ -266,15 +306,21 @@ func fullyAvailable(items []models.PurchaseItem, availability []models.ItemAvail
 	for _, a := range availability {
 		stock[a.ItemID] = a
 	}
+	// A purchase holds one ticket item per attendee, so several items may
+	// share a ticket type: sum the demand per item before comparing.
+	requested := make(map[uuid.UUID]int64, len(items))
 	for _, item := range items {
-		a, ok := stock[item.ItemID]
+		requested[item.ItemID] += int64(item.Quantity)
+	}
+	for id, qty := range requested {
+		a, ok := stock[id]
 		if !ok {
 			return false // item missing from the availability read — treat as unavailable
 		}
 		if a.BaseQuantity == nil {
 			continue // unlimited — never sold out
 		}
-		if int64(*a.BaseQuantity)-a.ReservedQuantity < int64(item.Quantity) {
+		if int64(*a.BaseQuantity)-a.ReservedQuantity < qty {
 			return false
 		}
 	}
@@ -309,14 +355,14 @@ func stockNotification(purchase *models.Purchase, items []models.PurchaseItem) n
 func (o *Operations) publish(ctx context.Context, payload any) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		telemetry.Log().Error("webhook: marshal notifier payload",
+		telemetry.Log().ErrorContext(ctx, "webhook: marshal notifier payload",
 			slog.String("channel", channelUniventsChanges),
 			telemetry.Err(err))
 		return
 	}
 	err = o.Notifier.Notify(ctx, channelUniventsChanges, string(raw))
 	if err != nil {
-		telemetry.Log().Error("webhook: publish to notifier",
+		telemetry.Log().ErrorContext(ctx, "webhook: publish to notifier",
 			slog.String("channel", channelUniventsChanges),
 			slog.String("payload", string(raw)),
 			telemetry.Err(err))
@@ -342,7 +388,7 @@ func intentIDString(purchase *models.Purchase) string {
 // reason from the delivery envelope lands in status_reason.
 func (o *Operations) cancel(ctx context.Context, purchase *models.Purchase, to models.PurchaseStatus, reason *string) error {
 	if purchase.Status != models.PurchaseStatusPending {
-		telemetry.Log().Info("webhook: failure for non-pending purchase ignored",
+		telemetry.Log().InfoContext(ctx, "webhook: failure for non-pending purchase ignored",
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.String("status", string(purchase.Status)))
 		return nil
@@ -361,7 +407,7 @@ func (o *Operations) cancel(ctx context.Context, purchase *models.Purchase, to m
 }
 
 // flipCancelled materializes the cancellation (D4), inside the same tx:
-// registrations/product_purchases/participations flipped to cancelled, then
+// registrations/product_purchases flipped to cancelled, then
 // NOTIFY with the purchase's target status (stock freed + purchase event).
 func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchase, to models.PurchaseStatus) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
@@ -373,7 +419,7 @@ func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchas
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
 			if item.RegistrationID == nil {
-				telemetry.Log().Warn("webhook: ticket item without registration",
+				telemetry.Log().WarnContext(ctx, "webhook: ticket item without registration",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
@@ -383,21 +429,11 @@ func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchas
 			}
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
-				telemetry.Log().Warn("webhook: product item without product_purchase",
+				telemetry.Log().WarnContext(ctx, "webhook: product item without product_purchase",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
 			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				telemetry.Log().Warn("webhook: program item without participation",
-					slog.String("purchase_id", purchase.ID.String()))
-				continue
-			}
-			_, err := o.Participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}
@@ -428,7 +464,7 @@ const (
 // an error is a non-2xx (Payssage retries).
 func (o *Operations) Receive(ctx context.Context, input ReceiveInput) error {
 	if !o.validSignature(input) {
-		telemetry.Log().Warn("webhook: invalid signature",
+		telemetry.Log().WarnContext(ctx, "webhook: invalid signature",
 			slog.String("intent_id", input.IntentID.String()))
 		return errs.ErrInvalidPayssageWebhookSignature
 	}
@@ -458,7 +494,7 @@ func (o *Operations) Receive(ctx context.Context, input ReceiveInput) error {
 		// revoke emitted badges — webhook-confirmed, like approval.
 		return o.refund(ctx, purchase)
 	default:
-		telemetry.Log().Warn("webhook: unhandled event type",
+		telemetry.Log().WarnContext(ctx, "webhook: unhandled event type",
 			slog.String("event_type", input.EventType),
 			slog.String("intent_id", input.IntentID.String()))
 		return nil
@@ -488,7 +524,7 @@ func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	telemetry.Log().Info("webhook: intent not found — waiting for checkout commit (D3)",
+	telemetry.Log().InfoContext(ctx, "webhook: intent not found — waiting for checkout commit (D3)",
 		slog.String("intent_id", intentID.String()))
 	select {
 	case <-ctx.Done():
@@ -499,7 +535,7 @@ func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*mod
 	purchase, err = o.Purchases.GetByIntentID(ctx, intentID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			telemetry.Log().Error("webhook: intent never correlated to a purchase (unknown intent or broken checkout)",
+			telemetry.Log().ErrorContext(ctx, "webhook: intent never correlated to a purchase (unknown intent or broken checkout)",
 				slog.String("intent_id", intentID.String()))
 			return nil, fmt.Errorf("purchase not found for intent %s", intentID)
 		}
@@ -516,7 +552,7 @@ func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*mod
 // acknowledged.
 func (o *Operations) refund(ctx context.Context, purchase *models.Purchase) error {
 	if purchase.Status != models.PurchaseStatusApproved {
-		telemetry.Log().Info("webhook: refund for non-approved purchase ignored",
+		telemetry.Log().InfoContext(ctx, "webhook: refund for non-approved purchase ignored",
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.String("status", string(purchase.Status)))
 		return nil
@@ -535,7 +571,7 @@ func (o *Operations) refund(ctx context.Context, purchase *models.Purchase) erro
 }
 
 // flipRefunded materializes the refund (slice 3), inside the same tx:
-// registrations/product_purchases/participations flipped to cancelled and the
+// registrations/product_purchases flipped to cancelled and the
 // ticket badges revoked (a refunded buyer must not keep a badge), then NOTIFY
 // stock deltas (item ids) so the SSE relay re-reads availability. The D9
 // purchase event is deliberately NOT published — the buyer's WS socket closed
@@ -551,7 +587,7 @@ func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
 			if item.RegistrationID == nil {
-				telemetry.Log().Warn("webhook: refunded ticket item without registration",
+				telemetry.Log().WarnContext(ctx, "webhook: refunded ticket item without registration",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
@@ -565,21 +601,11 @@ func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase
 			}
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
-				telemetry.Log().Warn("webhook: refunded product item without product_purchase",
+				telemetry.Log().WarnContext(ctx, "webhook: refunded product item without product_purchase",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
 			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				telemetry.Log().Warn("webhook: refunded program item without participation",
-					slog.String("purchase_id", purchase.ID.String()))
-				continue
-			}
-			_, err := o.Participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}

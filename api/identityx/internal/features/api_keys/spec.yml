@@ -10,7 +10,7 @@ paths:
       summary: Create an API key
       description: |
         Creates an API key bound to a subject (actor) in the project,
-        optionally scoped to a set of capability IDs and an expiry. The
+        with an optional expiry. The
         full raw key is returned exactly once in `data.raw_key` — store
         it, it cannot be retrieved again. The authenticated actor must be
         a platform-level client.
@@ -27,12 +27,10 @@ paths:
               $ref: '#/components/schemas/CreateAPIKeyRequest'
             example:
               subject_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-              capabilities:
-                - 3fa85f64-5717-4562-b3fc-2c963f66afa7
               name: checkout-prod
               env: production
               expires_at: '2027-01-01T00:00:00Z'
-      x-problems: [400, 401, 404, 500, 503]
+      x-problems: [actor-outside-project, insufficient-role, not-found, api-key-prefix-taken]
       responses:
         '201':
           description: API key created
@@ -86,11 +84,6 @@ components:
         subject_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
           description: Actor the key is bound to. Defaults to the authenticated actor.
-        capabilities:
-          type: array
-          description: Capability IDs the key is restricted to.
-          items:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
         name:
           type: string
           description: Human-friendly key name.
@@ -126,13 +119,4 @@ components:
         title: API Key Expired
         description: "Api key expired."
         error: ErrAPIKeyExpired
-        message: "this API key has expired; create a new key and use it instead"
-
-    InvalidCapabilities:
-      x-problem:
-        slug: invalid-capabilities
-        status: 400
-        title: Invalid Capabilities
-        description: "Invalid capabilities."
-        error: ErrInvalidCapabilities
-        message: "the key asks for capabilities this project doesn't define; create those capabilities first, or request only existing ones"
+        detail: "this API key has expired; create a new key and use it instead"

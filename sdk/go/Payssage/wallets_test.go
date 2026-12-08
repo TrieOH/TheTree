@@ -141,6 +141,33 @@ func TestConnectProvider(t *testing.T) {
 	}
 }
 
+func TestConnectProviderEscapesProvider(t *testing.T) {
+	intentID := uuid.New()
+	client, getReq, _ := newTestClient(t, http.StatusOK, `"ok"`)
+
+	_, _ = client.ConnectProvider(context.Background(), "x/../../intents/"+intentID.String()+"/refund#", ConnectProviderRequest{Flow: OAuthFlowSeller})
+	r := getReq()
+	if r == nil {
+		t.Fatal("no request sent")
+	}
+	if !strings.HasPrefix(r.URL.EscapedPath(), "/providers/") || !strings.HasSuffix(r.URL.EscapedPath(), "/connect") {
+		t.Fatalf("provider escaped the path: %s", r.URL.EscapedPath())
+	}
+}
+
+func TestConnectProviderRejectsDotProviders(t *testing.T) {
+	for _, provider := range []string{"", ".", ".."} {
+		client, getReq, _ := newTestClient(t, http.StatusOK, `"ok"`)
+		_, err := client.ConnectProvider(context.Background(), provider, ConnectProviderRequest{Flow: OAuthFlowSeller})
+		if err == nil {
+			t.Fatalf("provider %q: expected error", provider)
+		}
+		if getReq() != nil {
+			t.Fatalf("provider %q: request was sent", provider)
+		}
+	}
+}
+
 func TestAPIError(t *testing.T) {
 	client, _, _ := newTestClient(t, http.StatusNotFound, `{"type":"https://api.payssage.test/problems/not-found","status":404,"title":"Not Found","detail":"wallet not found"}`)
 	_, err := client.CreateWallet(context.Background(), CreateWalletRequest{Name: "x"})

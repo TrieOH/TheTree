@@ -15,10 +15,10 @@ catalogs:
 
 catalog:
   # === @trieoh ===
-  '@trieoh/identityx-sdk-ts': ^0.16.4
-  '@trieoh/identityx-sdk-ts-react': ^0.16.0
-  '@trieoh/identityx-sdk-ts-solid': ^0.16.5
-  '@trieoh/identityx-access-sdk-ts': ^0.1.11
+  '@trieoh/identityx-sdk-ts': ^0.17.2
+  '@trieoh/identityx-sdk-ts-react': ^0.17.1
+  '@trieoh/identityx-sdk-ts-solid': ^0.17.1
+  '@trieoh/identityx-access-sdk-ts': ^0.2.2
   '@trieoh/envoy-fetch-ts': ^0.1.5
   '@hookform/resolvers': ^5.4.0
   tsup: ^8.5.1
@@ -80,6 +80,7 @@ catalog:
   '@shikijs/rehype': ^4.6.0
   shiki: ^4.6.0
   remark-gfm: ^4.0.1
+  remark-frontmatter: ^5.0.0
   yaml: ^2.9.1
   mermaid: ^12.3.0
   '@scalar/openapi-parser': ^0.29.19
@@ -140,7 +141,7 @@ overrides:
   browserslist: 4.28.7
   'posthog-js>fflate': ^0.4.9
   fflate: 0.8.3
-  dompurify: 3.4.17
+  dompurify: ">=3.5.0"
   zod: ^4.6.7
   js-yaml: 4.3.2
   nanoid: 3.3.18
@@ -156,6 +157,7 @@ overrides:
   seroval: 1.6.11
   seroval-plugins: 1.6.11
   source-map-js: ">=1.2.2 <2"
+  ws: ">=8.23.0"
 
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:

@@ -7,6 +7,7 @@ import (
 
 	"net/http"
 	checkouts "univents/internal/features/checkouts"
+	"univents/internal/testrepos"
 	"univents/models"
 
 	"sdk/payssage"
@@ -31,10 +32,30 @@ func seedFreeTicket(t *testing.T, r interface {
 	return ticket
 }
 
+// checkoutConfirmedGift checks out a paid ticket for attendee and confirms
+// it the way the webhook does on approval (free tickets can't be gifted).
+func checkoutConfirmedGift(t *testing.T, r *testrepos.Repos, ops *checkouts.Operations, editionID, ticketID, buyerID uuid.UUID, attendee *checkouts.Attendee) {
+	t.Helper()
+	ctx := context.Background()
+	res, err := ops.Checkout(ctx, editionID, buyerID, pixInput(ticketLine(ticketID, attendee)))
+	if err != nil {
+		t.Fatalf("gift checkout: %v", err)
+	}
+	reg := giftRegistration(t, r, res)
+	_, err = r.Purchases.UpdateStatus(ctx, res.PurchaseID, models.PurchaseStatusApproved, nil)
+	if err != nil {
+		t.Fatalf("approve purchase: %v", err)
+	}
+	_, err = r.Registrations.UpdateStatus(ctx, reg.ID, models.RegistrationStatusConfirmed, nil)
+	if err != nil {
+		t.Fatalf("confirm registration: %v", err)
+	}
+}
+
 // TestMyTicket_ReturnsHeldTicket pins the read: a confirmed registration
 // comes back with its ticket type so the front can compare prices.
 func TestMyTicket_ReturnsHeldTicket(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -72,7 +93,7 @@ func TestMyTicket_ReturnsHeldTicket(t *testing.T) {
 // TestMyTicket_PendingCountsAsHeld pins that an unpaid reservation is still
 // a held ticket (the front must not offer a fresh buy while one is pending).
 func TestMyTicket_PendingCountsAsHeld(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -101,7 +122,7 @@ func TestMyTicket_PendingCountsAsHeld(t *testing.T) {
 // (attendee != purchaser) is still their ticket — one per person, whoever
 // paid.
 func TestMyTicket_GiftedTicketCounts(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -140,7 +161,7 @@ func TestMyTicket_GiftedTicketCounts(t *testing.T) {
 // TestMyTicket_NoTicketIsNil pins the no-ticket contract: a caller who
 // never bought returns nil (the front falls back to the normal buy flow).
 func TestMyTicket_NoTicketIsNil(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
 	ticket, err := ops.MyTicket(context.Background(), fx.editionID, uuid.New())
@@ -155,7 +176,7 @@ func TestMyTicket_NoTicketIsNil(t *testing.T) {
 // TestMyTicket_UnknownEditionNotFound pins the 404: a garbage edition id is
 // not "no ticket", it is an unknown resource.
 func TestMyTicket_UnknownEditionNotFound(t *testing.T) {
-	r, ops, _, _ := newOps(t, nil)
+	r, ops, _ := newOps(t, nil)
 	_ = r
 	_, err := ops.MyTicket(context.Background(), uuid.New(), uuid.New())
 	if err == nil || statusOf(err) != http.StatusNotFound {
@@ -169,7 +190,7 @@ func TestMyTicket_UnknownEditionNotFound(t *testing.T) {
 // ties the registration to their id and emits the badge that was deferred
 // at confirmation.
 func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -177,19 +198,8 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	recipientID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
 
-	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
-	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err != nil {
-		t.Fatalf("gift checkout: %v", err)
-	}
-	// The gift email job was enqueued at confirmation; the badge was not
-	// emitted for real (the free-order emit call happens, but the real
-	// service skips accountless registrations).
-	if len(fs.jobs.giftEmailArgs()) != 1 {
-		t.Fatalf("gifts.send_email jobs = %d, want 1", len(fs.jobs.giftEmailArgs()))
-	}
+	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
+		&checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"})
 
 	// The recipient created their account under the gifted email after the
 	// gift — the claim matches by the account's own email.
@@ -201,8 +211,8 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MyTicket(recipient): %v", err)
 	}
-	if ticket == nil || ticket.TicketType.ID != freeTicket.ID {
-		t.Fatalf("ticket = %+v, want the gifted free ticket", ticket)
+	if ticket == nil || ticket.TicketType.ID != fx.ticketID {
+		t.Fatalf("ticket = %+v, want the gifted ticket", ticket)
 	}
 	if ticket.Status != models.RegistrationStatusConfirmed {
 		t.Fatalf("status = %s, want confirmed", ticket.Status)
@@ -216,10 +226,9 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 		t.Fatalf("attendee_user_id = %v, want the recipient %s (claimed)", reg.AttendeeUserID, recipientID)
 	}
 
-	// The claim emitted the deferred badge: 1 call at checkout (skipped by
-	// the real service for accountless) + 1 at claim.
-	if got := fs.badges.emittedCount(); got != 2 {
-		t.Fatalf("badge emits = %d, want 2 (checkout call + claim emit)", got)
+	// The claim emitted the deferred badge (the paid checkout emits none).
+	if got := fs.badges.emittedCount(); got != 1 {
+		t.Fatalf("badge emits = %d, want 1 (claim emit)", got)
 	}
 }
 
@@ -227,7 +236,7 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 // re-claim or re-emit: once the registration carries the id, the read finds
 // it directly and the claim path never runs again.
 func TestMyTicket_ClaimIsIdempotent(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -235,16 +244,11 @@ func TestMyTicket_ClaimIsIdempotent(t *testing.T) {
 	recipientID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
 
-	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
-	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
-	))
-	if err != nil {
-		t.Fatalf("gift checkout: %v", err)
-	}
+	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
+		&checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"})
 	fs.actors.seed("friend@example.com", recipientID)
 
-	_, err = ops.MyTicket(context.Background(), fx.editionID, recipientID)
+	_, err := ops.MyTicket(context.Background(), fx.editionID, recipientID)
 	if err != nil {
 		t.Fatalf("MyTicket (claim): %v", err)
 	}
@@ -263,7 +267,7 @@ func TestMyTicket_ClaimIsIdempotent(t *testing.T) {
 // webhook confirms the payment (EmitForConfirmedRegistration handles the
 // confirmed registration normally once the id is set).
 func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
-	r, ops, fs, _ := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	r, ops, fs := newOps(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
 	fx := seedStore(t, r)
@@ -299,7 +303,7 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 // account but no matching gift gets nil, and no registration is created or
 // tied.
 func TestMyTicket_NoGiftIsNotClaimed(t *testing.T) {
-	r, ops, fs, _ := newOps(t, nil)
+	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
 	bystanderID := uuid.New()
 	fs.actors.seed("bystander@example.com", bystanderID)

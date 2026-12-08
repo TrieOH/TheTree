@@ -11,7 +11,7 @@ paths:
         Fetches the platform-wide JSON Schema used to validate actor
         profiles (applies to actors with no project). Public read.
       security: []
-      x-problems: [401, 404, 500, 503]
+      x-problems: [not-found]
       responses:
         '200':
           description: Platform profile schema
@@ -42,7 +42,7 @@ paths:
                   full_name:
                     type: string
               active: true
-      x-problems: [400, 401, 500, 503]
+      x-problems: [insufficient-role, not-found, platform-schema-version-exists, profile-schema-version-exists, project-profile-schema-exists]
       responses:
         '200':
           description: Schema upserted
@@ -62,7 +62,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 404, 500, 503]
+      x-problems: [not-found]
       responses:
         '200':
           description: Project profile schema
@@ -88,7 +88,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpsertProfileSchemaRequest'
-      x-problems: [400, 401, 404, 500, 503]
+      x-problems: [insufficient-role, not-found, platform-schema-version-exists, profile-schema-version-exists, project-profile-schema-exists]
       responses:
         '200':
           description: Schema upserted

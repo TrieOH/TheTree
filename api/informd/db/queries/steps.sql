@@ -3,6 +3,11 @@ INSERT INTO steps (form_id, title, description, position_hint)
 VALUES (@form_id, @title, @description, @position_hint)
     RETURNING *;
 
+-- name: GetStepInForm :one
+SELECT * FROM steps
+WHERE id = @id
+  AND form_id = @form_id;
+
 -- name: ListStepsByFormID :many
 SELECT * FROM steps
 WHERE form_id = $1

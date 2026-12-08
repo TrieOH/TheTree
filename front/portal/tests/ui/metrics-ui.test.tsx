@@ -1,7 +1,7 @@
 import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatBytes, formatMs, formatPercent } from "../../src/features/metrics/format";
-import { cycleBounds } from "../../src/features/metrics/model";
+import { blacksmithMinutes, cycleBounds, monthBounds } from "../../src/features/metrics/model";
 import { UsageBar } from "../../src/features/metrics/ui/UsageBar";
 
 afterEach(cleanup);
@@ -20,6 +20,20 @@ describe("metrics formatting", () => {
     expect(cycleBounds(new Date("2026-11-04T12:00:00Z")).start.toISOString()).toBe("2026-10-24T00:00:00.000Z");
     expect(cycleBounds(new Date("2026-11-24T00:00:00Z")).end.toISOString()).toBe("2026-12-24T00:00:00.000Z");
   });
+
+  it("bounds Blacksmith's cycle by the calendar month", () => {
+    const { start, end } = monthBounds(new Date("2026-12-31T23:59:00Z"));
+    expect(start.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+    expect(end.toISOString()).toBe("2027-01-01T00:00:00.000Z");
+  });
+
+  it("counts Blacksmith jobs as it bills them: whole minutes, in 2 vCPU minutes", () => {
+    const at = (s: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, s)).toISOString();
+    expect(blacksmithMinutes("blacksmith-4vcpu-ubuntu-2404-abc", at(0), at(61))).toBe(4);
+    expect(blacksmithMinutes("blacksmith-2vcpu-ubuntu-2404-abc", at(0), at(5))).toBe(1);
+    expect(blacksmithMinutes("GitHub Actions 1000000198", at(0), at(600))).toBe(0);
+    expect(blacksmithMinutes(null, at(0), at(600))).toBe(0);
+  });
 });
 
 describe("<UsageBar>", () => {
@@ -29,9 +43,25 @@ describe("<UsageBar>", () => {
     ));
 
     expect(container.textContent).toContain("10.0 GiB-h of 25.0 GiB-h");
-    expect(container.querySelector(".bg-warn")).not.toBeNull();
+    expect(container.querySelector("[role='meter'] .bg-warning")).not.toBeNull();
     expect(container.querySelector("[title='The container guard stops containers here']")).not.toBeNull();
     expect(container.textContent).toContain("stops every API container at 22.5 GiB-h");
+  });
+
+  it("paces Blacksmith minutes by their own month and marks where releases leave Blacksmith", () => {
+    const start = new Date(Date.now() - 20 * 86_400_000).toISOString();
+    const end = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    const { container } = render(() => (
+      <UsageBar
+        usage={{ resource: "ci_minutes", used: 2_400, included: 3_000, stopsAt: 2_600, cycle: { start, end } }}
+        pace={0.05}
+      />
+    ));
+
+    // 2,400 in two thirds of its month lands at 120%, whatever the Workers pace
+    expect(container.textContent).toContain("120% by the end");
+    expect(container.querySelector("[title=\"Releases move to GitHub's runners here\"]")).not.toBeNull();
+    expect(container.textContent).toContain("releases move to GitHub's runners at 2.6K min");
   });
 
   it("stays calm behind the pace", () => {
@@ -39,8 +69,8 @@ describe("<UsageBar>", () => {
       <UsageBar usage={{ resource: "workers_requests", used: 50_000, included: 10_000_000 }} pace={0.3} />
     ));
 
-    expect(container.querySelector(".bg-warn")).toBeNull();
-    expect(container.querySelector(".bg-ok")).not.toBeNull();
+    expect(container.querySelector("[role='meter'] .bg-warning")).toBeNull();
+    expect(container.querySelector("[role='meter'] .bg-success")).not.toBeNull();
   });
 });
 

@@ -7,7 +7,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"payssage/errs"
 	"payssage/internal/authz"
+	"payssage/internal/netguard"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
@@ -18,6 +20,8 @@ type Deps struct {
 	Wallets   ports.WalletRepo
 	Orgs      ports.OrganizationRepo
 	Authz     *authz.Service
+	// Trusted is the operator's allowlist of internal webhook hosts.
+	Trusted netguard.Trusted
 }
 
 type Operations struct{ Deps }
@@ -28,6 +32,11 @@ func (o *Operations) Create(ctx context.Context, input models.CreateWebhookEndpo
 	_, err := o.Authz.Wallet(ctx, input.WalletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
+	}
+
+	err = o.Trusted.CheckURL(input.URL)
+	if err != nil {
+		return nil, errs.ErrWebhookURLNotAllowed
 	}
 
 	secretBytes := make([]byte, 32)

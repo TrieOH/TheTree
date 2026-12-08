@@ -54,8 +54,8 @@ type Payer struct {
 }
 
 // CheckoutLine is one requested cart line. Ticket lines are one-per-person
-// (quantity 1, one attendee); product lines carry quantity; program lines
-// are quantity 1 (one session) and attach to a ticket's registration.
+// (quantity 1, one attendee); product lines carry quantity. Programs aren't
+// sold.
 type CheckoutLine struct {
 	ItemType models.PurchaseItemType
 	ItemID   uuid.UUID
@@ -132,7 +132,7 @@ func (o *Operations) Checkout(ctx context.Context, editionID, purchaserID uuid.U
 	//    (HTTP — outside the tx): tie the account's actor id when the email
 	//    has one, verify id+email pairs, dedupe the cart. Mismatches and
 	//    unknown emails with a claimed id → 400.
-	lines, err = o.resolveAttendees(ctx, lines)
+	lines, err = o.resolveAttendees(ctx, purchaserID, lines)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func (o *Operations) enqueueGiftEmail(ctx context.Context, reg *models.Registrat
 	}
 	err := o.Jobs.EnqueueAfter(ctx, jobs.SendGiftEmailArgs{RegistrationID: reg.ID}, giftEmailDelay)
 	if err != nil {
-		telemetry.Log().Error("checkout: failed to enqueue gift email",
+		telemetry.Log().ErrorContext(ctx, "checkout: failed to enqueue gift email",
 			slog.String("registration_id", reg.ID.String()),
 			telemetry.Err(err))
 	}
@@ -311,14 +311,14 @@ func (o *Operations) notifyPurchase(ctx context.Context, purchase *models.Purcha
 func (o *Operations) publish(ctx context.Context, payload any) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		telemetry.Log().Error("checkout: marshal notifier payload",
+		telemetry.Log().ErrorContext(ctx, "checkout: marshal notifier payload",
 			slog.String("channel", channelUniventsChanges),
 			telemetry.Err(err))
 		return
 	}
 	err = o.Notifier.Notify(ctx, channelUniventsChanges, string(raw))
 	if err != nil {
-		telemetry.Log().Error("checkout: publish to notifier",
+		telemetry.Log().ErrorContext(ctx, "checkout: publish to notifier",
 			slog.String("channel", channelUniventsChanges),
 			slog.String("payload", string(raw)),
 			telemetry.Err(err))
@@ -343,7 +343,7 @@ func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, item
 		return o.flipCancelled(ctx, items)
 	})
 	if err != nil {
-		telemetry.Log().Error("checkout: revert failed after intent creation error",
+		telemetry.Log().ErrorContext(ctx, "checkout: revert failed after intent creation error",
 			slog.String("purchase_id", purchase.ID.String()),
 			telemetry.Err(err))
 		return
@@ -353,7 +353,7 @@ func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, item
 }
 
 // flipCancelled materializes the revert (D4), inside the revert tx:
-// registrations/product_purchases/participations → cancelled.
+// registrations/product_purchases → cancelled.
 func (o *Operations) flipCancelled(ctx context.Context, items []models.PurchaseItem) error {
 	for _, item := range items {
 		switch item.ItemType {
@@ -370,14 +370,6 @@ func (o *Operations) flipCancelled(ctx context.Context, items []models.PurchaseI
 				continue
 			}
 			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-		case models.PurchaseItemTypeProgramOccurrence:
-			if item.ParticipationID == nil {
-				continue
-			}
-			_, err := o.Participations.UpdateParticipationStatus(ctx, *item.ParticipationID, models.ProgramParticipationStatusCancelled)
 			if err != nil {
 				return err
 			}

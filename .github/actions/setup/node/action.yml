@@ -1,18 +1,15 @@
 name: Setup Node + pnpm
 description: >
   Node (NODE_VERSION from tools.versions) and pnpm (the version package.json's
-  packageManager pins), both kept in the tool cache on a sticky disk
-  (setup/toolcache), and the pnpm store on its own sticky disk so a release
-  tag reuses what the last one downloaded. The store is on another
-  filesystem, so pnpm copies packages into node_modules instead of
-  hard-linking them; its global virtual store would avoid that (7.8 s instead
-  of 21.8 s for the whole workspace) but drops the hoisted dependencies some
-  packages' types rely on (csstype, jest-dom's vitest matchers), tried
-  2026-11-05. Optionally runs `pnpm install --frozen-lockfile`, for the whole
-  workspace or one filter.
+  packageManager pins, kept in the Actions cache), and the pnpm store in the
+  Actions cache keyed by pnpm-lock.yaml, so a release tag reuses what the last
+  one downloaded. pnpm's global virtual store would make installs faster but
+  drops the hoisted dependencies some packages' types rely on (csstype,
+  jest-dom's vitest matchers), tried 2026-11-05. Optionally runs
+  `pnpm install --frozen-lockfile`, for the whole workspace or one filter.
 inputs:
   install:
-    description: "run `pnpm install --frozen-lockfile` (true/false)"
+    description: "run `pnpm install --frozen-lockfile`: true, false, or background (wait with `.github/scripts/bg wait pnpm-install`)"
     required: false
     default: "false"
   filter:
@@ -24,21 +21,34 @@ runs:
   steps:
     - uses: ./.github/actions/setup/versions
 
-    - uses: ./.github/actions/setup/toolcache
-
     - name: Toolchain
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: ${{ env.NODE_VERSION }}
 
-    # pnpm/action-setup reinstalls pnpm from npm on every run; this installs
-    # the pinned version into the tool cache once
-    - name: pnpm
+    - name: pnpm version
+      id: pnpm
       shell: bash
       run: |
-        set -euo pipefail
         VERSION=$(jq -r '.packageManager | sub("^pnpm@"; "") | sub("\\+.*$"; "")' package.json)
-        DIR="$RUNNER_TOOL_CACHE/pnpm/$VERSION"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "dir=$RUNNER_TOOL_CACHE/pnpm/$VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: pnpm cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: pnpm-${{ runner.os }}-${{ steps.pnpm.outputs.version }}
+        path: ${{ steps.pnpm.outputs.dir }}
+
+    # pnpm/action-setup reinstalls pnpm from npm on every run; this installs
+    # the pinned version once, into the cache above
+    - name: pnpm
+      shell: bash
+      env:
+        DIR: ${{ steps.pnpm.outputs.dir }}
+        VERSION: ${{ steps.pnpm.outputs.version }}
+      run: |
+        set -euo pipefail
         if [ ! -x "$DIR/bin/pnpm" ]; then
           rm -rf "$DIR"
           npm install --global --prefix "$DIR" --no-audit --no-fund "pnpm@$VERSION"
@@ -51,10 +61,12 @@ runs:
       shell: bash
       run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
-    - name: Mount store
-      uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+    - name: Store cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: ${{ github.repository }}-pnpm-store
+        # per filter: a job that installs one package saves only its share
+        key: pnpm-store-${{ inputs.filter || 'all' }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-${{ inputs.filter || 'all' }}-
         path: ${{ steps.store.outputs.path }}
 
     - name: Install dependencies
@@ -62,19 +74,17 @@ runs:
       shell: bash
       env:
         FILTER: ${{ inputs.filter }}
-      run: |
-        set -euo pipefail
-        LOG="$RUNNER_TEMP/pnpm-install.log"
-        pnpm install --frozen-lockfile ${FILTER:+--filter "$FILTER..."} 2>&1 | tee "$LOG"
-        # last progress line: "Progress: resolved N, reused R, downloaded D, added A, done"
-        LINE=$(grep -oE 'resolved [0-9]+, reused [0-9]+, downloaded [0-9]+' "$LOG" | tail -1 || true)
-        if [ -n "$LINE" ]; then
-          read -r RESOLVED REUSED DOWNLOADED <<< "$(grep -oE '[0-9]+' <<< "$LINE" | xargs)"
-          M="$GITHUB_WORKSPACE/.github/scripts/metric"
-          "$M" setup/node pnpm_resolved "$RESOLVED"
-          "$M" setup/node pnpm_reused "$REUSED"
-          "$M" setup/node pnpm_downloaded "$DOWNLOADED"
-        fi
+        HERE: ${{ github.action_path }}
+      run: '"$HERE/install.sh" "$FILTER"'
+
+    # wait for it with `.github/scripts/bg wait pnpm-install`
+    - name: Start install in the background
+      if: inputs.install == 'background'
+      shell: bash
+      env:
+        FILTER: ${{ inputs.filter }}
+        HERE: ${{ github.action_path }}
+      run: '"$GITHUB_WORKSPACE/.github/scripts/bg" start pnpm-install "$HERE/install.sh" "$FILTER"'
 
     - name: Report
       shell: bash

@@ -173,13 +173,33 @@ type fakeActors struct {
 	mu      sync.Mutex
 	byEmail map[string]uuid.UUID
 	byID    map[uuid.UUID]string
+	// unverified accounts; every other seeded one has a verified email.
+	unverified map[uuid.UUID]bool
 }
 
 func newFakeActors() *fakeActors {
 	return &fakeActors{
-		byEmail: make(map[string]uuid.UUID),
-		byID:    make(map[uuid.UUID]string),
+		byEmail:    make(map[string]uuid.UUID),
+		byID:       make(map[uuid.UUID]string),
+		unverified: make(map[uuid.UUID]bool),
 	}
+}
+
+// seedUnverified seeds an account that never proved it owns email.
+func (f *fakeActors) seedUnverified(email string, id uuid.UUID) {
+	f.seed(email, id)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unverified[id] = true
+}
+
+// actor builds the account as IdentityX returns it; the caller holds mu.
+func (f *fakeActors) actor(id uuid.UUID, email string) *idx.Actor {
+	a := &idx.Actor{ID: id, Email: &email}
+	if !f.unverified[id] {
+		a.VerifiedAt = new(time.Now())
+	}
+	return a
 }
 
 func (f *fakeActors) seed(email string, id uuid.UUID) {
@@ -198,7 +218,7 @@ func (f *fakeActors) GetByEmail(_ context.Context, email string) (*idx.Actor, er
 	if !ok {
 		return nil, ports.ErrActorNotFound
 	}
-	return &idx.Actor{ID: id, Email: &email}, nil
+	return f.actor(id, email), nil
 }
 
 func (f *fakeActors) GetByID(_ context.Context, id uuid.UUID) (*idx.Actor, error) {
@@ -208,7 +228,7 @@ func (f *fakeActors) GetByID(_ context.Context, id uuid.UUID) (*idx.Actor, error
 	if !ok {
 		return nil, ports.ErrActorNotFound
 	}
-	return &idx.Actor{ID: id, Email: &email}, nil
+	return f.actor(id, email), nil
 }
 
 func normalizeEmail(email string) string {

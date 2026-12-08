@@ -2,11 +2,13 @@ package projects
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
 	"lib/database"
+	"time"
 	"uuid"
 )
 
@@ -15,7 +17,10 @@ type Repo struct {
 	dbe database.ErrorHandler
 }
 
-var _ ports.ProjectRepo = (*Repo)(nil)
+var (
+	_ ports.ProjectRepo       = (*Repo)(nil)
+	_ ports.ProjectDomainRepo = (*Repo)(nil)
+)
 
 func NewRepo(q *sqlc.Queries) *Repo {
 	return &Repo{
@@ -29,17 +34,29 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 
 func mapProject(src sqlc.Project) models.Project {
 	return models.Project{
-		ID:               src.ID,
-		OrganizationID:   src.OrganizationID,
-		OwnerID:          src.OwnerID,
-		Name:             src.Name,
-		Domain:           src.Domain,
-		BrandSlug:        src.BrandSlug,
-		DomainVerifiedAt: src.DomainVerifiedAt,
-		Metadata:         src.Metadata,
-		CreatedAt:        src.CreatedAt,
-		DeletedAt:        src.DeletedAt,
+		ID:                  src.ID,
+		OrganizationID:      src.OrganizationID,
+		OwnerID:             src.OwnerID,
+		Name:                src.Name,
+		Domain:              src.Domain,
+		BrandSlug:           src.BrandSlug,
+		DomainVerifiedAt:    src.DomainVerifiedAt,
+		DomainToken:         src.DomainToken,
+		DomainCheckedAt:     src.DomainCheckedAt,
+		DomainCheckFailedAt: src.DomainCheckFailedAt,
+		DomainRecord:        domainRecord(src.Domain, src.DomainToken),
+		Metadata:            src.Metadata,
+		CreatedAt:           src.CreatedAt,
+		DeletedAt:           src.DeletedAt,
 	}
+}
+
+func domainRecord(domain, token *string) *models.DomainRecord {
+	if domain == nil || token == nil {
+		return nil
+	}
+	r := domains.ChallengeRecord(*domain, *token)
+	return &r
 }
 
 func mapProjectMember(src sqlc.ProjectMember) models.ProjectMember {
@@ -68,6 +85,7 @@ func (repo *Repo) Create(ctx context.Context, project models.Project) (*models.P
 		OwnerID:        project.OwnerID,
 		Name:           project.Name,
 		Domain:         project.Domain,
+		DomainToken:    project.DomainToken,
 		BrandSlug:      project.BrandSlug,
 		Metadata:       project.Metadata,
 	})
@@ -135,4 +153,34 @@ func (repo *Repo) RemoveMember(ctx context.Context, actorID, projectID uuid.UUID
 		ProjectID: projectID,
 	})
 	return repo.dbe(err)
+}
+
+func (repo *Repo) SetDomain(ctx context.Context, id uuid.UUID, domain, token *string) (*models.Project, error) {
+	row, err := repo.db(ctx).SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: id, Domain: domain, DomainToken: token})
+	return database.One(row, err, repo.dbe, mapProject)
+}
+
+func (repo *Repo) GetVerifiedDomainHolder(ctx context.Context, domain string) (*models.Project, error) {
+	row, err := repo.db(ctx).GetVerifiedDomainHolder(ctx, &domain)
+	return database.One(row, err, repo.dbe, mapProject)
+}
+
+func (repo *Repo) MarkDomainVerified(ctx context.Context, id uuid.UUID, domain string, now time.Time) (*models.Project, error) {
+	row, err := repo.db(ctx).MarkProjectDomainVerified(ctx, sqlc.MarkProjectDomainVerifiedParams{ID: id, Domain: &domain, Now: &now})
+	return database.One(row, err, repo.dbe, mapProject)
+}
+
+func (repo *Repo) UnverifyDomain(ctx context.Context, id uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).UnverifyProjectDomain(ctx, id))
+}
+
+func (repo *Repo) ListVerifiedDomains(ctx context.Context) ([]models.Project, error) {
+	rows, err := repo.db(ctx).ListVerifiedProjectDomains(ctx)
+	return database.Many(rows, err, repo.dbe, mapProject)
+}
+
+func (repo *Repo) RecordDomainCheck(ctx context.Context, id uuid.UUID, checkedAt time.Time, failedAt *time.Time) error {
+	return repo.dbe(repo.db(ctx).RecordProjectDomainCheck(ctx, sqlc.RecordProjectDomainCheckParams{
+		ID: id, CheckedAt: &checkedAt, CheckFailedAt: failedAt,
+	}))
 }

@@ -113,7 +113,8 @@ type harness struct {
 	purchases        ports.PurchaseRepo
 	registrations    ports.RegistrationRepo
 	productPurchases ports.ProductPurchaseRepo
-	participations   ports.ProgramParticipationRepo
+	ticketTypes      ports.TicketTypeRepo
+	products         ports.ProductRepo
 	badges           webhooks.Badges
 	jobs             webhooks.Jobs
 	notifier         *recordingNotifier
@@ -127,7 +128,8 @@ func newHarness(t *testing.T) *harness {
 		purchases:        mock.Mock[ports.PurchaseRepo](),
 		registrations:    mock.Mock[ports.RegistrationRepo](),
 		productPurchases: mock.Mock[ports.ProductPurchaseRepo](),
-		participations:   mock.Mock[ports.ProgramParticipationRepo](),
+		ticketTypes:      mock.Mock[ports.TicketTypeRepo](),
+		products:         mock.Mock[ports.ProductRepo](),
 		badges:           mock.Mock[webhooks.Badges](),
 		jobs:             mock.Mock[webhooks.Jobs](),
 		notifier:         &recordingNotifier{},
@@ -136,7 +138,8 @@ func newHarness(t *testing.T) *harness {
 		Purchases:        h.purchases,
 		Registrations:    h.registrations,
 		ProductPurchases: h.productPurchases,
-		Participations:   h.participations,
+		TicketTypes:      h.ticketTypes,
+		Products:         h.products,
 		Badges:           h.badges,
 		Notifier:         h.notifier,
 		Jobs:             h.jobs,
@@ -380,12 +383,10 @@ func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
 	purchaseID := uuid.New()
 	regID := uuid.New()
 	ppID := uuid.New()
-	partID := uuid.New()
 	p := purchase(purchaseID, intentID, models.PurchaseStatusPending)
 	items := []models.PurchaseItem{
 		ticketItem(purchaseID, regID),
 		productItem(purchaseID, ppID),
-		{ID: uuid.New(), PurchaseID: purchaseID, ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: uuid.New(), Quantity: 1, ParticipationID: &partID},
 	}
 	rejected := *p
 	rejected.Status = models.PurchaseStatusRejected
@@ -399,8 +400,6 @@ func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
 		ThenReturn(&models.Registration{ID: regID, Status: models.RegistrationStatusCancelled}, nil)
 	mock.When(h.productPurchases.UpdateProductPurchaseStatus(mock.AnyContext(), mock.Equal(ppID), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())).
 		ThenReturn(&models.ProductPurchase{ID: ppID, Status: models.ProductPurchaseStatusCancelled}, nil)
-	mock.When(h.participations.UpdateParticipationStatus(mock.AnyContext(), mock.Equal(partID), mock.Equal(models.ProgramParticipationStatusCancelled))).
-		ThenReturn(&models.ProgramParticipation{ID: partID, Status: models.ProgramParticipationStatusCancelled}, nil)
 
 	err := h.ops.Receive(context.Background(), inputWithReason(intentID, "payment.rejected", reason, []byte(`{}`)))
 	if err != nil {
@@ -408,7 +407,6 @@ func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
 	}
 	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatus(mock.AnyContext(), mock.Equal(regID), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())
 	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatus(mock.AnyContext(), mock.Equal(ppID), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())
-	_, _ = mock.Verify(h.participations, mock.Once()).UpdateParticipationStatus(mock.AnyContext(), mock.Equal(partID), mock.Equal(models.ProgramParticipationStatusCancelled))
 	// No badge emit on failure.
 	_, _ = mock.Verify(h.badges, mock.Never()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Any[uuid.UUID]())
 }

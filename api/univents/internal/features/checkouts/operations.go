@@ -92,11 +92,8 @@ type Deps struct {
 	Events           ports.EventRepo
 	TicketTypes      ports.TicketTypeRepo
 	Products         ports.ProductRepo // product variants (variants live on the products repo)
-	Programs         ports.ProgramRepo
-	Occurrences      ports.ProgramOccurrenceRepo
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
-	Participations   ports.ProgramParticipationRepo
 	Badges           Badges
 	Notifier         Notifier
 	Jobs             Jobs
@@ -230,7 +227,7 @@ func (o *Operations) intentStatus(ctx context.Context, intentID uuid.UUID) *stri
 		if attempt < o.intentAttempts {
 			select {
 			case <-ctx.Done():
-				telemetry.Log().Warn("checkouts: intent status fetch cancelled",
+				telemetry.Log().WarnContext(ctx, "checkouts: intent status fetch cancelled",
 					slog.String("intent_id", intentID.String()),
 					telemetry.Err(ctx.Err()))
 				return nil
@@ -238,7 +235,7 @@ func (o *Operations) intentStatus(ctx context.Context, intentID uuid.UUID) *stri
 			}
 		}
 	}
-	telemetry.Log().Error("checkouts: intent status unavailable after retries — degrading (purchases table remains the source of truth)",
+	telemetry.Log().ErrorContext(ctx, "checkouts: intent status unavailable after retries — degrading (purchases table remains the source of truth)",
 		slog.String("intent_id", intentID.String()),
 		slog.Int("attempts", o.intentAttempts),
 		telemetry.Err(lastErr))
@@ -295,8 +292,9 @@ func (o *Operations) MyTicket(ctx context.Context, editionID, userID uuid.UUID) 
 // IdentityX) is matched against active gifts (attendee_user_id NULL) and
 // the registration is tied to their actor id. A confirmed claim emits the
 // deferred badge. Idempotent: once claimed, the id is set and the my-ticket
-// read finds the registration directly (this path no longer runs). No gift
-// → nil, nil.
+// read finds the registration directly (this path no longer runs). Only a
+// verified email claims: anyone can sign up with someone else's address. No
+// gift → nil, nil.
 func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, userID uuid.UUID) (*models.Registration, error) {
 	actor, err := o.Actors.GetByID(ctx, userID)
 	if err != nil {
@@ -306,8 +304,8 @@ func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, use
 		}
 		return nil, err
 	}
-	if actor.Email == nil {
-		//nolint:nilnil // no email on the account — cannot match a gift
+	if actor.Email == nil || actor.VerifiedAt == nil {
+		//nolint:nilnil // no verified email on the account — cannot match a gift
 		return nil, nil
 	}
 	email := strings.TrimSpace(strings.ToLower(*actor.Email))
@@ -434,7 +432,7 @@ func (o *Operations) RefundPurchase(ctx context.Context, actorID, purchaseID uui
 	case models.PurchaseStatusRefunded:
 		return nil, errs.ErrAlreadyRefunded
 	default:
-		return nil, &errs.PurchaseStatusError{Status: string(purchase.Status)}
+		return nil, &errs.PurchaseStatusError{PurchaseStatus: string(purchase.Status)}
 	}
 	if purchase.PayssageIntentID == nil {
 		return nil, errs.ErrFreeOrderRefund

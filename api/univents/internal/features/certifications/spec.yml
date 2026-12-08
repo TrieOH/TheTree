@@ -24,7 +24,7 @@ paths:
           description: Program ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Grant job enqueued
@@ -43,7 +43,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition certification templates
@@ -81,7 +81,7 @@ paths:
               description: Awarded to attendees of the edition.
               design_data:
                 background: "#ffffff"
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [invalid-design-data, insufficient-role, not-found]
       responses:
         '201':
           description: Certification template created
@@ -104,7 +104,7 @@ paths:
           description: Certification template ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested template
@@ -134,7 +134,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateCertificationTemplateRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [invalid-design-data, insufficient-role, not-found]
       responses:
         '200':
           description: Template updated
@@ -158,7 +158,7 @@ paths:
           description: Certification template ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Template deleted
@@ -189,7 +189,7 @@ paths:
               $ref: '#/components/schemas/CertTemplateProgramRequest'
             example:
               program_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, certification-program-linked]
       responses:
         '201':
           description: Program linked to the template
@@ -215,7 +215,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CertTemplateProgramRequest'
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Program unlinked from the template
@@ -235,7 +235,7 @@ paths:
           description: Certification template ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [404, 500]
+      x-problems: []
       responses:
         '200':
           description: Template program links
@@ -266,7 +266,7 @@ paths:
           description: Certification verification hash.
           schema:
             type: string
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: Verification result
@@ -292,7 +292,7 @@ paths:
           description: Certification ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: The requested certification
@@ -313,7 +313,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Edition certifications
@@ -337,7 +337,7 @@ paths:
         Lists the certifications issued to the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Certifications issued to the actor
@@ -377,7 +377,7 @@ paths:
               $ref: '#/components/schemas/InvalidCertReason'
             example:
               reason: Erroneous emission
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '204':
           description: Certification invalidated
@@ -395,7 +395,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Edition emission errors
@@ -623,3 +623,30 @@ components:
           allOf:
             - $ref: '#/components/schemas/Certification'
           description: The certificate, when found.
+
+    CertificationProgramLinked:
+      x-problem:
+        slug: certification-program-linked
+        status: 409
+        title: Certification Program Linked
+        description: "The program is already linked to the certificate template."
+        error: ErrCertificationProgramLinked
+        detail: "this program is already linked to the certificate template, so there is nothing to add"
+
+    CertificateAlreadyIssued:
+      x-problem:
+        slug: certificate-already-issued
+        status: 409
+        title: Certificate Already Issued
+        description: "The person already holds this certificate."
+        error: ErrCertificateAlreadyIssued
+        detail: "this person already holds this certificate, so a second one isn't issued"
+
+    VerificationHashTaken:
+      x-problem:
+        slug: verification-hash-taken
+        status: 409
+        title: Verification Hash Taken
+        description: "Another certificate already uses this verification code."
+        error: ErrVerificationHashTaken
+        detail: "another certificate already uses this verification code; issue the certificate again to get a new code"

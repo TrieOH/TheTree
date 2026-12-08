@@ -42,7 +42,7 @@ func (o *Operations) Callback(ctx context.Context, providerStr, code, stateStr s
 		return "", errs.ErrInvalidProvider
 	}
 
-	provider, err := providers.FromString(providerStr)
+	provider, err := providers.FromString(ctx, providerStr)
 	if err != nil {
 		return "", err
 	}
@@ -144,7 +144,7 @@ func (o *Operations) Connect(ctx context.Context, payload models.ConnectInput) (
 		return "", errs.ErrInvalidFlow
 	}
 
-	provider, err := providers.FromString(payload.Provider)
+	provider, err := providers.FromString(ctx, payload.Provider)
 	if err != nil {
 		return "", err
 	}

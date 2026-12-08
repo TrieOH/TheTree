@@ -29,8 +29,8 @@ export function PostHogProvider(props: ParentProps<{ config: PostHogConfig }>) {
  * {@link PostHogProvider} plus person identification: the IdentityX subject is
  * the distinct id, and its email travels with it as a person property.
  *
- * The subject carries no display name (id, email, project, capabilities and
- * free-form metadata only) — the name lives in the actor's profile document, so
+ * The subject carries no display name (id, email, project and free-form
+ * metadata only) — the name lives in the actor's profile document, so
  * an app that loads it can enrich the person afterwards with
  * `posthog.people.set({ name })`.
  */

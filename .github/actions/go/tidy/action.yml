@@ -1,0 +1,32 @@
+name: Go tidy drift
+description: >
+  Fails when the module's or lib/go's go.mod/go.sum is not what `go mod tidy`
+  leaves, or when go/generate changed them or go.work.sum. Runs after
+  go/generate: the bindings it writes are not committed but import
+  oapi-codegen/runtime, so the committed go.mod is the tidy one with them in
+  place. Fix: `just gen <svc>`, then `go mod tidy` in the module and commit.
+inputs:
+  dir:
+    description: the module, e.g. api/identityx
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Tidy drift
+      shell: bash
+      env:
+        DIR: ${{ inputs.dir }}
+      run: |
+        set -uo pipefail
+        rc=0
+        for mod in "$DIR" lib/go; do
+          if ! (cd "$mod" && go mod tidy -diff); then
+            echo "::error::$mod: go.mod/go.sum are not tidy (run go mod tidy there and commit)"
+            rc=1
+          fi
+        done
+        if ! git diff --exit-code -- go.work.sum "$DIR/go.mod" "$DIR/go.sum"; then
+          echo "::error::go/generate changed go.work.sum or $DIR's go.mod/go.sum: commit what it writes"
+          rc=1
+        fi
+        exit $rc

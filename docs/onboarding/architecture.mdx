@@ -32,10 +32,10 @@ Everything else is private and never cached. ADR-0020 has the details.
 
 | Product | API | App |
 | --- | --- | --- |
-| IdentityX | `api.identityx.trieoh.com` | `dev.identityx.com.br` |
-| Payssage | `api.payssage.trieoh.com` | `dev.payssage.trieoh.com` |
-| Informd | `api.informd.trieoh.com` | `dev.informd.trieoh.com` |
-| Univents | `api.univents.com.br` | `dev.univents.com.br` |
+| IdentityX | `api.identityx.trieoh.com` | `identityx.com.br` |
+| Payssage | `api.payssage.trieoh.com` | `payssage.trieoh.com` |
+| Informd | `api.informd.trieoh.com` | `informd.trieoh.com` |
+| Univents | `api.univents.com.br` | `univents.com.br` |
 
 ## Containers sleep
 
@@ -53,7 +53,7 @@ Some work runs after the response, like sending an email. Locally, jobs run insi
 2. The Worker puts it on a Cloudflare Queue.
 3. The queue hands it back to the Worker, which sends it to the container's `/_jobs` endpoint.
 
-A job that keeps failing ends up in a dead-letter queue, a separate queue for failed jobs. Scheduled jobs, like the daily key rotation, are started by a cron on the API Worker.
+The container decides what happens to each job, wherever it runs: `lib/jobs` retries a failing job with a backoff, and after its last attempt runs the job's give-up, such as marking a webhook delivery failed. The Worker only carries jobs and applies that decision, so a message broker such as NATS or RabbitMQ can take its place with a new carrier and no change to the jobs. Scheduled jobs, like the daily key rotation, are started by a cron on the API Worker.
 
 ## Errors and telemetry
 
@@ -72,3 +72,7 @@ Each choice has a decision record under Docs, then Decisions. Good ones to start
 | ADR-0019 | Errors are RFC 9457 problems, declared in the spec |
 | ADR-0020 | Public reads are cached at the edge until a write purges them |
 | ADR-0021 | A feature's spec lives in its folder |
+
+## Inside the container
+
+This page stops at the container. How the Go code inside it boots and serves a request is in [Backend](/docs/backend), starting with [How a backend is built](/docs/backend/overview).

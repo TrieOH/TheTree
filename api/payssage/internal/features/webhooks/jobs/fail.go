@@ -7,19 +7,24 @@ import (
 	"uuid"
 
 	"lib/database"
+	libjobs "lib/jobs"
 	"lib/telemetry"
 	"payssage/models"
 	"payssage/ports"
 )
 
-// FailWebhookDeliveryArgs is sent when the carrier has given up on a
-// webhook.deliver job: on Cloudflare, the Worker's dead-letter consumer
-// turns each dead webhook.deliver message into one of these.
+// FailWebhookDeliveryArgs records the give-up of a webhook.deliver job
+// whose retries ran out (FailDelivery), on every carrier.
 type FailWebhookDeliveryArgs struct {
 	DeliveryID uuid.UUID `json:"delivery_id"`
 }
 
 func (FailWebhookDeliveryArgs) Kind() string { return "webhook.fail" }
+
+// FailDelivery is webhook.deliver's give-up (jobs.GiveUpWith).
+func FailDelivery(job DeliverWebhookArgs) libjobs.Job {
+	return FailWebhookDeliveryArgs(job)
+}
 
 // FailWebhookDeliveryWorker marks a still-pending delivery failed, keeping
 // the last attempt's response on the row.
@@ -43,7 +48,7 @@ func (w *FailWebhookDeliveryWorker) Work(ctx context.Context, args FailWebhookDe
 		return nil
 	}
 
-	telemetry.Log().Warn("webhook delivery: giving up after retries",
+	telemetry.Log().WarnContext(ctx, "webhook delivery: giving up after retries",
 		slog.String("delivery_id", delivery.ID.String()),
 		slog.Int("attempts", delivery.Attempts),
 	)

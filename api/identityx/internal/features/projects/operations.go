@@ -5,12 +5,15 @@ package projects
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/domains"
 	"IdentityX/internal/keys"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"encoding/json"
 	"errors"
 	"lib/database"
+	"lib/validator"
 	"uuid"
 )
 
@@ -24,6 +27,9 @@ type Deps struct {
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
+	// Domains and DNS verify the project's domain.
+	Domains ports.ProjectDomainRepo
+	DNS     domains.Resolver
 }
 
 type Operations struct{ Deps }
@@ -54,7 +60,12 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddProjectMem
 		return errs.ErrAddOwnerToProject
 	}
 
-	err = o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleAdmin)
+	// Granting owner takes an owner; admins grant member and admin.
+	minRole := models.ProjectRoleAdmin
+	if payload.Role == models.ProjectRoleOwner {
+		minRole = models.ProjectRoleOwner
+	}
+	err = o.Authz.CheckProject(ctx, payload.ProjectID, minRole)
 	if err != nil {
 		return err
 	}
@@ -72,12 +83,12 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddProjectMem
 		return errs.ErrAlreadyProjectMember
 	}
 
-	newMember, err := models.NewProjectMember(payload.ProjectID, actor.ID, payload.Role)
-	if err != nil {
-		return err
-	}
-
-	return o.Projects.AddMember(ctx, *newMember)
+	return o.Projects.AddMember(ctx, models.ProjectMember{
+		ProjectID: payload.ProjectID,
+		ActorID:   actor.ID,
+		Role:      payload.Role,
+		Metadata:  json.RawMessage("{}"),
+	})
 }
 
 func (o *Operations) Create(ctx context.Context, in models.CreateProjectInput) (*models.Project, error) {
@@ -86,7 +97,20 @@ func (o *Operations) Create(ctx context.Context, in models.CreateProjectInput) (
 		return nil, err
 	}
 
-	project, err := models.NewProject(ident.Sub.ID, in.BrandSlug, in.Name, in.Domain, nil)
+	domain, token, err := domains.Register(in.Domain)
+	if err != nil {
+		return nil, err
+	}
+
+	project := &models.Project{
+		OwnerID:     ident.Sub.ID,
+		Name:        in.Name,
+		BrandSlug:   in.BrandSlug,
+		Domain:      domain,
+		DomainToken: token,
+		Metadata:    json.RawMessage("{}"),
+	}
+	err = validator.Validate(project)
 	if err != nil {
 		return nil, err
 	}
@@ -107,12 +131,12 @@ func (o *Operations) Create(ctx context.Context, in models.CreateProjectInput) (
 			return err
 		}
 
-		member, err := models.NewProjectMember(created.ID, ident.Sub.ID, models.ProjectRoleOwner)
-		if err != nil {
-			return err
-		}
-
-		return o.Projects.AddMember(ctx, *member)
+		return o.Projects.AddMember(ctx, models.ProjectMember{
+			ProjectID: created.ID,
+			ActorID:   ident.Sub.ID,
+			Role:      models.ProjectRoleOwner,
+			Metadata:  json.RawMessage("{}"),
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -181,12 +205,20 @@ func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveProj
 		return err
 	}
 
-	_, err = o.Projects.GetMember(ctx, actor.ID, project.ID)
+	member, err := o.Projects.GetMember(ctx, actor.ID, project.ID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
 	if err != nil {
 		return errs.ErrNotProjectMember
+	}
+
+	// Removing an admin or an owner takes an owner.
+	if member.Role != models.ProjectRoleMember {
+		err = o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleOwner)
+		if err != nil {
+			return err
+		}
 	}
 
 	return o.Projects.RemoveMember(ctx, actor.ID, payload.ProjectID)

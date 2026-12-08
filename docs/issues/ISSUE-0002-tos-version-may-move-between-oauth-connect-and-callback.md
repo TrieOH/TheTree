@@ -1,6 +1,6 @@
 # ISSUE-0002: ToS version can move between OAuth connect and callback
 
-**Status:** open (known gap, accepted — do not fix unless it materializes)
+**Status:** resolved (TRI-28): the login state records the version at connect, and a new sign-up whose version changed by callback is refused as terms not accepted (option A)
 **Scope:** api/identityx — OAuth registration × Terms of Service
 **Introduced by:** feat/identityx-terms-of-service
 

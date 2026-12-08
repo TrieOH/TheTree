@@ -3,11 +3,11 @@ import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway } from "@trieoh/container-budget/edge";
 import {
 	type Job,
-	backoff,
 	containerEnv,
 	deliver,
 	enqueue,
 	jobsOutbound,
+	jobsSecret,
 	periodicJobs,
 	runJobs,
 } from "@trieoh/container-budget/jobs";
@@ -22,23 +22,15 @@ export { ContainerProxy } from "@cloudflare/containers";
 // is a per-instance backstop), so any instance can serve any request.
 const INSTANCES = 1;
 
-// Queue names, as in wrangler.jsonc.
+// Queue names, as in wrangler.jsonc. Retries, backoff and the give-up of a
+// dead webhook.deliver are the container's (internal/jobs); the dead-letter
+// queue only catches jobs the container never answered for.
 const DEAD_LETTER_QUEUE = "payssage-jobs-dlq";
-
-// Failed jobs retry with backoff (30s, doubling, capped at an hour). With
-// the consumer's max_retries a tenant endpoint gets a few hours to come back
-// before the delivery is marked failed.
 
 // Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
 	"0 */6 * * *": ["webhook.redrive"],
-};
-
-// Jobs whose retries ran out, mapped to the job that records the give-up.
-// A dead job with no entry here is logged and dropped.
-const ON_DEAD: Record<string, string> = {
-	"webhook.deliver": "webhook.fail",
 };
 
 // webhook.redrive only finds deliveries whose enqueue was lost, and a
@@ -85,7 +77,14 @@ export class PayssageContainer extends BudgetedContainer<Env> {
 	// Idle time before the container sleeps; the next request cold-starts it.
 	sleepAfter = "2m";
 
-	static outboundByHost = jobsOutbound<Env>();
+	// Assigned in a static block, not declared as a static field: the
+	// containers package registers outbound handlers through the inherited
+	// `outboundByHost` setter, and a class field defines its own property
+	// instead, so the handlers never registered and every enqueue went to
+	// the internet (530).
+	static {
+		this.outboundByHost = jobsOutbound<Env>();
+	}
 
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
@@ -104,15 +103,14 @@ export default {
 		if (!READS.has(request.method)) markWrite(env, ctx);
 		// Payssage caches only its spec and problem docs, which change per
 		// deploy, so no write ever purges.
-		return gateway(request, env, ctx, async () => (await instance(env)).fetch(request));
+		return gateway("payssage", request, env, ctx, async () => (await instance(env)).fetch(request));
 	},
 
 	async queue(batch, env, ctx) {
 		if (batch.messages.some((m) => m.body.kind !== REDRIVE_KIND)) markWrite(env, ctx);
 		await runJobs(batch, ctx, {
-			deliver: async (job) => deliver(await instance(env), job),
-			retryDelay: backoff,
-			deadLetter: { queue: DEAD_LETTER_QUEUE, onDead: ON_DEAD },
+			deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)),
+			deadLetterQueue: DEAD_LETTER_QUEUE,
 		});
 	},
 

@@ -14,7 +14,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: [401, 500, 503]
+      x-problems: []
       responses:
         '200':
           description: Projects the actor belongs to
@@ -48,9 +48,9 @@ paths:
               $ref: '#/components/schemas/CreateProjectRequest'
             example:
               name: My Project
-              domain: https://my-project.example.com
+              domain: my-project.example.com
               brand_slug: my-project
-      x-problems: [400, 401, 500, 503]
+      x-problems: [not-found, invalid-domain, domain-taken]
       responses:
         '201':
           description: Project created
@@ -73,7 +73,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Project members
@@ -110,7 +110,7 @@ paths:
             example:
               actor_email: user@example.com
               role: member
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [add-owner-to-project, add-self-to-project, already-project-member, insufficient-role, not-found]
       responses:
         '201':
           description: Project member added
@@ -135,10 +135,93 @@ paths:
               $ref: '#/components/schemas/RemoveProjectMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [not-project-member, remove-project-owner, remove-self-from-project, insufficient-role, not-found]
       responses:
         '204':
           description: Project member removed
+
+  /projects/{project_id}/domain:
+    put:
+      tags: [projects]
+      operationId: setProjectDomain
+      x-scope: platform-only
+      summary: Set the project's domain
+      description: |
+        Registers a hostname for the project, unverified. A URL is accepted
+        and stripped to its host. Setting a different domain drops any
+        verification and issues a new challenge record; setting the same
+        one changes nothing. Many projects can register a hostname, but
+        only one holds it verified. The project's `domain_record` is the
+        TXT record to create before verifying. The authenticated actor
+        must be an admin or owner of the project.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetProjectDomainRequest'
+            example:
+              domain: payssage.trieoh.com
+      x-problems: [invalid-domain, domain-taken, insufficient-role, not-found]
+      responses:
+        '200':
+          description: The project with its domain and challenge record
+          content:
+            application/json:
+              schema:
+                $ref: '../../../api-spec.yml#/components/schemas/Project'
+    delete:
+      tags: [projects]
+      operationId: removeProjectDomain
+      x-scope: platform-only
+      summary: Remove the project's domain
+      description: |
+        Removes the project's domain and any verification of it. Tokens
+        minted afterwards carry no domain. The authenticated actor must be
+        an admin or owner of the project.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found, domain-taken, invalid-domain]
+      responses:
+        '204':
+          description: Domain removed
+
+  /projects/{project_id}/domain:verify:
+    post:
+      tags: [projects]
+      operationId: verifyProjectDomain
+      x-scope: platform-only
+      summary: Verify the project's domain
+      description: |
+        Looks up the project's challenge TXT record and, when it's there,
+        marks the domain verified. If another project holds the domain,
+        its record is checked too: while it's still published the domain
+        stays theirs (`domain-taken`); once it's gone the domain moves to
+        this project. Verifying an already verified domain is a no-op.
+        Verified domains are re-checked daily; after 7 days of failed
+        checks the domain goes back to unverified. The authenticated
+        actor must be an admin or owner of the project.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [domain-not-set, domain-not-verified, domain-taken, domain-lookup-failed, insufficient-role, not-found]
+      responses:
+        '200':
+          description: The project with its verified domain
+          content:
+            application/json:
+              schema:
+                $ref: '../../../api-spec.yml#/components/schemas/Project'
 
 components:
   schemas:
@@ -153,10 +236,8 @@ components:
           type: string
           minLength: 3
         domain:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,url"
           type: [ string, "null" ]
-          format: uri
+          description: Hostname to register, unverified. A URL is stripped to its host.
         brand_slug:
           x-oapi-codegen-extra-tags:
             validate: "required"
@@ -191,6 +272,53 @@ components:
           type: string
           format: email
 
+    SetProjectDomainRequest:
+      type: object
+      description: Request body for setting a project's domain.
+      required: [domain]
+      properties:
+        domain:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          description: Hostname, e.g. `payssage.trieoh.com`. A URL is stripped to its host.
+
+    InvalidDomain:
+      x-problem:
+        slug: invalid-domain
+        status: 400
+        title: Invalid Domain
+        description: "The domain isn't a hostname IdentityX can verify."
+        error: ErrInvalidDomain
+        detail: "the domain must be a hostname with at least two labels, like app.example.com; IPs, localhost and wildcards can't be verified"
+
+    DomainNotSet:
+      x-problem:
+        slug: domain-not-set
+        status: 409
+        title: Domain Not Set
+        description: "The project has no domain to verify."
+        error: ErrDomainNotSet
+        detail: "the project has no domain; set one with PUT /projects/{project_id}/domain first"
+
+    DomainNotVerified:
+      x-problem:
+        slug: domain-not-verified
+        status: 422
+        title: Domain Not Verified
+        description: "The domain's challenge record wasn't found."
+        error: ErrDomainNotVerified
+        detail: "the challenge TXT record wasn't found; create the record in the project's domain_record and retry, DNS changes can take a few minutes to show up"
+
+    DomainLookupFailed:
+      x-problem:
+        slug: domain-lookup-failed
+        status: 503
+        title: Domain Lookup Failed
+        description: "DNS didn't answer the domain check."
+        error: ErrDomainLookupFailed
+        detail: "the DNS lookup for the challenge record didn't get an answer; retry in a moment"
+
     AddOwnerToProject:
       x-problem:
         slug: add-owner-to-project
@@ -198,7 +326,7 @@ components:
         title: Add Owner To Project
         description: "Owners can't be added to projects they own."
         error: ErrAddOwnerToProject
-        message: "the project's owner is already part of it and can't be added as a member"
+        detail: "the project's owner is already part of it and can't be added as a member"
 
     RemoveProjectOwner:
       x-problem:
@@ -207,4 +335,4 @@ components:
         title: Remove Project Owner
         description: "Cannot remove the owner of the project."
         error: ErrRemoveProjectOwner
-        message: "the project's owner can't be removed; transfer ownership first"
+        detail: "the project's owner can't be removed; transfer ownership first"

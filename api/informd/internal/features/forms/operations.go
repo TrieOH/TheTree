@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"lib/database"
+	"lib/validator"
 	idx "sdk/identityx"
 	"time"
 	"uuid"
@@ -52,13 +53,18 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddFormMember
 	if payload.UserID == form.OwnerID {
 		return errs.ErrFormOwnerAlreadyMember
 	}
-	_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleAdmin)
+	// only an owner grants the owner role
+	minRole := models.FormMemberRoleAdmin
+	if payload.Role == models.FormMemberRoleOwner {
+		minRole = models.FormMemberRoleOwner
+	}
+	_, err = o.Authz.Form(ctx, form.ID, minRole)
 	if err != nil {
 		return err
 	}
 
 	_, err = o.Forms.GetMember(ctx, payload.UserID, form.ID)
-	if !errors.Is(err, database.ErrNotFound) {
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
 	if err == nil {
@@ -118,7 +124,8 @@ func (o *Operations) Create(ctx context.Context, title string) (*models.Form, er
 		return nil, err
 	}
 
-	form, err := models.NewForm(nil, ident.Sub.ID, ident.Sub.ID, title)
+	form := &models.Form{OwnerID: ident.Sub.ID, CreatedBy: ident.Sub.ID, Title: title, Status: models.FormStatusDraft}
+	err = validator.Validate(form)
 	if err != nil {
 		return nil, err
 	}
@@ -415,12 +422,20 @@ func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveForm
 		return err
 	}
 
-	_, err = o.Forms.GetMember(ctx, payload.UserID, form.ID)
-	if !errors.Is(err, database.ErrNotFound) {
+	member, err := o.Forms.GetMember(ctx, payload.UserID, form.ID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
 	if err != nil {
 		return errs.ErrNotFormMember
+	}
+
+	// only an owner removes another owner
+	if member.Role == models.FormMemberRoleOwner {
+		_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleOwner)
+		if err != nil {
+			return err
+		}
 	}
 
 	return o.Forms.RemoveMember(ctx, payload.UserID, payload.FormID)

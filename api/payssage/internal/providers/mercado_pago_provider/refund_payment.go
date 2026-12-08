@@ -10,7 +10,6 @@ import (
 	"payssage/errs"
 	"payssage/models"
 	"strconv"
-	"uuid"
 )
 
 // Refund fully reverses an approved MercadoPago payment (full refund only —
@@ -36,20 +35,13 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
 	}
 
-	var creds models.MercadoPagoCredentials
-	err = json.Unmarshal(seller.Credentials, &creds)
+	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return fmt.Errorf("error mapping seller credentials: %w", err)
+		return err
 	}
-	if creds.AccessToken == "" {
+	if accessToken == "" {
 		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
-
-	// MP requires X-Idempotency-Key on refunds (4292 otherwise); a fresh key
-	// per attempt is enough for v1 — presence is what MP validates, and the
-	// service-layer succeeded-only guard plus webhook confirmation make a
-	// duplicate refund a no-op rather than a double charge.
-	idempotencyKey := uuid.NewV7()
 
 	var mpResp struct {
 		ID           int64   `json:"id"`
@@ -59,26 +51,23 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 	}
 	var mpErr map[string]any
 
-	resp, err := p.httpClient.R().
-		SetContext(ctx).
-		SetHeader("Authorization", "Bearer "+creds.AccessToken).
-		SetHeader("X-Idempotency-Key", idempotencyKey.String()).
-		SetBody(map[string]any{}).
-		SetResult(&mpResp).
-		SetResultError(&mpErr).
-		Post("https://api.mercadopago.com/v1/payments/" + providerData.TransactionID + "/refunds")
+	// MP requires X-Idempotency-Key on refunds (4292 otherwise). The key is
+	// the intent's, so a retried or repeated refund of the same payment is
+	// answered with the first one instead of being applied twice.
+	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
+		"https://api.mercadopago.com/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
 
 	if resp.IsStatusFailure() {
-		return mapMPError("refund payment", resp.StatusCode(), resp.ResultError(),
+		return mapMPError(ctx, "refund payment", resp.StatusCode(), resp.ResultError(),
 			slog.String("intent_id", intent.ID.String()),
 			slog.String("payment_id", providerData.TransactionID),
 		)
 	}
 
-	telemetry.Log().Info("MP refund created",
+	telemetry.Log().InfoContext(ctx, "MP refund created",
 		slog.String("intent_id", intent.ID.String()),
 		slog.String("payment_id", providerData.TransactionID),
 		slog.Int64("refund_id", mpResp.ID),

@@ -14,7 +14,7 @@ paths:
         (non-project-scoped) actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500, 503]
+      x-problems: []
       responses:
         '200':
           description: Organizations the actor belongs to
@@ -47,7 +47,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [400, 401, 409, 500, 503]
+      x-problems: [not-found, org-slug-taken]
       responses:
         '201':
           description: Organization created
@@ -69,7 +69,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Organization members
@@ -105,7 +105,7 @@ paths:
             example:
               actor_email: user@example.com
               role: member
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [add-owner-to-org, add-self-to-org, already-org-member, insufficient-role, not-found]
       responses:
         '201':
           description: Member added
@@ -130,7 +130,7 @@ paths:
               $ref: '#/components/schemas/RemoveOrganizationMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found]
       responses:
         '204':
           description: Member removed
@@ -148,7 +148,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Organization projects
@@ -182,9 +182,9 @@ paths:
               $ref: '#/components/schemas/CreateOrgProjectRequest'
             example:
               name: Checkout Service
-              domain: https://checkout.trieoh.com
+              domain: checkout.trieoh.com
               brand_slug: trieoh-checkout
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken]
       responses:
         '201':
           description: Organization project created
@@ -207,7 +207,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/OrgID'
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Project actors
@@ -244,7 +244,7 @@ paths:
               auth_method: password
               type: human
               email: user@example.com
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [password-only-for-humans, insufficient-role, not-found, email-taken-for-scope]
       responses:
         '201':
           description: Project actor created
@@ -267,7 +267,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Project members
@@ -304,7 +304,7 @@ paths:
             example:
               actor_email: user@example.com
               role: admin
-      x-problems: [400, 401, 403, 404, 409, 500, 503]
+      x-problems: [add-self-to-project, already-project-member, org-member-already-in-project, org-owner-already-in-project, insufficient-role, not-found]
       responses:
         '201':
           description: Project member added
@@ -329,7 +329,7 @@ paths:
               $ref: '#/components/schemas/RemoveOrgProjectMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [400, 401, 403, 404, 500, 503]
+      x-problems: [not-project-member, remove-org-member-from-project, remove-org-owner-from-project, remove-self-from-project, insufficient-role, not-found]
       responses:
         '204':
           description: Project member removed
@@ -349,7 +349,7 @@ paths:
         - $ref: '#/components/parameters/OrganizationID'
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      x-problems: [401, 403, 404, 500, 503]
+      x-problems: [actor-outside-project, insufficient-role, not-found]
       responses:
         '200':
           description: The requested actor
@@ -472,10 +472,8 @@ components:
           type: string
           minLength: 3
         domain:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,url"
           type: [ string, "null" ]
-          format: uri
+          description: Hostname to register, unverified. A URL is stripped to its host.
         brand_slug:
           x-oapi-codegen-extra-tags:
             validate: "required"
@@ -516,7 +514,7 @@ components:
         title: Org Owner Already In Project
         description: "Owner of the organization is already a member of the project."
         error: ErrOrgOwnerAlreadyInProject
-        message: "the organization's owner already owns every project in it, so they can't be added as a member"
+        detail: "the organization's owner already owns every project in it, so they can't be added as a member"
 
     OrgMemberAlreadyInProject:
       x-problem:
@@ -525,7 +523,7 @@ components:
         title: Org Member Already In Project
         description: "Organization member is already a member of the project."
         error: ErrOrgMemberAlreadyInProject
-        message: "this person is already a member of the project through its organization; change their organization role instead"
+        detail: "this person is already a member of the project through its organization; change their organization role instead"
 
     RemoveOrgOwnerFromProject:
       x-problem:
@@ -534,7 +532,7 @@ components:
         title: Remove Org Owner From Project
         description: "Cannot remove the owner of the organization from the project."
         error: ErrRemoveOrgOwnerFromProject
-        message: "the organization's owner owns every project in it and can't be removed from one"
+        detail: "the organization's owner owns every project in it and can't be removed from one"
 
     RemoveOrgMemberFromProject:
       x-problem:
@@ -543,7 +541,7 @@ components:
         title: Remove Org Member From Project
         description: "Cannot remove organization member from project."
         error: ErrRemoveOrgMemberFromProject
-        message: "this person is a member of the project through its organization; remove them from the organization instead"
+        detail: "this person is a member of the project through its organization; remove them from the organization instead"
 
     AddSelfToOrg:
       x-problem:
@@ -552,7 +550,7 @@ components:
         title: Add Self To Org
         description: "Users can't add themselves to organizations."
         error: ErrAddSelfToOrg
-        message: "you can't add yourself to an organization; ask one of its admins or its owner to add you"
+        detail: "you can't add yourself to an organization; ask one of its admins or its owner to add you"
 
     AddOwnerToOrg:
       x-problem:
@@ -561,7 +559,7 @@ components:
         title: Add Owner To Org
         description: "Owners can't be added to organizations they own."
         error: ErrAddOwnerToOrg
-        message: "the organization's owner is already part of it and can't be added as a member"
+        detail: "the organization's owner is already part of it and can't be added as a member"
 
     AlreadyOrgMember:
       x-problem:
@@ -570,7 +568,7 @@ components:
         title: Already Org Member
         description: "User is already a member of the organization."
         error: ErrAlreadyOrgMember
-        message: "that person is already a member of the organization; to change their role, update their membership instead of adding them again"
+        detail: "that person is already a member of the organization; to change their role, update their membership instead of adding them again"
 
     RemoveSelfFromOrg:
       x-problem:
@@ -579,7 +577,7 @@ components:
         title: Remove Self From Org
         description: "Cannot remove yourself from the organization."
         error: ErrRemoveSelfFromOrg
-        message: "you can't remove yourself from an organization; ask one of its admins or its owner to remove you"
+        detail: "you can't remove yourself from an organization; ask one of its admins or its owner to remove you"
 
     RemoveOrgOwner:
       x-problem:
@@ -588,7 +586,7 @@ components:
         title: Remove Org Owner
         description: "Cannot remove the owner of the organization."
         error: ErrRemoveOrgOwner
-        message: "the organization's owner can't be removed; transfer ownership first"
+        detail: "the organization's owner can't be removed; transfer ownership first"
 
     NotOrgMember:
       x-problem:
@@ -597,7 +595,7 @@ components:
         title: Not Org Member
         description: "User is not a member of the organization."
         error: ErrNotOrgMember
-        message: "that person is not a member of the organization, so there is no membership to change or remove"
+        detail: "that person is not a member of the organization, so there is no membership to change or remove"
 
   parameters:
     OrganizationID:

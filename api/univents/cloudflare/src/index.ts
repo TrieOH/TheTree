@@ -3,10 +3,10 @@ import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
 import {
 	type Job,
-	backoff,
 	containerEnv,
 	deliver,
 	jobsOutbound,
+	jobsSecret,
 	runJobs,
 } from "@trieoh/container-budget/jobs";
 import { ROUTES } from "./routes";
@@ -35,7 +35,14 @@ export class UniventsContainer extends BudgetedContainer<Env> {
 	sleepAfter = "2m";
 
 	// Delayed jobs (purchase expiry) keep their delay on the queue.
-	static outboundByHost = jobsOutbound<Env>();
+	// Assigned in a static block, not declared as a static field: the
+	// containers package registers outbound handlers through the inherited
+	// `outboundByHost` setter, and a class field defines its own property
+	// instead, so the handlers never registered and every enqueue went to
+	// the internet (530).
+	static {
+		this.outboundByHost = jobsOutbound<Env>();
+	}
 
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
@@ -51,10 +58,10 @@ export default {
 	async fetch(request, env, ctx) {
 		const { pathname } = new URL(request.url);
 		if (!isRoute(pathname, ROUTES)) return notFound();
-		return gateway(request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
+		return gateway("univents", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
 	},
 
 	async queue(batch, env, ctx) {
-		await runJobs(batch, ctx, { deliver: async (job) => deliver(await instance(env), job), retryDelay: backoff });
+		await runJobs(batch, ctx, { deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)) });
 	},
 } satisfies ExportedHandler<Env, Job>;

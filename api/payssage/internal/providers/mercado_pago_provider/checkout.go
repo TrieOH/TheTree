@@ -11,7 +11,6 @@ import (
 	"payssage/models"
 	"strconv"
 	"time"
-	"uuid"
 
 	"lib/telemetry"
 )
@@ -47,17 +46,13 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		feeBps = checkoutData.MarketplaceFeeBPS
 	}
 
-	var creds models.MercadoPagoCredentials
-	err = json.Unmarshal(seller.Credentials, &creds)
+	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return fmt.Errorf("unmarshal seller credentials: %w", err)
+		return err
 	}
-	if creds.AccessToken == "" {
+	if accessToken == "" {
 		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
-
-	// TODO: check token expiry / refresh via creds.RefreshToken before use
-	// once MP token TTL tracking is added to Credentials.
 
 	isPix := checkoutData.PaymentMethodID == "pix"
 
@@ -89,34 +84,24 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		}
 	}
 
-	// TODO remember to use external group feature we made
-	// TODO: fix the idemp key not being actual idemp
-	idempotencyKey := uuid.NewV7()
-
 	var mpResp mpPaymentResponse
 	var mpErr map[string]any
 
-	resp, err := p.httpClient.R().
-		SetContext(ctx).
-		SetHeader("Authorization", "Bearer "+creds.AccessToken).
-		SetHeader("X-Idempotency-Key", idempotencyKey.String()).
-		SetBody(body).
-		SetResult(&mpResp).
-		SetResultError(&mpErr).
-		Post("https://api.mercadopago.com/v1/payments")
+	resp, err := p.postIdempotent(ctx, accessToken, checkoutIdempotencyKey(intent.ID.String()),
+		"https://api.mercadopago.com/v1/payments", body, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago create payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
 
 	if resp.IsStatusFailure() {
-		return mapMPError("create payment", resp.StatusCode(), resp.ResultError(),
+		return mapMPError(ctx, "create payment", resp.StatusCode(), resp.ResultError(),
 			slog.String("intent_id", intent.ID.String()),
 			slog.String("payment_method", checkoutData.PaymentMethodID),
 			slog.Int64("amount_cents", intent.AmountCents),
 		)
 	}
 
-	telemetry.Log().Info("MP payment created",
+	telemetry.Log().InfoContext(ctx, "MP payment created",
 		slog.String("intent_id", intent.ID.String()),
 		slog.Int64("payment_id", mpResp.ID),
 		slog.String("status", mpResp.Status),

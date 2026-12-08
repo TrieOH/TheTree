@@ -14,7 +14,6 @@ Rules:
 | 2 | Backend | Timeouts on outbound HTTP: inject one client instead of `http.DefaultClient` | S | 2 calls can hang forever (MercadoPago `exchange_code.go`, `backend/bootspan.go`) | TRI-15 |
 | 3 | Backend | Email provider | M | Email is down everywhere; `lib/go/email` only speaks SMTP | TRI-12 |
 | 4 | Univents | Move realtime to a Durable Object | M | The hub keeps sockets in container memory: open sockets keep the container awake, and it only works with `max_instances: 1` | TRI-16 |
-| 5 | IdentityX | ToS consent edge cases (stamped at login not refresh; version can move during OAuth) | S | Consent records can be wrong | TRI-27, TRI-28 |
 | 6 | IdentityX, Informd | Delete the model constructors | S | ~8 constructors marked "kill"; build structs directly and validate at use sites | TRI-18 |
 | 7 | Backend | Pagination on list endpoints | M | No `limit`/`cursor` in any of the 4 specs; SDK breaks are fine today | TRI-20 |
 | 8 | Backend | Span enrichment, error marking, `ServiceVersion` | M | Traces lack actor/project/provider; business errors don't mark spans | TRI-23 |
@@ -27,8 +26,7 @@ Rules:
 | 15 | Libs | Config: print env errors one per line | XS | `env` already collects them all, but they come out as one unreadable line | — |
 | 16 | Backend | Revisit ADR-0006 (per-project encryption keys with no consumer) | M | Could delete a whole module; a decision first | — |
 | 17 | Backend | Audit 30 `nolint` and 36 TODO/FIXME | XS | Dead suppressions and stale comments (many TODOs are rows 1 and 6) | — |
-| 18 | CI | `-race`, `go mod tidy` drift check, govulncheck | S | Not in `.github/actions/go/test` today | TRI-25 |
-| 19 | CI | One shared test database instead of testcontainers per run | M | Faster integration tests, fewer deps | TRI-24 |
+| 19 | CI | Drop the testcontainers fallback from `lib/go/testdb` | S | CI and `just test-all` use the shared test database (`tools/test-db.sh`) now; only plain `go test` without `TEST_DATABASE_URL` still needs it, and it pulls in ~26 indirect modules | — |
 | 20 | CI | OpenAPI spec linting | S | The specs are the contract for oapi-codegen and orval | — |
 | 21 | CI | Coverage reporting | S | No coverage signal anywhere | — |
 | 22 | Backend | Evaluate `encoding/json/v2` | L | Not urgent; do it when the harness needs it | — |

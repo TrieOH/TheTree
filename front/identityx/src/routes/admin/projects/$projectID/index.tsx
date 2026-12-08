@@ -22,7 +22,6 @@ import {
 } from "@/features/api-keys/model";
 import { ApiKeyCard } from "@/features/api-keys/ui/api-key-card";
 import { ApiKeyCreatedDisplay } from "@/features/api-keys/ui/api-key-created-display";
-import { allCapabilitiesQueryOptions } from "@/features/capabilities/api";
 import { ShadowButton } from "@/shared/ui/buttons/ShadowButton";
 import { FormModal } from "@/widgets/modal/FormModal";
 import { Modal } from "@/widgets/modal/modal";
@@ -43,16 +42,10 @@ const handleCopyProjectId = (
 function RouteComponent() {
   const queryClient = useQueryClient();
   const { projectID } = Route.useParams();
-  const { data: capabilities = [] } = useQuery(
-    allCapabilitiesQueryOptions(projectID),
-  );
   const { data: actors = [] } = useQuery(allActorsQueryOptions(projectID));
 
   // const { data: apiKeys = [] } = useQuery(allApiKeysQueryOptions(projectID))
   const apiKeys: ApiKeyI[] = [];
-  const projectCapabilities = capabilities.filter(
-    (capability) => capability.project_id === projectID,
-  );
 
   const [filter, setFilter] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -180,7 +173,6 @@ function RouteComponent() {
         onSubmit={createApiKey}
         defaultValues={{
           name: "",
-          capabilities: [],
           subject_id: undefined,
           env: "",
           expires_at: undefined,
@@ -215,16 +207,6 @@ function RouteComponent() {
             name: "expires_at",
             label: "Expires At",
             type: "date",
-          },
-          {
-            name: "capabilities",
-            label: "Capabilities",
-            type: "multi-option-picker",
-            options: projectCapabilities.map((capability) => ({
-              value: capability.id,
-              label: `${capability.resource}:${capability.action}`,
-            })),
-            required: false,
           },
         ]}
       />

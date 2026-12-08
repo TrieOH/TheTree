@@ -7,7 +7,8 @@ import (
 
 // Constraints maps every named constraint in the schema to the named error
 // repos surface on violation (ADR-0016); the postgres module takes it at
-// boot, and boot fails when the schema has a constraint missing here.
+// boot. TestConstraintsMatchSchema fails when the two drift apart: a
+// constraint missing here, or an entry naming nothing in the schema.
 func Constraints() database.ConstraintErrors {
 	return database.ConstraintErrors{
 		// actors
@@ -27,10 +28,10 @@ func Constraints() database.ConstraintErrors {
 		"chk_org_members_role": errs.ErrInvalidOrgRole,
 
 		// projects
-		"uniq_projects_slug":    errs.ErrProjectSlugTaken,
-		"uniq_verified_domain":  errs.ErrDomainTaken,
-		"chk_brand_slug_format": errs.ErrInvalidBrandSlugFormat,
-		"chk_brand_slug_length": errs.ErrInvalidBrandSlugLength,
+		"uniq_verified_domain":     errs.ErrDomainTaken,
+		"chk_project_domain_token": errs.ErrInvalidDomain,
+		"chk_brand_slug_format":    errs.ErrInvalidBrandSlugFormat,
+		"chk_brand_slug_length":    errs.ErrInvalidBrandSlugLength,
 
 		// project_members
 		"chk_project_members_role": errs.ErrInvalidProjectRole,
@@ -48,9 +49,6 @@ func Constraints() database.ConstraintErrors {
 
 		// api_keys
 		"uniq_idx_api_keys_display_prefix": errs.ErrAPIKeyPrefixTaken,
-
-		// capabilities
-		"uniq_capability_per_scope": errs.ErrCapabilityExists,
 
 		// profile schemas
 		"uniq_project_profile_schema_project_id": errs.ErrProjectProfileSchemaExists,

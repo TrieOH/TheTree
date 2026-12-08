@@ -2,19 +2,18 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"IdentityX/internal/authz"
 	"IdentityX/internal/config"
+	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/action_tokens"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/blacklist"
-	"IdentityX/internal/features/capabilities"
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/oauth_providers"
@@ -31,7 +30,6 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"lib/backend"
-	carrier "lib/backend/jobs"
 	"lib/crypto"
 	"lib/oauth"
 	"lib/telemetry"
@@ -52,7 +50,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 		authnRepo := authn.NewRepo(q) // also the external identities
 		actionTokensRepo := action_tokens.NewRepo(q)
 		blacklistRepo := blacklist.NewRepo(q)
-		capabilitiesRepo := capabilities.NewRepo(q)
 		cryptoKeysRepo := crypto_keys.NewRepo(q)
 		emailTemplatesRepo := email_templates.NewRepo(q)
 		organizationsRepo := organizations.NewRepo(q)
@@ -62,6 +59,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 		profilesRepo := profiles.NewRepo(q)
 		projectsRepo := projects.NewRepo(q)
 		tosRepo := tos.NewRepo(q)
+
+		// Rotation starts one interval before a key expires, so an interval
+		// as long as the lifetime would rotate every key on every run.
+		if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
+			return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
+				cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+		}
 
 		// The master key seals every private key and OAuth secret at rest.
 		vault, err := crypto.NewVault(cfg.EncryptionKey)
@@ -84,11 +88,31 @@ func Build(cfg config.Config) backend.BuildFunc {
 			RotateInterval: cfg.RotateKeysJobDuration,
 			Vault:          vault,
 		}, keys.WithOnChange(announceJWKSChange(d.Jobs)))
+
+		// Jobs are served before the keys are checked: a key EnsureAll
+		// creates or rotates at boot is announced through a job, and an
+		// enqueue before Serve is dropped, which left the Worker's cached
+		// JWKS without the new key.
+		dns := domains.NewDoH(cfg.DomainDoHURL)
+
+		d.Jobs.Serve(jobs.Registry(jobs.Deps{
+			Queries:      q,
+			ActionTokens: actionTokens,
+			Keys:         keysMgr,
+			Email:        d.Email,
+			Projects:     projectsRepo,
+			DNS:          dns,
+		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
+
 		// Every scope has keys before the router accepts traffic; the
 		// periodic RotateKeys job keeps them fresh afterwards.
 		err = keysMgr.EnsureAll(ctx)
 		if err != nil {
 			return fmt.Errorf("ensure crypto keys: %w", err)
+		}
+		err = keysMgr.CheckMasterKey(ctx)
+		if err != nil {
+			return err
 		}
 
 		tokensMgr := tokens.NewManager(cryptoKeysRepo, blacklistRepo, actorsRepo, projectsRepo, tokens.Config{
@@ -101,13 +125,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 		// Setup is complete once any actor exists.
 		setupState := setup.NewState(q.HasAnyActor)
 
-		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			Queries:      q,
-			ActionTokens: actionTokens,
-			Keys:         keysMgr,
-			Email:        d.Email,
-		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
-
 		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
 		tosNotifier := emails.NewTosNotifier(d.Jobs)
@@ -118,14 +135,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			actors: actors.New(actors.Deps{Actors: actorsRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
-				Capabilities: capabilitiesRepo, Projects: projectsRepo, Authz: authzSvc,
+				Projects: projectsRepo, Authz: authzSvc,
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, PlatformRoles: platformRolesRepo, Tokens: tokensMgr,
 				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Tx: d.Tx,
-			}),
-			capabilities: capabilities.New(capabilities.Deps{
-				Actors: actorsRepo, Capabilities: capabilitiesRepo, Projects: projectsRepo, Authz: authzSvc,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
@@ -149,7 +163,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				Profiles: profilesRepo, Schemas: profileSchemasRepo, Actors: actorsRepo, Authz: authzSvc,
 			}),
 			projects: projects.New(projects.Deps{
-				Projects: projectsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx,
+				Projects: projectsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx, Domains: projectsRepo, DNS: dns,
 			}),
 			tos: tosOps,
 		}
@@ -169,13 +183,14 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 // announceJWKSChange tells whoever caches the JWKS that the keys changed: on
 // Cloudflare the Worker in front of the container drops its copy. In-process
-// nothing caches it, and an enqueue before Serve has nowhere to go, so that
-// failure is expected and dropped.
+// nothing caches it. Build serves the jobs before any key can change, so a
+// failed enqueue is a real loss: the Worker can keep the old key list for up
+// to a week, and other APIs refuse tokens signed with the new key.
 func announceJWKSChange(j backend.Jobs) func(context.Context) {
 	return func(ctx context.Context) {
 		err := j.Enqueue(ctx, jobs.JWKSChangedArgs{})
-		if err != nil && !errors.Is(err, carrier.ErrNotServing) {
-			telemetry.Log().Warn("could not announce a JWKS change", telemetry.Err(err))
+		if err != nil {
+			telemetry.Log().ErrorContext(ctx, "could not announce a JWKS change; the Worker's cached JWKS is stale", telemetry.Err(err))
 		}
 	}
 }

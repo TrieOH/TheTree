@@ -33,6 +33,9 @@ type OAuthLoginState struct {
 	State     string        `json:"-"`
 	Provider  OAuthProvider `json:"provider"`
 	ProjectID *uuid.UUID    `json:"project_id"`
-	CreatedAt time.Time     `json:"created_at"`
-	ExpiresAt time.Time     `json:"expires_at"`
+	// TosVersion is the project's ToS version when the flow started; nil
+	// when there were no terms.
+	TosVersion *int      `json:"tos_version"`
+	CreatedAt  time.Time `json:"created_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
 }

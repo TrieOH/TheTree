@@ -29,7 +29,6 @@ import { Route as AdminProjectsProjectIDRouteImport } from './routes/admin/proje
 import { Route as AuthProviderCallbackRouteImport } from './routes/auth/$provider/callback'
 import { Route as AdminProjectsProjectIDIndexRouteImport } from './routes/admin/projects/$projectID/index'
 import { Route as AdminProjectsProjectIDActorsRouteImport } from './routes/admin/projects/$projectID/actors'
-import { Route as AdminProjectsProjectIDCapabilitiesRouteImport } from './routes/admin/projects/$projectID/capabilities'
 import { Route as AdminProjectsProjectIDEmailsRouteImport } from './routes/admin/projects/$projectID/emails'
 import { Route as AdminProjectsProjectIDMembersRouteImport } from './routes/admin/projects/$projectID/members'
 import { Route as AdminProjectsProjectIDOauthRouteImport } from './routes/admin/projects/$projectID/oauth'
@@ -139,12 +138,6 @@ const AdminProjectsProjectIDActorsRoute =
     path: '/actors',
     getParentRoute: () => AdminProjectsProjectIDRoute,
   } as any)
-const AdminProjectsProjectIDCapabilitiesRoute =
-  AdminProjectsProjectIDCapabilitiesRouteImport.update({
-    id: '/capabilities',
-    path: '/capabilities',
-    getParentRoute: () => AdminProjectsProjectIDRoute,
-  } as any)
 const AdminProjectsProjectIDEmailsRoute =
   AdminProjectsProjectIDEmailsRouteImport.update({
     id: '/emails',
@@ -190,7 +183,6 @@ export interface FileRoutesByFullPath {
   '/admin/$organizationID/': typeof AdminOrganizationIDIndexRoute
   '/admin/projects/': typeof AdminProjectsIndexRoute
   '/admin/projects/$projectID/actors': typeof AdminProjectsProjectIDActorsRoute
-  '/admin/projects/$projectID/capabilities': typeof AdminProjectsProjectIDCapabilitiesRoute
   '/admin/projects/$projectID/emails': typeof AdminProjectsProjectIDEmailsRoute
   '/admin/projects/$projectID/members': typeof AdminProjectsProjectIDMembersRoute
   '/admin/projects/$projectID/oauth': typeof AdminProjectsProjectIDOauthRoute
@@ -214,7 +206,6 @@ export interface FileRoutesByTo {
   '/admin/$organizationID': typeof AdminOrganizationIDIndexRoute
   '/admin/projects': typeof AdminProjectsIndexRoute
   '/admin/projects/$projectID/actors': typeof AdminProjectsProjectIDActorsRoute
-  '/admin/projects/$projectID/capabilities': typeof AdminProjectsProjectIDCapabilitiesRoute
   '/admin/projects/$projectID/emails': typeof AdminProjectsProjectIDEmailsRoute
   '/admin/projects/$projectID/members': typeof AdminProjectsProjectIDMembersRoute
   '/admin/projects/$projectID/oauth': typeof AdminProjectsProjectIDOauthRoute
@@ -242,7 +233,6 @@ export interface FileRoutesById {
   '/admin/$organizationID/': typeof AdminOrganizationIDIndexRoute
   '/admin/projects/': typeof AdminProjectsIndexRoute
   '/admin/projects/$projectID/actors': typeof AdminProjectsProjectIDActorsRoute
-  '/admin/projects/$projectID/capabilities': typeof AdminProjectsProjectIDCapabilitiesRoute
   '/admin/projects/$projectID/emails': typeof AdminProjectsProjectIDEmailsRoute
   '/admin/projects/$projectID/members': typeof AdminProjectsProjectIDMembersRoute
   '/admin/projects/$projectID/oauth': typeof AdminProjectsProjectIDOauthRoute
@@ -271,7 +261,6 @@ export interface FileRouteTypes {
     | '/admin/$organizationID/'
     | '/admin/projects/'
     | '/admin/projects/$projectID/actors'
-    | '/admin/projects/$projectID/capabilities'
     | '/admin/projects/$projectID/emails'
     | '/admin/projects/$projectID/members'
     | '/admin/projects/$projectID/oauth'
@@ -295,7 +284,6 @@ export interface FileRouteTypes {
     | '/admin/$organizationID'
     | '/admin/projects'
     | '/admin/projects/$projectID/actors'
-    | '/admin/projects/$projectID/capabilities'
     | '/admin/projects/$projectID/emails'
     | '/admin/projects/$projectID/members'
     | '/admin/projects/$projectID/oauth'
@@ -322,7 +310,6 @@ export interface FileRouteTypes {
     | '/admin/$organizationID/'
     | '/admin/projects/'
     | '/admin/projects/$projectID/actors'
-    | '/admin/projects/$projectID/capabilities'
     | '/admin/projects/$projectID/emails'
     | '/admin/projects/$projectID/members'
     | '/admin/projects/$projectID/oauth'
@@ -486,13 +473,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProjectsProjectIDActorsRouteImport
       parentRoute: typeof AdminProjectsProjectIDRoute
     }
-    '/admin/projects/$projectID/capabilities': {
-      id: '/admin/projects/$projectID/capabilities'
-      path: '/capabilities'
-      fullPath: '/admin/projects/$projectID/capabilities'
-      preLoaderRoute: typeof AdminProjectsProjectIDCapabilitiesRouteImport
-      parentRoute: typeof AdminProjectsProjectIDRoute
-    }
     '/admin/projects/$projectID/emails': {
       id: '/admin/projects/$projectID/emails'
       path: '/emails'
@@ -539,7 +519,6 @@ const AdminOrganizationIDRouteWithChildren =
 
 interface AdminProjectsProjectIDRouteChildren {
   AdminProjectsProjectIDActorsRoute: typeof AdminProjectsProjectIDActorsRoute
-  AdminProjectsProjectIDCapabilitiesRoute: typeof AdminProjectsProjectIDCapabilitiesRoute
   AdminProjectsProjectIDEmailsRoute: typeof AdminProjectsProjectIDEmailsRoute
   AdminProjectsProjectIDMembersRoute: typeof AdminProjectsProjectIDMembersRoute
   AdminProjectsProjectIDOauthRoute: typeof AdminProjectsProjectIDOauthRoute
@@ -550,8 +529,6 @@ interface AdminProjectsProjectIDRouteChildren {
 const AdminProjectsProjectIDRouteChildren: AdminProjectsProjectIDRouteChildren =
   {
     AdminProjectsProjectIDActorsRoute: AdminProjectsProjectIDActorsRoute,
-    AdminProjectsProjectIDCapabilitiesRoute:
-      AdminProjectsProjectIDCapabilitiesRoute,
     AdminProjectsProjectIDEmailsRoute: AdminProjectsProjectIDEmailsRoute,
     AdminProjectsProjectIDMembersRoute: AdminProjectsProjectIDMembersRoute,
     AdminProjectsProjectIDOauthRoute: AdminProjectsProjectIDOauthRoute,

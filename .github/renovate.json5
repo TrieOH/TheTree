@@ -1,0 +1,110 @@
+// Renovate (Mend-hosted app). Opens PRs only: nothing automerges, because
+// ADR-0007 leaves no CI on PRs (the deploy gate runs on release tags).
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended', ':dependencyDashboard', 'helpers:pinGitHubActionDigests'],
+
+  timezone: 'America/Sao_Paulo',
+  schedule: ['* 0-5 * * *'],
+  automerge: false,
+  prConcurrentLimit: 10,
+  prHourlyLimit: 0,
+
+  // Repo conventions: SCOPE/ACTION/NAME branches, build(root): titles.
+  branchPrefix: 'root/build/',
+  semanticCommits: 'enabled',
+  semanticCommitType: 'build',
+  semanticCommitScope: 'root',
+  commitBody: null,
+
+  // pnpm refuses anything younger than 1 day (minimumReleaseAge: 1440 in
+  // pnpm-workspace.yaml). Wait at least as long, and don't even open the PR
+  // until it's old enough, or the lockfile update fails.
+  minimumReleaseAge: '1 day',
+  internalChecksFilter: 'strict',
+  vulnerabilityAlerts: {
+    minimumReleaseAge: '1 day',
+  },
+
+  // Majors wait for a tick in the Dependency Dashboard.
+  major: {
+    dependencyDashboardApproval: true,
+  },
+
+  postUpdateOptions: ['gomodTidy', 'gomodUpdateImportPaths'],
+
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['* 0-5 * * 1'],
+  },
+
+  customManagers: [
+    {
+      // tools.versions: each pin is annotated with its source.
+      customType: 'regex',
+      managerFilePatterns: ['/(^|/)tools\\.versions$/'],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+=(?<currentValue>\\S+)',
+      ],
+    },
+    {
+      // go directives must stay on GO_VERSION (setup-go fails CI otherwise).
+      customType: 'regex',
+      managerFilePatterns: ['/(^|/)go\\.(mod|work)$/'],
+      matchStrings: ['(?:^|\\n)go (?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)\\n'],
+      depNameTemplate: 'go',
+      datasourceTemplate: 'golang-version',
+    },
+  ],
+
+  packageRules: [
+    {
+      // gomod's own go/toolchain handling is replaced by the manager above.
+      matchManagers: ['gomod'],
+      matchDepTypes: ['golang', 'toolchain'],
+      enabled: false,
+    },
+    {
+      // tools.versions holds bare versions; Go modules and GitHub tags have a v.
+      matchFileNames: ['tools.versions'],
+      matchDatasources: ['go', 'github-releases'],
+      extractVersion: '^v(?<version>.+)$',
+    },
+    {
+      // Same exclusions as pnpm's minimumReleaseAgeExclude.
+      matchPackageNames: ['@trieoh/**', 'shiki', '@shikijs/**'],
+      minimumReleaseAge: null,
+    },
+    {
+      matchDepNames: ['go'],
+      groupName: 'go toolchain',
+    },
+    {
+      matchFileNames: ['tools.versions'],
+      matchDepNames: ['!go'],
+      groupName: 'tools',
+    },
+    {
+      // the runtime is pinned in tools.versions and in every API go.mod
+      matchManagers: ['gomod'],
+      groupName: 'go modules',
+    },
+    {
+      matchDepNames: ['github.com/oapi-codegen/runtime'],
+      groupName: 'go modules',
+    },
+    {
+      matchManagers: ['npm'],
+      groupName: 'pnpm',
+    },
+    {
+      matchManagers: ['github-actions'],
+      groupName: 'github actions',
+    },
+    {
+      matchManagers: ['dockerfile'],
+      groupName: 'docker',
+      pinDigests: true,
+    },
+  ],
+}

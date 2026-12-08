@@ -2,7 +2,9 @@ package checkouts_test
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"univents/errs"
 	"uuid"
 
 	"net/http"
@@ -41,7 +43,7 @@ func giftRegistration(t *testing.T, r *testrepos.Repos, res *checkouts.CheckoutR
 // attendee_user_id (the ticket is claimable after they create an account)
 // and the email is normalized (trim + lowercase) at checkout.
 func TestCheckout_GiftEmailOnlyUnknownAccount(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -66,7 +68,7 @@ func TestCheckout_GiftEmailOnlyUnknownAccount(t *testing.T) {
 // attendee whose email already has an account is bound to that actor id at
 // checkout (the gift is never left unclaimed for an existing user).
 func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
@@ -90,7 +92,7 @@ func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
 // an attendee whose user_id does not belong to the email is rejected 400
 // (the pair cannot both be true).
 func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	accountID := uuid.New()
@@ -110,7 +112,7 @@ func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
 // check's other side: a user_id claimed for an email that has no account at
 // all is inconsistent — the email cannot belong to the claimed user.
 func TestCheckout_GiftIdWithoutAccountEmail400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -126,7 +128,7 @@ func TestCheckout_GiftIdWithoutAccountEmail400(t *testing.T) {
 // TestCheckout_GiftTwoEmailOnlySameAddress400 pins the cart dedup for
 // accountless recipients: two lines for the same email are one person.
 func TestCheckout_GiftTwoEmailOnlySameAddress400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -144,7 +146,7 @@ func TestCheckout_GiftTwoEmailOnlySameAddress400(t *testing.T) {
 // dedup: an email-only line that resolves to an account collides with an
 // explicit id line for the same person.
 func TestCheckout_GiftResolvedAndExplicitSamePerson400(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
@@ -165,7 +167,7 @@ func TestCheckout_GiftResolvedAndExplicitSamePerson400(t *testing.T) {
 // that already holds an active registration is 409, whether the first gift
 // is pending or confirmed.
 func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
+	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	fs.actors.seed("buyer@example.com", buyerID)
@@ -191,48 +193,140 @@ func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
 	}
 }
 
-// TestCheckout_GiftEmailOnlyFreeOrder pins the free-order path for
-// email-only recipients: total 0 confirms immediately, the registration is
-// confirmed with a nil attendee_user_id, and no badge is emitted yet (no
-// account to attach it to — the claim flow re-emits).
-func TestCheckout_GiftEmailOnlyFreeOrder(t *testing.T) {
-	r, ops, fs, _ := newOps(t, pixFn)
-	fx := seedStore(t, r)
-	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+// TestCheckout_FreeTicketGift400 pins that free tickets can't be gifted
+// (TRI-183): a free ticket line for anyone but the purchaser is a 400,
+// whether the recipient has an account or not, and nothing is created.
+func TestCheckout_FreeTicketGift400(t *testing.T) {
+	for _, hasAccount := range []bool{false, true} {
+		r, ops, fs := newOps(t, pixFn)
+		fx := seedStore(t, r)
+		buyerID := uuid.New()
+		fs.actors.seed("buyer@example.com", buyerID)
+		if hasAccount {
+			fs.actors.seed("friend@example.com", uuid.New())
+		}
+		freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
 
-	freeTicket, err := r.TicketTypes.Create(context.Background(), &models.TicketType{
-		EditionID:   fx.editionID,
-		Name:        "Free",
-		AccessLevel: 0,
-		PriceCents:  0,
-		MaxQuantity: new(int(1)),
-	})
-	if err != nil {
-		t.Fatalf("seed free ticket: %v", err)
+		_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
+			ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
+		))
+		if !errors.Is(err, errs.ErrFreeTicketGift) || statusOf(err) != http.StatusBadRequest {
+			t.Fatalf("err = %v (account: %v), want 400 free-ticket-gift", err, hasAccount)
+		}
+		if n := fs.badges.emittedCount(); n != 0 {
+			t.Fatalf("badge emits = %d, want 0 (nothing created)", n)
+		}
 	}
+}
 
-	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
+// TestCheckout_FreeTicketWithPaidGift pins that the free rule is per line:
+// a free ticket for yourself and a paid ticket for a friend in one cart
+// is fine.
+func TestCheckout_FreeTicketWithPaidGift(t *testing.T) {
+	r, ops, fs := newOps(t, pixFn)
+	fx := seedStore(t, r)
+	buyerID, friendID := uuid.New(), uuid.New()
+	fs.actors.seed("buyer@example.com", buyerID)
+	fs.actors.seed("friend@example.com", friendID)
+	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
+
+	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
+		ticketLine(freeTicket.ID, &checkouts.Attendee{Email: "buyer@example.com", Name: "Jane Doe"}),
+		ticketLine(fx.ticketID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
-	if res.Status != models.PurchaseStatusApproved {
-		t.Fatalf("status = %s, want approved (free order)", res.Status)
-	}
+}
 
+// TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount pins TRI-182: a line
+// with the purchaser's own email is theirs, even when IdentityX holds a
+// second account with that email and GetByEmail returns the other one.
+func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
+	for _, free := range []bool{false, true} {
+		r, ops, fs := newOps(t, pixFn)
+		fx := seedStore(t, r)
+		googleID, passwordID := uuid.New(), uuid.New()
+		fs.actors.seed("caio@example.com", googleID)
+		fs.actors.seedUnverified("caio@example.com", passwordID) // GetByEmail now answers this one
+
+		ticketID := fx.ticketID
+		if free {
+			ticketID = seedFreeTicket(t, r.TicketTypes, fx.editionID).ID
+		}
+		res, err := ops.Checkout(context.Background(), fx.editionID, googleID, pixInput(
+			ticketLine(ticketID, &checkouts.Attendee{Email: " Caio@Example.com ", Name: "Caio"}),
+		))
+		if err != nil {
+			t.Fatalf("Checkout (free: %v): %v", free, err)
+		}
+		reg := giftRegistration(t, r, res)
+		if reg.AttendeeUserID == nil || *reg.AttendeeUserID != googleID {
+			t.Fatalf("attendee_user_id = %v (free: %v), want the purchaser %s", reg.AttendeeUserID, free, googleID)
+		}
+		if n := len(fs.jobs.giftEmailArgs()); n != 0 {
+			t.Fatalf("gift emails = %d, want 0 (not a gift)", n)
+		}
+	}
+}
+
+// TestCheckout_OwnEmailWithOtherUserID400 pins that the purchaser's email
+// can't be paired with someone else's user_id.
+func TestCheckout_OwnEmailWithOtherUserID400(t *testing.T) {
+	r, ops, fs := newOps(t, pixFn)
+	fx := seedStore(t, r)
+	buyerID, otherID := uuid.New(), uuid.New()
+	fs.actors.seed("buyer@example.com", buyerID)
+
+	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
+		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &otherID, Email: "buyer@example.com", Name: "Jane Doe"}),
+	))
+	if !errors.Is(err, errs.ErrAttendeeUserMismatch) {
+		t.Fatalf("err = %v, want attendee-user-mismatch", err)
+	}
+}
+
+// TestCheckout_GiftToUnverifiedAccountStaysEmailOnly pins that an account
+// that never verified its email doesn't receive the gift: anyone can sign up
+// with someone else's address. With or without the account's id sent, the
+// gift stays email-only until the address is verified.
+func TestCheckout_GiftToUnverifiedAccountStaysEmailOnly(t *testing.T) {
+	for _, sendID := range []bool{false, true} {
+		r, ops, fs := newOps(t, pixFn)
+		fx := seedStore(t, r)
+		buyerID, squatterID := uuid.New(), uuid.New()
+		fs.actors.seed("buyer@example.com", buyerID)
+		fs.actors.seedUnverified("friend@example.com", squatterID)
+
+		attendee := &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}
+		if sendID {
+			attendee.UserID = &squatterID
+		}
+		res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(ticketLine(fx.ticketID, attendee)))
+		if err != nil {
+			t.Fatalf("Checkout (id sent: %v): %v", sendID, err)
+		}
+		reg := giftRegistration(t, r, res)
+		if reg.AttendeeUserID != nil {
+			t.Fatalf("attendee_user_id = %v (id sent: %v), want nil: the account isn't verified", reg.AttendeeUserID, sendID)
+		}
+	}
+}
+
+// TestCheckout_UnverifiedPurchaserKeepsOwnTicket pins the exemption: the
+// purchaser's own ticket is tied to them even before they verify.
+func TestCheckout_UnverifiedPurchaserKeepsOwnTicket(t *testing.T) {
+	r, ops, fs := newOps(t, pixFn)
+	fx := seedStore(t, r)
+	buyerID := uuid.New()
+	fs.actors.seedUnverified("buyer@example.com", buyerID)
+
+	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID))))
+	if err != nil {
+		t.Fatalf("Checkout: %v", err)
+	}
 	reg := giftRegistration(t, r, res)
-	if reg.Status != models.RegistrationStatusConfirmed || reg.AttendeeUserID != nil {
-		t.Fatalf("registration = %+v, want confirmed with no account", reg)
+	if reg.AttendeeUserID == nil || *reg.AttendeeUserID != buyerID {
+		t.Fatalf("attendee_user_id = %v, want the purchaser %s", reg.AttendeeUserID, buyerID)
 	}
-
-	// The gifted-ticket email is enqueued atomically with the confirmation
-	// (the recipient must be told to create an account and claim).
-	giftJobs := fs.jobs.giftEmailArgs()
-	if len(giftJobs) != 1 || giftJobs[0].RegistrationID != reg.ID {
-		t.Fatalf("gifts.send_email jobs = %+v, want [{registration: %s}]", giftJobs, reg.ID)
-	}
-	// Badge emission for accountless recipients is deferred (no profile to
-	// attach it to) — covered by the badges-package unit test.
 }

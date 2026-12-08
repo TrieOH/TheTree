@@ -14,7 +14,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: []
       responses:
         '200':
           description: Edition badge templates
@@ -52,7 +52,7 @@ paths:
               name: Standard Badge
               design_data:
                 background: "#1b2a4a"
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [invalid-badge-origin, invalid-design-data, staff-template-with-ticket-type, insufficient-role, not-found, badge-template-scope-taken]
       responses:
         '201':
           description: Badge template created
@@ -78,7 +78,7 @@ paths:
           description: Badge template ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: The requested badge template
@@ -102,7 +102,7 @@ paths:
           description: Badge template ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found, badge-template-scope-taken]
       responses:
         '204':
           description: Badge template deleted
@@ -135,7 +135,7 @@ paths:
               name: Standard Badge v2
               design_data:
                 background: "#123456"
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Badge template updated
@@ -161,7 +161,7 @@ paths:
           description: User (actor) ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [500]
+      x-problems: []
       responses:
         '200':
           description: The user's badges grouped by origin
@@ -184,7 +184,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Edition badge emissions
@@ -223,7 +223,7 @@ paths:
             type: array
             items:
               $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Badge print payload
@@ -453,7 +453,7 @@ components:
         title: Invalid Badge Origin
         description: "Origin must be null or \"staff\"."
         error: ErrInvalidBadgeOrigin
-        message: "origin must be null (a participant badge) or \"staff\""
+        detail: "origin must be null (a participant badge) or \"staff\""
 
     StaffTemplateWithTicketType:
       x-problem:
@@ -462,4 +462,4 @@ components:
         title: Staff Template With Ticket Type
         description: "A staff badge template cannot target a ticket type."
         error: ErrStaffTemplateWithTicketType
-        message: "a staff badge template applies to all staff, so it can't target a ticket type; leave ticket_type_id empty"
+        detail: "a staff badge template applies to all staff, so it can't target a ticket type; leave ticket_type_id empty"

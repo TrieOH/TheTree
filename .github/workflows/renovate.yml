@@ -1,0 +1,179 @@
+name: Renovate checks
+# The one PR lane (ADR-0007 keeps CI on release tags): Renovate's dependency
+# PRs get the same build and tests a release would, so a bad bump shows up
+# before merge instead of at the next tag. Every other PR skips it.
+#
+# Never on Blacksmith: every job is pinned to GitHub's own runners (free for a
+# public repo), so dependency PRs never spend Blacksmith minutes, and there's
+# no `runner` budget switch like deploy.yml's. Uses no secrets: keep it that way.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  go:
+    if: >-
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      startsWith(github.head_ref, 'root/build/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: api/identityx, service: true }
+          - { dir: api/informd, service: true }
+          - { dir: api/payssage, service: true }
+          - { dir: api/univents, service: true }
+          - { dir: lib/go, service: false }
+          - { dir: sdk/go/IdentityX, service: false }
+          - { dir: sdk/go/Payssage, service: false }
+          - { dir: tools/go, service: false }
+    name: go (${{ matrix.dir }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: ./.github/actions/setup/go
+        with:
+          cache-scope: renovate
+
+      - name: Setup Go tools
+        uses: ./.github/actions/setup/go-tools
+
+      - name: Generate
+        if: matrix.service
+        uses: ./.github/actions/go/generate
+        with:
+          dir: ${{ matrix.dir }}
+
+      - name: Tidy drift
+        uses: ./.github/actions/go/tidy
+        with:
+          dir: ${{ matrix.dir }}
+
+      - name: Compile
+        uses: ./.github/actions/go/build
+        with:
+          dir: ${{ matrix.dir }}
+
+      - name: Unit tests
+        uses: ./.github/actions/go/test
+        with:
+          dir: ${{ matrix.dir }}
+          mode: short
+
+      - name: Integration tests
+        if: matrix.service
+        uses: ./.github/actions/go/test
+        with:
+          dir: ${{ matrix.dir }}
+          mode: integration
+
+  front:
+    if: >-
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      startsWith(github.head_ref, 'root/build/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # worker fronts generate the API clients and wrangler types first
+          - { package: identityx, dir: front/identityx, worker: true }
+          - { package: informd, dir: front/informd, worker: true }
+          - { package: payssage, dir: front/payssage, worker: true }
+          - { package: portal, dir: front/portal, worker: true }
+          - { package: univents, dir: front/univents-solid, worker: true }
+          - { package: univents-legacy, dir: front/univents, worker: true }
+          - { package: '@trieoh/trieoh-platform', dir: front/trieoh, worker: false }
+          - { package: '@trieoh/trieoh-components', dir: front/trieoh-components, worker: false }
+          - { package: '@trieoh/trieoh-style-guide', dir: front/trieoh-style-guide, worker: false }
+    name: front (${{ matrix.dir }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # tools/problemgen bundles the specs orval reads
+      - name: Setup Go
+        if: matrix.worker
+        uses: ./.github/actions/setup/go
+        with:
+          cache-scope: fronts
+
+      - name: Setup Node + pnpm
+        uses: ./.github/actions/setup/node
+        with:
+          install: 'true'
+
+      - name: Generate
+        if: matrix.worker
+        uses: ./.github/actions/front/generate
+        with:
+          package: ${{ matrix.package }}
+
+      - name: Lint
+        uses: ./.github/actions/front/check
+        with:
+          package: ${{ matrix.package }}
+
+      - name: Typecheck
+        uses: ./.github/actions/front/typecheck
+        with:
+          package: ${{ matrix.package }}
+
+      - name: Test
+        uses: ./.github/actions/front/test
+        with:
+          package: ${{ matrix.package }}
+
+      - name: Build
+        uses: ./.github/actions/front/build
+        with:
+          package: ${{ matrix.package }}
+          dir: ${{ matrix.dir }}
+
+  packages:
+    if: >-
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      startsWith(github.head_ref, 'root/build/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: ts packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node + pnpm
+        uses: ./.github/actions/setup/node
+        with:
+          install: 'true'
+
+      - name: Build SDKs and libs
+        run: pnpm -r --filter './sdk/ts/*' --filter './lib/ts/*' --if-present run build
+
+      - name: Test SDKs and libs
+        run: pnpm -r --filter './sdk/ts/*' --filter './lib/ts/*' --if-present run test
+
+      # the Workers in front of each backend's container
+      - name: Typecheck container Workers
+        run: |
+          set -euo pipefail
+          for svc in identityx informd payssage univents; do
+            pnpm -F "$svc-cloudflare" exec wrangler types
+            pnpm -F "$svc-cloudflare" tsc
+          done

@@ -1,8 +1,11 @@
 import { LIMIT_GIB_SECONDS, cycleStart } from "@trieoh/container-budget";
 import { SERVICES, type ServiceId } from "@/features/catalog/services";
 import {
+  CI_MINUTES_STOP_AT,
   PLAN,
   STATUS_WINDOW_HOURS,
+  blacksmithMinutes,
+  monthBounds,
   statusOf,
   type MetricsPayload,
   type ColdStartDay,
@@ -33,7 +36,9 @@ export async function readMetrics(db: D1Database, now = new Date()): Promise<Met
   const since30d = new Date(now.getTime() - 30 * 24 * HOUR).toISOString();
   const since7d = new Date(now.getTime() - 7 * 24 * HOUR).toISOString().slice(0, 10);
 
-  const [rollups, usage, workers, neon, sync, cold, endpointRows, problemRows] = await db.batch<unknown>([
+  const month = monthBounds(now);
+
+  const [rollups, usage, workers, neon, sync, cold, endpointRows, problemRows, ciJobs] = await db.batch<unknown>([
     db.prepare(
       "SELECT service, metric, bucket, value FROM metric_rollups WHERE metric IN ('requests', 'errors_5xx', 'p95_ms', 'p95_ms_24h') AND bucket >= ? ORDER BY bucket",
     ).bind(since30d),
@@ -54,6 +59,11 @@ export async function readMetrics(db: D1Database, now = new Date()): Promise<Met
       `SELECT service, problem, MAX(status) AS status, SUM(count) AS count FROM problem_rollups
        WHERE day >= ? GROUP BY service, problem ORDER BY count DESC LIMIT 50`,
     ).bind(since7d),
+    // what the release reports say ran on Blacksmith this month
+    db.prepare(
+      `SELECT runner, started_at, completed_at FROM ci_jobs
+       WHERE runner LIKE 'blacksmith-%' AND started_at >= ? AND completed_at IS NOT NULL`,
+    ).bind(month.start.toISOString()),
   ]);
 
   const rows = rollups.results as Rollup[];
@@ -105,6 +115,16 @@ export async function readMetrics(db: D1Database, now = new Date()): Promise<Met
         ...(resource === "containers_memory" ? { stopsAt: LIMIT_GIB_SECONDS / 3600 } : {}),
       },
     ];
+  });
+  usageOut.push({
+    resource: "ci_minutes",
+    used: (ciJobs.results as { runner: string; started_at: string; completed_at: string }[]).reduce(
+      (total, job) => total + blacksmithMinutes(job.runner, job.started_at, job.completed_at),
+      0,
+    ),
+    included: PLAN.ci_minutes.included,
+    stopsAt: CI_MINUTES_STOP_AT,
+    cycle: { start: month.start.toISOString(), end: month.end.toISOString() },
   });
 
   const byWorker = new Map<string, { service: ServiceId; kind: "front" | "api" }>();

@@ -31,10 +31,9 @@ type DeliverWebhookArgs struct {
 func (DeliverWebhookArgs) Kind() string { return "webhook.deliver" }
 
 // DeliverWebhookWorker POSTs one delivery to its tenant endpoint. Retries
-// belong to the job carrier (the Cloudflare Queue's retry policy, or the
-// in-process runner's backoff): a failed attempt is recorded and returned
-// as an error so the carrier tries again. When the carrier gives up, the
-// webhook.fail job marks the delivery failed. The row is the source of
+// follow the jobs registry's policy, on every carrier: a failed attempt is
+// recorded and returned as an error so the job is retried. When the retries
+// run out, its give-up (webhook.fail) marks the delivery failed. The row is the source of
 // truth, so a duplicate or stale job is a no-op.
 type DeliverWebhookWorker struct {
 	deliveries ports.WebhookDeliveryRepo
@@ -91,7 +90,7 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 	delivery, err := w.deliveries.GetByID(ctx, args.DeliveryID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			telemetry.Log().Error("webhook delivery: delivery not found", slog.String("delivery_id", args.DeliveryID.String()), telemetry.Err(err))
+			telemetry.Log().ErrorContext(ctx, "webhook delivery: delivery not found", slog.String("delivery_id", args.DeliveryID.String()), telemetry.Err(err))
 			return nil
 		}
 		return err // the database is unreachable — retry
@@ -171,15 +170,15 @@ func (w *DeliverWebhookWorker) recordSuccess(
 		ResponseBody:    &responseBody,
 	})
 	if err != nil {
-		telemetry.Log().Error("webhook delivery: failed to record success", slog.String("delivery_id", delivery.ID.String()), telemetry.Err(err))
+		telemetry.Log().ErrorContext(ctx, "webhook delivery: failed to record success", slog.String("delivery_id", delivery.ID.String()), telemetry.Err(err))
 		return err // genuinely worth retrying — we succeeded but couldn't record it
 	}
 	return nil
 }
 
-// recordAttempt records a failed attempt and returns an error, so the
-// carrier retries the job. The delivery stays pending: when the carrier's
-// retries run out, the webhook.fail job marks it failed.
+// recordAttempt records a failed attempt and returns an error, so the job
+// is retried. The delivery stays pending: when the retries run out, the
+// webhook.fail give-up marks it failed.
 func (w *DeliverWebhookWorker) recordAttempt(
 	ctx context.Context,
 	delivery *models.WebhookDelivery,
@@ -202,7 +201,7 @@ func (w *DeliverWebhookWorker) recordAttempt(
 		ResponseBody:    &responseBody,
 	})
 	if updateErr != nil {
-		telemetry.Log().Error("webhook delivery: failed to record attempt", slog.String("delivery_id", delivery.ID.String()), telemetry.Err(updateErr))
+		telemetry.Log().ErrorContext(ctx, "webhook delivery: failed to record attempt", slog.String("delivery_id", delivery.ID.String()), telemetry.Err(updateErr))
 	}
 
 	return fmt.Errorf("webhook delivery attempt %d failed: status %d", attempts, responseStatus)
@@ -211,7 +210,7 @@ func (w *DeliverWebhookWorker) recordAttempt(
 // giveUp marks a delivery failed immediately, for errors that will never
 // resolve by retrying (missing event/endpoint row).
 func (w *DeliverWebhookWorker) giveUp(ctx context.Context, delivery *models.WebhookDelivery, responseStatus int, responseBody, reason string) {
-	telemetry.Log().Error("webhook delivery: giving up", slog.String("delivery_id", delivery.ID.String()), slog.String("reason", reason))
+	telemetry.Log().ErrorContext(ctx, "webhook delivery: giving up", slog.String("delivery_id", delivery.ID.String()), slog.String("reason", reason))
 	_, _ = w.deliveries.Update(ctx, models.UpdateDeliveryParams{
 		ID:              delivery.ID,
 		Status:          models.WebhookDeliveryStatusFailed,

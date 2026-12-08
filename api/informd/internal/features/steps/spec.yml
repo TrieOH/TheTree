@@ -14,7 +14,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Form steps
@@ -49,7 +49,7 @@ paths:
               title: Personal Info
               description: Tell us about yourself.
               position_hint: 1
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '201':
           description: Step created
@@ -87,7 +87,7 @@ paths:
                 title: Preferences
                 description: Tell us what you like.
                 position_hint: 2
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [batch-failed, steps-across-forms, insufficient-role, not-found]
       responses:
         '204':
           description: Steps updated
@@ -140,4 +140,4 @@ components:
         title: Steps Across Forms
         description: "All steps must belong to the same form."
         error: ErrStepsAcrossForms
-        message: "a bulk edit changes the steps of one form, and the request mixes steps from several; send one request per form"
+        detail: "a bulk edit changes the steps of one form, and the request mixes steps from several; send one request per form"

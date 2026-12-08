@@ -12,7 +12,7 @@ paths:
         archived). Accepts JWT or API key.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Forms owned by the actor
@@ -43,7 +43,7 @@ paths:
               $ref: '../../../api-spec.yml#/components/schemas/CreateFormRequest'
             example:
               title: Registration Form
-      x-problems: [400, 401, 500]
+      x-problems: [not-found, form-name-taken]
       responses:
         '201':
           description: Form created
@@ -61,7 +61,7 @@ paths:
         Lists the archived forms owned by the authenticated actor.
       security:
         - bearerAuth: []
-      x-problems: [401, 500]
+      x-problems: []
       responses:
         '200':
           description: Archived forms owned by the actor
@@ -89,7 +89,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [404, 500]
+      x-problems: [form-not-answerable, not-found]
       responses:
         '200':
           description: Answerable form view
@@ -111,7 +111,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Full form view
@@ -132,7 +132,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Form members
@@ -152,7 +152,8 @@ paths:
       summary: Add a form member
       description: |
         Adds an actor (by user ID) to the form with the given role. The
-        actor must be an admin or owner of the form.
+        actor must be an admin or owner of the form, and an owner to
+        grant the `owner` role.
       security:
         - bearerAuth: []
       parameters:
@@ -166,7 +167,7 @@ paths:
             example:
               user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
               role: admin
-      x-problems: [400, 401, 403, 404, 409, 500]
+      x-problems: [add-self-to-form, already-form-member, form-owner-already-member, insufficient-role, not-found]
       responses:
         '201':
           description: Member added
@@ -176,7 +177,8 @@ paths:
       summary: Remove a form member
       description: |
         Removes an actor (by user ID) from the form. The actor must be
-        an admin or owner of the form.
+        an admin or owner of the form, and an owner to remove a member
+        with the `owner` role. The form's owner can't be removed.
       security:
         - bearerAuth: []
       parameters:
@@ -189,7 +191,7 @@ paths:
               $ref: '#/components/schemas/RemoveFormMemberRequest'
             example:
               user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [400, 401, 403, 404, 500]
+      x-problems: [not-form-member, remove-form-owner, remove-self-from-form, insufficient-role, not-found]
       responses:
         '204':
           description: Member removed
@@ -206,7 +208,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [open-not-draft, insufficient-role, not-found]
       responses:
         '200':
           description: Form opened
@@ -227,7 +229,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [close-not-open, insufficient-role, not-found]
       responses:
         '200':
           description: Form closed
@@ -248,7 +250,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [archive-not-closed, insufficient-role, not-found]
       responses:
         '200':
           description: Form archived
@@ -269,7 +271,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 409, 500]
+      x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
       responses:
         '200':
           description: Form redrafted
@@ -290,7 +292,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      x-problems: [401, 403, 404, 500]
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Response count
@@ -495,7 +497,7 @@ components:
         title: Open Not Draft
         description: "Cannot open a form not on draft."
         error: ErrOpenNotDraft
-        message: "only a draft form can be opened, and this one isn't a draft"
+        detail: "only a draft form can be opened, and this one isn't a draft"
 
     CloseNotOpen:
       x-problem:
@@ -504,7 +506,7 @@ components:
         title: Close Not Open
         description: "Cannot close a form not on open."
         error: ErrCloseNotOpen
-        message: "only an open form can be closed, and this one isn't open"
+        detail: "only an open form can be closed, and this one isn't open"
 
     RedraftNotOpen:
       x-problem:
@@ -513,7 +515,7 @@ components:
         title: Redraft Not Open
         description: "Cannot redraft a form not on open."
         error: ErrRedraftNotOpen
-        message: "only an open form can go back to draft, and this one isn't open"
+        detail: "only an open form can go back to draft, and this one isn't open"
 
     RedraftWithResponses:
       x-problem:
@@ -522,7 +524,7 @@ components:
         title: Redraft With Responses
         description: "Cannot redraft a form with responses."
         error: ErrRedraftWithResponses
-        message: "this form already has responses, so it can't go back to draft: editing it would change what those responses answered; duplicate the form instead"
+        detail: "this form already has responses, so it can't go back to draft: editing it would change what those responses answered; duplicate the form instead"
 
     ArchiveNotClosed:
       x-problem:
@@ -531,7 +533,7 @@ components:
         title: Archive Not Closed
         description: "Cannot archive a form not on closed."
         error: ErrArchiveNotClosed
-        message: "only a closed form can be archived; close the form first"
+        detail: "only a closed form can be archived; close the form first"
 
     FormNotAnswerable:
       x-problem:
@@ -540,7 +542,7 @@ components:
         title: Form Not Answerable
         description: "Form is not open for answers."
         error: ErrFormNotAnswerable
-        message: "this form isn't open, so it can't be answered; ask its owner to open it"
+        detail: "this form isn't open, so it can't be answered; ask its owner to open it"
 
     # membership
     AddSelfToForm:
@@ -550,7 +552,7 @@ components:
         title: Add Self To Form
         description: "Users can't add themselves to forms."
         error: ErrAddSelfToForm
-        message: "you can't add yourself to a form; ask one of its admins or its owner to add you"
+        detail: "you can't add yourself to a form; ask one of its admins or its owner to add you"
 
     FormOwnerAlreadyMember:
       x-problem:
@@ -559,7 +561,7 @@ components:
         title: Form Owner Already Member
         description: "Owner of the form is already a member of the form."
         error: ErrFormOwnerAlreadyMember
-        message: "the form's owner is already part of it and can't be added as a member"
+        detail: "the form's owner is already part of it and can't be added as a member"
 
     AlreadyFormMember:
       x-problem:
@@ -568,7 +570,7 @@ components:
         title: Already Form Member
         description: "User is already a member of the form."
         error: ErrAlreadyFormMember
-        message: "that person is already a member of the form; to change their role, update their membership instead of adding them again"
+        detail: "that person is already a member of the form; to change their role, update their membership instead of adding them again"
 
     RemoveSelfFromForm:
       x-problem:
@@ -577,7 +579,7 @@ components:
         title: Remove Self From Form
         description: "Users can't remove themselves from forms."
         error: ErrRemoveSelfFromForm
-        message: "you can't remove yourself from a form; ask one of its admins or its owner to remove you"
+        detail: "you can't remove yourself from a form; ask one of its admins or its owner to remove you"
 
     RemoveFormOwner:
       x-problem:
@@ -586,7 +588,7 @@ components:
         title: Remove Form Owner
         description: "Cannot remove owner of the form."
         error: ErrRemoveFormOwner
-        message: "the form's owner can't be removed; transfer ownership first"
+        detail: "the form's owner can't be removed; transfer ownership first"
 
     NotFormMember:
       x-problem:
@@ -595,4 +597,4 @@ components:
         title: Not Form Member
         description: "User is not a member of the form."
         error: ErrNotFormMember
-        message: "that person is not a member of the form, so there is no membership to change or remove"
+        detail: "that person is not a member of the form, so there is no membership to change or remove"

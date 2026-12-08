@@ -16,7 +16,7 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      x-problems: [404, 500]
+      x-problems: [not-found]
       responses:
         '200':
           description: Current stock per purchasable item
@@ -41,7 +41,7 @@ components:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         item_type:
-          $ref: '../../../api-spec.yml#/components/schemas/PurchaseItemType'
+          $ref: '../../../api-spec.yml#/components/schemas/StockItemType'
         stock:
           type: [ integer, "null" ]
           description: Available units (base − reserved); null = unlimited.
