@@ -87,7 +87,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			RefreshTTL:     cfg.RefreshTokenLifetime,
 			RotateInterval: cfg.RotateKeysJobDuration,
 			Vault:          vault,
-		}, keys.WithOnChange(announceJWKSChange(d.Jobs)))
+		}, keys.WithOnChange(announceJWKSChange(d.Jobs)), keys.WithTx(d.Tx))
 
 		// Jobs are served before the keys are checked: a key EnsureAll
 		// creates or rotates at boot is announced through a job, and an
@@ -120,7 +120,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
-		})
+		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr))
 
 		// Setup is complete once any actor exists.
 		setupState := setup.NewState(q.HasAnyActor)

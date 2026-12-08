@@ -98,12 +98,10 @@ func (o *Operations) stampUse(ctx context.Context, actor *models.Actor) {
 	}
 }
 
-// Logout ends the session: the tokens module blacklists the access token
-// and, when the refresh token is still verifiable, the refresh token too.
-// A dead refresh token never fails the logout — the access token is
-// already revoked, so the session is over either way.
+// Logout ends the session the access token belongs to: the tokens module
+// blacklists it, and the refresh token minted with it stops working too.
 func (o *Operations) Logout(ctx context.Context, in models.LogoutInput) error {
-	return o.Tokens.Revoke(ctx, in.AccessToken, in.RefreshToken)
+	return o.Tokens.Revoke(ctx, in.AccessToken)
 }
 
 // ForgotPassword mints and dispatches a reset link for the actor's email.

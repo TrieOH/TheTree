@@ -59,8 +59,9 @@ func Constraints() database.ConstraintErrors {
 		"uniq_actor_profiles_handle": errs.ErrHandleTaken,
 
 		// crypto_keys
-		"chk_crypto_keys_type":   errs.ErrInvalidCryptoKeyType,
-		"chk_crypto_keys_status": errs.ErrInvalidCryptoKeyStat,
+		"chk_crypto_keys_type":    errs.ErrInvalidCryptoKeyType,
+		"chk_crypto_keys_status":  errs.ErrInvalidCryptoKeyStat,
+		"uniq_crypto_keys_active": errs.ErrActiveCryptoKeyTaken,
 
 		// email_templates
 		"chk_email_templates_kind":        errs.ErrInvalidTemplateKindColumn,

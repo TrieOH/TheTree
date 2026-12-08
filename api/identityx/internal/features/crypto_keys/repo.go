@@ -108,12 +108,12 @@ func (repo *Repo) Retire(ctx context.Context, id uuid.UUID, rotatedAt time.Time)
 
 // SweepRetiring retires the scope's keys whose grace period has elapsed:
 // one RefreshTTL after rotation nothing valid is signed by them anymore.
-func (repo *Repo) SweepRetiring(ctx context.Context, projectID *uuid.UUID, before time.Time) error {
-	err := repo.db(ctx).SweepRetiringCryptoKeys(ctx, sqlc.SweepRetiringCryptoKeysParams{
+func (repo *Repo) SweepRetiring(ctx context.Context, projectID *uuid.UUID, before time.Time) (int64, error) {
+	n, err := repo.db(ctx).SweepRetiringCryptoKeys(ctx, sqlc.SweepRetiringCryptoKeysParams{
 		ProjectID: projectID,
 		Before:    &before,
 	})
-	return repo.dbe(err)
+	return n, repo.dbe(err)
 }
 
 // ListActive returns every scope's active keys in one query, so a pass over
