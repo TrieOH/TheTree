@@ -10,6 +10,7 @@ import { requireAuth } from "@/features/auths/lib/route-guard";
 import { useProfileSetupMutation } from "@/features/profile/api/mutations";
 import { ProfileImageInput } from "@/features/profile/ui/ProfileImageInput";
 import { toast } from "@/shared/ui/toast";
+import { safeInternalReturnTo } from "@/features/auths/lib/auth-path";
 import { Schema, createSchema } from "@/shared/lib/effect-schema";
 
 const Save = SaveIcon as unknown as (props: { class?: string }) => JSX.Element;
@@ -65,7 +66,11 @@ function ProfileSetup(): JSX.Element {
         photo: photo(),
       });
       toast.success("Perfil criado");
-      const targetReturnTo = search().returnTo;
+      // `returnTo` comes from the URL: only same-origin paths may be followed.
+      const requestedReturnTo = search().returnTo;
+      const targetReturnTo = requestedReturnTo
+        ? safeInternalReturnTo(requestedReturnTo)
+        : undefined;
       if (targetReturnTo && !personalizeMore) {
         window.location.assign(targetReturnTo);
       } else {
