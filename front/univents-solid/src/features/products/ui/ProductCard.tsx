@@ -95,22 +95,26 @@ function VariantCard(props: {
           )}
           {images.length > 1 && (
             <>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
+                shape="pill"
                 aria-label="Imagem anterior"
-                class="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                class="absolute left-0.5 top-1/2 size-5 -translate-y-1/2 bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/50 hover:text-white focus-visible:opacity-100"
                 onClick={() => move(-1)}
               >
                 <ChevronLeft />
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                shape="pill"
                 aria-label="Próxima imagem"
-                class="absolute right-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                class="absolute right-0.5 top-1/2 size-5 -translate-y-1/2 bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/50 hover:text-white focus-visible:opacity-100"
                 onClick={() => move(1)}
               >
                 <ChevronRight />
-              </button>
+              </Button>
             </>
           )}
         </div>

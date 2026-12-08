@@ -32,10 +32,12 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
         <div
           class={`fixed inset-0 z-50 ${open() ? "visible" : "invisible pointer-events-none"}`}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
+            shape="sharp"
             aria-label="Fechar carrinho"
-            class={`absolute inset-0 bg-black/30 backdrop-blur-sm transition-opacity ${open() ? "opacity-100" : "opacity-0"}`}
+            class={`absolute inset-0 size-full bg-black/30 backdrop-blur-sm transition-opacity hover:bg-black/30 ${open() ? "opacity-100" : "opacity-0"}`}
             onClick={() => setOpen(false)}
           />
           <aside

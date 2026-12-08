@@ -96,7 +96,7 @@ function DayPills(props: {
     () => props.value,
     (value) => {
       list
-        ?.querySelector<HTMLElement>(`[data-day="${value}"]`)
+        ?.querySelector<HTMLButtonElement>(`button[value="${value}"]`)
         ?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
     },
   );
@@ -122,20 +122,22 @@ function DayPills(props: {
     >
       <For each={props.days}>
         {(day) => (
-          <button
-            type="button"
-            data-day={day.key}
+          <Button
+            variant={day.key === props.value ? "default" : "outline"}
+            size="sm"
+            shape="pill"
+            value={day.key}
             aria-pressed={day.key === props.value ? "true" : "false"}
             onClick={() => props.onChange(day.key)}
             class={cn(
-              "shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "h-auto shrink-0 border px-3.5 py-1.5 focus-visible:ring-offset-0",
               day.key === props.value
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                ? "border-primary hover:bg-primary"
+                : "bg-transparent text-muted-foreground",
             )}
           >
             {short(day.date)}
-          </button>
+          </Button>
         )}
       </For>
     </div>
