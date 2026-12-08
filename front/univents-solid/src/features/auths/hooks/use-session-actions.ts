@@ -2,6 +2,7 @@ import { useQueryClient, type RouterSession } from '@trieoh/front-core-solid';
 import { useNavigate, useRouter } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { toast } from '@/shared/ui/toast';
+import { classifyError } from "@/shared/lib/service-error";
 import { clearAuthReturnTo } from "../lib/auth-path";
 
 export function useSessionActions() {
@@ -56,10 +57,16 @@ export function useSessionActions() {
 
       return true;
     } catch (error) {
+      // The session service being unreachable rejects with the browser's own
+      // "Failed to fetch"; say what happened instead. The session is left as
+      // it was, so the user is still signed in and can try again.
+      const failure = classifyError(error);
       toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : "Não foi possível encerrar a sessão",
+        failure.transient
+          ? `Não foi possível encerrar a sessão. ${failure.message}`
+          : error instanceof Error && error.message
+            ? error.message
+            : "Não foi possível encerrar a sessão",
       );
       return false;
     }
