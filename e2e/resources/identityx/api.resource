@@ -60,9 +60,8 @@ IDX Refresh
     RETURN    ${response}
 
 IDX Logout
-    [Arguments]    ${access_token}    ${refresh_token}
+    [Arguments]    ${access_token}
     ${headers}=    Bearer    ${access_token}
-    Set To Dictionary    ${headers}    Refresh-Token=${refresh_token}
     ${response}=    POST On Session    idx    /auth/logout    headers=${headers}    expected_status=any
     RETURN    ${response}
 

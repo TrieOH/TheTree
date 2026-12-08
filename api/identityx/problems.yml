@@ -237,6 +237,16 @@ components:
         description: "An API key with this display prefix already exists."
         error: ErrAPIKeyPrefixTaken
         detail: "an API key with this display prefix already exists; create the key again to get a new prefix"
+    ActiveCryptoKeyTaken:
+      x-problem:
+        slug: active-crypto-key-taken
+        status: 409
+        title: Active Crypto Key Taken
+        # The key lifecycle reads it as "an overlapping run made the key
+        # first" and carries on, so no operation answers it.
+        description: "The scope already holds an active key of this type."
+        error: ErrActiveCryptoKeyTaken
+        detail: "this scope already holds an active key of this type"
     ProjectProfileSchemaExists:
       x-problem:
         slug: project-profile-schema-exists

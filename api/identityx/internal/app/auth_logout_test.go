@@ -113,16 +113,19 @@ func TestLogoutHTTP(t *testing.T) {
 		wantEntries  int
 	}{
 		{
-			name:        "missing refresh token header rejected at binding",
+			name:        "the access token alone is enough",
 			accessToken: accessToken,
-			wantCode:    http.StatusBadRequest,
+			wantCode:    http.StatusNoContent,
+			wantEntries: 1,
 		},
 		{
-			name:         "both headers blacklist both tokens",
+			// The one entry ends the refresh token too: it carries the
+			// access token's jti.
+			name:         "logout blacklists the session's access token",
 			accessToken:  accessToken,
 			refreshToken: refreshToken,
 			wantCode:     http.StatusNoContent,
-			wantEntries:  2,
+			wantEntries:  1,
 		},
 		{
 			name:         "invalid access token rejected",

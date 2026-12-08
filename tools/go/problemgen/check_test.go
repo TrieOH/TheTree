@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -225,6 +226,11 @@ func TestViolations(t *testing.T) {
 			{named: "var:x.ErrSlugTaken", words: words("(slug) WHERE deleted_at IS NULL")},
 			{named: "var:x.ErrBadStatus", words: words("CHECK (status IN ('draft'))")},
 		},
+		"keys": {{
+			named: "var:x.ErrActiveTaken",
+			words: words("(type, project_id) NULLS NOT DISTINCT WHERE status = 'active'"),
+			only:  partialPredicate("(type, project_id) NULLS NOT DISTINCT WHERE status = 'active'"),
+		}},
 		"-events": {{named: "var:x.ErrEventInUse", words: words("FOREIGN KEY (event_id) REFERENCES events(id)")}},
 	}}
 	cases := []struct {
@@ -235,10 +241,40 @@ func TestViolations(t *testing.T) {
 		// An update can only break what reads a column it sets.
 		{query{updates: map[string][]string{"events": {"status"}}}, []string{"var:x.ErrBadStatus"}},
 		{query{deletes: []string{"events"}}, []string{"var:x.ErrEventInUse"}},
+		// A partial unique index: inserting can collide, and so can an
+		// update setting the predicate column to its literal or to a value
+		// the analysis can't read; setting it to another literal moves the
+		// row out of the index.
+		{query{inserts: []string{"keys"}}, []string{"var:x.ErrActiveTaken"}},
+		{query{updates: map[string][]string{"keys": {"status"}}, sets: map[string]map[string]string{"keys": {"status": "active"}}}, []string{"var:x.ErrActiveTaken"}},
+		{query{updates: map[string][]string{"keys": {"status"}}}, []string{"var:x.ErrActiveTaken"}},
+		{query{updates: map[string][]string{"keys": {"status", "rotated_at"}}, sets: map[string]map[string]string{"keys": {"status": "retiring"}}}, nil},
 	}
 	for _, c := range cases {
 		if got := m.violations(c.q); !slices.Equal(got, c.want) {
 			t.Errorf("violations(%+v) = %v, want %v", c.q, got, c.want)
 		}
+	}
+}
+
+func TestPartialPredicate(t *testing.T) {
+	cases := []struct {
+		text string
+		want map[string]string
+	}{
+		{"(type, project_id) WHERE status = 'active'", map[string]string{"status": "active"}},
+		{"(slug) WHERE deleted_at IS NULL", nil},
+		{"(a) WHERE status = 'x' OR kind = 'y'", nil},
+		{"(a)", nil},
+		{"(a) WHERE status = 'x' AND kind = 'y'", map[string]string{"status": "x", "kind": "y"}},
+	}
+	for _, c := range cases {
+		if got := partialPredicate(c.text); !maps.Equal(got, c.want) {
+			t.Errorf("partialPredicate(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+	_, q, _ := parseQuery("-- name: Retire :one\nUPDATE crypto_keys SET status = 'retiring', rotated_at = @rotated_at WHERE id = @id")
+	if got := q.sets["crypto_keys"]; !maps.Equal(got, map[string]string{"status": "retiring"}) {
+		t.Errorf("sets = %v, want status=retiring", got)
 	}
 }

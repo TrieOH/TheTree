@@ -220,22 +220,16 @@ paths:
       operationId: postLogout
       summary: Log out a user
       description: |
-        Logs out the current session, blacklisting the presented access
-        and refresh tokens. Requires a valid bearer token; the tokens to
-        blacklist are read from the request headers.
+        Logs out the session the bearer token belongs to: that access
+        token and the refresh token issued with it stop working. Requires
+        a valid bearer token.
       security:
         - bearerAuth: []
       parameters:
         - name: Authorization
           in: header
           required: true
-          description: The access token to blacklist, as `Bearer <token>`.
-          schema:
-            type: string
-        - name: Refresh-Token
-          in: header
-          required: true
-          description: The refresh token to blacklist.
+          description: The session's access token, as `Bearer <token>`.
           schema:
             type: string
       x-problems: [invalid-access-token, not-found, already-blacklisted]

@@ -517,65 +517,39 @@ func TestRotateFailsClosedOnAppendError(t *testing.T) {
 
 // ── Revoke ───────────────────────────────────────────────────────────────
 
-func TestRevokeBlacklistsBothTokens(t *testing.T) {
+func TestRevokeBlacklistsTheAccessTokenForTheSessionLifetime(t *testing.T) {
 	f := newFixture(t)
 	pair := f.mint(t)
 
-	err := f.mgr.Revoke(context.Background(), pair.AccessToken, pair.RefreshToken)
+	err := f.mgr.Revoke(context.Background(), pair.AccessToken)
 	if err != nil {
 		t.Fatalf("Revoke: %v", err)
 	}
 
-	wantAccess := openAccess(t, pair.AccessToken).ID
-	wantRefresh := openRefresh(t, pair.RefreshToken).ID
-	if !hasTarget(f.appended, wantAccess) || !hasTarget(f.appended, wantRefresh) {
-		t.Fatalf("logout must blacklist both tokens, got %v", appendedTargets(f.appended))
+	access := openAccess(t, pair.AccessToken)
+	if len(f.appended) != 1 || f.appended[0].Target != access.ID {
+		t.Fatalf("logout must blacklist the access token alone, got %v", appendedTargets(f.appended))
 	}
-	for _, e := range f.appended {
-		if e.Reason == nil || *e.Reason != "logout" {
-			t.Fatalf("logout entries must carry reason %q, got %v", "logout", e.Reason)
-		}
-		// identity is derived from the claims, not from request context
-		if e.CreatedByActorID == nil || *e.CreatedByActorID != f.actor.ID {
-			t.Fatalf("logout entries must be stamped with the actor from the claims, got %v", e.CreatedByActorID)
-		}
+	e := f.appended[0]
+	if e.Reason == nil || *e.Reason != "logout" {
+		t.Fatalf("logout entries must carry reason %q, got %v", "logout", e.Reason)
 	}
-}
-
-func TestRevokeBlacklistsAccessWhenRefreshDead(t *testing.T) {
-	f := newFixture(t)
-	pair := f.mint(t)
-
-	err := f.mgr.Revoke(context.Background(), pair.AccessToken, "garbage")
-	if err != nil {
-		t.Fatalf("a dead refresh token must not fail the logout, got %v", err)
+	// identity is derived from the claims, not from request context
+	if e.CreatedByActorID == nil || *e.CreatedByActorID != f.actor.ID {
+		t.Fatalf("logout entries must be stamped with the actor from the claims, got %v", e.CreatedByActorID)
 	}
-	wantAccess := openAccess(t, pair.AccessToken).ID
-	if !hasTarget(f.appended, wantAccess) {
-		t.Fatalf("the access token must be blacklisted, got %v", appendedTargets(f.appended))
-	}
-	if len(f.appended) != 1 {
-		t.Fatalf("only the access token may be blacklisted when the refresh is dead, got %v", appendedTargets(f.appended))
-	}
-}
-
-func TestRevokeBlacklistsAccessWhenRefreshExpired(t *testing.T) {
-	f := newFixture(t)
-	pair := f.mint(t)
-
-	err := f.mgr.Revoke(context.Background(), pair.AccessToken, f.mintExpiredRefresh(t))
-	if err != nil {
-		t.Fatalf("an expired refresh token must not fail the logout, got %v", err)
-	}
-	if len(f.appended) != 1 {
-		t.Fatalf("only the access token may be blacklisted, got %v", appendedTargets(f.appended))
+	// The entry also refuses the session's refresh token, so it must
+	// outlive it, not the access token.
+	want := access.IssuedAt.Add(testRefreshTTL)
+	if e.ExpiresAt == nil || !e.ExpiresAt.Equal(want) {
+		t.Fatalf("logout entry must expire with the session's refresh token at %v, got %v", want, e.ExpiresAt)
 	}
 }
 
 func TestRevokeRejectsInvalidAccess(t *testing.T) {
 	f := newFixture(t)
 
-	err := f.mgr.Revoke(context.Background(), "garbage", "x")
+	err := f.mgr.Revoke(context.Background(), "garbage")
 	if !errors.Is(err, errs.ErrInvalidAccessToken) {
 		t.Fatalf("want unauthorized for an invalid access token, got %v", err)
 	}
@@ -589,7 +563,7 @@ func TestRevokeFailsClosedOnAppendError(t *testing.T) {
 	pair := f.mint(t)
 	f.appendErr = errors.New("blacklist down")
 
-	err := f.mgr.Revoke(context.Background(), pair.AccessToken, pair.RefreshToken)
+	err := f.mgr.Revoke(context.Background(), pair.AccessToken)
 	if err == nil {
 		t.Fatal("logout must fail when the access token cannot be blacklisted")
 	}
@@ -600,9 +574,13 @@ func TestRevokeFailsClosedOnAppendError(t *testing.T) {
 func TestRotateRefusesARefreshTokenAnotherRotationClaimed(t *testing.T) {
 	f := newFixture(t)
 	old := f.mint(t)
-	// A rotation running at the same moment added the entry first, after
-	// this one's Verify had already passed.
-	f.appended = append(f.appended, models.BlacklistEntry{Target: openRefresh(t, old.RefreshToken).ID})
+	// A rotation running at the same moment added its entries first, after
+	// this one's Verify had already passed: the refresh token's and, in the
+	// same transaction, the access token's it anchors.
+	claims := openRefresh(t, old.RefreshToken)
+	f.appended = append(f.appended,
+		models.BlacklistEntry{Target: claims.ID},
+		models.BlacklistEntry{Target: claims.Sub.AccessJTI.String()})
 
 	_, _, err := f.mgr.Rotate(context.Background(), old.RefreshToken)
 	if !errors.Is(err, errs.ErrTokenRevoked) {
@@ -637,10 +615,17 @@ func TestEndSessionsKeepsTokensSignedAfter(t *testing.T) {
 		t.Fatalf("EndSessions: %v", err)
 	}
 
-	// A login in the same second as the reset must work.
+	// A login in the reset's own second is refused: nothing minted in that
+	// second survives. One in the next second works.
+	same := f.mint(t)
+	err = f.mgr.Verify(context.Background(), same.AccessToken, &models.AccessClaims{})
+	if !errors.Is(err, errs.ErrTokenRevoked) {
+		t.Fatalf("want a token minted in the reset's second refused, got %v", err)
+	}
+	f.now = f.now.Truncate(time.Second).Add(time.Second)
 	fresh := f.mint(t)
 	err = f.mgr.Verify(context.Background(), fresh.AccessToken, &models.AccessClaims{})
 	if err != nil {
-		t.Fatalf("want a token minted after the cutoff to verify, got %v", err)
+		t.Fatalf("want a token minted after the cutoff's second to verify, got %v", err)
 	}
 }

@@ -7,7 +7,6 @@ package domains
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -65,9 +64,11 @@ func Register(raw *string) (domain, token *string, err error) {
 }
 
 // Normalize turns user input into the bare hostname stored and verified:
-// lowercase, punycode, no scheme, port, path or trailing dot. A URL is
-// accepted and stripped to its host. IPs, single-label names (localhost)
-// and wildcards are refused with ErrInvalidDomain.
+// lowercase, punycode, no scheme, port, path, query, fragment or trailing
+// dot. A URL is accepted and stripped to its host, with or without its
+// scheme (example.com?ref=x too). IPs in any spelling a browser reads as
+// one (127.1, 0x7f.0.0.1), single-label names (localhost) and wildcards
+// are refused with ErrInvalidDomain.
 func Normalize(in string) (string, error) {
 	s := strings.TrimSpace(in)
 	if strings.Contains(s, "://") {
@@ -76,7 +77,7 @@ func Normalize(in string) (string, error) {
 			return "", errs.ErrInvalidDomain
 		}
 		s = u.Hostname()
-	} else if strings.ContainsAny(s, "/:") {
+	} else if strings.ContainsAny(s, "/:?#") {
 		u, err := url.Parse("//" + s)
 		if err != nil {
 			return "", errs.ErrInvalidDomain
@@ -85,14 +86,15 @@ func Normalize(in string) (string, error) {
 	}
 	s = strings.TrimSuffix(s, ".")
 
-	if s == "" || net.ParseIP(s) != nil {
-		return "", errs.ErrInvalidDomain
-	}
+	// Lookup maps to lowercase and refuses what a hostname can't hold
+	// (STD3: anything but letters, digits and hyphens, so IPv6's colons,
+	// wildcards and underscores) and hyphens at a label's ends. It does not
+	// check lengths or empty labels, and an IPv4 address passes it: those
+	// are checked below.
 	host, err := idna.Lookup.ToASCII(s)
 	if err != nil {
 		return "", errs.ErrInvalidDomain
 	}
-	host = strings.ToLower(host)
 
 	if len(host) > maxHostname {
 		return "", errs.ErrInvalidDomain
@@ -106,17 +108,25 @@ func Normalize(in string) (string, error) {
 			return "", errs.ErrInvalidDomain
 		}
 	}
+	if endsInNumber(labels[len(labels)-1]) {
+		return "", errs.ErrInvalidDomain
+	}
 	return host, nil
 }
 
+// endsInNumber is the WHATWG URL standard's test: a host whose last label
+// is all digits, or 0x and hex, is read as an IPv4 address (127.1,
+// 0x7f.0.0.1, 127.000.000.001), never as a name, so it is refused like
+// one.
+func endsInNumber(last string) bool {
+	if strings.Trim(last, "0123456789") == "" {
+		return true
+	}
+	return strings.HasPrefix(last, "0x") && strings.Trim(last[2:], "0123456789abcdef") == ""
+}
+
+// validLabel checks what idna.Lookup leaves to DNS: a label is 1 to 63
+// characters.
 func validLabel(l string) bool {
-	if l == "" || len(l) > maxLabel || l[0] == '-' || l[len(l)-1] == '-' {
-		return false
-	}
-	for _, c := range l {
-		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-			return false
-		}
-	}
-	return true
+	return l != "" && len(l) <= maxLabel
 }

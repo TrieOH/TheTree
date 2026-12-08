@@ -512,10 +512,8 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       if (resolution.success) {
         const response = await observedFetch("logout", joinURL(config.identityX.baseURL, "/auth/logout"), {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${resolution.tokens.access_token}`,
-            "Refresh-Token": resolution.tokens.refresh_token,
-          },
+          // The access token ends the whole session, its refresh token included.
+          headers: { Authorization: `Bearer ${resolution.tokens.access_token}` },
         });
         result = normalize(response, await readAnswer(response));
       }

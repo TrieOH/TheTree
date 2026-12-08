@@ -23,8 +23,8 @@ type CryptoKeysRepo interface {
 	Retire(ctx context.Context, id uuid.UUID, rotatedAt time.Time) (bool, error)
 	// SweepRetiring retires the scope's keys whose rotated_at precedes
 	// before: their grace period has elapsed, so nothing valid is signed by
-	// them anymore.
-	SweepRetiring(ctx context.Context, projectID *uuid.UUID, before time.Time) error
+	// them anymore. It reports how many keys it retired.
+	SweepRetiring(ctx context.Context, projectID *uuid.UUID, before time.Time) (int64, error)
 	// ListActive returns the active keys of every scope at once.
 	ListActive(ctx context.Context) ([]models.CryptoKey, error)
 	// SweepAllRetiring is SweepRetiring across every scope at once. It

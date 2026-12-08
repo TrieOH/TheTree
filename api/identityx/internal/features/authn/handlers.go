@@ -106,8 +106,7 @@ func (h *Handlers) PostLogout(ctx context.Context, req openapi.PostLogoutRequest
 		return nil, errs.ErrInvalidAccessToken
 	}
 	err := h.ops.Logout(ctx, models.LogoutInput{
-		AccessToken:  accessToken,
-		RefreshToken: req.Params.RefreshToken,
+		AccessToken: accessToken,
 	})
 	if err != nil {
 		return nil, err
