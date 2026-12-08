@@ -1,4 +1,4 @@
-import { Button, Input } from "@trieoh/ui-solid";
+import { Button, InputLabel } from "@trieoh/ui-solid";
 import type { JSX } from "@solidjs/web";
 import { createFileRoute } from "@tanstack/solid-router";
 import { useAuth, AuthLayout } from "@trieoh/identityx-sdk-ts-solid";
@@ -111,41 +111,35 @@ function ProfileSetup(): JSX.Element {
               onSelect={setPhoto}
             />
           </div>
-          <SetupField label="Nome de usuário" htmlFor="setup-handle">
-            <Input
-              id="setup-handle"
-              required
-              pattern="[^\\s/]+"
-              autocomplete="username"
-              placeholder="como_voce_quer_ser_encontrado"
-              class="h-10"
-              value={handle()}
-              onInput={(event) => setHandle(event.currentTarget.value)}
-            />
-          </SetupField>
-          <SetupField label="Nome civil" htmlFor="setup-legal-name">
-            <Input
-              id="setup-legal-name"
-              required
-              autocomplete="name"
-              placeholder="Seu nome completo"
-              class="h-10"
-              value={legalName()}
-              onInput={(event) => setLegalName(event.currentTarget.value)}
-            />
-          </SetupField>
-          <SetupField
+          <InputLabel
+            variant="underline"
+            label="Nome de usuário"
+            id="setup-handle"
+            required
+            pattern="[^\\s/]+"
+            autocomplete="username"
+            placeholder="como_voce_quer_ser_encontrado"
+            value={handle()}
+            onInput={(event) => setHandle(event.currentTarget.value)}
+          />
+          <InputLabel
+            variant="underline"
+            label="Nome civil"
+            id="setup-legal-name"
+            required
+            autocomplete="name"
+            placeholder="Seu nome completo"
+            value={legalName()}
+            onInput={(event) => setLegalName(event.currentTarget.value)}
+          />
+          <InputLabel
+            variant="underline"
             label="Nome social (opcional)"
-            htmlFor="setup-preferred-name"
-          >
-            <Input
-              id="setup-preferred-name"
-              placeholder="Como prefere ser chamado"
-              class="h-10"
-              value={preferredName()}
-              onInput={(event) => setPreferredName(event.currentTarget.value)}
-            />
-          </SetupField>
+            id="setup-preferred-name"
+            placeholder="Como prefere ser chamado"
+            value={preferredName()}
+            onInput={(event) => setPreferredName(event.currentTarget.value)}
+          />
           <div class="mt-3 flex flex-col gap-3">
             <Button
               type="submit"
@@ -171,18 +165,5 @@ function ProfileSetup(): JSX.Element {
         </form>
       </div>
     </AuthLayout>
-  );
-}
-
-function SetupField(props: {
-  label: string;
-  htmlFor: string;
-  children: JSX.Element;
-}): JSX.Element {
-  return (
-    <label class="space-y-2 text-sm font-medium" for={props.htmlFor}>
-      {props.label}
-      {props.children}
-    </label>
   );
 }
