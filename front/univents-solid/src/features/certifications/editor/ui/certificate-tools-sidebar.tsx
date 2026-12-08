@@ -9,7 +9,7 @@ import PenToolIcon from "~icons/lucide/pen-tool";
 import Trash2Icon from "~icons/lucide/trash-2";
 import TypeIcon from "~icons/lucide/type";
 
-import { Button, cn } from "@trieoh/ui-solid";
+import { Button, Input, InputLabel, Label, Textarea, cn } from "@trieoh/ui-solid";
 import { ToolbarCombobox } from "@/features/editor/toolbar-combobox";
 import type { CertificationTemplateElement } from "../../model";
 import {
@@ -66,12 +66,11 @@ function CanvasDimensionInput(props: {
   return (
     <div class="min-w-0 flex-1 space-y-1">
       <span class="text-xs text-muted-foreground">{props.label}</span>
-      <input
+      <Input
         type="number"
         min={MIN_CERTIFICATE_CANVAS_SIZE.width}
         max={MAX_CERTIFICATE_CANVAS_SIZE.width}
         value={Number.isFinite(props.value) ? Math.round(props.value) : ""}
-        class="h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         onChange={(event) => {
           const parsed = Number(event.currentTarget.value);
           if (
@@ -205,18 +204,15 @@ export function CertificateToolsSidebar(): JSX.Element {
         <h2 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
           Informações
         </h2>
-        <div class="space-y-1.5">
-          <span class="text-xs text-muted-foreground">Nome</span>
-          <input
-            value={name()}
-            maxlength={160}
-            class="h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            onInput={(event) =>
-              certificateEditorActions.setName(event.currentTarget.value)
-            }
-            placeholder="Nome do certificado"
-          />
-        </div>
+        <InputLabel
+          label="Nome"
+          value={name()}
+          maxlength={160}
+          onInput={(event) =>
+            certificateEditorActions.setName(event.currentTarget.value)
+          }
+          placeholder="Nome do certificado"
+        />
         <div class="space-y-1.5">
           <span class="text-xs text-muted-foreground">Tipo</span>
           <ToolbarCombobox
@@ -235,12 +231,15 @@ export function CertificateToolsSidebar(): JSX.Element {
           />
         </div>
         <div class="space-y-1.5">
-          <span class="text-xs text-muted-foreground">Descrição</span>
-          <textarea
+          <Label for="certificate-description" class="text-xs text-muted-foreground">
+            Descrição
+          </Label>
+          <Textarea
+            id="certificate-description"
             value={description()}
             maxlength={500}
             rows={3}
-            class="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            resize="none"
             onInput={(event) =>
               certificateEditorActions.setDescription(
                 event.currentTarget.value,
