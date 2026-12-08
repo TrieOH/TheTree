@@ -28,7 +28,7 @@ const status: Record<string, [string, string]> = {
 };
 
 export function PurchasesContent() {
-  const purchasesQuery = useQuery(myPurchasesQueryOptions());
+  const purchasesQuery = useQuery(() => myPurchasesQueryOptions());
 
   return (
     <QueryBoundary
