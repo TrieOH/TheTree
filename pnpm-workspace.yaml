@@ -15,7 +15,7 @@ catalogs:
 
 catalog:
   # === @trieoh ===
-  '@trieoh/identityx-sdk-ts': ^0.17.2
+  '@trieoh/identityx-sdk-ts': ^0.17.5
   '@trieoh/identityx-sdk-ts-react': ^0.17.1
   '@trieoh/identityx-sdk-ts-solid': ^0.17.1
   '@trieoh/identityx-access-sdk-ts': ^0.2.2

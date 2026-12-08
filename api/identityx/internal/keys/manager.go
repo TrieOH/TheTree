@@ -8,9 +8,10 @@
 // Ensure is idempotent and self-healing: it creates missing keys, rotates
 // keys that are expired or carry no expiry (the legacy provisioning path
 // stamped NULL), and sweeps retiring keys once their grace period has
-// passed. Rotation is proactive — a key is replaced when it has less than
-// one worker interval of life left, so there is never a window with no
-// valid active key.
+// passed. Rotation is proactive — a key is replaced when it has at most
+// one worker interval of life left — and a rotation's retire and create
+// are one transaction, so there is never a window with no valid active
+// key. A unique index allows one active key per scope and type.
 package keys
 
 import (
@@ -20,6 +21,7 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/errs"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/crypto"
@@ -48,6 +50,7 @@ type Manager struct {
 	gen      func(models.CryptoKeyType) (*crypto.KeyPair, error)
 	now      func() time.Time
 	onChange func(context.Context)
+	tx       database.TxRunner
 }
 
 // Option configures a Manager at construction.
@@ -59,11 +62,18 @@ func WithClock(now func() time.Time) Option {
 	return func(m *Manager) { m.now = now }
 }
 
-// WithOnChange runs fn whenever a call creates or rotates a key, or
-// EnsureAll's sweep retires one. It is best effort: the keys are already
+// WithOnChange runs fn whenever a call creates, rotates or retires a key,
+// so every change to the published keys is announced. It is best effort: the keys are already
 // stored when fn runs, and fn cannot fail the call.
 func WithOnChange(fn func(context.Context)) Option {
 	return func(m *Manager) { m.onChange = fn }
+}
+
+// WithTx runs each rotation's retire and create in one transaction, so a
+// failure part way leaves the old key active. Without it, they run on
+// their own.
+func WithTx(tx database.TxRunner) Option {
+	return func(m *Manager) { m.tx = tx }
 }
 
 // WithKeyGen overrides key generation — an internal seam for tests, which
@@ -80,6 +90,7 @@ func NewManager(keys ports.CryptoKeysRepo, projects ports.ProjectRepo, cfg Confi
 		cfg:      cfg,
 		gen:      func(t models.CryptoKeyType) (*crypto.KeyPair, error) { return cfg.Vault.GenerateKeyPair(string(t)) },
 		now:      time.Now,
+		tx:       database.NoTx{},
 	}
 	for _, o := range opts {
 		o(m)
@@ -115,11 +126,11 @@ func (m *Manager) Ensure(ctx context.Context, scope *uuid.UUID) error {
 		}
 		changed = changed || c
 	}
-	err := m.sweep(ctx, scope, now)
+	swept, err := m.sweep(ctx, scope, now)
 	if err != nil {
 		return err
 	}
-	if changed {
+	if changed || swept > 0 {
 		m.notify(ctx)
 	}
 	return nil
@@ -199,20 +210,58 @@ func (m *Manager) CheckMasterKey(ctx context.Context) error {
 // ensureType makes one key type of one scope healthy, given its active key
 // (nil when there is none). It reports whether it created a key.
 func (m *Manager) ensureType(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, active *models.CryptoKey, now time.Time) (bool, error) {
-	if active == nil {
-		return true, m.create(ctx, scope, t, now)
-	}
-	if !m.needsRotation(active, now) {
+	if active != nil && !m.needsRotation(active, now) {
 		return false, nil
 	}
-	// Retire conditionally (active → retiring): a concurrent worker that
-	// already retired the key makes Retire a no-op, and we skip creation,
-	// so overlapping runs cannot double-create.
-	rotated, err := m.keys.Retire(ctx, active.ID, now)
-	if err != nil || !rotated {
+	// Generate before any write: it is slow (RSA-4096 takes a second) and
+	// touches no database, so the transaction below stays short.
+	pair, err := m.gen(t)
+	if err != nil {
 		return false, err
 	}
-	return true, m.create(ctx, scope, t, now)
+	if active == nil {
+		err = m.create(ctx, scope, t, pair, now)
+		if errors.Is(err, errs.ErrActiveCryptoKeyTaken) {
+			// An overlapping run made the scope's key first: the unique
+			// index on active keys refused this one, and the scope is
+			// healthy. Inside a caller's transaction this cannot happen:
+			// only that transaction can see its new project.
+			return false, nil
+		}
+		return err == nil, err
+	}
+	// Retire and create are one transaction: a create that fails rolls the
+	// retire back, so the scope never loses its active key. Retire is
+	// conditional (active → retiring): a concurrent worker that already
+	// retired the key makes it a no-op, and we skip creation.
+	created := false
+	err = m.inTx(ctx, func(ctx context.Context) error {
+		rotated, err := m.keys.Retire(ctx, active.ID, now)
+		if err != nil || !rotated {
+			return err
+		}
+		created = true
+		return m.create(ctx, scope, t, pair, now)
+	})
+	if errors.Is(err, errs.ErrActiveCryptoKeyTaken) {
+		// Rolled back: another run's key is the scope's active one. A rival
+		// sees the retired key as active until this commits, so it should
+		// not get here; if it does, the scope is still healthy.
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return created, nil
+}
+
+// inTx runs fn in a transaction, or in the caller's when ctx already
+// carries one (project creation provisions keys inside its own).
+func (m *Manager) inTx(ctx context.Context, fn func(context.Context) error) error {
+	if ctx.Value(database.TxKeyValue) != nil {
+		return fn(ctx)
+	}
+	return m.tx.WithinTx(ctx, fn)
 }
 
 // scopeOf keys a scope in a map: uuid.Nil() stands for the platform.
@@ -233,8 +282,10 @@ func (m *Manager) notify(ctx context.Context) {
 
 // needsRotation reports whether the active key must be rotated: it is
 // already expired, carries no expiry (legacy provisioning — rotate it
-// once so it gets a real lifetime), or has less than one RotateInterval
-// of life left — the proactive lead window.
+// once so it gets a real lifetime), or has at most one RotateInterval of
+// life left — the proactive lead window. At exactly one interval it
+// rotates: the next run may come a full interval later, when the key would
+// already have expired.
 func (m *Manager) needsRotation(key *models.CryptoKey, now time.Time) bool {
 	if key.ExpiresAt == nil {
 		return true
@@ -242,20 +293,16 @@ func (m *Manager) needsRotation(key *models.CryptoKey, now time.Time) bool {
 	return !now.Add(m.cfg.RotateInterval).Before(*key.ExpiresAt)
 }
 
-// create generates and persists a fresh active key of the type for the
-// scope, stamped with the configured lifetime.
-func (m *Manager) create(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, now time.Time) error {
-	pair, err := m.gen(t)
-	if err != nil {
-		return err
-	}
+// create persists pair as the scope's fresh active key of the type,
+// stamped with the configured lifetime.
+func (m *Manager) create(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, pair *crypto.KeyPair, now time.Time) error {
 	expires := now.Add(m.cfg.KeyLifetime)
-	_, err = m.keys.Create(ctx, scope, pair, string(t), &expires)
+	_, err := m.keys.Create(ctx, scope, pair, string(t), &expires)
 	return err
 }
 
 // sweep retires the scope's keys whose grace period has elapsed: one
 // RefreshTTL after rotation, no valid token signed by them remains.
-func (m *Manager) sweep(ctx context.Context, scope *uuid.UUID, now time.Time) error {
+func (m *Manager) sweep(ctx context.Context, scope *uuid.UUID, now time.Time) (int64, error) {
 	return m.keys.SweepRetiring(ctx, scope, now.Add(-m.cfg.RefreshTTL))
 }

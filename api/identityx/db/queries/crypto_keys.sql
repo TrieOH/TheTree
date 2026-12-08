@@ -45,7 +45,7 @@ WHERE id = @id
   AND status = 'active'
 RETURNING *;
 
--- name: SweepRetiringCryptoKeys :exec
+-- name: SweepRetiringCryptoKeys :execrows
 UPDATE crypto_keys
 SET status = 'retired'
 WHERE status = 'retiring'

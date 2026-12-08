@@ -75,3 +75,6 @@ docs/plans/
 
 # python bytecode (.github/scripts)
 __pycache__/
+
+# rapid writes the failing history of an oracle run here
+api/*/internal/*/testdata/rapid/

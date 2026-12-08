@@ -285,8 +285,8 @@ catalogs:
       specifier: ^0.2.2
       version: 0.2.2
     '@trieoh/identityx-sdk-ts':
-      specifier: ^0.17.2
-      version: 0.17.2
+      specifier: ^0.17.5
+      version: 0.17.5
     '@trieoh/identityx-sdk-ts-react':
       specifier: ^0.17.1
       version: 0.17.1
@@ -600,7 +600,7 @@ importers:
         version: link:../../lib/ts/identityx
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
         version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -733,7 +733,7 @@ importers:
         version: link:../../lib/ts/front-core-react
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
         version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -869,7 +869,7 @@ importers:
         version: 0.2.2
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
         version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -1318,7 +1318,7 @@ importers:
         version: 0.2.2
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
         version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -1608,7 +1608,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
 
   lib/ts/container-budget:
     dependencies:
@@ -1654,7 +1654,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       wrangler:
         specifier: 'catalog:'
         version: 4.155.0(@types/node@24.19.2)
@@ -1679,7 +1679,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       '@trieoh/identityx-sdk-ts-react':
         specifier: 'catalog:'
         version: 0.17.1(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(lucide-react@1.63.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
@@ -1716,7 +1716,7 @@ importers:
         version: link:../front-core
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       '@trieoh/identityx-sdk-ts-solid':
         specifier: 'catalog:'
         version: 0.17.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
@@ -1889,7 +1889,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -1941,7 +1941,7 @@ importers:
         version: 0.1.5
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
-        version: 0.17.2
+        version: 0.17.5
     devDependencies:
       '@solidjs/vite-plugin':
         specifier: 'catalog:'
@@ -5040,8 +5040,8 @@ packages:
       '@solidjs/web': 2.0.0-rc.17
       solid-js: 2.0.0-rc.17
 
-  '@trieoh/identityx-sdk-ts@0.17.2':
-    resolution: {integrity: sha512-qoPrVRoVi7O03n5N8yi0YghLKEAQNJzCeGxjAYZZz64UATneROnL6PZZsLJP6DHtdcECfLeWLhakOitUWG9RkQ==}
+  '@trieoh/identityx-sdk-ts@0.17.5':
+    resolution: {integrity: sha512-55we1dxcOQLCypv3fW86UZ63VNuLLMwN9XHc4fXAKXB4E9DdJxdDYAfD9kKMHjw3zWK/A4+Z41KrfBuKqjkpzw==}
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -11443,7 +11443,7 @@ snapshots:
     dependencies:
       '@hookform/resolvers': 5.9.2(@standard-schema/spec@1.1.0)(ajv@8.20.0)(effect@4.0.7)(react-hook-form@7.91.0(@types/react@19.3.0)(react@19.3.1))(zod@4.6.7)
       '@trieoh/envoy-fetch-ts': 0.1.5
-      '@trieoh/identityx-sdk-ts': 0.17.2
+      '@trieoh/identityx-sdk-ts': 0.17.5
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       lucide-react: 1.63.0(@types/react@19.3.0)(react@19.3.1)
@@ -11484,10 +11484,10 @@ snapshots:
     dependencies:
       '@solidjs/web': 2.0.5(solid-js@2.0.5)
       '@trieoh/envoy-fetch-ts': 0.1.5
-      '@trieoh/identityx-sdk-ts': 0.17.2
+      '@trieoh/identityx-sdk-ts': 0.17.5
       solid-js: 2.0.5
 
-  '@trieoh/identityx-sdk-ts@0.17.2':
+  '@trieoh/identityx-sdk-ts@0.17.5':
     dependencies:
       '@trieoh/envoy-fetch-ts': 0.1.5
       ua-parser-js: 2.0.10

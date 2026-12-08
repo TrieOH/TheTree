@@ -32,8 +32,7 @@ type SetupInput struct {
 }
 
 type LogoutInput struct {
-	AccessToken  string
-	RefreshToken string
+	AccessToken string
 }
 
 type VerifyEmailInput struct {

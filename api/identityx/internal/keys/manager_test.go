@@ -118,8 +118,9 @@ func (f *fakeKeys) Retire(_ context.Context, id uuid.UUID, rotatedAt time.Time) 
 	return true, nil
 }
 
-func (f *fakeKeys) SweepRetiring(_ context.Context, scope *uuid.UUID, before time.Time) error {
+func (f *fakeKeys) SweepRetiring(_ context.Context, scope *uuid.UUID, before time.Time) (int64, error) {
 	f.perScopeReads++
+	var n int64
 	for i := range f.keys {
 		k := &f.keys[i]
 		if k.status != models.CryptoKeyStatusRetiring || k.rotatedAt == nil || !sameScope(k.scope, scope) {
@@ -127,9 +128,10 @@ func (f *fakeKeys) SweepRetiring(_ context.Context, scope *uuid.UUID, before tim
 		}
 		if k.rotatedAt.Before(before) {
 			k.status = models.CryptoKeyStatusRetired
+			n++
 		}
 	}
-	return nil
+	return n, nil
 }
 
 func (f *fakeKeys) ListActive(_ context.Context) ([]models.CryptoKey, error) {

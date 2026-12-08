@@ -39,14 +39,56 @@ type query struct {
 	one     bool                // :one, so it can find no row
 	inserts []string            // tables it inserts into
 	updates map[string][]string // tables it updates -> the columns it sets
-	deletes []string            // tables it deletes from
+	// sets are the columns an update sets to a string literal: table ->
+	// column -> the literal.
+	sets    map[string]map[string]string
+	deletes []string // tables it deletes from
 }
 
 // guard is a registered constraint: its named error and the words of its
-// definition, which name the columns it reads.
+// definition, which name the columns it reads. only is a partial unique
+// index's predicate (column -> the literal it must equal), when it is a
+// plain conjunction of such equalities.
 type guard struct {
 	named string
 	words map[string]bool
+	only  map[string]string
+}
+
+// leaves reports whether an update that sets these literals moves every row
+// it touches out of g's partial index: it sets a predicate column to
+// another literal, so no row it writes is in the index to collide.
+func (g guard) leaves(sets map[string]string) bool {
+	for col, lit := range g.only {
+		if v, ok := sets[col]; ok && v != lit {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	sqlWhere   = regexp.MustCompile(`(?is)\bWHERE\b(.*)$`)
+	sqlOrNot   = regexp.MustCompile(`(?i)\b(OR|NOT)\b`)
+	sqlEqLit   = regexp.MustCompile(`(\w+)\s*=\s*'([^']*)'`)
+	sqlSetLits = regexp.MustCompile(`(?:^|,)\s*(?:\w+\.)?(\w+)\s*=\s*'([^']*)'`)
+)
+
+// partialPredicate is a partial index's WHERE as column -> literal, or nil
+// when it has none or is more than a conjunction of col = 'lit'.
+func partialPredicate(text string) map[string]string {
+	w := sqlWhere.FindStringSubmatch(text)
+	if w == nil || sqlOrNot.MatchString(w[1]) {
+		return nil
+	}
+	out := map[string]string{}
+	for _, eq := range sqlEqLit.FindAllStringSubmatch(w[1], -1) {
+		out[strings.ToLower(eq[1])] = eq[2]
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 type fieldKey struct {
@@ -101,7 +143,7 @@ func newDBModel(module, dir string, pkgs []*packages.Package, prog *ssa.Program)
 		if !ok {
 			return nil, fmt.Errorf("app.Constraints registers %s, which no migration declares", name)
 		}
-		g := guard{named: named, words: words(c.text)}
+		g := guard{named: named, words: words(c.text), only: partialPredicate(c.text)}
 		m.guards[c.table] = append(m.guards[c.table], g)
 		for _, ref := range c.references {
 			// Deleting a row another table still references violates
@@ -146,7 +188,7 @@ func parseQuery(sql string) (string, query, bool) {
 	if match == nil {
 		return "", query{}, false
 	}
-	q := query{one: match[2] == "one", updates: map[string][]string{}}
+	q := query{one: match[2] == "one", updates: map[string][]string{}, sets: map[string]map[string]string{}}
 	for _, w := range sqlInsert.FindAllStringSubmatch(sql, -1) {
 		q.inserts = append(q.inserts, strings.ToLower(w[1]))
 	}
@@ -157,6 +199,12 @@ func parseQuery(sql string) (string, query, bool) {
 		}
 		for _, c := range sqlSetCol.FindAllStringSubmatch(u[3], -1) {
 			q.updates[table] = append(q.updates[table], strings.ToLower(c[1]))
+		}
+		for _, c := range sqlSetLits.FindAllStringSubmatch(u[3], -1) {
+			if q.sets[table] == nil {
+				q.sets[table] = map[string]string{}
+			}
+			q.sets[table][strings.ToLower(c[1])] = c[2]
 		}
 	}
 	for _, d := range sqlDelete.FindAllStringSubmatch(sql, -1) {
@@ -249,6 +297,9 @@ func (m *dbModel) violations(q query) []string {
 	}
 	for t, cols := range q.updates {
 		for _, g := range m.guards[t] {
+			if g.leaves(q.sets[t]) {
+				continue
+			}
 			for _, c := range cols {
 				if g.words[c] {
 					add(g)

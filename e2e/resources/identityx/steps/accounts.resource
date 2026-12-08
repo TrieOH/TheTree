@@ -179,7 +179,7 @@ Someone refreshes with a malformed token
     Remember The Response    ${response}
 
 They log out
-    ${response}=    IDX Logout    ${TOKENS}[access_token]    ${TOKENS}[refresh_token]
+    ${response}=    IDX Logout    ${TOKENS}[access_token]
     Remember The Response    ${response}
 
 Someone asks who they are without credentials
