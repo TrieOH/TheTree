@@ -34,7 +34,7 @@ The answer:
 | Token | Lasts in production | Send it to |
 | --- | --- | --- |
 | Access token | 1 hour | Every API call, as `Authorization: Bearer <access token>` |
-| Refresh token | 7 days | Only `POST /auth/refresh` and `POST /auth/logout` |
+| Refresh token | 7 days | Only `POST /auth/refresh` |
 
 `ACCESS_TOKEN_LIFETIME` and `REFRESH_TOKEN_LIFETIME` in `api/identityx/.env` set both. The `.example.env` sets the access token to 15 minutes, so a local session expires sooner.
 
@@ -46,21 +46,21 @@ The answer:
 
 ### Refresh when the access token is about to expire
 
-Send the refresh token in the `Refresh-Token` header to `POST /auth/refresh`. You get a new pair back. Refresh again when a call answers `token-expired`, then retry that call once.
+Send the refresh token in the `Refresh-Token` header to `POST /auth/refresh` to get a new pair. Refresh before `access_expires_at`, or once when an API call answers `token-expired` and then retry that call once. If `POST /auth/refresh` itself answers `token-expired`, the session has ended and the person needs to sign in again.
 
 ### Keep only the new pair
 
-A refresh ends the old pair at IdentityX. Save the new refresh token and use it next time. An old refresh token answers `token-revoked`.
+A refresh ends the old pair at IdentityX. Save the new refresh token and use it next time. An old refresh token answers `token-revoked` (or `token-expired` once past its end time).
 
-Run one refresh at a time. If two requests refresh with the same refresh token, only the first gets a new pair. The second gets `token-revoked`, and if it saves nothing the person is logged out.
+Run one refresh at a time. If two requests refresh with the same refresh token, only the first gets a new pair. The second gets `token-revoked`; keep the pair from the winning request rather than clearing the session on that error.
 
-### Log out with both tokens
+### Log out with the access token
 
-`POST /auth/logout` takes the access token in `Authorization` and the refresh token in `Refresh-Token`. IdentityX refuses both from then on.
+`POST /auth/logout` takes only a valid access token, in `Authorization`. It ends the whole session: IdentityX refuses that access token and the refresh token issued with it from then on. If the access token has expired (`token-expired`), refresh first and call logout with the new access token so the refresh token ends too.
 
 </Steps>
 
-After a refresh, a logout or a password reset, IdentityX refuses the old access token at once. A password reset ends every session the person had. Other backends check tokens on their own, so they accept it until it expires. If a call has to be sure, see [Asking IdentityX](#asking-identityx).
+After a refresh, a logout or a password reset, IdentityX refuses the old access token at once. A password reset ends every session the person had, including any token issued in the same second as the reset, so sign in again in the next second if a login lands right after. Other backends check tokens on their own, so they accept an old access token until it expires. If a call has to be sure, see [Asking IdentityX](#asking-identityx).
 
 ## What is inside an access token
 
@@ -74,8 +74,10 @@ The token keeps the actor under `subject`:
     "email": "user@example.com",
     "type": "human",
     "verified_at": "2026-01-01T12:00:00Z",
+    "domain": "app.example.com",
     "metadata": null
   },
+  "aud": ["0b7e..."],
   "iss": "https://identityx.com.br",
   "jti": "a41d...",
   "iat": 1767268800,
@@ -89,11 +91,13 @@ The token keeps the actor under `subject`:
 | `subject.project_id` | The actor's project, or `null` for a platform actor |
 | `subject.type` | `human`, `service` or `machine` |
 | `subject.verified_at` | When the email was verified, or `null` |
+| `subject.domain` | The project's verified domain, omitted when the project has none |
 | `subject.metadata` | Always `null` today |
+| `aud` | The project's id, or `https://identityx.com.br` for a platform actor |
 | `jti` | The token's own id |
 | `iat`, `exp` | When it was signed, and when it expires (Unix seconds) |
 
-There is no `aud` claim and no role.
+There is no role claim.
 
 ## Checking a token in a backend
 
@@ -105,7 +109,7 @@ GET https://api.identityx.trieoh.com/.well-known/jwks.json?project_id=<project i
 
 Use your own project's id. Each project signs with its own keys, so a token from another project fails the check. Leave out `project_id` for the platform's keys.
 
-The token header names its key in `kid`, and the JWKS lists each key under the same id. When a token names a `kid` you don't have, fetch the JWKS again once before you refuse it. New keys come out about every 6 days, and this is all it takes to pick them up.
+The token header names its key in `kid`, and the JWKS lists each key under the same id. When a token names a `kid` you don't have, fetch the JWKS again once before you refuse it. New keys come out about every 6 days (after a rotation, Cloudflare's edge cache can keep the previous JWKS for up to 5 minutes; see [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys)).
 
 <Tabs labels={["Go backend", "Any other language"]}>
 <Tab>
@@ -131,14 +135,14 @@ Options:
 1. Fetch the JWKS for your project and keep it for an hour.
 2. Find the key whose id matches the token's `kid`.
 3. Check the signature. The algorithm is EdDSA with Ed25519 keys.
-4. Check that `iss` is `https://identityx.com.br` and that `exp` is in the future.
+4. Check that `iss` is `https://identityx.com.br`, `aud` contains your project id, `exp` is in the future, and `subject.access_jti` is absent (only refresh tokens carry `subject.access_jti`).
 
 </Tab>
 </Tabs>
 
 ## Asking IdentityX
 
-Send the token to `GET /auth/introspect`, as `Authorization: Bearer <access token>`. IdentityX checks the token fully, including logout and refresh, and answers with the actor and how the caller signed in (`token` or `api_key`).
+Send the token to `GET /auth/introspect`, as `Authorization: Bearer <access token>`. IdentityX checks the token fully, including logout, refresh and password reset, and answers with the actor and how the caller signed in (`token` or `api_key`).
 
 Each call wakes the IdentityX container, so keep it for the calls that need it, like changing a password or moving money.
 

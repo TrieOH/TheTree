@@ -4,7 +4,7 @@
 - **Group:** Keys and tokens
 - **Summary:** How IdentityX signs, checks, renews and ends session tokens, and how the single-use tokens in emails work.
 
-IdentityX makes two kinds of tokens. Both are JWTs: signed JSON with a header and claims. Three claims matter here: `kid` in the header names the signing key, `jti` is the token's own id, and `iat` and `exp` say when it was signed and when it expires.
+IdentityX makes two kinds of tokens. Both are JWTs: signed JSON with a header and claims. Four JWT fields matter here: `kid` in the header names the signing key (on session tokens), `jti` is the token's own id, and `iat` and `exp` say when it was signed and when it expires.
 
 | Kind | Signed with | Lives in production | Code |
 | --- | --- | --- | --- |
@@ -19,10 +19,10 @@ IdentityX makes two kinds of tokens. Both are JWTs: signed JSON with a header an
 
 | Method | Called by | Does |
 | --- | --- | --- |
-| `Mint` | Login, setup, the OAuth callback | Signs a new pair with the active key |
+| `Mint` | Login, setup, `Rotate`, the OAuth callback | Signs a new pair with the active key, rotating an expired active key on demand |
 | `Verify` | The auth check on every request, and `Rotate` | Checks a token fully |
-| `Rotate` | `POST /auth/refresh` | Ends the old pair and mints a new one |
-| `Revoke` | `POST /auth/logout` | Ends the access token, and the refresh token if it still checks |
+| `Rotate` | `POST /auth/refresh` | Ends the old pair and mints a new one in one transaction |
+| `Revoke` | `POST /auth/logout` | Ends the session from its access token alone |
 | `EndSessions` | Password reset | Ends every token the actor has |
 | `JWKS` | `GET /.well-known/jwks.json` | Lists the public keys |
 
@@ -30,38 +30,43 @@ IdentityX makes two kinds of tokens. Both are JWTs: signed JSON with a header an
 
 Both tokens carry the actor's `id` and `project_id` under `subject`. The refresh token also carries `subject.access_jti`, the `jti` of the access token minted with it.
 
-- `Rotate` reads `access_jti` from the refresh token, so it can blacklist the access token too.
-- Both tokens are signed with the same key, so `access_jti` is the only way to tell them apart. `Verify` refuses a refresh token where an access token is expected, and an access token at refresh.
+- `Rotate` reads `access_jti` from the refresh token so it can blacklist the access token too.
+- `Verify` checks `access_jti` on refresh tokens against the blacklist, so logging out with the access token ends the refresh token as well.
+- Both tokens are signed with the same key, so `access_jti` is the only way to tell them apart. `Verify` accepts an access token only where an access token is expected, and a refresh token only at refresh.
 
 ### What `Verify` checks
 
 | Step | Fails with |
 | --- | --- |
-| 1. The token can be read and its header has a valid `kid` | `invalid-token`, `missing-kid`, `invalid-kid` |
-| 2. A key with that id exists | `outdated-token` |
-| 3. The key is not `retired` or `revoked` | `signing-key-retired`, `signing-key-revoked` |
-| 4. The signature and `exp` are good | `invalid-token` |
-| 5. The token is the kind the caller asked for | `invalid-token` |
-| 6. Its `jti` is not on the blacklist | `token-revoked` |
-| 7. It was signed after the actor's sessions were last ended | `token-revoked` |
+| 1. The token parses and carries `exp`, `iat` and `jti` (`requireShape`) | `invalid-token` |
+| 2. `exp` is in the future | `token-expired` |
+| 3. Its header has a valid UUID `kid` | `missing-kid`, `invalid-kid` |
+| 4. A key with that id exists | `outdated-token` |
+| 5. The key is `active` or `retiring` | `signing-key-retired`, `signing-key-revoked` |
+| 6. The signature verifies against that key | `invalid-token` |
+| 7. The token is the kind the caller asked for | `invalid-token` |
+| 8. Its `jti` is clear of the blacklist; for a refresh token, its `subject.access_jti` is clear too | `token-revoked` |
+| 9. Its `iat` is after the second the actor's sessions last ended (see [The blacklist](#the-blacklist)) | `token-revoked` |
 
-The key statuses in step 3 are described in [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys).
+Expiry runs before the key lookup so an expired token always answers `token-expired`, even after its signing key retires. If a database read fails inside `Verify`, `Verify` returns the error unmapped so the API refuses the token with a generic `500`. The key statuses in step 5 are described in [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys).
 
 ### The blacklist
 
-Ending one token adds a row to `blacklist_entries` with type `token`, the token's `jti` as the target, `refresh` or `logout` as the reason, and the token's own `exp` as its end. A row only has to last as long as its token, and the `cleanup_blacklist` job deletes expired rows once a day.
+Ending a token adds a row to `blacklist_entries` with type `token`, the token's `jti` as the target, and `refresh` or `logout` as the reason. A refresh writes two `refresh` rows (for the refresh token's `jti` and its paired access token's `jti`), and both last until the refresh token's `exp`. A `logout` row targets the access token's `jti` and lasts until `iat + REFRESH_TOKEN_LIFETIME` (`RefreshTTL`), rather than the access token's `exp`, so the paired refresh token stays refused for its whole lifetime. The `cleanup_blacklist` job deletes expired rows once a day.
 
-Ending all of an actor's tokens adds one row of type `actor`, with the actor's id as the target. Its `created_at` is the cutoff: `Verify` refuses every token whose `iat` is earlier. The row lasts one refresh token lifetime, after which every token it covers has expired. A second reset moves the cutoff forward. `iat` has whole seconds, so a token signed in the same second as the cutoff passes, and a login right after a reset works.
+Ending all of an actor's tokens adds one row of type `actor`, with the actor's id as the target. Its `created_at` sets the cutoff. Because `iat` holds whole seconds, the cutoff rounds up: `Verify` refuses every token whose `iat` is at or before the reset's second, so a session minted earlier in that second ends too, instead of keeping a refresh chain alive. A token minted by a login in that same second is refused by `Verify` as well; logging in again in the next second produces a token that passes. The row lasts one refresh token lifetime, after which every token it covers has expired. A second reset moves the cutoff forward.
 
 The table also allows the types `api_key`, `email` and `ip`. Nothing uses them yet.
 
-### Renewing, logging out, resetting
+### Minting, renewing, logging out, resetting
 
-**Refresh.** `Rotate` blacklists the old refresh token first, and that row is also its claim on the token. If two refreshes with the same token arrive together, both pass `Verify`, but only the first one adds the row. The second answers `token-revoked` and mints nothing. If a blacklist insert fails, `Rotate` returns the error and mints nothing.
+**Minting.** `Mint` signs only with an unexpired `active` signing key. If the scope's active signing key is already past `expires_at` (for example, because the rotation job missed a run), `Mint` calls `keys.Ensure` on that scope first and signs with the fresh key. If that rotation fails, `Mint` signs nothing and returns an unmapped error (`the scope's signing key has expired and could not be rotated`), so the API logs the cause and answers `500`.
 
-**Logout.** `Revoke` blacklists the access token by its own `jti`, then the refresh token by its own `jti` if that token still checks. A refresh token that no longer checks doesn't fail the logout. The auth check runs before `Revoke`, so the access token was already checked in full.
+**Refresh.** `Rotate` verifies the refresh token, then runs its blacklist writes, reloads the actor for fresh claims, and calls `Mint`, all in one transaction. It inserts `refresh` rows for both the refresh token and its paired access token. Because `blacklist_entries` allows one row per `(type, target)` and logout receives only the access token, inserting the access token's row is the claim on the session: of two concurrent refreshes with the same token, only the first one adds that row and goes on, while the second answers `token-revoked` and mints nothing. If a logout commits before `Rotate` writes, `Rotate` sees that row already there, rolls back, and answers `token-revoked`. (If `Rotate` commits first, the old pair is already revoked and a racing logout that already passed the auth check finishes cleanly.) If any step inside the transaction fails, the whole transaction rolls back, so the old pair survives and a retry works.
 
-**Password reset.** `authn` changes the hash and calls `EndSessions`, in one transaction. Every token signed before the reset stops working at IdentityX. Other APIs check tokens on their own, so they accept an old access token until it expires, at most an hour later.
+**Logout.** `Revoke` takes only the access token. Because the auth check has already verified the access token in full, `Revoke` skips re-checking the signature, expiry and blacklist; it checks the token's shape (`requireShape`) and signing key, then adds one `logout` blacklist row for the access token's `jti` lasting until `iat + REFRESH_TOKEN_LIFETIME` (`RefreshTTL`). Because `Verify` checks `subject.access_jti` on every refresh token, that single row ends both the access token and the refresh token issued with it. If the blacklist insert fails, `Revoke` returns the error.
+
+**Password reset.** `authn` changes the hash and calls `EndSessions`, in one transaction. Every token signed before or in the reset's second stops working at IdentityX. Other APIs check tokens on their own, so they accept an old access token until it expires, at most an hour later.
 
 ## Action tokens
 
@@ -91,4 +96,4 @@ Verifying an email twice succeeds when the account is already verified. `Redeem`
 
 ## Tests
 
-`internal/tokens/manager_test.go` and `action_tokens_test.go` test these rules with a fixed clock. Use `WithClock` or `WithActionTokenClock` to test a lifetime without sleeping.
+`internal/tokens/manager_test.go` tests these rules with a fixed clock (`WithClock`), and `lifecycle_oracle_test.go` checks the session lifecycle rules against generated call sequences and injected database failures. `action_tokens_test.go` tests action tokens (`WithActionTokenClock` is available when a test needs a fixed clock).

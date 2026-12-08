@@ -30,8 +30,8 @@ Settings that change behavior:
 | Variable | Value | Effect |
 | --- | --- | --- |
 | `ACCESS_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | Must be set; `1h` and `168h` in production | Token lifetimes |
-| `IDENTITY_X_KEY_LIFETIME` | Must be set; `168h` in production | How long a signing key lives |
-| `ROTATE_KEYS_JOB_DURATION` | Must be set; `24h` in production | A key is rotated once less than this much of its life is left. Locally it is also how often `keys.rotate` runs. On Cloudflare the daily cron runs it instead. It must be shorter than `IDENTITY_X_KEY_LIFETIME`. |
+| `IDENTITY_X_KEY_LIFETIME` | Must be set; `168h` in production | How long a signing or encryption key lives |
+| `ROTATE_KEYS_JOB_DURATION` | Must be set; `24h` in production | A key is rotated once at most this much of its life is left. Locally it is also how often `keys.rotate` runs. On Cloudflare the daily cron runs it instead, so keep this at `24h` or more there. Keep it positive and shorter than `IDENTITY_X_KEY_LIFETIME`. |
 | `CORS_ALLOWED_ORIGINS` | Must be set | Which apps may call the API from a browser |
 | `RATE_LIMIT_RPS`, `RATE_LIMIT_BURST` | `400`, `20` | The rate limit for each container |
 | `DISABLE_RATE_LIMIT` | `false` | Turns the rate limit off |
@@ -80,11 +80,12 @@ Nothing pings IdentityX to check that it is up, because each call would wake the
 | --- | --- |
 | Every route except `/auth/setup` answers `setup-required` | The database has no actor yet. Run setup: [First boot](/services/identityx/docs/first-boot). |
 | The boot fails with `ENCRYPTION_KEY can't open the stored keys` | `ENCRYPTION_KEY` is not the key the stored keys were sealed with. Set the right one. |
-| The boot fails on `ROTATE_KEYS_JOB_DURATION` | It is not shorter than `IDENTITY_X_KEY_LIFETIME`. Fix the two values. |
-| Other APIs refuse new tokens right after a rotation | Wait up to 5 minutes for the edge copy. If the errors last longer: [Edge Worker and cache](/services/identityx/docs/edge-worker-and-cache). |
+| The boot fails on `ROTATE_KEYS_JOB_DURATION` | `ROTATE_KEYS_JOB_DURATION` must be shorter than `IDENTITY_X_KEY_LIFETIME`. Shorten `ROTATE_KEYS_JOB_DURATION` or raise `IDENTITY_X_KEY_LIFETIME`. |
+| Logins or refreshes answer `500` | Check `identityx-container` in `trieoh-logs` for `the scope's signing key has expired and could not be rotated`. Fix the wrapped database or vault error, then retry or restart the container so boot runs `EnsureAll`. |
+| Other APIs refuse new tokens right after a rotation (or still accept a revoked key) | Wait up to 5 minutes for the edge copy. If the errors last longer, check `trieoh-logs` for `could not announce a JWKS change` and clear the KV copy: [Edge Worker and cache](/services/identityx/docs/edge-worker-and-cache). |
 | A verify or reset email never arrives | [Email delivery](/services/identityx/docs/email-delivery) |
 | The log says `constraint registry drift` | [Database](/services/identityx/docs/database) |
 | A browser call fails with a CORS error | The app's origin is not in `CORS_ALLOWED_ORIGINS`. Add it in `cloudflare/wrangler.jsonc` and release. |
-| No container starts at all | The month's container budget is used up. The Metrics page shows it. Containers start again in the next billing cycle. The cap is `LIMIT_GIB_SECONDS` in `lib/ts/container-budget/src/index.ts`. Jobs queued meanwhile are lost, see [Background jobs](/services/identityx/docs/background-jobs). |
+| No container starts at all | The month's container budget is used up. The Metrics page shows it. Containers start again in the next billing cycle. The cap is `LIMIT_GIB_SECONDS` in `lib/ts/container-budget/src/index.ts`. Jobs queued meanwhile are lost; see [Background jobs](/services/identityx/docs/background-jobs). |
 
 Incident reports that name IdentityX are listed on its docs page, after the decisions.

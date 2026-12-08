@@ -63,7 +63,7 @@ On Cloudflare the container sleeps between requests, so the cron is the only thi
 
 `tos_update_email.send`: one job sends the notice to every human actor with an email. A failed address is logged and skipped, so the others still go out. If the whole job runs again, everyone gets the notice again, because nothing records who was already sent one.
 
-`keys.rotate`: two runs at the same time can't both rotate the same key. They can both create a key that was missing, though. See [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys).
+`keys.rotate`: running this job twice or in parallel is safe. A rotation moves a key from `active` to `retiring` only while it is still `active`, so a rival run skips creating a second replacement. For a missing key, the `uniq_crypto_keys_active` index allows one `active` key per scope (platform or project) and type; a run that loses that race hits the constraint, treats the key as already made, and succeeds. See [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys).
 
 `cleanup_blacklist`, `cleanup_action_tokens`: the checks already ignore expired rows, so these only keep the tables small. Running them twice does no harm.
 
