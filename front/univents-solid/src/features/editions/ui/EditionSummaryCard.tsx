@@ -31,6 +31,8 @@ export function EditionSummaryCard(props: { edition: EditionI; eventSlug: string
           <img
             src={bannerOrLogo()}
             alt={props.edition.name}
+            loading="lazy"
+            decoding="async"
             class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
         ) : (

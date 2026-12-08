@@ -107,6 +107,8 @@ function EventContent(props: { event: EventI; editionId?: string }) {
             <img
               src={bannerUrl()}
               alt={event.full_name}
+              decoding="async"
+              fetchpriority="high"
               class="h-full w-full object-cover"
             />
           ) : (

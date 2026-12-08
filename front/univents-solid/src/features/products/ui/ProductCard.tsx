@@ -86,6 +86,8 @@ function VariantCard(props: {
             <img
               src={resolveStorageUrl(images[image()])}
               alt={props.variant.name}
+              loading="lazy"
+              decoding="async"
               class="size-full object-cover"
             />
           ) : (
