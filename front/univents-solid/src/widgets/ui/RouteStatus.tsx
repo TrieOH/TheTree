@@ -37,6 +37,8 @@ function HomeLink() {
  */
 export function RouteError(props: ErrorComponentProps) {
   const router = useRouter();
+  // The panel hides the raw message on purpose; keep it reachable for debugging.
+  console.error("[route-error]", props.error);
   const failure = () => classifyError(props.error);
   const fromService = () => failure().transient || failure().kind === "unauthorized";
 
