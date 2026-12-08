@@ -99,7 +99,7 @@ export function usage(name: string, v: Values): string {
       break;
     case "Combobox":
       setup = state(q("value"));
-      jsx = `<Combobox value={value()} onChange={setValue} options={[{ value: "1", label: "Opção 1" }, { value: "2", label: "Opção 2" }]} ${prop("placeholder")} />`;
+      jsx = `<Combobox value={value()} onChange={setValue} options={[{ value: "1", label: "Opção 1" }, { value: "2", label: "Opção 2" }]} ${prop("placeholder")} ${prop("variant")} ${v.variant === "underline" ? prop("label") : ""} />`;
       break;
     case "Tabs": {
       const panel = (text: string) => (v.panels ? `, content: <p>${text}</p>` : "");
@@ -258,7 +258,7 @@ export function usage(name: string, v: Values): string {
       "autocomplete",
       "inputmode",
     ],
-    Textarea: ["required", "readonly", "rows", "name"],
+    Textarea: ["variant", "required", "readonly", "rows", "name"],
     Field: ["required", "name"],
     Combobox: ["disabled", "searchPlaceholder", "emptyMessage"],
     CodeBlock: ["filename", "showLineNumbers", "format"],

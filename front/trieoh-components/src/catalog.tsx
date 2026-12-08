@@ -696,7 +696,7 @@ export function createCatalog(options: {
         select("position", "Posição", ["left", "right"]),
         select("alignment", "Alinhamento", ["start", "center", "end"]),
         select("size", "Tamanho", ["sm", "md", "lg"]),
-        select("variant", "Variante", ["card", "plain"]),
+        select("variant", "Variante", ["card", "plain", "underline"]),
         select("controlShape", "Shape do controle", shapes),
         text("indeterminate", "Estado misto"),
         text("required", "Obrigatório"),
@@ -712,7 +712,7 @@ export function createCatalog(options: {
           position={v.position as "left" | "right"}
           alignment={v.alignment as "start" | "center" | "end"}
           size={v.size as "sm" | "md" | "lg"}
-          variant={v.variant as "card" | "plain"}
+          variant={v.variant as "card" | "plain" | "underline"}
           controlShape={v.controlShape as Shape}
           indeterminate={!!v.indeterminate}
           required={!!v.required}
@@ -976,7 +976,7 @@ export function createCatalog(options: {
     {
       name: "InputLabel",
       group: "Formulários",
-      description: "Campo com rótulo integrado em quatro estilos. O sublinhado ganha fundo ao passar o mouse ou receber foco.",
+      description: "Campo com rótulo integrado em quatro estilos. O sublinhado ganha fundo ao passar o mouse.",
       defaults: {
         label: "Nome completo",
         variant: "underline",
@@ -1012,6 +1012,7 @@ export function createCatalog(options: {
       group: "Formulários",
       description: "Campo de texto com múltiplas linhas.",
       defaults: {
+        variant: "default",
         placeholder: "Conte um pouco sobre o projeto…",
         disabled: false,
         required: false,
@@ -1026,6 +1027,7 @@ export function createCatalog(options: {
         resize: "",
       },
       controls: [
+        select("variant", "Variante", ["default", "underline"]),
         text("placeholder", "Placeholder"),
         text("disabled", "Desabilitado"),
         text("required", "Obrigatório"),
@@ -1041,6 +1043,7 @@ export function createCatalog(options: {
       ],
       render: (v, update) => (
         <Textarea
+          variant={v.variant as "default" | "underline"}
           class={String(v.class)}
           shape={v.shape as Shape}
           placeholder={String(v.placeholder)}
@@ -1120,6 +1123,8 @@ export function createCatalog(options: {
       group: "Formulários",
       description: "Seleção de uma opção com busca por texto.",
       defaults: {
+        variant: "default",
+        label: "Cidade",
         placeholder: "Selecione uma cidade",
         value: "",
         disabled: false,
@@ -1127,6 +1132,8 @@ export function createCatalog(options: {
         emptyMessage: "Nenhum resultado encontrado",
       },
       controls: [
+        select("variant", "Variante", ["default", "underline"]),
+        text("label", "Rótulo do sublinhado"),
         text("placeholder", "Placeholder"),
         text("disabled", "Desabilitado"),
         text("searchPlaceholder", "Placeholder de busca"),
@@ -1135,6 +1142,8 @@ export function createCatalog(options: {
       ],
       render: (v, update) => (
         <Combobox
+          variant={v.variant as "default" | "underline"}
+          label={String(v.label)}
           class={String(v.class)}
           shape={v.shape as Shape}
           disabled={!!v.disabled}

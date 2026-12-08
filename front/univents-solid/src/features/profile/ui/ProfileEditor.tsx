@@ -1,4 +1,4 @@
-import { Button, Checkbox as Toggle, Input, Textarea } from "@trieoh/ui-solid";
+import { Button, Checkbox as Toggle, InputLabel, Textarea } from "@trieoh/ui-solid";
 import { Show, createSignal, onSettled, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import ArrowLeftIcon from "~icons/lucide/arrow-left";
@@ -239,12 +239,14 @@ export function ProfileEditor(props: {
             <div class="space-y-5">
               <Card title="Sobre mim" icon={<CircleUser />}>
                 <Textarea
+                  variant="underline"
+                  aria-label="Sobre mim"
                   value={profile().aboutMe ?? ""}
                   onInput={(event) =>
                     update("aboutMe", event.currentTarget.value)
                   }
                   placeholder="Conte um pouco sobre você, sua experiência e seus interesses…"
-                  class="min-h-32 border-border p-3 shadow-none focus:border-primary"
+                  class="min-h-32 p-3"
                 />
               </Card>
               <Card title="Idiomas" icon={<Languages />}>
@@ -286,6 +288,8 @@ export function ProfileEditor(props: {
             <aside class="space-y-5">
               <Card title="Privacidade" icon={<LockKeyhole />}>
                 <Toggle
+                  variant="plain"
+                  class="min-h-10 py-2"
                   label="Ocultar nome legal"
                   checked={profile().visibility?.hideLegalName === true}
                   onChange={(checked) =>
@@ -353,18 +357,16 @@ function Field(props: {
   type?: "text" | "url" | "email";
 }) {
   return (
-    <label class="block space-y-2.5 text-sm font-medium">
-      {props.label}
-      <Input
-        type={props.type ?? "text"}
-        value={props.value}
-        placeholder={props.placeholder}
-        autocomplete={props.autocomplete}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-        onBlur={(event) => props.onBlur?.(event.currentTarget.value)}
-        class="h-10 border-border shadow-none focus:border-primary"
-      />
-    </label>
+    <InputLabel
+      variant="underline"
+      label={props.label}
+      type={props.type ?? "text"}
+      value={props.value}
+      placeholder={props.placeholder}
+      autocomplete={props.autocomplete}
+      onInput={(event) => props.onInput(event.currentTarget.value)}
+      onBlur={(event) => props.onBlur?.(event.currentTarget.value)}
+    />
   );
 }
 
@@ -391,12 +393,10 @@ function PronounsField(props: {
     !options.some((option) => option.value === initialValue),
   );
   return (
-    <label class="block space-y-2.5 text-sm font-medium">
-      {props.label}
+    <div class="space-y-2.5">
       <Combobox
-        class="block"
-        shape="soft"
-        triggerClass="h-10 focus:border-primary"
+        variant="underline"
+        label={props.label}
         value={otherSelected() ? "Outros" : props.value}
         options={options}
         placeholder="Selecione seus pronomes"
@@ -411,17 +411,18 @@ function PronounsField(props: {
         }}
       />
       <Show when={otherSelected()}>
-        <Input
+        <InputLabel
+          variant="underline"
+          label="Pronomes personalizados"
           value={custom()}
           placeholder="Digite seus pronomes"
           onInput={(event) => {
             setCustom(event.currentTarget.value);
             props.onInput(event.currentTarget.value || "Outros");
           }}
-          class="h-10 border-border shadow-none focus:border-primary"
         />
       </Show>
-    </label>
+    </div>
   );
 }
 
@@ -470,7 +471,9 @@ function LanguagesField(props: {
           ))}
         </div>
       </Show>
-      <Input
+      <InputLabel
+        variant="underline"
+        label="Adicionar idioma"
         value={draft()}
         placeholder="Digite um idioma e pressione Enter"
         autocomplete="off"
@@ -482,7 +485,6 @@ function LanguagesField(props: {
             add(draft());
           }
         }}
-        class="h-10 border-border shadow-none focus:border-primary"
       />
     </div>
   );
@@ -519,23 +521,24 @@ function SocialFields(props: {
     <div class="space-y-3">
       <div class="mt-5 grid gap-3 sm:grid-cols-2">
         {networks.map(([key, label, placeholder]) => (
-          <label class="min-w-0 space-y-1.5">
+          <div class="min-w-0 space-y-1.5">
             <div class="relative">
-              <span class="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center rounded-l-md border border-border bg-primary text-xs font-bold text-primary-foreground [&>svg]:size-4">
+              <span aria-hidden="true" class="pointer-events-none absolute bottom-2.5 inset-s-3 z-10 flex size-5 items-center justify-center text-xs font-bold text-muted-foreground [&>svg]:size-4">
                 {renderSocialIcon(key, label)}
               </span>
-              <Input
+              <InputLabel
+                variant="underline"
+                label={label}
                 value={props.value[key] ?? ""}
                 placeholder={placeholder}
                 autocomplete="off"
-                aria-label={label}
                 onInput={(event) =>
                   updateNetwork(key, event.currentTarget.value)
                 }
                 onBlur={(event) =>
                   updateNetwork(key, normalize(event.currentTarget.value))
                 }
-                class="h-10 min-w-0 border-border pl-12 shadow-none focus:border-primary"
+                inputClass="min-w-0 ps-10"
               />
             </div>
             {props.value[key] && (
@@ -546,7 +549,7 @@ function SocialFields(props: {
                 {socialHref(key, normalize(props.value[key] ?? ""))}
               </p>
             )}
-          </label>
+          </div>
         ))}
       </div>
     </div>
@@ -571,18 +574,14 @@ function TimezoneField(props: {
     label: zone.replaceAll("_", " "),
   }));
   return (
-    <label class="block space-y-1.5 text-sm font-medium">
-      Fuso horário
-      <Combobox
-        class="block"
-        shape="soft"
-        triggerClass="h-10 focus:border-primary"
-        value={props.value}
-        options={options}
-        placeholder="Selecione o fuso horário"
-        searchPlaceholder="Buscar cidade ou fuso…"
-        onChange={props.onInput}
-      />
-    </label>
+    <Combobox
+      variant="underline"
+      label="Fuso horário"
+      value={props.value}
+      options={options}
+      placeholder="Selecione o fuso horário"
+      searchPlaceholder="Buscar cidade ou fuso…"
+      onChange={props.onInput}
+    />
   );
 }
