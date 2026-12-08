@@ -1,4 +1,4 @@
-import { Match, Show, Switch, createMemo } from "solid-js";
+import { Match, Show, Switch, createMemo, createSignal, onCleanup } from "solid-js";
 import { useQuery } from "@trieoh/front-core-solid";
 import { userBadgesQueryOptions } from "@/features/badges/api";
 import { allProfileBadges } from "@/features/badges/model/profile-badges";
@@ -12,6 +12,9 @@ import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 import { ProfileCard } from "./ProfileCard";
 import { ProfileEmptyState } from "./ProfileEmptyState";
 import { PROFILE_TAB_LABELS, type ProfileTab } from "../model/profile-tabs";
+
+/** How long the badges wait for their locations before showing without them. */
+const LOCATION_GRACE_MS = 150;
 
 export function ProfileTabContent(props: {
   tab: Exclude<ProfileTab, "about">;
@@ -50,10 +53,15 @@ function BadgesTab(props: {
   participantName: string;
 }) {
   const badgesQuery = useQuery(() => userBadgesQueryOptions(props.actorId));
-  // Badges print their edition's location. It arrives from a second request;
-  // rendering them before it lands would swap the text in after first paint, so
-  // the tab waits for it to settle. A failed lookup just leaves it blank.
+  // Badges print their edition's location, which comes from a chain of
+  // requests (events, then their editions). Waiting briefly avoids swapping the
+  // text in right after first paint, but the tab never holds the badges back
+  // for the whole chain: past the grace period they render and the location
+  // fills in when it lands. A failed lookup just leaves it blank.
   const locationsQuery = useQuery(() => badgeEditionLocationsQueryOptions(props.actorId));
+  const [graceOver, setGraceOver] = createSignal(false);
+  const grace = setTimeout(() => setGraceOver(true), LOCATION_GRACE_MS);
+  onCleanup(() => clearTimeout(grace));
   const locations = createMemo(
     () => new Map(Object.entries(locationsQuery().data ?? {})),
   );
@@ -66,7 +74,7 @@ function BadgesTab(props: {
     >
       {(badges) => (
         <Show
-          when={!locationsQuery().isLoading}
+          when={!locationsQuery().isLoading || graceOver()}
           fallback={<CollectionSkeleton tab="badges" />}
         >
           <ProfileBadges

@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { Show, createMemo, type Accessor } from "solid-js";
-import { useQuery } from "@trieoh/front-core-solid";
+import { Show, createEffect, createMemo, type Accessor } from "solid-js";
+import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
+import { userBadgesQueryOptions } from "@/features/badges/api";
 import {
   type LoadProfile,
   profileKeys,
@@ -70,6 +71,15 @@ export function ProfileView(props: ProfileViewProps): JSX.Element {
   // queries that need a session.
   const activeTab = createMemo<ProfileTab>(() =>
     isProfileTabAvailable(props.activeTab, own()) ? props.activeTab : "about",
+  );
+  // The badges tab is one click away and its data is a single cheap request:
+  // have it in the cache before the click so the tab opens at once.
+  const queryClient = useQueryClient();
+  createEffect(
+    () => data()?.actor_id,
+    (actorId) => {
+      if (actorId) void queryClient.prefetchQuery(userBadgesQueryOptions(actorId));
+    },
   );
   const publicIdentifier = createMemo(
     () => data()?.handle ?? data()?.actor_id ?? props.actorId,
