@@ -1,3 +1,4 @@
+import { ProfileCollection } from "@/shared/ui/ProfileCollection";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
@@ -32,7 +33,9 @@ export function UserCertificationsSection(
   props: UserCertificationsSectionProps,
 ): JSX.Element {
   const eventsQuery = useQuery(() => allPublicEventsQueryOptions());
-  const events = createMemo<EventI[]>(() => (eventsQuery().data ?? []) as EventI[]);
+  const events = createMemo<EventI[]>(
+    () => (eventsQuery().data ?? []) as EventI[],
+  );
 
   return (
     <Show
@@ -46,18 +49,32 @@ export function UserCertificationsSection(
         </div>
       }
     >
-      <div class="flex flex-wrap items-start justify-center gap-3 sm:justify-start">
-        <For each={props.certifications}>
-          {(certification) => (
-            <CertificateProfileCard
-              certification={certification}
-              participantName={props.participantName}
-              events={events()}
-              eventsLoading={eventsQuery().isLoading}
-            />
-          )}
-        </For>
-      </div>
+      <ProfileCollection
+        items={props.certifications}
+        itemLabel="certificados"
+        filterLabel="Todas as situações"
+        filters={[
+          { value: "valid", label: "Válidos" },
+          { value: "invalid", label: "Inválidos" },
+        ]}
+        filterBy={(certificate) => (certificate.valid ? "valid" : "invalid")}
+        searchPlaceholder="Buscar pelo código de verificação"
+        searchFields={["verification_hash"]}
+        renderItems={(slice) => (
+          <div class="flex flex-wrap items-start justify-center gap-3 sm:justify-start">
+            <For each={slice}>
+              {(certification) => (
+                <CertificateProfileCard
+                  certification={certification}
+                  participantName={props.participantName}
+                  events={events()}
+                  eventsLoading={eventsQuery().isLoading}
+                />
+              )}
+            </For>
+          </div>
+        )}
+      />
     </Show>
   );
 }
@@ -75,7 +92,9 @@ function CertificateProfileCard(props: {
   }));
 
   const template = createMemo(() =>
-    getCertificationTemplateOrDefault(templateQuery().data as CertificationTemplateI | undefined),
+    getCertificationTemplateOrDefault(
+      templateQuery().data as CertificationTemplateI | undefined,
+    ),
   );
 
   const editionQuery = useQuery(() =>
@@ -124,7 +143,9 @@ function CertificateProfileCard(props: {
     }>;
     const progId = props.certification.program_id;
     return list
-      .filter((p) => p.status === "attended" && (!progId || p.program.id === progId))
+      .filter(
+        (p) => p.status === "attended" && (!progId || p.program.id === progId),
+      )
       .map((p) => p.occurrence);
   });
 
@@ -194,15 +215,22 @@ function CertificateProfileCard(props: {
         class="block max-w-full cursor-pointer transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg overflow-hidden shadow-xs hover:shadow-md"
         style={{
           width: `${width}px` as `${number}px`,
-          height: `${height()}px` as `${number}px`,
           "max-width": "100%",
         }}
         aria-label={`Abrir certificado de ${scopeName()}`}
       >
-        <CertificateTemplateStaticView
-          template={template()}
-          variables={variables()}
-        />
+        <div style={{ height: `${height()}px` }}>
+          <CertificateTemplateStaticView
+            template={template()}
+            variables={variables()}
+          />
+        </div>
+        <div class="flex items-center justify-between gap-2 border-t border-border bg-card px-3 py-2 text-sm">
+          <span class="truncate font-medium">{scopeName()}</span>
+          <span class="shrink-0 text-xs text-muted-foreground">
+            Ver certificado
+          </span>
+        </div>
       </Link>
     </Show>
   );

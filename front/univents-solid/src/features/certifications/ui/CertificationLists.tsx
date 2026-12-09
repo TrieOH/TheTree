@@ -255,7 +255,7 @@ export function CertificationList(props: CertificationListProps): JSX.Element {
             itemLabel="certificados"
             emptyState={
               <EmptyState
-                class="border-0 bg-transparent px-0 py-8 shadow-none"
+                variant="plain"
                 icon={<Award class="size-6 text-foreground/70" />}
                 eyebrow="Certificados emitidos"
                 title="Nenhum certificado emitido"
@@ -518,7 +518,7 @@ export function CertificationEmissionErrorsList(props: {
             itemLabel="erros de emissão"
             emptyState={
               <EmptyState
-                class="border-0 bg-transparent px-0 py-8 shadow-none"
+                variant="plain"
                 icon={<AlertTriangle class="size-6 text-foreground/70" />}
                 eyebrow="Erros de emissão"
                 title="Nenhum erro registrado"

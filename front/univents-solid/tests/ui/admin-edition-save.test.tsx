@@ -77,6 +77,28 @@ describe("edition save notifications and writes", () => {
     expect(state.success).toHaveBeenCalledExactlyOnceWith("Edição atualizada com sucesso!");
   });
 
+  it("edits the edition description and allows clearing it for the event fallback", async () => {
+    state.editions = [{ ...edition, description: "[seed local]" }];
+    render(() => <Page />);
+    fireEvent.click(screen.getByLabelText("Editar Edição 2026"));
+    const description = await screen.findByLabelText("Descrição da edição");
+    expect(description).toHaveValue("[seed local]");
+    await fireEvent.input(description, { target: { value: "" } });
+    submit();
+    await waitFor(() => expect(state.patch).toHaveBeenCalledTimes(1));
+    expect(state.patch.mock.calls[0]![0].data.description).toBeNull();
+  });
+
+  it("saves the description entered in the edition editor", async () => {
+    state.editions = [edition];
+    render(() => <Page />);
+    fireEvent.click(screen.getByLabelText("Editar Edição 2026"));
+    await fireEvent.input(await screen.findByLabelText("Descrição da edição"), { target: { value: "Apresentação desta edição" } });
+    submit();
+    await waitFor(() => expect(state.patch).toHaveBeenCalledTimes(1));
+    expect(state.patch.mock.calls[0]![0].data.description).toBe("Apresentação desta edição");
+  });
+
   it("reports a failed update once and keeps the editor open", async () => {
     state.editions = [edition];
     state.patch.mockRejectedValue(new Error("Falha ao gravar"));

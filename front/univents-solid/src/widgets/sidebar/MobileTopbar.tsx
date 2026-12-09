@@ -53,7 +53,7 @@ export function MobileTopbar(): JSX.Element {
 
         <div class="flex min-w-0 items-center gap-2">
           <div class="size-8 shrink-0">
-            <Logo variant="icon" />
+            <Logo home variant="icon" />
           </div>
           <h1 class="truncate text-sm font-semibold text-foreground">
             {label().title}

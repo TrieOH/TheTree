@@ -1,38 +1,28 @@
 import type { JSX } from "@solidjs/web";
-import type { ParentProps } from "solid-js";
-import { AuthLayout } from "@trieoh/identityx-sdk-ts-solid";
+import { Show, type ParentProps } from "solid-js";
 import Logo from "@/shared/ui/Logo";
 
 export function AuthActionPage(
   props: ParentProps<{ title?: string; description?: string }>,
 ): JSX.Element {
   return (
-    <div class="relative [&>main]:py-16 [&>main]:pt-52 md:[&>main]:pt-56 [&>main]:pb-28">
-      <div class="absolute left-1/2 top-16 md:top-20 z-20 w-32 md:w-40 -translate-x-1/2">
-        <Logo
-          variant="complete"
-          priority
-          imgClassName="h-auto max-h-16 md:max-h-20"
-        />
-      </div>
-
-      <AuthLayout>
-        <div class="w-full max-w-md z-10 flex flex-col">
-          <div class="text-center mb-6">
-            {props.title && (
-              <h1 class="font-heading text-3xl font-bold tracking-tight mb-2">
-                {props.title}
-              </h1>
-            )}
-            {props.description && (
-              <p class="text-muted-foreground text-sm mb-4">
-                {props.description}
-              </p>
-            )}
-          </div>
-          {props.children}
+    <main class="relative isolate grid min-h-svh place-items-center px-6 pb-28 pt-10">
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_24rem_19rem_at_50%_42%,color-mix(in_oklab,var(--primary)_7%,transparent),transparent)] sm:bg-[radial-gradient(ellipse_31rem_22rem_at_50%_42%,color-mix(in_oklab,var(--primary)_7%,transparent),transparent)]"
+      />
+      <div class="w-full max-w-sm">
+        <div class="mb-8 w-28 sm:mb-10 sm:w-32">
+          <Logo home variant="complete" priority imgClassName="h-auto" />
         </div>
-      </AuthLayout>
-    </div>
+        <Show when={props.title}>
+          <header class="mb-6 space-y-2">
+            <h1 class="text-xl font-semibold tracking-tight sm:text-2xl">{props.title}</h1>
+            <p class="text-sm leading-relaxed text-muted-foreground">{props.description}</p>
+          </header>
+        </Show>
+        {props.children}
+      </div>
+    </main>
   );
 }

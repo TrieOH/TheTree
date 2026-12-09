@@ -1,3 +1,4 @@
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
   getOccurrence,
@@ -41,19 +42,20 @@ export const programPageQueryOptions = (
   slug: string,
   authenticated: boolean,
   client: QueryClient,
+  editionId?: string,
 ) => ({
-  queryKey: programKeys.page(slug, authenticated),
+  queryKey: [...programKeys.page(slug, authenticated), editionId ?? null],
   queryFn: async (): Promise<ProgramPageData | null> => {
-    const event = await client.fetchQuery(publicEventBySlugQueryOptions(slug));
+    const event = await client.query(publicEventBySlugQueryOptions(slug));
     if (!event) return null;
-    const editions = await client.fetchQuery(allPublicEditionsQueryOptions(event.id));
-    const edition = editions.find((item) => new Date(item.ends_at).getTime() >= Date.now()) ?? editions.at(-1);
+    const editions = await client.query(allPublicEditionsQueryOptions(event.id));
+    const edition = selectPublicEdition(editions, editionId);
     if (!edition) return { event, edition: null, programs: [], occurrences: [], heldTicket: null, participations: [], authenticated };
     const [programs, occurrences, heldTicket, participations] = await Promise.all([
-      client.fetchQuery(programsQueryOptions(edition.id)),
-      client.fetchQuery(occurrencesQueryOptions(edition.id)),
-      authenticated ? degradeTo(client.fetchQuery(myTicketQueryOptions(edition.id)), null) : null,
-      authenticated ? degradeTo(client.fetchQuery(myParticipationsQueryOptions(edition.id)), []) : [],
+      client.query(programsQueryOptions(edition.id)),
+      client.query(occurrencesQueryOptions(edition.id)),
+      authenticated ? degradeTo(client.query(myTicketQueryOptions(edition.id)), null) : null,
+      authenticated ? degradeTo(client.query(myParticipationsQueryOptions(edition.id)), []) : [],
     ]);
     return { event, edition, programs, occurrences, heldTicket, participations, authenticated };
   },

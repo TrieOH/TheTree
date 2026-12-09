@@ -97,8 +97,8 @@ function AdminEventEditionsRoute(): JSX.Element {
             ends_at: values.ends_at,
             location_name: values.location_name ?? currentTarget.location_name ?? null,
             location_description: values.location_description ?? currentTarget.location_description ?? null,
-            tagline: values.tagline ?? currentTarget.tagline ?? null,
-            description: values.description ?? currentTarget.description ?? null,
+            tagline: values.tagline ?? null,
+            description: values.description ?? null,
             contact_email: values.contact_email ?? currentTarget.contact_email ?? null,
             registration_opens_at: values.registration_opens_at ?? currentTarget.registration_opens_at ?? null,
             logo_url: values.logo_url ?? currentTarget.logo_url ?? null,
@@ -257,7 +257,7 @@ function AdminEventEditionsContent(props: {
       itemLabel="edições"
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none"
+          variant="plain"
           icon={<CalendarDays class="size-6 text-foreground/70" />}
           eyebrow="Edições do evento"
           title="Nenhuma edição cadastrada"

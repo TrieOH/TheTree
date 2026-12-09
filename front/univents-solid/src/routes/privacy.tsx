@@ -1,29 +1,54 @@
-import { createFileRoute } from "@tanstack/solid-router";
-import type { JSX } from "@solidjs/web";
 import Shield from "~icons/lucide/shield";
+import { createFileRoute } from "@tanstack/solid-router";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
-const ShieldIcon = Shield as unknown as () => JSX.Element;
+const sections = [
+  {
+    title: "Conta e perfil",
+    content:
+      "Ao criar uma conta ou configurar seu perfil, você fornece informações como e-mail, nome e nome de usuário. Esses dados permitem identificar sua conta, autenticar seu acesso e associar inscrições, compras e certificados ao seu perfil.",
+  },
+  {
+    title: "Inscrições, compras e presentes",
+    content:
+      "O Univents registra os itens, valores e status dos pedidos para confirmar inscrições, consultar compras e gerar recibos. Se um ingresso for comprado como presente, o nome e o e-mail informados identificam quem vai recebê-lo. A organização do evento pode acessar os dados de inscrição e de pedidos necessários para administrar sua edição.",
+  },
+  {
+    title: "Processamento de pagamentos",
+    content:
+      "O e-mail e o CPF ou CNPJ podem ser enviados ao serviço de pagamento para processar a transação. No cartão, você informa número, validade e código de segurança em campos do Mercado Pago. O Univents recebe um token para processar o pagamento e não armazena esses três dados do cartão. O CPF ou CNPJ não é gravado no registro do pedido do Univents. O e-mail do pagador pode ficar registrado para identificar a compra e auxiliar no atendimento de reembolsos.",
+  },
+  {
+    title: "Certificados e verificação",
+    content:
+      "Quando o evento disponibiliza um certificado, seus dados de participação podem ser usados para emiti-lo. Certificados que têm link de verificação podem apresentar informações do documento a quem acessar esse link.",
+  },
+  {
+    title: "Dados armazenados no navegador",
+    content:
+      "O Univents usa armazenamento no navegador para manter o carrinho, a preferência de tema e informações necessárias para acompanhar o checkout. Limpar os dados locais pode apagar essas preferências e itens ainda não comprados.",
+  },
+  {
+    title: "Análise de uso",
+    content:
+      "Quando a análise de uso está habilitada, o PostHog registra visualizações de páginas. Se você estiver conectado, a integração associa essas informações ao identificador da conta e ao e-mail, quando disponível. O ambiente de produção está configurado para enviar esses dados à infraestrutura do PostHog nos Estados Unidos.",
+  },
+  {
+    title: "Suporte e solicitações de privacidade",
+    content:
+      "Quando você envia um e-mail ao suporte, as informações da mensagem são usadas para atender sua solicitação. Você pode usar o mesmo canal para pedir informações sobre o tratamento dos seus dados, solicitar acesso ou correção e exercer outros direitos previstos na LGPD, conforme aplicável.",
+  },
+] as const;
 
-const text =
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.";
-export const Route = createFileRoute("/privacy")({ component: PrivacyPage });
-function PrivacyPage() {
-  return (
+export const Route = createFileRoute("/privacy")({
+  staticData: { publicFooter: true },
+  head: () => ({ meta: [{ title: "Política de Privacidade | Univents" }] }),
+  component: () => (
     <LegalPage
-      icon={() => <ShieldIcon />}
-      label="Legal"
+      icon={<Shield class="size-5" />}
       title="Política de Privacidade"
-      description="Explicamos quais dados coletamos, como usamos as informações e quais controles você tem sobre sua conta."
-      question="Dúvidas sobre o tratamento de dados?"
-      sections={[
-        "Quais dados podem ser coletados",
-        "Como os dados podem ser utilizados",
-        "Como os dados podem ser armazenados",
-        "Com quem os dados podem ser compartilhados",
-        "Direitos do usuário",
-        "Forma de solicitar esclarecimentos ou exclusão de dados",
-      ].map((title, i) => ({ title: `${i + 1}. ${title}`, content: text }))}
+      description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
+      sections={sections}
     />
-  );
-}
+  ),
+});

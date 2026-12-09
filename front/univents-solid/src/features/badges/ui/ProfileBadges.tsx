@@ -1,3 +1,4 @@
+import { ProfileCollection } from "@/shared/ui/ProfileCollection";
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { type Accessor, For, Show, createMemo } from "solid-js";
@@ -22,7 +23,9 @@ function ProfileBadgeItem(props: {
     const parsed = badgeDesignSchema.safeParse(props.badge.design_data);
     return parsed.success ? parsed.data : null;
   });
-  const canvas = createMemo(() => design()?.canvas ?? { width: 321, height: 204 });
+  const canvas = createMemo(
+    () => design()?.canvas ?? { width: 321, height: 204 },
+  );
   const width = createMemo(() => (160 * canvas().width) / canvas().height);
 
   return (
@@ -65,18 +68,39 @@ export function ProfileBadges(props: ProfileBadgesProps): JSX.Element {
         </div>
       }
     >
-      <div class="flex flex-wrap items-start justify-center gap-2 sm:justify-start">
-        <For each={props.badges}>
-          {(badge) => (
-            <ProfileBadgeItem
-              badge={badge}
-              profileIdentifier={() => props.profileIdentifier}
-              participantName={() => props.participantName}
-              location={() => props.editionLocations?.get(badge.edition_id) ?? ""}
-            />
-          )}
-        </For>
-      </div>
+      <ProfileCollection
+        items={props.badges}
+        itemLabel="crachás"
+        filterLabel="Todos os tipos"
+        filters={[
+          { value: "participant", label: "Participante" },
+          { value: "staff", label: "Equipe" },
+        ]}
+        filterBy={(badge) => badge.origin}
+        searchPlaceholder="Buscar por evento, edição ou crachá"
+        searchFields={[
+          "event_name",
+          "edition_name",
+          "template_name",
+          "ticket_name",
+        ]}
+        renderItems={(slice) => (
+          <div class="flex flex-wrap items-start justify-center gap-2 sm:justify-start">
+            <For each={slice}>
+              {(badge) => (
+                <ProfileBadgeItem
+                  badge={badge}
+                  profileIdentifier={() => props.profileIdentifier}
+                  participantName={() => props.participantName}
+                  location={() =>
+                    props.editionLocations?.get(badge.edition_id) ?? ""
+                  }
+                />
+              )}
+            </For>
+          </div>
+        )}
+      />
     </Show>
   );
 }

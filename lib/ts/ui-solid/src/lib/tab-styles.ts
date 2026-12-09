@@ -27,8 +27,14 @@ export function tabListClass(options: ListOptions): string {
       : "items-center overflow-x-auto",
     fullWidth || vertical ? "w-full" : variant === "segmented" && "w-fit",
     !vertical && variant !== "segmented" && "w-full",
+    // The rail is an inset shadow, not a border: a border sits outside the
+    // scroll area, so the active trigger's own 2px line could never overlap it
+    // and floated above. The shadow is painted under the triggers instead, so
+    // the active line replaces the rail exactly where it is.
     variant === "underline" &&
-      (vertical ? "border-l border-border" : "border-b border-border"),
+      (vertical
+        ? "shadow-[inset_1px_0_0_0_var(--color-border)]"
+        : "shadow-[inset_0_-1px_0_0_var(--color-border)]"),
     variant === "segmented" && "rounded-lg bg-muted p-1",
   );
 }
@@ -47,7 +53,7 @@ export function tabClass(options: TabOptions): string {
     small ? "text-xs" : "text-sm",
     variant === "underline" && [
       small ? "px-2.5 py-1.5" : "px-3.5 py-2.5",
-      vertical ? "-ml-px border-l-2" : "border-b-2",
+      vertical ? "border-l-2" : "border-b-2",
       active
         ? "border-accent text-foreground font-semibold"
         : "border-transparent text-muted-foreground hover:text-foreground",

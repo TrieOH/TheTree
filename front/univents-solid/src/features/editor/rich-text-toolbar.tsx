@@ -15,7 +15,7 @@ import ItalicIcon from "~icons/lucide/italic";
 import MinusIcon from "~icons/lucide/minus";
 import PlusIcon from "~icons/lucide/plus";
 import UnderlineIcon from "~icons/lucide/underline";
-import { cn } from "@trieoh/ui-solid";
+import { Input, cn } from "@trieoh/ui-solid";
 import { FONT_FAMILIES, LINE_HEIGHT_OPTIONS } from "./types";
 import { ToolbarCombobox } from "./toolbar-combobox";
 import type { RichTextController, TextSelectionStyles } from "./types";
@@ -243,14 +243,13 @@ export function RichTextToolbar(props: RichTextToolbarProps): JSX.Element {
         >
           <Minus class="size-3" />
         </button>
-        <input
-          type="text"
+        <Input
           inputmode="numeric"
           pattern="[0-9]*"
           value={fontSize()}
           disabled={disabled()}
           aria-label="Tamanho da fonte em pixels"
-          class="h-7 w-11 rounded-md border border-input bg-background px-1 text-center text-xs text-foreground focus-visible:border-ring focus-visible:outline-hidden disabled:opacity-40"
+          class="h-7 w-11 px-1 text-center text-xs shadow-none"
           onInput={(event) => setFontSize(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {

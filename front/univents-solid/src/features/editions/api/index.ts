@@ -59,7 +59,7 @@ export const editionLocationQueryOptions = (
     const lists = await Promise.all(
       events.map((event) =>
         degradeUnlessTransient(
-          client.fetchQuery(allPublicEditionsQueryOptions(event.id)),
+          client.query(allPublicEditionsQueryOptions(event.id)),
           [],
         ),
       ),
@@ -84,8 +84,8 @@ export const badgeEditionLocationsQueryOptions = (actorId: string) => ({
   queryKey: [...editionKeys.all, "badge-locations", actorId] as const,
   queryFn: async ({ client }: { client: QueryClient }) => {
     const [groups, events] = await Promise.all([
-      client.fetchQuery(userBadgesQueryOptions(actorId)),
-      client.fetchQuery(allPublicEventsQueryOptions()),
+      client.query(userBadgesQueryOptions(actorId)),
+      client.query(allPublicEventsQueryOptions()),
     ]);
     const wanted = new Set(allProfileBadges(groups).map((badge) => badge.edition_id));
     const locations: Record<string, string> = {};
@@ -98,7 +98,7 @@ export const badgeEditionLocationsQueryOptions = (actorId: string) => ({
       const lists = await Promise.all(
         events.slice(start, start + LOCATION_LOOKUP_BATCH).map((event) =>
           degradeUnlessTransient(
-            client.fetchQuery(allPublicEditionsQueryOptions(event.id)),
+            client.query(allPublicEditionsQueryOptions(event.id)),
             [],
           ),
         ),

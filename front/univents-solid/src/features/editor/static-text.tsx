@@ -30,7 +30,10 @@ const FALLBACK_LABELS: Record<string, string> = {
   checkin_url: "https://univents.app/check-in",
 };
 
-function resolveValue(key: string, values?: Record<string, string>): string | undefined {
+function resolveValue(
+  key: string,
+  values?: Record<string, string>,
+): string | undefined {
   if (!values) return undefined;
   if (values[key] !== undefined && values[key] !== "") return values[key];
   if (key === "ticket_name" || key === "ticket_type" || key === "ticket") {
@@ -58,7 +61,9 @@ function renderRun(
     if (!isVariable) return run.text;
     const key = run.text.slice(2, -2).trim();
     const resolved = resolveValue(key, getValues());
-    return resolved ?? (getShowVariables() ? (FALLBACK_LABELS[key] ?? run.text) : "");
+    return (
+      resolved ?? (getShowVariables() ? (FALLBACK_LABELS[key] ?? run.text) : "")
+    );
   };
 
   const style: JSX.CSSProperties = {
@@ -72,7 +77,9 @@ function renderRun(
 
   return (
     <span
-      class={isVariable ? "rounded bg-primary/10 px-0.5 text-primary" : undefined}
+      class={
+        isVariable ? "rounded bg-primary/10 px-0.5 text-primary" : undefined
+      }
       style={style}
     >
       {text() || "\u200b"}
@@ -85,29 +92,44 @@ export function StaticText(props: StaticTextProps): JSX.Element {
   const showVariables = () => props.showVariables ?? true;
 
   return (
-    <div class="pointer-events-none w-full select-none">
+    <div class="pointer-events-none w-full select-none whitespace-pre-wrap wrap-anywhere">
       <For
-        each={props.paragraphs.length > 0 ? props.paragraphs : [{ align: "left" as const, lineHeight: 1.25, runs: [] }]}
+        each={
+          props.paragraphs.length > 0
+            ? props.paragraphs
+            : [{ align: "left" as const, lineHeight: 1.25, runs: [] }]
+        }
       >
-        {(paragraph) => (
-          <p
-            style={{
-              "text-align": paragraph.align,
-              "line-height": paragraph.lineHeight,
-              margin: 0,
-              "min-height": "1.25em",
-            }}
-          >
-            <Show
-              when={paragraph.runs.length > 0}
-              fallback={<span style={{ "font-size": "16px" }}>{"\u200b"}</span>}
+        {(paragraph, index) => {
+          const referenceRun = () =>
+            paragraph.runs[0] ??
+            props.paragraphs
+              .slice(0, index())
+              .reverse()
+              .find((item) => item.runs.length)
+              ?.runs.at(-1) ??
+            props.paragraphs.slice(index() + 1).find((item) => item.runs.length)
+              ?.runs[0];
+          return (
+            <p
+              style={{
+                "text-align": paragraph.align,
+                "line-height": paragraph.lineHeight,
+                margin: 0,
+                "font-size": referenceRun()
+                  ? `${referenceRun()!.fontSize}px`
+                  : undefined,
+                "font-family": referenceRun()?.fontFamily,
+              }}
             >
-              <For each={paragraph.runs}>
-                {(run) => renderRun(run, values, showVariables)}
-              </For>
-            </Show>
-          </p>
-        )}
+              <Show when={paragraph.runs.length > 0} fallback={<br />}>
+                <For each={paragraph.runs}>
+                  {(run) => renderRun(run, values, showVariables)}
+                </For>
+              </Show>
+            </p>
+          );
+        }}
       </For>
     </div>
   );

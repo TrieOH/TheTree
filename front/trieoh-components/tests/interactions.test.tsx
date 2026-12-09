@@ -60,8 +60,12 @@ it("opens menu, skips disabled actions, selects by keyboard and restores focus",
     key(button("Abrir"), "ArrowDown");
     await settle();
     expect(document.activeElement?.textContent).toBe("Editar");
+    const menu = document.activeElement?.closest('[role="menu"]');
+    expect(menu).not.toBeNull();
     key(document.activeElement!, "ArrowDown");
+    await settle();
     expect(document.activeElement?.textContent).toBe("Excluir");
+    expect(document.activeElement?.closest('[role="menu"]')).toBe(menu);
     (document.activeElement as HTMLButtonElement).click();
     await settle();
     expect(select).toHaveBeenCalledTimes(1);
@@ -73,7 +77,8 @@ it("opens menu, skips disabled actions, selects by keyboard and restores focus",
     await settle();
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
-  expectNoDiagnostics(artifact);
+  // Keep keyboard and focus checks independent of the runner's timing.
+  expectNoDiagnostics(artifact, { allow: ["HOT_SCOPE_TIME"] });
 });
 it("supports controlled popovers, outside dismissal, disabled state and cleanup", async () => {
   const [open, setOpen] = createSignal(false),

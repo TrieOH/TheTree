@@ -175,7 +175,8 @@ function AdminEventsContent(props: {
       items={visible()}
       layout="grid"
       minItemWidth="16rem"
-      maxRows={(columns) => (columns === 1 ? 8 : 2)}
+      maxRows={(columns) => (columns === 1 ? 9 : 3)}
+      reservedGridSlots={1}
       gap="2"
       sort={props.sort}
       onSortChange={props.onSortChange}
@@ -237,7 +238,7 @@ function AdminEventsContent(props: {
       )}
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none"
+          variant="plain"
           icon={<Calendar class="size-6" />}
           eyebrow="Eventos"
           title="Nenhum evento encontrado"

@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { For, untrack } from "solid-js";
+import { untrack } from "solid-js";
 import { Link } from "@tanstack/solid-router";
-import { Avatar as UIAvatar, cn } from "@trieoh/ui-solid";
+import { Avatar as UIAvatar, Tabs, cn } from "@trieoh/ui-solid";
 import CalendarIcon from "~icons/lucide/calendar";
 import MailIcon from "~icons/lucide/mail";
 import PencilIcon from "~icons/lucide/pencil";
@@ -9,7 +9,7 @@ import SettingsIcon from "~icons/lucide/settings";
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { UniventsProfile } from "../model/profile-data";
 import { ProfileShareButton } from "./ProfileShareButton";
-import { PROFILE_TABS, PROFILE_TAB_LABELS, type ProfileTab } from "../model/profile-tabs";
+import { PROFILE_TAB_LABELS, availableProfileTabs, type ProfileTab } from "../model/profile-tabs";
 
 const Calendar = CalendarIcon as unknown as (p: {
   class?: string;
@@ -31,7 +31,7 @@ export function ProfileHeader(props: {
   const bannerUrl = () => resolveStorageUrl(props.profile.bannerUrl);
 
   return (
-    <section class="relative w-full border-b border-border bg-card shadow-md">
+    <section class="relative min-w-0 w-full border-b border-border bg-card shadow-md">
       <div class="h-40 w-full overflow-hidden bg-background bg-linear-to-br from-primary/40 via-primary/15 to-muted sm:h-48 md:h-56">
         {bannerUrl() && (
           <img
@@ -101,30 +101,17 @@ export function ProfileHeader(props: {
         </div>
       </div>
       <div class="relative mx-auto max-w-7xl">
-        <nav class="flex overflow-x-auto px-4 pr-12 sm:pr-4">
-          <For each={PROFILE_TABS.filter((tab) => props.ownProfile || tab === "about" || tab === "badges")}>
-            {(tab) => (
-              <button
-                type="button"
-                class={cn(
-                  "shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors",
-                  props.activeTab === tab
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-                onClick={() => props.onTabChange(tab)}
-              >
-                {PROFILE_TAB_LABELS[tab]}
-              </button>
-            )}
-          </For>
-        </nav>
-        {props.ownProfile && (
-          <div
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-r from-transparent to-card sm:hidden"
-          />
-        )}
+        <Tabs
+          ariaLabel="Abas do perfil"
+          size="sm"
+          listClass="px-2 shadow-none max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:px-1 sm:px-4"
+          items={availableProfileTabs(props.ownProfile).map((id) => ({
+            id,
+            label: PROFILE_TAB_LABELS[id],
+          }))}
+          value={props.activeTab}
+          onChange={props.onTabChange}
+        />
       </div>
     </section>
   );
@@ -140,13 +127,13 @@ function Identity(props: {
     <div class={cn(props.centered ? "text-center" : "text-left")}>
       <div
         class={cn(
-          "flex items-baseline gap-2",
+          "flex flex-wrap items-baseline gap-2",
           props.centered && "justify-center",
         )}
       >
         <h1
           class={cn(
-            "font-semibold tracking-tight text-card-foreground",
+            "min-w-0 font-semibold tracking-tight text-card-foreground wrap-anywhere",
             props.centered ? "text-2xl" : "text-3xl",
           )}
         >
@@ -159,7 +146,7 @@ function Identity(props: {
         )}
       </div>
       {props.handle && (
-        <p class="text-sm text-muted-foreground">
+        <p class="text-sm text-muted-foreground wrap-anywhere">
           @{props.handle.replace(/^@/, "")}
         </p>
       )}

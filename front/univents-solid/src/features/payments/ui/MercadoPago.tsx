@@ -464,6 +464,8 @@ function CreditCardForm(props: {
       {/* Hidden issuer select — not display:none to avoid SDK errors */}
       <select
         id="form-checkout__issuer"
+        tabindex={-1}
+        aria-hidden="true"
         class="absolute opacity-0 pointer-events-none -z-10"
       >
         <option value="" disabled />

@@ -439,13 +439,19 @@ export function PaginatedExample(props: ExampleProps) {
         layout={props.values.layout as "list" | "grid"}
         gap={props.values.gap as GapSize}
         filterValue={String(props.values.filterValue)}
-        onFilterChange={(value) => props.update("filterValue", value)}
+        onFilterChange={(value) => {
+          if (server()) setPage(1);
+          props.update("filterValue", value);
+        }}
         filterPlaceholder={String(props.values.filterPlaceholder)}
         itemLabel={String(props.values.itemLabel)}
         minItemWidth={String(props.values.minItemWidth)}
         sortFields={[{ key: "name", label: "Nome" }]}
         sort={sort()}
-        onSortChange={setSort}
+        onSortChange={(value) => {
+          if (server()) setPage(1);
+          setSort(value);
+        }}
         pagination={
           server()
             ? {

@@ -1,3 +1,4 @@
+import CalendarDays from "~icons/lucide/calendar-days";
 import type {
   MyParticipation,
   MyTicket,
@@ -5,12 +6,20 @@ import type {
   ProgramOccurrence,
   ProgramParticipationStatus,
 } from "@trieoh/univents-api/schemas";
-import { For, createSignal, untrack } from "solid-js";
+import { Show, createSignal, untrack } from "solid-js";
 import { useDeregisterOccurrenceMutation, useRegisterOccurrenceMutation } from "@/features/programs/api/mutations";
 import { toast } from "@/shared/ui/toast";
 import { ProgramDayCard } from "./ProgramDayCard";
-import { Carousel } from "@/widgets/carousel/Carousel";
-import { Link } from "@tanstack/solid-router";
+import { ProgramDayPicker, initialDay } from "./ProgramDayPicker";
+import { Link, useNavigate } from "@tanstack/solid-router";
+import ArrowRightIcon from "~icons/lucide/arrow-right";
+import type { JSX } from "@solidjs/web";
+import { EmptyState, buttonVariants } from "@trieoh/ui-solid";
+
+const PREVIEW_OCCURRENCES = 4;
+
+const ArrowRight = ArrowRightIcon as unknown as () => JSX.Element;
+
 
 export function ProgramSection(props: {
   programs: Program[];
@@ -21,6 +30,7 @@ export function ProgramSection(props: {
   heldTicket: MyTicket | null;
   participations: MyParticipation[];
   complete?: boolean;
+  initialSelectedDay?: string;
 }) {
   const {
     programItems,
@@ -65,7 +75,6 @@ export function ProgramSection(props: {
         a.occurrence.starts_at.localeCompare(b.occurrence.starts_at),
       ),
     }))
-    .slice(0, complete ? undefined : 3);
   const [statuses, setStatuses] = createSignal<
     ReadonlyMap<string, ProgramParticipationStatus>
   >(
@@ -77,17 +86,23 @@ export function ProgramSection(props: {
     ),
   );
   const [pending, setPending] = createSignal<string>();
+  const navigate = useNavigate();
   const registerMutation = useRegisterOccurrenceMutation();
   const deregisterMutation = useDeregisterOccurrenceMutation();
   const toggle = async (occurrenceId: string, registered: boolean) => {
     if (!authenticated) {
-      window.location.href = `/auth?redirect=${encodeURIComponent(
-        `/events/${eventSlug}`,
-      )}`;
+      void navigate({
+        to: "/auth",
+        search: { redirect: `/events/${eventSlug}?edition=${encodeURIComponent(props.editionId)}` },
+      });
       return;
     }
     if (!heldTicket) {
-      window.location.href = `/events/${eventSlug}/store?tab=tickets`;
+      void navigate({
+        to: "/events/$slug/store",
+        params: { slug: eventSlug },
+        search: { tab: "tickets", edition: props.editionId },
+      });
       return;
     }
     setPending(occurrenceId);
@@ -120,76 +135,81 @@ export function ProgramSection(props: {
       void toggle(occurrenceId, registered),
   };
 
-  const renderDay = (day: (typeof days)[number]) => (
-    <ProgramDayCard
-      date={day.date}
-      items={day.items}
-      maxItems={complete ? undefined : 3}
-      showFullDescription={complete}
-      registration={registration}
-    />
+  const pickerDays = days.map((day) => ({
+    key: day.date.slice(0, 10),
+    date: day.date,
+  }));
+  const initialSelection = untrack(() => props.initialSelectedDay);
+  const [selected, setSelected] = createSignal(
+    pickerDays.some((day) => day.key === initialSelection) ? initialSelection! : initialDay(pickerDays),
   );
+  const current = () =>
+    days.find((day) => day.date.slice(0, 10) === selected()) ?? days[0];
 
   if (days.length === 0) {
-    return complete ? <p class="py-10 text-center text-muted-foreground">Nenhuma atividade programada.</p> : null;
+    return (
+      <EmptyState
+        variant="plain"
+        glow={false}
+        icon={<CalendarDays class="size-6" aria-hidden="true" />}
+        title="Nenhuma atividade programada"
+        description="Ainda não há atividades publicadas para esta edição."
+      />
+    );
   }
 
   return (
-    <section class="w-full py-10">
-      {!complete && <div class="mb-8 text-center">
-        <h2 class="text-3xl font-semibold tracking-tight text-foreground">
-          Programação
-        </h2>
-        <p class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Confira as atividades e checkpoints do evento.
-        </p>
-      </div>}
-      {complete ? (
-        <Carousel
-          items={days}
-          itemMinWidth={320}
-          itemMaxWidth={320}
-          gap={24}
-          scrollBy={"page"}
-          arrowPosition="top"
-          renderItem={renderDay}
-          className="mx-auto max-w-7xl"
+    <section class="w-full py-8">
+      {!complete && (
+        <div class="mb-6 text-center">
+          <h2 class="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Programação
+          </h2>
+          <p class="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
+            Confira as atividades e checkpoints do evento.
+          </p>
+        </div>
+      )}
+      <Show when={days.length > 1}>
+        <ProgramDayPicker
+          days={pickerDays}
+          value={selected()}
+          onChange={setSelected}
         />
-      ) : <div class="mx-auto flex flex-nowrap justify-center gap-5">
-        <For each={days}>
-          {(day, index) => (
-            <div
-              class={
-                index() === 1
-                  ? "hidden items-start gap-5 md:flex"
-                  : index() === 2
-                    ? "hidden items-start gap-5 lg:flex"
-                    : "flex items-start gap-5"
-              }
-            >
-              {renderDay(day)}
-              {index() < days.length - 1 && (
-                <div
-                  class={
-                    index() === 0
-                      ? "hidden w-px self-stretch rounded-full bg-border md:block"
-                      : "hidden w-px self-stretch rounded-full bg-border lg:block"
-                  }
-                />
-              )}
-            </div>
-          )}
-        </For>
-      </div>}
-      {!complete && <div class="mt-6 text-center">
-        <Link
-          class="text-sm font-semibold text-primary"
-          to="/events/$slug/programs"
-          params={{ slug: props.eventSlug }}
-        >
-          Programação Completa →
-        </Link>
-      </div>}
+      </Show>
+      <Show when={current()} keyed>
+        {(day) => (
+          <div class="mx-auto mt-4 max-w-3xl">
+            {!complete && (
+              <p class="mb-3 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                Mostrando {Math.min(PREVIEW_OCCURRENCES, day.items.length)} de {day.items.length} {day.items.length === 1 ? "horário neste dia" : "horários neste dia"}
+              </p>
+            )}
+            <ProgramDayCard
+              date={day.date}
+              items={day.items}
+              maxItems={complete ? day.items.length : PREVIEW_OCCURRENCES}
+              showFullDescription={complete}
+              registration={registration}
+            />
+          </div>
+        )}
+      </Show>
+      {!complete && (
+        <div class="mt-2 text-center">
+          <Link
+            class={`${buttonVariants({ variant: "ghost", size: "sm" })} h-auto max-w-full whitespace-normal py-3`}
+            to="/events/$slug/programs"
+            params={{ slug: props.eventSlug }}
+            search={{ edition: props.editionId, day: selected() }}
+          >
+            {current() && current()!.items.length > PREVIEW_OCCURRENCES
+              ? `Programação completa (+${current()!.items.length - PREVIEW_OCCURRENCES} horários neste dia)`
+              : "Ver programação completa"}
+            <ArrowRight />
+          </Link>
+        </div>
+      )}
     </section>
   );
 }

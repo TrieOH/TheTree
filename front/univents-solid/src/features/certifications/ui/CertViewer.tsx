@@ -22,10 +22,18 @@ import {
 } from "../export/certificate-export";
 import type { CertificationTemplateI } from "../model";
 
-const Download = DownloadIcon as unknown as (props: { class?: string }) => JSX.Element;
-const FileImage = FileImageIcon as unknown as (props: { class?: string }) => JSX.Element;
-const FileText = FileTextIcon as unknown as (props: { class?: string }) => JSX.Element;
-const LoaderCircle = LoaderCircleIcon as unknown as (props: { class?: string }) => JSX.Element;
+const Download = DownloadIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
+const FileImage = FileImageIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
+const FileText = FileTextIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
+const LoaderCircle = LoaderCircleIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
 
 export interface CertViewerProps {
   template: CertificationTemplateI;
@@ -38,8 +46,10 @@ export function CertificateDownloadButtons(props: {
   canvasElement?: () => HTMLDivElement | undefined;
   templateName: string;
   prominent?: boolean;
+  spread?: boolean;
 }): JSX.Element {
-  const [exporting, setExporting] = createSignal<CertificateExportFormat | null>(null);
+  const [exporting, setExporting] =
+    createSignal<CertificateExportFormat | null>(null);
 
   async function download(format: CertificateExportFormat) {
     const el = props.canvasElement?.();
@@ -59,9 +69,11 @@ export function CertificateDownloadButtons(props: {
   return (
     <div
       class={
-        props.prominent
-          ? "flex flex-col gap-2 sm:flex-row sm:items-center"
-          : "flex items-center gap-2"
+        props.spread
+          ? "flex flex-wrap items-center justify-between gap-2"
+          : props.prominent
+            ? "flex flex-col gap-2 sm:flex-row sm:items-center"
+            : "flex items-center gap-2"
       }
     >
       <Button
@@ -77,7 +89,9 @@ export function CertificateDownloadButtons(props: {
           fallback={<FileImage class={props.prominent ? "size-5" : "size-4"} />}
         >
           <LoaderCircle
-            class={props.prominent ? "size-5 animate-spin" : "size-4 animate-spin"}
+            class={
+              props.prominent ? "size-5 animate-spin" : "size-4 animate-spin"
+            }
           />
         </Show>
         <span>{props.prominent ? "Baixar PNG" : "PNG"}</span>
@@ -94,7 +108,9 @@ export function CertificateDownloadButtons(props: {
           fallback={<Download class={props.prominent ? "size-5" : "size-4"} />}
         >
           <LoaderCircle
-            class={props.prominent ? "size-5 animate-spin" : "size-4 animate-spin"}
+            class={
+              props.prominent ? "size-5 animate-spin" : "size-4 animate-spin"
+            }
           />
         </Show>
         <span>{props.prominent ? "Baixar PDF" : "PDF"}</span>
@@ -124,7 +140,8 @@ export function CertificateTemplateStaticView(props: {
     resolveCertificationTemplate(props.template, props.variables ?? {}),
   );
 
-  const backgroundUrl = () => resolveStorageUrl(resolvedTemplate().design_data?.background);
+  const backgroundUrl = () =>
+    resolveStorageUrl(resolvedTemplate().design_data?.background);
 
   return (
     <div
@@ -148,11 +165,11 @@ export function CertificateTemplateStaticView(props: {
               transform: `scale(${scale()})`,
               ...(backgroundUrl()
                 ? {
-                    "background-image": `url(${backgroundUrl()})`,
-                    "background-position": "center",
-                    "background-repeat": "no-repeat",
-                    "background-size": "cover",
-                  }
+                  "background-image": `url(${backgroundUrl()})`,
+                  "background-position": "center",
+                  "background-repeat": "no-repeat",
+                  "background-size": "cover",
+                }
                 : {}),
             }}
           >
@@ -181,7 +198,8 @@ export function CertificateTemplateStaticView(props: {
 
 export function CertViewer(props: CertViewerProps): JSX.Element {
   let canvasRef: HTMLDivElement | undefined;
-  const [exporting, setExporting] = createSignal<CertificateExportFormat | null>(null);
+  const [exporting, setExporting] =
+    createSignal<CertificateExportFormat | null>(null);
 
   async function exportCertificate(format: CertificateExportFormat) {
     if (!canvasRef || exporting()) return;

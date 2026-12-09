@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
@@ -101,14 +102,14 @@ function ThemeOption(props: {
   const Icon = untrack(() => props.icon);
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       aria-pressed={
         props.selected ? "true" : "false"
       }
       onClick={() => props.onClick()}
-      class={`group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border-2 p-2 text-left transition-all duration-200 sm:block sm:p-0 ${props.selected
-        ? "border-primary bg-primary/2.5 shadow-sm shadow-primary/10"
+      class={`group relative flex h-auto min-w-0 justify-start gap-3 overflow-hidden whitespace-normal rounded-xl border-2 p-2 text-left font-normal transition-all duration-200 sm:block sm:p-0 ${props.selected
+        ? "border-primary bg-primary/2.5 shadow-sm shadow-primary/10 hover:bg-primary/2.5"
         : "border-border bg-background hover:border-foreground/20 hover:bg-muted/20"
         }`}
     >
@@ -147,7 +148,7 @@ function ThemeOption(props: {
           </Show>
         </span>
       </div>
-    </button>
+    </Button>
   );
 }
 

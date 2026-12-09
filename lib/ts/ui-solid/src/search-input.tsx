@@ -1,3 +1,4 @@
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import SearchIcon from "~icons/lucide/search";
 import { Input, type InputProps } from "./input";
 import { cn } from "./lib/cn";
@@ -38,5 +39,60 @@ export function SearchInput(props: SearchInputProps) {
         class="pl-9"
       />
     </div>
+  );
+}
+
+export interface DebouncedSearchInputProps extends Omit<
+  SearchInputProps,
+  "onInput"
+> {
+  /** Delay in milliseconds. Defaults to 300. Use 0 for immediate search. */
+  delayMs?: number;
+  onValueChange: (value: string) => void;
+}
+
+/** Displays keystrokes immediately and publishes the settled term to its caller. */
+export function DebouncedSearchInput(props: DebouncedSearchInputProps) {
+  const [draft, setDraft] = createSignal<{
+    value: string;
+    base: string | undefined;
+  }>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+
+  createEffect(
+    () => props.value,
+    () => {
+      clearTimeout(timer);
+      setDraft(undefined);
+    },
+  );
+
+  const value = () => {
+    const pending = draft();
+    return pending && pending.base === props.value
+      ? pending.value
+      : props.value;
+  };
+
+  return (
+    <SearchInput
+      {...props}
+      value={value()}
+      onInput={(event) => {
+        clearTimeout(timer);
+        const value = event.currentTarget.value;
+        const base = props.value;
+        setDraft({ value, base });
+        const delay = props.delayMs ?? 300;
+        if (delay <= 0 || !value.trim()) {
+          props.onValueChange(value);
+        } else if (value !== base) {
+          timer = setTimeout(() => {
+            if (props.value === base) props.onValueChange(value);
+          }, delay);
+        }
+      }}
+    />
   );
 }

@@ -6,6 +6,7 @@ import type { ActorProfile } from "../model/profile-data";
 import type { ProfileTab } from "../model/profile-tabs";
 import { profileDetailQueryOptions, type ProfileApi } from "./queries";
 import { profileKeys } from "./query-keys";
+import { prefetchQuery } from "@/shared/lib/route-data";
 
 /** Prepare the same cache entries consumed by the collection components. */
 export async function prefetchProfileTab(
@@ -16,10 +17,10 @@ export async function prefetchProfileTab(
   if (tab === "about") return;
 
   if (tab === "badges") {
-    await client.prefetchQuery(profileDetailQueryOptions(identifier, auth));
+    await prefetchQuery(client, profileDetailQueryOptions(identifier, auth));
     const profile = client.getQueryData<ActorProfile>(profileKeys.detail(identifier));
     if (profile?.actor_id) {
-      await client.prefetchQuery(userBadgesQueryOptions(profile.actor_id));
+      await prefetchQuery(client, userBadgesQueryOptions(profile.actor_id));
     }
     return;
   }
@@ -31,8 +32,8 @@ export async function prefetchProfileTab(
   if (!own) return;
 
   if (tab === "certificates") {
-    await client.prefetchQuery(myCertificationsQueryOptions());
+    await prefetchQuery(client, myCertificationsQueryOptions());
   } else {
-    await client.prefetchQuery(myPurchasesQueryOptions());
+    await prefetchQuery(client, myPurchasesQueryOptions());
   }
 }

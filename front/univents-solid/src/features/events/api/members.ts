@@ -5,6 +5,7 @@ import type { QueryClient } from "@trieoh/front-core-solid";
 import type { EventMemberRole, EventMemberWithEmailI } from "../model/member";
 import type { ActorRecord } from "./actor-emails-handler";
 import { eventKeys } from "./query-keys";
+import { prefetchQuery } from "@/shared/lib/route-data";
 
 export type { EventMemberRole, EventMemberWithEmailI };
 
@@ -58,9 +59,9 @@ export const actorEmailsQueryOptions = (actorIds: string[]) => ({
 /** Load the list and its identity details before displaying member cards. */
 export async function prefetchEventMembers(client: QueryClient, eventId: string) {
   const options = allEventMembersQueryOptions(eventId);
-  await client.prefetchQuery(options);
+  await prefetchQuery(client, options);
   const members = client.getQueryData<EventMemberWithEmailI[]>(options.queryKey);
   if (members?.length) {
-    await client.prefetchQuery(actorEmailsQueryOptions(members.map((member) => member.user_id)));
+    await prefetchQuery(client, actorEmailsQueryOptions(members.map((member) => member.user_id)));
   }
 }

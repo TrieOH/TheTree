@@ -226,7 +226,7 @@ function AdminEditionSignaturesRoute(): JSX.Element {
               itemLabel="assinaturas"
               emptyState={
                 <EmptyState
-                  class="border-0 bg-transparent px-0 py-8 shadow-none"
+                  variant="plain"
                   icon={<PenLine class="size-6 text-foreground/70" />}
                   title="Nenhuma assinatura cadastrada"
                   description={
@@ -313,7 +313,7 @@ function AdminEditionSignaturesRoute(): JSX.Element {
               itemLabel="convites"
               emptyState={
                 <EmptyState
-                  class="border-0 bg-transparent px-0 py-8 shadow-none"
+                  variant="plain"
                   icon={<Mail class="size-6 text-foreground/70" />}
                   title="Nenhum convite enviado"
                   description={

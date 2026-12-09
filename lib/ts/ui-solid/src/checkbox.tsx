@@ -19,7 +19,7 @@ export interface CheckboxProps {
   position?: "left" | "right";
   alignment?: "start" | "center" | "end";
   size?: "sm" | "md" | "lg";
-  variant?: "card" | "plain";
+  variant?: "card" | "plain" | "underline";
   shape?: Shape;
   controlShape?: Shape;
   class?: string;
@@ -46,13 +46,21 @@ export function Checkbox(props: CheckboxProps) {
         "flex justify-between gap-3 text-sm transition-colors",
         alignments[props.alignment ?? "center"],
         props.position === "left" && "flex-row-reverse",
-        props.variant !== "plain" && "rounded-md border bg-background p-3",
-        props.checked && !props.disabled ? "border-accent/60" : "border-border",
+        props.variant === "underline"
+          ? "min-h-16 rounded-t-md border-b border-input bg-transparent px-3 focus-within:border-primary"
+          : [
+              props.variant !== "plain" && "rounded-md border bg-background p-3",
+              props.checked && !props.disabled ? "border-accent/60" : "border-border",
+            ],
         props.disabled
           ? "cursor-not-allowed text-muted-foreground"
-          : "cursor-pointer text-foreground hover:border-muted-foreground",
+          : cn(
+              "cursor-pointer text-foreground",
+              props.variant === "underline" ? "hover:bg-muted" : "hover:border-muted-foreground",
+            ),
         props.size === "sm" && "text-xs",
         shapeClass(props.shape, "surface"),
+        props.variant === "underline" && "rounded-b-none",
         props.class,
       )}
     >

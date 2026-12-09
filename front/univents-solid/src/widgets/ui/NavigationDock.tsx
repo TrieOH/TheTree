@@ -58,7 +58,7 @@ const getNavItems = (
 ): NavItemType[] =>
   [
     { id: 'home', label: 'Home', icon: Home, href: '/' },
-    { id: 'events', label: 'Evento', icon: Calendar, href: '/events' },
+    { id: 'events', label: 'Eventos', icon: Calendar, href: '/events' },
     {
       id: 'admin',
       label: 'Admin',
@@ -429,7 +429,8 @@ export function NavigationDock(props: NavigationDockProps) {
 
     const activeItem = [...navItems()].reverse().find((item) => {
       if (!item.href) return false;
-      if (item.href === '/') return path === '/';
+      // The organizer page is the other face of the home.
+      if (item.href === '/') return path === '/' || path === '/organizar';
       return path.startsWith(item.href);
     });
 

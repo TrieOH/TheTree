@@ -301,6 +301,7 @@ function AdminProgramOccurrencesRoute(): JSX.Element {
             itemLabel="ocorrências"
             emptyState={
               <EmptyState
+                variant="plain"
                 icon={<CalendarDays class="size-6 text-foreground/70" />}
                 eyebrow="Ocorrências"
                 title="Nenhuma ocorrência encontrada"

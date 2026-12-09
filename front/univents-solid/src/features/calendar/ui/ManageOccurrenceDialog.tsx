@@ -2,25 +2,21 @@ import type { JSX } from "@solidjs/web";
 import { Portal } from "@solidjs/web";
 import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
-import ClockIcon from "~icons/lucide/clock";
 import GiftIcon from "~icons/lucide/gift";
 import TrashIcon from "~icons/lucide/trash-2";
 import UserCheckIcon from "~icons/lucide/user-check";
-import UsersIcon from "~icons/lucide/users";
 import XIcon from "~icons/lucide/x";
 
 import type { OccurrenceCreateOutput } from "@/features/programs/model";
 import { Combobox, type ComboboxOption } from "@/shared/ui/Combobox";
-import { Button } from "@trieoh/ui-solid";
+import { Button, InputLabel } from "@trieoh/ui-solid";
 import { AlertModal } from "@/widgets/ui/AlertModal";
 import { toISODate } from "../lib/date";
 import type { OccurrenceI, ProgramI } from "../model";
 
-const Clock = ClockIcon as unknown as (props: { class?: string }) => JSX.Element;
 const Gift = GiftIcon as unknown as (props: { class?: string }) => JSX.Element;
 const Trash = TrashIcon as unknown as (props: { class?: string }) => JSX.Element;
 const UserCheck = UserCheckIcon as unknown as (props: { class?: string }) => JSX.Element;
-const Users = UsersIcon as unknown as (props: { class?: string }) => JSX.Element;
 const X = XIcon as unknown as (props: { class?: string }) => JSX.Element;
 
 export interface ManageOccurrenceDialogProps {
@@ -328,67 +324,52 @@ export function ManageOccurrenceDialog(props: ManageOccurrenceDialogProps): JSX.
 
               {/* Date & Time Row */}
               <div class="space-y-1.5">
-                <label class="text-xs font-medium text-foreground flex items-center gap-1.5">
-                  <Clock class="size-3.5 text-muted-foreground" />
-                  Data e Horário
-                </label>
-
                 <div class="grid grid-cols-12 gap-2">
-                  {/* Date Input */}
                   <div class="col-span-12 sm:col-span-6">
-                    <input
+                    <InputLabel
                       type="date"
+                      label="Data"
                       value={values().date}
                       onInput={(e) => update("date", e.currentTarget.value)}
                       disabled={submitting()}
-                      class="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs text-foreground focus:border-primary focus:outline-none"
                     />
                   </div>
-
-                  {/* Start Time */}
                   <div class="col-span-6 sm:col-span-3">
-                    <input
+                    <InputLabel
                       type="time"
+                      label="Início"
                       value={values().startTime}
                       onInput={(e) => update("startTime", e.currentTarget.value)}
                       disabled={submitting()}
-                      class="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs text-foreground text-center focus:border-primary focus:outline-none"
+                      aria-invalid={Boolean(errors().time)}
                     />
                   </div>
-
-                  {/* End Time */}
                   <div class="col-span-6 sm:col-span-3">
-                    <input
+                    <InputLabel
                       type="time"
+                      label="Fim"
                       value={values().endTime}
                       onInput={(e) => update("endTime", e.currentTarget.value)}
                       disabled={submitting()}
-                      class="h-9 w-full rounded-lg border border-border bg-background px-2 text-xs text-foreground text-center focus:border-primary focus:outline-none"
+                      aria-invalid={Boolean(errors().time)}
                     />
                   </div>
                 </div>
 
                 <Show when={errors().time}>
-                  <p class="text-xs text-destructive">{errors().time}</p>
+                  <p role="alert" class="text-xs text-destructive">{errors().time}</p>
                 </Show>
               </div>
 
-              {/* Max Capacity */}
-              <div class="space-y-1.5">
-                <label class="text-xs font-medium text-foreground flex items-center gap-1.5">
-                  <Users class="size-3.5 text-muted-foreground" />
-                  Capacidade de vagas (opcional)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Deixe em branco para ilimitado"
-                  value={values().maxCapacity}
-                  onInput={(e) => update("maxCapacity", e.currentTarget.value)}
-                  disabled={submitting()}
-                  class="h-9 w-full rounded-lg border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none"
-                />
-              </div>
+              <InputLabel
+                type="number"
+                min="1"
+                label="Capacidade de vagas (opcional)"
+                placeholder="Deixe em branco para ilimitado"
+                value={values().maxCapacity}
+                onInput={(e) => update("maxCapacity", e.currentTarget.value)}
+                disabled={submitting()}
+              />
 
               {/* Action Buttons */}
               <div class="flex items-center justify-end gap-2 pt-2 border-t border-border/50">

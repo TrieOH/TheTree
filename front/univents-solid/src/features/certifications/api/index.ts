@@ -75,7 +75,7 @@ export const fetchEditionProgramTemplateLinksEffect = (
         Effect.tryPromise({
           try: () => {
             if (queryClient) {
-              return queryClient.fetchQuery(
+              return queryClient.query(
                 certificationTemplateLinksQueryOptions(template.id),
               );
             }

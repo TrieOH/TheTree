@@ -48,7 +48,7 @@ export function DashboardBarList(props: DashboardBarListProps) {
           }
         >
           <ul class="space-y-4">
-            <For each={props.items}>
+            <For each={props.items} keyed={(item) => item.id}>
               {(item, index) => {
                 const value = () => values()[index()] ?? 0;
                 const width = () =>
@@ -57,10 +57,10 @@ export function DashboardBarList(props: DashboardBarListProps) {
                   <li class="min-w-0 space-y-1.5">
                     <div class="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs">
                       <span class="min-w-0 font-medium wrap-anywhere">
-                        {item.label}
+                        {item().label}
                       </span>
                       <span class="ml-auto shrink-0 text-muted-foreground tabular-nums">
-                        {item.detail ??
+                        {item().detail ??
                           props.valueFormatter?.(value()) ??
                           value()}
                         {props.showPercentage
@@ -70,17 +70,17 @@ export function DashboardBarList(props: DashboardBarListProps) {
                     </div>
                     <div
                       role="meter"
-                      aria-label={item.label}
+                      aria-label={item().label}
                       aria-valuemin={0}
                       aria-valuemax={maximum()}
                       aria-valuenow={Math.min(maximum(), Math.max(0, value()))}
-                      aria-valuetext={item.detail ?? String(value())}
+                      aria-valuetext={item().detail ?? String(value())}
                       class="h-2 overflow-hidden rounded-full bg-muted"
                     >
                       <div
                         class={cn(
                           "h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none",
-                          item.color ?? "bg-primary",
+                          item().color ?? "bg-primary",
                         )}
                         style={{ width: `${width()}%` }}
                       />

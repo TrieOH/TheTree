@@ -17,9 +17,11 @@ export interface InputProps {
     | "tel"
     | "number"
     | "date"
+    | "time"
     | "datetime-local";
   value?: string | number;
   placeholder?: string;
+  pattern?: string;
   disabled?: boolean;
   required?: boolean;
   readonly?: boolean;
@@ -52,6 +54,9 @@ export interface InputProps {
 const fieldBase =
   "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
+export const underlineFieldClass =
+  "rounded-b-none border-0 border-b border-input bg-transparent shadow-none focus:border-primary focus:shadow-[inset_0_-1px_var(--primary)] focus-visible:ring-0 focus-visible:ring-offset-0 aria-invalid:border-destructive aria-invalid:focus:border-destructive aria-invalid:focus:shadow-[inset_0_-1px_var(--destructive)]";
+
 export function Input(props: InputProps) {
   const ariaInvalid = () => {
     const val = props["aria-invalid"];
@@ -61,7 +66,9 @@ export function Input(props: InputProps) {
   };
 
   const isDateOrTime = () =>
-    props.type === "date" || props.type === "datetime-local";
+    props.type === "date" ||
+    props.type === "time" ||
+    props.type === "datetime-local";
 
   return (
     <input
@@ -71,6 +78,7 @@ export function Input(props: InputProps) {
       type={props.type ?? "text"}
       value={props.value ?? ""}
       placeholder={props.placeholder}
+      pattern={props.pattern}
       disabled={props.disabled}
       required={props.required}
       readonly={props.readonly}
@@ -103,6 +111,7 @@ export type TextareaResize = "none" | "vertical" | "horizontal" | "both";
 
 export interface TextareaProps {
   shape?: Shape;
+  variant?: "default" | "underline";
   ref?: HTMLTextAreaElement | ((el: HTMLTextAreaElement) => void);
   id?: string;
   name?: string;
@@ -259,6 +268,7 @@ export function Textarea(props: TextareaProps) {
         "min-h-20 custom-scrollbar",
         resizeClass[resize()],
         shapeClass(props.shape, "surface"),
+        props.variant === "underline" && [underlineFieldClass, "enabled:hover:bg-muted"],
         props.class,
       )}
     />

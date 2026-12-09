@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { createSignal, onSettled, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
@@ -127,17 +128,14 @@ function ProfileConfigPage() {
               diretamente nas páginas compatíveis.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant={inplaceEditEnabled() ? "default" : "outline"}
             aria-pressed={inplaceEditEnabled() ? "true" : "false"}
-            class={`h-9 w-full shrink-0 rounded-md border px-4 text-sm font-medium transition-colors sm:w-auto ${inplaceEditEnabled()
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-foreground hover:bg-muted"
-              }`}
+            class={`w-full shrink-0 sm:w-auto ${inplaceEditEnabled() ? "border border-primary hover:bg-primary" : ""}`}
             onClick={toggleInplaceEditing}
           >
             {inplaceEditEnabled() ? "Desativar" : "Ativar"}
-          </button>
+          </Button>
         </div>
       ),
     },
@@ -151,17 +149,14 @@ function ProfileConfigPage() {
               Exibir valores monetários por padrão ao abrir as dashboards do painel de administração (quando desativado, iniciam ocultos).
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant={dashboardMonetaryDefault() ? "default" : "outline"}
             aria-pressed={dashboardMonetaryDefault() ? "true" : "false"}
-            class={`h-9 w-full shrink-0 rounded-md border px-4 text-sm font-medium transition-colors sm:w-auto ${dashboardMonetaryDefault()
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-foreground hover:bg-muted"
-              }`}
+            class={`w-full shrink-0 sm:w-auto ${dashboardMonetaryDefault() ? "border border-primary hover:bg-primary" : ""}`}
             onClick={toggleDashboardMonetaryDefault}
           >
             {dashboardMonetaryDefault() ? "Desativar" : "Ativar por padrão"}
-          </button>
+          </Button>
         </div>
       ),
     },

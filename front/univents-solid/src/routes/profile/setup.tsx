@@ -1,3 +1,4 @@
+import { Button, InputLabel } from "@trieoh/ui-solid";
 import type { JSX } from "@solidjs/web";
 import { createFileRoute } from "@tanstack/solid-router";
 import { useAuth, AuthLayout } from "@trieoh/identityx-sdk-ts-solid";
@@ -9,6 +10,7 @@ import { requireAuth } from "@/features/auths/lib/route-guard";
 import { useProfileSetupMutation } from "@/features/profile/api/mutations";
 import { ProfileImageInput } from "@/features/profile/ui/ProfileImageInput";
 import { toast } from "@/shared/ui/toast";
+import { safeInternalReturnTo } from "@/features/auths/lib/auth-path";
 import { Schema, createSchema } from "@/shared/lib/effect-schema";
 
 const Save = SaveIcon as unknown as (props: { class?: string }) => JSX.Element;
@@ -64,7 +66,11 @@ function ProfileSetup(): JSX.Element {
         photo: photo(),
       });
       toast.success("Perfil criado");
-      const targetReturnTo = search().returnTo;
+      // `returnTo` comes from the URL: only same-origin paths may be followed.
+      const requestedReturnTo = search().returnTo;
+      const targetReturnTo = requestedReturnTo
+        ? safeInternalReturnTo(requestedReturnTo)
+        : undefined;
       if (targetReturnTo && !personalizeMore) {
         window.location.assign(targetReturnTo);
       } else {
@@ -110,77 +116,59 @@ function ProfileSetup(): JSX.Element {
               onSelect={setPhoto}
             />
           </div>
-          <SetupField label="Nome de usuário" htmlFor="setup-handle">
-            <input
-              id="setup-handle"
-              required
-              pattern="[^\\s/]+"
-              autocomplete="username"
-              placeholder="como_voce_quer_ser_encontrado"
-              class="w-full rounded-md border border-input bg-background px-3 py-2"
-              value={handle()}
-              onInput={(event) => setHandle(event.currentTarget.value)}
-            />
-          </SetupField>
-          <SetupField label="Nome civil" htmlFor="setup-legal-name">
-            <input
-              id="setup-legal-name"
-              required
-              autocomplete="name"
-              placeholder="Seu nome completo"
-              class="w-full rounded-md border border-input bg-background px-3 py-2"
-              value={legalName()}
-              onInput={(event) => setLegalName(event.currentTarget.value)}
-            />
-          </SetupField>
-          <SetupField
+          <InputLabel
+            variant="underline"
+            label="Nome de usuário"
+            id="setup-handle"
+            required
+            pattern="[^\\s/]+"
+            autocomplete="username"
+            placeholder="como_voce_quer_ser_encontrado"
+            value={handle()}
+            onInput={(event) => setHandle(event.currentTarget.value)}
+          />
+          <InputLabel
+            variant="underline"
+            label="Nome civil"
+            id="setup-legal-name"
+            required
+            autocomplete="name"
+            placeholder="Seu nome completo"
+            value={legalName()}
+            onInput={(event) => setLegalName(event.currentTarget.value)}
+          />
+          <InputLabel
+            variant="underline"
             label="Nome social (opcional)"
-            htmlFor="setup-preferred-name"
-          >
-            <input
-              id="setup-preferred-name"
-              placeholder="Como prefere ser chamado"
-              class="w-full rounded-md border border-input bg-background px-3 py-2"
-              value={preferredName()}
-              onInput={(event) => setPreferredName(event.currentTarget.value)}
-            />
-          </SetupField>
+            id="setup-preferred-name"
+            placeholder="Como prefere ser chamado"
+            value={preferredName()}
+            onInput={(event) => setPreferredName(event.currentTarget.value)}
+          />
           <div class="mt-3 flex flex-col gap-3">
-            <button
+            <Button
               type="submit"
               disabled={!complete() || saving()}
-              class="flex h-12 items-center justify-center gap-2 rounded-md bg-primary text-base text-primary-foreground disabled:opacity-50"
+              class="h-12 text-base"
             >
               <Save class="size-4" />
               {saving() ? "Salvando…" : "Salvar"}
-            </button>
+            </Button>
             <Show when={complete()}>
-              <button
+              <Button
                 type="button"
                 disabled={saving()}
-                class="flex h-12 items-center justify-center gap-2 rounded-md border border-input text-base disabled:opacity-50"
+                variant="outline"
+                class="h-12 text-base"
                 onClick={() => void save(true)}
               >
                 <UserPen class="size-5" />
                 Personalizar mais
-              </button>
+              </Button>
             </Show>
           </div>
         </form>
       </div>
     </AuthLayout>
-  );
-}
-
-function SetupField(props: {
-  label: string;
-  htmlFor: string;
-  children: JSX.Element;
-}): JSX.Element {
-  return (
-    <label class="space-y-2 text-sm font-medium" for={props.htmlFor}>
-      {props.label}
-      {props.children}
-    </label>
   );
 }

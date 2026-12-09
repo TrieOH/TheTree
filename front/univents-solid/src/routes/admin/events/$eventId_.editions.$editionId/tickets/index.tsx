@@ -214,7 +214,7 @@ function AdminEditionTicketsContent(props: {
       itemLabel="tickets"
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none"
+          variant="plain"
           icon={<Ticket class="size-6 text-foreground/70" />}
           eyebrow="Ingressos da edição"
           title="Nenhum ticket encontrado"

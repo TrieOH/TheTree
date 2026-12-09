@@ -49,24 +49,24 @@ export function EventCatalog(props: { editionId: string; eventSlug: string }) {
         heldTicket,
         participations,
       ] = await Promise.all([
-        queryClient.fetchQuery(ticketsQueryOptions(props.editionId)),
-        queryClient.fetchQuery(programsQueryOptions(props.editionId)),
-        queryClient.fetchQuery(occurrencesQueryOptions(props.editionId)),
-        queryClient.fetchQuery(productsQueryOptions(props.editionId)),
-        queryClient.fetchQuery(storeStockQueryOptions(props.editionId)),
+        queryClient.query(ticketsQueryOptions(props.editionId)),
+        queryClient.query(programsQueryOptions(props.editionId)),
+        queryClient.query(occurrencesQueryOptions(props.editionId)),
+        queryClient.query(productsQueryOptions(props.editionId)),
+        queryClient.query(storeStockQueryOptions(props.editionId)),
         // Personal data goes through the session: an auth outage must not hide
         // the public catalog.
         authenticated
-          ? degradeTo(queryClient.fetchQuery(myTicketQueryOptions(props.editionId)), null)
+          ? degradeTo(queryClient.query(myTicketQueryOptions(props.editionId)), null)
           : null,
         authenticated
-          ? degradeTo(queryClient.fetchQuery(myParticipationsQueryOptions(props.editionId)), [])
+          ? degradeTo(queryClient.query(myParticipationsQueryOptions(props.editionId)), [])
           : [],
       ]);
       const productsWithVariants = await Promise.all(
         products.map(async (product) => ({
           product,
-          variants: await queryClient.fetchQuery(
+          variants: await queryClient.query(
             productVariantsQueryOptions(product.id),
           ),
         })),

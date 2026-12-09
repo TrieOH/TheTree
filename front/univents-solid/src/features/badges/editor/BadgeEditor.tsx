@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Button, Input, Label, cn, buttonVariants } from "@trieoh/ui-solid";
+import { Button, Checkbox, Input, Label, cn, buttonVariants } from "@trieoh/ui-solid";
 import {
   For,
   Show,
@@ -689,20 +689,19 @@ function BadgeEditorWorkspace(props: BadgeEditorProps): JSX.Element {
                   />
                 </label>
               </div>
-              <label class="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft().design_data.backgroundColor === "transparent"}
-                  onChange={(event) =>
-                    updateDesign({
-                      backgroundColor: event.currentTarget.checked
-                        ? "transparent"
-                        : "#ffffff",
-                    })
-                  }
-                />
-                Fundo transparente
-              </label>
+              <Checkbox
+                size="sm"
+                variant="plain"
+                position="left"
+                checked={draft().design_data.backgroundColor === "transparent"}
+                onChange={(checked) =>
+                  updateDesign({
+                    backgroundColor: checked ? "transparent" : "#ffffff",
+                  })
+                }
+                label="Fundo transparente"
+                class="justify-start text-muted-foreground"
+              />
               <Show when={draft().design_data.background}>
                 <Button
                   variant="ghost"

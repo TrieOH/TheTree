@@ -21,6 +21,8 @@ export {
 } from "./button";
 export {
   Field,
+  FormError,
+  type FormErrorProps,
   Input,
   Label,
   Textarea,
@@ -30,6 +32,7 @@ export {
   type TextareaProps,
   type TextareaResize,
 } from "./input";
+export { InputLabel, type InputLabelProps, type InputLabelVariant } from "./input-label";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { CardSkeleton, Skeleton, type SkeletonProps } from "./skeleton";
 export {
@@ -112,7 +115,7 @@ export {
 export { Checkbox, type CheckboxProps } from "./checkbox";
 export { Card, type CardProps, type CardLinkRenderProps } from "./card";
 export { Link, type LinkProps } from "./link";
-export { SearchInput, type SearchInputProps } from "./search-input";
+export { SearchInput, DebouncedSearchInput, type SearchInputProps, type DebouncedSearchInputProps } from "./search-input";
 export { CodeBlock, type CodeBlockProps } from "./code-block";
 export { CopyButton, type CopyButtonProps } from "./copy-button";
 export { Callout, type CalloutProps, type CalloutTone } from "./callout";

@@ -9,11 +9,11 @@ describe("profile navigation cache", () => {
     const auth = { getActorProfile: vi.fn(async () => ({ success: true, data: profile })) };
     const options = ownProfileQueryOptions("alice", auth);
     try {
-      await Promise.all([client.fetchQuery(options), client.fetchQuery(options)]);
-      expect(await client.fetchQuery(options)).toEqual(profile);
+      await Promise.all([client.query(options), client.query(options)]);
+      expect(await client.query(options)).toEqual(profile);
       expect(auth.getActorProfile).toHaveBeenCalledTimes(1);
       await client.invalidateQueries({ queryKey: profileKeys.all });
-      await client.fetchQuery(options);
+      await client.query(options);
       expect(auth.getActorProfile).toHaveBeenCalledTimes(2);
     } finally {
       client.clear();
@@ -24,8 +24,8 @@ describe("profile navigation cache", () => {
     const client = createQueryClient({ maxRetries: 0 });
     const auth = { getActorProfile: vi.fn(async (id: string) => ({ success: true, data: { actor_id: id } })) };
     try {
-      expect(await client.fetchQuery(ownProfileQueryOptions("alice", auth))).toEqual({ actor_id: "alice" });
-      expect(await client.fetchQuery(ownProfileQueryOptions("bob", auth))).toEqual({ actor_id: "bob" });
+      expect(await client.query(ownProfileQueryOptions("alice", auth))).toEqual({ actor_id: "alice" });
+      expect(await client.query(ownProfileQueryOptions("bob", auth))).toEqual({ actor_id: "bob" });
       expect(auth.getActorProfile).toHaveBeenCalledTimes(2);
     } finally {
       client.clear();

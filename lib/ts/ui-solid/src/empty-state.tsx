@@ -12,8 +12,9 @@ export interface EmptyStateProps {
   description?: JSX.Element;
   action?: JSX.Element;
   class?: string;
-  /** `inline` is a compact dashed box for an empty section inside a page. */
-  variant?: "default" | "inline";
+  /** `default` and `card` use the same layout. `plain` is unboxed and `inline` is compact with a dashed border. */
+  variant?: "default" | "card" | "plain" | "inline";
+  glow?: boolean;
 }
 
 export function EmptyState(props: EmptyStateProps) {
@@ -24,12 +25,20 @@ export function EmptyState(props: EmptyStateProps) {
     >
       <div
         class={cn(
-          "relative overflow-hidden rounded-2xl border border-border/60 bg-card px-6 py-8 text-center shadow-sm sm:px-8 sm:py-10",
+          "relative text-center",
+          props.variant === "plain"
+            ? "px-0 py-4 sm:py-6"
+            : "overflow-hidden rounded-2xl border border-border/60 bg-card px-6 py-8 shadow-sm sm:px-8 sm:py-10",
           shapeClass(props.shape, "surface"),
           props.class,
         )}
       >
-        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_42%)]" />
+        <Show when={props.glow !== false}>
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_42%)]"
+          />
+        </Show>
 
         <div class="relative z-10 mx-auto flex max-w-md flex-col items-center">
           <Show when={props.eyebrow}>

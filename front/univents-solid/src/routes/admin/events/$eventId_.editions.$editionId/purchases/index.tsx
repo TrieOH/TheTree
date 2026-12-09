@@ -67,9 +67,9 @@ function AdminEditionPurchasesRoute(): JSX.Element {
         query={purchasesQuery}
         what="as compras"
         skeleton={
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2">
+          <div class="grid gap-2">
             <For each={[1, 2, 3, 4]}>
-              {() => <div class="h-32 animate-pulse rounded-xl bg-muted" />}
+              {() => <div class="h-20 animate-pulse rounded-xl bg-muted" />}
             </For>
           </div>
         }
@@ -127,9 +127,8 @@ function AdminEditionPurchasesContent(props: {
   return (
     <PaginatedContainer<EditionPurchase>
       items={visible()}
-      layout="grid"
-      minItemWidth="16rem"
-      maxRows={(columns) => (columns === 1 ? 8 : 4)}
+      layout="list"
+      maxRows={8}
       gap="2"
       sort={props.sort}
       onSortChange={props.onSortChange}
@@ -159,7 +158,7 @@ function AdminEditionPurchasesContent(props: {
       itemLabel="compras"
       emptyState={
         <EmptyState
-          class="border-0 bg-transparent px-0 py-4 shadow-none"
+          variant="plain"
           icon={<ShoppingBag class="size-6 text-foreground/70" />}
           eyebrow="Compras da edição"
           title="Nenhuma compra encontrada"

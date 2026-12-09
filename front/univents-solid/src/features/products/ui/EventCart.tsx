@@ -1,3 +1,4 @@
+import { Button, EmptyState, buttonVariants } from "@trieoh/ui-solid";
 import { For, Show, createSignal, untrack } from "solid-js";
 import { Portal } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
@@ -31,10 +32,12 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
         <div
           class={`fixed inset-0 z-50 ${open() ? "visible" : "invisible pointer-events-none"}`}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
+            shape="sharp"
             aria-label="Fechar carrinho"
-            class={`absolute inset-0 bg-black/30 backdrop-blur-sm transition-opacity ${open() ? "opacity-100" : "opacity-0"}`}
+            class={`absolute inset-0 size-full bg-black/30 backdrop-blur-sm transition-opacity hover:bg-black/30 ${open() ? "opacity-100" : "opacity-0"}`}
             onClick={() => setOpen(false)}
           />
           <aside
@@ -52,26 +55,32 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
                   Seu Carrinho
                 </h2>
               </div>
-              <button
-                type="button"
-                class="size-8"
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Fechar carrinho"
+                class="size-8 [&>svg]:size-4"
                 onClick={() => setOpen(false)}
               >
                 <X />
-              </button>
+              </Button>
             </header>
             <div class="flex-1 overflow-y-auto">
               <Show
                 when={cart.items().length > 0}
                 fallback={
-                  <div class="flex h-full flex-col items-center justify-center px-6 text-center text-muted-foreground">
-                    <span class="mb-4 size-16 opacity-20">
-                      <ShoppingCart />
-                    </span>
-                    <p class="text-sm font-medium uppercase tracking-wide text-foreground">
-                      Carrinho vazio
-                    </p>
-                    <p class="mt-1 text-xs">Adicione produtos para começar</p>
+                  <div class="grid h-full place-items-center px-5">
+                    <EmptyState
+                      variant="plain"
+                      glow={false}
+                      icon={
+                        <span class="size-6">
+                          <ShoppingCart />
+                        </span>
+                      }
+                      title="Carrinho vazio"
+                      description="Adicione um ingresso ou produto para começar."
+                    />
                   </div>
                 }
               >
@@ -89,22 +98,26 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
                           {money(item.price_cents)} un
                         </p>
                         <div class="mt-3 flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            class="flex size-8 items-center justify-center border border-border"
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            aria-label="Diminuir quantidade"
+                            class="size-8 [&>svg]:size-4"
                             disabled={item.quantity <= 1}
                             onClick={() =>
                               cart.quantity(item, item.quantity - 1)
                             }
                           >
                             <Minus />
-                          </button>
-                          <span class="flex h-8 w-12 items-center justify-center border border-border text-sm font-semibold">
+                          </Button>
+                          <span class="flex h-8 min-w-8 items-center justify-center text-sm font-semibold tabular-nums">
                             {item.quantity}
                           </span>
-                          <button
-                            type="button"
-                            class="flex size-8 items-center justify-center border border-border"
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            aria-label="Aumentar quantidade"
+                            class="size-8 [&>svg]:size-4"
                             disabled={
                               item.type === "ticket" ||
                               item.quantity >= (item.stock ?? 999)
@@ -114,18 +127,19 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
                             }
                           >
                             <Plus />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                       <div class="flex flex-col items-end justify-between">
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="icon"
                           aria-label="Remover item"
-                          class="size-8 text-muted-foreground hover:text-destructive"
+                          class="size-8 text-muted-foreground hover:text-destructive [&>svg]:size-4"
                           onClick={() => cart.remove(item)}
                         >
                           <Trash />
-                        </button>
+                        </Button>
                         <strong class="text-sm">
                           {money(item.price_cents * item.quantity)}
                         </strong>
@@ -148,31 +162,34 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
                     <Link
                       to="/events/$slug/checkout"
                       params={{ slug: slug() }}
-                      class="flex h-10 w-full items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground"
+                      search={{ edition: props.editionId }}
+                      class={buttonVariants({ size: "lg", class: "w-full" })}
                     >
                       Comprar
                     </Link>
                   )}
                 </Show>
-                <button
+                <Button
                   type="button"
-                  class="mt-2 h-9 w-full border border-border text-xs font-medium uppercase"
+                  variant="outline"
+                  class="mt-2 w-full"
                   onClick={() => cart.clear()}
                 >
-                  Limpar
-                </button>
+                  Limpar carrinho
+                </Button>
               </footer>
             </Show>
           </aside>
         </div>
       </Portal>
-      <button
+      <Button
         type="button"
         aria-label="Abrir carrinho"
-        class="fixed bottom-24 right-4 z-40 flex h-13 items-center rounded-full bg-primary px-5 text-primary-foreground shadow-md transition-transform hover:scale-105 md:right-8"
+        shape="pill"
+        class="fixed bottom-24 right-4 z-40 h-13 px-5 shadow-md md:right-8"
         onClick={() => setOpen(true)}
       >
-        <span class="mr-2 size-5">
+        <span class="size-5">
           <ShoppingCart />
         </span>
         <span class="hidden sm:inline">Carrinho</span>
@@ -181,7 +198,7 @@ export function EventCart(props: { editionId: string; eventSlug: string }) {
             {cart.count()}
           </span>
         </Show>
-      </button>
+      </Button>
     </>
   );
 }

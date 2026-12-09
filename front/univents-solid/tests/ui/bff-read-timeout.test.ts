@@ -98,3 +98,21 @@ describe("BFF read timeout", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("BFF public email actions", () => {
+  it.each(["verify-email", "resend-verification", "forgot-password", "reset-password"])(
+    "sends %s once without trying to refresh the active session on a 401",
+    async (action) => {
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 401 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        createBff().request({ target: "identityx", path: `/auth/${action}`, method: "POST" }),
+      ).resolves.toMatchObject({ success: false, code: 401 });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0];
+      expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    },
+  );
+});

@@ -52,6 +52,9 @@ import { GridSkeleton } from "@/shared/ui/GridSkeleton";
 import { QueryBoundary, combineQueries } from "@/shared/ui/QueryBoundary";
 import { warmQuery } from "@/shared/lib/route-data";
 
+/** How long an edition's pieces may be reused before the overview asks again. */
+const METRICS_PIECE_STALE_MS = 30_000;
+
 export const Route = createFileRoute("/admin/events/$eventId/")({
   loader: ({ params }) => warmQuery(appQueryClient, allAdminEditionsQueryOptions(params.eventId)),
   head: ({ params }) => ({
@@ -89,9 +92,12 @@ function AdminEventOverviewRoute(): JSX.Element {
   const editions = createMemo(() => editionsQuery().data ?? []);
 
   // Totals across every edition. Each edition's data goes through the query
-  // cache, so this mostly reuses what other pages already loaded. A failed
-  // request fails the whole thing (instead of silently counting as zero), and
-  // it always recomputes on mount since the pieces it reads may have changed.
+  // cache, so this reuses what other pages loaded in the last
+  // METRICS_PIECE_STALE_MS instead of asking again for every edition (six
+  // requests each) on every visit. Our own mutations invalidate those entries,
+  // which refetches them regardless. A failed request fails the whole thing
+  // (instead of silently counting as zero), and the totals are recomputed on
+  // mount from whatever the cache holds.
   const metricsQuery = useQuery(() => ({
     queryKey: [...eventKeys.all, eventId(), "overview-metrics", editions().map((edition) => edition.id)] as const,
     enabled: editionsQuery().data !== undefined,
@@ -101,12 +107,12 @@ function AdminEventOverviewRoute(): JSX.Element {
       const results = await Promise.all(
         current.map((edition) =>
           Promise.all([
-            client.fetchQuery({ ...editionPurchasesQueryOptions(edition.id), staleTime: 0 }),
-            client.fetchQuery({ ...attendeeCountQueryOptions(edition.id), staleTime: 0 }),
-            client.fetchQuery({ ...allTicketsQueryOptions(edition.id), staleTime: 0 }),
-            client.fetchQuery({ ...productsQueryOptions(edition.id), staleTime: 0 }),
-            client.fetchQuery({ ...programsQueryOptions(edition.id), staleTime: 0 }),
-            client.fetchQuery({ ...occurrencesQueryOptions(edition.id), staleTime: 0 }),
+            client.query({ ...editionPurchasesQueryOptions(edition.id), staleTime: METRICS_PIECE_STALE_MS }),
+            client.query({ ...attendeeCountQueryOptions(edition.id), staleTime: METRICS_PIECE_STALE_MS }),
+            client.query({ ...allTicketsQueryOptions(edition.id), staleTime: METRICS_PIECE_STALE_MS }),
+            client.query({ ...productsQueryOptions(edition.id), staleTime: METRICS_PIECE_STALE_MS }),
+            client.query({ ...programsQueryOptions(edition.id), staleTime: METRICS_PIECE_STALE_MS }),
+            client.query({ ...occurrencesQueryOptions(edition.id), staleTime: METRICS_PIECE_STALE_MS }),
           ]),
         ),
       );

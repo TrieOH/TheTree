@@ -7,7 +7,18 @@ import type { QueryClient } from "@trieoh/front-core-solid";
  */
 const LOADER_WAIT_MS = 250;
 
-type Options = Parameters<QueryClient["prefetchQuery"]>[0];
+type Options = Parameters<QueryClient["query"]>[0];
+
+const noop = () => undefined;
+
+/**
+ * Warms the cache for a query: resolves once the request settles, and never
+ * rejects (a failure just leaves the query in its error state for the page to
+ * show). `queryClient.prefetchQuery` is deprecated in favour of `query`.
+ */
+export function prefetchQuery(client: QueryClient, options: Options): Promise<void> {
+  return client.query(options).then(noop, noop);
+}
 
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -32,7 +43,7 @@ export function warmQueries(
 
   for (const options of queries) {
     // `prefetchQuery` never rejects, and resolves at once for fresh data.
-    const request = client.prefetchQuery(options);
+    const request = prefetchQuery(client, options);
     if (client.getQueryData(options.queryKey) === undefined) inFlight.push(request);
   }
 
@@ -74,10 +85,10 @@ export async function peekQuery<T>(
 ): Promise<T | undefined> {
   const cached = client.getQueryData<T>(options.queryKey);
   if (cached !== undefined) {
-    void client.prefetchQuery(options);
+    void prefetchQuery(client, options);
     return cached;
   }
 
-  await Promise.race([client.prefetchQuery(options), delay(waitMs)]);
+  await Promise.race([prefetchQuery(client, options), delay(waitMs)]);
   return client.getQueryData<T>(options.queryKey);
 }

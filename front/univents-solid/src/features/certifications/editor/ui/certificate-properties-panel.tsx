@@ -1,7 +1,7 @@
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { JSX } from "@solidjs/web";
 import { For, Show, createMemo, createSignal } from "solid-js";
-import { Button } from "@trieoh/ui-solid";
+import { Button, Input } from "@trieoh/ui-solid";
 import { ToolbarCombobox, normalizeHexColor } from "@/features/editor";
 import type { CertificationTemplateElement } from "../../model";
 import {
@@ -43,12 +43,11 @@ interface NumberPropertyProps {
 function NumberProperty(props: NumberPropertyProps): JSX.Element {
   return (
     <Field label={props.label}>
-      <input
+      <Input
         type="number"
         value={Number.isFinite(props.value) ? Math.round(props.value) : ""}
         min={props.min}
         max={props.max}
-        class="h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         onChange={(event) => {
           const parsed = Number(event.currentTarget.value);
           if (
@@ -127,8 +126,7 @@ function HashProperties(props: { element: HashCertificateElement }): JSX.Element
         bloco pode ser estilizado e movido, mas não excluído.
       </p>
       <Field label="Rótulo do hash">
-        <input
-          class="h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        <Input
           value={props.element.hashLabel}
           onInput={(event) =>
             updateHash(props.element.id, { hashLabel: event.currentTarget.value })
@@ -136,8 +134,7 @@ function HashProperties(props: { element: HashCertificateElement }): JSX.Element
         />
       </Field>
       <Field label="Texto do link">
-        <input
-          class="h-9 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        <Input
           value={props.element.linkLabel}
           onInput={(event) =>
             updateHash(props.element.id, { linkLabel: event.currentTarget.value })
@@ -153,19 +150,21 @@ function HashProperties(props: { element: HashCertificateElement }): JSX.Element
           onCommit={(fontSize) => updateHash(props.element.id, { fontSize })}
         />
         <Field label="Alinhamento">
-          <select
-            class="h-9 w-full rounded-md border border-border bg-background px-3 text-sm focus:outline-none"
+  <ToolbarCombobox
             value={props.element.align}
-            onChange={(event) =>
+            options={[
+              { value: "left", label: "Esquerda" },
+              { value: "center", label: "Centro" },
+              { value: "right", label: "Direita" },
+            ]}
+            placeholder="Alinhamento"
+            class="w-full"
+            onChange={(value) =>
               updateHash(props.element.id, {
-                align: event.currentTarget.value as HashCertificateElement["align"],
+                align: value as HashCertificateElement["align"],
               })
             }
-          >
-            <option value="left">Esquerda</option>
-            <option value="center">Centro</option>
-            <option value="right">Direita</option>
-          </select>
+          />
         </Field>
       </div>
       <Field label="Cor">
@@ -243,19 +242,21 @@ function ImageProperties(props: { element: ImageCertificateElement }): JSX.Eleme
         <p class="text-xs text-destructive">{error()}</p>
       </Show>
       <Field label="Ajuste">
-        <select
-          class="h-9 w-full rounded-md border border-border bg-background px-3 text-sm focus:outline-none"
+        <ToolbarCombobox
           value={props.element.fit}
-          onChange={(event) =>
+          options={[
+            { value: "cover", label: "Preencher" },
+            { value: "contain", label: "Ajustar" },
+            { value: "fill", label: "Esticar" },
+          ]}
+          placeholder="Ajuste"
+          class="w-full"
+          onChange={(value) =>
             updateImage(props.element.id, {
-              fit: event.currentTarget.value as ImageCertificateElement["fit"],
+              fit: value as ImageCertificateElement["fit"],
             })
           }
-        >
-          <option value="cover">Preencher</option>
-          <option value="contain">Ajustar</option>
-          <option value="fill">Esticar</option>
-        </select>
+        />
       </Field>
       <div class="grid grid-cols-2 gap-2">
         <NumberProperty

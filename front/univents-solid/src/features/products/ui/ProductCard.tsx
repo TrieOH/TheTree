@@ -1,3 +1,4 @@
+import { Button } from "@trieoh/ui-solid";
 import { resolveStorageUrl } from "@/shared/lib/storage-url";
 import type { Product, ProductVariant } from "@trieoh/univents-api/schemas";
 import { For, createSignal, untrack } from "solid-js";
@@ -85,6 +86,8 @@ function VariantCard(props: {
             <img
               src={resolveStorageUrl(images[image()])}
               alt={props.variant.name}
+              loading="lazy"
+              decoding="async"
               class="size-full object-cover"
             />
           ) : (
@@ -94,22 +97,26 @@ function VariantCard(props: {
           )}
           {images.length > 1 && (
             <>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon"
+                shape="pill"
                 aria-label="Imagem anterior"
-                class="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                class="absolute left-0.5 top-1/2 size-5 -translate-y-1/2 bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/50 hover:text-white focus-visible:opacity-100"
                 onClick={() => move(-1)}
               >
                 <ChevronLeft />
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                shape="pill"
                 aria-label="Próxima imagem"
-                class="absolute right-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                class="absolute right-0.5 top-1/2 size-5 -translate-y-1/2 bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/50 hover:text-white focus-visible:opacity-100"
                 onClick={() => move(1)}
               >
                 <ChevronRight />
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -139,10 +146,10 @@ function VariantCard(props: {
           </span>
         </div>
       </div>
-      <button
+      <Button
         type="button"
         disabled={soldOut()}
-        class="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-md bg-primary text-xs font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground"
+        class="mt-3 w-full text-xs font-semibold disabled:bg-muted disabled:text-muted-foreground"
         onClick={() =>
           untrack(() =>
             cart.add({
@@ -163,7 +170,7 @@ function VariantCard(props: {
           : inCart()
             ? `Adicionado (${inCart()?.quantity})`
             : "Adicionar ao carrinho"}
-      </button>
+      </Button>
     </div>
   );
 }

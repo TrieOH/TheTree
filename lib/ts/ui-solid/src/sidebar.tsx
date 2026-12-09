@@ -33,6 +33,8 @@ export interface SidebarProps<T extends SidebarItem = SidebarItem> {
   title: string;
   subtitle?: string;
   brand?: JSX.Element;
+  /** Non-interactive mark inside the expand button. Provide this when brand is a link. */
+  collapsedBrand?: JSX.Element;
   sections: readonly SidebarSection<T>[];
   activeId?: string;
   collapsed?: boolean;
@@ -94,9 +96,9 @@ export function Sidebar<T extends SidebarItem>(
           <Show when={props.collapsed}>
             <span
               aria-hidden="true"
-              class="absolute inset-0 flex items-center justify-center transition-opacity group-hover/sidebar-toggle:opacity-0 group-focus-visible/sidebar-toggle:opacity-0 motion-reduce:transition-none"
+              class="pointer-events-none absolute inset-0 flex items-center justify-center transition-[opacity,scale,translate] duration-200 ease-out group-hover/sidebar-toggle:opacity-0 group-focus-visible/sidebar-toggle:opacity-0 motion-safe:group-hover/sidebar-toggle:-translate-y-1 motion-safe:group-hover/sidebar-toggle:scale-90 motion-safe:group-focus-visible/sidebar-toggle:-translate-y-1 motion-safe:group-focus-visible/sidebar-toggle:scale-90 motion-reduce:transition-none"
             >
-              {props.brand ?? (
+              {props.collapsedBrand ?? props.brand ?? (
                 <span class="text-lg font-semibold text-foreground">
                   {props.title.slice(0, 1)}
                 </span>
@@ -106,8 +108,8 @@ export function Sidebar<T extends SidebarItem>(
           <span
             aria-hidden="true"
             class={cn(
-              "relative size-5 transition-opacity motion-reduce:transition-none",
-              props.collapsed && "opacity-0 group-hover/sidebar-toggle:opacity-100 group-focus-visible/sidebar-toggle:opacity-100",
+              "pointer-events-none relative size-5",
+              props.collapsed && "opacity-0 transition-[opacity,scale,translate] duration-200 ease-out group-hover/sidebar-toggle:opacity-100 group-focus-visible/sidebar-toggle:opacity-100 motion-safe:translate-y-1 motion-safe:scale-90 motion-safe:group-hover/sidebar-toggle:translate-y-0 motion-safe:group-hover/sidebar-toggle:scale-100 motion-safe:group-focus-visible/sidebar-toggle:translate-y-0 motion-safe:group-focus-visible/sidebar-toggle:scale-100 motion-reduce:transition-none",
             )}
           >
             <Show when={props.collapsed} fallback={

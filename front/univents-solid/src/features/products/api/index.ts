@@ -1,3 +1,4 @@
+import { selectPublicEdition } from "@/features/editions/model/public-edition";
 import { orvalItems } from "@trieoh/api-client";
 import {
   listEditionProducts,
@@ -61,28 +62,27 @@ export const storePageQueryOptions = (
   slug: string,
   authenticated: boolean,
   client: QueryClient,
+  editionId?: string,
 ) => ({
-  queryKey: productKeys.storePage(slug, authenticated),
+  queryKey: [...productKeys.storePage(slug, authenticated), editionId ?? null],
   queryFn: async (): Promise<StorePageData | null> => {
-    const event = await client.fetchQuery(publicEventBySlugQueryOptions(slug));
+    const event = await client.query(publicEventBySlugQueryOptions(slug));
     if (!event) return null;
-    const editions = await client.fetchQuery(allPublicEditionsQueryOptions(event.id));
-    const edition =
-      editions.find((item) => new Date(item.ends_at).getTime() >= Date.now()) ??
-      editions.at(-1);
+    const editions = await client.query(allPublicEditionsQueryOptions(event.id));
+    const edition = selectPublicEdition(editions, editionId);
     if (!edition) return { event, edition: null };
     const [tickets, products, stock, heldTicket] = await Promise.all([
-      client.fetchQuery(ticketsQueryOptions(edition.id)),
-      client.fetchQuery(productsQueryOptions(edition.id)),
-      client.fetchQuery(storeStockQueryOptions(edition.id)),
+      client.query(ticketsQueryOptions(edition.id)),
+      client.query(productsQueryOptions(edition.id)),
+      client.query(storeStockQueryOptions(edition.id)),
       authenticated
-        ? degradeTo(client.fetchQuery(myTicketQueryOptions(edition.id)), null)
+        ? degradeTo(client.query(myTicketQueryOptions(edition.id)), null)
         : null,
     ]);
     const productItems = await Promise.all(
       products.map(async (product) => ({
         product,
-        variants: await client.fetchQuery(
+        variants: await client.query(
           productVariantsQueryOptions(product.id),
         ),
       })),

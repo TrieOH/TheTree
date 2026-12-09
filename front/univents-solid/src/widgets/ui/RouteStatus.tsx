@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { createEffect } from "solid-js";
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/solid-router";
 import { Button } from "@trieoh/ui-solid";
 import { classifyError } from "@/shared/lib/service-error";
@@ -22,7 +23,6 @@ function HomeLink() {
   return (
     <Link
       to="/"
-      search={{ as: "guest" }}
       class="inline-flex h-9 items-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted"
     >
       Ir para o início
@@ -38,6 +38,11 @@ function HomeLink() {
  */
 export function RouteError(props: ErrorComponentProps) {
   const router = useRouter();
+  // The panel hides the raw message on purpose; keep it reachable for debugging.
+  createEffect(
+    () => props.error,
+    (error) => console.error("[route-error]", error),
+  );
   const failure = () => classifyError(props.error);
   const fromService = () => failure().transient || failure().kind === "unauthorized";
 

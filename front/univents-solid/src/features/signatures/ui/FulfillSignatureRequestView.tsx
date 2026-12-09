@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Button, Dialog, Label, buttonVariants, cn } from "@trieoh/ui-solid";
+import { Button, Checkbox, Dialog, Label, Textarea, buttonVariants, cn } from "@trieoh/ui-solid";
 import { Show, createMemo, createSignal, onCleanup } from "solid-js";
 
 import CheckCircle2Icon from "~icons/lucide/check-circle-2";
@@ -300,7 +300,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -348,7 +347,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Fechar
@@ -377,7 +375,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -409,7 +406,6 @@ export function FulfillSignatureRequestView(
             <div class="pt-2">
               <Link
                 to="/"
-                search={{ as: "guest" }}
                 class={cn(buttonVariants({ variant: "outline" }), "text-xs cursor-pointer")}
               >
                 Voltar à Página Inicial
@@ -612,28 +608,15 @@ export function FulfillSignatureRequestView(
 
             {/* Legal Agreement */}
             <div class="pt-2">
-              <div class="flex items-center gap-3 rounded-lg border border-border/80 bg-muted/20 p-3.5">
-                <input
-                  id="confirm-fulfill-agreement"
-                  type="checkbox"
-                  checked={agreed()}
-                  onInput={(e) => {
-                    const target = (e.target ?? e.currentTarget) as HTMLInputElement;
-                    setAgreed(target.checked);
-                  }}
-                  onChange={(e) => {
-                    const target = (e.target ?? e.currentTarget) as HTMLInputElement;
-                    setAgreed(target.checked);
-                  }}
-                  class="size-4 rounded border-border text-primary focus:ring-primary cursor-pointer shrink-0"
-                />
-                <label
-                  for="confirm-fulfill-agreement"
-                  class="text-xs text-muted-foreground leading-normal select-none cursor-pointer"
-                >
-                  Declaro que esta assinatura é de minha autoria e autorizo sua utilização nos certificados digitais deste evento.
-                </label>
-              </div>
+              <Checkbox
+                id="confirm-fulfill-agreement"
+                size="sm"
+                position="left"
+                checked={agreed()}
+                onChange={setAgreed}
+                label="Declaro que esta assinatura é de minha autoria e autorizo sua utilização nos certificados digitais deste evento."
+                class="text-muted-foreground"
+              />
             </div>
 
             {/* Actions Bar */}
@@ -673,15 +656,15 @@ export function FulfillSignatureRequestView(
       >
         <div class="space-y-4 py-2">
           <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-foreground">
+            <Label for="deny-reason" class="text-xs font-medium text-foreground">
               Motivo da recusa (opcional):
             </Label>
-            <textarea
+            <Textarea
+              id="deny-reason"
               rows={3}
               value={denyReason()}
               onInput={(e) => setDenyReason(e.currentTarget.value)}
               placeholder="Ex: Não reconheço a solicitação ou os dados informados estão incorretos..."
-              class="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
             />
           </div>
 

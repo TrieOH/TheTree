@@ -15,8 +15,12 @@ import type { EventI } from "@/features/events/model";
 import { profileDetailQueryOptions } from "@/features/profile/api";
 import { asUniventsProfile } from "@/features/profile/model/profile-data";
 
-const ArrowLeft = ArrowLeftIcon as unknown as (props: { class?: string }) => JSX.Element;
-const Loader2 = Loader2Icon as unknown as (props: { class?: string }) => JSX.Element;
+const ArrowLeft = ArrowLeftIcon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
+const Loader2 = Loader2Icon as unknown as (props: {
+  class?: string;
+}) => JSX.Element;
 
 export const Route = createFileRoute("/profile/$actorId/badges/$badgeId")({
   component: ProfileBadgePage,
@@ -85,8 +89,14 @@ function ProfileBadgePage(): JSX.Element {
     if (badge()) return !detailsReady();
     if (profileQuery().isLoading) return true;
     if (actorProfileId() && badgesQuery().isLoading) return true;
-    if (!profileRecord() && profileQuery().fetchStatus === "fetching") return true;
-    if (actorProfileId() && !badgeGroups() && badgesQuery().fetchStatus === "fetching") return true;
+    if (!profileRecord() && profileQuery().fetchStatus === "fetching")
+      return true;
+    if (
+      actorProfileId() &&
+      !badgeGroups() &&
+      badgesQuery().fetchStatus === "fetching"
+    )
+      return true;
     return false;
   });
 
@@ -105,7 +115,9 @@ function ProfileBadgePage(): JSX.Element {
     return parsed.success ? parsed.data : null;
   });
 
-  const canvas = createMemo(() => design()?.canvas ?? { width: 321, height: 204 });
+  const canvas = createMemo(
+    () => design()?.canvas ?? { width: 321, height: 204 },
+  );
   const aspectRatio = createMemo(() => canvas().width / canvas().height);
 
   return (
@@ -146,7 +158,9 @@ function ProfileBadgePage(): JSX.Element {
           fallback={
             <div class="grid min-h-dvh place-items-center bg-background p-6 text-center">
               <div>
-                <p class="font-medium text-foreground">Crachá não encontrado.</p>
+                <p class="font-medium text-foreground">
+                  Crachá não encontrado.
+                </p>
                 <Link
                   to="/profile/$actorId"
                   params={{ actorId: params().actorId }}
@@ -161,26 +175,26 @@ function ProfileBadgePage(): JSX.Element {
           }
         >
           {(currentBadge) => (
-            <div class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background">
+            <div class="relative flex min-h-dvh flex-col bg-background p-4 sm:p-6">
               <Link
                 to="/profile/$actorId"
                 params={{ actorId: params().actorId }}
                 search={{ tab: "badges" }}
-                class="absolute top-4 left-4 z-10 inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-2 text-sm text-muted-foreground shadow-xs backdrop-blur-sm transition-colors hover:text-foreground sm:top-6 sm:left-6"
+                class="self-start inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-3 py-2 text-sm text-muted-foreground shadow-xs backdrop-blur-sm transition-colors hover:text-foreground"
               >
                 <ArrowLeft class="size-4" />
                 <span class="hidden sm:inline">Voltar ao perfil</span>
                 <span class="sm:hidden">Voltar</span>
               </Link>
 
-              <div class="flex h-dvh w-dvw max-h-full max-w-full items-center justify-center">
+              <div class="flex min-w-0 w-full flex-1 items-center justify-center py-4">
                 <BadgePreview
                   badge={currentBadge()}
                   class="relative"
                   framed={false}
                   style={{
-                    width: `min(100dvw, calc(100dvh * ${aspectRatio()}))`,
-                    height: `min(100dvh, calc(100dvw / ${aspectRatio()}))`,
+                    width: `min(100%, calc((100dvh - 8rem) * ${aspectRatio()}))`,
+                    height: "auto",
                   }}
                   ticketName={currentBadge().ticket_name ?? undefined}
                   participantName={

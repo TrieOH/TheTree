@@ -1,4 +1,4 @@
-import { Checkbox as Toggle } from "@trieoh/ui-solid";
+import { Button, Checkbox as Toggle, InputLabel, Textarea } from "@trieoh/ui-solid";
 import { Show, createSignal, onSettled, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import ArrowLeftIcon from "~icons/lucide/arrow-left";
@@ -169,14 +169,16 @@ export function ProfileEditor(props: {
                 variant="banner"
                 onSelect={(file) => setPendingImages((value) => ({ ...value, bannerUrl: file }))}
               />
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => props.onCancel()}
-                class="absolute left-4 top-4 inline-flex size-10 items-center justify-center rounded-full bg-background shadow-lg"
+                size="icon"
+                shape="pill"
+                class="absolute left-4 top-4 size-10 bg-background shadow-lg hover:bg-background"
                 aria-label="Voltar ao perfil"
               >
                 <ArrowLeft />
-              </button>
+              </Button>
             </div>
             <div class="mx-auto max-w-7xl px-4">
               <div class="relative pb-5 md:pb-6">
@@ -236,13 +238,15 @@ export function ProfileEditor(props: {
           <div class="mx-auto mt-4 grid max-w-7xl gap-4 px-4 md:mt-5 md:grid-cols-[minmax(0,1fr)_360px] md:gap-5">
             <div class="space-y-5">
               <Card title="Sobre mim" icon={<CircleUser />}>
-                <textarea
+                <Textarea
+                  variant="underline"
+                  aria-label="Sobre mim"
                   value={profile().aboutMe ?? ""}
                   onInput={(event) =>
                     update("aboutMe", event.currentTarget.value)
                   }
                   placeholder="Conte um pouco sobre você, sua experiência e seus interesses…"
-                  class="min-h-32 w-full resize-y rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary"
+                  class="min-h-32 p-3"
                 />
               </Card>
               <Card title="Idiomas" icon={<Languages />}>
@@ -284,6 +288,8 @@ export function ProfileEditor(props: {
             <aside class="space-y-5">
               <Card title="Privacidade" icon={<LockKeyhole />}>
                 <Toggle
+                  variant="plain"
+                  class="min-h-10 py-2"
                   label="Ocultar nome legal"
                   checked={profile().visibility?.hideLegalName === true}
                   onChange={(checked) =>
@@ -304,22 +310,24 @@ export function ProfileEditor(props: {
           </div>
           <div class="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/95 p-3 shadow-[0_-8px_30px_rgb(0_0_0/0.08)] backdrop-blur">
             <div class="mx-auto flex max-w-7xl justify-between gap-3 px-1 md:px-4">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={() => props.onCancel()}
-                class="inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm hover:bg-muted"
+                size="lg"
+                class="px-4 font-normal"
               >
                 <ArrowLeft />
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={saving()}
-                class="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-5 text-sm text-primary-foreground disabled:opacity-50"
+                size="lg"
+                class="font-normal"
               >
                 <Save />
                 {saving() ? "Salvando..." : "Salvar alterações"}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
@@ -349,18 +357,16 @@ function Field(props: {
   type?: "text" | "url" | "email";
 }) {
   return (
-    <label class="block space-y-2.5 text-sm font-medium">
-      {props.label}
-      <input
-        type={props.type ?? "text"}
-        value={props.value}
-        placeholder={props.placeholder}
-        autocomplete={props.autocomplete}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-        onBlur={(event) => props.onBlur?.(event.currentTarget.value)}
-        class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-      />
-    </label>
+    <InputLabel
+      variant="underline"
+      label={props.label}
+      type={props.type ?? "text"}
+      value={props.value}
+      placeholder={props.placeholder}
+      autocomplete={props.autocomplete}
+      onInput={(event) => props.onInput(event.currentTarget.value)}
+      onBlur={(event) => props.onBlur?.(event.currentTarget.value)}
+    />
   );
 }
 
@@ -387,9 +393,10 @@ function PronounsField(props: {
     !options.some((option) => option.value === initialValue),
   );
   return (
-    <label class="block space-y-2.5 text-sm font-medium">
-      {props.label}
+    <div class="space-y-2.5">
       <Combobox
+        variant="underline"
+        label={props.label}
         value={otherSelected() ? "Outros" : props.value}
         options={options}
         placeholder="Selecione seus pronomes"
@@ -404,17 +411,18 @@ function PronounsField(props: {
         }}
       />
       <Show when={otherSelected()}>
-        <input
+        <InputLabel
+          variant="underline"
+          label="Pronomes personalizados"
           value={custom()}
           placeholder="Digite seus pronomes"
           onInput={(event) => {
             setCustom(event.currentTarget.value);
             props.onInput(event.currentTarget.value || "Outros");
           }}
-          class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
         />
       </Show>
-    </label>
+    </div>
   );
 }
 
@@ -446,9 +454,11 @@ function LanguagesField(props: {
       <Show when={items().length > 0}>
         <div class="flex flex-wrap gap-1.5">
           {items().map((item, index) => (
-            <button
-              type="button"
-              class="rounded-full border border-border bg-muted px-2.5 py-1 text-xs"
+            <Button
+              variant="outline"
+              size="sm"
+              shape="pill"
+              class="h-auto bg-muted px-2.5 py-1 text-xs font-normal"
               onClick={() =>
                 props.onChange(
                   items().filter((_, entryIndex) => entryIndex !== index),
@@ -457,11 +467,13 @@ function LanguagesField(props: {
               title="Remover idioma"
             >
               {item} ×
-            </button>
+            </Button>
           ))}
         </div>
       </Show>
-      <input
+      <InputLabel
+        variant="underline"
+        label="Adicionar idioma"
         value={draft()}
         placeholder="Digite um idioma e pressione Enter"
         autocomplete="off"
@@ -473,7 +485,6 @@ function LanguagesField(props: {
             add(draft());
           }
         }}
-        class="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary"
       />
     </div>
   );
@@ -510,23 +521,24 @@ function SocialFields(props: {
     <div class="space-y-3">
       <div class="mt-5 grid gap-3 sm:grid-cols-2">
         {networks.map(([key, label, placeholder]) => (
-          <label class="min-w-0 space-y-1.5">
+          <div class="min-w-0 space-y-1.5">
             <div class="relative">
-              <span class="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center rounded-l-md border border-border bg-primary text-xs font-bold text-primary-foreground [&>svg]:size-4">
+              <span aria-hidden="true" class="pointer-events-none absolute bottom-2.5 inset-s-3 z-10 flex size-5 items-center justify-center text-xs font-bold text-muted-foreground [&>svg]:size-4">
                 {renderSocialIcon(key, label)}
               </span>
-              <input
+              <InputLabel
+                variant="underline"
+                label={label}
                 value={props.value[key] ?? ""}
                 placeholder={placeholder}
                 autocomplete="off"
-                aria-label={label}
                 onInput={(event) =>
                   updateNetwork(key, event.currentTarget.value)
                 }
                 onBlur={(event) =>
                   updateNetwork(key, normalize(event.currentTarget.value))
                 }
-                class="h-10 w-full min-w-0 rounded-md border border-border bg-background pl-12 pr-3 text-sm outline-none focus:border-primary"
+                inputClass="min-w-0 ps-10"
               />
             </div>
             {props.value[key] && (
@@ -537,7 +549,7 @@ function SocialFields(props: {
                 {socialHref(key, normalize(props.value[key] ?? ""))}
               </p>
             )}
-          </label>
+          </div>
         ))}
       </div>
     </div>
@@ -562,15 +574,14 @@ function TimezoneField(props: {
     label: zone.replaceAll("_", " "),
   }));
   return (
-    <label class="block space-y-1.5 text-sm font-medium">
-      Fuso horário
-      <Combobox
-        value={props.value}
-        options={options}
-        placeholder="Selecione o fuso horário"
-        searchPlaceholder="Buscar cidade ou fuso…"
-        onChange={props.onInput}
-      />
-    </label>
+    <Combobox
+      variant="underline"
+      label="Fuso horário"
+      value={props.value}
+      options={options}
+      placeholder="Selecione o fuso horário"
+      searchPlaceholder="Buscar cidade ou fuso…"
+      onChange={props.onInput}
+    />
   );
 }

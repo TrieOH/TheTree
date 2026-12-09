@@ -1,11 +1,16 @@
 import type { JSX } from "@solidjs/web";
-import { render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { allProfileBadges } from "@/features/badges/model";
 import { ProfileBadges } from "@/features/badges/ui/ProfileBadges";
 
 vi.mock("@tanstack/solid-router", () => ({
-  Link: (props: { to: string; "aria-label"?: string; class?: string; children?: JSX.Element }) => (
+  Link: (props: {
+    to: string;
+    "aria-label"?: string;
+    class?: string;
+    children?: JSX.Element;
+  }) => (
     <a href={props.to} aria-label={props["aria-label"]} class={props.class}>
       {props.children}
     </a>
@@ -155,8 +160,16 @@ describe("allProfileBadges helper", () => {
   });
 
   it("handles null or undefined input gracefully", () => {
-    expect(allProfileBadges(null as unknown as Parameters<typeof allProfileBadges>[0])).toEqual([]);
-    expect(allProfileBadges(undefined as unknown as Parameters<typeof allProfileBadges>[0])).toEqual([]);
+    expect(
+      allProfileBadges(
+        null as unknown as Parameters<typeof allProfileBadges>[0],
+      ),
+    ).toEqual([]);
+    expect(
+      allProfileBadges(
+        undefined as unknown as Parameters<typeof allProfileBadges>[0],
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -194,7 +207,43 @@ describe("ProfileBadges component", () => {
     const badgeLinks = screen.getAllByRole("link", { name: /^Abrir badge / });
     expect(badgeLinks).toHaveLength(2);
     expect(badgeLinks[0]).toHaveTextContent("TrieOH Conf");
+    expect(screen.getAllByText("TrieOH Conf")[0]?.closest("p")).toHaveStyle({
+      fontSize: "9px",
+      lineHeight: "1.25",
+    });
     expect(badgeLinks[0]).toHaveTextContent("Maria da Silva");
     expect(badgeLinks[0]).toHaveTextContent("VIP");
   });
+});
+
+it("pages profile badges and narrows the list by type and search", async () => {
+  const badges = Array.from({ length: 6 }, (_, index) => ({
+    ...mockBadge,
+    emission_id: `participant-${index}`,
+    template_name: `Participante ${index + 1}`,
+  }));
+  const view = render(() => (
+    <ProfileBadges
+      badges={[...badges, mockStaffBadge]}
+      profileIdentifier="user-1"
+      participantName="Maria"
+    />
+  ));
+
+  expect(view.getAllByRole("link", { name: /^Abrir badge / })).toHaveLength(6);
+  fireEvent.click(view.getByRole("button", { name: "Próxima página" }));
+  expect(
+    await view.findByRole("link", { name: "Abrir badge Crachá Staff" }),
+  ).toBeInTheDocument();
+  fireEvent.click(view.getByRole("button", { name: "Todos os tipos" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Equipe" }));
+  expect(view.getAllByRole("link", { name: /^Abrir badge / })).toHaveLength(1);
+  const search = view.getByLabelText("Buscar por evento, edição ou crachá");
+  fireEvent.input(search, { target: { value: "sem correspondência" } });
+  expect(search).toHaveValue("sem correspondência");
+  expect(
+    view.getByRole("link", { name: "Abrir badge Crachá Staff" }),
+  ).toBeInTheDocument();
+  expect(await view.findByText("Nenhum resultado")).toBeInTheDocument();
+  view.unmount();
 });

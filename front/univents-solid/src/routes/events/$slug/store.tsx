@@ -1,3 +1,7 @@
+import PackageIcon from "~icons/lucide/package";
+import TicketIcon from "~icons/lucide/ticket";
+import { EmptyState, Tabs, buttonVariants } from "@trieoh/ui-solid";
+import { editionSearch } from "@/features/editions/model/public-edition";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
@@ -9,7 +13,9 @@ import type {
   TicketType,
   MyTicket,
 } from "@trieoh/univents-api/schemas";
-import { For, Show, createMemo, createSignal, untrack } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import ArrowLeftIcon from "~icons/lucide/arrow-left";
+import { For, Show, createMemo, untrack } from "solid-js";
 import type { EventI } from "@/features/events/model";
 import { storePageQueryOptions } from "@/features/products/api";
 import { useInventoryStream } from "@/features/products/hooks/use-inventory-stream";
@@ -21,18 +27,24 @@ import { warmQuery } from "@/shared/lib/route-data";
 import { PageNotice } from "@/shared/ui/PageNotice";
 import { QueryBoundary } from "@/shared/ui/QueryBoundary";
 
+const ArrowLeft = ArrowLeftIcon as unknown as () => JSX.Element;
+
 export const Route = createFileRoute("/events/$slug/store")({
+  staticData: { publicFooter: true },
   validateSearch: (search: Record<string, unknown>) => ({
+    ...editionSearch(search),
     tab:
       search.tab === "products" ? ("products" as const) : ("tickets" as const),
   }),
-  loader: ({ params, context }) =>
+  loaderDeps: ({ search }) => ({ edition: search.edition }),
+  loader: ({ params, context, deps }) =>
     warmQuery(
       appQueryClient,
       storePageQueryOptions(
         params.slug,
         context.session?.isAuthenticated === true,
         appQueryClient,
+        deps.edition,
       ),
     ),
   head: ({ params }) => ({
@@ -44,13 +56,17 @@ export const Route = createFileRoute("/events/$slug/store")({
 function StorePage() {
   const params = Route.useParams();
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
-  const dataQuery = useQuery(() => storePageQueryOptions(
-    params().slug,
-    isAuthenticated(),
-    queryClient,
-  ));
+  const dataQuery = useQuery(() =>
+    storePageQueryOptions(
+      params().slug,
+      isAuthenticated(),
+      queryClient,
+      search().edition,
+    ),
+  );
   return (
     <QueryBoundary
       query={dataQuery}
@@ -82,7 +98,13 @@ function StorePage() {
                   products={loaded.products ?? []}
                   initialStock={loaded.stock ?? []}
                   heldTicket={loaded.heldTicket ?? null}
-                  initialTab={search().tab}
+                  tab={search().tab}
+                  onTabChange={(tab) =>
+                    void navigate({
+                      search: (previous) => ({ ...previous, tab }),
+                      resetScroll: false,
+                    })
+                  }
                 />
               )}
             </Show>
@@ -120,16 +142,15 @@ function StoreContent(props: {
   tickets: TicketType[];
   products: { product: Product; variants: ProductVariant[] }[];
   initialStock: StoreStockItem[];
-  initialTab: "tickets" | "products";
+  tab: "tickets" | "products";
+  onTabChange: (tab: "tickets" | "products") => void;
   heldTicket: MyTicket | null;
 }) {
-  const { editionId, initialStock, initialTab, eventSlug } = untrack(() => ({
+  const { editionId, initialStock, eventSlug } = untrack(() => ({
     editionId: props.edition.id,
     initialStock: props.initialStock,
-    initialTab: props.initialTab,
     eventSlug: props.event.slug,
   }));
-  const [tab, setTab] = createSignal(initialTab);
   const stock = useInventoryStream(editionId, initialStock);
   const stockById = createMemo(
     () => new Map(stock().map((item) => [item.id, item.stock])),
@@ -141,9 +162,13 @@ function StoreContent(props: {
           <Link
             to="/events/$slug"
             params={{ slug: eventSlug }}
-            class="text-sm font-medium text-muted-foreground"
+            search={{ edition: props.edition.id }}
+            class={buttonVariants({
+              variant: "ghost",
+              class: "px-2 text-muted-foreground",
+            })}
           >
-            ← Evento
+            <ArrowLeft /> Evento
           </Link>
           <div class="mt-5 text-center">
             <p class="text-xs font-semibold uppercase tracking-[0.2em] text-primary">
@@ -153,29 +178,37 @@ function StoreContent(props: {
               Ingressos e produtos
             </h1>
             <p class="mx-auto mt-3 max-w-xl text-muted-foreground">
-              Encontre ingressos e produtos para {props.event.full_name}.
+              {props.edition.name} — ingressos e produtos de{" "}
+              {props.event.full_name}.
             </p>
           </div>
         </header>
-        <div class="mt-10 flex gap-2 border-b border-border/60">
-          <For each={["tickets", "products"] as const}>
-            {(item) => (
-              <button
-                type="button"
-                class={`border-b-2 px-4 py-3 text-sm font-medium ${tab() === item ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}
-                onClick={() => setTab(item)}
-              >
-                {item === "tickets" ? "Ingressos" : "Produtos"}
-              </button>
-            )}
-          </For>
-        </div>
+        <Tabs
+          class="mt-8"
+          ariaLabel="Seções da loja"
+          items={[
+            { id: "tickets", label: "Ingressos" },
+            { id: "products", label: "Produtos" },
+          ]}
+          value={props.tab}
+          onChange={props.onTabChange}
+        />
         <Show
-          when={tab() === "tickets"}
+          when={props.tab === "tickets"}
           fallback={
             <div class="mt-8 flex flex-wrap justify-center gap-6 sm:justify-start">
               <For
                 each={props.products.filter(({ variants }) => variants.length)}
+                fallback={
+                  <EmptyState
+                    variant="plain"
+                    glow={false}
+                    class="w-full"
+                    icon={<PackageIcon class="size-6" aria-hidden="true" />}
+                    title="Nenhum produto disponível"
+                    description="Esta edição não tem produtos à venda no momento."
+                  />
+                }
               >
                 {({ product, variants }) => (
                   <ProductCard
@@ -189,8 +222,20 @@ function StoreContent(props: {
             </div>
           }
         >
-          <div class="mt-8 flex flex-wrap justify-center gap-6 sm:justify-start">
-            <For each={props.tickets}>
+          <div class="mt-8 grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),20rem))] justify-center gap-4">
+            <For
+              each={props.tickets}
+              fallback={
+                <EmptyState
+                  variant="plain"
+                  glow={false}
+                  class="col-span-full"
+                  icon={<TicketIcon class="size-6" aria-hidden="true" />}
+                  title="Nenhum ingresso disponível"
+                  description="Esta edição não tem ingressos disponíveis na loja no momento."
+                />
+              }
+            >
               {(ticket) => (
                 <TicketCard
                   ticket={ticket}
@@ -203,10 +248,7 @@ function StoreContent(props: {
           </div>
         </Show>
       </div>
-      <EventCart
-        editionId={props.edition.id}
-        eventSlug={props.event.slug}
-      />
+      <EventCart editionId={props.edition.id} eventSlug={props.event.slug} />
     </div>
   );
 }
