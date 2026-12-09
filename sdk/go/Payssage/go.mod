@@ -1,6 +1,6 @@
 module sdk/payssage
 
-go 1.27.3
+go 1.27.5
 
 require (
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.70.0
