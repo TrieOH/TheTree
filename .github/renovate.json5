@@ -98,6 +98,28 @@
       groupName: 'pnpm',
     },
     {
+      // On 0.x a minor bump may break the API: each one gets its own PR,
+      // after a tick in the Dependency Dashboard, like majors.
+      matchManagers: ['npm'],
+      matchCurrentVersion: '/^[~^]?0\\./',
+      matchUpdateTypes: ['minor'],
+      groupName: null,
+      dependencyDashboardApproval: true,
+    },
+    {
+      // Released together; bumping one alone breaks the others.
+      matchManagers: ['npm'],
+      matchPackageNames: ['@opentelemetry/**'],
+      matchCurrentVersion: '/^[~^]?0\\./',
+      matchUpdateTypes: ['minor'],
+      groupName: 'opentelemetry 0.x',
+    },
+    {
+      // New lint rules come with fixes to the code; keep them out of the pnpm group.
+      matchPackageNames: ['@biomejs/**'],
+      groupName: 'biome',
+    },
+    {
       matchManagers: ['github-actions'],
       groupName: 'github actions',
     },
