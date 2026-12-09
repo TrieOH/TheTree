@@ -23,7 +23,7 @@ services:
 
   mailpit:
     # Same pin as the dev stack (compose.yml).
-    image: axllent/mailpit:v1.30.7
+    image: axllent/mailpit:v1.34.1
     ports:
       - "18025:8025"
     healthcheck:

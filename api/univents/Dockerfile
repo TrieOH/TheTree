@@ -49,7 +49,7 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
 # Static health probe for the distroless runtime (no shell/wget/curl there).
 RUN CGO_ENABLED=0 GOOS=linux go build -o /healthcheck tools/healthcheck
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 WORKDIR /app
 COPY --from=builder /app/api/univents/univents .
 COPY --from=builder /healthcheck /usr/local/bin/healthcheck
