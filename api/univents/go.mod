@@ -4,14 +4,14 @@ go 1.27.3
 
 require (
 	github.com/MintzyG/problematic v1.1.0
-	github.com/coder/websocket v1.8.15
-	github.com/go-chi/chi/v5 v5.4.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/jackc/pgx/v5 v5.10.0
-	github.com/oapi-codegen/runtime v1.8.0
+	github.com/coder/websocket v1.8.16
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/ovechkin-dm/mockio v1.0.2
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	github.com/testcontainers/testcontainers-go v0.43.0
+	github.com/testcontainers/testcontainers-go v0.45.0
 )
 
 require (

@@ -4,10 +4,10 @@ go 1.27.3
 
 require (
 	github.com/MintzyG/problematic v1.1.0
-	github.com/go-chi/chi/v5 v5.4.0
-	github.com/jackc/pgx/v5 v5.10.0
-	github.com/oapi-codegen/runtime v1.8.0
-	go.opentelemetry.io/otel v1.47.0
+	github.com/go-chi/chi/v5 v5.5.0
+	github.com/jackc/pgx/v5 v5.13.0
+	github.com/oapi-codegen/runtime v1.10.0
+	go.opentelemetry.io/otel v1.48.0
 	resty.dev/v3 v3.0.0-rc.4
 )
 
