@@ -106,5 +106,11 @@
       groupName: 'docker',
       pinDigests: true,
     },
+    {
+      // config:recommended sets fix/chore per dependency in packageRules,
+      // which beats the top-level semanticCommitType; keep build(root):.
+      matchPackageNames: ['*'],
+      semanticCommitType: 'build',
+    },
   ],
 }
