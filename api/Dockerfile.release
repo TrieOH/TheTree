@@ -3,7 +3,7 @@
 # nothing compiled again here. The build context is that job's release-bin
 # artifact. Each service's own Dockerfile still builds from source, for
 # compose and local runs; its runtime stage matches this one.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 WORKDIR /app
 COPY --chmod=755 server ./server
 COPY --chmod=755 healthcheck /usr/local/bin/healthcheck
