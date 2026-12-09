@@ -47,6 +47,16 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string) (*mo
 
 // GetPlatformProfile returns a platform-scoped actor's profile (project_id is NULL).
 func (o *Operations) GetPlatformProfile(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile, error) {
+	// project actors don't exist on the platform route; reading them here
+	// would migrate their profile against the platform schema
+	actor, err := o.Actors.GetByID(ctx, actorID)
+	if err != nil {
+		return nil, err
+	}
+	if actor.ProjectID != nil {
+		return nil, database.ErrNotFound
+	}
+
 	profile, err := o.Profiles.Get(ctx, actorID)
 	if err != nil {
 		return nil, err
