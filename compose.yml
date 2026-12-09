@@ -24,7 +24,7 @@ services:
   # max_prepared_statements in transaction mode.
   identityx-pooler:
     # Pinned 2026-10-08 (v1.26.0-p0 is newer than two weeks).
-    image: edoburu/pgbouncer:v1.25.2-p0
+    image: edoburu/pgbouncer:v1.26.1-p0
     container_name: identityx-pooler
     restart: unless-stopped
     env_file:
