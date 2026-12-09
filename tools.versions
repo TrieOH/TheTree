@@ -14,7 +14,7 @@ SQLC_VERSION=1.31.1
 # renovate: datasource=go depName=github.com/oapi-codegen/oapi-codegen/v2
 OAPI_CODEGEN_VERSION=2.8.1
 # renovate: datasource=go depName=github.com/oapi-codegen/runtime
-OAPI_RUNTIME_VERSION=1.8.0
+OAPI_RUNTIME_VERSION=1.10.0
 # renovate: datasource=go depName=github.com/pressly/goose/v3
 GOOSE_VERSION=3.29.0
 # renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
