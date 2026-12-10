@@ -41,6 +41,6 @@
     "@tanstack/charts": "catalog:",
     "d3-scale": "catalog:",
     "d3-shape": "catalog:",
-    "prettier": "3.8.3"
+    "prettier": "3.10.2"
   }
 }
