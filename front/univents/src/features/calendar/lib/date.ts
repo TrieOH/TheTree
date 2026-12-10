@@ -14,10 +14,10 @@ import { ptBR } from "date-fns/locale";
 
 export {
   dfAddDays as addDays,
-  dfStartOfDay as startOfDay,
   dfIsSameDay as isSameDay,
+  dfIsToday as isToday,
+  dfStartOfDay as startOfDay,
 };
-export { dfIsToday as isToday };
 
 export function toISODate(date: Date): string {
   // Calendar dates are wall-clock dates. Using toISOString() here converts

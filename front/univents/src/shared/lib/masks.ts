@@ -19,7 +19,7 @@ export function formatCNPJ(value: string) {
 
 export function validateCPF(cpf: string) {
   cpf = cpf.replace(/[^\d]+/g, "");
-  if (cpf.length !== 11 || !!/(\d)\1{10}/.exec(cpf)) return false;
+  if (cpf.length !== 11 || /(\d)\1{10}/.exec(cpf)) return false;
   let add = 0;
   for (let i = 0; i < 9; i++) add += parseInt(cpf.charAt(i), 10) * (10 - i);
   let rev = 11 - (add % 11);
@@ -35,7 +35,7 @@ export function validateCPF(cpf: string) {
 
 export function validateCNPJ(cnpj: string) {
   cnpj = cnpj.replace(/[^\d]+/g, "");
-  if (cnpj.length !== 14 || !!/(\d)\1{13}/.exec(cnpj)) return false;
+  if (cnpj.length !== 14 || /(\d)\1{13}/.exec(cnpj)) return false;
   let length = cnpj.length - 2;
   let numbers = cnpj.substring(0, length);
   const digits = cnpj.substring(length);

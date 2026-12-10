@@ -14,7 +14,7 @@ const { authFetcher: bffAuthFetcher, authQueryFetcher: bffAuthQueryFetcher } =
 
 export {
   bffAuthFetcher as authFetcher,
-  publicFetcher,
   bffAuthQueryFetcher as authQueryFetcher,
   bffAuthQueryFetcher as tanstackQueryFetcher,
+  publicFetcher,
 };

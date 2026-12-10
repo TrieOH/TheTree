@@ -217,7 +217,6 @@ export function ProfileView({
                 <div className="flex flex-wrap gap-2">
                   {specializations.map((item: string, index) => (
                     <span
-                      // biome-ignore lint/suspicious/noArrayIndexKey: duplicate languages are valid and these tags hold no state
                       key={`${item}-${index}`}
                       className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted"
                     >

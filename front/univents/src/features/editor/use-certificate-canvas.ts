@@ -137,7 +137,7 @@ export function useCertificateCanvas({
       const currentElement = elementsRef.current.find(
         (el) => el.id === elementId,
       );
-      if (!currentElement || currentElement.type !== "text") return;
+      if (currentElement?.type !== "text") return;
 
       const textEl = currentElement as TextCanvasElement;
       const parsed = parseRichTextMarkup(textEl.content, {

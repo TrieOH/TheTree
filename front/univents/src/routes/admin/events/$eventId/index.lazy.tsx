@@ -123,7 +123,7 @@ function EventOverviewRoute() {
   };
 
   const handleDiscontinueEvent = () => {
-    if (!event || event.status !== "active") return;
+    if (event?.status !== "active") return;
     discontinueEventMutation.mutate(eventId);
   };
 

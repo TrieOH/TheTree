@@ -15,16 +15,16 @@ Register an association handler once from that feature's application setup:
 
 ```ts
 const unregister = registerUploadAssociationHandler(
-  'event-gallery',
+  "event-gallery",
   async (task, uploadedUrl) => {
-    const response = await addImage(task.owner.id, uploadedUrl)
+    const response = await addImage(task.owner.id, uploadedUrl);
     if (!response.success) {
       throw new UploadAssociationError(response.message, {
         status: response.status,
-      })
+      });
     }
   },
-)
+);
 ```
 
 After the owning record exists, enqueue each file independently:
@@ -32,15 +32,15 @@ After the owning record exists, enqueue each file independently:
 ```ts
 await enqueue({
   file,
-  owner: { type: 'event', id: event.id, label: event.name },
-  mediaType: 'gallery',
+  owner: { type: "event", id: event.id, label: event.name },
+  mediaType: "gallery",
   storagePath: `events/${event.id}/gallery`,
   correctionPath: `/admin/events/${event.id}/media`,
   association: {
-    handlerKey: 'event-gallery',
+    handlerKey: "event-gallery",
     input: { position: 0 },
   },
-})
+});
 ```
 
 Do not store callbacks in tasks: IndexedDB cannot persist them. Persist only the

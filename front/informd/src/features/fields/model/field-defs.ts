@@ -167,8 +167,8 @@ export function getFieldFormDefs<T = Record<string, unknown>>(
 }
 
 export {
-  FIELD_TYPE_OPTIONS,
   BOOL_OPTIONS,
+  FIELD_TYPE_OPTIONS,
   SELECT_BEHAVIOUR_OPTIONS,
   SELECT_VALUE_TYPE_OPTIONS,
 };
