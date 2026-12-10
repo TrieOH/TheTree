@@ -5,7 +5,9 @@
   extends: ['config:recommended', ':dependencyDashboard', 'helpers:pinGitHubActionDigests'],
 
   timezone: 'America/Sao_Paulo',
-  schedule: ['* 0-5 * * *'],
+  // Weekly: new PRs open Monday nights only (ticks in the dashboard still
+  // create them right away).
+  schedule: ['* 0-5 * * 1'],
   automerge: false,
   prConcurrentLimit: 10,
   prHourlyLimit: 0,
