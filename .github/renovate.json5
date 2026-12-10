@@ -120,6 +120,12 @@
       groupName: 'biome',
     },
     {
+      // 1.169 removed useSession; front-core-react's BFF session needs to
+      // move to an external library first.
+      matchPackageNames: ['@tanstack/react-start'],
+      allowedVersions: '<1.169.0',
+    },
+    {
       matchManagers: ['github-actions'],
       groupName: 'github actions',
     },
