@@ -117,6 +117,25 @@
       groupName: 'opentelemetry 0.x',
     },
     {
+      // One PR per npm major, so each can be fixed and merged on its own.
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['major'],
+      groupName: null,
+    },
+    {
+      matchManagers: ['npm'],
+      matchPackageNames: ['@opentelemetry/**'],
+      matchUpdateTypes: ['major'],
+      groupName: 'opentelemetry (major)',
+    },
+    {
+      // These overrides pin the Solid 1 that TanStack devtools are built on.
+      matchManagers: ['npm'],
+      matchDepNames: ['/>solid-js$/'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
       // New lint rules come with fixes to the code; keep them out of the pnpm group.
       matchPackageNames: ['@biomejs/**'],
       groupName: 'biome',
