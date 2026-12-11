@@ -561,9 +561,9 @@ If any of these rejects the request, the error goes to `WriteError`, and Informd
 Now the request reaches the feature. The handler turns the generated request into the operation's input:
 
 ```go
-// api/informd/internal/features/steps/handlers.go
+// api/informd/internal/features/steps/handlers.gen.go
 func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequestObject) (openapi.CreateStepResponseObject, error) {
-	step, err := h.ops.Create(ctx, models.CreateFormStepInput{
+	res, err := h.ops.CreateStep(ctx, models.CreateFormStepInput{
 		FormID:       req.FormId,
 		Title:        req.Body.Title,
 		Description:  req.Body.Description,
@@ -572,7 +572,7 @@ func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequest
 	if err != nil {
 		return nil, err
 	}
-	return openapi.CreateStep201JSONResponse(*step), nil
+	return openapi.CreateStep201JSONResponse(*res), nil
 }
 ```
 
@@ -580,7 +580,7 @@ The operation holds the rules. It validates the step, checks that the caller is 
 
 ```go
 // api/informd/internal/features/steps/operations.go
-func (o *Operations) Create(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
+func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
 	step := &models.Step{
 		FormID:       payload.FormID,
 		Title:        payload.Title,
