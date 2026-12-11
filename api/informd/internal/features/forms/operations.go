@@ -34,7 +34,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddMember(ctx context.Context, payload models.AddFormMemberInput) (err error) {
+func (o *Operations) AddFormMember(ctx context.Context, payload models.AddFormMemberInput) (err error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -82,7 +82,7 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddFormMember
 	return o.Forms.AddMember(ctx, newMember)
 }
 
-func (o *Operations) Archive(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
+func (o *Operations) ArchiveForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (o *Operations) Archive(ctx context.Context, formID uuid.UUID) (*models.For
 	return o.Forms.Archive(ctx, formID)
 }
 
-func (o *Operations) Close(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
+func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -118,7 +118,7 @@ func (o *Operations) Close(ctx context.Context, formID uuid.UUID) (*models.Form,
 	return o.Forms.Close(ctx, formID)
 }
 
-func (o *Operations) Create(ctx context.Context, title string) (*models.Form, error) {
+func (o *Operations) CreateForm(ctx context.Context, title string) (*models.Form, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func (o *Operations) Create(ctx context.Context, title string) (*models.Form, er
 	return created, nil
 }
 
-func (o *Operations) GetAnswerable(ctx context.Context, formID uuid.UUID) (*models.FormAnswerable, error) {
+func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.FormAnswerable, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -203,7 +203,7 @@ func (o *Operations) GetAnswerable(ctx context.Context, formID uuid.UUID) (*mode
 	}, nil
 }
 
-func (o *Operations) GetFull(ctx context.Context, formID uuid.UUID) (*models.FullForm, error) {
+func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models.FullForm, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -292,7 +292,7 @@ func (o *Operations) GetFull(ctx context.Context, formID uuid.UUID) (*models.Ful
 	}, nil
 }
 
-func (o *Operations) GetResponseCount(ctx context.Context, formID uuid.UUID) (int, error) {
+func (o *Operations) GetFormResponseCount(ctx context.Context, formID uuid.UUID) (int, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return 0, err
@@ -306,7 +306,7 @@ func (o *Operations) GetResponseCount(ctx context.Context, formID uuid.UUID) (in
 	return o.Forms.ResponsesCount(ctx, formID)
 }
 
-func (o *Operations) ListMembers(ctx context.Context, formID uuid.UUID) ([]models.FormMember, error) {
+func (o *Operations) ListFormMembers(ctx context.Context, formID uuid.UUID) ([]models.FormMember, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -325,7 +325,7 @@ func (o *Operations) ListMembers(ctx context.Context, formID uuid.UUID) ([]model
 	return members, nil
 }
 
-func (o *Operations) ListForms(ctx context.Context) (forms []models.Form, err error) {
+func (o *Operations) ListMyForms(ctx context.Context) (forms []models.Form, err error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -339,7 +339,7 @@ func (o *Operations) ListForms(ctx context.Context) (forms []models.Form, err er
 	return forms, nil
 }
 
-func (o *Operations) ListArchivedForms(ctx context.Context) (forms []models.Form, err error) {
+func (o *Operations) ListMyArchivedForms(ctx context.Context) (forms []models.Form, err error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -353,7 +353,7 @@ func (o *Operations) ListArchivedForms(ctx context.Context) (forms []models.Form
 	return forms, nil
 }
 
-func (o *Operations) Open(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
+func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -371,7 +371,7 @@ func (o *Operations) Open(ctx context.Context, formID uuid.UUID) (*models.Form, 
 	return o.Forms.Open(ctx, formID)
 }
 
-func (o *Operations) ReDraft(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
+func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
 	form, err := o.Forms.GetByID(ctx, formID)
 	if err != nil {
 		return nil, err
@@ -398,7 +398,7 @@ func (o *Operations) ReDraft(ctx context.Context, formID uuid.UUID) (*models.For
 	return o.Forms.ReDraft(ctx, formID)
 }
 
-func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveFormMemberInput) (err error) {
+func (o *Operations) RemoveFormMember(ctx context.Context, payload models.RemoveFormMemberInput) (err error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"Informd/models"
 	"Informd/ports"
 	"context"
+	"encoding/json"
 	"lib/database"
 	"lib/validator"
 	"lib/xslices"
@@ -52,6 +53,46 @@ func (o *Operations) BulkEdit(ctx context.Context, formID, stepID uuid.UUID, pay
 
 	fields := xslices.MapSlice(payload, models.UpdateStepFieldInputToField)
 	return o.Fields.BulkEdit(ctx, fields)
+}
+
+// CreateField encodes the request's JSON values, then creates the field
+// through Create.
+func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInput) (*models.Field, error) {
+	return o.Create(ctx, models.CreateStepFieldInput{
+		FormID:       req.FormID,
+		StepID:       req.StepID,
+		Key:          req.Key,
+		Title:        req.Title,
+		Description:  req.Description,
+		PositionHint: req.PositionHint,
+		Required:     req.Required,
+		Type:         req.Type,
+		Placeholder:  mustMarshal(req.Placeholder),
+		DefaultValue: mustMarshal(req.DefaultValue),
+		Config:       mustMarshal(req.Config),
+		SelectConfig: mapSelectConfig(req.SelectConfig),
+	})
+}
+
+func mustMarshal(v *map[string]any) *json.RawMessage {
+	if v == nil {
+		return nil
+	}
+	b, _ := json.Marshal(v)
+	raw := json.RawMessage(b)
+	return &raw
+}
+
+func mapSelectConfig(sc *models.CreateFieldSelectConfigRequest) *models.CreateFieldSelectConfigInput {
+	if sc == nil {
+		return nil
+	}
+	options, _ := json.Marshal(sc.Options)
+	return &models.CreateFieldSelectConfigInput{
+		Behaviour: sc.Behaviour,
+		ValueType: sc.ValueType,
+		Options:   options,
+	}
 }
 
 func (o *Operations) Create(ctx context.Context, payload models.CreateStepFieldInput) (*models.Field, error) {
@@ -107,7 +148,7 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateStepFieldI
 	return created, nil
 }
 
-func (o *Operations) Delete(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {
+func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
@@ -121,7 +162,22 @@ func (o *Operations) Delete(ctx context.Context, formID, stepID, fieldID uuid.UU
 	return o.Fields.Delete(ctx, fieldID)
 }
 
-func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, payload models.FieldSelectConfig) (*models.FieldSelectConfig, error) {
+// EditSelectConfig encodes the request's options, then replaces the field's
+// select configuration through UpdateSelectConfig.
+func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, req models.EditSelectConfigInput) (*models.FieldSelectConfig, error) {
+	options, err := json.Marshal(req.Options)
+	if err != nil {
+		return nil, errs.ErrInvalidSelectOptions
+	}
+	return o.UpdateSelectConfig(ctx, formID, stepID, models.FieldSelectConfig{
+		FieldID:   req.FieldID,
+		Behaviour: req.Behaviour,
+		ValueType: req.ValueType,
+		Options:   options,
+	})
+}
+
+func (o *Operations) UpdateSelectConfig(ctx context.Context, formID, stepID uuid.UUID, payload models.FieldSelectConfig) (*models.FieldSelectConfig, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
@@ -149,7 +205,7 @@ func (o *Operations) GetSelectConfig(ctx context.Context, formID, stepID, fieldI
 	return o.Fields.GetSelectConfig(ctx, fieldID)
 }
 
-func (o *Operations) List(ctx context.Context, formID, stepID uuid.UUID) ([]models.Field, error) {
+func (o *Operations) ListFields(ctx context.Context, formID, stepID uuid.UUID) ([]models.Field, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
 	if err != nil {
 		return nil, err

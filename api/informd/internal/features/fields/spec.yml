@@ -207,6 +207,9 @@ components:
           description: Required when `type` is `select`.
 
     CreateFieldSelectConfigRequest:
+      x-go-type: models.CreateFieldSelectConfigRequest
+      x-go-type-import:
+        path: Informd/models
       type: object
       description: Select configuration to attach to a new field. Mirrors `models.CreateFieldSelectConfigRequest`.
       required: [behaviour, value_type, options]

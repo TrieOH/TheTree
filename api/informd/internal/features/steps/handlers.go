@@ -30,24 +30,3 @@ func (h *Handlers) BulkEditSteps(ctx context.Context, req openapi.BulkEditStepsR
 	}
 	return openapi.BulkEditSteps204Response{}, nil
 }
-
-func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequestObject) (openapi.CreateStepResponseObject, error) {
-	step, err := h.ops.Create(ctx, models.CreateFormStepInput{
-		FormID:       req.FormId,
-		Title:        req.Body.Title,
-		Description:  req.Body.Description,
-		PositionHint: req.Body.PositionHint,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateStep201JSONResponse(*step), nil
-}
-
-func (h *Handlers) ListSteps(ctx context.Context, req openapi.ListStepsRequestObject) (openapi.ListStepsResponseObject, error) {
-	steps, err := h.ops.List(ctx, req.FormId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListSteps200JSONResponse{Items: steps}, nil
-}

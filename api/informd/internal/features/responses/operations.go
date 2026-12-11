@@ -7,6 +7,7 @@ import (
 	"Informd/models"
 	"Informd/ports"
 	"context"
+	"encoding/json"
 	"errors"
 	"lib/database"
 	"lib/xslices"
@@ -26,6 +27,33 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+// SubmitResponse encodes the request's answers, then submits them through
+// Submit.
+func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitResponseInput) error {
+	answers := make([]models.SubmitAnswerInput, 0, len(*req.Answers))
+	for _, a := range *req.Answers {
+		raw := jsonMarshal(a.Answer)
+		answers = append(answers, models.SubmitAnswerInput{
+			FieldID: &a.FieldID,
+			Answer:  raw,
+		})
+	}
+	return o.Submit(ctx, models.SubmitInput{
+		FormID:  req.FormID,
+		Email:   req.Email,
+		Answers: answers,
+	})
+}
+
+func jsonMarshal(v *map[string]any) *json.RawMessage {
+	if v == nil {
+		return nil
+	}
+	b, _ := json.Marshal(v)
+	raw := json.RawMessage(b)
+	return &raw
+}
 
 func (o *Operations) Submit(ctx context.Context, payload models.SubmitInput) error {
 	form, err := o.Forms.GetByID(ctx, payload.FormID)

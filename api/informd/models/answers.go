@@ -38,6 +38,20 @@ func SubmitAnswerInputToAnswer(input SubmitAnswerInput) Answer {
 	}
 }
 
+// SubmitAnswer is one field answer in a submitResponse request body.
+type SubmitAnswer struct {
+	FieldID uuid.UUID       `json:"field_id" validate:"required"`
+	Answer  *map[string]any `json:"answer"`
+}
+
+// SubmitResponseInput is the submitResponse route's input as the request carries
+// it; Operations.SubmitResponse encodes the answers into a SubmitInput.
+type SubmitResponseInput struct {
+	FormID  uuid.UUID
+	Email   *string
+	Answers *[]SubmitAnswer
+}
+
 type SubmitInput struct {
 	FormID  uuid.UUID           `json:"form_id"`
 	Email   *string             `json:"email"`

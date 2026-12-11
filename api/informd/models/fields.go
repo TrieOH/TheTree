@@ -69,8 +69,41 @@ type FieldSelectConfig struct {
 	Options   json.RawMessage `json:"options"    validate:"required"`
 }
 
-// CreateFieldRequest is the HTTP request body for creating a field.
-// SelectConfig is only required when Type is "select".
+// CreateFieldSelectConfigRequest is the select configuration in a
+// createField request body.
+type CreateFieldSelectConfigRequest struct {
+	Behaviour SelectBehaviour  `json:"behaviour"  validate:"required"`
+	ValueType SelectValueType  `json:"value_type" validate:"required"`
+	Options   []map[string]any `json:"options"    validate:"required"`
+}
+
+// CreateFieldInput is the createField route's input as the request
+// carries it; Operations.CreateField encodes its JSON values into a
+// CreateStepFieldInput. SelectConfig is only required when Type is "select".
+type CreateFieldInput struct {
+	FormID       uuid.UUID
+	StepID       uuid.UUID
+	Key          string
+	Title        string
+	Description  *string
+	PositionHint int
+	Required     bool
+	Type         FieldType
+	Placeholder  *map[string]any
+	DefaultValue *map[string]any
+	Config       *map[string]any
+	SelectConfig *CreateFieldSelectConfigRequest
+}
+
+// EditSelectConfigInput is the editSelectConfig route's input as the
+// request carries it; Operations.EditSelectConfig encodes the options into a
+// FieldSelectConfig.
+type EditSelectConfigInput struct {
+	FieldID   uuid.UUID
+	Behaviour SelectBehaviour
+	ValueType SelectValueType
+	Options   []map[string]any
+}
 
 type CreateFieldSelectConfigInput struct {
 	Behaviour SelectBehaviour `json:"behaviour"  validate:"required"`

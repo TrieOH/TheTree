@@ -51,6 +51,9 @@ components:
             $ref: '#/components/schemas/SubmitAnswer'
 
     SubmitAnswer:
+      x-go-type: models.SubmitAnswer
+      x-go-type-import:
+        path: Informd/models
       type: object
       description: One field answer in a submission. Mirrors `models.SubmitAnswer`.
       required: [field_id, answer]
