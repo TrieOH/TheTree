@@ -262,6 +262,9 @@ paths:
   /projects/{project_id}/api_keys:
     $ref: './internal/features/api_keys/spec.yml#/paths/~1projects~1{project_id}~1api_keys'
 
+  /projects/{project_id}/api_keys/{api_key_id}:
+    $ref: './internal/features/api_keys/spec.yml#/paths/~1projects~1{project_id}~1api_keys~1{api_key_id}'
+
   /projects/{project_id}/oauth-providers:
     $ref: './internal/features/oauth_providers/spec.yml#/paths/~1projects~1{project_id}~1oauth-providers'
 

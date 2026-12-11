@@ -44,8 +44,12 @@ function RouteComponent() {
   const { projectID } = Route.useParams();
   const { data: actors = [] } = useQuery(allActorsQueryOptions(projectID));
 
-  // const { data: apiKeys = [] } = useQuery(allApiKeysQueryOptions(projectID))
-  const apiKeys: ApiKeyI[] = [];
+  const { data: apiKeys = [] } = useQuery(allApiKeysQueryOptions(projectID));
+
+  const actorsById = useMemo(
+    () => new Map(actors.map((actor) => [actor.id, actor])),
+    [actors],
+  );
 
   const [filter, setFilter] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -57,9 +61,11 @@ function RouteComponent() {
   const filteredApiKeys = apiKeys.filter((key) => {
     const search = filter.toLowerCase().trim();
     if (!search) return true;
+    const subjectEmail = actorsById.get(key.subject_id)?.email ?? "";
     return (
       key.name.toLowerCase().includes(search) ||
-      key.display_prefix.toLowerCase().includes(search)
+      key.display_prefix.toLowerCase().includes(search) ||
+      subjectEmail.toLowerCase().includes(search)
     );
   });
 
@@ -101,14 +107,12 @@ function RouteComponent() {
 
   const { mutate: revokeApiKey, isPending: isRevoking } = useMutation({
     mutationFn: (key_id: string) => revokeApiKeyFn(projectID, key_id),
-    onSuccess: (response) => {
-      if (response.success) {
-        queryClient.invalidateQueries({
-          queryKey: allApiKeysQueryOptions(projectID).queryKey,
-        });
-        setKeyToRevoke(null);
-        toast.success(response.message || "API key revoked successfully");
-      } else toast.error(response.message || "Failed to revoke API key");
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: allApiKeysQueryOptions(projectID).queryKey,
+      });
+      setKeyToRevoke(null);
+      toast.success("API key revoked successfully");
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -139,7 +143,12 @@ function RouteComponent() {
         renderItems={(slice) =>
           slice.map((item) => {
             return (
-              <ApiKeyCard key={item.id} data={item} onRevoke={setKeyToRevoke} />
+              <ApiKeyCard
+                key={item.id}
+                data={item}
+                subject={actorsById.get(item.subject_id)}
+                onRevoke={setKeyToRevoke}
+              />
             );
           })
         }

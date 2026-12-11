@@ -1,11 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { orvalData } from "@trieoh/api-client";
-import { createAPIKey } from "@trieoh/identityx-api";
+import { orvalData, orvalItems } from "@trieoh/api-client";
+import { createAPIKey, listAPIKeys, revokeAPIKey } from "@trieoh/identityx-api";
 import type { ApiKeyCreateI, ApiKeyI, CreateApiKeyResponseI } from "../model";
 
 /**
- * Rotates an API key for a given project.
+ * Creates (or rotates) an API key for a given project.
  * @param project_id - The ID of the project.
  * @param apiKeyData - The data for creating the new API key.
  * @returns A promise resolving to the response containing the new API key.
@@ -22,20 +22,10 @@ export const rotateApiKeyFn = createClientOnlyFn(
  * Revokes an API key for a given project.
  * @param project_id - The ID of the project.
  * @param key_id - The ID of the API key to revoke.
- * @returns A promise resolving to the API response.
  */
 export const revokeApiKeyFn = createClientOnlyFn(
   (project_id: string, key_id: string) => {
-    console.warn(
-      "API key revocation is unavailable: the endpoint is not defined in IdentityX",
-      { project_id, key_id },
-    );
-    return Promise.resolve({
-      success: true as const,
-      code: 200,
-      data: null,
-      message: "API key revocation is not available yet",
-    });
+    return revokeAPIKey(project_id, key_id).then(orvalData<void>);
   },
 );
 
@@ -45,11 +35,7 @@ export const revokeApiKeyFn = createClientOnlyFn(
  * @returns A promise resolving to an array of ApiKeyI objects.
  */
 export const getAllApiKeysFn = createClientOnlyFn((project_id: string) => {
-  console.warn(
-    "API key listing is unavailable: the endpoint is not defined in IdentityX",
-    { project_id },
-  );
-  return Promise.resolve<ApiKeyI[]>([]);
+  return listAPIKeys(project_id).then(orvalItems<ApiKeyI>);
 });
 
 /**

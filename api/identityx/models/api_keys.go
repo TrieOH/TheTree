@@ -9,9 +9,10 @@ import (
 type APIKey struct {
 	ID            uuid.UUID       `json:"id"`
 	SubjectID     uuid.UUID       `json:"subject_id"`
+	ProjectID     *uuid.UUID      `json:"project_id,omitempty"`
 	Name          string          `json:"name"`
 	DisplayPrefix string          `json:"display_prefix"`
-	KeyHash       []byte          `json:"key_hash"`
+	KeyHash       []byte          `json:"-"`
 	Metadata      json.RawMessage `json:"metadata"`
 	ExpiresAt     *time.Time      `json:"expires_at"`
 	RevokedAt     *time.Time      `json:"revoked_at"`
