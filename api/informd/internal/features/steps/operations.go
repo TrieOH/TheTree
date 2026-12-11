@@ -40,7 +40,7 @@ func (o *Operations) BulkEdit(ctx context.Context, formID uuid.UUID, payload []m
 	return o.Steps.BulkEdit(ctx, steps)
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
+func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
 	step := &models.Step{
 		FormID:       payload.FormID,
 		Title:        payload.Title,
@@ -65,7 +65,7 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateFormStepIn
 	return created, nil
 }
 
-func (o *Operations) List(ctx context.Context, formID uuid.UUID) ([]models.Step, error) {
+func (o *Operations) ListSteps(ctx context.Context, formID uuid.UUID) ([]models.Step, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
 	if err != nil {
 		return nil, err

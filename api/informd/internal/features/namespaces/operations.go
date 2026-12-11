@@ -34,7 +34,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID uuid.UUID) (*models.Form, error) {
+func (o *Operations) CreateNamespaceForm(ctx context.Context, title string, namespaceID uuid.UUID) (*models.Form, error) {
 	namespace, err := o.Namespaces.GetByID(ctx, namespaceID)
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID u
 	return created, nil
 }
 
-func (o *Operations) ListArchivedForms(ctx context.Context, namespaceID uuid.UUID) (forms []models.Form, err error) {
+func (o *Operations) ListNamespaceArchivedForms(ctx context.Context, namespaceID uuid.UUID) (forms []models.Form, err error) {
 	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (o *Operations) ListArchivedForms(ctx context.Context, namespaceID uuid.UUI
 	return forms, nil
 }
 
-func (o *Operations) ListForms(ctx context.Context, namespaceID uuid.UUID) (forms []models.Form, err error) {
+func (o *Operations) ListNamespaceForms(ctx context.Context, namespaceID uuid.UUID) (forms []models.Form, err error) {
 	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func (o *Operations) ListForms(ctx context.Context, namespaceID uuid.UUID) (form
 	return forms, nil
 }
 
-func (o *Operations) ListMembers(ctx context.Context, namespaceID uuid.UUID) (members []models.NamespaceMember, err error) {
+func (o *Operations) ListNamespaceMembers(ctx context.Context, namespaceID uuid.UUID) (members []models.NamespaceMember, err error) {
 	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
 	if err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func (o *Operations) ListNamespaces(ctx context.Context) (members []models.Names
 	return append(ownNamespaces, joinedNamespaces...), nil
 }
 
-func (o *Operations) AddMember(ctx context.Context, payload models.AddNamespaceMemberInput) error {
+func (o *Operations) AddNamespaceMember(ctx context.Context, payload models.AddNamespaceMemberInput) error {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -178,7 +178,7 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddNamespaceM
 	return nil
 }
 
-func (o *Operations) Create(ctx context.Context, name string) (*models.Namespace, error) {
+func (o *Operations) CreateNamespace(ctx context.Context, name string) (*models.Namespace, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -212,7 +212,7 @@ func (o *Operations) Create(ctx context.Context, name string) (*models.Namespace
 	return created, nil
 }
 
-func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveNamespaceMemberInput) error {
+func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.RemoveNamespaceMemberInput) error {
 	namespace, err := o.Namespaces.GetByID(ctx, payload.NamespaceID)
 	if err != nil {
 		return err

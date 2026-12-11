@@ -82,20 +82,12 @@ func (h *Handlers) CreateField(ctx context.Context, req openapi.CreateFieldReque
 	return openapi.CreateField201JSONResponse(*field), nil
 }
 
-func (h *Handlers) DeleteField(ctx context.Context, req openapi.DeleteFieldRequestObject) (openapi.DeleteFieldResponseObject, error) {
-	err := h.ops.Delete(ctx, req.FormId, req.StepId, req.FieldId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.DeleteField204Response{}, nil
-}
-
 func (h *Handlers) EditSelectConfig(ctx context.Context, req openapi.EditSelectConfigRequestObject) (openapi.EditSelectConfigResponseObject, error) {
 	options, err := json.Marshal(req.Body.Options)
 	if err != nil {
 		return nil, errs.ErrInvalidSelectOptions
 	}
-	config, err := h.ops.EditSelectConfig(ctx, req.FormId, req.StepId, models.FieldSelectConfig{
+	config, err := h.ops.UpdateSelectConfig(ctx, req.FormId, req.StepId, models.FieldSelectConfig{
 		FieldID:   req.FieldId,
 		Behaviour: req.Body.Behaviour,
 		ValueType: req.Body.ValueType,
@@ -105,20 +97,4 @@ func (h *Handlers) EditSelectConfig(ctx context.Context, req openapi.EditSelectC
 		return nil, err
 	}
 	return openapi.EditSelectConfig200JSONResponse(*config), nil
-}
-
-func (h *Handlers) GetSelectConfig(ctx context.Context, req openapi.GetSelectConfigRequestObject) (openapi.GetSelectConfigResponseObject, error) {
-	config, err := h.ops.GetSelectConfig(ctx, req.FormId, req.StepId, req.FieldId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetSelectConfig200JSONResponse(*config), nil
-}
-
-func (h *Handlers) ListFields(ctx context.Context, req openapi.ListFieldsRequestObject) (openapi.ListFieldsResponseObject, error) {
-	fields, err := h.ops.List(ctx, req.FormId, req.StepId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListFields200JSONResponse{Items: fields}, nil
 }

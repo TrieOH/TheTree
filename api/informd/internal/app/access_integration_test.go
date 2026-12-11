@@ -57,9 +57,9 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	e := newAccessEnv(t)
 	victim, attacker := as(uuid.New()), as(uuid.New())
 
-	vf, err := e.forms.Create(victim, "victim")
+	vf, err := e.forms.CreateForm(victim, "victim")
 	require.NoError(t, err)
-	vs, err := e.steps.Create(victim, models.CreateFormStepInput{FormID: vf.ID, Title: "step", PositionHint: 1})
+	vs, err := e.steps.CreateStep(victim, models.CreateFormStepInput{FormID: vf.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
 	input := models.CreateStepFieldInput{
 		FormID: vf.ID, StepID: vs.ID, Key: "secret", Title: "Secret", PositionHint: 1, Type: models.FieldTypeSelect,
@@ -70,9 +70,9 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	vfield, err := e.fields.Create(victim, input)
 	require.NoError(t, err)
 
-	af, err := e.forms.Create(attacker, "attacker")
+	af, err := e.forms.CreateForm(attacker, "attacker")
 	require.NoError(t, err)
-	as1, err := e.steps.Create(attacker, models.CreateFormStepInput{FormID: af.ID, Title: "step", PositionHint: 1})
+	as1, err := e.steps.CreateStep(attacker, models.CreateFormStepInput{FormID: af.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
 
 	edit := []models.UpdateStepFieldInput{{
@@ -82,7 +82,7 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 		FieldID: vfield.ID, Behaviour: "dropdown-radio", ValueType: "string", Options: json.RawMessage(`[{"label":"X","value":"x"}]`),
 	}
 
-	_, err = e.fields.List(attacker, af.ID, vs.ID)
+	_, err = e.fields.ListFields(attacker, af.ID, vs.ID)
 	require.ErrorIs(t, err, errs.ErrStepNotFound)
 	stolen := input
 	stolen.FormID, stolen.Key = af.ID, "injected"
@@ -92,14 +92,14 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 
 	// neither the victim's step nor one of the attacker's own reaches the field
 	for _, stepID := range []uuid.UUID{vs.ID, as1.ID} {
-		require.ErrorIs(t, e.fields.Delete(attacker, af.ID, stepID, vfield.ID), errs.ErrFieldNotFound)
+		require.ErrorIs(t, e.fields.DeleteField(attacker, af.ID, stepID, vfield.ID), errs.ErrFieldNotFound)
 		_, err = e.fields.GetSelectConfig(attacker, af.ID, stepID, vfield.ID)
 		require.ErrorIs(t, err, errs.ErrFieldNotFound)
-		_, err = e.fields.EditSelectConfig(attacker, af.ID, stepID, config)
+		_, err = e.fields.UpdateSelectConfig(attacker, af.ID, stepID, config)
 		require.ErrorIs(t, err, errs.ErrFieldNotFound)
 	}
 
-	list, err := e.fields.List(victim, vf.ID, vs.ID)
+	list, err := e.fields.ListFields(victim, vf.ID, vs.ID)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	require.Equal(t, "secret", list[0].Key)
@@ -107,11 +107,11 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	// the form's own owner keeps every operation
 	_, err = e.fields.GetSelectConfig(victim, vf.ID, vs.ID, vfield.ID)
 	require.NoError(t, err)
-	_, err = e.fields.EditSelectConfig(victim, vf.ID, vs.ID, config)
+	_, err = e.fields.UpdateSelectConfig(victim, vf.ID, vs.ID, config)
 	require.NoError(t, err)
 	edit[0].Key, edit[0].Type = "renamed", models.FieldTypeSelect
 	require.NoError(t, e.fields.BulkEdit(victim, vf.ID, vs.ID, edit))
-	require.NoError(t, e.fields.Delete(victim, vf.ID, vs.ID, vfield.ID))
+	require.NoError(t, e.fields.DeleteField(victim, vf.ID, vs.ID, vfield.ID))
 }
 
 func TestFormMembers(t *testing.T) {
@@ -119,13 +119,13 @@ func TestFormMembers(t *testing.T) {
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	owner, admin := as(ownerID), as(adminID)
 
-	f, err := e.forms.Create(owner, "form")
+	f, err := e.forms.CreateForm(owner, "form")
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.FormMemberRole) error {
-		return e.forms.AddMember(ctx, models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
+		return e.forms.AddFormMember(ctx, models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
 	}
 	remove := func(ctx context.Context, userID uuid.UUID) error {
-		return e.forms.RemoveMember(ctx, models.RemoveFormMemberInput{FormID: f.ID, UserID: userID})
+		return e.forms.RemoveFormMember(ctx, models.RemoveFormMemberInput{FormID: f.ID, UserID: userID})
 	}
 
 	require.NoError(t, add(owner, adminID, models.FormMemberRoleAdmin))
@@ -149,13 +149,13 @@ func TestNamespaceMembers(t *testing.T) {
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	owner, admin := as(ownerID), as(adminID)
 
-	ns, err := e.ns.Create(owner, "access-"+uuid.New().String())
+	ns, err := e.ns.CreateNamespace(owner, "access-"+uuid.New().String())
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.NamespaceMemberRole) error {
-		return e.ns.AddMember(ctx, models.AddNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID, Role: role})
+		return e.ns.AddNamespaceMember(ctx, models.AddNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID, Role: role})
 	}
 	remove := func(ctx context.Context, userID uuid.UUID) error {
-		return e.ns.RemoveMember(ctx, models.RemoveNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID})
+		return e.ns.RemoveNamespaceMember(ctx, models.RemoveNamespaceMemberInput{NamespaceID: ns.ID, UserID: userID})
 	}
 
 	require.NoError(t, add(owner, adminID, models.NamespaceMemberRoleAdmin))

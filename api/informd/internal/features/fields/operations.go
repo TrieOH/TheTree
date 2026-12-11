@@ -107,7 +107,7 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateStepFieldI
 	return created, nil
 }
 
-func (o *Operations) Delete(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {
+func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
@@ -121,7 +121,7 @@ func (o *Operations) Delete(ctx context.Context, formID, stepID, fieldID uuid.UU
 	return o.Fields.Delete(ctx, fieldID)
 }
 
-func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, payload models.FieldSelectConfig) (*models.FieldSelectConfig, error) {
+func (o *Operations) UpdateSelectConfig(ctx context.Context, formID, stepID uuid.UUID, payload models.FieldSelectConfig) (*models.FieldSelectConfig, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (o *Operations) GetSelectConfig(ctx context.Context, formID, stepID, fieldI
 	return o.Fields.GetSelectConfig(ctx, fieldID)
 }
 
-func (o *Operations) List(ctx context.Context, formID, stepID uuid.UUID) ([]models.Field, error) {
+func (o *Operations) ListFields(ctx context.Context, formID, stepID uuid.UUID) ([]models.Field, error) {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleMember)
 	if err != nil {
 		return nil, err
