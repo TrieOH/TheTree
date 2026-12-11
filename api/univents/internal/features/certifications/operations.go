@@ -50,8 +50,8 @@ func (o *Operations) CreateTemplate(ctx context.Context, input models.CreateCert
 	return o.Certs.CreateTemplate(ctx, input)
 }
 
-func (o *Operations) DeleteTemplate(ctx context.Context, id uuid.UUID) error {
-	template, err := o.Certs.GetTemplateByID(ctx, id)
+func (o *Operations) DeleteCertificationTemplate(ctx context.Context, templateID uuid.UUID) error {
+	template, err := o.Certs.GetTemplateByID(ctx, templateID)
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (o *Operations) DeleteTemplate(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	return o.Certs.DeleteTemplate(ctx, id)
+	return o.Certs.DeleteTemplate(ctx, templateID)
 }
 
 // EmitCertsForProgram enqueues the cert grant job for a program's
@@ -100,13 +100,13 @@ func (o *Operations) GetCertByHash(ctx context.Context, hash string) (*models.Ce
 	return o.Certs.GetByHash(ctx, hash)
 }
 
-func (o *Operations) GetCertByID(ctx context.Context, id uuid.UUID) (*models.Certification, error) {
+func (o *Operations) GetCertification(ctx context.Context, certID uuid.UUID) (*models.Certification, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	cert, err := o.Certs.GetByID(ctx, id)
+	cert, err := o.Certs.GetByID(ctx, certID)
 	if err != nil {
 		return nil, err
 	}
@@ -128,12 +128,12 @@ func (o *Operations) GetCertByID(ctx context.Context, id uuid.UUID) (*models.Cer
 	return cert, nil
 }
 
-func (o *Operations) GetTemplateByID(ctx context.Context, id uuid.UUID) (*models.CertificationTemplate, error) {
-	return o.Certs.GetTemplateByID(ctx, id)
+func (o *Operations) GetCertificationTemplate(ctx context.Context, templateID uuid.UUID) (*models.CertificationTemplate, error) {
+	return o.Certs.GetTemplateByID(ctx, templateID)
 }
 
-func (o *Operations) InvalidateCert(ctx context.Context, id uuid.UUID, reason *string) error {
-	cert, err := o.Certs.GetByID(ctx, id)
+func (o *Operations) InvalidateCertification(ctx context.Context, certID uuid.UUID, reason *string) error {
+	cert, err := o.Certs.GetByID(ctx, certID)
 	if err != nil {
 		return err
 	}
@@ -148,10 +148,10 @@ func (o *Operations) InvalidateCert(ctx context.Context, id uuid.UUID, reason *s
 		return err
 	}
 
-	return o.Certs.Invalidate(ctx, id, reason)
+	return o.Certs.Invalidate(ctx, certID, reason)
 }
 
-func (o *Operations) LinkCertTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
+func (o *Operations) LinkCertificationTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
 	template, err := o.Certs.GetTemplateByID(ctx, templateID)
 	if err != nil {
 		return err
@@ -170,11 +170,11 @@ func (o *Operations) LinkCertTemplate(ctx context.Context, templateID, programID
 	return o.Certs.LinkCertTemplate(ctx, templateID, programID)
 }
 
-func (o *Operations) ListCertTemplateLinks(ctx context.Context, templateID uuid.UUID) ([]models.CertificationTemplateProgram, error) {
+func (o *Operations) ListCertificationTemplateLinks(ctx context.Context, templateID uuid.UUID) ([]models.CertificationTemplateProgram, error) {
 	return o.Certs.ListCertTemplateLinks(ctx, templateID)
 }
 
-func (o *Operations) ListCertsByEdition(ctx context.Context, editionID uuid.UUID) ([]models.Certification, error) {
+func (o *Operations) ListEditionCertifications(ctx context.Context, editionID uuid.UUID) ([]models.Certification, error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
 		return nil, err
@@ -192,7 +192,7 @@ func (o *Operations) ListCertsByUser(ctx context.Context, userID uuid.UUID) ([]m
 	return o.Certs.ListByUser(ctx, userID)
 }
 
-func (o *Operations) ListEmissionErrors(ctx context.Context, editionID uuid.UUID) ([]models.CertEmissionError, error) {
+func (o *Operations) ListCertificationEmissionErrors(ctx context.Context, editionID uuid.UUID) ([]models.CertEmissionError, error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
 		return nil, err
@@ -206,11 +206,11 @@ func (o *Operations) ListEmissionErrors(ctx context.Context, editionID uuid.UUID
 	return o.Certs.ListEmissionErrorsByEdition(ctx, editionID)
 }
 
-func (o *Operations) ListTemplates(ctx context.Context, editionID uuid.UUID) ([]models.CertificationTemplate, error) {
+func (o *Operations) ListCertificationTemplates(ctx context.Context, editionID uuid.UUID) ([]models.CertificationTemplate, error) {
 	return o.Certs.ListTemplates(ctx, editionID)
 }
 
-func (o *Operations) UnlinkCertTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
+func (o *Operations) UnlinkCertificationTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
 	template, err := o.Certs.GetTemplateByID(ctx, templateID)
 	if err != nil {
 		return err

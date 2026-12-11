@@ -31,14 +31,6 @@ func (h *Handlers) CreateTicketType(ctx context.Context, req openapi.CreateTicke
 	return openapi.CreateTicketType201JSONResponse(*ticketType), nil
 }
 
-func (h *Handlers) GetTicketType(ctx context.Context, req openapi.GetTicketTypeRequestObject) (openapi.GetTicketTypeResponseObject, error) {
-	ticketType, err := h.ops.GetByID(ctx, req.TicketTypeId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetTicketType200JSONResponse(*ticketType), nil
-}
-
 func (h *Handlers) ListTicketTypes(ctx context.Context, req openapi.ListTicketTypesRequestObject) (openapi.ListTicketTypesResponseObject, error) {
 	ticketTypes, err := h.ops.ListByEdition(ctx, req.EditionId)
 	if err != nil {

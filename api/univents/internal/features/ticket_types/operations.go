@@ -44,8 +44,8 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateTicketType
 	return o.TicketTypes.Create(ctx, ticketType)
 }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.TicketType, error) {
-	return o.TicketTypes.GetByID(ctx, id)
+func (o *Operations) GetTicketType(ctx context.Context, ticketTypeID uuid.UUID) (*models.TicketType, error) {
+	return o.TicketTypes.GetByID(ctx, ticketTypeID)
 }
 
 func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {

@@ -41,7 +41,7 @@ func TestListByUser_StaffTemplateWinsForStaff(t *testing.T) {
 
 	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
 
-	groups, err := ops.ListByUser(context.Background(), userID)
+	groups, err := ops.ListUserBadges(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestListByUser_StaffFallsBackToDefault(t *testing.T) {
 
 	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
 
-	groups, err := ops.ListByUser(context.Background(), userID)
+	groups, err := ops.ListUserBadges(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestListByUser_StaffTemplateDoesNotLeakToAttendant(t *testing.T) {
 
 	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
 
-	groups, err := ops.ListByUser(context.Background(), userID)
+	groups, err := ops.ListUserBadges(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}

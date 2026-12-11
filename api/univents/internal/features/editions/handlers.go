@@ -15,52 +15,6 @@ type Handlers struct {
 
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
-func (h *Handlers) CreateEdition(ctx context.Context, req openapi.CreateEditionRequestObject) (openapi.CreateEditionResponseObject, error) {
-	edition, err := h.ops.Create(ctx, models.CreateEditionInput{
-		EventID:  req.EventId,
-		Name:     req.Body.Name,
-		Slug:     req.Body.Slug,
-		StartsAt: req.Body.StartsAt,
-		EndsAt:   req.Body.EndsAt,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateEdition201JSONResponse(*edition), nil
-}
-
-func (h *Handlers) GetActiveEdition(ctx context.Context, req openapi.GetActiveEditionRequestObject) (openapi.GetActiveEditionResponseObject, error) {
-	edition, err := h.ops.GetActive(ctx, req.EventId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetActiveEdition200JSONResponse(*edition), nil
-}
-
-func (h *Handlers) GetEditionBySlug(ctx context.Context, req openapi.GetEditionBySlugRequestObject) (openapi.GetEditionBySlugResponseObject, error) {
-	edition, err := h.ops.GetByEventAndEditionSlug(ctx, req.EventSlug, req.EditionSlug)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetEditionBySlug200JSONResponse(*edition), nil
-}
-
-func (h *Handlers) ListDraftEditions(ctx context.Context, req openapi.ListDraftEditionsRequestObject) (openapi.ListDraftEditionsResponseObject, error) {
-	editions, err := h.ops.ListDraft(ctx, req.EventId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListDraftEditions200JSONResponse{Items: editions}, nil
-}
-
-func (h *Handlers) ListPastEditions(ctx context.Context, req openapi.ListPastEditionsRequestObject) (openapi.ListPastEditionsResponseObject, error) {
-	editions, err := h.ops.GetPast(ctx, req.EventId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListPastEditions200JSONResponse{Items: editions}, nil
-}
-
 func (h *Handlers) ListPublicEditions(ctx context.Context, req openapi.ListPublicEditionsRequestObject) (openapi.ListPublicEditionsResponseObject, error) {
 	editions, err := h.ops.ListPublic(ctx, req.EventId)
 	if err != nil {
@@ -68,14 +22,6 @@ func (h *Handlers) ListPublicEditions(ctx context.Context, req openapi.ListPubli
 	}
 	httpcache.Tag(ctx, cachetags.EventEditions(req.EventId))
 	return openapi.ListPublicEditions200JSONResponse{Items: editions}, nil
-}
-
-func (h *Handlers) ListUpcomingEditions(ctx context.Context, req openapi.ListUpcomingEditionsRequestObject) (openapi.ListUpcomingEditionsResponseObject, error) {
-	editions, err := h.ops.GetUpcoming(ctx, req.EventId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListUpcomingEditions200JSONResponse{Items: editions}, nil
 }
 
 func (h *Handlers) PatchEdition(ctx context.Context, req openapi.PatchEditionRequestObject) (openapi.PatchEditionResponseObject, error) {

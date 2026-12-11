@@ -248,15 +248,15 @@ func (o *Operations) Deregister(ctx context.Context, occurrenceID, userID uuid.U
 	return updated, nil
 }
 
-func (o *Operations) GetOccurrenceByID(ctx context.Context, id uuid.UUID) (*models.ProgramOccurrence, error) {
-	return o.Occurrences.GetOccurrenceByID(ctx, id)
+func (o *Operations) GetOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramOccurrence, error) {
+	return o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
 }
 
-func (o *Operations) GetProgramByID(ctx context.Context, id uuid.UUID) (*models.Program, error) {
-	return o.Programs.GetByID(ctx, id)
+func (o *Operations) GetProgram(ctx context.Context, programID uuid.UUID) (*models.Program, error) {
+	return o.Programs.GetByID(ctx, programID)
 }
 
-func (o *Operations) ListOccurrencesByProgram(ctx context.Context, programID uuid.UUID) ([]models.ProgramOccurrence, error) {
+func (o *Operations) ListProgramOccurrences(ctx context.Context, programID uuid.UUID) ([]models.ProgramOccurrence, error) {
 	return o.Occurrences.ListOccurrencesByProgram(ctx, programID)
 }
 

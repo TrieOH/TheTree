@@ -93,22 +93,6 @@ func (h *Handlers) DeregisterOccurrence(ctx context.Context, req openapi.Deregis
 	return openapi.DeregisterOccurrence200JSONResponse(*part), nil
 }
 
-func (h *Handlers) GetOccurrence(ctx context.Context, req openapi.GetOccurrenceRequestObject) (openapi.GetOccurrenceResponseObject, error) {
-	occurrence, err := h.ops.GetOccurrenceByID(ctx, req.OccurrenceId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetOccurrence200JSONResponse(*occurrence), nil
-}
-
-func (h *Handlers) GetProgram(ctx context.Context, req openapi.GetProgramRequestObject) (openapi.GetProgramResponseObject, error) {
-	program, err := h.ops.GetProgramByID(ctx, req.ProgramId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetProgram200JSONResponse(*program), nil
-}
-
 func (h *Handlers) ListEditionOccurrences(ctx context.Context, req openapi.ListEditionOccurrencesRequestObject) (openapi.ListEditionOccurrencesResponseObject, error) {
 	occurrences, err := h.ops.ListOccurrencesByEdition(ctx, req.EditionId)
 	if err != nil {
@@ -149,14 +133,6 @@ func (h *Handlers) ListOccurrenceParticipants(ctx context.Context, req openapi.L
 		return nil, err
 	}
 	return openapi.ListOccurrenceParticipants200JSONResponse{Items: participants}, nil
-}
-
-func (h *Handlers) ListProgramOccurrences(ctx context.Context, req openapi.ListProgramOccurrencesRequestObject) (openapi.ListProgramOccurrencesResponseObject, error) {
-	occurrences, err := h.ops.ListOccurrencesByProgram(ctx, req.ProgramId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListProgramOccurrences200JSONResponse{Items: occurrences}, nil
 }
 
 func (h *Handlers) MarkParticipationAttended(ctx context.Context, req openapi.MarkParticipationAttendedRequestObject) (openapi.MarkParticipationAttendedResponseObject, error) {

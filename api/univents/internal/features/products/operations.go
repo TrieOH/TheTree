@@ -70,7 +70,7 @@ func (o *Operations) CreateInitial(ctx context.Context, payload models.CreateIni
 	return product, nil
 }
 
-func (o *Operations) CreateVariant(ctx context.Context, payload models.CreateProductVariantInput) (*models.ProductVariant, error) {
+func (o *Operations) CreateProductVariant(ctx context.Context, payload models.CreateProductVariantInput) (*models.ProductVariant, error) {
 	product, err := o.Products.GetProductByID(ctx, payload.ProductID)
 	if err != nil {
 		return nil, err
@@ -123,8 +123,8 @@ func (o *Operations) DeleteProduct(ctx context.Context, id uuid.UUID) (*models.P
 	return existing, nil
 }
 
-func (o *Operations) DeleteVariant(ctx context.Context, id uuid.UUID) error {
-	existing, err := o.Products.GetVariantByID(ctx, id)
+func (o *Operations) DeleteProductVariant(ctx context.Context, variantID uuid.UUID) error {
+	existing, err := o.Products.GetVariantByID(ctx, variantID)
 	if err != nil {
 		return err
 	}
@@ -139,11 +139,11 @@ func (o *Operations) DeleteVariant(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	return o.Products.DeleteVariant(ctx, id)
+	return o.Products.DeleteVariant(ctx, variantID)
 }
 
-func (o *Operations) GetProductByID(ctx context.Context, id uuid.UUID) (*models.Product, error) {
-	return o.Products.GetProductByID(ctx, id)
+func (o *Operations) GetProduct(ctx context.Context, productID uuid.UUID) (*models.Product, error) {
+	return o.Products.GetProductByID(ctx, productID)
 }
 
 func (o *Operations) GetProductByVendorCode(ctx context.Context, editionID uuid.UUID, vendorCode string) (*models.Product, error) {
@@ -158,7 +158,7 @@ func (o *Operations) ListProductsByEdition(ctx context.Context, editionID uuid.U
 	return o.Products.ListProductsByEdition(ctx, editionID)
 }
 
-func (o *Operations) ListVariantsByProduct(ctx context.Context, productID uuid.UUID) ([]models.ProductVariant, error) {
+func (o *Operations) ListProductVariants(ctx context.Context, productID uuid.UUID) ([]models.ProductVariant, error) {
 	return o.Products.ListVariantsByProduct(ctx, productID)
 }
 

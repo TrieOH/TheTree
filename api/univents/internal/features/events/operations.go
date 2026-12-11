@@ -32,7 +32,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddMember(ctx context.Context, eventID uuid.UUID, payload models.AddEventMemberInput) (*models.EventMember, error) {
+func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payload models.AddEventMemberInput) (*models.EventMember, error) {
 	event, err := o.Events.GetByID(ctx, eventID)
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func (o *Operations) AddMember(ctx context.Context, eventID uuid.UUID, payload m
 	return member, nil
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateEventInput) (*models.Event, error) {
+func (o *Operations) CreateEvent(ctx context.Context, payload models.CreateEventInput) (*models.Event, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -126,7 +126,7 @@ func (o *Operations) GetBySlug(ctx context.Context, slug string) (*models.Event,
 	return o.Events.GetBySlug(ctx, slug)
 }
 
-func (o *Operations) ListJoined(ctx context.Context) ([]models.Event, error) {
+func (o *Operations) ListJoinedEvents(ctx context.Context) ([]models.Event, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (o *Operations) ListJoined(ctx context.Context) ([]models.Event, error) {
 	return events, nil
 }
 
-func (o *Operations) ListMembers(ctx context.Context, eventID uuid.UUID) ([]models.EventMember, error) {
+func (o *Operations) ListEventMembers(ctx context.Context, eventID uuid.UUID) ([]models.EventMember, error) {
 	event, err := o.Events.GetByID(ctx, eventID)
 	if err != nil {
 		return nil, err
@@ -159,7 +159,7 @@ func (o *Operations) ListMembers(ctx context.Context, eventID uuid.UUID) ([]mode
 	return members, nil
 }
 
-func (o *Operations) ListOwned(ctx context.Context) ([]models.Event, error) {
+func (o *Operations) ListOwnedEvents(ctx context.Context) ([]models.Event, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
