@@ -249,11 +249,14 @@ func (g *gen) inputs(name string) error {
 			if !ok {
 				return errors.New("the body is not JSON")
 			}
+			g.whole = &source{expr: "*req.Body", typ: ptr.Elem()}
 			body, ok := ptr.Elem().Underlying().(*types.Struct)
 			if !ok {
-				return errors.New("the body is not an object")
+				// An array or other non-object body has no fields to
+				// spread; it can only be passed whole, and must be.
+				g.srcs = append(g.srcs, g.whole)
+				continue
 			}
-			g.whole = &source{expr: "*req.Body", typ: ptr.Elem()}
 			for b := range body.Fields() {
 				g.srcs = append(g.srcs, &source{expr: "req.Body." + b.Name(), name: b.Name(), typ: b.Type()})
 			}
