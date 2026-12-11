@@ -2,9 +2,7 @@ package fields
 
 import (
 	"context"
-	"encoding/json"
 
-	"Informd/errs"
 	"Informd/internal/openapi"
 	"Informd/models"
 )
@@ -14,27 +12,6 @@ type Handlers struct {
 }
 
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
-
-func mustMarshal(v *map[string]any) *json.RawMessage {
-	if v == nil {
-		return nil
-	}
-	b, _ := json.Marshal(v)
-	raw := json.RawMessage(b)
-	return &raw
-}
-
-func mapSelectConfig(sc *openapi.CreateFieldSelectConfigRequest) *models.CreateFieldSelectConfigInput {
-	if sc == nil {
-		return nil
-	}
-	options, _ := json.Marshal(sc.Options)
-	return &models.CreateFieldSelectConfigInput{
-		Behaviour: sc.Behaviour,
-		ValueType: sc.ValueType,
-		Options:   options,
-	}
-}
 
 func (h *Handlers) BulkEditFields(ctx context.Context, req openapi.BulkEditFieldsRequestObject) (openapi.BulkEditFieldsResponseObject, error) {
 	payload := make([]models.UpdateStepFieldInput, 0, len(*req.Body))
@@ -59,42 +36,4 @@ func (h *Handlers) BulkEditFields(ctx context.Context, req openapi.BulkEditField
 		return nil, err
 	}
 	return openapi.BulkEditFields204Response{}, nil
-}
-
-func (h *Handlers) CreateField(ctx context.Context, req openapi.CreateFieldRequestObject) (openapi.CreateFieldResponseObject, error) {
-	field, err := h.ops.Create(ctx, models.CreateStepFieldInput{
-		FormID:       req.FormId,
-		StepID:       req.StepId,
-		Key:          req.Body.Key,
-		Title:        req.Body.Title,
-		Description:  req.Body.Description,
-		PositionHint: req.Body.PositionHint,
-		Required:     req.Body.Required,
-		Type:         req.Body.Type,
-		Placeholder:  mustMarshal(req.Body.Placeholder),
-		DefaultValue: mustMarshal(req.Body.DefaultValue),
-		Config:       mustMarshal(req.Body.Config),
-		SelectConfig: mapSelectConfig(req.Body.SelectConfig),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateField201JSONResponse(*field), nil
-}
-
-func (h *Handlers) EditSelectConfig(ctx context.Context, req openapi.EditSelectConfigRequestObject) (openapi.EditSelectConfigResponseObject, error) {
-	options, err := json.Marshal(req.Body.Options)
-	if err != nil {
-		return nil, errs.ErrInvalidSelectOptions
-	}
-	config, err := h.ops.UpdateSelectConfig(ctx, req.FormId, req.StepId, models.FieldSelectConfig{
-		FieldID:   req.FieldId,
-		Behaviour: req.Body.Behaviour,
-		ValueType: req.Body.ValueType,
-		Options:   options,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.EditSelectConfig200JSONResponse(*config), nil
 }
