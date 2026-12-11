@@ -337,8 +337,7 @@ New code gets `*_test.go` in the existing `httptest` table style
 | `RemoveOrganizationMember(ctx, orgID, email)` | `DELETE /organizations/{id}/members` |
 | `ListOrganizationProjects(ctx, orgID)` | `GET /organizations/{id}/projects` |
 | `CreateOrganizationProject(ctx, orgID, req)` | `POST /organizations/{id}/projects` |
-| `ListOrgProjectActors(ctx, orgID, projectID)` | `GET /organizations/{org}/projects/{proj}/actors` |
-| `CreateOrgProjectActor(ctx, orgID, projectID, req)` | `POST …/actors` (platform-only; same as `createActor`, org-scoped route — CLI uses `admin actors create`; this SDK method optional) |
+| Org projects' actors | none: `GET`/`POST /projects/{id}/actors` serve every project, org-owned ones too (the org-scoped routes were removed) |
 | `ListOrgProjectMembers(ctx, orgID, projectID)` | `GET /organizations/{org}/projects/{proj}/members` |
 | `AddOrgProjectMember(ctx, orgID, projectID, email, role)` | `POST …/members` |
 | **OAuth provider admin (needed to register CLI loopback URLs):** | |
