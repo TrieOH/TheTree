@@ -25,7 +25,6 @@ export interface AddEventMemberInput {
 export interface RemoveEventMemberInput {
   eventId: string;
   userId: string;
-  email: string;
 }
 
 export const getEventMembersFn = createClientOnlyFn((eventId: string) => {
@@ -47,7 +46,7 @@ export const addEventMemberFn = createClientOnlyFn(
 );
 
 export const removeEventMemberFn = createClientOnlyFn(
-  ({ eventId, userId, email }: RemoveEventMemberInput) => {
-    return removeEventMember(eventId, userId, { email }).then(orvalData<null>);
+  ({ eventId, userId }: RemoveEventMemberInput) => {
+    return removeEventMember(eventId, userId).then(orvalData<null>);
   },
 );

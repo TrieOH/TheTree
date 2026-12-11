@@ -15,7 +15,6 @@ export interface CreateEditionInput {
 }
 
 export interface PatchEditionInput {
-  eventId: string;
   editionId: string;
   data: PatchEditionRequest;
 }
@@ -34,14 +33,10 @@ export const createEditionEffect = (eventId: string, data: CreateEditionRequest)
     ),
   );
 
-export const patchEditionEffect = (
-  eventId: string,
-  editionId: string,
-  data: PatchEditionRequest,
-) =>
+export const patchEditionEffect = (editionId: string, data: PatchEditionRequest) =>
   apiEffect(() =>
     withSpan("action:edition-patch", () =>
-      patchEdition(eventId, editionId, data)
+      patchEdition(editionId, data)
         .then(orvalData<EditionI>)
         .then(normalizeEdition),
     ),
@@ -73,8 +68,8 @@ export const usePatchEditionMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({ eventId, editionId, data }: PatchEditionInput) =>
-      patchEditionEffect(eventId, editionId, data).pipe(
+    mutationEffect: ({ editionId, data }: PatchEditionInput) =>
+      patchEditionEffect(editionId, data).pipe(
         Effect.tap((edition) =>
           Effect.sync(() => {
             syncEditionCaches(queryClient, edition);

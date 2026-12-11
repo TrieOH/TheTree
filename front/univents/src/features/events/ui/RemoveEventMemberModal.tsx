@@ -18,7 +18,7 @@ interface RemoveEventMemberModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   member: EventMemberWithEmailI | null;
-  onRemove: (userId: string, email: string) => Promise<boolean>;
+  onRemove: (userId: string) => Promise<boolean>;
 }
 
 export function RemoveEventMemberModal({
@@ -44,7 +44,7 @@ export function RemoveEventMemberModal({
       return;
 
     setIsSubmitting(true);
-    const didRemove = await onRemove(member.user_id, normalizedEmail);
+    const didRemove = await onRemove(member.user_id);
     setIsSubmitting(false);
 
     if (didRemove) onOpenChange(false);

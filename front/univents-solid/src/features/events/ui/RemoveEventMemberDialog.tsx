@@ -14,7 +14,7 @@ export interface RemoveEventMemberDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   member: EventMemberWithEmailI | null;
-  onRemove: (userId: string, email: string) => Promise<boolean>;
+  onRemove: (userId: string) => Promise<boolean>;
 }
 
 export function RemoveEventMemberDialog(props: RemoveEventMemberDialogProps): JSX.Element {
@@ -44,8 +44,7 @@ export function RemoveEventMemberDialog(props: RemoveEventMemberDialogProps): JS
 
     setSubmitting(true);
     try {
-      const emailToSend = memberEmail() || confirmEmail().trim().toLowerCase();
-      const ok = await props.onRemove(props.member.user_id, emailToSend);
+      const ok = await props.onRemove(props.member.user_id);
       if (ok) {
         props.onOpenChange(false);
       }

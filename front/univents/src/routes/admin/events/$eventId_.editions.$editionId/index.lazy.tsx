@@ -516,7 +516,6 @@ function AdminEditionDetailRoute() {
         onOpenChange={setEditEditionOpen}
         onUpdate={(values) =>
           patchEditionMutation.mutateAsync({
-            eventId,
             editionId,
             data: values,
           })

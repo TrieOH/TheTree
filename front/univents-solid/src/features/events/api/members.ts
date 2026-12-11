@@ -18,7 +18,6 @@ export interface AddEventMemberInput {
 export interface RemoveEventMemberInput {
   eventId: string;
   userId: string;
-  email: string;
 }
 
 export const getEventMembersFn = async (eventId: string): Promise<EventMemberWithEmailI[]> => {

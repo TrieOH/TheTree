@@ -108,7 +108,7 @@ func TestRemoveMember_OwnerGuards(t *testing.T) {
 			if tc.isEventOwner {
 				e.event.OwnerID = e.targetID
 			}
-			err := e.ops.RemoveMember(e.ctx, e.event.ID, models.RemoveMemberInput{Email: "x@example.com"})
+			err := e.ops.RemoveEventMember(e.ctx, e.event.ID, e.targetID)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}

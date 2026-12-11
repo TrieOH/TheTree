@@ -190,8 +190,8 @@ function EventMembersRoute() {
           if (!open) setMemberToRemove(null);
         }}
         member={memberToRemove}
-        onRemove={(userId, email) =>
-          removeMutation.mutateAsync({ eventId, userId, email }).then(
+        onRemove={(userId) =>
+          removeMutation.mutateAsync({ eventId, userId }).then(
             () => true,
             () => false,
           )

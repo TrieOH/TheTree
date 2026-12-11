@@ -295,11 +295,11 @@ paths:
   /events/{event_id}/editions/draft:
     $ref: './internal/features/editions/spec.yml#/paths/~1events~1{event_id}~1editions~1draft'
 
-  /events/{event_id}/editions/{edition_id}:
-    $ref: './internal/features/editions/spec.yml#/paths/~1events~1{event_id}~1editions~1{edition_id}'
-
   /events/{event_id}/editions/{edition_id}/publish:
     $ref: './internal/features/editions/spec.yml#/paths/~1events~1{event_id}~1editions~1{edition_id}~1publish'
+
+  /editions/{edition_id}:
+    $ref: './internal/features/editions/spec.yml#/paths/~1editions~1{edition_id}'
 
   /editions/{edition_id}/store/stock:
     $ref: './internal/features/store/spec.yml#/paths/~1editions~1{edition_id}~1store~1stock'
