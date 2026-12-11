@@ -33,13 +33,10 @@ export const Route = createFileRoute("/admin/projects/$projectID/actors")({
 function RouteComponent() {
   const queryClient = useQueryClient();
   const { projectID } = Route.useParams();
-  const { organizationID } = Route.useSearch();
   const [filter, setFilter] = useState("");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
-  const { data: actors = [] } = useQuery(
-    allActorsQueryOptions(projectID, organizationID),
-  );
+  const { data: actors = [] } = useQuery(allActorsQueryOptions(projectID));
 
   const header = useMemo(
     () => (
@@ -60,11 +57,10 @@ function RouteComponent() {
   useLayoutHeader(header);
 
   const { mutate: createActor, isPending: isCreating } = useMutation({
-    mutationFn: (data: ActorCreateI) =>
-      createActorFn(projectID, data, organizationID),
+    mutationFn: (data: ActorCreateI) => createActorFn(projectID, data),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: allActorsQueryOptions(projectID, organizationID).queryKey,
+        queryKey: allActorsQueryOptions(projectID).queryKey,
       });
       setIsCreateOpen(false);
       toast.success("Actor created successfully");

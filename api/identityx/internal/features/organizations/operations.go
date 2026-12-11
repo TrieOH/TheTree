@@ -14,7 +14,6 @@ import (
 	"errors"
 	"lib/database"
 	"lib/validator"
-	"time"
 	"uuid"
 )
 
@@ -250,45 +249,6 @@ func (o *Operations) CreateOrganizationProject(ctx context.Context, in models.Cr
 	return created, nil
 }
 
-func (o *Operations) CreateProjectActor(ctx context.Context, payload models.CreateActorInput) (*models.Actor, error) {
-	err := o.Authz.CheckProject(ctx, *payload.ProjectID, models.ProjectRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	if payload.Type != models.HumanActorType && payload.AuthMethod == models.PasswordAuthMethod {
-		return nil, errs.ErrPasswordOnlyForHumans
-	}
-
-	actor := models.Actor{
-		ProjectID:  payload.ProjectID,
-		AuthMethod: payload.AuthMethod,
-		VerifiedAt: new(time.Now()),
-		Email:      payload.Email,
-		Type:       payload.Type,
-	}
-
-	return o.Actors.Register(ctx, actor)
-}
-
-func (o *Operations) GetActorByID(ctx context.Context, actorID, projectID uuid.UUID) (*models.Actor, error) {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	actor, err := o.Actors.GetByID(ctx, actorID)
-	if err != nil {
-		return nil, err
-	}
-
-	if actor.ProjectID == nil || *actor.ProjectID != projectID {
-		return nil, errs.ErrActorOutsideProject
-	}
-
-	return actor, nil
-}
-
 func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) (members []models.OrganizationMember, err error) {
 	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
@@ -329,15 +289,6 @@ func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organizati
 	}
 
 	return append(ownOrgs, joinedOrgs...), nil
-}
-
-func (o *Operations) ListProjectActors(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Actors.List(ctx, projectID)
 }
 
 func (o *Operations) ListOrganizationProjectMembers(ctx context.Context, organizationID, projectID uuid.UUID) ([]models.ProjectMember, error) {

@@ -223,14 +223,8 @@ paths:
   /organizations/{organization_id}/projects:
     $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{organization_id}~1projects'
 
-  /organizations/{org_id}/projects/{project_id}/actors:
-    $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{org_id}~1projects~1{project_id}~1actors'
-
   /organizations/{organization_id}/projects/{project_id}/members:
     $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{organization_id}~1projects~1{project_id}~1members'
-
-  /organizations/{organization_id}/projects/{project_id}/actors/{actor_id}:
-    $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{organization_id}~1projects~1{project_id}~1actors~1{actor_id}'
 
   /projects:
     $ref: './internal/features/projects/spec.yml#/paths/~1projects'

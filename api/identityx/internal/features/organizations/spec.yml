@@ -193,66 +193,6 @@ paths:
               schema:
                 $ref: '../../../api-spec.yml#/components/schemas/Project'
 
-  /organizations/{org_id}/projects/{project_id}/actors:
-    get:
-      tags: [organizations]
-      operationId: listOrganizationProjectActors
-      x-scope: platform-only
-      summary: List project actors
-      description: |
-        Lists the actors scoped to an organization-owned project. The
-        actor must belong to the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrgID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [insufficient-role, not-found]
-      responses:
-        '200':
-          description: Project actors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Actor'
-    post:
-      tags: [organizations]
-      operationId: createOrganizationProjectActor
-      x-scope: platform-only
-      summary: Create a project actor
-      description: |
-        Creates an actor scoped to an organization-owned project. The
-        actor must belong to the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrgID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../../../api-spec.yml#/components/schemas/CreateActorRequest'
-            example:
-              auth_method: password
-              type: human
-              email: user@example.com
-      x-problems: [password-only-for-humans, insufficient-role, not-found, email-taken-for-scope]
-      responses:
-        '201':
-          description: Project actor created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
-
   /organizations/{organization_id}/projects/{project_id}/members:
     get:
       tags: [organizations]
@@ -333,30 +273,6 @@ paths:
       responses:
         '204':
           description: Project member removed
-
-  /organizations/{organization_id}/projects/{project_id}/actors/{actor_id}:
-    get:
-      tags: [organizations]
-      operationId: getOrganizationProjectActor
-      x-scope: platform-only
-      summary: Get a project actor by ID
-      description: |
-        Fetches a single actor scoped to an organization-owned project.
-        The actor must belong to the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      x-problems: [actor-outside-project, insufficient-role, not-found]
-      responses:
-        '200':
-          description: The requested actor
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
 
 components:
   schemas:
@@ -600,14 +516,6 @@ components:
   parameters:
     OrganizationID:
       name: organization_id
-      in: path
-      required: true
-      description: Organization ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    OrgID:
-      name: org_id
       in: path
       required: true
       description: Organization ID.
