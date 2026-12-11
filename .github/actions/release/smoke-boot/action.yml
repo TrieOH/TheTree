@@ -26,7 +26,7 @@ runs:
     - name: Prefetch Postgres
       if: inputs.mode == 'prefetch'
       shell: bash
-      run: '"$GITHUB_WORKSPACE/.github/scripts/bg" start postgres-pull docker pull -q postgres:18'
+      run: '"$GITHUB_WORKSPACE/.github/scripts/bg" start postgres-pull docker pull -q postgres:19'
 
     - name: Boot ${{ inputs.service }}
       if: inputs.mode == 'boot'
@@ -52,7 +52,7 @@ runs:
         fi
         docker network create "$NET" >/dev/null
         docker run -d --name smoke-db --network "$NET" -p 127.0.0.1:55432:5432 \
-          -e POSTGRES_DB=smoke -e POSTGRES_USER=smoke -e POSTGRES_PASSWORD=smoke postgres:18 >/dev/null
+          -e POSTGRES_DB=smoke -e POSTGRES_USER=smoke -e POSTGRES_PASSWORD=smoke postgres:19 >/dev/null
         # the image restarts Postgres once while it initializes, so wait for a query, not the port
         for _ in $(seq 1 60); do
           docker exec smoke-db psql -U smoke -d smoke -qtAc 'select 1' >/dev/null 2>&1 && break

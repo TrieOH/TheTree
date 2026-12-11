@@ -6,7 +6,7 @@ name: thetree-e2e
 
 services:
   identityx-db:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_DB: identityx
       POSTGRES_USER: identityx
