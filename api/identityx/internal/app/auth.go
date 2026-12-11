@@ -39,7 +39,7 @@ func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) htt
 				Type: models.TokenCredentialType,
 			},
 		}
-		return withCaller(ctx, identity), nil
+		return models.WithAccessToken(withCaller(ctx, identity), token), nil
 	}
 
 	apiKeyAuth := func(ctx context.Context, rawKey string) (context.Context, error) {

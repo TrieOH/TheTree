@@ -225,14 +225,7 @@ paths:
         a valid bearer token.
       security:
         - bearerAuth: []
-      parameters:
-        - name: Authorization
-          in: header
-          required: true
-          description: The session's access token, as `Bearer <token>`.
-          schema:
-            type: string
-      x-problems: [invalid-access-token, not-found, already-blacklisted]
+      x-problems: [invalid-access-token, not-found, already-blacklisted, validation]
       responses:
         '204':
           description: Logged out successfully

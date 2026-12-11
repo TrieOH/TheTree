@@ -50,6 +50,24 @@ func WithIdentity(ctx context.Context, identity *Identity) context.Context {
 	return context.WithValue(ctx, identityContextKey, identity)
 }
 
+const accessTokenContextKey contextKey = "access_token"
+
+// WithAccessToken puts the raw access token the request authenticated with
+// in ctx, for the operations that act on the token itself (logout).
+func WithAccessToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, accessTokenContextKey, token)
+}
+
+// RequireAccessToken is the raw access token the request authenticated
+// with, or ErrInvalidAccessToken when it didn't authenticate with one.
+func RequireAccessToken(ctx context.Context) (string, error) {
+	token, _ := ctx.Value(accessTokenContextKey).(string)
+	if token == "" {
+		return "", errs.ErrInvalidAccessToken
+	}
+	return token, nil
+}
+
 func RequireIdentity(ctx context.Context) (*Identity, error) {
 	val := ctx.Value(identityContextKey)
 	if val == nil {

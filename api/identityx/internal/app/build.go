@@ -139,7 +139,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, PlatformRoles: platformRolesRepo, Tokens: tokensMgr,
-				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Tx: d.Tx,
+				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, SetupState: setupState, Tx: d.Tx,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
@@ -176,7 +176,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		openapi.Mount(r, newServer(ops, setupState), chains)
+		openapi.Mount(r, newServer(ops), chains)
 		return nil
 	}
 }
