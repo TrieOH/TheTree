@@ -22,8 +22,8 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.WebhookDelivery, error) {
-	delivery, err := o.Deliveries.GetByID(ctx, id)
+func (o *Operations) GetWebhookDelivery(ctx context.Context, deliveryID uuid.UUID) (*models.WebhookDelivery, error) {
+	delivery, err := o.Deliveries.GetByID(ctx, deliveryID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Webhook
 	return delivery, nil
 }
 
-func (o *Operations) ListByEndpoint(ctx context.Context, endpointID uuid.UUID) ([]models.WebhookDelivery, error) {
+func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.UUID) ([]models.WebhookDelivery, error) {
 	endpoint, err := o.Endpoints.GetByID(ctx, endpointID)
 	if err != nil {
 		return nil, err

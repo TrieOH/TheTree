@@ -66,6 +66,38 @@ type CreateIntentInput struct {
 	ExternalGroup *string
 }
 
+// CheckoutRequest is the checkout route's input as the request carries it;
+// Operations.Checkout encodes the provider data and metadata into a
+// CreateIntentInput.
+type CheckoutRequest struct {
+	WalletID             uuid.UUID
+	SellerID             uuid.UUID
+	Currency             string
+	AmountCents          int64
+	CheckoutProviderData *map[string]any
+	Metadata             *map[string]any
+	ExternalID           *string
+	ExternalGroup        *string
+}
+
+// HardCreateIntentRequest is the hardCreateIntent route's input as the
+// request carries it; Operations.HardCreateIntent encodes the provider data
+// and metadata and defaults Sandbox into a HardCreateIntentInput.
+type HardCreateIntentRequest struct {
+	WalletID      uuid.UUID
+	SellerID      uuid.UUID
+	CollectorID   *uuid.UUID
+	AmountCents   int64
+	Currency      string
+	Sandbox       *bool
+	Provider      string
+	Status        IntentStatus
+	ProviderData  *map[string]any
+	Metadata      *map[string]any
+	ExternalID    *string
+	ExternalGroup *string
+}
+
 type HardCreateIntentInput struct {
 	WalletID      uuid.UUID        `json:"wallet_id"`
 	SellerID      uuid.UUID        `json:"seller_id"`

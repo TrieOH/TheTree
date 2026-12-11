@@ -27,7 +27,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
+func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -73,7 +73,7 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddOrganizati
 	return o.Orgs.AddMember(ctx, newMember)
 }
 
-func (o *Operations) Create(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
+func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -107,37 +107,18 @@ func (o *Operations) Create(ctx context.Context, in models.CreateOrganizationInp
 	return created, err
 }
 
-func (o *Operations) GetMemberByEmail(ctx context.Context, email string, orgID uuid.UUID) (*models.OrganizationMember, error) {
-	_, err := o.Authz.Org(ctx, orgID, models.OrganizationRoleMember)
+func (o *Operations) GetOrganizationMemberByEmail(ctx context.Context, memberEmail string, organizationID uuid.UUID) (*models.OrganizationMember, error) {
+	_, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	actor, err := o.IDX.Actors.GetByEmail(ctx, email)
+	actor, err := o.IDX.Actors.GetByEmail(ctx, memberEmail)
 	if err != nil {
 		return nil, err
 	}
 
-	member, err := o.Orgs.GetMember(ctx, actor.ID, orgID)
-	if err != nil {
-		return nil, err
-	}
-
-	return member, nil
-}
-
-func (o *Operations) GetMemberByID(ctx context.Context, id, orgID uuid.UUID) (*models.OrganizationMember, error) {
-	_, err := o.Authz.Org(ctx, orgID, models.OrganizationRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	actor, err := o.IDX.Actors.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	member, err := o.Orgs.GetMember(ctx, actor.ID, orgID)
+	member, err := o.Orgs.GetMember(ctx, actor.ID, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -145,13 +126,32 @@ func (o *Operations) GetMemberByID(ctx context.Context, id, orgID uuid.UUID) (*m
 	return member, nil
 }
 
-func (o *Operations) ListMembers(ctx context.Context, orgID uuid.UUID) (members []models.OrganizationMember, err error) {
-	_, err = o.Authz.Org(ctx, orgID, models.OrganizationRoleMember)
+func (o *Operations) GetOrganizationMemberByID(ctx context.Context, memberID, organizationID uuid.UUID) (*models.OrganizationMember, error) {
+	_, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	members, err = o.Orgs.ListMembers(ctx, orgID)
+	actor, err := o.IDX.Actors.GetByID(ctx, memberID)
+	if err != nil {
+		return nil, err
+	}
+
+	member, err := o.Orgs.GetMember(ctx, actor.ID, organizationID)
+	if err != nil {
+		return nil, err
+	}
+
+	return member, nil
+}
+
+func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) (members []models.OrganizationMember, err error) {
+	_, err = o.Authz.Org(ctx, organizationID, models.OrganizationRoleMember)
+	if err != nil {
+		return nil, err
+	}
+
+	members, err = o.Orgs.ListMembers(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +159,7 @@ func (o *Operations) ListMembers(ctx context.Context, orgID uuid.UUID) (members 
 	return members, nil
 }
 
-func (o *Operations) ListOrgs(ctx context.Context) ([]models.Organization, error) {
+func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organization, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -178,7 +178,7 @@ func (o *Operations) ListOrgs(ctx context.Context) ([]models.Organization, error
 	return append(ownOrgs, joinedOrgs...), nil
 }
 
-func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
+func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return err

@@ -41,7 +41,7 @@ var cancellableStatuses = map[models.IntentStatus]bool{
 	models.IntentStatusProcessing: true,
 }
 
-func (o *Operations) Cancel(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,33 @@ func (o *Operations) Cancel(ctx context.Context, intentID uuid.UUID) (*models.In
 	return updated, nil
 }
 
-func (o *Operations) Checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
+// Checkout encodes the request's provider data and metadata, then creates
+// the intent and runs the provider checkout.
+func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
+	checkoutData, err := json.Marshal(req.CheckoutProviderData)
+	if err != nil {
+		return nil, errs.ErrInvalidCheckoutProviderData
+	}
+	var metadata json.RawMessage
+	if req.Metadata != nil {
+		metadata, err = json.Marshal(req.Metadata)
+		if err != nil {
+			return nil, errs.ErrInvalidMetadata
+		}
+	}
+	return o.checkout(ctx, models.CreateIntentInput{
+		WalletID:      req.WalletID,
+		SellerID:      req.SellerID,
+		Currency:      req.Currency,
+		AmountCents:   req.AmountCents,
+		CheckoutData:  checkoutData,
+		Metadata:      &metadata,
+		ExternalID:    req.ExternalID,
+		ExternalGroup: req.ExternalGroup,
+	})
+}
+
+func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
 	seller, err := o.Sellers.GetByID(ctx, payload.SellerID)
 	if err != nil {
 		return nil, err
@@ -184,8 +210,8 @@ func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, ca
 	}
 }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
-	intent, err := o.Intents.GetByID(ctx, id)
+func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}
@@ -195,6 +221,40 @@ func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Intent,
 	}
 
 	return intent, nil
+}
+
+// HardCreateIntent encodes the request's provider data and metadata,
+// defaults Sandbox to false, then inserts the intent through HardCreate.
+func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreateIntentRequest) (*models.Intent, error) {
+	providerData, err := json.Marshal(req.ProviderData)
+	if err != nil {
+		return nil, errs.ErrInvalidProviderData
+	}
+	var metadata json.RawMessage
+	if req.Metadata != nil {
+		metadata, err = json.Marshal(req.Metadata)
+		if err != nil {
+			return nil, errs.ErrInvalidMetadata
+		}
+	}
+	sandbox := false
+	if req.Sandbox != nil {
+		sandbox = *req.Sandbox
+	}
+	return o.HardCreate(ctx, models.HardCreateIntentInput{
+		WalletID:      req.WalletID,
+		SellerID:      req.SellerID,
+		CollectorID:   req.CollectorID,
+		AmountCents:   req.AmountCents,
+		Currency:      req.Currency,
+		Sandbox:       sandbox,
+		Provider:      req.Provider,
+		Status:        req.Status,
+		ProviderData:  providerData,
+		Metadata:      &metadata,
+		ExternalID:    req.ExternalID,
+		ExternalGroup: req.ExternalGroup,
+	})
 }
 
 func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntentInput) (*models.Intent, error) {
@@ -227,8 +287,8 @@ func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntent
 	return o.Intents.Create(ctx, *intent)
 }
 
-func (o *Operations) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error) {
-	org, err := o.Orgs.GetByID(ctx, orgID)
+func (o *Operations) ListOrganizationIntents(ctx context.Context, organizationID uuid.UUID) ([]models.Intent, error) {
+	org, err := o.Orgs.GetByID(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +301,7 @@ func (o *Operations) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.I
 	return o.Intents.ListByOrg(ctx, org.ID)
 }
 
-func (o *Operations) ListByProfile(ctx context.Context) ([]models.Intent, error) {
+func (o *Operations) ListIntentsByProfile(ctx context.Context) ([]models.Intent, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -250,7 +310,7 @@ func (o *Operations) ListByProfile(ctx context.Context) ([]models.Intent, error)
 	return o.Intents.ListByOwner(ctx, ident.Sub.ID)
 }
 
-func (o *Operations) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
+func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
 	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
@@ -259,11 +319,11 @@ func (o *Operations) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]mo
 	return o.Intents.ListByWallet(ctx, walletID)
 }
 
-// Refund reverses an approved (succeeded) payment intent — full refund only
+// RefundIntent reverses an approved (succeeded) payment intent — full refund only
 // in v1 (no amount). The provider records the refund in provider_data but
 // the intent status stays `succeeded`; the payment.refunded webhook is what
 // flips it (webhook-only confirmation, mirroring approval, D3).
-func (o *Operations) Refund(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
 		return nil, err
@@ -310,12 +370,12 @@ func (o *Operations) Refund(ctx context.Context, intentID uuid.UUID) (*models.In
 	return updated, nil
 }
 
-// TestmodeRefund simulates a provider refund (only when TestMode is on, and
+// TestmodeRefundIntent simulates a provider refund (only when TestMode is on, and
 // only for the wallet's admins): flips a succeeded intent to refunded and
 // stamps a fake refund marker in provider_data — no provider is contacted.
 // Mirrors the real refund's postconditions so downstream systems observe
 // the same state the payment.refunded webhook would produce.
-func (o *Operations) TestmodeRefund(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	if !o.TestMode {
 		return nil, errs.ErrTestModeOnly
 	}

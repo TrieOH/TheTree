@@ -22,13 +22,13 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Collector, error) {
+func (o *Operations) GetCollector(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	collector, err := o.Collectors.GetByID(ctx, id)
+	collector, err := o.Collectors.GetByID(ctx, collectorID)
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +48,8 @@ func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Collect
 	return collector, nil
 }
 
-func (o *Operations) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Collector, error) {
-	org, err := o.Orgs.GetByID(ctx, orgID)
+func (o *Operations) ListOrganizationCollectors(ctx context.Context, organizationID uuid.UUID) ([]models.Collector, error) {
+	org, err := o.Orgs.GetByID(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (o *Operations) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.C
 	return o.Collectors.ListByOrg(ctx, org.ID)
 }
 
-func (o *Operations) ListOwned(ctx context.Context) ([]models.Collector, error) {
+func (o *Operations) ListCollectors(ctx context.Context) ([]models.Collector, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err

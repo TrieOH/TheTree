@@ -33,33 +33,33 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) Callback(ctx context.Context, providerStr, code, stateStr string) (string, error) {
-	state, err := o.OAuth.Get(ctx, stateStr)
+func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state string) (string, error) {
+	oauthState, err := o.OAuth.Get(ctx, state)
 	if err != nil {
 		return "", err
 	}
-	if state.Provider != providerStr {
+	if oauthState.Provider != provider {
 		return "", errs.ErrInvalidProvider
 	}
 
-	provider, err := providers.FromString(ctx, providerStr)
+	kind, err := providers.FromString(ctx, provider)
 	if err != nil {
 		return "", err
 	}
 
-	oauthProvider := o.Registry.OAuth[provider]
+	oauthProvider := o.Registry.OAuth[kind]
 	credentialData, err := oauthProvider.ExchangeCode(ctx, code)
 	if err != nil {
 		return "", err
 	}
 
 	var credentialID string
-	switch state.Flow {
+	switch oauthState.Flow {
 	case models.OAuthFlowCollector:
 		collector, err := o.Collectors.Create(ctx, models.Collector{
-			OwnerID:        state.OwnerID,
-			OrganizationID: state.OrganizationID,
-			Provider:       providerStr,
+			OwnerID:        oauthState.OwnerID,
+			OrganizationID: oauthState.OrganizationID,
+			Provider:       provider,
 			ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
 			Credentials:    marshalCredentials(credentialData),
 		})
@@ -68,12 +68,12 @@ func (o *Operations) Callback(ctx context.Context, providerStr, code, stateStr s
 		}
 		credentialID = collector.ID.String()
 	case models.OAuthFlowSeller:
-		if state.WalletID == nil {
+		if oauthState.WalletID == nil {
 			return "", errs.ErrSellerFlowNeedsWallet
 		}
 		seller, err := o.Sellers.Create(ctx, models.Seller{
-			WalletID:       *state.WalletID,
-			Provider:       providerStr,
+			WalletID:       *oauthState.WalletID,
+			Provider:       provider,
 			ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
 			Credentials:    marshalCredentials(credentialData),
 		})
@@ -85,7 +85,7 @@ func (o *Operations) Callback(ctx context.Context, providerStr, code, stateStr s
 		return "", errs.ErrInvalidFlow
 	}
 
-	return fmt.Sprintf("%s?credential_id=%s&public_key=%s", state.FinalRedirectURL, credentialID, credentialData.PublicKey), nil
+	return fmt.Sprintf("%s?credential_id=%s&public_key=%s", oauthState.FinalRedirectURL, credentialID, credentialData.PublicKey), nil
 }
 
 func marshalCredentials(data models.ProviderCredentialData) []byte {
@@ -93,7 +93,7 @@ func marshalCredentials(data models.ProviderCredentialData) []byte {
 	return b
 }
 
-func (o *Operations) Connect(ctx context.Context, payload models.ConnectInput) (string, error) {
+func (o *Operations) ConnectProvider(ctx context.Context, payload models.ConnectInput) (string, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return "", err
@@ -182,7 +182,7 @@ func generateState() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func (o *Operations) Revoke(ctx context.Context, input models.RevokeInput) error {
+func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInput) error {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return err
