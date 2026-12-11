@@ -29,34 +29,28 @@ export const createWalletFn = createClientOnlyFn(
 /**
  * Sets the fee in basis points (BPS) for a specific wallet on the server.
  * @param walletId - The ID of the wallet to update.
- * @param data - The data containing the new fee in BPS and optional organization ID.
+ * @param data - The data containing the new fee in BPS.
  * @returns A promise that resolves to the API response containing the updated wallet.
  */
 export const setWalletFeeBPSFn = createClientOnlyFn(
   (walletId: string, data: WalletSetFeeBpsI) => {
-    const { organization_id, fee_bps } = data;
-    const payload = {
-      fee_bps,
-      ...(organization_id !== undefined && { organization_id }),
-    };
-    return authFetcher.patch(`/wallets/${walletId}/fee`, payload);
+    return authFetcher.patch(`/wallets/${walletId}/fee`, {
+      fee_bps: data.fee_bps,
+    });
   },
 );
 
 /**
  * Sets the sandbox status for a specific wallet on the server.
  * @param walletId - The ID of the wallet to update.
- * @param data - The data containing the new sandbox status and optional organization ID.
+ * @param data - The data containing the new sandbox status.
  * @returns A promise that resolves to the API response.
  */
 export const setWalletSandboxFn = createClientOnlyFn(
   (walletId: string, data: WalletSetSandboxI) => {
-    const { organization_id, sandbox } = data;
-    const payload = {
-      sandbox,
-      ...(organization_id !== undefined && { organization_id }),
-    };
-    return authFetcher.patch(`/wallets/${walletId}/sandbox`, payload);
+    return authFetcher.patch(`/wallets/${walletId}/sandbox`, {
+      sandbox: data.sandbox,
+    });
   },
 );
 
