@@ -248,8 +248,6 @@ components:
             validate: "required"
           type: integer
           description: Fee in basis points (100 bps = 1%).
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
 
     BindCollectorRequest:
       type: object
@@ -268,5 +266,3 @@ components:
       properties:
         sandbox:
           type: boolean
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
