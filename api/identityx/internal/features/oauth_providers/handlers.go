@@ -56,18 +56,6 @@ func (h *Handlers) GetOAuthConnect(ctx context.Context, req openapi.GetOAuthConn
 	return openapi.GetOAuthConnect200JSONResponse{Url: url}, nil
 }
 
-func (h *Handlers) GetOAuthProviders(ctx context.Context, req openapi.GetOAuthProvidersRequestObject) (openapi.GetOAuthProvidersResponseObject, error) {
-	providers, err := h.ops.ListEnabledProviders(ctx, req.Params.ProjectId)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]openapi.OAuthProviderDiscoveryItem, 0, len(providers))
-	for _, p := range providers {
-		items = append(items, openapi.OAuthProviderDiscoveryItem{Provider: p})
-	}
-	return openapi.GetOAuthProviders200JSONResponse{Items: items}, nil
-}
-
 func (h *Handlers) UpdateOAuthProvider(ctx context.Context, req openapi.UpdateOAuthProviderRequestObject) (openapi.UpdateOAuthProviderResponseObject, error) {
 	updated, err := h.ops.Update(ctx, models.UpdateOAuthProviderInput{
 		ID:           req.OauthProviderId,

@@ -87,7 +87,7 @@ func TestCreateIntroducesV1AndNotifies(t *testing.T) {
 		})
 	notified := stubNotify(notifier)
 
-	out, err := ops.Create(adminCtx(), projectID, "<h1>Termos v1</h1>")
+	out, err := ops.PostProjectTos(adminCtx(), projectID, "<h1>Termos v1</h1>")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestCreateRejectsWhenTermsAlreadyExist(t *testing.T) {
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1}, nil)
 
-	_, err := ops.Create(adminCtx(), projectID, "new content")
+	_, err := ops.PostProjectTos(adminCtx(), projectID, "new content")
 	if err == nil || !errors.Is(err, errs.ErrTosExists) {
 		t.Fatalf("creating over existing terms must conflict, got %v", err)
 	}
@@ -130,7 +130,7 @@ func TestCreateRejectsEmptyContent(t *testing.T) {
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
-	_, err := ops.Create(adminCtx(), projectID, "")
+	_, err := ops.PostProjectTos(adminCtx(), projectID, "")
 	if err == nil || !errors.Is(err, errs.ErrTosEmpty) {
 		t.Fatalf("empty content must be rejected, got %v", err)
 	}
@@ -152,7 +152,7 @@ func TestUpdateBumpsVersionAndNotifies(t *testing.T) {
 		})
 	notified := stubNotify(notifier)
 
-	out, err := ops.Update(adminCtx(), projectID, "<h1>Termos v3</h1>")
+	out, err := ops.PutProjectTos(adminCtx(), projectID, "<h1>Termos v3</h1>")
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -270,7 +270,7 @@ func TestUpdateRequiresAdmin(t *testing.T) {
 		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
 	})
 
-	_, err := ops.Update(userCtx(uuid.New()), projectID, "content")
+	_, err := ops.PutProjectTos(userCtx(uuid.New()), projectID, "content")
 	if err == nil || !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("non-admin update must be forbidden, got %v", err)
 	}

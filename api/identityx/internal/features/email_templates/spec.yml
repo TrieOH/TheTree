@@ -141,6 +141,9 @@ components:
       description: Request body for `PUT /projects/{project_id}/email-templates/{kind}`.
 
     EffectiveEmailTemplate:
+      x-go-type: models.EffectiveEmailTemplate
+      x-go-type-import:
+        path: IdentityX/models
       type: object
       required: [kind, subject, body, source]
       properties:

@@ -252,6 +252,20 @@ var providerOrder = []string{"google", "github"}
 // project (or IdentityX itself, when projectID is nil) currently accepts
 // logins with. Disabled providers are hidden so the frontend modal never
 // offers a login that would be rejected.
+// GetOAuthProviders lists the providers the scope accepts logins with, one
+// item each.
+func (o *Operations) GetOAuthProviders(ctx context.Context, projectID *uuid.UUID) ([]models.OAuthProviderDiscoveryItem, error) {
+	providers, err := o.ListEnabledProviders(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]models.OAuthProviderDiscoveryItem, 0, len(providers))
+	for _, p := range providers {
+		items = append(items, models.OAuthProviderDiscoveryItem{Provider: p})
+	}
+	return items, nil
+}
+
 func (o *Operations) ListEnabledProviders(ctx context.Context, projectID *uuid.UUID) ([]models.OAuthProvider, error) {
 	if projectID == nil {
 		var out []models.OAuthProvider

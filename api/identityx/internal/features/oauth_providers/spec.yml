@@ -287,6 +287,9 @@ components:
       enum: [ "google", "github" ]
 
     OAuthProviderDiscoveryItem:
+      x-go-type: models.OAuthProviderDiscoveryItem
+      x-go-type-import:
+        path: IdentityX/models
       type: object
       required: [provider]
       properties:

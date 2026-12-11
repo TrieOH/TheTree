@@ -21,7 +21,7 @@ func TestBindRegistrationJoinsTheTx(t *testing.T) {
 	f := setupTosFixture(t)
 	ctx := context.Background()
 
-	v1, err := f.ops.Create(f.ownerCtx, f.projectID, "Termos v1 em Português")
+	v1, err := f.ops.PostProjectTos(f.ownerCtx, f.projectID, "Termos v1 em Português")
 	if err != nil {
 		t.Fatalf("create v1: %v", err)
 	}

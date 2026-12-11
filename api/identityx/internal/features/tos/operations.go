@@ -63,20 +63,20 @@ func (o *Operations) requireActorInProject(ctx context.Context, actorID, project
 	return nil
 }
 
-// Get returns the project's current terms. Public: frontends render the
+// GetProjectTos returns the project's current terms. Public: frontends render the
 // document on signup and notice pages without authenticating. A project
 // without terms (v0) surfaces as not-found.
-func (o *Operations) Get(ctx context.Context, projectID uuid.UUID) (*models.TermsOfService, error) {
+func (o *Operations) GetProjectTos(ctx context.Context, projectID uuid.UUID) (*models.TermsOfService, error) {
 	return o.Tos.GetCurrent(ctx, projectID)
 }
 
-// Create introduces a project's first terms (v1). This is the v0 → v1
+// PostProjectTos introduces a project's first terms (v1). This is the v0 → v1
 // migration the service performs on a live product: every existing user is
 // notified exactly like on any later update, they simply migrate from "no
 // terms" to v1, and their silence until the effective date is consent by
 // continued use. Creating when terms already exist is a conflict — use
 // Update.
-func (o *Operations) Create(ctx context.Context, projectID uuid.UUID, content string) (*models.TermsOfService, error) {
+func (o *Operations) PostProjectTos(ctx context.Context, projectID uuid.UUID, content string) (*models.TermsOfService, error) {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -111,11 +111,11 @@ func (o *Operations) Create(ctx context.Context, projectID uuid.UUID, content st
 	return tos, nil
 }
 
-// Update replaces the content and bumps the version. Every human user of
+// PutProjectTos replaces the content and bumps the version. Every human user of
 // the project is notified of the specific change (LGPD art. 9 §6): the
 // email carries the new content, the effective date, the continued-use
 // clause, and the account-termination path for those who disagree.
-func (o *Operations) Update(ctx context.Context, projectID uuid.UUID, content string) (*models.TermsOfService, error) {
+func (o *Operations) PutProjectTos(ctx context.Context, projectID uuid.UUID, content string) (*models.TermsOfService, error) {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -142,6 +142,16 @@ func (o *Operations) Update(ctx context.Context, projectID uuid.UUID, content st
 // Courts enforce clickwrap consent, not silence; the ledger row is the
 // LGPD art. 8 §2 proof artifact. Accepting a version already accepted is
 // idempotent.
+// PostTosAcceptance records the caller's acceptance of the project's
+// current terms, as the accept route answers it.
+func (o *Operations) PostTosAcceptance(ctx context.Context, projectID uuid.UUID) (*models.TosAcceptanceWithActor, error) {
+	acceptance, err := o.Accept(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.TosAcceptanceWithActor{TosAcceptance: *acceptance}, nil
+}
+
 func (o *Operations) Accept(ctx context.Context, projectID uuid.UUID) (*models.TosAcceptance, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
@@ -166,10 +176,10 @@ func (o *Operations) Accept(ctx context.Context, projectID uuid.UUID) (*models.T
 	})
 }
 
-// ListAcceptances serves the consent ledger to project admins: who agreed
+// ListTosAcceptances serves the consent ledger to project admins: who agreed
 // to which version, when. This is the audit surface the burden of proof
 // in LGPD art. 8 §2 demands.
-func (o *Operations) ListAcceptances(ctx context.Context, projectID uuid.UUID) ([]models.TosAcceptanceWithActor, error) {
+func (o *Operations) ListTosAcceptances(ctx context.Context, projectID uuid.UUID) ([]models.TosAcceptanceWithActor, error) {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {
 		return nil, err

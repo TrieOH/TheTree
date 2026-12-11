@@ -39,3 +39,9 @@ type OAuthLoginState struct {
 	CreatedAt  time.Time `json:"created_at"`
 	ExpiresAt  time.Time `json:"expires_at"`
 }
+
+// OAuthProviderDiscoveryItem is one provider a scope accepts logins with,
+// as GET /oauth/providers lists them.
+type OAuthProviderDiscoveryItem struct {
+	Provider OAuthProvider `json:"provider"`
+}
