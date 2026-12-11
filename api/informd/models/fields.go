@@ -126,6 +126,21 @@ type CreateStepFieldInput struct {
 	SelectConfig *CreateFieldSelectConfigInput
 }
 
+// UpdateFieldRequest is one entry of a bulkEditFields request body.
+type UpdateFieldRequest struct {
+	Config       *map[string]any                 `json:"config"`
+	DefaultValue *map[string]any                 `json:"default_value"`
+	Description  *string                         `json:"description"`
+	ID           uuid.UUID                       `json:"id"                      validate:"required"`
+	Key          string                          `json:"key"                     validate:"required"`
+	Placeholder  *map[string]any                 `json:"placeholder"`
+	PositionHint int                             `json:"position_hint"           validate:"required"`
+	Required     bool                            `json:"required"`
+	SelectConfig *CreateFieldSelectConfigRequest `json:"select_config,omitempty"`
+	Title        string                          `json:"title"                   validate:"required"`
+	Type         FieldType                       `json:"type"                    validate:"required"`
+}
+
 type UpdateStepFieldInput struct {
 	StepID       uuid.UUID
 	ID           uuid.UUID

@@ -45,14 +45,31 @@ func (o *Operations) BulkEdit(ctx context.Context, formID, stepID uuid.UUID, pay
 		return err
 	}
 
-	for _, p := range payload {
-		if p.StepID != stepID {
-			return errs.ErrFieldsAcrossSteps
-		}
-	}
-
 	fields := xslices.MapSlice(payload, models.UpdateStepFieldInputToField)
 	return o.Fields.BulkEdit(ctx, fields)
+}
+
+// BulkEditFields encodes each entry's JSON values, then edits the step's
+// fields through BulkEdit.
+func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUID, body []models.UpdateFieldRequest) error {
+	payload := make([]models.UpdateStepFieldInput, 0, len(body))
+	for _, f := range body {
+		payload = append(payload, models.UpdateStepFieldInput{
+			StepID:       stepID,
+			ID:           f.ID,
+			Key:          f.Key,
+			Title:        f.Title,
+			Description:  f.Description,
+			PositionHint: f.PositionHint,
+			Required:     f.Required,
+			Type:         f.Type,
+			Placeholder:  mustMarshal(f.Placeholder),
+			DefaultValue: mustMarshal(f.DefaultValue),
+			Config:       mustMarshal(f.Config),
+			SelectConfig: mapSelectConfig(f.SelectConfig),
+		})
+	}
+	return o.BulkEdit(ctx, formID, stepID, payload)
 }
 
 // CreateField encodes the request's JSON values, then creates the field
