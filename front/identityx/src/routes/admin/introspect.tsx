@@ -5,6 +5,8 @@ import {
   AlertCircle,
   Check,
   Copy,
+  Eye,
+  EyeOff,
   RefreshCw,
   ShieldCheck,
   Terminal,
@@ -50,9 +52,24 @@ function CopyButton({ json }: { json: string }) {
   );
 }
 
+function maskApiKey(rawKey: string): string {
+  const parts = rawKey.split("_");
+  if (parts.length >= 4) {
+    const header = parts.slice(0, 3).join("_");
+    const secret = parts.slice(3).join("_");
+    const tail = secret.length > 4 ? secret.slice(-4) : "";
+    return `${header}_••••${tail}`;
+  }
+  if (rawKey.length <= 8) {
+    return "••••••••";
+  }
+  return `${rawKey.slice(0, 4)}••••${rawKey.slice(-4)}`;
+}
+
 function RouteComponent() {
   const { auth } = useAuth();
   const [showRaw, setShowRaw] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [draftApiKey, setDraftApiKey] = useState("");
 
@@ -114,47 +131,74 @@ function RouteComponent() {
         )}
       </div>
 
-      <div className="rounded-xl border border-border/60 bg-card shadow-sm p-4 flex flex-col gap-3">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setApiKey(draftApiKey.trim());
+        }}
+        className="rounded-xl border border-border/60 bg-card shadow-sm p-4 flex flex-col gap-3"
+      >
         <div className="flex flex-col gap-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            Api Key opcional
+            Optional API Key
           </span>
           <p className="text-xs text-muted-foreground">
-            Se preenchido, o introspect vai usar `X-API-KEY` em vez da sessão
-            atual.
+            When provided, introspect authenticates with{" "}
+            <code className="font-mono text-[11px] bg-muted px-1 py-0.5 rounded">
+              X-API-KEY
+            </code>{" "}
+            instead of your current session.
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            value={draftApiKey}
-            onChange={(event) => setDraftApiKey(event.target.value)}
-            placeholder="Cole a apiKey aqui"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <input
+              type={showApiKey ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              value={draftApiKey}
+              onChange={(event) => setDraftApiKey(event.target.value)}
+              placeholder="Paste an API key…"
+              className="w-full rounded-lg border border-border bg-background pl-3 pr-9 py-2 text-sm text-foreground font-mono outline-none transition-colors placeholder:font-sans placeholder:text-muted-foreground focus:border-primary/50"
+            />
+            <button
+              type="button"
+              onClick={() => setShowApiKey((prev) => !prev)}
+              aria-label={showApiKey ? "Hide API key" : "Show API key"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              {showApiKey ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+            </button>
+          </div>
           <button
-            type="button"
-            onClick={() => setApiKey(draftApiKey.trim())}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/50 px-4 py-2 text-sm font-medium text-foreground transition-all hover:bg-muted"
+            type="submit"
+            disabled={draftApiKey.trim() === apiKey}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-primary text-primary-foreground px-4 py-2 text-sm font-medium transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
-            Aplicar
+            Apply
           </button>
           <button
             type="button"
+            disabled={!draftApiKey && !apiKey}
             onClick={() => {
               setDraftApiKey("");
               setApiKey("");
             }}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/50 px-4 py-2 text-sm font-medium text-muted-foreground transition-all hover:text-foreground hover:bg-muted"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/50 px-4 py-2 text-sm font-medium text-muted-foreground transition-all hover:text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
-            Limpar
+            Clear
           </button>
         </div>
         {apiKey && (
-          <p className="text-[11px] font-mono text-muted-foreground break-all">
-            Using apiKey: {apiKey}
+          <p className="text-[11px] font-mono text-muted-foreground">
+            Using key: {maskApiKey(apiKey)}
           </p>
         )}
-      </div>
+      </form>
 
       {/* Loading */}
       {isLoading && (
@@ -196,22 +240,30 @@ function RouteComponent() {
           <div className="w-11 h-11 rounded-full bg-destructive/10 flex items-center justify-center">
             <AlertCircle className="w-5 h-5 text-destructive" />
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 max-w-md w-full">
             <p className="text-sm font-semibold text-foreground">
               Introspect failed
             </p>
             <p className="text-xs text-muted-foreground">
-              {introspectError.message}
+              {introspectError.message ||
+                "Unable to introspect this credential."}
             </p>
-            <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <span className="text-[10px] font-mono px-2 py-1 rounded-md border border-border/60 bg-background text-muted-foreground">
-                code {introspectError.code}
-              </span>
-            </div>
+            {introspectError.code > 0 && (
+              <div className="flex flex-wrap justify-center gap-2 pt-1">
+                <span className="text-[10px] font-mono px-2 py-1 rounded-md border border-border/60 bg-background text-muted-foreground">
+                  HTTP {introspectError.code}
+                </span>
+              </div>
+            )}
             {introspectError.trace?.length ? (
-              <pre className="mt-4 max-w-full overflow-x-auto rounded-lg border border-border/60 bg-background p-3 text-left text-[11px] font-mono leading-relaxed text-muted-foreground">
-                {introspectError.trace.join("\n")}
-              </pre>
+              <details className="mt-3 text-left">
+                <summary className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground select-none text-center">
+                  Technical details
+                </summary>
+                <pre className="mt-2 max-w-full overflow-x-auto rounded-lg border border-border/60 bg-background p-3 text-left text-[11px] font-mono leading-relaxed text-muted-foreground">
+                  {introspectError.trace.join("\n")}
+                </pre>
+              </details>
             ) : null}
           </div>
           <button
