@@ -13,10 +13,12 @@ package payments
 import (
 	"context"
 	"fmt"
+	"lib/httpcache"
 	payssage "sdk/payssage"
 	"strings"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -128,4 +130,39 @@ func (o *Operations) Disconnect(ctx context.Context, eventID uuid.UUID) (*models
 	}
 
 	return o.Events.ClearPaymentsConfig(ctx, event.ID)
+}
+
+// CompleteEventPayments is the completeEventPayments route: Complete, then a
+// purge of the event and the public list.
+func (o *Operations) CompleteEventPayments(ctx context.Context, eventID, sellerID uuid.UUID, publicKey string) (*models.Event, error) {
+	event, err := o.Complete(ctx, eventID, sellerID, publicKey)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Event(eventID), cachetags.Events)
+	return event, nil
+}
+
+// ConnectEventPayments is the connectEventPayments route: Connect, as the
+// response shape.
+func (o *Operations) ConnectEventPayments(ctx context.Context, eventID uuid.UUID, provider string) (*models.ConnectEventPaymentsResult, error) {
+	res, err := o.Connect(ctx, eventID, provider)
+	if err != nil {
+		return nil, err
+	}
+	return &models.ConnectEventPaymentsResult{
+		AuthURL:  res.AuthURL,
+		WalletID: res.WalletID,
+	}, nil
+}
+
+// DisconnectEventPayments is the disconnectEventPayments route: Disconnect,
+// then a purge of the event and the public list.
+func (o *Operations) DisconnectEventPayments(ctx context.Context, eventID uuid.UUID) error {
+	_, err := o.Disconnect(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.Event(eventID), cachetags.Events)
+	return nil
 }

@@ -34,6 +34,9 @@ paths:
 components:
   schemas:
     StoreStockItem:
+      x-go-type: models.StoreStockItem
+      x-go-type-import:
+        path: univents/models
       type: object
       description: One purchasable item's stock position — the REST twin of the SSE `snapshot`/`stock` payload. `stock` null = unlimited.
       required: [id, item_type, stock]

@@ -485,3 +485,21 @@ func splitLines(b []byte) [][]byte {
 	}
 	return append(lines, b[start:])
 }
+
+// ListEditionStoreStock is the listEditionStoreStock route: Stock, as the
+// response items.
+func (o *Operations) ListEditionStoreStock(ctx context.Context, editionID uuid.UUID) ([]models.StoreStockItem, error) {
+	items, err := o.Stock(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	data := make([]models.StoreStockItem, 0, len(items))
+	for _, it := range items {
+		data = append(data, models.StoreStockItem{
+			ID:       it.ID,
+			ItemType: it.ItemType,
+			Stock:    it.Stock,
+		})
+	}
+	return data, nil
+}

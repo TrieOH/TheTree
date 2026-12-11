@@ -313,3 +313,20 @@ func (o *Operations) sendConfirmationEmail(ctx context.Context, sig *models.Sign
 		telemetry.Log().ErrorContext(ctx, "failed to send signature confirmation email", telemetry.Err(err))
 	}
 }
+
+// CreateSignatureRequest is the createSignatureRequest route: it defaults
+// expires_in_days to 7, then creates the request through CreateRequest.
+func (o *Operations) CreateSignatureRequest(ctx context.Context, req models.CreateSignatureRequestRequest) (*models.SignatureRequest, error) {
+	expiresInDays := 7 // default when omitted
+	if req.ExpiresInDays != nil {
+		expiresInDays = *req.ExpiresInDays
+	}
+	return o.CreateRequest(ctx, models.CreateSignatureRequestInput{
+		EditionID:       req.EditionID,
+		SignatoryName:   req.SignatoryName,
+		SignatoryTitle:  req.SignatoryTitle,
+		SignatoryEmail:  &req.SignatoryEmail,
+		SignatoryUserID: req.SignatoryUserID,
+		ExpiresInDays:   expiresInDays,
+	})
+}

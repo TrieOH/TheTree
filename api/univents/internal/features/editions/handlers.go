@@ -15,15 +15,6 @@ type Handlers struct {
 
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
-func (h *Handlers) ListPublicEditions(ctx context.Context, req openapi.ListPublicEditionsRequestObject) (openapi.ListPublicEditionsResponseObject, error) {
-	editions, err := h.ops.ListPublic(ctx, req.EventId)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.EventEditions(req.EventId))
-	return openapi.ListPublicEditions200JSONResponse{Items: editions}, nil
-}
-
 func (h *Handlers) PatchEdition(ctx context.Context, req openapi.PatchEditionRequestObject) (openapi.PatchEditionResponseObject, error) {
 	edition, err := h.ops.Patch(ctx, models.PatchEditionInput{
 		EditionID:           req.EditionId,
@@ -45,13 +36,4 @@ func (h *Handlers) PatchEdition(ctx context.Context, req openapi.PatchEditionReq
 	}
 	httpcache.Purge(ctx, cachetags.EventEditions(edition.EventID))
 	return openapi.PatchEdition200JSONResponse(*edition), nil
-}
-
-func (h *Handlers) PublishEdition(ctx context.Context, req openapi.PublishEditionRequestObject) (openapi.PublishEditionResponseObject, error) {
-	err := h.ops.Publish(ctx, req.EditionId)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Purge(ctx, cachetags.EventEditions(req.EventId))
-	return openapi.PublishEdition204Response{}, nil
 }

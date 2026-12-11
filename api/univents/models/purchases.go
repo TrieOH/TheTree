@@ -90,3 +90,131 @@ type ItemAvailability struct {
 	BaseQuantity     *int             `json:"base_quantity"`
 	ReservedQuantity int64            `json:"reserved_quantity"`
 }
+
+// CreateCheckoutRequest is the createEditionCheckout body: the cart plus the
+// payment details. It mirrors the spec's CreateCheckoutRequest, validate tags
+// included.
+type CreateCheckoutRequest struct {
+	CardToken       *string        `json:"card_token"`
+	Installments    *int           `json:"installments"`
+	IssuerID        *string        `json:"issuer_id"`
+	Items           []CheckoutItem `json:"items"                    validate:"required,min=1"`
+	Payer           *CheckoutPayer `json:"payer,omitempty"`
+	PaymentMethod   *string        `json:"payment_method,omitempty"`
+	PaymentMethodID *string        `json:"payment_method_id"`
+}
+
+// CheckoutItem is one requested cart line of a CreateCheckoutRequest.
+type CheckoutItem struct {
+	Attendee *CheckoutAttendee `json:"attendee,omitempty"`
+	ItemID   uuid.UUID         `json:"item_id"`
+	ItemType PurchaseItemType  `json:"item_type"`
+	Quantity int               `json:"quantity"           validate:"min=1"`
+}
+
+// CheckoutPayer is the payer identity a CreateCheckoutRequest passes through
+// to the provider.
+type CheckoutPayer struct {
+	Email                string `json:"email"                 validate:"required,email"`
+	IdentificationNumber string `json:"identification_number" validate:"required"`
+	IdentificationType   string `json:"identification_type"   validate:"required"`
+}
+
+// CheckoutAttendee is the person a ticket line of a CreateCheckoutRequest is
+// assigned to.
+type CheckoutAttendee struct {
+	Email  string     `json:"email"   validate:"required,email"`
+	Name   string     `json:"name"    validate:"required"`
+	UserID *uuid.UUID `json:"user_id"`
+}
+
+// PurchaseItemView is one purchase line as the API returns it.
+type PurchaseItemView struct {
+	ItemID         uuid.UUID        `json:"item_id"`
+	ItemType       PurchaseItemType `json:"item_type"`
+	Quantity       int              `json:"quantity"`
+	UnitPriceCents int64            `json:"unit_price_cents"`
+}
+
+// PurchaseView is a purchase with its items as the API returns it: the
+// shared read shape of listMyPurchases and refundPurchase.
+type PurchaseView struct {
+	CreatedAt        *time.Time         `json:"created_at,omitempty"`
+	Currency         string             `json:"currency"`
+	EditionID        uuid.UUID          `json:"edition_id"`
+	ExpiresAt        time.Time          `json:"expires_at"`
+	Items            []PurchaseItemView `json:"items"`
+	PayerEmail       *string            `json:"payer_email"`
+	PaymentMethod    *string            `json:"payment_method"`
+	PayssageIntentID *uuid.UUID         `json:"payssage_intent_id"`
+	PurchaseID       uuid.UUID          `json:"purchase_id"`
+	QRCode           *string            `json:"qr_code"`
+	QRCodeBase64     *string            `json:"qr_code_base64"`
+	Status           PurchaseStatus     `json:"status"`
+	StatusReason     *string            `json:"status_reason"`
+	TotalCents       int64              `json:"total_cents"`
+}
+
+// CheckoutResultView is the createEditionCheckout response: the created
+// purchase plus the one-time WS handshake token.
+type CheckoutResultView struct {
+	CreatedAt        *time.Time         `json:"created_at,omitempty"`
+	Currency         string             `json:"currency"`
+	EditionID        uuid.UUID          `json:"edition_id"`
+	ExpiresAt        time.Time          `json:"expires_at"`
+	Items            []PurchaseItemView `json:"items"`
+	PayerEmail       *string            `json:"payer_email"`
+	PaymentMethod    *string            `json:"payment_method"`
+	PayssageIntentID *uuid.UUID         `json:"payssage_intent_id"`
+	PurchaseID       uuid.UUID          `json:"purchase_id"`
+	QRCode           *string            `json:"qr_code"`
+	QRCodeBase64     *string            `json:"qr_code_base64"`
+	Status           PurchaseStatus     `json:"status"`
+	StatusReason     *string            `json:"status_reason"`
+	TotalCents       int64              `json:"total_cents"`
+	WsToken          string             `json:"ws_token"`
+	WsTokenExpiresAt *time.Time         `json:"ws_token_expires_at,omitempty"`
+}
+
+// CheckoutView is the getCheckout response: the purchase plus the intent's
+// current status.
+type CheckoutView struct {
+	CreatedAt        *time.Time         `json:"created_at,omitempty"`
+	Currency         string             `json:"currency"`
+	EditionID        uuid.UUID          `json:"edition_id"`
+	ExpiresAt        time.Time          `json:"expires_at"`
+	IntentStatus     *string            `json:"intent_status"`
+	Items            []PurchaseItemView `json:"items"`
+	PayerEmail       *string            `json:"payer_email"`
+	PaymentMethod    *string            `json:"payment_method"`
+	PayssageIntentID *uuid.UUID         `json:"payssage_intent_id"`
+	PurchaseID       uuid.UUID          `json:"purchase_id"`
+	QRCode           *string            `json:"qr_code"`
+	QRCodeBase64     *string            `json:"qr_code_base64"`
+	Status           PurchaseStatus     `json:"status"`
+	StatusReason     *string            `json:"status_reason"`
+	TotalCents       int64              `json:"total_cents"`
+}
+
+// EditionPurchaseView is one purchase in the organizer orders read, with its
+// items and ticket attendees.
+type EditionPurchaseView struct {
+	Attendees        []PurchaseAttendeeView `json:"attendees"`
+	CreatedAt        *time.Time             `json:"created_at,omitempty"`
+	Currency         string                 `json:"currency"`
+	EditionID        uuid.UUID              `json:"edition_id"`
+	Items            []PurchaseItemView     `json:"items"`
+	PayerEmail       *string                `json:"payer_email"`
+	PaymentMethod    *string                `json:"payment_method"`
+	PayssageIntentID *uuid.UUID             `json:"payssage_intent_id"`
+	PurchaseID       uuid.UUID              `json:"purchase_id"`
+	Status           PurchaseStatus         `json:"status"`
+	StatusReason     *string                `json:"status_reason"`
+	TotalCents       int64                  `json:"total_cents"`
+}
+
+// PurchaseAttendeeView is one person a ticket line was assigned to.
+type PurchaseAttendeeView struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
+}

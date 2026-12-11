@@ -4,9 +4,11 @@ package certifications
 
 import (
 	"context"
+	"encoding/json"
 	"lib/email"
 	libjobs "lib/jobs"
 	idx "sdk/identityx"
+	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/features/certifications/jobs"
 	"univents/models"
@@ -246,4 +248,70 @@ func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateCert
 	}
 
 	return o.Certs.UpdateTemplate(ctx, input)
+}
+
+// CreateCertificationTemplate is the createCertificationTemplate route: it
+// encodes the design data, then creates the template through CreateTemplate.
+func (o *Operations) CreateCertificationTemplate(ctx context.Context, req models.CreateCertificationTemplateRequest) (*models.CertificationTemplate, error) {
+	design, err := json.Marshal(req.DesignData)
+	if err != nil {
+		return nil, errs.ErrInvalidDesignData
+	}
+	return o.CreateTemplate(ctx, models.CreateCertificationTemplateInput{
+		EditionID:   req.EditionID,
+		Kind:        req.Kind,
+		Name:        req.Name,
+		Description: req.Description,
+		DesignData:  design,
+	})
+}
+
+// UpdateCertificationTemplate is the updateCertificationTemplate route: it
+// encodes the design data, then updates the template through UpdateTemplate.
+func (o *Operations) UpdateCertificationTemplate(ctx context.Context, req models.UpdateCertificationTemplateRequest) (*models.CertificationTemplate, error) {
+	design, err := json.Marshal(req.DesignData)
+	if err != nil {
+		return nil, errs.ErrInvalidDesignData
+	}
+	return o.UpdateTemplate(ctx, models.UpdateCertificationTemplateInput{
+		TemplateID:  req.TemplateID,
+		Kind:        req.Kind,
+		Name:        req.Name,
+		Description: req.Description,
+		DesignData:  design,
+	})
+}
+
+// EmitProgramCertifications is the emitProgramCertifications route: it
+// enqueues the program's grant job through EmitCertsForProgram.
+func (o *Operations) EmitProgramCertifications(ctx context.Context, programID uuid.UUID) (*models.ProgramCertEmissionResult, error) {
+	err := o.EmitCertsForProgram(ctx, programID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.ProgramCertEmissionResult{ProgramID: programID, Queued: true}, nil
+}
+
+// ListMyCertifications is the listMyCertifications route: the caller's
+// certifications, through ListCertsByUser.
+func (o *Operations) ListMyCertifications(ctx context.Context) ([]models.Certification, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.ListCertsByUser(ctx, ident.Sub.ID)
+}
+
+// VerifyCertification is the verifyCertification route: the certification
+// behind a hash, wrapped with its validity.
+func (o *Operations) VerifyCertification(ctx context.Context, hash string) (*models.VerifyCertResponse, error) {
+	cert, err := o.GetCertByHash(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	return &models.VerifyCertResponse{
+		Valid:      cert.Valid,
+		TemplateID: cert.TemplateID,
+		Cert:       cert,
+	}, nil
 }

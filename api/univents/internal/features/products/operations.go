@@ -4,8 +4,12 @@ package products
 
 import (
 	"context"
+	"encoding/json"
 	"lib/database"
+	"lib/httpcache"
+	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -99,8 +103,8 @@ func (o *Operations) CreateProductVariant(ctx context.Context, payload models.Cr
 	return o.Products.CreateVariant(ctx, variant)
 }
 
-// DeleteProduct deletes the product and returns it as it was.
-func (o *Operations) DeleteProduct(ctx context.Context, id uuid.UUID) (*models.Product, error) {
+// deleteProduct deletes the product and returns it as it was.
+func (o *Operations) deleteProduct(ctx context.Context, id uuid.UUID) (*models.Product, error) {
 	existing, err := o.Products.GetProductByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -162,7 +166,7 @@ func (o *Operations) ListProductVariants(ctx context.Context, productID uuid.UUI
 	return o.Products.ListVariantsByProduct(ctx, productID)
 }
 
-func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProductInput) (*models.Product, error) {
+func (o *Operations) patchProduct(ctx context.Context, payload models.PatchProductInput) (*models.Product, error) {
 	existing, err := o.Products.GetProductByID(ctx, payload.ProductID)
 	if err != nil {
 		return nil, err
@@ -212,4 +216,80 @@ func (o *Operations) PatchVariant(ctx context.Context, payload models.PatchProdu
 	}
 
 	return o.Products.PatchVariant(ctx, existing.ID, variant)
+}
+
+// CreateInitialProduct is the createInitialProduct route: it defaults
+// requires_registration to false, creates the product through CreateInitial,
+// then purges the edition's products.
+func (o *Operations) CreateInitialProduct(ctx context.Context, req models.CreateInitialProductRequest) (*models.Product, error) {
+	requiresRegistration := false
+	if req.RequiresRegistration != nil {
+		requiresRegistration = *req.RequiresRegistration
+	}
+	product, err := o.CreateInitial(ctx, models.CreateInitialProductInput{
+		EditionID:            req.EditionID,
+		RequiresRegistration: requiresRegistration,
+		VendorCode:           req.VendorCode,
+		VariantVendorCode:    req.VariantVendorCode,
+		Name:                 req.Name,
+		Description:          req.Description,
+		Price:                req.Price,
+		Stock:                req.Stock,
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionProducts(product.EditionID))
+	return product, nil
+}
+
+// DeleteProduct is the deleteProduct route: deleteProduct, then a purge of the
+// edition's products.
+func (o *Operations) DeleteProduct(ctx context.Context, productID uuid.UUID) error {
+	product, err := o.deleteProduct(ctx, productID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.EditionProducts(product.EditionID))
+	return nil
+}
+
+// ListEditionProducts is the listEditionProducts route: ListProductsByEdition,
+// tagged with the edition's products.
+func (o *Operations) ListEditionProducts(ctx context.Context, editionID uuid.UUID) ([]models.Product, error) {
+	products, err := o.ListProductsByEdition(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EditionProducts(editionID))
+	return products, nil
+}
+
+// PatchProduct is the patchProduct route: patchProduct, then a purge of the
+// edition's products.
+func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProductInput) (*models.Product, error) {
+	product, err := o.patchProduct(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionProducts(product.EditionID))
+	return product, nil
+}
+
+// PatchProductVariant is the patchProductVariant route: it encodes the gallery
+// URLs, then patches the variant through PatchVariant.
+func (o *Operations) PatchProductVariant(ctx context.Context, req models.PatchProductVariantRequest) (*models.ProductVariant, error) {
+	gallery, err := json.Marshal(req.GalleryURLs)
+	if err != nil {
+		return nil, errs.ErrInvalidGalleryURLs
+	}
+	return o.PatchVariant(ctx, models.PatchProductVariantInput{
+		VariantID:   req.VariantID,
+		VendorCode:  req.VendorCode,
+		Name:        req.Name,
+		Description: req.Description,
+		Price:       req.Price,
+		Stock:       req.Stock,
+		GalleryURLs: gallery,
+	})
 }

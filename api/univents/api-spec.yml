@@ -570,6 +570,9 @@ components:
       enum: [ticket, product, program_occurrence]
 
     PurchaseItem:
+      x-go-type: models.PurchaseItemView
+      x-go-type-import:
+        path: univents/models
       type: object
       description: One line of a purchase — a reserved/ordered item; `purchase_items` is the availability ledger (D4).
       required: [item_type, item_id, quantity, unit_price_cents]
@@ -588,6 +591,9 @@ components:
           description: Server-computed unit price at checkout, in cents.
 
     Purchase:
+      x-go-type: models.PurchaseView
+      x-go-type-import:
+        path: univents/models
       type: object
       description: |
         One purchase with its items — the shared read shape (used by

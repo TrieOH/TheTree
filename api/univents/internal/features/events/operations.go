@@ -6,12 +6,14 @@ import (
 	"context"
 	"errors"
 	"lib/database"
+	"lib/httpcache"
 	"lib/objectstorage"
 	"lib/telemetry"
 	"log/slog"
 	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -270,5 +272,60 @@ func (o *Operations) RemoveMember(ctx context.Context, eventID uuid.UUID, payloa
 			telemetry.Err(err))
 	}
 
+	return nil
+}
+
+// DiscontinueEvent is the discontinueEvent route: Discontinue, then a purge
+// of the event and the public list.
+func (o *Operations) DiscontinueEvent(ctx context.Context, eventID uuid.UUID) error {
+	err := o.Discontinue(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.Event(eventID), cachetags.Events)
+	return nil
+}
+
+// GetEventBySlug is the getEventBySlug route: GetBySlug, tagged with the
+// event.
+func (o *Operations) GetEventBySlug(ctx context.Context, eventSlug string) (*models.Event, error) {
+	event, err := o.GetBySlug(ctx, eventSlug)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Event(event.ID))
+	return event, nil
+}
+
+// ListPublicEvents is the listPublicEvents route: ListPublic, tagged with the
+// public list.
+func (o *Operations) ListPublicEvents(ctx context.Context) ([]models.Event, error) {
+	events, err := o.ListPublic(ctx)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Events)
+	return events, nil
+}
+
+// PatchEvent is the patchEvent route: Patch, then a purge of the event and
+// the public list.
+func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventInput) (*models.Event, error) {
+	event, err := o.Patch(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Event(event.ID), cachetags.Events)
+	return event, nil
+}
+
+// PublishEvent is the publishEvent route: Publish, then a purge of the event
+// and the public list.
+func (o *Operations) PublishEvent(ctx context.Context, eventID uuid.UUID) error {
+	err := o.Publish(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.Event(eventID), cachetags.Events)
 	return nil
 }

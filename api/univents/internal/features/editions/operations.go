@@ -4,10 +4,12 @@ package editions
 
 import (
 	"context"
+	"lib/httpcache"
 	"lib/telemetry"
 	"log/slog"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -157,5 +159,27 @@ func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) error {
 			telemetry.Err(err))
 	}
 
+	return nil
+}
+
+// ListPublicEditions is the listPublicEditions route: ListPublic, tagged so a
+// write to the event's editions purges the cached response.
+func (o *Operations) ListPublicEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
+	editions, err := o.ListPublic(ctx, eventID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EventEditions(eventID))
+	return editions, nil
+}
+
+// PublishEdition is the publishEdition route: Publish, then a purge of the
+// route's event's editions.
+func (o *Operations) PublishEdition(ctx context.Context, eventID, editionID uuid.UUID) error {
+	err := o.Publish(ctx, editionID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.EventEditions(eventID))
 	return nil
 }

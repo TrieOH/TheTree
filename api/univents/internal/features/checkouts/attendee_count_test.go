@@ -51,7 +51,7 @@ func TestAttendeeCount_CountsConfirmedOnly(t *testing.T) {
 	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusCancelled)
 	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusExpired)
 
-	count, err := ops.AttendeeCount(context.Background(), fx.editionID)
+	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.editionID)
 	if err != nil {
 		t.Fatalf("AttendeeCount: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestAttendeeCount_OtherEditionExcluded(t *testing.T) {
 	seedRegistration(t, r.Registrations, other.editionID, other.ticketID, models.RegistrationStatusConfirmed)
 	seedRegistration(t, r.Registrations, other.editionID, other.ticketID, models.RegistrationStatusConfirmed)
 
-	count, err := ops.AttendeeCount(context.Background(), fx.editionID)
+	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.editionID)
 	if err != nil {
 		t.Fatalf("AttendeeCount: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestAttendeeCount_EmptyEditionIsZero(t *testing.T) {
 	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
-	count, err := ops.AttendeeCount(context.Background(), fx.editionID)
+	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.editionID)
 	if err != nil {
 		t.Fatalf("AttendeeCount: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestAttendeeCount_UnknownEditionNotFound(t *testing.T) {
 	r, ops, _ := newOps(t, nil)
 	seedStore(t, r)
 
-	_, err := ops.AttendeeCount(context.Background(), uuid.New())
+	_, err := ops.GetEditionAttendeeCount(context.Background(), uuid.New())
 	if err == nil || statusOf(err) != http.StatusNotFound {
 		t.Fatalf("err = %v, want NOT_FOUND", err)
 	}

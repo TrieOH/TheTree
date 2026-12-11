@@ -74,7 +74,7 @@ func TestRefundPurchase_OwnerInitiatesRefund(t *testing.T) {
 	intentID := uuid.New()
 	purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
 
-	got, err := ops.RefundPurchase(context.Background(), fx.ownerID, purchase.ID)
+	got, err := ops.RefundPurchaseAs(context.Background(), fx.ownerID, purchase.ID)
 	if err != nil {
 		t.Fatalf("RefundPurchase: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		r, ops, _, fx := newRefundOps(t)
 		intentID := uuid.New()
 		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusRefunded, &intentID)
-		_, err := ops.RefundPurchase(context.Background(), fx.ownerID, purchase.ID)
+		_, err := ops.RefundPurchaseAs(context.Background(), fx.ownerID, purchase.ID)
 		if statusOf(err) != http.StatusConflict {
 			t.Fatalf("expected conflict for refunded purchase, got %v", err)
 		}
@@ -109,7 +109,7 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		r, ops, _, fx := newRefundOps(t)
 		intentID := uuid.New()
 		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusPending, &intentID)
-		_, err := ops.RefundPurchase(context.Background(), fx.ownerID, purchase.ID)
+		_, err := ops.RefundPurchaseAs(context.Background(), fx.ownerID, purchase.ID)
 		if statusOf(err) != http.StatusConflict {
 			t.Fatalf("expected conflict for pending purchase, got %v", err)
 		}
@@ -118,7 +118,7 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		r, ops, fs, fx := newRefundOps(t)
 		intentID := uuid.New()
 		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
-		_, err := ops.RefundPurchase(context.Background(), uuid.New(), purchase.ID)
+		_, err := ops.RefundPurchaseAs(context.Background(), uuid.New(), purchase.ID)
 		if err == nil {
 			t.Fatal("expected error for non-member")
 		}
@@ -136,7 +136,7 @@ func TestListEditionPurchases_OwnerSeesPurchases(t *testing.T) {
 	intentID := uuid.New()
 	purchase, items := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
 
-	rows, err := ops.ListEditionPurchases(context.Background(), fx.ownerID, fx.editionID)
+	rows, err := ops.ListEditionPurchasesAs(context.Background(), fx.ownerID, fx.editionID)
 	if err != nil {
 		t.Fatalf("ListEditionPurchases: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestListEditionPurchases_StrangerForbidden(t *testing.T) {
 	intentID := uuid.New()
 	seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
 
-	_, err := ops.ListEditionPurchases(context.Background(), uuid.New(), fx.editionID)
+	_, err := ops.ListEditionPurchasesAs(context.Background(), uuid.New(), fx.editionID)
 	if err == nil {
 		t.Fatal("expected error for non-member")
 	}

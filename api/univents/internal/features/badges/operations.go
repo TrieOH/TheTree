@@ -580,3 +580,49 @@ func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateBadg
 	// consistent (designs are derived at read time anyway).
 	return o.Repo.Update(ctx, template.ID, name, designData)
 }
+
+// CreateBadgeTemplate is the createBadgeTemplate route: it encodes the design
+// data, then creates the template through CreateTemplate.
+func (o *Operations) CreateBadgeTemplate(ctx context.Context, editionID uuid.UUID, ticketTypeID *uuid.UUID, origin *models.BadgeTemplateOrigin, name string, designData map[string]any) (*models.BadgeTemplate, error) {
+	design, err := json.Marshal(designData)
+	if err != nil {
+		return nil, errs.ErrInvalidDesignData
+	}
+	return o.CreateTemplate(ctx, models.CreateBadgeTemplateInput{
+		EditionID:    editionID,
+		TicketTypeID: ticketTypeID,
+		Origin:       origin,
+		Name:         name,
+		DesignData:   design,
+	})
+}
+
+// UpdateBadgeTemplate is the updateBadgeTemplate route: it encodes the design
+// data when given, then updates the template through UpdateTemplate.
+func (o *Operations) UpdateBadgeTemplate(ctx context.Context, templateID uuid.UUID, name *string, designData *map[string]any) (*models.BadgeTemplate, error) {
+	input := models.UpdateBadgeTemplateInput{TemplateID: templateID}
+
+	if name != nil {
+		nameCopy := *name
+		input.Name = &nameCopy
+	}
+	if designData != nil {
+		design, err := json.Marshal(designData)
+		if err != nil {
+			return nil, err
+		}
+		input.DesignData = design
+	}
+
+	return o.UpdateTemplate(ctx, input)
+}
+
+// GetEditionBadgesPrint is the getEditionBadgesPrint route: a missing
+// emission_ids filter prints every emission.
+func (o *Operations) GetEditionBadgesPrint(ctx context.Context, editionID uuid.UUID, emissionIDs *[]uuid.UUID) ([]models.BadgePrintItem, error) {
+	var ids []uuid.UUID
+	if emissionIDs != nil {
+		ids = *emissionIDs
+	}
+	return o.PrintByEdition(ctx, editionID, ids)
+}
