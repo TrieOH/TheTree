@@ -281,8 +281,6 @@ export function createBffAuthAdapter(
         },
         introspect: supports("introspect")
           ? async (apiKey?: string) => {
-            if (apiKey) return defaultAuth.introspect(apiKey);
-
             const result = await traceOperation("introspect", () =>
               transport.call<ServerProxyResult<BffIntrospectResponse>>(
                 "introspect",

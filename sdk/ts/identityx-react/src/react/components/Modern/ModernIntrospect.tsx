@@ -134,10 +134,10 @@ export function ModernIntrospect({ data }: IdentityCardProps) {
       {/* Header */}
       <div className="px-5 pt-2.5 pb-3.5 border-b border-border/60">
         <p className="text-base font-semibold text-foreground truncate">
-          {subject.id ?? "unknown_actor"}
+          {subject.email || subject.id || "unknown_actor"}
         </p>
-        <p className="text-[12px] text-muted-foreground mb-2 truncate">
-          {subject.email ?? "—"}
+        <p className="text-[12px] font-mono text-muted-foreground mb-2 truncate">
+          {subject.email ? (subject.id ?? "—") : "—"}
         </p>
         <div className="flex gap-1.5 flex-wrap">
           <span

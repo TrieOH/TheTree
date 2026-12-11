@@ -67,7 +67,8 @@ export class AuthInterceptor {
     this.onTokenRefreshed = config?.onTokenRefreshed;
     this.onRefreshFailed = config?.onRefreshFailed;
     this.tokenStore = config?.tokenStore ?? defaultTokenStore;
-    this.fetchImpl = config?.fetch ?? fetch;
+    this.fetchImpl =
+      config?.fetch ?? ((input, init) => globalThis.fetch(input, init));
   }
 
   async refreshToken(): Promise<void> {
