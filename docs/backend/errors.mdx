@@ -3,40 +3,39 @@
 - **Order:** 6
 - **Summary:** Code returns named Go errors. The spec declares which problem answers each one, and one generated mapper writes it as RFC 9457.
 
-The rule: **code returns a named error, and only the mapper knows about HTTP.** An operation never picks a status code. It returns `errs.ErrStepsAcrossForms`, and the mapper knows that's a 400 (ADR-0016, ADR-0019, ADR-0022).
+The rule: **code returns a named error, and only the mapper knows about HTTP.** An operation never picks a status code. It returns `errs.ErrInvalidSelectOptions`, and the mapper knows that's a 400 (ADR-0016, ADR-0019, ADR-0022).
 
 ## Declare it in the spec first
 
 A problem is declared as a schema with an `x-problem` block, in the spec of the feature that uses it:
 
 ```yaml
-# api/informd/internal/features/steps/spec.yml
-StepsAcrossForms:
+# api/informd/internal/features/fields/spec.yml
+InvalidSelectOptions:
   x-problem:
-    slug: steps-across-forms
+    slug: invalid-select-options
     status: 400
-    title: Steps Across Forms
-    description: "All steps must belong to the same form."
-    error: ErrStepsAcrossForms
-    detail: "a bulk edit changes the steps of one form, and the request mixes steps from several; send one request per form"
+    title: Invalid Select Options
+    description: "Invalid options."
+    error: ErrInvalidSelectOptions
+    detail: "the select options couldn't be read; send options as a list of objects shaped like the field's select config"
 ```
 
 `just gen` turns it into a Go error, with the `detail` as its message:
 
 ```go
 // api/informd/errs/errs.gen.go
-// ErrStepsAcrossForms is answered as steps-across-forms (400 Steps Across Forms).
-ErrStepsAcrossForms = errors.New("a bulk edit changes the steps of one form, and the request mixes steps from several; send one request per form")
+// ErrInvalidSelectOptions is answered as invalid-select-options (400 Invalid Select Options).
+ErrInvalidSelectOptions = errors.New("the select options couldn't be read; send options as a list of objects shaped like the field's select config")
 ```
 
 The operation returns it:
 
 ```go
-// api/informd/internal/features/steps/operations.go
-for _, p := range payload {
-	if p.FormID != formID {
-		return errs.ErrStepsAcrossForms
-	}
+// api/informd/internal/features/fields/operations.go
+options, err := json.Marshal(req.Options)
+if err != nil {
+	return nil, errs.ErrInvalidSelectOptions
 }
 ```
 
@@ -44,11 +43,11 @@ The client gets this:
 
 ```json
 {
-  "type": "https://api.informd.trieoh.com/problems/steps-across-forms",
+  "type": "https://api.informd.trieoh.com/problems/invalid-select-options",
   "status": 400,
-  "title": "Steps Across Forms",
-  "detail": "a bulk edit changes the steps of one form, and the request mixes steps from several; send one request per form",
-  "instance": "/forms/3f6c.../steps"
+  "title": "Invalid Select Options",
+  "detail": "the select options couldn't be read; send options as a list of objects shaped like the field's select config",
+  "instance": "/forms/3f6c.../steps/9a1e.../fields/b72d.../select"
 }
 ```
 
