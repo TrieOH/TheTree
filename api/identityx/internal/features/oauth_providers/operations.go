@@ -376,8 +376,8 @@ func (o *Operations) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 	return row, nil
 }
 
-func (o *Operations) Update(ctx context.Context, payload models.UpdateOAuthProviderInput) (*models.ProjectOAuthProviders, error) {
-	row, err := o.Providers.GetByID(ctx, payload.ID)
+func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.UpdateOAuthProviderInput) (*models.ProjectOAuthProviders, error) {
+	row, err := o.Providers.GetByID(ctx, payload.OAuthProviderID)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +387,7 @@ func (o *Operations) Update(ctx context.Context, payload models.UpdateOAuthProvi
 	}
 
 	if payload.ClientID != nil {
-		row, err = o.Providers.UpdateClientID(ctx, payload.ID, *payload.ClientID)
+		row, err = o.Providers.UpdateClientID(ctx, payload.OAuthProviderID, *payload.ClientID)
 		if err != nil {
 			return nil, err
 		}
@@ -398,13 +398,13 @@ func (o *Operations) Update(ctx context.Context, payload models.UpdateOAuthProvi
 			telemetry.Log().ErrorContext(ctx, "encrypt oauth client secret", telemetry.Err(err))
 			return nil, err
 		}
-		row, err = o.Providers.UpdateClientSecret(ctx, payload.ID, encryptedSecret)
+		row, err = o.Providers.UpdateClientSecret(ctx, payload.OAuthProviderID, encryptedSecret)
 		if err != nil {
 			return nil, err
 		}
 	}
 	if payload.CallbackURL != nil {
-		row, err = o.Providers.UpdateCallbackURL(ctx, payload.ID, *payload.CallbackURL)
+		row, err = o.Providers.UpdateCallbackURL(ctx, payload.OAuthProviderID, *payload.CallbackURL)
 		if err != nil {
 			return nil, err
 		}
@@ -639,4 +639,32 @@ func (o *Operations) fetchGitHubEmail(ctx context.Context, accessToken string) (
 		}
 	}
 	return "", fmt.Errorf("%w: no verified primary email found", errs.ErrOAuthGitHubEmail)
+}
+
+// EnableOAuthProvider turns a project's provider on.
+func (o *Operations) EnableOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) (*models.ProjectOAuthProviders, error) {
+	return o.SetEnabled(ctx, oauthProviderID, true)
+}
+
+// DisableOAuthProvider turns a project's provider off.
+func (o *Operations) DisableOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) (*models.ProjectOAuthProviders, error) {
+	return o.SetEnabled(ctx, oauthProviderID, false)
+}
+
+// GetOAuthCallback finishes a provider login. The provider sends code and
+// state back as query parameters, so a missing one is the caller's error.
+func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state string) (*models.UserTokensOutput, error) {
+	if code == "" {
+		return nil, errs.ErrMissingOAuthCode
+	}
+	if state == "" {
+		return nil, errs.ErrMissingOAuthState
+	}
+	return o.Callback(ctx, provider, code, state)
+}
+
+// GetOAuthConnect starts a provider login and returns the provider's URL.
+// Terms count as not accepted unless the caller says so.
+func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos *bool) (string, error) {
+	return o.Connect(ctx, provider, projectID, acceptedTos != nil && *acceptedTos)
 }

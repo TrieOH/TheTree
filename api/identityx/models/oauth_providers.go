@@ -19,10 +19,10 @@ type CreateOAuthProviderInput struct {
 // A nil ClientID / ClientSecret / CallbackURL leaves the stored value
 // untouched.
 type UpdateOAuthProviderInput struct {
-	ID           uuid.UUID `json:"-"`
-	ClientID     *string   `json:"client_id"     validate:"omitempty,min=1"`
-	ClientSecret *string   `json:"client_secret" validate:"omitempty,min=1"`
-	CallbackURL  *string   `json:"callback_url"  validate:"omitempty,url"`
+	OAuthProviderID uuid.UUID `json:"-"`
+	ClientID        *string   `json:"client_id"     validate:"omitempty,min=1"`
+	ClientSecret    *string   `json:"client_secret" validate:"omitempty,min=1"`
+	CallbackURL     *string   `json:"callback_url"  validate:"omitempty,url"`
 }
 
 // OAuthLoginState is one connect attempt: the opaque state token handed to

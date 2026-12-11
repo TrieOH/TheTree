@@ -5,6 +5,7 @@ package profiles
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
@@ -12,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"lib/database"
+	"lib/httpcache"
 	"lib/jsonschema"
 	"uuid"
 )
@@ -42,7 +44,12 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string) (*mo
 		return nil, err
 	}
 
-	return o.migrateOnDemand(ctx, profile, actor.ProjectID)
+	out, err := o.migrateOnDemand(ctx, profile, actor.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Profile(out.ActorID), cachetags.ProfilesByHandle)
+	return out, nil
 }
 
 // GetPlatformProfile returns a platform-scoped actor's profile (project_id is NULL).
@@ -301,7 +308,7 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 		return nil, err
 	}
 
-	return o.Profiles.Upsert(ctx, models.ActorProfile{
+	out, err := o.Profiles.Upsert(ctx, models.ActorProfile{
 		ActorID:       payload.ActorID,
 		Handle:        payload.Handle,
 		PfpURL:        payload.PfpURL,
@@ -309,6 +316,11 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 		SchemaVersion: version,
 		Outdated:      false,
 	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID))
+	return out, nil
 }
 
 func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertProfileInput, projectID uuid.UUID) (*models.ActorProfile, error) {
@@ -351,4 +363,38 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 		SchemaVersion: version,
 		Outdated:      false,
 	})
+}
+
+// GetProjectProfile reads a project actor's profile and tags the response
+// for the edge cache.
+func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID uuid.UUID) (*models.ActorProfile, error) {
+	profile, err := o.GetProfile(ctx, actorID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Profile(actorID), cachetags.Profiles(&projectID))
+	return profile, nil
+}
+
+// UpsertProjectProfile writes a project actor's profile and purges its
+// cached reads.
+func (o *Operations) UpsertProjectProfile(ctx context.Context, payload models.UpsertProfileInput, projectID uuid.UUID) (*models.ActorProfile, error) {
+	profile, err := o.UpsertProfile(ctx, payload, projectID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID))
+	return profile, nil
+}
+
+// ListOutdatedPlatformProfiles lists platform-scoped actor profiles that
+// failed to migrate to the active platform schema version.
+func (o *Operations) ListOutdatedPlatformProfiles(ctx context.Context) ([]models.ActorProfile, error) {
+	return o.ListOutdatedProfiles(ctx, nil)
+}
+
+// ListOutdatedProjectProfiles lists the project's actor profiles that
+// failed to migrate to the active project schema version.
+func (o *Operations) ListOutdatedProjectProfiles(ctx context.Context, projectID uuid.UUID) ([]models.ActorProfile, error) {
+	return o.ListOutdatedProfiles(ctx, &projectID)
 }

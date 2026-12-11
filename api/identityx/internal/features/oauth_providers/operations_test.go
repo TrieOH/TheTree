@@ -180,8 +180,8 @@ func TestUpdateClientSecretEncrypts(t *testing.T) {
 		})
 
 	newSecretValue := "new-secret"
-	out, err := o.ops.Update(ctxWithMember(), models.UpdateOAuthProviderInput{
-		ID: id, ClientSecret: &newSecretValue,
+	out, err := o.ops.UpdateOAuthProvider(ctxWithMember(), models.UpdateOAuthProviderInput{
+		OAuthProviderID: id, ClientSecret: &newSecretValue,
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -212,7 +212,7 @@ func TestUpdateRequiresAdmin(t *testing.T) {
 	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
 
 	clientID := "x"
-	_, err := o.ops.Update(ctxWithMember(), models.UpdateOAuthProviderInput{ID: id, ClientID: &clientID})
+	_, err := o.ops.UpdateOAuthProvider(ctxWithMember(), models.UpdateOAuthProviderInput{OAuthProviderID: id, ClientID: &clientID})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("want forbidden for member, got %v", err)
 	}
