@@ -12,19 +12,19 @@ import (
 	libauthz "lib/authz"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // newMemberOps wires a project the caller holds callerRole on, and a target
 // actor found by email.
 func newMemberOps(t *testing.T, callerRole models.ProjectRole) (*Operations, ports.ProjectRepo, context.Context, *models.Project, *models.Actor) {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	caller := uuid.New()
 	target := &models.Actor{ID: uuid.New()}
 	project := &models.Project{ID: uuid.New(), OwnerID: uuid.New()}
-	actors := mock.Mock[ports.ActorRepo]()
-	projects := mock.Mock[ports.ProjectRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(target, nil)
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(target.ID))).ThenReturn(target, nil)
 	mock.When(projects.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
@@ -32,7 +32,7 @@ func newMemberOps(t *testing.T, callerRole models.ProjectRole) (*Operations, por
 	ops := New(Deps{
 		Projects: projects,
 		Actors:   actors,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	ctx := models.WithIdentity(context.Background(), &models.Identity{
 		Sub: models.Subject{ID: caller, Type: models.HumanActorType},

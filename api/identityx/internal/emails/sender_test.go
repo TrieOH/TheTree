@@ -14,15 +14,16 @@ import (
 
 	"lib/jobs"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const testHMAC = "test-hmac"
 
-func stubSender(t *testing.T, actionTokens ports.ActionTokenRepo) (*Sender, *[]SendAuthEmailArgs) {
+func stubSender(t *testing.T, ctrl *matchers.MockController, actionTokens ports.ActionTokenRepo) (*Sender, *[]SendAuthEmailArgs) {
 	t.Helper()
 	var enqueued []SendAuthEmailArgs
-	enqueuer := mock.Mock[Enqueuer]()
+	enqueuer := mock.Mock[Enqueuer](ctrl)
 	_ = mock.When(enqueuer.Enqueue(mock.AnyContext(), mock.Any[jobs.Job]())).
 		ThenAnswer(func(args []any) []any {
 			enqueued = append(enqueued, args[1].(SendAuthEmailArgs))
@@ -41,17 +42,17 @@ func actorWithEmail() *models.Actor {
 }
 
 func TestSenderSendVerifyPlatformActor(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := actorWithEmail()
 
-	actionTokens := mock.Mock[ports.ActionTokenRepo]()
+	actionTokens := mock.Mock[ports.ActionTokenRepo](ctrl)
 	_ = mock.When(actionTokens.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
 		ThenAnswer(func(args []any) []any {
 			token := args[1].(models.ActionToken)
 			return []any{&token, nil}
 		})
 
-	sender, enqueued := stubSender(t, actionTokens)
+	sender, enqueued := stubSender(t, ctrl, actionTokens)
 	err := sender.SendVerify(context.Background(), actor, nil)
 	if err != nil {
 		t.Fatalf("SendVerify: %v", err)
@@ -89,11 +90,11 @@ func TestSenderSendVerifyPlatformActor(t *testing.T) {
 }
 
 func TestSenderSendResetRequiresDomain(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := actorWithEmail()
 	project := &models.Project{ID: uuid.New(), Name: "Acme"} // no domain
 
-	sender, _ := stubSender(t, mock.Mock[ports.ActionTokenRepo]())
+	sender, _ := stubSender(t, ctrl, mock.Mock[ports.ActionTokenRepo](ctrl))
 	err := sender.SendReset(context.Background(), actor, project)
 	if err == nil || !strings.Contains(err.Error(), "no domain configured") {
 		t.Fatalf("project without domain must fail, got %v", err)
@@ -101,19 +102,19 @@ func TestSenderSendResetRequiresDomain(t *testing.T) {
 }
 
 func TestSenderSendVerifyProjectActorUsesDomain(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := actorWithEmail()
 	domain := "acme.example.com"
 	project := &models.Project{ID: uuid.New(), Name: "Acme", Domain: &domain}
 
-	actionTokens := mock.Mock[ports.ActionTokenRepo]()
+	actionTokens := mock.Mock[ports.ActionTokenRepo](ctrl)
 	_ = mock.When(actionTokens.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
 		ThenAnswer(func(args []any) []any {
 			token := args[1].(models.ActionToken)
 			return []any{&token, nil}
 		})
 
-	sender, enqueued := stubSender(t, actionTokens)
+	sender, enqueued := stubSender(t, ctrl, actionTokens)
 	err := sender.SendVerify(context.Background(), actor, project)
 	if err != nil {
 		t.Fatalf("SendVerify: %v", err)

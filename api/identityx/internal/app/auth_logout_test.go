@@ -18,34 +18,34 @@ import (
 	"lib/database"
 	"lib/validator"
 
-	"github.com/ovechkin-dm/mockio/matchers"
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // mountLogoutServer wires the real authn service over per-test mockio
 // mocks and mounts the strict server with a JWT stub that injects the
 // actor's identity.
-func mountLogoutServer(t *testing.T, key models.CryptoKey, actor models.Actor, bl ports.BlacklistRepo) http.Handler {
+func mountLogoutServer(t *testing.T, ctrl *matchers.MockController, key models.CryptoKey, actor models.Actor, bl ports.BlacklistRepo) http.Handler {
 	t.Helper()
 	validator.SetupValidator()
 
-	cryptoKeys := mock.Mock[ports.CryptoKeysRepo]()
+	cryptoKeys := mock.Mock[ports.CryptoKeysRepo](ctrl)
 	mock.When(cryptoKeys.GetByID(mock.AnyContext(), mock.Equal(key.ID))).ThenReturn(&key, nil)
 
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	ops := authn.New(authn.Deps{
-		Actors:        mock.Mock[ports.ActorRepo](),
+		Actors:        mock.Mock[ports.ActorRepo](ctrl),
 		Projects:      projects,
-		PlatformRoles: mock.Mock[ports.PlatformRolesRepo](),
-		Tokens:        tokens.NewManager(cryptoKeys, bl, mock.Mock[ports.ActorRepo](), projects, tokens.Config{}),
-		ActionTokens:  tokens.NewActionTokenManager(mock.Mock[ports.ActionTokenRepo](), []byte("test-hmac"), tokens.ActionTokenConfig{}),
-		EmailSender:   mock.Mock[ports.EmailSender](),
+		PlatformRoles: mock.Mock[ports.PlatformRolesRepo](ctrl),
+		Tokens:        tokens.NewManager(cryptoKeys, bl, mock.Mock[ports.ActorRepo](ctrl), projects, tokens.Config{}),
+		ActionTokens:  tokens.NewActionTokenManager(mock.Mock[ports.ActionTokenRepo](ctrl), []byte("test-hmac"), tokens.ActionTokenConfig{}),
+		EmailSender:   mock.Mock[ports.EmailSender](ctrl),
 		Tos: tos.New(tos.Deps{
-			Tos:      mock.Mock[ports.TosRepo](),
+			Tos:      mock.Mock[ports.TosRepo](ctrl),
 			Projects: projects,
-			Actors:   mock.Mock[ports.ActorRepo](),
-			Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
-			Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
+			Actors:   mock.Mock[ports.ActorRepo](ctrl),
+			Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+			Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 		}),
 		Tx: database.NoTx{},
 	})
@@ -70,8 +70,8 @@ func mountLogoutServer(t *testing.T, key models.CryptoKey, actor models.Actor, b
 
 // stubBlacklist creates a fresh blacklist repo mock per test: appends are
 // captured, lookups report not-found.
-func stubBlacklist() (ports.BlacklistRepo, matchers.ArgumentCaptor[models.BlacklistEntry]) {
-	bl := mock.Mock[ports.BlacklistRepo]()
+func stubBlacklist(ctrl *matchers.MockController) (ports.BlacklistRepo, matchers.ArgumentCaptor[models.BlacklistEntry]) {
+	bl := mock.Mock[ports.BlacklistRepo](ctrl)
 	captor := mock.Captor[models.BlacklistEntry]()
 	mock.When(bl.Append(mock.AnyContext(), captor.Capture())).ThenReturn(true, nil)
 	mock.When(bl.GetByTargetAndType(mock.AnyContext(), mock.Any[string](), mock.Any[models.BlacklistEntryType]())).
@@ -137,9 +137,9 @@ func TestLogoutHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mock.SetUp(t)
-			bl, captor := stubBlacklist()
-			r := mountLogoutServer(t, key, actor, bl)
+			ctrl := mock.NewMockController(t)
+			bl, captor := stubBlacklist(ctrl)
+			r := mountLogoutServer(t, ctrl, key, actor, bl)
 
 			rec := doLogout(r, tt.accessToken, tt.refreshToken)
 			if rec.Code != tt.wantCode {
@@ -154,7 +154,7 @@ func TestLogoutHTTP(t *testing.T) {
 
 // TestLogoutEndToEndBody pins the success shape: 204, no body.
 func TestLogoutEndToEndBody(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	kp, keyID := newSigningKey(t)
 	actor := testActor()
 	accessJTI, refreshJTI := uuid.New(), uuid.New()
@@ -166,8 +166,8 @@ func TestLogoutEndToEndBody(t *testing.T) {
 		ID: keyID, Type: models.SigningCryptoKeyType, Status: models.CryptoKeyStatusActive,
 		PublicKey: kp.Public, EncryptedPrivateKey: kp.EncryptedPrivate, Algorithm: kp.Algorithm,
 	}
-	bl, _ := stubBlacklist()
-	r := mountLogoutServer(t, key, actor, bl)
+	bl, _ := stubBlacklist(ctrl)
+	r := mountLogoutServer(t, ctrl, key, actor, bl)
 
 	rec := doLogout(r, accessToken, refreshToken)
 	if rec.Code != http.StatusNoContent {

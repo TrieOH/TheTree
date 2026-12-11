@@ -5,23 +5,23 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/models"
 	"univents/ports"
 )
 
 func TestPrintByEdition_ActiveOnly(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	activeID := uuid.New()
 	revokedID := uuid.New()
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Edition{ID: editionID, EventID: uuid.New()}, nil)
@@ -67,16 +67,16 @@ func TestPrintByEdition_ActiveOnly(t *testing.T) {
 }
 
 func TestPrintByEdition_FiltersByEmissionIDs(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	firstID := uuid.New()
 	secondID := uuid.New()
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Edition{ID: editionID, EventID: uuid.New()}, nil)

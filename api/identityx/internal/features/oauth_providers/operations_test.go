@@ -16,7 +16,7 @@ import (
 	"lib/database"
 	"lib/oauth"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 	"resty.dev/v3"
 )
 
@@ -32,23 +32,23 @@ type testOps struct {
 // operations over them, with the project role resolved by authz.
 func newTestOps(t *testing.T, role models.ProjectRole) *testOps {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	o := &testOps{
-		providers: mock.Mock[ports.ProjectOAuthProvidersRepo](),
-		projects:  mock.Mock[ports.ProjectRepo](),
-		orgs:      mock.Mock[ports.OrganizationRepo](),
+		providers: mock.Mock[ports.ProjectOAuthProvidersRepo](ctrl),
+		projects:  mock.Mock[ports.ProjectRepo](ctrl),
+		orgs:      mock.Mock[ports.OrganizationRepo](ctrl),
 	}
 	mock.When(o.projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(role, nil)
 	o.ops = New(Deps{
 		Providers:   o.providers,
-		LoginStates: mock.Mock[ports.OAuthLoginStatesRepo](),
+		LoginStates: mock.Mock[ports.OAuthLoginStatesRepo](ctrl),
 		Projects:    o.projects,
-		External:    mock.Mock[ports.ExternalIdentitiesRepo](),
-		Actors:      mock.Mock[ports.ActorRepo](),
-		Authz:       authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
-		Tokens:      tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](), mock.Mock[ports.BlacklistRepo](), mock.Mock[ports.ActorRepo](), mock.Mock[ports.ProjectRepo](), tokens.Config{Vault: testVault}),
-		Tos:         newTosOps(),
+		External:    mock.Mock[ports.ExternalIdentitiesRepo](ctrl),
+		Actors:      mock.Mock[ports.ActorRepo](ctrl),
+		Authz:       authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Tokens:      tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), mock.Mock[ports.BlacklistRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{Vault: testVault}),
+		Tos:         newTosOps(ctrl),
 		Client:      resty.New(),
 		Meta:        oauth.NewRegistry(nil),
 		Tx:          database.NoTx{},

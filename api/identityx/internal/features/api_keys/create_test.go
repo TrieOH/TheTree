@@ -13,7 +13,7 @@ import (
 	libauthz "lib/authz"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // testOps bundles the per-test mockio mocks backing the operations.
@@ -30,12 +30,12 @@ type testOps struct {
 // both the project role and the org fallback resolve to not-found.
 func newTestOps(t *testing.T, project *models.Project, role models.ProjectRole) *testOps {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	o := &testOps{
-		apiKeys:  mock.Mock[ports.APIKeysRepo](),
-		actors:   mock.Mock[ports.ActorRepo](),
-		projects: mock.Mock[ports.ProjectRepo](),
-		orgs:     mock.Mock[ports.OrganizationRepo](),
+		apiKeys:  mock.Mock[ports.APIKeysRepo](ctrl),
+		actors:   mock.Mock[ports.ActorRepo](ctrl),
+		projects: mock.Mock[ports.ProjectRepo](ctrl),
+		orgs:     mock.Mock[ports.OrganizationRepo](ctrl),
 	}
 	mock.When(o.projects.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(project, nil)
@@ -53,7 +53,7 @@ func newTestOps(t *testing.T, project *models.Project, role models.ProjectRole) 
 		Actors:     o.actors,
 		APIKeys:    o.apiKeys,
 		Projects:   o.projects,
-		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	return o
 }

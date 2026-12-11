@@ -6,7 +6,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	libjobs "lib/jobs"
 
@@ -21,7 +22,7 @@ import (
 // behaviors it cares about; un-mocked methods return zero values. jobs may be
 // nil: a recording fakeJobs is used instead.
 func newOps(
-	t *testing.T,
+	t *testing.T, ctrl *matchers.MockController,
 	templates ports.BadgeTemplateRepo,
 	emissions ports.BadgeEmissionRepo,
 	registrations ports.RegistrationRepo,
@@ -30,7 +31,7 @@ func newOps(
 	jobs badges.Jobs,
 ) *badges.Operations {
 	t.Helper()
-	return newOpsWithDeps(t, templates, emissions, registrations, editions, events, &fakeActors{}, jobs, mock.Mock[ports.EventRepo]())
+	return newOpsWithDeps(t, templates, emissions, registrations, editions, events, &fakeActors{}, jobs, mock.Mock[ports.EventRepo](ctrl))
 }
 
 // newOpsWithAuthz is newOps with control over the event repo used by authz

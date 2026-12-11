@@ -13,7 +13,7 @@ import (
 	libauthz "lib/authz"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 type accessFixture struct {
@@ -31,16 +31,16 @@ type accessFixture struct {
 // project that belongs to projectOrg.
 func newAccess(t *testing.T, callerRole, targetRole models.OrganizationRole, projectOrg *uuid.UUID) *accessFixture {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	f := &accessFixture{
 		caller: uuid.New(),
 		target: &models.Actor{ID: uuid.New()},
-		orgs:   mock.Mock[ports.OrganizationRepo](),
-		projs:  mock.Mock[ports.ProjectRepo](),
+		orgs:   mock.Mock[ports.OrganizationRepo](ctrl),
+		projs:  mock.Mock[ports.ProjectRepo](ctrl),
 	}
 	f.org = &models.Organization{ID: uuid.New(), OwnerID: uuid.New()}
 	f.project = &models.Project{ID: uuid.New(), OrganizationID: projectOrg, OwnerID: uuid.New()}
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(f.target, nil)
 	mock.When(f.orgs.GetByID(mock.AnyContext(), mock.Equal(f.org.ID))).ThenReturn(f.org, nil)
 	mock.When(f.orgs.GetRole(mock.AnyContext(), mock.Equal(f.caller), mock.Equal(f.org.ID))).ThenReturn(callerRole, nil)
@@ -56,7 +56,7 @@ func newAccess(t *testing.T, callerRole, targetRole models.OrganizationRole, pro
 		Projects: f.projs,
 		Actors:   actors,
 		Orgs:     f.orgs,
-		Authz:    authz.New(f.orgs, f.projs, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:    authz.New(f.orgs, f.projs, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	return f
 }

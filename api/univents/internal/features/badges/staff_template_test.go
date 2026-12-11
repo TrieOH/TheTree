@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/models"
 	"univents/ports"
@@ -22,15 +22,15 @@ func staffTemplate(id, editionID uuid.UUID, name string) models.BadgeTemplate {
 }
 
 func TestListByUser_StaffTemplateWinsForStaff(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	userID := uuid.New()
 	staffTpl := staffTemplate(uuid.New(), editionID, "StaffTpl")
 	defaultTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, Name: "Default", DesignData: json.RawMessage(`{}`)}
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
@@ -39,7 +39,7 @@ func TestListByUser_StaffTemplateWinsForStaff(t *testing.T) {
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
 		ThenReturn([]models.BadgeTemplate{defaultTpl, staffTpl}, nil)
 
-	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, templates, emissions, nil, nil, nil, nil)
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -56,14 +56,14 @@ func TestListByUser_StaffTemplateWinsForStaff(t *testing.T) {
 }
 
 func TestListByUser_StaffFallsBackToDefault(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	userID := uuid.New()
 	defaultTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, Name: "Default", DesignData: json.RawMessage(`{}`)}
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
@@ -72,7 +72,7 @@ func TestListByUser_StaffFallsBackToDefault(t *testing.T) {
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
 		ThenReturn([]models.BadgeTemplate{defaultTpl}, nil)
 
-	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, templates, emissions, nil, nil, nil, nil)
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -87,7 +87,7 @@ func TestListByUser_StaffFallsBackToDefault(t *testing.T) {
 }
 
 func TestListByUser_StaffTemplateDoesNotLeakToAttendant(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	ticketTypeID := uuid.New()
@@ -96,8 +96,8 @@ func TestListByUser_StaffTemplateDoesNotLeakToAttendant(t *testing.T) {
 	defaultTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, Name: "Default", DesignData: json.RawMessage(`{}`)}
 	specificTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, TicketTypeID: &ticketTypeID, Name: "VipTpl", DesignData: json.RawMessage(`{}`)}
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
@@ -107,7 +107,7 @@ func TestListByUser_StaffTemplateDoesNotLeakToAttendant(t *testing.T) {
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
 		ThenReturn([]models.BadgeTemplate{defaultTpl, staffTpl, specificTpl}, nil)
 
-	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, templates, emissions, nil, nil, nil, nil)
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -124,15 +124,15 @@ func TestListByUser_StaffTemplateDoesNotLeakToAttendant(t *testing.T) {
 }
 
 func TestPrintByEdition_StaffTemplateDesignData(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	staffTpl := staffTemplate(uuid.New(), editionID, "StaffTpl")
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Edition{ID: editionID, EventID: uuid.New()}, nil)
@@ -164,10 +164,10 @@ func TestPrintByEdition_StaffTemplateDesignData(t *testing.T) {
 }
 
 func TestCreateTemplate_RejectsInvalidStaffScope(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	// Validation runs before any repo/authz access, so no mocks are needed.
-	ops := newOps(t, nil, nil, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, nil, nil, nil, nil, nil, nil)
 
 	staffOrigin := models.BadgeTemplateOriginStaff
 
@@ -196,15 +196,15 @@ func TestCreateTemplate_RejectsInvalidStaffScope(t *testing.T) {
 }
 
 func TestCreateTemplate_AcceptsStaffScope(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	staffOrigin := models.BadgeTemplateOriginStaff
 
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Edition{ID: editionID, EventID: uuid.New()}, nil)

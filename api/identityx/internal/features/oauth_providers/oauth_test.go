@@ -24,7 +24,8 @@ import (
 	"lib/oauth"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 	"golang.org/x/oauth2"
 	"resty.dev/v3"
 )
@@ -91,16 +92,16 @@ type oauthRepos struct {
 // pointed at a local test server.
 func newOAuthOps(t *testing.T) (*Operations, *oauthRepos) {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	r := &oauthRepos{
-		actors:    mock.Mock[ports.ActorRepo](),
-		projects:  mock.Mock[ports.ProjectRepo](),
-		keys:      mock.Mock[ports.CryptoKeysRepo](),
-		blacklist: mock.Mock[ports.BlacklistRepo](),
-		external:  mock.Mock[ports.ExternalIdentitiesRepo](),
-		providers: mock.Mock[ports.ProjectOAuthProvidersRepo](),
-		states:    mock.Mock[ports.OAuthLoginStatesRepo](),
-		tos:       mock.Mock[ports.TosRepo](),
+		actors:    mock.Mock[ports.ActorRepo](ctrl),
+		projects:  mock.Mock[ports.ProjectRepo](ctrl),
+		keys:      mock.Mock[ports.CryptoKeysRepo](ctrl),
+		blacklist: mock.Mock[ports.BlacklistRepo](ctrl),
+		external:  mock.Mock[ports.ExternalIdentitiesRepo](ctrl),
+		providers: mock.Mock[ports.ProjectOAuthProvidersRepo](ctrl),
+		states:    mock.Mock[ports.OAuthLoginStatesRepo](ctrl),
+		tos:       mock.Mock[ports.TosRepo](ctrl),
 	}
 	ops := New(Deps{
 		Providers:   r.providers,
@@ -108,9 +109,9 @@ func newOAuthOps(t *testing.T) (*Operations, *oauthRepos) {
 		Projects:    r.projects,
 		External:    r.external,
 		Actors:      r.actors,
-		Authz:       authz.New(mock.Mock[ports.OrganizationRepo](), r.projects, mock.Mock[ports.PlatformRolesRepo]()),
-		Tokens:      tokens.NewManager(r.keys, r.blacklist, r.actors, mock.Mock[ports.ProjectRepo](), tokens.Config{Vault: testVault}),
-		Tos:         newTosOpsWith(r.tos),
+		Authz:       authz.New(mock.Mock[ports.OrganizationRepo](ctrl), r.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Tokens:      tokens.NewManager(r.keys, r.blacklist, r.actors, mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{Vault: testVault}),
+		Tos:         newTosOpsWith(ctrl, r.tos),
 		Client:      resty.New(),
 		Meta:        testProviderMeta(t),
 		Tx:          database.NoTx{},
@@ -120,16 +121,18 @@ func newOAuthOps(t *testing.T) (*Operations, *oauthRepos) {
 }
 
 // newTosOps builds a tos operations over per-test mockio repos.
-func newTosOps() *tos.Operations { return newTosOpsWith(mock.Mock[ports.TosRepo]()) }
+func newTosOps(ctrl *matchers.MockController) *tos.Operations {
+	return newTosOpsWith(ctrl, mock.Mock[ports.TosRepo](ctrl))
+}
 
 // newTosOpsWith builds a tos operations over the given terms repo.
-func newTosOpsWith(repo ports.TosRepo) *tos.Operations {
+func newTosOpsWith(ctrl *matchers.MockController, repo ports.TosRepo) *tos.Operations {
 	return tos.New(tos.Deps{
 		Tos:      repo,
-		Projects: mock.Mock[ports.ProjectRepo](),
-		Actors:   mock.Mock[ports.ActorRepo](),
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), mock.Mock[ports.ProjectRepo](), mock.Mock[ports.PlatformRolesRepo]()),
-		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
+		Projects: mock.Mock[ports.ProjectRepo](ctrl),
+		Actors:   mock.Mock[ports.ActorRepo](ctrl),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 	})
 }
 

@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"lib/database"
 	"net/http"
@@ -78,15 +78,15 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	h := &harness{
-		events:         mock.Mock[ports.EventRepo](),
-		editions:       mock.Mock[ports.EditionRepo](),
-		programs:       mock.Mock[ports.ProgramRepo](),
-		occurrences:    mock.Mock[ports.ProgramOccurrenceRepo](),
-		registrations:  mock.Mock[ports.RegistrationRepo](),
-		ticketTypes:    mock.Mock[ports.TicketTypeRepo](),
-		participations: mock.Mock[ports.ProgramParticipationRepo](),
+		events:         mock.Mock[ports.EventRepo](ctrl),
+		editions:       mock.Mock[ports.EditionRepo](ctrl),
+		programs:       mock.Mock[ports.ProgramRepo](ctrl),
+		occurrences:    mock.Mock[ports.ProgramOccurrenceRepo](ctrl),
+		registrations:  mock.Mock[ports.RegistrationRepo](ctrl),
+		ticketTypes:    mock.Mock[ports.TicketTypeRepo](ctrl),
+		participations: mock.Mock[ports.ProgramParticipationRepo](ctrl),
 		notifier:       &recordingNotifier{},
 	}
 	h.ops = programs.New(programs.Deps{

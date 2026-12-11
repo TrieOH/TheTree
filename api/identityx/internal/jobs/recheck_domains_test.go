@@ -10,7 +10,7 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 type fakeDNS struct {
@@ -27,8 +27,8 @@ func verifiedProject(failedAt *time.Time) models.Project {
 
 func recheck(t *testing.T, p models.Project, dns fakeDNS, now time.Time) ports.ProjectDomainRepo {
 	t.Helper()
-	mock.SetUp(t)
-	repo := mock.Mock[ports.ProjectDomainRepo]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.ProjectDomainRepo](ctrl)
 	mock.When(repo.ListVerifiedDomains(mock.AnyContext())).ThenReturn([]models.Project{p}, nil)
 	w := NewRecheckDomainsWorker(repo, dns)
 	w.now = func() time.Time { return now }

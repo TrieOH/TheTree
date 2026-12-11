@@ -9,7 +9,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	libauthz "lib/authz"
 	"lib/database"
@@ -33,7 +33,7 @@ type ownerRoleEnv struct {
 
 func newOwnerRoleEnv(t *testing.T, callerRole, targetRole models.EventMemberRole, targetErr error) ownerRoleEnv {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	callerID, targetID := uuid.New(), uuid.New()
 	event := &models.Event{ID: uuid.New(), OwnerID: uuid.New()}
 
@@ -47,7 +47,7 @@ func newOwnerRoleEnv(t *testing.T, callerRole, targetRole models.EventMemberRole
 		t.Fatalf("idx client: %v", err)
 	}
 
-	repo := mock.Mock[ports.EventRepo]()
+	repo := mock.Mock[ports.EventRepo](ctrl)
 	mock.When(repo.GetByID(mock.AnyContext(), mock.Equal(event.ID))).ThenReturn(event, nil)
 	mock.When(repo.GetRole(mock.AnyContext(), mock.Equal(callerID), mock.Equal(event.ID))).ThenReturn(callerRole, nil)
 	mock.When(repo.GetRole(mock.AnyContext(), mock.Equal(targetID), mock.Equal(event.ID))).ThenReturn(targetRole, targetErr)
@@ -58,7 +58,7 @@ func newOwnerRoleEnv(t *testing.T, callerRole, targetRole models.EventMemberRole
 		repo: repo,
 		ops: events.New(events.Deps{
 			Events: repo, IDX: client, Authz: authz.New(repo),
-			Badges: mock.Mock[ports.BadgeStaffOps](), Tx: database.NoTx{},
+			Badges: mock.Mock[ports.BadgeStaffOps](ctrl), Tx: database.NoTx{},
 		}),
 		ctx:      idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: callerID}}),
 		event:    event,
