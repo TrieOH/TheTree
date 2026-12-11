@@ -241,6 +241,9 @@ components:
       enum: [pix, credit_card, debit_card]
 
     CheckoutPayer:
+      x-go-type: models.CheckoutPayer
+      x-go-type-import:
+        path: univents/models
       type: object
       description: Payer identity passed through to the provider (MercadoPago requires email + CPF/CNPJ identification).
       required: [email, identification_type, identification_number]
@@ -262,6 +265,9 @@ components:
           type: string
 
     CheckoutAttendee:
+      x-go-type: models.CheckoutAttendee
+      x-go-type-import:
+        path: univents/models
       type: object
       description: |
         One person a ticket unit is assigned to — the purchaser themselves or
@@ -288,6 +294,9 @@ components:
           type: string
 
     CheckoutItem:
+      x-go-type: models.CheckoutItem
+      x-go-type-import:
+        path: univents/models
       type: object
       description: "One requested cart line. Ticket lines are one-per-person: `quantity` is fixed at 1 and `attendee` carries the assigned person (self or gifted). Product lines carry quantity and no attendee."
       required: [item_type, item_id, quantity]
@@ -308,6 +317,9 @@ components:
           description: Required on ticket lines (the person the ticket is assigned to).
 
     CreateCheckoutRequest:
+      x-go-type: models.CreateCheckoutRequest
+      x-go-type-import:
+        path: univents/models
       type: object
       description: |
         The cart + payment request (split 7). Prices are never trusted from
@@ -344,6 +356,9 @@ components:
             $ref: '#/components/schemas/CheckoutItem'
 
     CheckoutResult:
+      x-go-type: models.CheckoutResultView
+      x-go-type-import:
+        path: univents/models
       allOf:
         - $ref: '../../../api-spec.yml#/components/schemas/Purchase'
         - type: object
@@ -362,6 +377,9 @@ components:
               description: When `ws_token` stops being valid.
 
     EditionPurchase:
+      x-go-type: models.EditionPurchaseView
+      x-go-type-import:
+        path: univents/models
       type: object
       description: |
         One purchase in the organizer orders read (refund plan B3): the
@@ -402,6 +420,9 @@ components:
             $ref: '#/components/schemas/PurchaseAttendee'
 
     PurchaseAttendee:
+      x-go-type: models.PurchaseAttendeeView
+      x-go-type-import:
+        path: univents/models
       type: object
       description: One person a ticket line was assigned to (from the registration).
       required: [name, email]
@@ -412,6 +433,9 @@ components:
           type: string
 
     Checkout:
+      x-go-type: models.CheckoutView
+      x-go-type-import:
+        path: univents/models
       allOf:
         - $ref: '../../../api-spec.yml#/components/schemas/Purchase'
         - type: object

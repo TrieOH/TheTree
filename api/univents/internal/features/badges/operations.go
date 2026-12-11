@@ -140,7 +140,7 @@ func validateTemplateScope(input models.CreateBadgeTemplateInput) error {
 	return nil
 }
 
-func (o *Operations) DeleteTemplate(ctx context.Context, templateID uuid.UUID) error {
+func (o *Operations) DeleteBadgeTemplate(ctx context.Context, templateID uuid.UUID) error {
 	template, err := o.Repo.GetByID(ctx, templateID)
 	if err != nil {
 		return err
@@ -211,13 +211,13 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 	return emission, nil
 }
 
-func (o *Operations) GetTemplate(ctx context.Context, templateID uuid.UUID) (*models.BadgeTemplate, error) {
+func (o *Operations) GetBadgeTemplate(ctx context.Context, templateID uuid.UUID) (*models.BadgeTemplate, error) {
 	return o.Repo.GetByID(ctx, templateID)
 }
 
-// ListByEdition returns all emissions of an edition for the owner/admin to
+// ListEditionBadgeEmissions returns all emissions of an edition for the owner/admin to
 // browse (all statuses; holder names are derived front-side).
-func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.BadgeEditionEmission, error) {
+func (o *Operations) ListEditionBadgeEmissions(ctx context.Context, editionID uuid.UUID) ([]models.BadgeEditionEmission, error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
 		return nil, err
@@ -259,10 +259,10 @@ func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]
 	return items, nil
 }
 
-// ListByUser returns a user's active badges grouped by origin (attendant,
+// ListUserBadges returns a user's active badges grouped by origin (attendant,
 // staff), each split into current (edition ends_at >= now) and past editions,
 // most current first. Public: no identity or role required.
-func (o *Operations) ListByUser(ctx context.Context, userID uuid.UUID) (*models.BadgeProfileGroups, error) {
+func (o *Operations) ListUserBadges(ctx context.Context, userID uuid.UUID) (*models.BadgeProfileGroups, error) {
 	o.claimGiftsForUser(ctx, userID)
 
 	views, err := o.Emissions.ListViewsByUser(ctx, userID)
@@ -340,7 +340,7 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 	}
 }
 
-func (o *Operations) ListTemplates(ctx context.Context, editionID uuid.UUID) ([]models.BadgeTemplate, error) {
+func (o *Operations) ListBadgeTemplates(ctx context.Context, editionID uuid.UUID) ([]models.BadgeTemplate, error) {
 	return o.Repo.ListByEdition(ctx, editionID)
 }
 
@@ -579,4 +579,50 @@ func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateBadg
 	// creation and changed by delete + create, keeping holder↔template mapping
 	// consistent (designs are derived at read time anyway).
 	return o.Repo.Update(ctx, template.ID, name, designData)
+}
+
+// CreateBadgeTemplate is the createBadgeTemplate route: it encodes the design
+// data, then creates the template through CreateTemplate.
+func (o *Operations) CreateBadgeTemplate(ctx context.Context, editionID uuid.UUID, ticketTypeID *uuid.UUID, origin *models.BadgeTemplateOrigin, name string, designData map[string]any) (*models.BadgeTemplate, error) {
+	design, err := json.Marshal(designData)
+	if err != nil {
+		return nil, errs.ErrInvalidDesignData
+	}
+	return o.CreateTemplate(ctx, models.CreateBadgeTemplateInput{
+		EditionID:    editionID,
+		TicketTypeID: ticketTypeID,
+		Origin:       origin,
+		Name:         name,
+		DesignData:   design,
+	})
+}
+
+// UpdateBadgeTemplate is the updateBadgeTemplate route: it encodes the design
+// data when given, then updates the template through UpdateTemplate.
+func (o *Operations) UpdateBadgeTemplate(ctx context.Context, templateID uuid.UUID, name *string, designData *map[string]any) (*models.BadgeTemplate, error) {
+	input := models.UpdateBadgeTemplateInput{TemplateID: templateID}
+
+	if name != nil {
+		nameCopy := *name
+		input.Name = &nameCopy
+	}
+	if designData != nil {
+		design, err := json.Marshal(designData)
+		if err != nil {
+			return nil, err
+		}
+		input.DesignData = design
+	}
+
+	return o.UpdateTemplate(ctx, input)
+}
+
+// GetEditionBadgesPrint is the getEditionBadgesPrint route: a missing
+// emission_ids filter prints every emission.
+func (o *Operations) GetEditionBadgesPrint(ctx context.Context, editionID uuid.UUID, emissionIDs *[]uuid.UUID) ([]models.BadgePrintItem, error) {
+	var ids []uuid.UUID
+	if emissionIDs != nil {
+		ids = *emissionIDs
+	}
+	return o.PrintByEdition(ctx, editionID, ids)
 }

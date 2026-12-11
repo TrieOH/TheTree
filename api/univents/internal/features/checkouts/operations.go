@@ -175,13 +175,13 @@ func (s *sdkActors) GetByID(ctx context.Context, id uuid.UUID) (*idx.Actor, erro
 	return actor, nil
 }
 
-// AttendeeCount returns the number of confirmed attendees of an edition —
+// GetEditionAttendeeCount returns the number of confirmed attendees of an edition —
 // the public attendee-count read (GET /editions/{id}/attendees/count), the
 // storefront's "N people already registered" number. Only paid
 // registrations count (status confirmed); pending reservations and
 // cancelled/expired rows do not. Unknown editions are NOT_FOUND (the
 // endpoint exists, the edition does not).
-func (o *Operations) AttendeeCount(ctx context.Context, editionID uuid.UUID) (int64, error) {
+func (o *Operations) GetEditionAttendeeCount(ctx context.Context, editionID uuid.UUID) (int64, error) {
 	_, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
 		return 0, err
@@ -352,10 +352,10 @@ type EditionPurchase struct {
 	Attendees []PurchaseAttendee
 }
 
-// ListEditionPurchases is the organizer orders read (refund plan B3): every
+// ListEditionPurchasesAs is the organizer orders read (refund plan B3): every
 // purchase of an edition, newest first, with items and attendee names.
 // Owner/admin only — non-members 404, staff 403 (via CheckEvent).
-func (o *Operations) ListEditionPurchases(ctx context.Context, actorID, editionID uuid.UUID) ([]EditionPurchase, error) {
+func (o *Operations) ListEditionPurchasesAs(ctx context.Context, actorID, editionID uuid.UUID) ([]EditionPurchase, error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
 		return nil, err
@@ -407,12 +407,12 @@ func (o *Operations) attendeesFor(ctx context.Context, items []models.PurchaseIt
 	return out, nil
 }
 
-// RefundPurchase initiates a full refund of an approved purchase (refund
+// RefundPurchaseAs initiates a full refund of an approved purchase (refund
 // plan B3): owner/admin only. It calls payssage RefundIntent and returns the
 // purchase — which stays `approved` until the payment.refunded webhook flips
 // it (webhook-confirmed, single writer, D-2). An already-refunded purchase
 // is a 409; a pending/expired/cancelled one cannot be refunded.
-func (o *Operations) RefundPurchase(ctx context.Context, actorID, purchaseID uuid.UUID) (*models.Purchase, error) {
+func (o *Operations) RefundPurchaseAs(ctx context.Context, actorID, purchaseID uuid.UUID) (*models.Purchase, error) {
 	purchase, err := o.Purchases.GetByID(ctx, purchaseID)
 	if err != nil {
 		return nil, err
@@ -444,4 +444,189 @@ func (o *Operations) RefundPurchase(ctx context.Context, actorID, purchaseID uui
 	}
 	// The webhook flips the purchase to refunded; return the current state.
 	return purchase, nil
+}
+
+// CreateEditionCheckout is the money path (split 7): reserve the cart and
+// create the Payssage intent in one request. The response mirrors the
+// shared Purchase read shape (resume == snapshot == checkout uniform) plus
+// the one-time ws_token so the front can open the socket immediately.
+func (o *Operations) CreateEditionCheckout(ctx context.Context, editionID uuid.UUID, body models.CreateCheckoutRequest) (*models.CheckoutResultView, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := o.Checkout(ctx, editionID, ident.Sub.ID, toCheckoutInput(&body))
+	if err != nil {
+		return nil, err
+	}
+
+	return &models.CheckoutResultView{
+		PurchaseID:       res.PurchaseID,
+		EditionID:        res.EditionID,
+		Status:           res.Status,
+		StatusReason:     res.StatusReason,
+		TotalCents:       res.TotalCents,
+		Currency:         res.Currency,
+		PaymentMethod:    res.PaymentMethod,
+		PayssageIntentID: res.PayssageIntentID,
+		QRCode:           res.QRCode,
+		QRCodeBase64:     res.QRCodeBase64,
+		ExpiresAt:        res.ExpiresAt,
+		CreatedAt:        &res.CreatedAt,
+		Items:            toItems(res.Items),
+		WsToken:          res.WsToken,
+		WsTokenExpiresAt: &res.WsTokenExpiresAt,
+	}, nil
+}
+
+func toCheckoutInput(body *models.CreateCheckoutRequest) CheckoutInput {
+	paymentMethod := ""
+	if body.PaymentMethod != nil {
+		paymentMethod = *body.PaymentMethod
+	}
+	payer := Payer{}
+	if body.Payer != nil {
+		payer = Payer{
+			Email:                body.Payer.Email,
+			IdentificationType:   body.Payer.IdentificationType,
+			IdentificationNumber: body.Payer.IdentificationNumber,
+		}
+	}
+	in := CheckoutInput{
+		PaymentMethod:   paymentMethod,
+		CardToken:       body.CardToken,
+		PaymentMethodID: body.PaymentMethodID,
+		Installments:    body.Installments,
+		IssuerID:        body.IssuerID,
+		Payer:           payer,
+		Items:           make([]CheckoutLine, 0, len(body.Items)),
+	}
+	for _, item := range body.Items {
+		line := CheckoutLine{
+			ItemType: item.ItemType,
+			ItemID:   item.ItemID,
+			Quantity: item.Quantity,
+		}
+		if item.Attendee != nil {
+			line.Attendee = &Attendee{
+				UserID: item.Attendee.UserID,
+				Email:  item.Attendee.Email,
+				Name:   item.Attendee.Name,
+			}
+		}
+		in.Items = append(in.Items, line)
+	}
+	return in
+}
+
+// GetCheckout is the resume read: the buyer's source of truth for one
+// purchase (owner-scoped — a non-owner gets 404 via Get). The response
+// mirrors the split-6 WS snapshot shape so the front treats
+// resume == snapshot == checkout uniformly.
+func (o *Operations) GetCheckout(ctx context.Context, purchaseID uuid.UUID) (*models.CheckoutView, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := o.Get(ctx, purchaseID, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.CheckoutView{
+		PurchaseID:       res.Purchase.ID,
+		EditionID:        res.Purchase.EditionID,
+		Status:           res.Purchase.Status,
+		StatusReason:     res.Purchase.StatusReason,
+		TotalCents:       res.Purchase.TotalCents,
+		Currency:         res.Purchase.Currency,
+		PaymentMethod:    res.Purchase.PaymentMethod,
+		PayssageIntentID: res.Purchase.PayssageIntentID,
+		QRCode:           res.Purchase.QRCode,
+		QRCodeBase64:     res.Purchase.QRCodeBase64,
+		ExpiresAt:        res.Purchase.ExpiresAt,
+		CreatedAt:        &res.Purchase.CreatedAt,
+		Items:            toItems(res.Items),
+		IntentStatus:     res.IntentStatus,
+	}, nil
+}
+
+func toItems(items []models.PurchaseItem) []models.PurchaseItemView {
+	out := make([]models.PurchaseItemView, 0, len(items))
+	for _, item := range items {
+		out = append(out, models.PurchaseItemView{
+			ItemType:       item.ItemType,
+			ItemID:         item.ItemID,
+			Quantity:       item.Quantity,
+			UnitPriceCents: item.UnitPriceCents,
+		})
+	}
+	return out
+}
+
+// ListEditionPurchases is the organizer orders read (owner/admin): every
+// purchase of an edition with items + attendees, through
+// ListEditionPurchasesAs with the caller as the actor.
+func (o *Operations) ListEditionPurchases(ctx context.Context, editionID uuid.UUID) ([]models.EditionPurchaseView, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := o.ListEditionPurchasesAs(ctx, ident.Sub.ID, editionID)
+	if err != nil {
+		return nil, err
+	}
+	data := make([]models.EditionPurchaseView, 0, len(rows))
+	for _, row := range rows {
+		attendees := make([]models.PurchaseAttendeeView, 0, len(row.Attendees))
+		for _, a := range row.Attendees {
+			attendees = append(attendees, models.PurchaseAttendeeView{Name: a.Name, Email: a.Email})
+		}
+		data = append(data, models.EditionPurchaseView{
+			PurchaseID:       row.Purchase.ID,
+			EditionID:        row.Purchase.EditionID,
+			Status:           row.Purchase.Status,
+			StatusReason:     row.Purchase.StatusReason,
+			TotalCents:       row.Purchase.TotalCents,
+			Currency:         row.Purchase.Currency,
+			PaymentMethod:    row.Purchase.PaymentMethod,
+			PayerEmail:       row.Purchase.PayerEmail,
+			PayssageIntentID: row.Purchase.PayssageIntentID,
+			CreatedAt:        &row.Purchase.CreatedAt,
+			Items:            toItems(row.Items),
+			Attendees:        attendees,
+		})
+	}
+	return data, nil
+}
+
+// RefundPurchase initiates a full refund of an approved purchase
+// (owner/admin), through RefundPurchaseAs with the caller as the actor. The
+// purchase stays approved until the webhook flips it. The response carries
+// no items.
+func (o *Operations) RefundPurchase(ctx context.Context, purchaseID uuid.UUID) (*models.PurchaseView, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	purchase, err := o.RefundPurchaseAs(ctx, ident.Sub.ID, purchaseID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.PurchaseView{
+		PurchaseID:       purchase.ID,
+		EditionID:        purchase.EditionID,
+		Status:           purchase.Status,
+		StatusReason:     purchase.StatusReason,
+		TotalCents:       purchase.TotalCents,
+		Currency:         purchase.Currency,
+		PaymentMethod:    purchase.PaymentMethod,
+		PayssageIntentID: purchase.PayssageIntentID,
+		PayerEmail:       purchase.PayerEmail,
+		QRCode:           purchase.QRCode,
+		QRCodeBase64:     purchase.QRCodeBase64,
+		ExpiresAt:        purchase.ExpiresAt,
+		CreatedAt:        &purchase.CreatedAt,
+		Items:            []models.PurchaseItemView{},
+	}, nil
 }

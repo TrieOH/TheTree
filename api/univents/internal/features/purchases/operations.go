@@ -9,6 +9,7 @@ package purchases
 
 import (
 	"context"
+	idx "sdk/identityx"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -47,4 +48,56 @@ func (o *Operations) ListForUser(ctx context.Context, userID uuid.UUID) ([]Purch
 		out = append(out, PurchaseDetail{Purchase: purchase, Items: items})
 	}
 	return out, nil
+}
+
+// ListMyPurchases lists the authenticated user's purchases with their
+// items, newest first. No pagination yet — the list is unbounded for now
+// and pages later (decision taken at review).
+func (o *Operations) ListMyPurchases(ctx context.Context) ([]models.PurchaseView, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	details, err := o.ListForUser(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	list := make([]models.PurchaseView, 0, len(details))
+	for _, d := range details {
+		list = append(list, toPurchase(d.Purchase, d.Items))
+	}
+	return list, nil
+}
+
+// toPurchase maps a purchase + its ledger rows to the shared wire shape.
+func toPurchase(p models.Purchase, items []models.PurchaseItem) models.PurchaseView {
+	return models.PurchaseView{
+		PurchaseID:       p.ID,
+		EditionID:        p.EditionID,
+		Status:           p.Status,
+		StatusReason:     p.StatusReason,
+		TotalCents:       p.TotalCents,
+		Currency:         p.Currency,
+		PaymentMethod:    p.PaymentMethod,
+		PayssageIntentID: p.PayssageIntentID,
+		QRCode:           p.QRCode,
+		QRCodeBase64:     p.QRCodeBase64,
+		ExpiresAt:        p.ExpiresAt,
+		CreatedAt:        &p.CreatedAt,
+		Items:            toItems(items),
+	}
+}
+
+func toItems(items []models.PurchaseItem) []models.PurchaseItemView {
+	out := make([]models.PurchaseItemView, 0, len(items))
+	for _, item := range items {
+		out = append(out, models.PurchaseItemView{
+			ItemType:       item.ItemType,
+			ItemID:         item.ItemID,
+			Quantity:       item.Quantity,
+			UnitPriceCents: item.UnitPriceCents,
+		})
+	}
+	return out
 }

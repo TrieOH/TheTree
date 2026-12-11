@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"lib/database"
+	"lib/httpcache"
 	"lib/telemetry"
 	"log/slog"
+	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/internal/notify"
 	"univents/models"
 	"univents/ports"
@@ -148,7 +151,7 @@ func (o *Operations) CreateOccurrence(ctx context.Context, payload models.Create
 	return o.Occurrences.CreateOccurrence(ctx, occurrence)
 }
 
-func (o *Operations) CreateProgram(ctx context.Context, payload models.CreateProgramInput) (*models.Program, error) {
+func (o *Operations) createProgram(ctx context.Context, payload models.CreateProgramInput) (*models.Program, error) {
 	edition, err := o.Editions.GetByID(ctx, payload.EditionID)
 	if err != nil {
 		return nil, err
@@ -171,7 +174,7 @@ func (o *Operations) CreateProgram(ctx context.Context, payload models.CreatePro
 	return o.Programs.Create(ctx, program)
 }
 
-func (o *Operations) DeleteOccurrence(ctx context.Context, id uuid.UUID) (*models.ProgramOccurrence, error) {
+func (o *Operations) deleteOccurrence(ctx context.Context, id uuid.UUID) (*models.ProgramOccurrence, error) {
 	existing, err := o.Occurrences.GetOccurrenceByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -190,7 +193,7 @@ func (o *Operations) DeleteOccurrence(ctx context.Context, id uuid.UUID) (*model
 	return o.Occurrences.DeleteOccurrence(ctx, id)
 }
 
-func (o *Operations) DeleteProgram(ctx context.Context, id uuid.UUID) (*models.Program, error) {
+func (o *Operations) deleteProgram(ctx context.Context, id uuid.UUID) (*models.Program, error) {
 	existing, err := o.Programs.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -248,15 +251,15 @@ func (o *Operations) Deregister(ctx context.Context, occurrenceID, userID uuid.U
 	return updated, nil
 }
 
-func (o *Operations) GetOccurrenceByID(ctx context.Context, id uuid.UUID) (*models.ProgramOccurrence, error) {
-	return o.Occurrences.GetOccurrenceByID(ctx, id)
+func (o *Operations) GetOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramOccurrence, error) {
+	return o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
 }
 
-func (o *Operations) GetProgramByID(ctx context.Context, id uuid.UUID) (*models.Program, error) {
-	return o.Programs.GetByID(ctx, id)
+func (o *Operations) GetProgram(ctx context.Context, programID uuid.UUID) (*models.Program, error) {
+	return o.Programs.GetByID(ctx, programID)
 }
 
-func (o *Operations) ListOccurrencesByProgram(ctx context.Context, programID uuid.UUID) ([]models.ProgramOccurrence, error) {
+func (o *Operations) ListProgramOccurrences(ctx context.Context, programID uuid.UUID) ([]models.ProgramOccurrence, error) {
 	return o.Occurrences.ListOccurrencesByProgram(ctx, programID)
 }
 
@@ -343,7 +346,7 @@ func (o *Operations) Participants(ctx context.Context, occurrenceID, actorID uui
 	return o.Participations.ListByOccurrence(ctx, occurrenceID)
 }
 
-func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
+func (o *Operations) patchOccurrence(ctx context.Context, payload models.PatchProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
 	existing, err := o.Occurrences.GetOccurrenceByID(ctx, payload.OccurrenceID)
 	if err != nil {
 		return nil, err
@@ -368,7 +371,7 @@ func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchPr
 	return o.Occurrences.PatchOccurrence(ctx, payload.OccurrenceID, occurrence)
 }
 
-func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgramInput) (*models.Program, error) {
+func (o *Operations) patchProgram(ctx context.Context, payload models.PatchProgramInput) (*models.Program, error) {
 	existing, err := o.Programs.GetByID(ctx, payload.ProgramID)
 	if err != nil {
 		return nil, err
@@ -524,4 +527,178 @@ func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUI
 
 	o.notifyStock(ctx, occ.EditionID, occurrenceID)
 	return part, nil
+}
+
+// CreateProgram is the createProgram route: it defaults staff_only to false,
+// creates the program through createProgram, then purges the edition's
+// programs.
+func (o *Operations) CreateProgram(ctx context.Context, req models.CreateProgramRequest) (*models.Program, error) {
+	staffOnly := false
+	if req.StaffOnly != nil {
+		staffOnly = *req.StaffOnly
+	}
+	program, err := o.createProgram(ctx, models.CreateProgramInput{
+		EditionID:      req.EditionID,
+		Kind:           req.Kind,
+		Name:           req.Name,
+		Description:    req.Description,
+		MinAccessLevel: req.MinAccessLevel,
+		StaffOnly:      staffOnly,
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionPrograms(program.EditionID))
+	return program, nil
+}
+
+// PatchProgram is the patchProgram route: it defaults staff_only to false
+// (an omitted staff_only clears the flag), patches the program through
+// patchProgram, then purges the edition's programs.
+func (o *Operations) PatchProgram(ctx context.Context, req models.PatchProgramRequest) (*models.Program, error) {
+	staffOnly := false
+	if req.StaffOnly != nil {
+		staffOnly = *req.StaffOnly
+	}
+	program, err := o.patchProgram(ctx, models.PatchProgramInput{
+		ProgramID:      req.ProgramID,
+		Kind:           req.Kind,
+		Name:           req.Name,
+		Description:    req.Description,
+		MinAccessLevel: req.MinAccessLevel,
+		StaffOnly:      staffOnly,
+		BannerURL:      req.BannerURL,
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionPrograms(program.EditionID))
+	return program, nil
+}
+
+// DeleteProgram is the deleteProgram route: deleteProgram, then a purge of
+// the edition's programs and occurrences.
+func (o *Operations) DeleteProgram(ctx context.Context, programID uuid.UUID) (*models.Program, error) {
+	program, err := o.deleteProgram(ctx, programID)
+	if err != nil {
+		return nil, err
+	}
+	// Deleting a program may take its occurrences with it.
+	httpcache.Purge(ctx, cachetags.EditionPrograms(program.EditionID), cachetags.EditionOccurrences(program.EditionID))
+	return program, nil
+}
+
+// ListEditionPrograms is the listEditionPrograms route: ListProgramsByEdition,
+// tagged with the edition's programs.
+func (o *Operations) ListEditionPrograms(ctx context.Context, editionID uuid.UUID) ([]models.Program, error) {
+	programs, err := o.ListProgramsByEdition(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EditionPrograms(editionID))
+	return programs, nil
+}
+
+// CreateProgramOccurrence is the createProgramOccurrence route:
+// CreateOccurrence, then a purge of the edition's occurrences.
+func (o *Operations) CreateProgramOccurrence(ctx context.Context, payload models.CreateProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
+	occurrence, err := o.CreateOccurrence(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionOccurrences(occurrence.EditionID))
+	return occurrence, nil
+}
+
+// PatchOccurrence is the patchOccurrence route: patchOccurrence, then a purge
+// of the edition's occurrences.
+func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
+	occurrence, err := o.patchOccurrence(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionOccurrences(occurrence.EditionID))
+	return occurrence, nil
+}
+
+// DeleteOccurrence is the deleteOccurrence route: deleteOccurrence, then a
+// purge of the edition's occurrences.
+func (o *Operations) DeleteOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramOccurrence, error) {
+	occurrence, err := o.deleteOccurrence(ctx, occurrenceID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionOccurrences(occurrence.EditionID))
+	return occurrence, nil
+}
+
+// ListEditionOccurrences is the listEditionOccurrences route:
+// ListOccurrencesByEdition, tagged with the edition's occurrences.
+func (o *Operations) ListEditionOccurrences(ctx context.Context, editionID uuid.UUID) ([]models.ProgramOccurrence, error) {
+	occurrences, err := o.ListOccurrencesByEdition(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EditionOccurrences(editionID))
+	return occurrences, nil
+}
+
+// CheckInOccurrence is the checkInOccurrence route: CheckIn with the caller as
+// the actor.
+func (o *Operations) CheckInOccurrence(ctx context.Context, occurrenceID, attendeeID uuid.UUID) (*models.ProgramParticipation, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.CheckIn(ctx, occurrenceID, attendeeID, ident.Sub.ID)
+}
+
+// RegisterOccurrence is the registerOccurrence route: Register for the
+// caller.
+func (o *Operations) RegisterOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramParticipation, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.Register(ctx, occurrenceID, ident.Sub.ID)
+}
+
+// DeregisterOccurrence is the deregisterOccurrence route: Deregister for the
+// caller.
+func (o *Operations) DeregisterOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramParticipation, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.Deregister(ctx, occurrenceID, ident.Sub.ID)
+}
+
+// ListMyParticipations is the listMyParticipations route: MyParticipations
+// for the caller.
+func (o *Operations) ListMyParticipations(ctx context.Context, editionID uuid.UUID) ([]models.MyParticipation, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.MyParticipations(ctx, editionID, ident.Sub.ID)
+}
+
+// ListOccurrenceParticipants is the listOccurrenceParticipants route:
+// Participants with the caller as the actor.
+func (o *Operations) ListOccurrenceParticipants(ctx context.Context, occurrenceID uuid.UUID) ([]models.ProgramParticipant, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.Participants(ctx, occurrenceID, ident.Sub.ID)
+}
+
+// MarkParticipationAttended is the markParticipationAttended route:
+// MarkAttended with the caller as the actor.
+func (o *Operations) MarkParticipationAttended(ctx context.Context, participationID uuid.UUID) (*models.ProgramParticipation, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.MarkAttended(ctx, participationID, ident.Sub.ID)
 }

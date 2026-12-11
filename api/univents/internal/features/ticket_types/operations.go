@@ -4,7 +4,9 @@ package ticket_types
 
 import (
 	"context"
+	"lib/httpcache"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -44,8 +46,8 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateTicketType
 	return o.TicketTypes.Create(ctx, ticketType)
 }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.TicketType, error) {
-	return o.TicketTypes.GetByID(ctx, id)
+func (o *Operations) GetTicketType(ctx context.Context, ticketTypeID uuid.UUID) (*models.TicketType, error) {
+	return o.TicketTypes.GetByID(ctx, ticketTypeID)
 }
 
 func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
@@ -77,4 +79,37 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchTicketTypeIn
 	}
 
 	return o.TicketTypes.Patch(ctx, payload.TicketTypeID, ticketType)
+}
+
+// CreateTicketType is the createTicketType route: Create, then a purge of the
+// edition's ticket types.
+func (o *Operations) CreateTicketType(ctx context.Context, payload models.CreateTicketTypeInput) (*models.TicketType, error) {
+	ticketType, err := o.Create(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionTicketTypes(ticketType.EditionID))
+	return ticketType, nil
+}
+
+// ListTicketTypes is the listTicketTypes route: ListByEdition, tagged with the
+// edition's ticket types.
+func (o *Operations) ListTicketTypes(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
+	ticketTypes, err := o.ListByEdition(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EditionTicketTypes(editionID))
+	return ticketTypes, nil
+}
+
+// PatchTicketType is the patchTicketType route: Patch, then a purge of the
+// edition's ticket types.
+func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTicketTypeInput) (*models.TicketType, error) {
+	ticketType, err := o.Patch(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionTicketTypes(ticketType.EditionID))
+	return ticketType, nil
 }

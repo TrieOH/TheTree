@@ -79,7 +79,7 @@ func TestAddMember_OnlyOwnerGrantsOwner(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newOwnerRoleEnv(t, tc.caller, "", database.ErrNotFound)
-			_, err := e.ops.AddMember(e.ctx, e.event.ID, models.AddEventMemberInput{Email: "x@example.com", Role: tc.role})
+			_, err := e.ops.AddEventMember(e.ctx, e.event.ID, models.AddEventMemberInput{Email: "x@example.com", Role: tc.role})
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}

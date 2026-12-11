@@ -4,10 +4,12 @@ package editions
 
 import (
 	"context"
+	"lib/httpcache"
 	"lib/telemetry"
 	"log/slog"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
@@ -24,7 +26,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateEditionInput) (*models.Edition, error) {
+func (o *Operations) CreateEdition(ctx context.Context, payload models.CreateEditionInput) (*models.Edition, error) {
 	event, err := o.Events.GetByID(ctx, payload.EventID)
 	if err != nil {
 		return nil, err
@@ -48,11 +50,11 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateEditionInp
 	return o.Editions.Create(ctx, edition)
 }
 
-func (o *Operations) GetActive(ctx context.Context, eventID uuid.UUID) (*models.Edition, error) {
+func (o *Operations) GetActiveEdition(ctx context.Context, eventID uuid.UUID) (*models.Edition, error) {
 	return o.Editions.GetActive(ctx, eventID)
 }
 
-func (o *Operations) GetByEventAndEditionSlug(ctx context.Context, eventSlug, editionSlug string) (*models.Edition, error) {
+func (o *Operations) GetEditionBySlug(ctx context.Context, eventSlug, editionSlug string) (*models.Edition, error) {
 	event, err := o.Events.GetBySlug(ctx, eventSlug)
 	if err != nil {
 		return nil, err
@@ -61,15 +63,15 @@ func (o *Operations) GetByEventAndEditionSlug(ctx context.Context, eventSlug, ed
 	return o.Editions.GetBySlug(ctx, event.ID, editionSlug)
 }
 
-func (o *Operations) GetPast(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
+func (o *Operations) ListPastEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
 	return o.Editions.GetPast(ctx, eventID)
 }
 
-func (o *Operations) GetUpcoming(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
+func (o *Operations) ListUpcomingEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
 	return o.Editions.GetUpcoming(ctx, eventID)
 }
 
-func (o *Operations) ListDraft(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
+func (o *Operations) ListDraftEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
 	event, err := o.Events.GetByID(ctx, eventID)
 	if err != nil {
 		return nil, err
@@ -157,5 +159,27 @@ func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) error {
 			telemetry.Err(err))
 	}
 
+	return nil
+}
+
+// ListPublicEditions is the listPublicEditions route: ListPublic, tagged so a
+// write to the event's editions purges the cached response.
+func (o *Operations) ListPublicEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
+	editions, err := o.ListPublic(ctx, eventID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EventEditions(eventID))
+	return editions, nil
+}
+
+// PublishEdition is the publishEdition route: Publish, then a purge of the
+// route's event's editions.
+func (o *Operations) PublishEdition(ctx context.Context, eventID, editionID uuid.UUID) error {
+	err := o.Publish(ctx, editionID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.EventEditions(eventID))
 	return nil
 }

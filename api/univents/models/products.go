@@ -103,3 +103,38 @@ type PatchProductVariantInput struct {
 	Stock       *int
 	GalleryURLs json.RawMessage
 }
+
+// CreateInitialProductRequest is the createInitialProduct route's input as
+// the request carries it; Operations.CreateInitialProduct defaults
+// RequiresRegistration into a CreateInitialProductInput.
+type CreateInitialProductRequest struct {
+	EditionID            uuid.UUID
+	RequiresRegistration *bool
+	VendorCode           string
+	VariantVendorCode    string
+	Name                 string
+	Description          *string
+	Price                int64
+	Stock                *int
+}
+
+// PatchProductVariantRequest is the patchProductVariant route's input as the
+// request carries it; Operations.PatchProductVariant encodes the gallery URLs
+// into a PatchProductVariantInput.
+type PatchProductVariantRequest struct {
+	VariantID   uuid.UUID
+	VendorCode  string
+	Name        string
+	Description *string
+	Price       int64
+	Stock       *int
+	GalleryURLs *[]string
+}
+
+// StoreStockItem is one purchasable item's stock position, as
+// listEditionStoreStock returns it. Stock nil = unlimited.
+type StoreStockItem struct {
+	ID       uuid.UUID `json:"id"`
+	ItemType string    `json:"item_type"`
+	Stock    *int      `json:"stock"`
+}

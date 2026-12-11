@@ -34,7 +34,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) CancelRequest(ctx context.Context, requestID uuid.UUID, reason *string) error {
+func (o *Operations) CancelSignatureRequest(ctx context.Context, requestID uuid.UUID, reason *string) error {
 	request, err := o.Requests.GetRequestByID(ctx, requestID)
 	if err != nil {
 		return err
@@ -57,7 +57,7 @@ func (o *Operations) CancelRequest(ctx context.Context, requestID uuid.UUID, rea
 	return o.Requests.CancelRequest(ctx, requestID, reason)
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.AddSignatureInput) (*models.Signature, error) {
+func (o *Operations) CreateSignature(ctx context.Context, payload models.AddSignatureInput) (*models.Signature, error) {
 	edition, err := o.Editions.GetByID(ctx, payload.EditionID)
 	if err != nil {
 		return nil, err
@@ -153,8 +153,8 @@ func (o *Operations) CreateRequest(ctx context.Context, payload models.CreateSig
 	return request, nil
 }
 
-func (o *Operations) Delete(ctx context.Context, id uuid.UUID) error {
-	existing, err := o.Signatures.GetByID(ctx, id)
+func (o *Operations) DeleteSignature(ctx context.Context, signatureID uuid.UUID) error {
+	existing, err := o.Signatures.GetByID(ctx, signatureID)
 	if err != nil {
 		return err
 	}
@@ -169,10 +169,10 @@ func (o *Operations) Delete(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	return o.Signatures.Delete(ctx, id)
+	return o.Signatures.Delete(ctx, signatureID)
 }
 
-func (o *Operations) DenyRequest(ctx context.Context, token string, reason *string) error {
+func (o *Operations) DenySignatureRequest(ctx context.Context, token string, reason *string) error {
 	var claims models.SignatureRequestClaims
 	_, err := crypto.ParseHMACJWT(token, &claims, []byte(o.HmacSecret))
 	if err != nil {
@@ -193,7 +193,7 @@ func (o *Operations) DenyRequest(ctx context.Context, token string, reason *stri
 	return o.Requests.CancelRequest(ctx, request.ID, reason)
 }
 
-func (o *Operations) FulfillRequest(ctx context.Context, token string, imageURL string) (*models.Signature, error) {
+func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL string) (*models.Signature, error) {
 	var claims models.SignatureRequestClaims
 	_, err := crypto.ParseHMACJWT(token, &claims, []byte(o.HmacSecret))
 	if err != nil {
@@ -234,19 +234,19 @@ func (o *Operations) FulfillRequest(ctx context.Context, token string, imageURL 
 	return sig, nil
 }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Signature, error) {
-	return o.Signatures.GetByID(ctx, id)
+func (o *Operations) GetSignature(ctx context.Context, signatureID uuid.UUID) (*models.Signature, error) {
+	return o.Signatures.GetByID(ctx, signatureID)
 }
 
-func (o *Operations) GetRequestByID(ctx context.Context, id uuid.UUID) (*models.SignatureRequest, error) {
-	return o.Requests.GetRequestByID(ctx, id)
+func (o *Operations) GetSignatureRequest(ctx context.Context, requestID uuid.UUID) (*models.SignatureRequest, error) {
+	return o.Requests.GetRequestByID(ctx, requestID)
 }
 
-func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.Signature, error) {
+func (o *Operations) ListEditionSignatures(ctx context.Context, editionID uuid.UUID) ([]models.Signature, error) {
 	return o.Signatures.ListByEdition(ctx, editionID)
 }
 
-func (o *Operations) ListRequestsByEdition(ctx context.Context, editionID uuid.UUID) ([]models.SignatureRequest, error) {
+func (o *Operations) ListEditionSignatureRequests(ctx context.Context, editionID uuid.UUID) ([]models.SignatureRequest, error) {
 	return o.Requests.ListRequestsByEdition(ctx, editionID)
 }
 
@@ -312,4 +312,21 @@ func (o *Operations) sendConfirmationEmail(ctx context.Context, sig *models.Sign
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to send signature confirmation email", telemetry.Err(err))
 	}
+}
+
+// CreateSignatureRequest is the createSignatureRequest route: it defaults
+// expires_in_days to 7, then creates the request through CreateRequest.
+func (o *Operations) CreateSignatureRequest(ctx context.Context, req models.CreateSignatureRequestRequest) (*models.SignatureRequest, error) {
+	expiresInDays := 7 // default when omitted
+	if req.ExpiresInDays != nil {
+		expiresInDays = *req.ExpiresInDays
+	}
+	return o.CreateRequest(ctx, models.CreateSignatureRequestInput{
+		EditionID:       req.EditionID,
+		SignatoryName:   req.SignatoryName,
+		SignatoryTitle:  req.SignatoryTitle,
+		SignatoryEmail:  &req.SignatoryEmail,
+		SignatoryUserID: req.SignatoryUserID,
+		ExpiresInDays:   expiresInDays,
+	})
 }

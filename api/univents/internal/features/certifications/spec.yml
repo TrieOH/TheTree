@@ -563,6 +563,9 @@ components:
           format: date-time
 
     ProgramCertEmissionResult:
+      x-go-type: models.ProgramCertEmissionResult
+      x-go-type-import:
+        path: univents/models
       type: object
       description: Result of enqueueing a program certification grant job.
       required: [program_id, queued]

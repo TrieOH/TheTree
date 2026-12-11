@@ -49,7 +49,7 @@ func TestListByEdition_IncludesAllStatusesAndDerivesTemplate(t *testing.T) {
 
 	ops := newOpsWithAuthz(t, templates, emissions, editions, authzEvents)
 
-	items, err := ops.ListByEdition(ownerCtx(), editionID)
+	items, err := ops.ListEditionBadgeEmissions(ownerCtx(), editionID)
 	if err != nil {
 		t.Fatalf("ListByEdition: %v", err)
 	}

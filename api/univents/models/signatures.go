@@ -66,6 +66,18 @@ type CreateSignatureRequestInput struct {
 	ExpiresInDays   int        `json:"expires_in_days"`
 }
 
+// CreateSignatureRequestRequest is the createSignatureRequest route's input
+// as the request carries it; Operations.CreateSignatureRequest defaults
+// ExpiresInDays into a CreateSignatureRequestInput.
+type CreateSignatureRequestRequest struct {
+	EditionID       uuid.UUID
+	SignatoryName   string
+	SignatoryTitle  *string
+	SignatoryEmail  string
+	SignatoryUserID *uuid.UUID
+	ExpiresInDays   *int
+}
+
 type SignatureRequestClaims struct {
 	jwt.RegisteredClaims
 

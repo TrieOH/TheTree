@@ -92,6 +92,9 @@ components:
           type: string
 
     ConnectEventPaymentsResult:
+      x-go-type: models.ConnectEventPaymentsResult
+      x-go-type-import:
+        path: univents/models
       type: object
       description: Provider consent URL to send the user to, plus the event's wallet id.
       required: [auth_url, wallet_id]

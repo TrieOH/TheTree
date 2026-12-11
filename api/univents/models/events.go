@@ -93,3 +93,10 @@ type AddEventMemberInput struct {
 type RemoveMemberInput struct {
 	Email string `json:"email" validate:"required,email"`
 }
+
+// ConnectEventPaymentsResult is the connectEventPayments response: the
+// provider consent URL to send the user to, plus the event's wallet id.
+type ConnectEventPaymentsResult struct {
+	AuthURL  string    `json:"auth_url"`
+	WalletID uuid.UUID `json:"wallet_id"`
+}

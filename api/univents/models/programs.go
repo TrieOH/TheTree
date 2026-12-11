@@ -109,6 +109,31 @@ type PatchProgramInput struct {
 	BannerURL      *string
 }
 
+// CreateProgramRequest is the createProgram route's input as the request
+// carries it; Operations.CreateProgram defaults StaffOnly into a
+// CreateProgramInput.
+type CreateProgramRequest struct {
+	EditionID      uuid.UUID
+	Kind           ProgramKind
+	Name           string
+	Description    *string
+	MinAccessLevel *int
+	StaffOnly      *bool
+}
+
+// PatchProgramRequest is the patchProgram route's input as the request
+// carries it; Operations.PatchProgram defaults StaffOnly into a
+// PatchProgramInput.
+type PatchProgramRequest struct {
+	ProgramID      uuid.UUID
+	Kind           ProgramKind
+	Name           string
+	Description    *string
+	MinAccessLevel *int
+	StaffOnly      *bool
+	BannerURL      *string
+}
+
 type CreateProgramOccurrenceInput struct {
 	ProgramID   uuid.UUID
 	StartsAt    time.Time

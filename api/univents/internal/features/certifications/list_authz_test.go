@@ -47,9 +47,9 @@ func TestListAuthz(t *testing.T) {
 				ThenReturn([]models.CertEmissionError{{}}, nil)
 			ops := certifications.New(certifications.Deps{Editions: editions, Certs: certs, Authz: authz.New(events)})
 
-			list, err := ops.ListCertsByEdition(ownerCtx(), editionID)
+			list, err := ops.ListEditionCertifications(ownerCtx(), editionID)
 			checkList(t, "certifications", tc.listCerts, len(list), err)
-			emissionErrors, err := ops.ListEmissionErrors(ownerCtx(), editionID)
+			emissionErrors, err := ops.ListCertificationEmissionErrors(ownerCtx(), editionID)
 			checkList(t, "emission errors", tc.listErrors, len(emissionErrors), err)
 		})
 	}

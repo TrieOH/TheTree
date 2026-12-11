@@ -102,7 +102,7 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 
 	ops := newOpsWithDeps(t, templates, emissions, registrations, editions, events, actors, nil, mock.Mock[ports.EventRepo]())
 
-	groups, err := ops.ListByUser(context.Background(), userID)
+	groups, err := ops.ListUserBadges(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 
 	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo]())
 
-	groups, err := ops.ListByUser(context.Background(), userID)
+	groups, err := ops.ListUserBadges(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestListByUser_UnverifiedAccountClaimsNothing(t *testing.T) {
 
 	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo]())
 
-	_, err := ops.ListByUser(context.Background(), userID)
+	_, err := ops.ListUserBadges(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListByUser: %v", err)
 	}

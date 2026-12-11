@@ -55,7 +55,7 @@ func TestCreate_Success(t *testing.T) {
 		mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID](), mock.Any[models.EventMemberRole](),
 	)).ThenReturn(&models.EventMember{}, nil)
 
-	event, err := cmd.Create(ctx, payload)
+	event, err := cmd.CreateEvent(ctx, payload)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -86,7 +86,7 @@ func TestCreate_NoIdentity(t *testing.T) {
 		Tx:     txr,
 	})
 
-	_, err := cmd.Create(context.Background(), models.CreateEventInput{
+	_, err := cmd.CreateEvent(context.Background(), models.CreateEventInput{
 		FullName: "Test Event",
 		Slug:     "test-event",
 	})
@@ -129,7 +129,7 @@ func TestCreate_RepoCreateFails(t *testing.T) {
 	mock.When(repo.Create(mock.AnyContext(), mock.Any[*models.Event]())).
 		ThenReturn(nil, errAssertAnError)
 
-	_, err := cmd.Create(ctx, payload)
+	_, err := cmd.CreateEvent(ctx, payload)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

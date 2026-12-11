@@ -45,7 +45,7 @@ func TestAddMember_StaffForbidden(t *testing.T) {
 	mock.When(repo.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleStaff, nil)
 
-	_, err := cmd.AddMember(ctx, eventID, models.AddEventMemberInput{
+	_, err := cmd.AddEventMember(ctx, eventID, models.AddEventMemberInput{
 		Email: "someone@example.com",
 		Role:  models.EventMemberRoleStaff,
 	})
@@ -92,7 +92,7 @@ func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
 		}
 	}()
 
-	_, _ = cmd.AddMember(ctx, eventID, models.AddEventMemberInput{
+	_, _ = cmd.AddEventMember(ctx, eventID, models.AddEventMemberInput{
 		Email: "someone@example.com",
 		Role:  models.EventMemberRoleStaff,
 	})
@@ -114,7 +114,7 @@ func TestAddMember_NoIdentity(t *testing.T) {
 	// The event loads before the access check finds no caller.
 	mock.When(repo.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(&models.Event{ID: uuid.New()}, nil)
 
-	_, err := cmd.AddMember(context.Background(), uuid.New(), models.AddEventMemberInput{
+	_, err := cmd.AddEventMember(context.Background(), uuid.New(), models.AddEventMemberInput{
 		Email: "someone@example.com",
 		Role:  models.EventMemberRoleStaff,
 	})
