@@ -41,7 +41,7 @@ var cancellableStatuses = map[models.IntentStatus]bool{
 	models.IntentStatusProcessing: true,
 }
 
-func (o *Operations) Cancel(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
 		return nil, err
@@ -184,8 +184,8 @@ func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, ca
 	}
 }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
-	intent, err := o.Intents.GetByID(ctx, id)
+func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}
@@ -227,8 +227,8 @@ func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntent
 	return o.Intents.Create(ctx, *intent)
 }
 
-func (o *Operations) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error) {
-	org, err := o.Orgs.GetByID(ctx, orgID)
+func (o *Operations) ListOrganizationIntents(ctx context.Context, organizationID uuid.UUID) ([]models.Intent, error) {
+	org, err := o.Orgs.GetByID(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (o *Operations) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.I
 	return o.Intents.ListByOrg(ctx, org.ID)
 }
 
-func (o *Operations) ListByProfile(ctx context.Context) ([]models.Intent, error) {
+func (o *Operations) ListIntentsByProfile(ctx context.Context) ([]models.Intent, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -250,7 +250,7 @@ func (o *Operations) ListByProfile(ctx context.Context) ([]models.Intent, error)
 	return o.Intents.ListByOwner(ctx, ident.Sub.ID)
 }
 
-func (o *Operations) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
+func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
 	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
@@ -259,11 +259,11 @@ func (o *Operations) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]mo
 	return o.Intents.ListByWallet(ctx, walletID)
 }
 
-// Refund reverses an approved (succeeded) payment intent — full refund only
+// RefundIntent reverses an approved (succeeded) payment intent — full refund only
 // in v1 (no amount). The provider records the refund in provider_data but
 // the intent status stays `succeeded`; the payment.refunded webhook is what
 // flips it (webhook-only confirmation, mirroring approval, D3).
-func (o *Operations) Refund(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
 		return nil, err
@@ -310,12 +310,12 @@ func (o *Operations) Refund(ctx context.Context, intentID uuid.UUID) (*models.In
 	return updated, nil
 }
 
-// TestmodeRefund simulates a provider refund (only when TestMode is on, and
+// TestmodeRefundIntent simulates a provider refund (only when TestMode is on, and
 // only for the wallet's admins): flips a succeeded intent to refunded and
 // stamps a fake refund marker in provider_data — no provider is contacted.
 // Mirrors the real refund's postconditions so downstream systems observe
 // the same state the payment.refunded webhook would produce.
-func (o *Operations) TestmodeRefund(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
+func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	if !o.TestMode {
 		return nil, errs.ErrTestModeOnly
 	}

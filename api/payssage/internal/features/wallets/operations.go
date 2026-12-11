@@ -49,7 +49,7 @@ func (o *Operations) BindCollector(ctx context.Context, walletID, collectorID uu
 	return o.Wallets.BindCollector(ctx, walletID, collectorID)
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
+func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateWalletInpu
 	return o.Wallets.Create(ctx, wallet)
 }
 
-func (o *Operations) GetByID(ctx context.Context, walletID uuid.UUID) (*models.Wallet, error) {
+func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models.Wallet, error) {
 	wallet, err := o.Wallets.GetByID(ctx, walletID)
 	if err != nil {
 		return nil, err
@@ -99,8 +99,8 @@ func (o *Operations) GetByID(ctx context.Context, walletID uuid.UUID) (*models.W
 	return wallet, nil
 }
 
-func (o *Operations) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wallet, error) {
-	org, err := o.Orgs.GetByID(ctx, orgID)
+func (o *Operations) ListOrganizationWallets(ctx context.Context, organizationID uuid.UUID) ([]models.Wallet, error) {
+	org, err := o.Orgs.GetByID(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (o *Operations) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models
 	return o.Wallets.ListFromOrg(ctx, org.ID)
 }
 
-func (o *Operations) List(ctx context.Context) ([]models.Wallet, error) {
+func (o *Operations) ListWallets(ctx context.Context) ([]models.Wallet, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ func (o *Operations) List(ctx context.Context) ([]models.Wallet, error) {
 	return o.Wallets.List(ctx, ident.Sub.ID)
 }
 
-func (o *Operations) SetFeeBPS(ctx context.Context, payload models.SetFeeBPSInput) error {
+func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSInput) error {
 	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
 	if err != nil {
 		return err
@@ -135,7 +135,7 @@ func (o *Operations) SetFeeBPS(ctx context.Context, payload models.SetFeeBPSInpu
 	return o.Wallets.SetFeeBPS(ctx, wallet.ID, payload.FeeBps)
 }
 
-func (o *Operations) SetSandbox(ctx context.Context, payload models.SetSandboxInput) error {
+func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSandboxInput) error {
 	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
 	if err != nil {
 		return err

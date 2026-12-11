@@ -28,7 +28,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) Create(ctx context.Context, input models.CreateWebhookEndpointInput) (*models.WebhookEndpoint, error) {
+func (o *Operations) CreateWebhookEndpoint(ctx context.Context, input models.CreateWebhookEndpointInput) (*models.WebhookEndpoint, error) {
 	_, err := o.Authz.Wallet(ctx, input.WalletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
@@ -56,8 +56,8 @@ func (o *Operations) Create(ctx context.Context, input models.CreateWebhookEndpo
 	return o.Endpoints.Create(ctx, endpoint)
 }
 
-func (o *Operations) Delete(ctx context.Context, id uuid.UUID) error {
-	endpoint, err := o.Endpoints.GetByID(ctx, id)
+func (o *Operations) DeleteWebhookEndpoint(ctx context.Context, endpointID uuid.UUID) error {
+	endpoint, err := o.Endpoints.GetByID(ctx, endpointID)
 	if err != nil {
 		return err
 	}
@@ -66,11 +66,11 @@ func (o *Operations) Delete(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 
-	return o.Endpoints.Delete(ctx, id)
+	return o.Endpoints.Delete(ctx, endpointID)
 }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.WebhookEndpoint, error) {
-	endpoint, err := o.Endpoints.GetByID(ctx, id)
+func (o *Operations) GetWebhookEndpoint(ctx context.Context, endpointID uuid.UUID) (*models.WebhookEndpoint, error) {
+	endpoint, err := o.Endpoints.GetByID(ctx, endpointID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Webhook
 	return endpoint, nil
 }
 
-func (o *Operations) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEndpoint, error) {
+func (o *Operations) ListWebhookEndpoints(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEndpoint, error) {
 	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err

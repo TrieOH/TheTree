@@ -21,8 +21,8 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.WebhookEvent, error) {
-	event, err := o.Events.GetByID(ctx, id)
+func (o *Operations) GetWebhookEvent(ctx context.Context, eventID uuid.UUID) (*models.WebhookEvent, error) {
+	event, err := o.Events.GetByID(ctx, eventID)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func (o *Operations) GetByID(ctx context.Context, id uuid.UUID) (*models.Webhook
 	return event, nil
 }
 
-func (o *Operations) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEvent, error) {
+func (o *Operations) ListWebhookEvents(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEvent, error) {
 	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
