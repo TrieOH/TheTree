@@ -147,6 +147,14 @@
       allowedVersions: '<1.169.0',
     },
     {
+      // Prod runs on Neon (Postgres 18); keep dev on the same major until Neon
+      // offers a newer one. Majors also need a pg_upgrade of local volumes.
+      matchManagers: ['docker-compose'],
+      matchDepNames: ['postgres'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
       matchManagers: ['github-actions'],
       groupName: 'github actions',
     },
