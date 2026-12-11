@@ -82,7 +82,33 @@ func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*mod
 	return updated, nil
 }
 
-func (o *Operations) Checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
+// Checkout encodes the request's provider data and metadata, then creates
+// the intent and runs the provider checkout.
+func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
+	checkoutData, err := json.Marshal(req.CheckoutProviderData)
+	if err != nil {
+		return nil, errs.ErrInvalidCheckoutProviderData
+	}
+	var metadata json.RawMessage
+	if req.Metadata != nil {
+		metadata, err = json.Marshal(req.Metadata)
+		if err != nil {
+			return nil, errs.ErrInvalidMetadata
+		}
+	}
+	return o.checkout(ctx, models.CreateIntentInput{
+		WalletID:      req.WalletID,
+		SellerID:      req.SellerID,
+		Currency:      req.Currency,
+		AmountCents:   req.AmountCents,
+		CheckoutData:  checkoutData,
+		Metadata:      &metadata,
+		ExternalID:    req.ExternalID,
+		ExternalGroup: req.ExternalGroup,
+	})
+}
+
+func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
 	seller, err := o.Sellers.GetByID(ctx, payload.SellerID)
 	if err != nil {
 		return nil, err
@@ -195,6 +221,40 @@ func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models
 	}
 
 	return intent, nil
+}
+
+// HardCreateIntent encodes the request's provider data and metadata,
+// defaults Sandbox to false, then inserts the intent through HardCreate.
+func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreateIntentRequest) (*models.Intent, error) {
+	providerData, err := json.Marshal(req.ProviderData)
+	if err != nil {
+		return nil, errs.ErrInvalidProviderData
+	}
+	var metadata json.RawMessage
+	if req.Metadata != nil {
+		metadata, err = json.Marshal(req.Metadata)
+		if err != nil {
+			return nil, errs.ErrInvalidMetadata
+		}
+	}
+	sandbox := false
+	if req.Sandbox != nil {
+		sandbox = *req.Sandbox
+	}
+	return o.HardCreate(ctx, models.HardCreateIntentInput{
+		WalletID:      req.WalletID,
+		SellerID:      req.SellerID,
+		CollectorID:   req.CollectorID,
+		AmountCents:   req.AmountCents,
+		Currency:      req.Currency,
+		Sandbox:       sandbox,
+		Provider:      req.Provider,
+		Status:        req.Status,
+		ProviderData:  providerData,
+		Metadata:      &metadata,
+		ExternalID:    req.ExternalID,
+		ExternalGroup: req.ExternalGroup,
+	})
 }
 
 func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntentInput) (*models.Intent, error) {
