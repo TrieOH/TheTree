@@ -118,7 +118,7 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchEditionInput
 		StartsAt:            payload.StartsAt,
 		EndsAt:              payload.EndsAt,
 		LocationName:        payload.LocationName,
-		LocationAddress:     payload.LocationAddress,
+		LocationAddress:     payload.LocationDescription,
 		LogoURL:             payload.LogoURL,
 		BannerURL:           payload.BannerURL,
 		ContactEmail:        payload.ContactEmail,
@@ -182,4 +182,15 @@ func (o *Operations) PublishEdition(ctx context.Context, eventID, editionID uuid
 	}
 	httpcache.Purge(ctx, cachetags.EventEditions(eventID))
 	return nil
+}
+
+// PatchEdition is the patchEdition route: Patch, then a purge of the
+// edition's event's editions.
+func (o *Operations) PatchEdition(ctx context.Context, payload models.PatchEditionInput) (*models.Edition, error) {
+	edition, err := o.Patch(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EventEditions(edition.EventID))
+	return edition, nil
 }

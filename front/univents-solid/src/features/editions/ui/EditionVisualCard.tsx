@@ -80,7 +80,6 @@ export function EditionVisualCard(props: {
 
   const remove = (field: ImageField) =>
     patchMutation.mutateAsync({
-      eventId: props.eventId,
       editionId: props.edition.id,
       data: {
         name: props.edition.name,

@@ -123,7 +123,6 @@ function AdminEditionDetailView(): JSX.Element {
     if (!ed) return false;
     try {
       await patchMutation.mutateAsync({
-        eventId: eventId(),
         editionId: ed.id,
         data: {
           name: values.name,

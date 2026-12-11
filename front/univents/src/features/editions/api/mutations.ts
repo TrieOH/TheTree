@@ -12,7 +12,6 @@ type CreateEditionInput = {
 };
 
 type PatchEditionInput = {
-  eventId: string;
   editionId: string;
   data: EditionPatchOutputI;
 };
@@ -41,8 +40,8 @@ export function usePatchEditionMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ eventId, editionId, data }: PatchEditionInput) =>
-      patchEditionFn(eventId, editionId, data),
+    mutationFn: ({ editionId, data }: PatchEditionInput) =>
+      patchEditionFn(editionId, data),
     onSuccess: (edition) => {
       syncEditionCaches(queryClient, edition);
       toast.success("Edição atualizada com sucesso!");

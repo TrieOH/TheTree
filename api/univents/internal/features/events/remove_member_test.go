@@ -46,15 +46,13 @@ func TestRemoveMember_StaffForbidden(t *testing.T) {
 	mock.When(repo.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleStaff, nil)
 
-	err := cmd.RemoveMember(ctx, eventID, models.RemoveMemberInput{
-		Email: "someone@example.com",
-	})
+	err := cmd.RemoveEventMember(ctx, eventID, uuid.New())
 	if err == nil {
 		t.Fatal("expected forbidden error, got nil")
 	}
 }
 
-func TestRemoveMember_OwnerGetsPastAuth(t *testing.T) {
+func TestRemoveMember_OwnerRemovesMember(t *testing.T) {
 	mock.SetUp(t)
 
 	var repo = mock.Mock[ports.EventRepo]()
@@ -84,15 +82,12 @@ func TestRemoveMember_OwnerGetsPastAuth(t *testing.T) {
 	mock.When(repo.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleOwner, nil)
 
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected panic on nil idx client, but didn't panic")
-		}
-	}()
-
-	_ = cmd.RemoveMember(ctx, eventID, models.RemoveMemberInput{
-		Email: "someone@example.com",
-	})
+	memberID := uuid.New()
+	err := cmd.RemoveEventMember(ctx, eventID, memberID)
+	if err != nil {
+		t.Fatalf("RemoveEventMember: %v", err)
+	}
+	_ = mock.Verify(repo, mock.Once()).RemoveEventMember(mock.AnyContext(), mock.Equal(eventID), mock.Equal(memberID))
 }
 
 func TestRemoveMember_NoIdentity(t *testing.T) {
@@ -112,9 +107,7 @@ func TestRemoveMember_NoIdentity(t *testing.T) {
 	// The event loads before the access check finds no caller.
 	mock.When(repo.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(&models.Event{ID: uuid.New()}, nil)
 
-	err := cmd.RemoveMember(context.Background(), uuid.New(), models.RemoveMemberInput{
-		Email: "someone@example.com",
-	})
+	err := cmd.RemoveEventMember(context.Background(), uuid.New(), uuid.New())
 	if err == nil {
 		t.Fatal("expected identity error, got nil")
 	}

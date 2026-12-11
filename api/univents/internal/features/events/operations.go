@@ -226,7 +226,9 @@ func (o *Operations) Publish(ctx context.Context, eventID uuid.UUID) error {
 	return o.Events.Publish(ctx, eventID)
 }
 
-func (o *Operations) RemoveMember(ctx context.Context, eventID uuid.UUID, payload models.RemoveMemberInput) error {
+// RemoveEventMember is the removeEventMember route: it removes userID from
+// the event and revokes their staff badges.
+func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid.UUID) error {
 	event, err := o.Events.GetByID(ctx, eventID)
 	if err != nil {
 		return err
@@ -237,18 +239,13 @@ func (o *Operations) RemoveMember(ctx context.Context, eventID uuid.UUID, payloa
 		return err
 	}
 
-	actor, err := o.IDX.Actors.GetByEmail(ctx, payload.Email)
-	if err != nil {
-		return err
-	}
-
-	if actor.ID == event.OwnerID {
+	if userID == event.OwnerID {
 		return errs.ErrRemoveEventOwner
 	}
 
 	// only an owner removes another owner; removing someone who isn't a
 	// member stays a no-op
-	role, err := o.Events.GetRole(ctx, actor.ID, event.ID)
+	role, err := o.Events.GetRole(ctx, userID, event.ID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
@@ -259,16 +256,16 @@ func (o *Operations) RemoveMember(ctx context.Context, eventID uuid.UUID, payloa
 		}
 	}
 
-	err = o.Events.RemoveEventMember(ctx, eventID, actor.ID)
+	err = o.Events.RemoveEventMember(ctx, eventID, userID)
 	if err != nil {
 		return err
 	}
 
-	err = o.Badges.RevokeStaffBadgesForUser(ctx, eventID, actor.ID)
+	err = o.Badges.RevokeStaffBadgesForUser(ctx, eventID, userID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to revoke staff badges",
 			slog.String("event_id", eventID.String()),
-			slog.String("user_id", actor.ID.String()),
+			slog.String("user_id", userID.String()),
 			telemetry.Err(err))
 	}
 

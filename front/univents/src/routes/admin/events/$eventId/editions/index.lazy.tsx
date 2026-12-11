@@ -185,7 +185,6 @@ function EditionsRoute() {
             }
 
             const edition = await patchEditionMutation.mutateAsync({
-              eventId,
               editionId: editionToEdit.id,
               data: values,
             });

@@ -88,7 +88,6 @@ function AdminEventEditionsRoute(): JSX.Element {
     try {
       if (currentTarget) {
         await patchMutation.mutateAsync({
-          eventId: eventId(),
           editionId: currentTarget.id,
           data: {
             name: values.name,

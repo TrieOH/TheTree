@@ -30,15 +30,9 @@ export const createEditionFn = createClientOnlyFn(
 );
 
 export const patchEditionFn = createClientOnlyFn(
-  async (
-    eventId: string,
-    editionId: string,
-    editionData: EditionPatchOutputI,
-  ) => {
+  async (editionId: string, editionData: EditionPatchOutputI) => {
     const edition = await withSpan("action:edition-patch", () =>
-      patchEdition(eventId, editionId, editionData).then(
-        orvalData<EditionApiI>,
-      ),
+      patchEdition(editionId, editionData).then(orvalData<EditionApiI>),
     );
     return normalizeEdition(edition);
   },

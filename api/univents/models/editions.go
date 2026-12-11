@@ -50,7 +50,7 @@ type PatchEditionInput struct {
 	StartsAt            time.Time
 	EndsAt              time.Time
 	LocationName        *string
-	LocationAddress     *string
+	LocationDescription *string
 	LogoURL             *string
 	BannerURL           *string
 	ContactEmail        *string

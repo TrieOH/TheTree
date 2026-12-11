@@ -31,7 +31,7 @@ registerUploadAssociationHandler("edition-image", async (task, url) => {
     | undefined;
   if (!edition)
     throw new UploadAssociationError("Edição não encontrada.", { status: 404 });
-  const updated = await patchEditionFn(edition.event_id, edition.id, {
+  const updated = await patchEditionFn(edition.id, {
     name: edition.name,
     slug: edition.slug,
     starts_at: edition.starts_at,

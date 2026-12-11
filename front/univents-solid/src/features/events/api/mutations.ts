@@ -124,7 +124,7 @@ export const addEventMemberEffect = (input: AddEventMemberInput) =>
 export const removeEventMemberEffect = (input: RemoveEventMemberInput) =>
   apiEffect(() =>
     withSpan("action:event-member-remove", () =>
-      removeEventMember(input.eventId, input.userId, { email: input.email }).then(
+      removeEventMember(input.eventId, input.userId).then(
         orvalData<null>,
       ),
     ),

@@ -153,7 +153,7 @@ describe("RemoveEventMemberDialog", () => {
     fireEvent.click(removeBtn);
 
     await waitFor(() => {
-      expect(onRemove).toHaveBeenCalledWith("user-abc-12345678", "maria@example.com");
+      expect(onRemove).toHaveBeenCalledWith("user-abc-12345678");
     });
   });
 });

@@ -63,7 +63,6 @@ export function EditionVisualCard({
 
   const patch = (field: ImageField, url: string | null) =>
     patchMutation.mutateAsync({
-      eventId,
       editionId: edition.id,
       data: {
         name: edition.name,

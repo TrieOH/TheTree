@@ -254,12 +254,10 @@ paths:
       operationId: removeEventMember
       summary: Remove an event member
       description: |
-        Removes a member from the event by email. The authenticated actor
-        must be an owner or admin, and an owner to remove a member with
-        the `owner` role. The event's owner can't be removed. NOTE: the
-        `user_id` path parameter is
-        part of the interface but the member to remove is identified by
-        the request body email.
+        Removes the member `user_id` from the event. The authenticated
+        actor must be an owner or admin, and an owner to remove a member
+        with the `owner` role. The event's owner can't be removed;
+        removing someone who isn't a member is a no-op.
       security:
         - bearerAuth: []
       parameters:
@@ -270,20 +268,6 @@ paths:
           description: User (actor) ID of the member to remove.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email:
-                  type: string
-                  format: email
-                  x-go-type: string
-                  x-oapi-codegen-extra-tags:
-                    validate: "required,email"
       x-problems: [remove-event-owner, insufficient-role, not-found, event-member-exists]
       responses:
         '204':

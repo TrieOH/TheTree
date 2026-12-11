@@ -77,7 +77,6 @@ async function associateEditionImage(
   try {
     const updated = await Effect.runPromise(
       patchEditionEffect(
-        eventId,
         edition.id,
         patchEditionData(edition, field, uploadedUrl),
       ),

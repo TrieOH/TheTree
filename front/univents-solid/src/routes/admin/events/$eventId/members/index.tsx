@@ -99,12 +99,11 @@ function AdminEventMembersRoute(): JSX.Element {
     }
   };
 
-  const handleRemoveMember = async (userId: string, email: string): Promise<boolean> => {
+  const handleRemoveMember = async (userId: string): Promise<boolean> => {
     try {
       await removeMutation.mutateAsync({
         eventId: eventId(),
         userId,
-        email,
       });
       toast.success("Membro removido com sucesso!");
       return true;

@@ -187,7 +187,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/Edition'
 
-  /events/{event_id}/editions/{edition_id}:
+  /editions/{edition_id}:
     patch:
       tags: [editions]
       operationId: patchEdition
@@ -198,7 +198,6 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
         required: true
