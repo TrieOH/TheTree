@@ -52,7 +52,7 @@ func newDomainOps(t *testing.T, role models.ProjectRole, dns fakeDNS) (*Operatio
 
 func TestVerifyDomainNeedsAdmin(t *testing.T) {
 	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleMember, fakeDNS{})
-	_, err := ops.VerifyDomain(ctx, project.ID)
+	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("err = %v; want insufficient role", err)
 	}
@@ -60,7 +60,7 @@ func TestVerifyDomainNeedsAdmin(t *testing.T) {
 
 func TestVerifyDomainWithoutRecord(t *testing.T) {
 	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{values: []string{"idx-verify=other"}})
-	_, err := ops.VerifyDomain(ctx, project.ID)
+	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, errs.ErrDomainNotVerified) {
 		t.Fatalf("err = %v; want domain not verified", err)
 	}
@@ -68,7 +68,7 @@ func TestVerifyDomainWithoutRecord(t *testing.T) {
 
 func TestVerifyDomainLookupFailure(t *testing.T) {
 	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{err: domains.ErrLookupFailed})
-	_, err := ops.VerifyDomain(ctx, project.ID)
+	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, errs.ErrDomainLookupFailed) {
 		t.Fatalf("err = %v; want lookup failed", err)
 	}
@@ -82,7 +82,7 @@ func TestVerifyDomainUnheld(t *testing.T) {
 	mock.When(projects.MarkDomainVerified(mock.AnyContext(), mock.Equal(project.ID), mock.Equal("payssage.trieoh.com"), mock.Any[time.Time]())).
 		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: &now}, nil)
 
-	got, err := ops.VerifyDomain(ctx, project.ID)
+	got, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if err != nil || got.DomainVerifiedAt == nil {
 		t.Fatalf("got %v, %v; want verified", got, err)
 	}
@@ -93,7 +93,7 @@ func TestVerifyDomainHeldWhileHolderRecordStays(t *testing.T) {
 	holder := &models.Project{ID: uuid.New(), DomainToken: new("theirs")}
 	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Any[string]())).ThenReturn(holder, nil)
 
-	_, err := ops.VerifyDomain(ctx, project.ID)
+	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, errs.ErrDomainTaken) {
 		t.Fatalf("err = %v; want domain taken", err)
 	}
@@ -109,7 +109,7 @@ func TestVerifyDomainTakesOverWhenHolderRecordGone(t *testing.T) {
 	mock.When(projects.MarkDomainVerified(mock.AnyContext(), mock.Equal(project.ID), mock.Any[string](), mock.Any[time.Time]())).
 		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: &now}, nil)
 
-	_, err := ops.VerifyDomain(ctx, project.ID)
+	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if err != nil {
 		t.Fatalf("VerifyDomain: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestVerifyDomainTakesOverWhenHolderRecordGone(t *testing.T) {
 
 func TestSetSameDomainKeepsToken(t *testing.T) {
 	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{})
-	got, err := ops.SetDomain(ctx, project.ID, "https://PAYSSAGE.trieoh.com/")
+	got, err := ops.SetProjectDomain(ctx, project.ID, "https://PAYSSAGE.trieoh.com/")
 	if err != nil || got != project {
 		t.Fatalf("got %v, %v; want the unchanged project", got, err)
 	}

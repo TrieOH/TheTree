@@ -206,7 +206,7 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 	return p.Config(resolved.Creds).AuthCodeURL(state), nil
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateOAuthProviderInput) (*models.ProjectOAuthProviders, error) {
+func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload models.CreateOAuthProviderInput) (*models.ProjectOAuthProviders, error) {
 	err := o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
@@ -232,8 +232,8 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateOAuthProvi
 	return created, nil
 }
 
-func (o *Operations) Delete(ctx context.Context, id uuid.UUID) error {
-	row, err := o.Providers.GetByID(ctx, id)
+func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) error {
+	row, err := o.Providers.GetByID(ctx, oauthProviderID)
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func (o *Operations) Delete(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	return o.Providers.Delete(ctx, id)
+	return o.Providers.Delete(ctx, oauthProviderID)
 }
 
 // providerOrder keeps discovery output deterministic. The registry is a map;
@@ -288,7 +288,7 @@ func (o *Operations) requireProjectAdmin(ctx context.Context, projectID uuid.UUI
 	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 }
 
-func (o *Operations) ListByProject(ctx context.Context, projectID uuid.UUID) ([]models.ProjectOAuthProviders, error) {
+func (o *Operations) ListProjectOAuthProviders(ctx context.Context, projectID uuid.UUID) ([]models.ProjectOAuthProviders, error) {
 	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
 	if err != nil {
 		return nil, err

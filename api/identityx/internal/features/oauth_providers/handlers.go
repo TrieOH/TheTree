@@ -14,28 +14,6 @@ type Handlers struct {
 
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
-func (h *Handlers) CreateProjectOAuthProvider(ctx context.Context, req openapi.CreateProjectOAuthProviderRequestObject) (openapi.CreateProjectOAuthProviderResponseObject, error) {
-	created, err := h.ops.Create(ctx, models.CreateOAuthProviderInput{
-		ProjectID:    req.ProjectId,
-		Provider:     req.Body.Provider,
-		ClientID:     req.Body.ClientId,
-		ClientSecret: req.Body.ClientSecret,
-		CallbackURL:  req.Body.CallbackUrl,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateProjectOAuthProvider201JSONResponse(*created), nil
-}
-
-func (h *Handlers) DeleteOAuthProvider(ctx context.Context, req openapi.DeleteOAuthProviderRequestObject) (openapi.DeleteOAuthProviderResponseObject, error) {
-	err := h.ops.Delete(ctx, req.OauthProviderId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.DeleteOAuthProvider204Response{}, nil
-}
-
 func (h *Handlers) DisableOAuthProvider(ctx context.Context, req openapi.DisableOAuthProviderRequestObject) (openapi.DisableOAuthProviderResponseObject, error) {
 	provider, err := h.ops.SetEnabled(ctx, req.OauthProviderId, false)
 	if err != nil {
@@ -88,14 +66,6 @@ func (h *Handlers) GetOAuthProviders(ctx context.Context, req openapi.GetOAuthPr
 		items = append(items, openapi.OAuthProviderDiscoveryItem{Provider: p})
 	}
 	return openapi.GetOAuthProviders200JSONResponse{Items: items}, nil
-}
-
-func (h *Handlers) ListProjectOAuthProviders(ctx context.Context, req openapi.ListProjectOAuthProvidersRequestObject) (openapi.ListProjectOAuthProvidersResponseObject, error) {
-	providers, err := h.ops.ListByProject(ctx, req.ProjectId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListProjectOAuthProviders200JSONResponse{Items: providers}, nil
 }
 
 func (h *Handlers) UpdateOAuthProvider(ctx context.Context, req openapi.UpdateOAuthProviderRequestObject) (openapi.UpdateOAuthProviderResponseObject, error) {

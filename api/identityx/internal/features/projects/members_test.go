@@ -45,7 +45,7 @@ func TestProjectAdminCannotGrantOwner(t *testing.T) {
 	mock.When(projects.GetMember(mock.AnyContext(), mock.Equal(target.ID), mock.Equal(project.ID))).
 		ThenReturn(nil, database.ErrNotFound)
 
-	err := ops.AddMember(ctx, models.AddProjectMemberInput{
+	err := ops.AddProjectMember(ctx, models.AddProjectMemberInput{
 		ProjectID: project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleOwner,
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
@@ -58,7 +58,7 @@ func TestProjectAdminCannotRemoveAnAdmin(t *testing.T) {
 	mock.When(projects.GetMember(mock.AnyContext(), mock.Equal(target.ID), mock.Equal(project.ID))).
 		ThenReturn(&models.ProjectMember{ActorID: target.ID, Role: models.ProjectRoleAdmin}, nil)
 
-	err := ops.RemoveMember(ctx, models.RemoveProjectMemberInput{ProjectID: project.ID, ActorEmail: "x@y.z"})
+	err := ops.RemoveProjectMember(ctx, models.RemoveProjectMemberInput{ProjectID: project.ID, ActorEmail: "x@y.z"})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("expected insufficient role, got %v", err)
 	}

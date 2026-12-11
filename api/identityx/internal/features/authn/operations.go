@@ -55,7 +55,7 @@ func (o *Operations) JWKS(ctx context.Context, projectID *uuid.UUID) (map[string
 	return o.Tokens.JWKS(ctx, projectID)
 }
 
-func (o *Operations) Login(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
+func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
 	actor, err := o.Actors.GetByEmail(ctx, in.Email, in.ProjectID)
@@ -104,10 +104,10 @@ func (o *Operations) Logout(ctx context.Context, in models.LogoutInput) error {
 	return o.Tokens.Revoke(ctx, in.AccessToken)
 }
 
-// ForgotPassword mints and dispatches a reset link for the actor's email.
+// PostForgotPassword mints and dispatches a reset link for the actor's email.
 // It always succeeds from the caller's perspective (anti-enumeration):
 // unknown emails and passwordless (OAuth-only) accounts are silent no-ops.
-func (o *Operations) ForgotPassword(ctx context.Context, in models.ForgotPasswordInput) error {
+func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPasswordInput) error {
 	email := strings.TrimSpace(strings.ToLower(in.Email))
 	actor, err := o.Actors.GetByEmail(ctx, email, in.ProjectID)
 	if err != nil {
@@ -169,13 +169,13 @@ func (o *Operations) ResetPassword(ctx context.Context, in models.ResetPasswordI
 	})
 }
 
-// Refresh rotates the session: the tokens module verifies the old refresh
+// PostRefresh rotates the session: the tokens module verifies the old refresh
 // token, blacklists it and the access token it anchors, and mints a fresh
 // pair for the actor. Fail-closed — if the old pair cannot be revoked, no
 // new pair is issued. A refresh is continued use too, so it stamps the
 // consent ledger like a login does: a user kept signed in across a new
 // version's effective date still gets their row for it.
-func (o *Operations) Refresh(ctx context.Context, refreshToken string) (*models.UserTokensOutput, error) {
+func (o *Operations) PostRefresh(ctx context.Context, refreshToken string) (*models.UserTokensOutput, error) {
 	actor, tokens, err := o.Tokens.Rotate(ctx, refreshToken)
 	if err != nil {
 		return nil, err
@@ -300,13 +300,13 @@ func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 	return nil
 }
 
-// VerifyEmail redeems a single-use verify link through the token module:
+// PostVerifyEmail redeems a single-use verify link through the token module:
 // validates the HMAC JWT (signature, purpose, expiry), consumes the jti
 // anti-replay record, and stamps the actor verified. A consumed link on an
 // already-verified account succeeds (idempotent) — that fall-through is
 // actor-state policy, so it lives here: the anti-replay table still blocks
 // replaying a token against an unverified account.
-func (o *Operations) VerifyEmail(ctx context.Context, in models.VerifyEmailInput) error {
+func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailInput) error {
 	actorID, err := o.ActionTokens.Redeem(ctx, models.EmailVerifyActionTokenPurpose, in.Token)
 	if err != nil {
 		if !errors.Is(err, errs.ErrActionTokenUsed) {
@@ -325,10 +325,10 @@ func (o *Operations) VerifyEmail(ctx context.Context, in models.VerifyEmailInput
 	return o.Actors.SetVerifiedAt(ctx, actorID, time.Now())
 }
 
-// ResendVerification mints and dispatches a fresh verify link. It always
+// PostResendVerification mints and dispatches a fresh verify link. It always
 // succeeds from the caller's perspective (anti-enumeration): unknown
 // emails and already-verified accounts are silent no-ops.
-func (o *Operations) ResendVerification(ctx context.Context, in models.ResendVerificationInput) error {
+func (o *Operations) PostResendVerification(ctx context.Context, in models.ResendVerificationInput) error {
 	email := strings.TrimSpace(strings.ToLower(in.Email))
 	actor, err := o.Actors.GetByEmail(ctx, email, in.ProjectID)
 	if err != nil {

@@ -79,7 +79,7 @@ func TestCreateProjectProvisionsKeysRealDB(t *testing.T) {
 	})
 
 	slug := randLettersSlug()
-	created, err := ops.CreateProject(identCtx, models.CreateOrgProjectInput{
+	created, err := ops.CreateOrganizationProject(identCtx, models.CreateOrgProjectInput{
 		OrganizationID: org.ID,
 		Name:           "Proj",
 		BrandSlug:      slug,

@@ -24,14 +24,6 @@ func (h *Handlers) GetProfileByHandle(ctx context.Context, req openapi.GetProfil
 	return openapi.GetProfileByHandle200JSONResponse(*profile), nil
 }
 
-func (h *Handlers) GetPlatformProfile(ctx context.Context, req openapi.GetPlatformProfileRequestObject) (openapi.GetPlatformProfileResponseObject, error) {
-	profile, err := h.ops.GetPlatformProfile(ctx, req.ActorId)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetPlatformProfile200JSONResponse(*profile), nil
-}
-
 func (h *Handlers) GetProjectProfile(ctx context.Context, req openapi.GetProjectProfileRequestObject) (openapi.GetProjectProfileResponseObject, error) {
 	profile, err := h.ops.GetProfile(ctx, req.ActorId, req.ProjectId)
 	if err != nil {

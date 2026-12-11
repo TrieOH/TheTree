@@ -81,7 +81,7 @@ func TestVerifyEmailSuccess(t *testing.T) {
 	_ = mock.When(repo.Consume(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, actors, mgr)
-	err := ops.VerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
+	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err != nil {
 		t.Fatalf("VerifyEmail: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestVerifyEmailIdempotentWhenAlreadyVerified(t *testing.T) {
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, actors, mgr)
-	err := ops.VerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
+	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err != nil {
 		t.Fatalf("re-click on verified account must succeed, got %v", err)
 	}
@@ -130,7 +130,7 @@ func TestVerifyEmailRejectsUsedTokenOnUnverifiedAccount(t *testing.T) {
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, actors, mgr)
-	err := ops.VerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
+	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenUsed) {
 		t.Fatalf("want bad request for replayed token, got %v", err)
 	}
@@ -145,7 +145,7 @@ func TestVerifyEmailRejectsWrongPurpose(t *testing.T) {
 	token, _ := mintFor(t, mgr, repo, actor.ID, models.PasswordResetActionTokenPurpose)
 
 	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
-	err := ops.VerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
+	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenInvalid) {
 		t.Fatalf("want bad request for reset token on verify, got %v", err)
 	}
@@ -157,7 +157,7 @@ func TestVerifyEmailRejectsGarbageToken(t *testing.T) {
 	mgr := actionMgr(repo)
 
 	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
-	err := ops.VerifyEmail(context.Background(), models.VerifyEmailInput{Token: "not-a-jwt"})
+	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: "not-a-jwt"})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenInvalid) {
 		t.Fatalf("want bad request for garbage token, got %v", err)
 	}
@@ -261,7 +261,7 @@ func TestResendVerificationSilentNoOps(t *testing.T) {
 		ThenReturn(nil, database.ErrNotFound)
 	repo := mock.Mock[ports.ActionTokenRepo]()
 	ops := emailOps(t, actors, actionMgr(repo))
-	err := ops.ResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
+	err := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if err != nil {
 		t.Fatalf("unknown email must be a no-op, got %v", err)
 	}
@@ -275,7 +275,7 @@ func TestResendVerificationSilentNoOps(t *testing.T) {
 	actors = mock.Mock[ports.ActorRepo]()
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
 	ops = newOpsWithSender(t, actors, sender)
-	verifyErr := ops.ResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
+	verifyErr := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if verifyErr != nil {
 		t.Fatalf("verified actor must be a no-op, got %v", verifyErr)
 	}
@@ -293,7 +293,7 @@ func TestResendVerificationDispatches(t *testing.T) {
 	_ = mock.When(sender.SendVerify(mock.AnyContext(), mock.Equal(&actor), mock.Any[*models.Project]())).ThenReturn(nil)
 
 	ops := newOpsWithSender(t, actors, sender)
-	err := ops.ResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
+	err := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if err != nil {
 		t.Fatalf("ResendVerification: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestForgotPasswordSilentNoOps(t *testing.T) {
 	actors := mock.Mock[ports.ActorRepo]()
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
 	ops := newOpsWithSender(t, actors, sender)
-	err := ops.ForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
+	err := ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
 	if err != nil {
 		t.Fatalf("passwordless actor must be a no-op, got %v", err)
 	}
@@ -330,7 +330,7 @@ func TestForgotPasswordDispatches(t *testing.T) {
 	_ = mock.When(sender.SendReset(mock.AnyContext(), mock.Equal(&actor), mock.Any[*models.Project]())).ThenReturn(nil)
 
 	ops := newOpsWithSender(t, actors, sender)
-	err := ops.ForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
+	err := ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
 	if err != nil {
 		t.Fatalf("ForgotPassword: %v", err)
 	}

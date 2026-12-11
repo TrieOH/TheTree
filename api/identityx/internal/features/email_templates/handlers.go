@@ -51,11 +51,3 @@ func (h *Handlers) PutEmailTemplate(ctx context.Context, req openapi.PutEmailTem
 	effective := toEffective(*template)
 	return openapi.PutEmailTemplate200JSONResponse(effective), nil
 }
-
-func (h *Handlers) DeleteEmailTemplate(ctx context.Context, req openapi.DeleteEmailTemplateRequestObject) (openapi.DeleteEmailTemplateResponseObject, error) {
-	err := h.ops.Delete(ctx, req.ProjectId, models.EmailTemplateKind(req.Kind))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.DeleteEmailTemplate204Response{}, nil
-}

@@ -154,10 +154,10 @@ func (o *Operations) Upsert(ctx context.Context, projectID uuid.UUID, kind model
 	}, nil
 }
 
-// Delete removes the project's override for a kind, restoring the default.
+// DeleteEmailTemplate removes the project's override for a kind, restoring the default.
 // Deleting a kind that has no override is a no-op (it was already the
 // default).
-func (o *Operations) Delete(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) error {
+func (o *Operations) DeleteEmailTemplate(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) error {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {
 		return err

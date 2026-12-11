@@ -86,7 +86,7 @@ func TestCreateEncryptsSecret(t *testing.T) {
 			return []any{&p, nil}
 		})
 
-	out, err := o.ops.Create(ctxWithMember(), models.CreateOAuthProviderInput{
+	out, err := o.ops.CreateProjectOAuthProvider(ctxWithMember(), models.CreateOAuthProviderInput{
 		ProjectID: projectID, Provider: models.GoogleIdentityProvider,
 		ClientID: "client-id", ClientSecret: "super-secret",
 	})
@@ -122,7 +122,7 @@ func TestCreateRequiresAdmin(t *testing.T) {
 	projectID := uuid.New()
 	o := newTestOps(t, models.ProjectRoleMember)
 
-	_, err := o.ops.Create(ctxWithMember(), models.CreateOAuthProviderInput{
+	_, err := o.ops.CreateProjectOAuthProvider(ctxWithMember(), models.CreateOAuthProviderInput{
 		ProjectID: projectID, Provider: models.GoogleIdentityProvider,
 		ClientID: "client-id", ClientSecret: "super-secret",
 	})
@@ -136,7 +136,7 @@ func TestCreateUnknownProjectIsForbidden(t *testing.T) {
 	projectID := uuid.New()
 	o := newTestOps(t, models.ProjectRoleMember)
 
-	_, err := o.ops.Create(ctxWithMember(), models.CreateOAuthProviderInput{
+	_, err := o.ops.CreateProjectOAuthProvider(ctxWithMember(), models.CreateOAuthProviderInput{
 		ProjectID: projectID, Provider: models.GoogleIdentityProvider,
 		ClientID: "client-id", ClientSecret: "super-secret",
 	})
@@ -153,7 +153,7 @@ func TestListByProjectReturnsNoSecret(t *testing.T) {
 	mock.When(o.providers.ListByProject(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn([]models.ProjectOAuthProviders{row}, nil)
 
-	out, err := o.ops.ListByProject(ctxWithMember(), projectID)
+	out, err := o.ops.ListProjectOAuthProviders(ctxWithMember(), projectID)
 	if err != nil {
 		t.Fatalf("ListByProject: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestDeleteHardDeletes(t *testing.T) {
 	row := providerRow(id, projectID, true)
 	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
 
-	err := o.ops.Delete(ctxWithMember(), id)
+	err := o.ops.DeleteOAuthProvider(ctxWithMember(), id)
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -265,7 +265,7 @@ func TestDeleteRequiresAdmin(t *testing.T) {
 	row := providerRow(id, projectID, true)
 	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
 
-	err := o.ops.Delete(ctxWithMember(), id)
+	err := o.ops.DeleteOAuthProvider(ctxWithMember(), id)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("want forbidden for member, got %v", err)
 	}

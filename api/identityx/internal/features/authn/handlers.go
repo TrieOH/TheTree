@@ -47,36 +47,6 @@ func (h *Handlers) GetSetup(ctx context.Context, _ openapi.GetSetupRequestObject
 	return openapi.GetSetup204Response{}, nil
 }
 
-func (h *Handlers) PostVerifyEmail(ctx context.Context, req openapi.PostVerifyEmailRequestObject) (openapi.PostVerifyEmailResponseObject, error) {
-	err := h.ops.VerifyEmail(ctx, models.VerifyEmailInput{Token: req.Body.Token})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.PostVerifyEmail204Response{}, nil
-}
-
-func (h *Handlers) PostResendVerification(ctx context.Context, req openapi.PostResendVerificationRequestObject) (openapi.PostResendVerificationResponseObject, error) {
-	err := h.ops.ResendVerification(ctx, models.ResendVerificationInput{
-		Email:     req.Body.Email,
-		ProjectID: req.Body.ProjectId,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.PostResendVerification204Response{}, nil
-}
-
-func (h *Handlers) PostForgotPassword(ctx context.Context, req openapi.PostForgotPasswordRequestObject) (openapi.PostForgotPasswordResponseObject, error) {
-	err := h.ops.ForgotPassword(ctx, models.ForgotPasswordInput{
-		Email:     req.Body.Email,
-		ProjectID: req.Body.ProjectId,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.PostForgotPassword204Response{}, nil
-}
-
 func (h *Handlers) PostResetPassword(ctx context.Context, req openapi.PostResetPasswordRequestObject) (openapi.PostResetPasswordResponseObject, error) {
 	err := h.ops.ResetPassword(ctx, models.ResetPasswordInput{
 		Token:       req.Body.Token,
@@ -86,18 +56,6 @@ func (h *Handlers) PostResetPassword(ctx context.Context, req openapi.PostResetP
 		return nil, err
 	}
 	return openapi.PostResetPassword204Response{}, nil
-}
-
-func (h *Handlers) PostLogin(ctx context.Context, req openapi.PostLoginRequestObject) (openapi.PostLoginResponseObject, error) {
-	tokens, err := h.ops.Login(ctx, models.IDXLoginInput{
-		Email:     req.Body.Email,
-		Password:  req.Body.Password,
-		ProjectID: req.Params.ProjectId,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return openapi.PostLogin200JSONResponse(*tokens), nil
 }
 
 func (h *Handlers) PostLogout(ctx context.Context, req openapi.PostLogoutRequestObject) (openapi.PostLogoutResponseObject, error) {
@@ -112,14 +70,6 @@ func (h *Handlers) PostLogout(ctx context.Context, req openapi.PostLogoutRequest
 		return nil, err
 	}
 	return openapi.PostLogout204Response{}, nil
-}
-
-func (h *Handlers) PostRefresh(ctx context.Context, req openapi.PostRefreshRequestObject) (openapi.PostRefreshResponseObject, error) {
-	tokens, err := h.ops.Refresh(ctx, req.Params.RefreshToken)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.PostRefresh200JSONResponse(*tokens), nil
 }
 
 func (h *Handlers) PostRegister(ctx context.Context, req openapi.PostRegisterRequestObject) (openapi.PostRegisterResponseObject, error) {
@@ -150,7 +100,7 @@ func (h *Handlers) PostSetup(ctx context.Context, req openapi.PostSetupRequestOb
 	if err != nil {
 		return nil, err
 	}
-	tokens, err := h.ops.Login(ctx, models.IDXLoginInput{
+	tokens, err := h.ops.PostLogin(ctx, models.IDXLoginInput{
 		Email:    req.Body.Email,
 		Password: req.Body.Password,
 	})
