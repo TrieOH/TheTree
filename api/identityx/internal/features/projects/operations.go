@@ -36,7 +36,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddMember(ctx context.Context, payload models.AddProjectMemberInput) error {
+func (o *Operations) AddProjectMember(ctx context.Context, payload models.AddProjectMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -91,7 +91,7 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddProjectMem
 	})
 }
 
-func (o *Operations) Create(ctx context.Context, in models.CreateProjectInput) (*models.Project, error) {
+func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectInput) (*models.Project, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func (o *Operations) ListProjects(ctx context.Context) ([]models.Project, error)
 	return append(ownProjects, joinedProjects...), nil
 }
 
-func (o *Operations) ListMembers(ctx context.Context, projectID uuid.UUID) (members []models.ProjectMember, err error) {
+func (o *Operations) ListProjectMembers(ctx context.Context, projectID uuid.UUID) (members []models.ProjectMember, err error) {
 	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
 	if err != nil {
 		return nil, err
@@ -177,7 +177,7 @@ func (o *Operations) ListMembers(ctx context.Context, projectID uuid.UUID) (memb
 	return members, nil
 }
 
-func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveProjectMemberInput) error {
+func (o *Operations) RemoveProjectMember(ctx context.Context, payload models.RemoveProjectMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return err

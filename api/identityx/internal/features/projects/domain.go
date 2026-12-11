@@ -11,11 +11,11 @@ import (
 	"IdentityX/models"
 )
 
-// SetDomain registers raw as the project's domain, unverified, with a new
+// SetProjectDomain registers raw as the project's domain, unverified, with a new
 // challenge token. The same domain again is a no-op, so a retried request
 // doesn't invalidate a record the project already published.
-func (o *Operations) SetDomain(ctx context.Context, projectID uuid.UUID, raw string) (*models.Project, error) {
-	host, err := domains.Normalize(raw)
+func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, domain string) (*models.Project, error) {
+	host, err := domains.Normalize(domain)
 	if err != nil {
 		return nil, err
 	}
@@ -34,8 +34,8 @@ func (o *Operations) SetDomain(ctx context.Context, projectID uuid.UUID, raw str
 	return o.Domains.SetDomain(ctx, projectID, &host, &token)
 }
 
-// RemoveDomain clears the project's domain and its verification.
-func (o *Operations) RemoveDomain(ctx context.Context, projectID uuid.UUID) error {
+// RemoveProjectDomain clears the project's domain and its verification.
+func (o *Operations) RemoveProjectDomain(ctx context.Context, projectID uuid.UUID) error {
 	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
@@ -44,11 +44,11 @@ func (o *Operations) RemoveDomain(ctx context.Context, projectID uuid.UUID) erro
 	return err
 }
 
-// VerifyDomain checks the project's challenge record and marks the domain
+// VerifyProjectDomain checks the project's challenge record and marks the domain
 // verified. A domain held by another project moves here only when that
 // project's own record is gone; both records live at the same name, so
 // one lookup answers both.
-func (o *Operations) VerifyDomain(ctx context.Context, projectID uuid.UUID) (*models.Project, error) {
+func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUID) (*models.Project, error) {
 	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err

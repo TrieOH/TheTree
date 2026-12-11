@@ -150,6 +150,9 @@ components:
       description: Request body for introducing or updating a project's terms of service.
 
     ProjectTos:
+      x-go-type: models.TermsOfService
+      x-go-type-import:
+        path: IdentityX/models
       type: object
       required: [id, project_id, version, content, effective_at, created_at, updated_at]
       properties:
@@ -185,6 +188,9 @@ components:
       description: A project's current terms of service.
 
     TosAcceptance:
+      x-go-type: models.TosAcceptanceWithActor
+      x-go-type-import:
+        path: IdentityX/models
       type: object
       required: [id, actor_id, project_id, tos_version, content_hash, source, accepted_at]
       properties:

@@ -4,9 +4,11 @@ package profile_schemas
 
 import (
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"lib/httpcache"
 	"uuid"
 )
 
@@ -51,4 +53,37 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 		Schema:    payload.Schema,
 		Active:    payload.Active,
 	})
+}
+
+// GetPlatformProfileSchema reads the platform's profile schema.
+func (o *Operations) GetPlatformProfileSchema(ctx context.Context) (*models.ProjectProfileSchema, error) {
+	return o.GetSchema(ctx, nil)
+}
+
+// GetProjectProfileSchema reads a project's profile schema.
+func (o *Operations) GetProjectProfileSchema(ctx context.Context, projectID uuid.UUID) (*models.ProjectProfileSchema, error) {
+	return o.GetSchema(ctx, &projectID)
+}
+
+// UpsertPlatformProfileSchema writes the platform's profile schema and
+// purges the platform profiles' cached reads.
+func (o *Operations) UpsertPlatformProfileSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
+	payload.ProjectID = nil
+	schema, err := o.UpsertSchema(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Profiles(nil), cachetags.ProfilesByHandle)
+	return schema, nil
+}
+
+// UpsertProjectProfileSchema writes a project's profile schema and purges
+// that project's cached profile reads.
+func (o *Operations) UpsertProjectProfileSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
+	schema, err := o.UpsertSchema(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Profiles(payload.ProjectID), cachetags.ProfilesByHandle)
+	return schema, nil
 }

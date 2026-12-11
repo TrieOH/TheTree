@@ -138,7 +138,7 @@ func TestTosLifecycleRealDB(t *testing.T) {
 	f := setupTosFixture(t)
 
 	// v0: no terms, GetCurrent misses.
-	_, err := f.ops.Get(context.Background(), f.projectID)
+	_, err := f.ops.GetProjectTos(context.Background(), f.projectID)
 	if err == nil {
 		t.Fatal("project without terms must surface as not-found")
 	}
@@ -156,7 +156,7 @@ func TestTosLifecycleRealDB(t *testing.T) {
 func (f *tosFixture) introduceV1(t *testing.T) *models.TermsOfService {
 	t.Helper()
 
-	v1, err := f.ops.Create(f.ownerCtx, f.projectID, "Termos v1 em Português")
+	v1, err := f.ops.PostProjectTos(f.ownerCtx, f.projectID, "Termos v1 em Português")
 	if err != nil {
 		t.Fatalf("create v1: %v", err)
 	}
@@ -171,7 +171,7 @@ func (f *tosFixture) introduceV1(t *testing.T) *models.TermsOfService {
 	}
 
 	// Creating again conflicts; the admin must go through Update.
-	_, err = f.ops.Create(f.ownerCtx, f.projectID, "dup")
+	_, err = f.ops.PostProjectTos(f.ownerCtx, f.projectID, "dup")
 	if err == nil {
 		t.Fatal("second Create must conflict")
 	}
@@ -205,7 +205,7 @@ func (f *tosFixture) updateToV2(t *testing.T) *models.TermsOfService {
 	t.Helper()
 
 	time.Sleep(10 * time.Millisecond)
-	v2, err := f.ops.Update(f.ownerCtx, f.projectID, "Termos v2 em Português")
+	v2, err := f.ops.PutProjectTos(f.ownerCtx, f.projectID, "Termos v2 em Português")
 	if err != nil {
 		t.Fatalf("update to v2: %v", err)
 	}
@@ -245,7 +245,7 @@ func (f *tosFixture) stampContinuedUse(t *testing.T) {
 func (f *tosFixture) checkLedger(t *testing.T) {
 	t.Helper()
 
-	listing, err := f.ops.ListAcceptances(f.ownerCtx, f.projectID)
+	listing, err := f.ops.ListTosAcceptances(f.ownerCtx, f.projectID)
 	if err != nil {
 		t.Fatalf("list acceptances: %v", err)
 	}

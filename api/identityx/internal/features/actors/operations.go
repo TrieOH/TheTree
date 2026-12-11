@@ -40,7 +40,7 @@ func (o *Operations) requireActorReadAccess(ctx context.Context, ident *models.I
 	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateActorInput) (*models.Actor, error) {
+func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActorInput) (*models.Actor, error) {
 	err := o.Authz.CheckProject(ctx, *payload.ProjectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateActorInput
 	return o.Actors.Register(ctx, actor)
 }
 
-func (o *Operations) GetByEmail(ctx context.Context, email string, projectID uuid.UUID) (*models.Actor, error) {
+func (o *Operations) GetActorByEmail(ctx context.Context, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (o *Operations) GetByEmail(ctx context.Context, email string, projectID uui
 		return nil, err
 	}
 
-	actor, err := o.Actors.GetByEmail(ctx, email, &projectID)
+	actor, err := o.Actors.GetByEmail(ctx, actorEmail, &projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,21 +80,21 @@ func (o *Operations) GetByEmail(ctx context.Context, email string, projectID uui
 	return actor, nil
 }
 
-func (o *Operations) GetByID(ctx context.Context, id, projectID uuid.UUID) (*models.Actor, error) {
+func (o *Operations) GetActor(ctx context.Context, actorID, projectID uuid.UUID) (*models.Actor, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	// An end user may read their own actor; everything else needs read access.
-	if ident.Sub.ID != id {
+	if ident.Sub.ID != actorID {
 		err = o.requireActorReadAccess(ctx, ident, projectID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	actor, err := o.Actors.GetByID(ctx, id)
+	actor, err := o.Actors.GetByID(ctx, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (o *Operations) GetByID(ctx context.Context, id, projectID uuid.UUID) (*mod
 	return actor, nil
 }
 
-func (o *Operations) List(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
+func (o *Operations) ListActors(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err

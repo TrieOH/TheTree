@@ -42,7 +42,7 @@ func TestUpsertRejectsTemplateWithoutActionURL(t *testing.T) {
 	mock.SetUp(t)
 	ops := stubAdminOps(t, mock.Mock[ports.EmailTemplateRepo]())
 
-	_, err := ops.Upsert(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
+	_, err := ops.PutEmailTemplate(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
 		"Verify your email",
 		"<p>Please verify your account by clicking the link in your email client.</p>",
 	)
@@ -55,7 +55,7 @@ func TestUpsertRejectsBrokenTemplate(t *testing.T) {
 	mock.SetUp(t)
 	ops := stubAdminOps(t, mock.Mock[ports.EmailTemplateRepo]())
 
-	_, err := ops.Upsert(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
+	_, err := ops.PutEmailTemplate(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
 		"Verify your email",
 		"<a href=\"{{.ActionURL\">verify</a>",
 	)
@@ -78,7 +78,7 @@ func TestUpsertAcceptsValidTemplateAndPersists(t *testing.T) {
 		})
 	ops := stubAdminOps(t, templates)
 
-	out, err := ops.Upsert(adminCtx(), projectID, models.VerifyEmailTemplateKind,
+	out, err := ops.PutEmailTemplate(adminCtx(), projectID, models.VerifyEmailTemplateKind,
 		"Welcome to Acme",
 		"<p>Hi!</p><p><a href=\"{{.ActionURL}}\">Confirm my email</a></p>",
 	)
@@ -98,7 +98,7 @@ func TestGetFallsBackToDefault(t *testing.T) {
 		ThenReturn(nil, database.ErrNotFound)
 	ops := stubAdminOps(t, templates)
 
-	out, err := ops.Get(adminCtx(), projectID, models.ResetEmailTemplateKind)
+	out, err := ops.GetEmailTemplate(adminCtx(), projectID, models.ResetEmailTemplateKind)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}

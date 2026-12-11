@@ -14,7 +14,6 @@ import (
 	"errors"
 	"lib/database"
 	"lib/validator"
-	"time"
 	"uuid"
 )
 
@@ -50,7 +49,7 @@ func (o *Operations) projectInOrg(ctx context.Context, orgID, projectID uuid.UUI
 	return project, nil
 }
 
-func (o *Operations) AddMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
+func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -106,7 +105,7 @@ func (o *Operations) AddMember(ctx context.Context, payload models.AddOrganizati
 	return o.Orgs.AddMember(ctx, newMember)
 }
 
-func (o *Operations) AddProjectMember(ctx context.Context, payload models.AddOrgProjectMemberInput) error {
+func (o *Operations) AddOrganizationProjectMember(ctx context.Context, payload models.AddOrgProjectMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -169,7 +168,7 @@ func (o *Operations) AddProjectMember(ctx context.Context, payload models.AddOrg
 	})
 }
 
-func (o *Operations) Create(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
+func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -202,7 +201,7 @@ func (o *Operations) Create(ctx context.Context, in models.CreateOrganizationInp
 	return created, err
 }
 
-func (o *Operations) CreateProject(ctx context.Context, in models.CreateOrgProjectInput) (*models.Project, error) {
+func (o *Operations) CreateOrganizationProject(ctx context.Context, in models.CreateOrgProjectInput) (*models.Project, error) {
 	org, err := o.Orgs.GetByID(ctx, in.OrganizationID)
 	if err != nil {
 		return nil, err
@@ -250,52 +249,13 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateOrgProje
 	return created, nil
 }
 
-func (o *Operations) CreateProjectActor(ctx context.Context, payload models.CreateActorInput) (*models.Actor, error) {
-	err := o.Authz.CheckProject(ctx, *payload.ProjectID, models.ProjectRoleMember)
+func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) (members []models.OrganizationMember, err error) {
+	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	if payload.Type != models.HumanActorType && payload.AuthMethod == models.PasswordAuthMethod {
-		return nil, errs.ErrPasswordOnlyForHumans
-	}
-
-	actor := models.Actor{
-		ProjectID:  payload.ProjectID,
-		AuthMethod: payload.AuthMethod,
-		VerifiedAt: new(time.Now()),
-		Email:      payload.Email,
-		Type:       payload.Type,
-	}
-
-	return o.Actors.Register(ctx, actor)
-}
-
-func (o *Operations) GetActorByID(ctx context.Context, id, projectID uuid.UUID) (*models.Actor, error) {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	actor, err := o.Actors.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	if actor.ProjectID == nil || *actor.ProjectID != projectID {
-		return nil, errs.ErrActorOutsideProject
-	}
-
-	return actor, nil
-}
-
-func (o *Operations) ListMembers(ctx context.Context, orgID uuid.UUID) (members []models.OrganizationMember, err error) {
-	err = o.Authz.CheckOrg(ctx, orgID, models.OrganizationRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	members, err = o.Orgs.ListMembers(ctx, orgID)
+	members, err = o.Orgs.ListMembers(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -303,16 +263,16 @@ func (o *Operations) ListMembers(ctx context.Context, orgID uuid.UUID) (members 
 	return members, nil
 }
 
-func (o *Operations) ListOrgProjects(ctx context.Context, orgID uuid.UUID) ([]models.Project, error) {
-	err := o.Authz.CheckOrg(ctx, orgID, models.OrganizationRoleMember)
+func (o *Operations) ListOrganizationProjects(ctx context.Context, organizationID uuid.UUID) ([]models.Project, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	return o.Projects.ListByOrganization(ctx, orgID)
+	return o.Projects.ListByOrganization(ctx, organizationID)
 }
 
-func (o *Operations) ListOrgs(ctx context.Context) ([]models.Organization, error) {
+func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organization, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -331,17 +291,8 @@ func (o *Operations) ListOrgs(ctx context.Context) ([]models.Organization, error
 	return append(ownOrgs, joinedOrgs...), nil
 }
 
-func (o *Operations) ListProjectActors(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
-	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Actors.List(ctx, projectID)
-}
-
-func (o *Operations) ListOrgProjectMembers(ctx context.Context, orgID, projectID uuid.UUID) ([]models.ProjectMember, error) {
-	_, err := o.projectInOrg(ctx, orgID, projectID)
+func (o *Operations) ListOrganizationProjectMembers(ctx context.Context, organizationID, projectID uuid.UUID) ([]models.ProjectMember, error) {
+	_, err := o.projectInOrg(ctx, organizationID, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +306,7 @@ func (o *Operations) ListOrgProjectMembers(ctx context.Context, orgID, projectID
 		return nil, err
 	}
 
-	orgMembers, err := o.Orgs.ListMembers(ctx, orgID)
+	orgMembers, err := o.Orgs.ListMembers(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +322,7 @@ func (o *Operations) ListOrgProjectMembers(ctx context.Context, orgID, projectID
 	return members, nil
 }
 
-func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
+func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return err
@@ -418,7 +369,7 @@ func (o *Operations) RemoveMember(ctx context.Context, payload models.RemoveOrga
 	return o.Orgs.RemoveMember(ctx, actor.ID, payload.OrganizationID)
 }
 
-func (o *Operations) RemoveProjectMember(ctx context.Context, payload models.RemoveOrgProjectMemberInput) error {
+func (o *Operations) RemoveOrganizationProjectMember(ctx context.Context, payload models.RemoveOrgProjectMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return err

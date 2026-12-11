@@ -75,19 +75,19 @@ func TestOrgProjectRoutesStayInsideTheOrg(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newAccess(t, models.OrganizationRoleOwner, "", projectOrg)
 
-			err := f.ops.AddProjectMember(f.ctx(), models.AddOrgProjectMemberInput{
+			err := f.ops.AddOrganizationProjectMember(f.ctx(), models.AddOrgProjectMemberInput{
 				OrganizationID: f.org.ID, ProjectID: f.project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleMember,
 			})
 			if !errors.Is(err, errs.ErrProjectNotFound) {
 				t.Fatalf("add: expected project not found, got %v", err)
 			}
-			err = f.ops.RemoveProjectMember(f.ctx(), models.RemoveOrgProjectMemberInput{
+			err = f.ops.RemoveOrganizationProjectMember(f.ctx(), models.RemoveOrgProjectMemberInput{
 				OrganizationID: f.org.ID, ProjectID: f.project.ID, ActorEmail: "x@y.z",
 			})
 			if !errors.Is(err, errs.ErrProjectNotFound) {
 				t.Fatalf("remove: expected project not found, got %v", err)
 			}
-			_, err = f.ops.ListOrgProjectMembers(f.ctx(), f.org.ID, f.project.ID)
+			_, err = f.ops.ListOrganizationProjectMembers(f.ctx(), f.org.ID, f.project.ID)
 			if !errors.Is(err, errs.ErrProjectNotFound) {
 				t.Fatalf("list: expected project not found, got %v", err)
 			}
@@ -99,13 +99,13 @@ func TestOrgAdminCannotGrantOwner(t *testing.T) {
 	f := newAccess(t, models.OrganizationRoleAdmin, "", nil)
 	f.project.OrganizationID = &f.org.ID
 
-	err := f.ops.AddProjectMember(f.ctx(), models.AddOrgProjectMemberInput{
+	err := f.ops.AddOrganizationProjectMember(f.ctx(), models.AddOrgProjectMemberInput{
 		OrganizationID: f.org.ID, ProjectID: f.project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleOwner,
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("project owner grant: expected insufficient role, got %v", err)
 	}
-	err = f.ops.AddMember(f.ctx(), models.AddOrganizationMemberInput{
+	err = f.ops.AddOrganizationMember(f.ctx(), models.AddOrganizationMemberInput{
 		OrganizationID: f.org.ID, ActorEmail: "x@y.z", Role: models.OrganizationRoleOwner,
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
@@ -116,7 +116,7 @@ func TestOrgAdminCannotGrantOwner(t *testing.T) {
 func TestOrgAdminCannotRemoveAnAdmin(t *testing.T) {
 	f := newAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleAdmin, nil)
 
-	err := f.ops.RemoveMember(f.ctx(), models.RemoveOrganizationMemberInput{
+	err := f.ops.RemoveOrganizationMember(f.ctx(), models.RemoveOrganizationMemberInput{
 		OrganizationID: f.org.ID, ActorEmail: "x@y.z",
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {

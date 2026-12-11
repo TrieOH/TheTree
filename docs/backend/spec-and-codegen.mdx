@@ -63,6 +63,7 @@ The kit reads a few extensions that plain OpenAPI doesn't have:
 go run tools/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go
 oapi_codegen --config oapi-codegen.yaml -generate types -o internal/openapi/types.gen.go api-spec.gen.yml
 oapi_codegen --config oapi-codegen.yaml -generate chi-server,strict-server -o internal/openapi/server.gen.go api-spec.gen.yml
+go run tools/gluegen
 go run tools/strictmount internal/openapi/mount.gen.go internal/app/server.gen.go
 ```
 
@@ -75,7 +76,10 @@ flowchart LR
   pg --> routes[cloudflare/src/routes.ts]
   bundle --> oapi[oapi-codegen]
   oapi --> server[internal/openapi]
-  server --> sm[strictmount]
+  server --> gg[gluegen]
+  gg --> handlers[features/*/handlers.gen.go]
+  handlers --> sm[strictmount]
+  server --> sm
   sm --> mount[mount.gen.go + app/server.gen.go]
   bundle --> orval[orval]
   orval --> ts[lib/ts/informd/client]
@@ -88,8 +92,9 @@ Step by step:
 1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `internal/sqlc`. A query named `-- name: CreateStep :one` becomes `q.CreateStep(ctx, sqlc.CreateStepParams{...})`.
 2. **problemgen** merges `api-spec.yml`, every feature's `spec.yml` and both `problems.yml` files into one file, `api-spec.gen.yml`. It writes the problems package (one constructor per problem, `Docs` and the `Mapper`) and the named errors in `errs/errs.gen.go`. It also writes the list of path prefixes the Worker checks before waking the container. That list is committed, and a test fails when it no longer matches the spec.
 3. **oapi-codegen** reads the bundle and writes the request and response types, the chi routes and the strict server interface into `internal/openapi`.
-4. **strictmount** writes `Mount`, which serves the strict server through the harness, and `internal/app/server.gen.go`, which embeds every feature's `Handlers` into one `server` type.
-5. **orval** (`just gen-ts`) writes the TypeScript client for each API into `lib/ts/<api>/client`, for the apps to use.
+4. **gluegen** writes the handlers that only translate into each feature's `handlers.gen.go`. For every operation in the feature's `spec.yml` without a hand-written handler, it calls the `Operations` method named after the operation (`createProject` → `CreateProject`), fills its arguments from the request by name and type, and wraps the result in the one 2xx response. When something doesn't map exactly (an unused input, two success responses, a cookie), it names the operation and why, and the build fails until you write that handler by hand. A hand-written handler always wins.
+5. **strictmount** writes `Mount`, which serves the strict server through the harness, and `internal/app/server.gen.go`, which embeds every feature's `Handlers` into one `server` type.
+6. **orval** (`just gen-ts`) writes the TypeScript client for each API into `lib/ts/<api>/client`, for the apps to use.
 
 Git ignores all of this except the Worker's route list. CI and the Dockerfiles run the same script, so what you generate locally is what gets deployed. If an import is missing after a pull, run `just gen`.
 
