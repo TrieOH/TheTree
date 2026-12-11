@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"net/http"
 	"univents/models"

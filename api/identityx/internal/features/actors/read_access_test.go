@@ -13,16 +13,16 @@ import (
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func newReadOps(t *testing.T) (*Operations, ports.ActorRepo) {
 	t.Helper()
-	mock.SetUp(t)
-	actors := mock.Mock[ports.ActorRepo]()
+	ctrl := mock.NewMockController(t)
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	ops := New(Deps{
 		Actors: actors,
-		Authz:  authz.New(mock.Mock[ports.OrganizationRepo](), mock.Mock[ports.ProjectRepo](), mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:  authz.New(mock.Mock[ports.OrganizationRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	return ops, actors
 }

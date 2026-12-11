@@ -10,7 +10,7 @@ import (
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func TestListAPIKeysRequiresAdmin(t *testing.T) {

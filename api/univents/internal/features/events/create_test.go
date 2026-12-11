@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/authz"
 	events "univents/internal/features/events"
@@ -18,11 +18,11 @@ import (
 )
 
 func TestCreate_Success(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	ownerID := uuid.New()
 	eventID := uuid.New()
@@ -30,7 +30,7 @@ func TestCreate_Success(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 
@@ -75,16 +75,16 @@ func TestCreate_Success(t *testing.T) {
 }
 
 func TestCreate_NoIdentity(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 
@@ -98,18 +98,18 @@ func TestCreate_NoIdentity(t *testing.T) {
 }
 
 func TestCreate_RepoCreateFails(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	ownerID := uuid.New()
 
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 

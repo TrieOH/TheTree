@@ -15,23 +15,24 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const testHMAC = "test-hmac-secret"
 
 // emailOps builds authn operations with the real token managers over
 // per-test mockio repos, exactly like production wiring.
-func emailOps(t *testing.T, actors ports.ActorRepo, actionTokens *tokens.ActionTokenManager) *Operations {
+func emailOps(t *testing.T, ctrl *matchers.MockController, actors ports.ActorRepo, actionTokens *tokens.ActionTokenManager) *Operations {
 	t.Helper()
 	return New(Deps{
 		Actors:        actors,
-		Projects:      mock.Mock[ports.ProjectRepo](),
-		PlatformRoles: mock.Mock[ports.PlatformRolesRepo](),
-		Tokens:        tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](), mock.Mock[ports.BlacklistRepo](), mock.Mock[ports.ActorRepo](), mock.Mock[ports.ProjectRepo](), tokens.Config{}),
+		Projects:      mock.Mock[ports.ProjectRepo](ctrl),
+		PlatformRoles: mock.Mock[ports.PlatformRolesRepo](ctrl),
+		Tokens:        tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), mock.Mock[ports.BlacklistRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{}),
 		ActionTokens:  actionTokens,
-		EmailSender:   mock.Mock[ports.EmailSender](),
-		Tos:           newTestTosOps(t),
+		EmailSender:   mock.Mock[ports.EmailSender](ctrl),
+		Tos:           newTestTosOps(t, ctrl),
 		Tx:            database.NoTx{},
 	})
 }
@@ -64,15 +65,15 @@ func actionMgr(repo ports.ActionTokenRepo) *tokens.ActionTokenManager {
 }
 
 func TestVerifyEmailSuccess(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor()
 	actorID := actor.ID
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actorID, models.EmailVerifyActionTokenPurpose)
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.SetVerifiedAt(mock.AnyContext(), mock.Equal(actorID), mock.Any[time.Time]())).ThenReturn(nil)
 
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&rec, nil)
@@ -81,7 +82,7 @@ func TestVerifyEmailSuccess(t *testing.T) {
 	used.UsedAt = &now
 	_ = mock.When(repo.Consume(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
-	ops := emailOps(t, actors, mgr)
+	ops := emailOps(t, ctrl, actors, mgr)
 	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err != nil {
 		t.Fatalf("VerifyEmail: %v", err)
@@ -91,23 +92,23 @@ func TestVerifyEmailSuccess(t *testing.T) {
 }
 
 func TestVerifyEmailIdempotentWhenAlreadyVerified(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor()
 	now := time.Now()
 	actor.VerifiedAt = &now
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actor.ID, models.EmailVerifyActionTokenPurpose)
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
 	used := rec
 	used.UsedAt = &now
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
-	ops := emailOps(t, actors, mgr)
+	ops := emailOps(t, ctrl, actors, mgr)
 	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err != nil {
 		t.Fatalf("re-click on verified account must succeed, got %v", err)
@@ -115,14 +116,14 @@ func TestVerifyEmailIdempotentWhenAlreadyVerified(t *testing.T) {
 }
 
 func TestVerifyEmailRejectsUsedTokenOnUnverifiedAccount(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor() // unverified
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actor.ID, models.EmailVerifyActionTokenPurpose)
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
 	now := time.Now()
@@ -130,7 +131,7 @@ func TestVerifyEmailRejectsUsedTokenOnUnverifiedAccount(t *testing.T) {
 	used.UsedAt = &now
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
-	ops := emailOps(t, actors, mgr)
+	ops := emailOps(t, ctrl, actors, mgr)
 	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenUsed) {
 		t.Fatalf("want bad request for replayed token, got %v", err)
@@ -138,14 +139,14 @@ func TestVerifyEmailRejectsUsedTokenOnUnverifiedAccount(t *testing.T) {
 }
 
 func TestVerifyEmailRejectsWrongPurpose(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor()
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, _ := mintFor(t, mgr, repo, actor.ID, models.PasswordResetActionTokenPurpose)
 
-	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
+	ops := emailOps(t, ctrl, mock.Mock[ports.ActorRepo](ctrl), mgr)
 	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: token})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenInvalid) {
 		t.Fatalf("want bad request for reset token on verify, got %v", err)
@@ -153,11 +154,11 @@ func TestVerifyEmailRejectsWrongPurpose(t *testing.T) {
 }
 
 func TestVerifyEmailRejectsGarbageToken(t *testing.T) {
-	mock.SetUp(t)
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 
-	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
+	ops := emailOps(t, ctrl, mock.Mock[ports.ActorRepo](ctrl), mgr)
 	err := ops.PostVerifyEmail(context.Background(), models.VerifyEmailInput{Token: "not-a-jwt"})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenInvalid) {
 		t.Fatalf("want bad request for garbage token, got %v", err)
@@ -165,14 +166,14 @@ func TestVerifyEmailRejectsGarbageToken(t *testing.T) {
 }
 
 func TestResetPasswordSuccess(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor()
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actor.ID, models.PasswordResetActionTokenPurpose)
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	captor := mock.Captor[string]()
 	_ = mock.When(actors.UpdatePasswordHash(mock.AnyContext(), mock.Equal(actor.ID), captor.Capture())).ThenReturn(nil)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
@@ -183,12 +184,12 @@ func TestResetPasswordSuccess(t *testing.T) {
 	used.UsedAt = &now
 	_ = mock.When(repo.Consume(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
-	blacklist := mock.Mock[ports.BlacklistRepo]()
+	blacklist := mock.Mock[ports.BlacklistRepo](ctrl)
 	ended := mock.Captor[models.BlacklistEntry]()
 	_ = mock.When(blacklist.Put(mock.AnyContext(), ended.Capture())).ThenReturn(nil)
 
-	ops := emailOps(t, actors, mgr)
-	ops.Tokens = tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](), blacklist, actors, mock.Mock[ports.ProjectRepo](), tokens.Config{RefreshTTL: time.Hour})
+	ops := emailOps(t, ctrl, actors, mgr)
+	ops.Tokens = tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), blacklist, actors, mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{RefreshTTL: time.Hour})
 	newPassword := "NewPassword123!"
 	err := ops.PostResetPassword(context.Background(), models.ResetPasswordInput{Token: token, Password: newPassword})
 	if err != nil {
@@ -212,10 +213,10 @@ func TestResetPasswordSuccess(t *testing.T) {
 }
 
 func TestResetPasswordRejectsUsedToken(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor()
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actor.ID, models.PasswordResetActionTokenPurpose)
 
@@ -224,7 +225,7 @@ func TestResetPasswordRejectsUsedToken(t *testing.T) {
 	used.UsedAt = &now
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
-	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
+	ops := emailOps(t, ctrl, mock.Mock[ports.ActorRepo](ctrl), mgr)
 	err := ops.PostResetPassword(context.Background(), models.ResetPasswordInput{Token: token, Password: "NewPassword123!"})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenUsed) {
 		t.Fatalf("want bad request for used reset token, got %v", err)
@@ -232,10 +233,10 @@ func TestResetPasswordRejectsUsedToken(t *testing.T) {
 }
 
 func TestResetPasswordRejectsExpiredToken(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	actor := testActor()
 
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actor.ID, models.PasswordResetActionTokenPurpose)
 
@@ -245,7 +246,7 @@ func TestResetPasswordRejectsExpiredToken(t *testing.T) {
 	expired.ExpiresAt = time.Now().Add(-time.Hour)
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&expired, nil)
 
-	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
+	ops := emailOps(t, ctrl, mock.Mock[ports.ActorRepo](ctrl), mgr)
 	err := ops.PostResetPassword(context.Background(), models.ResetPasswordInput{Token: token, Password: "NewPassword123!"})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenExpired) {
 		t.Fatalf("want bad request for expired reset token, got %v", err)
@@ -253,29 +254,29 @@ func TestResetPasswordRejectsExpiredToken(t *testing.T) {
 }
 
 func TestResendVerificationSilentNoOps(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	email := "user@example.com"
 
 	// unknown email → 200, nothing dispatched
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).
 		ThenReturn(nil, database.ErrNotFound)
-	repo := mock.Mock[ports.ActionTokenRepo]()
-	ops := emailOps(t, actors, actionMgr(repo))
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
+	ops := emailOps(t, ctrl, actors, actionMgr(repo))
 	err := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if err != nil {
 		t.Fatalf("unknown email must be a no-op, got %v", err)
 	}
 
 	// already verified → 200, nothing dispatched
-	mock.SetUp(t)
+	ctrl = mock.NewMockController(t)
 	actor := testActor()
 	now := time.Now()
 	actor.VerifiedAt = &now
-	sender := mock.Mock[ports.EmailSender]()
-	actors = mock.Mock[ports.ActorRepo]()
+	sender := mock.Mock[ports.EmailSender](ctrl)
+	actors = mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
-	ops = newOpsWithSender(t, actors, sender)
+	ops = newOpsWithSender(t, ctrl, actors, sender)
 	verifyErr := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if verifyErr != nil {
 		t.Fatalf("verified actor must be a no-op, got %v", verifyErr)
@@ -284,16 +285,16 @@ func TestResendVerificationSilentNoOps(t *testing.T) {
 }
 
 func TestResendVerificationDispatches(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	email := "user@example.com"
 	actor := testActor()
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
-	sender := mock.Mock[ports.EmailSender]()
+	sender := mock.Mock[ports.EmailSender](ctrl)
 	_ = mock.When(sender.SendVerify(mock.AnyContext(), mock.Equal(&actor), mock.Any[*models.Project]())).ThenReturn(nil)
 
-	ops := newOpsWithSender(t, actors, sender)
+	ops := newOpsWithSender(t, ctrl, actors, sender)
 	err := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if err != nil {
 		t.Fatalf("ResendVerification: %v", err)
@@ -302,15 +303,15 @@ func TestResendVerificationDispatches(t *testing.T) {
 }
 
 func TestForgotPasswordSilentNoOps(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	email := "oauth@example.com"
 
 	// OAuth-only actor (no password) → 200, nothing dispatched
 	actor := testActor()
-	sender := mock.Mock[ports.EmailSender]()
-	actors := mock.Mock[ports.ActorRepo]()
+	sender := mock.Mock[ports.EmailSender](ctrl)
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
-	ops := newOpsWithSender(t, actors, sender)
+	ops := newOpsWithSender(t, ctrl, actors, sender)
 	err := ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
 	if err != nil {
 		t.Fatalf("passwordless actor must be a no-op, got %v", err)
@@ -319,18 +320,18 @@ func TestForgotPasswordSilentNoOps(t *testing.T) {
 }
 
 func TestForgotPasswordDispatches(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	email := "user@example.com"
 	actor := testActor()
 	hash := "some-hash"
 	actor.PasswordHash = &hash
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
-	sender := mock.Mock[ports.EmailSender]()
+	sender := mock.Mock[ports.EmailSender](ctrl)
 	_ = mock.When(sender.SendReset(mock.AnyContext(), mock.Equal(&actor), mock.Any[*models.Project]())).ThenReturn(nil)
 
-	ops := newOpsWithSender(t, actors, sender)
+	ops := newOpsWithSender(t, ctrl, actors, sender)
 	err := ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
 	if err != nil {
 		t.Fatalf("ForgotPassword: %v", err)
@@ -339,17 +340,17 @@ func TestForgotPasswordDispatches(t *testing.T) {
 }
 
 // newOpsWithSender builds authn ops with a stubbed email sender.
-func newOpsWithSender(t *testing.T, actors ports.ActorRepo, sender ports.EmailSender) *Operations {
+func newOpsWithSender(t *testing.T, ctrl *matchers.MockController, actors ports.ActorRepo, sender ports.EmailSender) *Operations {
 	t.Helper()
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	return New(Deps{
 		Actors:        actors,
-		Projects:      mock.Mock[ports.ProjectRepo](),
-		PlatformRoles: mock.Mock[ports.PlatformRolesRepo](),
-		Tokens:        tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](), mock.Mock[ports.BlacklistRepo](), mock.Mock[ports.ActorRepo](), mock.Mock[ports.ProjectRepo](), tokens.Config{}),
+		Projects:      mock.Mock[ports.ProjectRepo](ctrl),
+		PlatformRoles: mock.Mock[ports.PlatformRolesRepo](ctrl),
+		Tokens:        tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), mock.Mock[ports.BlacklistRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{}),
 		ActionTokens:  actionMgr(repo),
 		EmailSender:   sender,
-		Tos:           newTestTosOps(t),
+		Tos:           newTestTosOps(t, ctrl),
 		Tx:            database.NoTx{},
 	})
 }

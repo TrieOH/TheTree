@@ -14,19 +14,19 @@ import (
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // newMemberOps wires a project the caller holds callerRole on, and a target
 // actor found by email.
 func newMemberOps(t *testing.T, callerRole models.ProjectRole) (*Operations, ports.ProjectRepo, context.Context, *models.Project, *models.Actor) {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	caller := uuid.New()
 	target := &models.Actor{ID: uuid.New()}
 	project := &models.Project{ID: uuid.New(), OwnerID: uuid.New()}
-	actors := mock.Mock[ports.ActorRepo]()
-	projects := mock.Mock[ports.ProjectRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(target, nil)
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(target.ID))).ThenReturn(target, nil)
 	mock.When(projects.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
@@ -34,7 +34,7 @@ func newMemberOps(t *testing.T, callerRole models.ProjectRole) (*Operations, por
 	ops := New(Deps{
 		Projects: projects,
 		Actors:   actors,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	ctx := models.WithIdentity(context.Background(), &models.Identity{
 		Sub: models.Subject{ID: caller, Type: models.HumanActorType},
@@ -81,16 +81,16 @@ type orgProjectFixture struct {
 // org (none when empty) and no row on the project.
 func newOrgProject(t *testing.T, callerOrgRole models.OrganizationRole, callerProjectRole models.ProjectRole, targetOrgRole models.OrganizationRole) *orgProjectFixture {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	caller := uuid.New()
 	orgID := uuid.New()
 	f := &orgProjectFixture{
-		projects: mock.Mock[ports.ProjectRepo](),
-		orgs:     mock.Mock[ports.OrganizationRepo](),
+		projects: mock.Mock[ports.ProjectRepo](ctrl),
+		orgs:     mock.Mock[ports.OrganizationRepo](ctrl),
 		project:  &models.Project{ID: uuid.New(), OrganizationID: &orgID, OwnerID: uuid.New()},
 		target:   &models.Actor{ID: uuid.New()},
 	}
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(f.target, nil)
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(f.target.ID))).ThenReturn(f.target, nil)
 	mock.When(f.projects.GetByID(mock.AnyContext(), mock.Equal(f.project.ID))).ThenReturn(f.project, nil)
@@ -123,7 +123,7 @@ func newOrgProject(t *testing.T, callerOrgRole models.OrganizationRole, callerPr
 		Projects: f.projects,
 		Orgs:     f.orgs,
 		Actors:   actors,
-		Authz:    authz.New(f.orgs, f.projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:    authz.New(f.orgs, f.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	f.ctx = models.WithIdentity(context.Background(), &models.Identity{
 		Sub: models.Subject{ID: caller, Type: models.HumanActorType},

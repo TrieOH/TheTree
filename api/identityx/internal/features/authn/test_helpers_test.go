@@ -10,7 +10,8 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func testActor() models.Actor {
@@ -21,13 +22,13 @@ func testActor() models.Actor {
 // newTestTosOps builds a tos operations over per-test mockio repos. Tests
 // that never touch registration flow through it untouched: unstubbed
 // mockio calls resolve to "no terms" (v0).
-func newTestTosOps(t *testing.T) *tos.Operations {
+func newTestTosOps(t *testing.T, ctrl *matchers.MockController) *tos.Operations {
 	t.Helper()
 	return tos.New(tos.Deps{
-		Tos:      mock.Mock[ports.TosRepo](),
-		Projects: mock.Mock[ports.ProjectRepo](),
-		Actors:   mock.Mock[ports.ActorRepo](),
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), mock.Mock[ports.ProjectRepo](), mock.Mock[ports.PlatformRolesRepo]()),
-		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
+		Tos:      mock.Mock[ports.TosRepo](ctrl),
+		Projects: mock.Mock[ports.ProjectRepo](ctrl),
+		Actors:   mock.Mock[ports.ActorRepo](ctrl),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 	})
 }
