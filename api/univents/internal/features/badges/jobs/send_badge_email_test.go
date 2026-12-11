@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"lib/email"
 
@@ -39,15 +39,15 @@ type fixture struct {
 
 func setup(t *testing.T, emission *models.BadgeEmission, reg *models.Registration) fixture {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	f := fixture{
-		emissions:     mock.Mock[ports.BadgeEmissionRepo](),
-		registrations: mock.Mock[ports.RegistrationRepo](),
+		emissions:     mock.Mock[ports.BadgeEmissionRepo](ctrl),
+		registrations: mock.Mock[ports.RegistrationRepo](ctrl),
 		sender:        &fakeSender{},
 		args:          jobs.SendBadgeEmailArgs{EmissionID: emission.ID, RegistrationID: reg.ID},
 	}
-	editions := mock.Mock[ports.EditionRepo]()
-	events := mock.Mock[ports.EventRepo]()
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	events := mock.Mock[ports.EventRepo](ctrl)
 	mock.When(f.emissions.GetEmission(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(emission, nil)
 	mock.When(f.registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(reg, nil)
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).

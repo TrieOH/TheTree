@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	libauthz "lib/authz"
 	"lib/database"
@@ -32,11 +32,11 @@ func TestListAuthz(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			mock.SetUp(t)
+			ctrl := mock.NewMockController(t)
 			editionID, eventID := uuid.New(), uuid.New()
-			certs := mock.Mock[ports.CertificationRepo]()
-			editions := mock.Mock[ports.EditionRepo]()
-			events := mock.Mock[ports.EventRepo]()
+			certs := mock.Mock[ports.CertificationRepo](ctrl)
+			editions := mock.Mock[ports.EditionRepo](ctrl)
+			events := mock.Mock[ports.EventRepo](ctrl)
 			mock.When(editions.GetByID(mock.AnyContext(), mock.Equal(editionID))).
 				ThenReturn(&models.Edition{ID: editionID, EventID: eventID}, nil)
 			mock.When(events.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Equal(eventID))).

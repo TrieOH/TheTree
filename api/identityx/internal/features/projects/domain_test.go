@@ -15,7 +15,7 @@ import (
 	libauthz "lib/authz"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 type fakeDNS struct {
@@ -29,18 +29,18 @@ func (f fakeDNS) LookupTXT(context.Context, string) ([]string, error) { return f
 // holds role on.
 func newDomainOps(t *testing.T, role models.ProjectRole, dns fakeDNS) (*Operations, ports.ProjectDomainRepo, context.Context, *models.Project) {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	caller := uuid.New()
 	project := &models.Project{ID: uuid.New(), Domain: new("payssage.trieoh.com"), DomainToken: new("mine")}
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mock.When(projects.GetRole(mock.AnyContext(), mock.Equal(caller), mock.Equal(project.ID))).ThenReturn(role, nil)
 	mock.When(projects.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
-	domainRepo := mock.Mock[ports.ProjectDomainRepo]()
+	domainRepo := mock.Mock[ports.ProjectDomainRepo](ctrl)
 	mock.When(domainRepo.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
 	ops := New(Deps{
 		Projects: projects,
 		Domains:  domainRepo,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 		Tx:       database.NoTx{},
 		DNS:      dns,
 	})

@@ -12,16 +12,17 @@ import (
 	"IdentityX/ports"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // newAuthMW wires the real JWT middleware over per-test mockio mocks.
-func newAuthMW(t *testing.T, key models.CryptoKey, blacklisted func(jti string) bool) func(http.Handler) http.Handler {
+func newAuthMW(t *testing.T, ctrl *matchers.MockController, key models.CryptoKey, blacklisted func(jti string) bool) func(http.Handler) http.Handler {
 	t.Helper()
-	cryptoKeys := mock.Mock[ports.CryptoKeysRepo]()
+	cryptoKeys := mock.Mock[ports.CryptoKeysRepo](ctrl)
 	mock.When(cryptoKeys.GetByID(mock.AnyContext(), mock.Equal(key.ID))).ThenReturn(&key, nil)
 
-	bl := mock.Mock[ports.BlacklistRepo]()
+	bl := mock.Mock[ports.BlacklistRepo](ctrl)
 	mock.When(bl.GetByTargetAndType(mock.AnyContext(), mock.Any[string](), mock.Any[models.BlacklistEntryType]())).
 		ThenAnswer(func(args []any) []any {
 			target := args[1].(string)
@@ -32,7 +33,7 @@ func newAuthMW(t *testing.T, key models.CryptoKey, blacklisted func(jti string) 
 		})
 
 	mw := authenticators(
-		tokens.NewManager(cryptoKeys, bl, mock.Mock[ports.ActorRepo](), mock.Mock[ports.ProjectRepo](), tokens.Config{}),
+		tokens.NewManager(cryptoKeys, bl, mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{}),
 		nil,
 	)
 	return mw.Primitives().JWT
@@ -96,8 +97,8 @@ func TestJWTAuth(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mock.SetUp(t)
-			jwt := newAuthMW(t, key, func(got string) bool {
+			ctrl := mock.NewMockController(t)
+			jwt := newAuthMW(t, ctrl, key, func(got string) bool {
 				return tt.blacklisted && got == jti.String()
 			})
 

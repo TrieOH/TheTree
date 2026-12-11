@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	idx "sdk/identityx"
 	"univents/models"
@@ -20,7 +20,7 @@ import (
 // account email casing differs from the gift email to exercise the
 // normalization (TrimSpace + ToLower), mirroring the my-ticket claim.
 func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	eventID := uuid.New()
@@ -44,7 +44,7 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 		Status:         models.RegistrationStatusConfirmed,
 	}
 
-	registrations := mock.Mock[ports.RegistrationRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
 	var claimedEmail string
 	var claimedUser uuid.UUID
 	mock.When(registrations.ClaimAllByAttendeeEmail(mock.AnyContext(), mock.Any[string](), mock.Any[uuid.UUID]())).
@@ -57,7 +57,7 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 		ThenReturn(claimed, nil)
 
 	emissionID := uuid.New()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	mock.When(emissions.Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())).
 		ThenReturn(&models.BadgeEmission{
 			ID:             emissionID,
@@ -86,21 +86,21 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 
 	// The badge email goroutine needs editions/events lookups and a live
 	// client (the SMTP dial fails harmlessly and is logged).
-	editions := mock.Mock[ports.EditionRepo]()
-	events := mock.Mock[ports.EventRepo]()
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	events := mock.Mock[ports.EventRepo](ctrl)
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Edition{ID: editionID, Name: "2026", EventID: eventID}, nil)
 	mock.When(events.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Event{FullName: "SCTI"}, nil)
 
 	// The profile read resolves templates for the rendered editions.
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
 		ThenReturn([]models.BadgeTemplate{
 			{ID: uuid.New(), EditionID: editionID, Name: "Básico", DesignData: []byte(`{}`)},
 		}, nil)
 
-	ops := newOpsWithDeps(t, templates, emissions, registrations, editions, events, actors, nil, mock.Mock[ports.EventRepo]())
+	ops := newOpsWithDeps(t, templates, emissions, registrations, editions, events, actors, nil, mock.Mock[ports.EventRepo](ctrl))
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -133,7 +133,7 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 // claimed (tied to the account) but emits no badge — emission waits for
 // confirmation, exactly like EmitForConfirmedRegistration's no-op contract.
 func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	userID := uuid.New()
@@ -151,7 +151,7 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 		Status:         models.RegistrationStatusPending,
 	}
 
-	registrations := mock.Mock[ports.RegistrationRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
 	var claimedEmail string
 	mock.When(registrations.ClaimAllByAttendeeEmail(mock.AnyContext(), mock.Any[string](), mock.Any[uuid.UUID]())).
 		ThenAnswer(func(args []any) []any {
@@ -161,11 +161,11 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 	mock.When(registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(pending, nil)
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{}, nil)
 
-	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo]())
+	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo](ctrl))
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -186,18 +186,18 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 // TestListByUser_UnverifiedAccountClaimsNothing pins that an account that
 // never proved it owns its email can't take the gifts sent to that address.
 func TestListByUser_UnverifiedAccountClaimsNothing(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	userID := uuid.New()
 	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
 		userID: {ID: userID, Email: new("victim@example.com")},
 	}}
-	registrations := mock.Mock[ports.RegistrationRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{}, nil)
 
-	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo]())
+	ops := newOpsWithDeps(t, nil, emissions, registrations, nil, nil, actors, nil, mock.Mock[ports.EventRepo](ctrl))
 
 	_, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {

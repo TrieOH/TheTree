@@ -11,7 +11,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"lib/database"
 	"net/http"
@@ -123,15 +123,15 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	h := &harness{
-		purchases:        mock.Mock[ports.PurchaseRepo](),
-		registrations:    mock.Mock[ports.RegistrationRepo](),
-		productPurchases: mock.Mock[ports.ProductPurchaseRepo](),
-		ticketTypes:      mock.Mock[ports.TicketTypeRepo](),
-		products:         mock.Mock[ports.ProductRepo](),
-		badges:           mock.Mock[webhooks.Badges](),
-		jobs:             mock.Mock[webhooks.Jobs](),
+		purchases:        mock.Mock[ports.PurchaseRepo](ctrl),
+		registrations:    mock.Mock[ports.RegistrationRepo](ctrl),
+		productPurchases: mock.Mock[ports.ProductPurchaseRepo](ctrl),
+		ticketTypes:      mock.Mock[ports.TicketTypeRepo](ctrl),
+		products:         mock.Mock[ports.ProductRepo](ctrl),
+		badges:           mock.Mock[webhooks.Badges](ctrl),
+		jobs:             mock.Mock[webhooks.Jobs](ctrl),
 		notifier:         &recordingNotifier{},
 	}
 	h.ops = webhooks.New(webhooks.Deps{

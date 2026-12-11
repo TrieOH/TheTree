@@ -14,7 +14,7 @@ import (
 	"lib/apikeys"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // authTestOps bundles the per-test mocks backing Authenticate. The HMAC
@@ -30,19 +30,19 @@ type authTestOps struct {
 
 func newAuthTestOps(t *testing.T, secret []byte) *authTestOps {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	o := &authTestOps{
-		apiKeys:  mock.Mock[ports.APIKeysRepo](),
-		actors:   mock.Mock[ports.ActorRepo](),
-		projects: mock.Mock[ports.ProjectRepo](),
-		orgs:     mock.Mock[ports.OrganizationRepo](),
+		apiKeys:  mock.Mock[ports.APIKeysRepo](ctrl),
+		actors:   mock.Mock[ports.ActorRepo](ctrl),
+		projects: mock.Mock[ports.ProjectRepo](ctrl),
+		orgs:     mock.Mock[ports.OrganizationRepo](ctrl),
 	}
 	o.ops = New(Deps{
 		HmacSecret: secret,
 		Actors:     o.actors,
 		APIKeys:    o.apiKeys,
 		Projects:   o.projects,
-		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 	})
 	return o
 }

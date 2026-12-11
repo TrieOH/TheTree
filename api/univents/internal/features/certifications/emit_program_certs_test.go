@@ -4,7 +4,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"lib/database"
 	"univents/internal/features/certifications/jobs"
@@ -13,14 +13,14 @@ import (
 )
 
 func TestEmitCertsForProgram_EnqueuesGrantJob(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	programID := uuid.New()
 	editionID := uuid.New()
 
-	programs := mock.Mock[ports.ProgramRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	programs := mock.Mock[ports.ProgramRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(programs.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Program{ID: programID, EditionID: editionID}, nil)
@@ -50,13 +50,13 @@ func TestEmitCertsForProgram_EnqueuesGrantJob(t *testing.T) {
 }
 
 func TestEmitCertsForProgram_StaffIsForbidden(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	programID := uuid.New()
 
-	programs := mock.Mock[ports.ProgramRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	programs := mock.Mock[ports.ProgramRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(programs.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Program{ID: programID, EditionID: uuid.New()}, nil)
@@ -78,14 +78,14 @@ func TestEmitCertsForProgram_StaffIsForbidden(t *testing.T) {
 }
 
 func TestEmitCertsForProgram_UnknownProgram(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	programs := mock.Mock[ports.ProgramRepo]()
+	programs := mock.Mock[ports.ProgramRepo](ctrl)
 	mock.When(programs.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(nil, database.ErrNotFound)
 
 	enq := &recordingJobs{}
-	ops := newOps(programs, mock.Mock[ports.EditionRepo](), mock.Mock[ports.EventRepo](), enq)
+	ops := newOps(programs, mock.Mock[ports.EditionRepo](ctrl), mock.Mock[ports.EventRepo](ctrl), enq)
 
 	err := ops.EmitCertsForProgram(ownerCtx(), uuid.New())
 	if err == nil {

@@ -14,7 +14,7 @@ import (
 	"lib/crypto"
 	"lib/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const testActionHMAC = "test-action-hmac"
@@ -30,8 +30,8 @@ type actionFixture struct {
 
 func newActionFixture(t *testing.T) *actionFixture {
 	t.Helper()
-	mock.SetUp(t)
-	repo := mock.Mock[ports.ActionTokenRepo]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	f := &actionFixture{repo: repo}
 	_ = mock.When(repo.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
 		ThenAnswer(func(args []any) []any {

@@ -6,14 +6,14 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/models"
 	"univents/ports"
 )
 
 func TestListByUser_GroupsAndSorts(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	now := time.Now()
 	editionCurrent := uuid.New()
@@ -21,8 +21,8 @@ func TestListByUser_GroupsAndSorts(t *testing.T) {
 	editionPast := uuid.New()
 	userID := uuid.New()
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
@@ -38,7 +38,7 @@ func TestListByUser_GroupsAndSorts(t *testing.T) {
 			{ID: uuid.New(), EditionID: editionSoon, Name: "SoonTpl", DesignData: []byte(`{"b":2}`)},
 		}, nil)
 
-	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, templates, emissions, nil, nil, nil, nil)
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -66,14 +66,14 @@ func TestListByUser_GroupsAndSorts(t *testing.T) {
 }
 
 func TestListByUser_DerivesSpecificOverDefault(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	ticketTypeID := uuid.New()
 	userID := uuid.New()
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
@@ -85,7 +85,7 @@ func TestListByUser_DerivesSpecificOverDefault(t *testing.T) {
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
 		ThenReturn([]models.BadgeTemplate{defaultTpl, specificTpl}, nil)
 
-	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, templates, emissions, nil, nil, nil, nil)
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {
@@ -102,13 +102,13 @@ func TestListByUser_DerivesSpecificOverDefault(t *testing.T) {
 }
 
 func TestListByUser_NoTemplateMeansPlaceholder(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	userID := uuid.New()
 
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
@@ -117,7 +117,7 @@ func TestListByUser_NoTemplateMeansPlaceholder(t *testing.T) {
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
 		ThenReturn(nil, nil)
 
-	ops := newOps(t, templates, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, templates, emissions, nil, nil, nil, nil)
 
 	groups, err := ops.ListByUser(context.Background(), userID)
 	if err != nil {

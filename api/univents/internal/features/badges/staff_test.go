@@ -6,14 +6,14 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/models"
 	"univents/ports"
 )
 
 func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	eventID := uuid.New()
 	userID := uuid.New()
@@ -23,8 +23,8 @@ func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
 	active := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(time.Hour)}
 	future := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(72 * time.Hour)}
 
-	editions := mock.Mock[ports.EditionRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 
 	mock.When(editions.ListPublic(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.Edition{*past, *active, *future}, nil)
@@ -37,7 +37,7 @@ func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
 			return []any{e, nil}
 		})
 
-	ops := newOps(t, nil, emissions, nil, editions, nil, nil)
+	ops := newOps(t, ctrl, nil, emissions, nil, editions, nil, nil)
 
 	err := ops.AwardStaffBadgesForUser(context.Background(), eventID, userID)
 	if err != nil {
@@ -58,7 +58,7 @@ func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
 }
 
 func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	eventID := uuid.New()
 	userID := uuid.New()
@@ -67,8 +67,8 @@ func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
 	past := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(-time.Hour)}
 	active := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(time.Hour)}
 
-	editions := mock.Mock[ports.EditionRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 
 	mock.When(editions.ListPublic(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.Edition{*past, *active}, nil)
@@ -81,7 +81,7 @@ func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
 			return []any{nil}
 		})
 
-	ops := newOps(t, nil, emissions, nil, editions, nil, nil)
+	ops := newOps(t, ctrl, nil, emissions, nil, editions, nil, nil)
 
 	err := ops.RevokeStaffBadgesForUser(context.Background(), eventID, userID)
 	if err != nil {
@@ -97,16 +97,16 @@ func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
 }
 
 func TestAwardStaffBadgesForEdition_AllMembers(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	eventID := uuid.New()
 	memberA := uuid.New()
 	memberB := uuid.New()
 
-	editions := mock.Mock[ports.EditionRepo]()
-	events := mock.Mock[ports.EventRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	events := mock.Mock[ports.EventRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(&models.Edition{ID: editionID, EventID: eventID}, nil)
@@ -123,7 +123,7 @@ func TestAwardStaffBadgesForEdition_AllMembers(t *testing.T) {
 			return []any{e, nil}
 		})
 
-	ops := newOps(t, nil, emissions, nil, editions, events, nil)
+	ops := newOps(t, ctrl, nil, emissions, nil, editions, events, nil)
 
 	err := ops.AwardStaffBadgesForEdition(context.Background(), editionID)
 	if err != nil {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/models"
 	"univents/ports"
@@ -26,7 +26,7 @@ func TestUpdateTemplate_MergesPartialFields(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			mock.SetUp(t)
+			ctrl := mock.NewMockController(t)
 
 			templateID := uuid.New()
 			editionID := uuid.New()
@@ -35,10 +35,10 @@ func TestUpdateTemplate_MergesPartialFields(t *testing.T) {
 				Name: "Old Name", DesignData: json.RawMessage(`{"old":1}`),
 			}
 
-			templates := mock.Mock[ports.BadgeTemplateRepo]()
-			emissions := mock.Mock[ports.BadgeEmissionRepo]()
-			editions := mock.Mock[ports.EditionRepo]()
-			authzEvents := mock.Mock[ports.EventRepo]()
+			templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
+			emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+			editions := mock.Mock[ports.EditionRepo](ctrl)
+			authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 			mock.When(templates.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(oldTemplate, nil)
 			mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
@@ -82,7 +82,7 @@ func TestUpdateTemplate_MergesPartialFields(t *testing.T) {
 }
 
 func TestUpdateTemplate_EmptyPatchIsNoOpMerge(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	templateID := uuid.New()
 	oldTemplate := &models.BadgeTemplate{
@@ -90,10 +90,10 @@ func TestUpdateTemplate_EmptyPatchIsNoOpMerge(t *testing.T) {
 		Name: "Old Name", DesignData: json.RawMessage(`{"old":1}`),
 	}
 
-	templates := mock.Mock[ports.BadgeTemplateRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	authzEvents := mock.Mock[ports.EventRepo]()
+	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	authzEvents := mock.Mock[ports.EventRepo](ctrl)
 
 	mock.When(templates.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(oldTemplate, nil)
 	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).

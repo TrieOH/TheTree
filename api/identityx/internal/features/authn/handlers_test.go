@@ -8,14 +8,14 @@ import (
 	"IdentityX/internal/openapi"
 	"IdentityX/models"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func TestPostRegisterForwardsAcceptedTos(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
 	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1, Content: "terms v1"}
-	ops, _ := stubRegisterTos(t, projectID, current)
+	ops, _ := stubRegisterTos(t, ctrl, projectID, current)
 	h := NewHandlers(ops, nil)
 
 	accepted := true

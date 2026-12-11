@@ -7,7 +7,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"lib/database"
 	"lib/email"
@@ -26,7 +26,7 @@ type fakeTx struct{ pgx.Tx }
 // runs inside a transaction, the goroutine's editions/events reads must fall
 // back to the pool instead of racing the caller's transaction connection.
 func TestEmitCerts_EmailGoroutineMustNotShareTheTx(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	attendee := models.CertEligibleAttendee{
@@ -36,9 +36,9 @@ func TestEmitCerts_EmailGoroutineMustNotShareTheTx(t *testing.T) {
 		AttendeeName:   "Attendee",
 	}
 
-	certs := mock.Mock[ports.CertificationRepo]()
-	editions := mock.Mock[ports.EditionRepo]()
-	events := mock.Mock[ports.EventRepo]()
+	certs := mock.Mock[ports.CertificationRepo](ctrl)
+	editions := mock.Mock[ports.EditionRepo](ctrl)
+	events := mock.Mock[ports.EventRepo](ctrl)
 
 	// Certify is synchronous inside emitCerts — it runs with the caller's ctx
 	// (the tx is legitimately present there).
