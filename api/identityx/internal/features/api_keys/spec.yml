@@ -3,6 +3,35 @@
 # everything into api-spec.gen.yml.
 paths:
   /projects/{project_id}/api_keys:
+    get:
+      tags: [apikeys]
+      operationId: listAPIKeys
+      x-scope: platform-only
+      summary: List project API keys
+      description: |
+        Lists all API keys belonging to the project, including keys bound
+        to service/machine actors in the project as well as keys created
+        against the project. The authenticated actor must be an admin or
+        owner of the project.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Project API keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/APIKey'
     post:
       tags: [apikeys]
       operationId: createAPIKey
@@ -39,7 +68,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/CreateAPIKeyResponse'
 
+  /projects/{project_id}/api_keys/{api_key_id}:
+    delete:
+      tags: [apikeys]
+      operationId: revokeAPIKey
+      x-scope: platform-only
+      summary: Revoke a project API key
+      description: |
+        Revokes an API key belonging to the project. Once revoked, the key
+        is immediately rejected by authentication. Idempotent if already
+        revoked. The authenticated actor must be an admin or owner of the
+        project.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/APIKeyID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: API key revoked
+
 components:
+  parameters:
+    APIKeyID:
+      name: api_key_id
+      in: path
+      required: true
+      description: UUID of the API key.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
   schemas:
     APIKey:
       x-go-type: models.APIKey
@@ -54,6 +113,9 @@ components:
         subject_id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
           description: Actor the key is bound to.
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Project the key belongs to.
         name:
           type: string
         display_prefix:

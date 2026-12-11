@@ -1,33 +1,40 @@
 import { timeAgo } from "@trieoh/shared-utils";
 import { Badge } from "@trieoh/ui-react/shadcn/badge";
-import { Copy, KeySquare, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { KeySquare, Trash2 } from "lucide-react";
+import type { ActorI } from "@/features/actor/model";
 import { cn } from "@/shared/lib/utils";
-import { ShadowButton } from "@/shared/ui/buttons/ShadowButton";
 import type { ApiKeyI } from "../model";
 
 interface ApiKeyCardProps {
   data: ApiKeyI;
+  subject?: ActorI;
   onRevoke?: (key: ApiKeyI) => void;
 }
 
-export function ApiKeyCard({ data, onRevoke }: ApiKeyCardProps) {
+function formatKeyPrefix(displayPrefix: string): string {
+  const parts = displayPrefix.split("_");
+  if (parts.length >= 4) {
+    const header = parts.slice(0, 3).join("_");
+    const secretPart = parts.slice(3).join("_");
+    return `${header}_${secretPart.slice(0, 8)}••••••••`;
+  }
+  return `${displayPrefix.slice(0, 16)}••••••••`;
+}
+
+export function ApiKeyCard({ data, subject, onRevoke }: ApiKeyCardProps) {
   const isRevoked = !!data.revoked_at;
   const isExpired = data.expires_at
     ? new Date(data.expires_at) < new Date()
     : false;
-
-  const handleCopyPrefix = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    navigator.clipboard.writeText(data.display_prefix);
-    toast.success("Key prefix copied to clipboard");
-  };
 
   const status = isRevoked
     ? { label: "Revoked", variant: "destructive" as const }
     : isExpired
       ? { label: "Expired", variant: "outline" as const }
       : { label: "Active", variant: "default" as const };
+
+  const subjectLabel = subject?.email || data.subject_id;
+  const subjectType = subject?.type;
 
   return (
     <div
@@ -51,22 +58,31 @@ export function ApiKeyCard({ data, onRevoke }: ApiKeyCardProps) {
           <Badge variant={status.variant} className="text-[10px] px-1.5 py-0">
             {status.label}
           </Badge>
+          {subjectType && (
+            <Badge
+              variant="secondary"
+              className="text-[10px] px-1.5 py-0 capitalize"
+            >
+              {subjectType}
+            </Badge>
+          )}
         </div>
         <div className="flex items-center gap-2 mt-0.5">
           <span className="text-xs text-muted-foreground font-mono">
-            {data.display_prefix}...
+            {formatKeyPrefix(data.display_prefix)}
           </span>
-          <ShadowButton
-            variant="ghost"
-            onClick={handleCopyPrefix}
-            className="p-0 h-auto"
-            leftIcon={<Copy className="size-3" />}
-          />
         </div>
+        <p className="text-xs text-muted-foreground mt-0.5 truncate">
+          Subject:{" "}
+          <span className={subject?.email ? "text-foreground/80" : "font-mono"}>
+            {subjectLabel}
+          </span>
+        </p>
         <p className="text-xs text-muted-foreground mt-0.5">
           Created {timeAgo(data.created_at)}
           {data.last_used_at && ` · Last used ${timeAgo(data.last_used_at)}`}
           {data.expires_at && ` · Expires ${timeAgo(data.expires_at)}`}
+          {data.revoked_at && ` · Revoked ${timeAgo(data.revoked_at)}`}
         </p>
       </div>
 

@@ -96,6 +96,38 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateAPIKeyInpu
 	return created, generated.Raw, nil
 }
 
+func (o *Operations) ListAPIKeys(ctx context.Context, projectID uuid.UUID) ([]models.APIKey, error) {
+	_, err := o.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := o.APIKeys.ListByProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if keys == nil {
+		keys = []models.APIKey{}
+	}
+	return keys, nil
+}
+
+func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.UUID) error {
+	_, err := o.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return err
+	}
+	_, err = o.APIKeys.RevokeByProject(ctx, projectID, apiKeyID)
+	return err
+}
+
 // requireKeySubject limits whom a key can be minted for besides the caller:
 // a service or machine actor of the same project. A key acts as its subject,
 // so minting one for anyone else (a platform admin, a human, an actor of
@@ -146,6 +178,7 @@ func (o *Operations) createInternal(ctx context.Context, project models.Project,
 
 	apiKey := models.APIKey{
 		SubjectID:     actorID,
+		ProjectID:     &project.ID,
 		Name:          payload.Name,
 		DisplayPrefix: generated.DisplayPrefix,
 		KeyHash:       generated.Hash,

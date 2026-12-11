@@ -7,6 +7,7 @@ import (
 	"IdentityX/ports"
 	"context"
 	"lib/database"
+	"uuid"
 )
 
 type Repo struct {
@@ -30,6 +31,7 @@ func mapAPIKey(src sqlc.ApiKey) models.APIKey {
 	return models.APIKey{
 		ID:            src.ID,
 		SubjectID:     src.SubjectID,
+		ProjectID:     src.ProjectID,
 		Name:          src.Name,
 		DisplayPrefix: src.DisplayPrefix,
 		KeyHash:       src.KeyHash,
@@ -45,6 +47,7 @@ func mapAPIKey(src sqlc.ApiKey) models.APIKey {
 func (repo *Repo) Create(ctx context.Context, toCreate models.APIKey) (*models.APIKey, error) {
 	row, err := repo.db(ctx).CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 		SubjectID:     toCreate.SubjectID,
+		ProjectID:     toCreate.ProjectID,
 		Name:          toCreate.Name,
 		DisplayPrefix: toCreate.DisplayPrefix,
 		KeyHash:       toCreate.KeyHash,
@@ -56,5 +59,18 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.APIKey) (*models.A
 
 func (repo *Repo) GetByPrefix(ctx context.Context, prefix string) (*models.APIKey, error) {
 	row, err := repo.db(ctx).GetApiKeyByPrefix(ctx, prefix)
+	return database.One(row, err, repo.dbe, mapAPIKey)
+}
+
+func (repo *Repo) ListByProject(ctx context.Context, projectID uuid.UUID) ([]models.APIKey, error) {
+	rows, err := repo.db(ctx).ListProjectApiKeys(ctx, &projectID)
+	return database.Many(rows, err, repo.dbe, mapAPIKey)
+}
+
+func (repo *Repo) RevokeByProject(ctx context.Context, projectID, keyID uuid.UUID) (*models.APIKey, error) {
+	row, err := repo.db(ctx).RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{
+		ID:        keyID,
+		ProjectID: &projectID,
+	})
 	return database.One(row, err, repo.dbe, mapAPIKey)
 }
