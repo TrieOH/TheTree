@@ -148,6 +148,9 @@ x-before-handler:
 security:
   - bearerAuth: []
 
+# Only the routes served outside the features live here. Every feature's
+# internal/features/<name>/spec.yml declares its own paths, and
+# tools/problemgen adds them to the bundle (api-spec.gen.yml).
 paths:
   /docs/openapi.yml:
     get:
@@ -190,102 +193,6 @@ paths:
                   service:
                     type: string
                     const: "Payssage"
-
-  /organizations:
-    $ref: './internal/features/orgs/spec.yml#/paths/~1organizations'
-
-  /organizations/{organization_id}/members:
-    $ref: './internal/features/orgs/spec.yml#/paths/~1organizations~1{organization_id}~1members'
-
-  /organizations/{organization_id}/member/{member_id}:
-    $ref: './internal/features/orgs/spec.yml#/paths/~1organizations~1{organization_id}~1member~1{member_id}'
-
-  /organizations/{organization_id}/member/{member_email}:by_email:
-    $ref: './internal/features/orgs/spec.yml#/paths/~1organizations~1{organization_id}~1member~1{member_email}:by_email'
-
-  /wallets:
-    $ref: './internal/features/wallets/spec.yml#/paths/~1wallets'
-
-  /wallets/{wallet_id}:
-    $ref: './internal/features/wallets/spec.yml#/paths/~1wallets~1{wallet_id}'
-
-  /wallets/{wallet_id}/fee:
-    $ref: './internal/features/wallets/spec.yml#/paths/~1wallets~1{wallet_id}~1fee'
-
-  /wallets/{wallet_id}/sandbox:
-    $ref: './internal/features/wallets/spec.yml#/paths/~1wallets~1{wallet_id}~1sandbox'
-
-  /wallets/{wallet_id}/collector:
-    $ref: './internal/features/wallets/spec.yml#/paths/~1wallets~1{wallet_id}~1collector'
-
-  /organizations/{organization_id}/wallets:
-    $ref: './internal/features/wallets/spec.yml#/paths/~1organizations~1{organization_id}~1wallets'
-
-  /collectors:
-    $ref: './internal/features/collectors/spec.yml#/paths/~1collectors'
-
-  /collectors/{collector_id}:
-    $ref: './internal/features/collectors/spec.yml#/paths/~1collectors~1{collector_id}'
-
-  /organizations/{organization_id}/collectors:
-    $ref: './internal/features/collectors/spec.yml#/paths/~1organizations~1{organization_id}~1collectors'
-
-  /wallets/{wallet_id}/sellers:
-    $ref: './internal/features/sellers/spec.yml#/paths/~1wallets~1{wallet_id}~1sellers'
-
-  /intents:
-    $ref: './internal/features/intents/spec.yml#/paths/~1intents'
-
-  /intents/{intent_id}:
-    $ref: './internal/features/intents/spec.yml#/paths/~1intents~1{intent_id}'
-
-  /intents/{intent_id}/cancel:
-    $ref: './internal/features/intents/spec.yml#/paths/~1intents~1{intent_id}~1cancel'
-
-  /intents/{intent_id}/refund:
-    $ref: './internal/features/intents/spec.yml#/paths/~1intents~1{intent_id}~1refund'
-
-  /wallets/{wallet_id}/intents:
-    $ref: './internal/features/intents/spec.yml#/paths/~1wallets~1{wallet_id}~1intents'
-
-  /organizations/{organization_id}/intents:
-    $ref: './internal/features/intents/spec.yml#/paths/~1organizations~1{organization_id}~1intents'
-
-  /testmode/intents/create:
-    $ref: './internal/features/intents/spec.yml#/paths/~1testmode~1intents~1create'
-
-  /testmode/intents/{intent_id}/refund:
-    $ref: './internal/features/intents/spec.yml#/paths/~1testmode~1intents~1{intent_id}~1refund'
-
-  /providers/{provider}/connect:
-    $ref: './internal/features/oauth/spec.yml#/paths/~1providers~1{provider}~1connect'
-
-  /providers/{provider}/callback:
-    $ref: './internal/features/oauth/spec.yml#/paths/~1providers~1{provider}~1callback'
-
-  /providers/{provider}/revoke:
-    $ref: './internal/features/oauth/spec.yml#/paths/~1providers~1{provider}~1revoke'
-
-  /webhooks/{provider}:
-    $ref: './internal/features/webhooks/spec.yml#/paths/~1webhooks~1{provider}'
-
-  /wallets/{wallet_id}/webhooks/endpoints:
-    $ref: './internal/features/webhook_endpoints/spec.yml#/paths/~1wallets~1{wallet_id}~1webhooks~1endpoints'
-
-  /webhooks/endpoints/{endpoint_id}:
-    $ref: './internal/features/webhook_endpoints/spec.yml#/paths/~1webhooks~1endpoints~1{endpoint_id}'
-
-  /wallets/{wallet_id}/webhooks/events:
-    $ref: './internal/features/webhook_events/spec.yml#/paths/~1wallets~1{wallet_id}~1webhooks~1events'
-
-  /webhooks/events/{event_id}:
-    $ref: './internal/features/webhook_events/spec.yml#/paths/~1webhooks~1events~1{event_id}'
-
-  /webhooks/endpoints/{endpoint_id}/deliveries:
-    $ref: './internal/features/webhook_deliveries/spec.yml#/paths/~1webhooks~1endpoints~1{endpoint_id}~1deliveries'
-
-  /webhooks/deliveries/{delivery_id}:
-    $ref: './internal/features/webhook_deliveries/spec.yml#/paths/~1webhooks~1deliveries~1{delivery_id}'
 
 components:
   securitySchemes:

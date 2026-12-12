@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -431,10 +432,8 @@ components:
 
 const featureRoot = `openapi: 3.1.0
 paths:
-  /pay:
-    $ref: './internal/features/pay/spec.yml#/paths/~1pay'
-  /unused:
-    $ref: './internal/features/pay/spec.yml#/paths/~1unused'
+  /health:
+    get: { security: [], responses: { "200": { description: ok } } }
 components:
   schemas:
     Receipt: { type: object }
@@ -442,7 +441,12 @@ components:
 
 func writeFeature(t *testing.T, specPath, body string) {
 	t.Helper()
-	path := filepath.Join(filepath.Dir(specPath), "internal", "features", "pay", "spec.yml")
+	writeNamedFeature(t, specPath, "pay", body)
+}
+
+func writeNamedFeature(t *testing.T, specPath, name, body string) {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(specPath), "internal", "features", name, "spec.yml")
 	err := os.MkdirAll(filepath.Dir(path), 0o750)
 	if err != nil {
 		t.Fatal(err)
@@ -479,22 +483,48 @@ func TestFeatureSpec(t *testing.T) {
 	}
 }
 
+// TestFeaturePathsOrder pins where the bundle's paths come from: the spec's
+// own first, then each feature's in folder order and file order.
+func TestFeaturePathsOrder(t *testing.T) {
+	specPath := fixture(t, ownProblems, featureRoot)
+	writeFeature(t, specPath, featureSpec)
+	writeNamedFeature(t, specPath, "audit", "paths:\n  /audit:\n    get: { responses: { \"200\": { description: ok } } }\n")
+	dir := filepath.Dir(specPath)
+	err := run(specPath, filepath.Join(dir, "out.yml"), filepath.Join(dir, "p", "problems.gen.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := readYAML(filepath.Join(dir, "out.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := get(doc.Content[0], "paths")
+	var got []string
+	for i := 0; i < len(paths.Content); i += 2 {
+		got = append(got, paths.Content[i].Value)
+	}
+	want := []string{"/health", "/audit", "/pay", "/unused"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+}
+
 func TestFeatureSpecRejects(t *testing.T) {
 	cases := map[string]struct {
 		root, feature, want string
 	}{
-		"path never imported": {
-			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\ncomponents:\n  schemas:\n    Receipt: { type: object }\n",
-			feature: featureSpec,
-			want:    "paths /unused is never imported",
-		},
-		"imported under another path": {
-			root:    "openapi: 3.1.0\npaths:\n  /other:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\n",
+		"spec imports a feature path": {
+			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\n",
 			feature: "paths:\n  /pay:\n    get: { responses: { \"200\": { description: ok } } }\n",
-			want:    "under another path",
+			want:    "the features' spec.yml files declare their paths",
+		},
+		"path declared twice": {
+			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    get: { responses: { \"200\": { description: ok } } }\n",
+			feature: "paths:\n  /pay:\n    post: { responses: { \"200\": { description: ok } } }\n",
+			want:    "paths /pay is also declared by",
 		},
 		"missing component": {
-			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\n",
+			root:    "openapi: 3.1.0\n",
 			feature: "paths:\n  /pay:\n    get:\n      responses:\n        \"200\":\n          description: ok\n          content: { application/json: { schema: { $ref: '#/components/schemas/Gone' } } }\n",
 			want:    "declares no schemas Gone",
 		},

@@ -4,13 +4,15 @@
 //
 //	go run tools/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go
 //
-// The spec is split by feature: each path item is a $ref into its feature's
-// internal/features/<name>/spec.yml, which declares the path, the
-// components only that feature uses and the problems only it answers. Refs
-// are ordinary relative OpenAPI refs (a feature reaches the spec's shared
-// components as ../../../api-spec.yml#/components/...). The bundle inlines
-// the paths, merges every file's components under their own names and
-// leaves only local refs; a feature path the spec never imports fails.
+// The spec is split by feature: each feature's
+// internal/features/<name>/spec.yml declares its paths, the components only
+// that feature uses and the problems only it answers. api-spec.yml lists
+// only the paths served outside the features (/health, /docs/openapi.yml)
+// and the shared parts. Refs are ordinary relative OpenAPI refs (a feature
+// reaches the spec's shared components as
+// ../../../api-spec.yml#/components/...). The bundle adds every feature's
+// paths, in folder order, merges every file's components under their own
+// names and leaves only local refs; a path declared by two files fails.
 //
 // The problems come from the shared ../problems.yml (api/problems.yml), the
 // Backend's own problems.yml and every feature's spec.yml. A
@@ -117,7 +119,7 @@ func run(specPath, specOut, goOut string) error {
 	if err != nil {
 		return err
 	}
-	return writeRoutes(specPath)
+	return writeRoutes(filepath.Dir(specPath), spec)
 }
 
 // specVersion is the release the bundle's info.version names: the tags are
@@ -161,9 +163,9 @@ func writeErrs(path string, src []byte) error {
 }
 
 // writeRoutes renders the route list the Backend's Worker checks before it
-// wakes the container (lib/edgeroutes), when the Backend has a Worker.
-func writeRoutes(specPath string) error {
-	dir := filepath.Dir(specPath)
+// wakes the container (lib/edgeroutes) from the bundled spec, when the
+// Backend in dir has a Worker.
+func writeRoutes(dir string, bundled []byte) error {
 	_, err := os.Stat(filepath.Join(dir, filepath.Dir(edgeroutes.FileName))) //nolint:gosec // codegen step; the path is the build's own
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -171,11 +173,7 @@ func writeRoutes(specPath string) error {
 	if err != nil {
 		return err
 	}
-	spec, err := os.ReadFile(specPath) //nolint:gosec // the Backend's own spec
-	if err != nil {
-		return err
-	}
-	return edgeroutes.Write(spec, dir)
+	return edgeroutes.Write(bundled, dir)
 }
 
 // modulePath is the Go module the spec's Backend is, from its go.mod: the
