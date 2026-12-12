@@ -1,4 +1,4 @@
-import { Card } from "@trieoh/ui-solid/auth";
+import { Card, cn } from "@trieoh/ui-solid/auth";
 import { createComponent } from "solid-js";
 import {
   DefaultDivider,
@@ -13,6 +13,7 @@ import {
   type LinkButtonProps,
   type NoticeProps,
 } from "./DefaultMisc";
+import { authField } from "./fieldStyle";
 import { useAuthUI } from "./ui";
 
 export type {
@@ -47,7 +48,10 @@ export function Heading(props: HeadingProps) {
 export function DefaultEmailSummary(props: EmailSummaryProps) {
   const ui = useAuthUI();
   return (
-    <Card class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+    <Card
+      shape={authField.shape}
+      class={cn(authField.class, "flex items-center justify-between gap-2 px-3 text-sm")}
+    >
       <span class="truncate text-muted-foreground">{props.email}</span>
       <LinkButton onClick={props.onEdit} class="shrink-0 text-xs">
         {ui.text.edit}

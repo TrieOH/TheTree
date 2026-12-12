@@ -54,6 +54,15 @@ test("IdentityX home and auth with the UI library", async (t) => {
   await click("Try again");
   await email.fill("preview@example.org");
   await click("Continue");
+  const fieldStyle = (field) => field.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return [style.height, style.borderRadius, style.borderColor, style.backgroundColor];
+  });
+  const summary = page.locator("form article").filter({ hasText: "preview@example.org" });
+  assert.deepEqual(
+    await fieldStyle(summary),
+    await fieldStyle(page.locator("input[name=password]")),
+  );
   await click("Change");
   await email.waitFor();
   assert.equal(await email.inputValue(), "preview@example.org");

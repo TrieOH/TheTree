@@ -1,3 +1,4 @@
+import { authField } from "./fieldStyle";
 import { useAuthUI } from "./ui";
 import { InputLabel, Button } from "@trieoh/ui-solid/auth";
 import { createSignal } from "solid-js";
@@ -54,8 +55,8 @@ export function DefaultFormInput(props: FormInputProps) {
       onInput={props.onInput}
       class={props.class}
       variant="outlined"
-      shape="soft"
-      inputClass="bg-foreground/3 text-foreground"
+      shape={authField.shape}
+      inputClass={authField.class}
     />
   );
 }
