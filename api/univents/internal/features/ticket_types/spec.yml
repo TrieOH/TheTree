@@ -117,7 +117,7 @@ components:
   schemas:
     CreateTicketTypeRequest:
       type: object
-      description: Request body for ticket type creation. Mirrors `models.CreateTicketTypeRequest`.
+      description: Request body for ticket type creation.
       required: [name, access_level, price_cents]
       properties:
         name:
@@ -144,7 +144,7 @@ components:
 
     PatchTicketTypeRequest:
       type: object
-      description: Request body for ticket type updates. Mirrors `models.PatchTicketTypeRequest`.
+      description: Request body for ticket type updates.
       required: [name, access_level, price_cents]
       properties:
         name:

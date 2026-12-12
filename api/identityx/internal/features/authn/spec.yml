@@ -337,8 +337,7 @@ components:
           description: User's password.
       description: |
         Request body for `/auth/setup`, `/auth/register`, and
-        `/auth/login`. Mirrors `models.IDXRegisterRequest` /
-        `models.IDXLoginRequest`.
+        `/auth/login`.
 
     RegisterRequest:
       allOf:

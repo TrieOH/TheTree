@@ -305,7 +305,7 @@ components:
 
     CreateActorRequest:
       type: object
-      description: Request body for actor creation. Mirrors `models.CreateActorRequest`.
+      description: Request body for actor creation.
       required: [auth_method, type]
       properties:
         auth_method:

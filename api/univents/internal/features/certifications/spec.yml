@@ -453,7 +453,7 @@ components:
 
     CreateCertificationTemplateRequest:
       type: object
-      description: Request body for certification template creation. Mirrors `models.CreateCertificationTemplateRequest`.
+      description: Request body for certification template creation.
       required: [kind, name]
       properties:
         kind:
@@ -474,7 +474,7 @@ components:
 
     UpdateCertificationTemplateRequest:
       type: object
-      description: Request body for certification template updates. Mirrors `models.UpdateCertificationTemplateRequest`.
+      description: Request body for certification template updates.
       required: [kind, name]
       properties:
         kind:
@@ -513,7 +513,7 @@ components:
 
     CertTemplateProgramRequest:
       type: object
-      description: Request body for (un)linking a program to a template. Mirrors `models.CertTemplateProgramRequest`.
+      description: Request body for (un)linking a program to a template.
       required: [program_id]
       properties:
         program_id:
@@ -602,7 +602,7 @@ components:
 
     InvalidCertReason:
       type: object
-      description: Request body for certificate invalidation. Mirrors `models.InvalidCertReason`.
+      description: Request body for certificate invalidation.
       required: [reason]
       properties:
         reason:

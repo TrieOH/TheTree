@@ -295,7 +295,7 @@ components:
 
     CreateEditionRequest:
       type: object
-      description: Request body for edition creation. Mirrors `models.CreateEditionRequest`.
+      description: Request body for edition creation.
       required: [name, slug, starts_at, ends_at]
       properties:
         name:
@@ -317,7 +317,7 @@ components:
 
     PatchEditionRequest:
       type: object
-      description: Request body for edition updates. Mirrors `models.PatchEditionRequest`.
+      description: Request body for edition updates.
       required: [name, slug, starts_at, ends_at]
       properties:
         name:

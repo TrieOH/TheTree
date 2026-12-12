@@ -379,7 +379,7 @@ components:
 
     CreateInitialProductRequest:
       type: object
-      description: Request body for creating a product with its first variant. Mirrors `models.CreateInitialProductRequest`.
+      description: Request body for creating a product with its first variant.
       required: [vendor_code, variant_vendor_code, name, price]
       properties:
         requires_registration:
@@ -416,7 +416,7 @@ components:
 
     CreateProductVariantRequest:
       type: object
-      description: Request body for variant creation. Mirrors `models.CreateProductVariantRequest`.
+      description: Request body for variant creation.
       required: [vendor_code, name, price]
       properties:
         vendor_code:
@@ -444,7 +444,7 @@ components:
 
     PatchProductRequest:
       type: object
-      description: Request body for product updates. Mirrors `models.PatchProductRequest`.
+      description: Request body for product updates.
       required: [vendor_code, requires_registration]
       properties:
         vendor_code:
@@ -458,7 +458,7 @@ components:
 
     PatchProductVariantRequest:
       type: object
-      description: Request body for variant updates. Mirrors `models.PatchProductVariantRequest`.
+      description: Request body for variant updates.
       required: [vendor_code, name, price]
       properties:
         vendor_code:

@@ -339,7 +339,7 @@ components:
 
     AddFormMemberRequest:
       type: object
-      description: Request body for adding a form member. Mirrors `models.AddFormMemberRequest`.
+      description: Request body for adding a form member.
       required: [user_id, role]
       properties:
         user_id:
@@ -353,7 +353,7 @@ components:
 
     RemoveFormMemberRequest:
       type: object
-      description: Request body for removing a form member. Mirrors `models.RemoveFormMemberRequest`.
+      description: Request body for removing a form member.
       required: [user_id]
       properties:
         user_id:

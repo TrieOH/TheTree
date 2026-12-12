@@ -227,7 +227,7 @@ components:
   schemas:
     CreateProjectRequest:
       type: object
-      description: Request body for project creation. Mirrors `models.CreateProjectRequest`.
+      description: Request body for project creation.
       required: [name, brand_slug]
       properties:
         name:
@@ -246,7 +246,7 @@ components:
 
     AddProjectMemberRequest:
       type: object
-      description: Request body for adding a project member. Mirrors `models.AddProjectMemberRequest`.
+      description: Request body for adding a project member.
       required: [actor_email, role]
       properties:
         actor_email:
@@ -262,7 +262,7 @@ components:
 
     RemoveProjectMemberRequest:
       type: object
-      description: Request body for removing a project member. Mirrors `models.RemoveProjectMemberRequest`.
+      description: Request body for removing a project member.
       required: [actor_email]
       properties:
         actor_email:

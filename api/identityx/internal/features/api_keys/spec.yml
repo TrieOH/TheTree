@@ -141,7 +141,7 @@ components:
 
     CreateAPIKeyRequest:
       type: object
-      description: Request body for API key creation. Mirrors `models.CreateAPIKeyRequest`.
+      description: Request body for API key creation.
       properties:
         subject_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'

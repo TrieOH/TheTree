@@ -353,7 +353,7 @@ components:
 
     AddSignatureRequest:
       type: object
-      description: Request body for signature creation. Mirrors `models.AddSignatureRequest`.
+      description: Request body for signature creation.
       required: [signatory_name, image_url]
       properties:
         signatory_name:
@@ -436,7 +436,7 @@ components:
 
     CreateSignatureRequestRequest:
       type: object
-      description: Request body for signature request creation. Mirrors `models.CreateSignatureRequestRequest`.
+      description: Request body for signature request creation.
       required: [signatory_name, signatory_email]
       properties:
         signatory_name:

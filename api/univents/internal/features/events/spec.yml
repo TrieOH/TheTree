@@ -277,7 +277,7 @@ components:
   schemas:
     CreateEventRequest:
       type: object
-      description: Request body for event creation. Mirrors `models.CreateEventRequest`.
+      description: Request body for event creation.
       required: [full_name, slug]
       properties:
         full_name:
@@ -301,7 +301,7 @@ components:
 
     PatchEventRequest:
       type: object
-      description: Request body for event updates. Mirrors `models.PatchEventRequest`.
+      description: Request body for event updates.
       required: [full_name, slug]
       properties:
         full_name:
@@ -364,7 +364,7 @@ components:
 
     AddEventMemberRequest:
       type: object
-      description: Request body for adding an event member. Mirrors `models.AddEventMemberRequest`.
+      description: Request body for adding an event member.
       required: [email, role]
       properties:
         email:
