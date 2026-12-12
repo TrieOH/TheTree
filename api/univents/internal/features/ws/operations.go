@@ -30,6 +30,7 @@ import (
 	"lib/telemetry"
 	"log/slog"
 	"net/http"
+	idx "sdk/identityx"
 	payssage "sdk/payssage"
 	"sync"
 	"time"
@@ -131,6 +132,20 @@ func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUI
 		return "", time.Time{}, err
 	}
 	return raw, expires, nil
+}
+
+// GetWsToken issues a one-time WS handshake token for the caller's
+// purchase through IssueToken.
+func (o *Operations) GetWsToken(ctx context.Context, purchaseID uuid.UUID) (*models.WsTokenView, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	token, expiresAt, err := o.IssueToken(ctx, purchaseID, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &models.WsTokenView{Token: token, ExpiresAt: expiresAt}, nil
 }
 
 // newToken returns a random URL-safe token. crypto/rand failure is a

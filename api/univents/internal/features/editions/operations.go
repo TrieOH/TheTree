@@ -127,29 +127,30 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchEditionInput
 	return o.Editions.Patch(ctx, existing.ID, edition)
 }
 
-func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) error {
+// Publish publishes a draft edition and answers the event it belongs to.
+func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) (eventID uuid.UUID, err error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
-		return err
+		return uuid.UUID{}, err
 	}
 
 	if !edition.IsDraft {
-		return errs.ErrEditionAlreadyPublished
+		return uuid.UUID{}, errs.ErrEditionAlreadyPublished
 	}
 
 	event, err := o.Events.GetByID(ctx, edition.EventID)
 	if err != nil {
-		return err
+		return uuid.UUID{}, err
 	}
 
 	_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleAdmin)
 	if err != nil {
-		return err
+		return uuid.UUID{}, err
 	}
 
 	err = o.Editions.Publish(ctx, editionID)
 	if err != nil {
-		return err
+		return uuid.UUID{}, err
 	}
 
 	err = o.Badges.AwardStaffBadgesForEdition(ctx, editionID)
@@ -159,7 +160,7 @@ func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) error {
 			telemetry.Err(err))
 	}
 
-	return nil
+	return event.ID, nil
 }
 
 // ListPublicEditions is the listPublicEditions route: ListPublic, tagged so a
@@ -174,9 +175,9 @@ func (o *Operations) ListPublicEditions(ctx context.Context, eventID uuid.UUID) 
 }
 
 // PublishEdition is the publishEdition route: Publish, then a purge of the
-// route's event's editions.
-func (o *Operations) PublishEdition(ctx context.Context, eventID, editionID uuid.UUID) error {
-	err := o.Publish(ctx, editionID)
+// edition's event's editions.
+func (o *Operations) PublishEdition(ctx context.Context, editionID uuid.UUID) error {
+	eventID, err := o.Publish(ctx, editionID)
 	if err != nil {
 		return err
 	}

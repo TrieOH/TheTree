@@ -82,6 +82,13 @@ type WsToken struct {
 	UsedAt     *time.Time `json:"used_at"`
 }
 
+// WsTokenView is getWsToken's answer: the raw one-time token, returned
+// only this once, and when it expires.
+type WsTokenView struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Token     string    `json:"token"`
+}
+
 // ItemAvailability is one purchasable item's stock position:
 // available = base - reserved; nil base = unlimited.
 type ItemAvailability struct {

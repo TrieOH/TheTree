@@ -37,6 +37,9 @@ paths:
 components:
   schemas:
     WsToken:
+      x-go-type: models.WsTokenView
+      x-go-type-import:
+        path: univents/models
       type: object
       description: |
         A one-time WebSocket handshake token for one purchase (split 6):

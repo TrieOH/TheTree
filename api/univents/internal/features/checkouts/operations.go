@@ -287,6 +287,16 @@ func (o *Operations) MyTicket(ctx context.Context, editionID, userID uuid.UUID) 
 	}, nil
 }
 
+// GetEditionMyTicket is the caller's held ticket for the edition through
+// MyTicket; nil when they hold none.
+func (o *Operations) GetEditionMyTicket(ctx context.Context, editionID uuid.UUID) (*models.MyTicket, error) {
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.MyTicket(ctx, editionID, ident.Sub.ID)
+}
+
 // claimGiftByAccountEmail claims the caller's email-only gifted
 // registration in the edition, if any: the caller's account email (from
 // IdentityX) is matched against active gifts (attendee_user_id NULL) and
