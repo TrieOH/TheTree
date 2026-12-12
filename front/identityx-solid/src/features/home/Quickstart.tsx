@@ -1,4 +1,7 @@
-import ArrowRight from "~icons/lucide/arrow-right";
+import {
+  ModernAuth,
+  type AuthPreviewAction,
+} from "@trieoh/identityx-sdk-ts-solid";
 import Check from "~icons/lucide/check";
 import CircleCheck from "~icons/lucide/circle-check";
 import Copy from "~icons/lucide/copy";
@@ -6,10 +9,10 @@ import Maximize from "~icons/lucide/maximize";
 import Minimize from "~icons/lucide/minimize";
 import PanelsTopLeft from "~icons/lucide/panels-top-left";
 import Terminal from "~icons/lucide/terminal";
-import { createSignal, createEffect, onCleanup } from "solid-js";
-import { cn } from "@trieoh/ui-solid";
+import { createSignal, onCleanup, Show } from "solid-js";
+import { Button, Card, cn } from "@trieoh/ui-solid";
 import { Logo } from "./Brand";
-import { action, contentWidth, iconButton } from "./styles";
+import { contentWidth, iconButton } from "./styles";
 
 const install = "npm i @trieoh/identityx-sdk-ts-solid";
 const snippet = `import { AuthProvider, ModernAuth } from
@@ -18,7 +21,7 @@ import "@trieoh/identityx-sdk-ts-solid/styles.css";
 export function App() {
   return (
     <AuthProvider projectId="prj_demo">
-      <ModernAuth initialView="signin" />
+      <ModernAuth compact locale="en" />
     </AuthProvider>
   );
 }`;
@@ -61,8 +64,10 @@ function CopyButton(props: { label: string; text: string; class?: string }) {
 }
 
 function tokenColor(token: string) {
-  if (token.startsWith('"')) return "text-[oklch(0.8_0.1_155)] light:text-emerald-800";
-  if (token === "App") return "text-[oklch(0.85_0.13_70)] light:text-orange-800";
+  if (token.startsWith('"'))
+    return "text-[oklch(0.8_0.1_155)] light:text-emerald-800";
+  if (token === "App")
+    return "text-[oklch(0.85_0.13_70)] light:text-orange-800";
   if (token === "ModernAuth" || token === "AuthProvider")
     return "text-[oklch(0.8_0.1_260)] light:text-blue-800";
   return "text-[oklch(0.78_0.12_300)] light:text-purple-800";
@@ -106,112 +111,66 @@ function Example() {
   );
 }
 
-// Both states share a grid cell so the form keeps its height on completion.
-const loginState =
-  "col-start-1 row-start-1 self-center inert:invisible motion-safe:[&:not([inert])]:animate-[ix-reveal_240ms_ease-out]";
-const loginTitle =
-  "mb-[clamp(14px,2svh,20px)] text-center font-heading text-2xl leading-[1.1] font-[560] tracking-[-0.055em]";
+const previewResults: Record<AuthPreviewAction, string> = {
+  signin: "Sign-in preview complete",
+  github: "GitHub sign-in preview complete",
+  google: "Google sign-in preview complete",
+  signup: "Sign-up preview complete",
+  "forgot-password": "Password reset preview complete",
+};
 
 function LoginPreview() {
-  const [method, setMethod] = createSignal<"email" | "GitHub" | "" | null>(
-    null,
-    { name: "previewMethod" },
-  );
-  let welcome!: HTMLHeadingElement;
-  let complete!: HTMLHeadingElement;
-  createEffect(method, (value) => {
-    if (value === null) return;
-    (value ? complete : welcome).focus({ preventScroll: true });
-  });
+  const [completed, setCompleted] = createSignal<AuthPreviewAction>();
   return (
-    <div
-      class={cn(
-        "ph-no-capture mx-auto my-4 grid w-9/10 max-w-85 grid-cols-1 self-center",
-        "rounded-xl border border-input bg-card p-5 shadow-[0_12px_35px_#0003]",
-        "home-sm:px-7 home-sm:py-[clamp(16px,2.75svh,28px)] home-md:w-[41%]",
-      )}
-    >
-      <div class={cn(loginState, "text-center")} inert={!method()}>
-        <CircleCheck
-          class="mx-auto mb-4.5 text-accent"
-          width={32}
-          height={32}
-          aria-hidden="true"
-        />
-        <h3
-          class={loginTitle}
-          tabindex={-1}
-          ref={(el) => {
-            complete = el;
-          }}
-        >
-          Sign-in preview complete
-        </h3>
-        <p class="mt-3.5 mb-5.5 text-muted-foreground">
-          You tried {method()} sign-in. No account was created.
-        </p>
-        <button
-          type="button"
-          class={action({ size: "form" })}
-          onClick={() => setMethod("")}
-        >
-          Try again
-        </button>
-      </div>
-      <form
-        class={loginState}
-        inert={!!method()}
-        onSubmit={(event) => {
-          event.preventDefault();
-          event.currentTarget.reset();
-          setMethod("email");
-        }}
-        autocomplete="off"
-      >
-        <h3
-          class={loginTitle}
-          tabindex={-1}
-          ref={(el) => {
-            welcome = el;
-          }}
-        >
-          Welcome back
-        </h3>
-        <button
-          type="button"
-          class={action({ size: "form", variant: "outline" })}
-          onClick={() => setMethod("GitHub")}
-        >
-          <Logo name="GitHub" /> Continue with GitHub
-        </button>
-        <div
-          class={cn(
-            "my-[clamp(8px,1.45svh,14px)] flex items-center gap-3 text-xs/normal text-muted-foreground",
-            "before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border",
-          )}
-        >
-          or
-        </div>
-        <label>
-          Email address
-          <input
-            class="mt-1.5 mb-[clamp(12px,1.7svh,16px)] min-h-10.5 w-full rounded-md border border-input px-3.25 placeholder:text-(--dim)"
-            type="email"
-            placeholder="you@example.com"
-            required
+    <Card class="ph-no-capture mx-auto my-4 w-9/10 max-w-90 self-center border-input p-5 shadow-[0_12px_35px_#0002] home-sm:px-7 home-md:w-[41%]">
+      <Show
+        when={completed()}
+        fallback={
+          <ModernAuth
+            compact
+            locale="en"
+            providers={["github"]}
+            preview={setCompleted}
+            labels={{
+              signin: { subtitle: "Demo only. Use sample credentials." },
+              signup: { subtitle: "Demo only. Use sample credentials." },
+              "forgot-password": {
+                subtitle: "Demo only. No email will be sent.",
+              },
+            }}
           />
-        </label>
-        <button type="submit" class={action({ size: "form" })}>
-          Continue <ArrowRight width={16} height={16} aria-hidden="true" />
-        </button>
-      </form>
-    </div>
+        }
+      >
+        {(action) => (
+          <div class="text-center motion-safe:animate-[ix-reveal_240ms_ease-out]">
+            <CircleCheck
+              class="mx-auto mb-4 text-accent"
+              width={32}
+              height={32}
+              aria-hidden="true"
+            />
+            <h3
+              role="status"
+              class="font-heading text-2xl font-semibold tracking-tight"
+            >
+              {previewResults[action()]}
+            </h3>
+            <p class="my-4 text-muted-foreground">
+              This demo stayed in your browser.
+            </p>
+            <Button class="w-full" onClick={() => setCompleted(undefined)}>
+              Try again
+            </Button>
+          </div>
+        )}
+      </Show>
+    </Card>
   );
 }
 
 const bar = "min-h-(--bar) gap-2.5 border-b border-border font-medium";
 const switchButton =
-  "flex items-center gap-2.5 border-b-2 border-transparent text-muted-foreground hover:text-accent aria-pressed:border-accent aria-pressed:text-white";
+  "flex items-center gap-2.5 border-b-2 border-transparent text-muted-foreground hover:text-accent aria-pressed:border-accent aria-pressed:text-foreground";
 const pane =
   "col-start-1 row-start-2 grid min-w-0 max-[861px]:motion-safe:transition-opacity max-[861px]:motion-safe:duration-200 home-md:row-start-1";
 
@@ -248,7 +207,12 @@ export function Quickstart() {
           aria-pressed={!preview() ? "true" : "false"}
           onClick={() => setPreview(false)}
         >
-          <Logo class="text-[#9bbcff] light:text-blue-800" name="Solid" size={20} /> App.tsx
+          <Logo
+            class="text-[#9bbcff] light:text-blue-800"
+            name="Solid"
+            size={20}
+          />{" "}
+          App.tsx
         </button>
         <button
           type="button"
@@ -277,7 +241,12 @@ export function Quickstart() {
           )}
         >
           <span class="flex items-center gap-2.5 self-stretch border-b-2 border-accent px-1">
-            <Logo class="text-[#9bbcff] light:text-blue-800" name="Solid" size={20} /> App.tsx
+            <Logo
+              class="text-[#9bbcff] light:text-blue-800"
+              name="Solid"
+              size={20}
+            />{" "}
+            App.tsx
           </span>
           <CopyButton label="App.tsx" text={snippet} />
         </div>

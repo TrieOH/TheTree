@@ -1,9 +1,11 @@
+import type { ModernAuthProps } from "./ModernAuth";
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { useAuthUI, Button, FormInput, Notice } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernForgotPasswordProps {
+  preview?: ModernAuthProps["preview"];
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   signInRedirect?: () => void;
@@ -21,6 +23,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
     e.preventDefault();
     if (!email()) return setError(ui.text.emailRequired);
     setError("");
+    if (props.preview) return props.preview("forgot-password");
     setLoading(true);
     try {
       const result = await auth.sendForgotPassword(email());
@@ -44,7 +47,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
           label={ui.text.email}
           name="email"
           type="email"
-          autocomplete="email"
+          autocomplete={props.preview ? "off" : "email"}
           value={email()}
           error={error()}
           onInput={(e) => setEmail(e.currentTarget.value)}

@@ -1,3 +1,4 @@
+import type { ModernAuthProps } from "./ModernAuth";
 import { createSignal, onSettled, onCleanup } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { useAuthUI } from "./Shared/ui";
@@ -14,6 +15,7 @@ import type { OAuthProviderI } from "@trieoh/identityx-sdk-ts";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernSignInProps {
+  preview?: ModernAuthProps["preview"];
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   signUpRedirect?: () => void;
@@ -44,7 +46,7 @@ export function ModernSignIn(props: ModernSignInProps) {
     cancelled = true;
   });
   onSettled(() => {
-    if (props.providers) return;
+    if (props.preview || props.providers) return;
     auth
       .getOAuthProviders()
       .then((res) => {
@@ -72,6 +74,7 @@ export function ModernSignIn(props: ModernSignInProps) {
     }
     setPasswordError(password() ? "" : ui.text.passwordRequired);
     if (!email() || !password()) return;
+    if (props.preview) return props.preview("signin");
     setLoading(true);
     try {
       const result = await auth.login(email(), password());
@@ -86,6 +89,7 @@ export function ModernSignIn(props: ModernSignInProps) {
 
   const loginWithProvider = async (provider: OAuthProviderI) => {
     if (loading() || oauthLoading()) return;
+    if (props.preview) return props.preview(provider);
     setOauthLoading(provider);
     try {
       const result = await auth.loginWithProvider(provider);
@@ -123,7 +127,7 @@ export function ModernSignIn(props: ModernSignInProps) {
         name="email"
         type="email"
         value={email()}
-        autocomplete="email"
+        autocomplete={props.preview ? "off" : "email"}
         error={emailError()}
         onInput={(event) => setEmail(event.currentTarget.value)}
       />
@@ -138,7 +142,7 @@ export function ModernSignIn(props: ModernSignInProps) {
           name="password"
           type="password"
           value={password()}
-          autocomplete="current-password"
+          autocomplete={props.preview ? "new-password" : "current-password"}
           error={passwordError()}
           onInput={(event) => setPassword(event.currentTarget.value)}
         />

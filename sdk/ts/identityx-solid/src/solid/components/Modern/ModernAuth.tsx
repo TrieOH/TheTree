@@ -16,7 +16,11 @@ import { ModernForgotPassword } from "./ModernForgotPassword";
 
 export type AuthView = "signin" | "signup" | "forgot-password";
 
+export type AuthPreviewAction = AuthView | "google" | "github";
+
 export interface ModernAuthProps {
+  /** Local demo mode. Skip provider discovery and all submissions. Receives only the action name. */
+  preview?: (action: AuthPreviewAction) => void;
   initialView?: AuthView;
   locale?: AuthLocale;
   /** Customize the title, subtitle and navigation copy for each view. */
@@ -132,6 +136,7 @@ function ModernAuthView(props: ModernAuthProps) {
 
                 {v === "signin" && (
                   <ModernSignIn
+                    preview={props.preview}
                     onSuccess={props.onLoginSuccess}
                     onFailed={props.onFailed}
                     forgotPasswordRedirect={() => setView("forgot-password")}
@@ -142,6 +147,7 @@ function ModernAuthView(props: ModernAuthProps) {
 
                 {v === "signup" && (
                   <ModernSignUp
+                    preview={props.preview}
                     onSuccess={signupSuccess}
                     onFailed={props.onFailed}
                     signInRedirect={() => setView("signin")}
@@ -150,6 +156,7 @@ function ModernAuthView(props: ModernAuthProps) {
 
                 {v === "forgot-password" && (
                   <ModernForgotPassword
+                    preview={props.preview}
                     onFailed={props.onFailed}
                     signInRedirect={() => setView("signin")}
                   />

@@ -15,10 +15,12 @@ test("IdentityX home and auth with the UI library", async (t) => {
     viewport: { width: 320, height: 720 },
   });
   const errors = [];
+  const authRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host === origin) return route.continue();
+    if (pathname.startsWith("/auth/")) authRequests.push(pathname);
     if (pathname === "/auth/oauth-providers")
       return route.fulfill({
         json: { items: [{ provider: "google" }, { provider: "github" }] },
@@ -46,6 +48,37 @@ test("IdentityX home and auth with the UI library", async (t) => {
   const visible = (text) => page.getByText(text).first().waitFor();
   const email = page.locator("input[name=email]");
   await page.goto("/");
+  await click("Preview");
+  await click("Continue with GitHub");
+  await visible("GitHub sign-in preview complete");
+  await click("Try again");
+  await email.fill("preview@example.org");
+  await click("Continue");
+  await click("Change");
+  await email.waitFor();
+  assert.equal(await email.inputValue(), "preview@example.org");
+  await click("Continue");
+  await page.locator("input[name=password]").fill("sample-only");
+  await click("Sign in");
+  await visible("Sign-in preview complete");
+  await click("Try again");
+  await click("Sign up");
+  await visible("Create your account");
+  await email.fill("preview@example.org");
+  await click("Continue");
+  await page.locator("input[name=password]").fill("sample-only");
+  await page.locator("input[name=confirmPassword]").fill("sample-only");
+  await click("Create account");
+  await visible("Sign-up preview complete");
+  await click("Try again");
+  await email.fill("preview@example.org");
+  await click("Continue");
+  await click("Forgot password?");
+  await visible("Forgot your password?");
+  await email.fill("preview@example.org");
+  await click("Send reset link");
+  await visible("Password reset preview complete");
+  assert.deepEqual(authRequests, []);
   await click("Toggle color theme");
   await page.goto("/auth");
   await visible("Continue with Google");

@@ -116,3 +116,11 @@ Override the page copy per view without replacing the heading renderer. Field la
 A Solid 2 consumer imports the package by name. No SDK-specific Vite alias or TypeScript path is required. Use the stylesheet imports above with Tailwind 4.
 
 The workspace package exports source files for live editing. Run `pnpm -C sdk/ts/identityx-solid build` followed by `pnpm -C sdk/ts/identityx-solid pack --pack-destination /tmp` from the repository root. pnpm applies `publishConfig.exports` and resolves catalog versions. Publish the resulting tarball with `npm publish /tmp/trieoh-identityx-sdk-ts-solid-0.18.0.tgz --access public` after testing.
+
+## Interactive demos
+
+Inside an `AuthProvider`, set `preview` to a callback for a local demo. The form still validates fields. It skips provider discovery, redirects and API submissions. Pass the providers to display explicitly. The callback receives only `signin`, `signup`, `forgot-password`, `github` or `google`. Existing session restoration by the enclosing provider is independent.
+
+```tsx
+<ModernAuth compact locale="en" providers={["github"]} preview={setDemoResult} />
+```

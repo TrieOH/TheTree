@@ -1,9 +1,11 @@
+import type { ModernAuthProps } from "./ModernAuth";
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { Button, FormInput, EmailSummary, useAuthUI } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernSignUpProps {
+  preview?: ModernAuthProps["preview"];
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   signInRedirect?: () => void;
@@ -42,6 +44,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
     if (!email() || password().length < 8 || password() !== confirm()) {
       return;
     }
+    if (props.preview) return props.preview("signup");
     setLoading(true);
     try {
       const result = await auth.register(email(), password());
@@ -64,7 +67,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
             label={ui.text.email}
             name="email"
             type="email"
-            autocomplete="email"
+            autocomplete={props.preview ? "off" : "email"}
             value={email()}
             error={emailError()}
             onInput={(e) => setEmail(e.currentTarget.value)}
