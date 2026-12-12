@@ -73,3 +73,17 @@
 [data-theme="light"] .ix-digital::after {
   opacity: 0.6;
 }
+
+/* The document opts in before the app mounts, avoiding native scrollbar flash.
+   Match OverlayScrollbar input query so touch devices retain native bars. */
+@media (hover: hover) and (pointer: fine) {
+  html.overlay-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html.overlay-scrollbar::-webkit-scrollbar,
+  html.overlay-scrollbar body::-webkit-scrollbar {
+    display: none;
+  }
+}

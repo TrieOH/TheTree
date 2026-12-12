@@ -5,7 +5,7 @@ import space from "./features/home/space-grotesk.woff2?url";
 
 export default function Document(props: ParentProps) {
   return (
-    <html lang="en">
+    <html lang="en" class="overlay-scrollbar">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
