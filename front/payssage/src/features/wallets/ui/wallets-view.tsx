@@ -152,13 +152,11 @@ export function WalletsView({
           if (!feeWallet) return;
           onSetFee(feeWallet.id, {
             fee_bps: percentageToBps(Number(payload.fee_bps)),
-            organization_id: feeWallet.organization_id,
           });
           setFeeWallet(null);
         }}
         defaultValues={{
           fee_bps: bpsToPercentage(feeWallet?.fee_bps ?? 0),
-          organization_id: feeWallet?.organization_id,
         }}
         disabled={isSettingFee}
         fields={[
