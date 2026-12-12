@@ -57,8 +57,8 @@ export function usePublishEditionMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ eventId, editionId }: PublishEditionInput) =>
-      publishEditionFn(eventId, editionId),
+    mutationFn: ({ editionId }: PublishEditionInput) =>
+      publishEditionFn(editionId),
     onSuccess: (_res, { eventId }) => {
       void queryClient.invalidateQueries({
         queryKey: editionKeys.adminListByEvent(eventId),
