@@ -149,10 +149,7 @@ function AdminEditionDetailView(): JSX.Element {
     const ed = edition();
     if (!ed) return;
     try {
-      await publishMutation.mutateAsync({
-        eventId: eventId(),
-        editionId: ed.id,
-      });
+      await publishMutation.mutateAsync({ editionId: ed.id });
       setPublishConfirmOpen(false);
     } catch {
       // Handled

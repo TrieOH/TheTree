@@ -20,7 +20,6 @@ export interface PatchEditionInput {
 }
 
 export interface PublishEditionInput {
-  eventId: string;
   editionId: string;
 }
 
@@ -42,10 +41,10 @@ export const patchEditionEffect = (editionId: string, data: PatchEditionRequest)
     ),
   );
 
-export const publishEditionEffect = (eventId: string, editionId: string) =>
+export const publishEditionEffect = (editionId: string) =>
   apiEffect(() =>
     withSpan("action:edition-publish", () =>
-      publishEdition(eventId, editionId).then(orvalData<null>),
+      publishEdition(editionId).then(orvalData<null>),
     ),
   );
 
@@ -83,8 +82,8 @@ export const usePublishEditionMutation = () => {
   const queryClient = useQueryClient();
   return useEffectMutation({
     retryTransient: true,
-    mutationEffect: ({ eventId, editionId }: PublishEditionInput) =>
-      publishEditionEffect(eventId, editionId).pipe(
+    mutationEffect: ({ editionId }: PublishEditionInput) =>
+      publishEditionEffect(editionId).pipe(
         Effect.tap(() =>
           Effect.sync(() => {
             queryClient.invalidateQueries({
