@@ -404,6 +404,7 @@ components:
         title: Event Slug Taken
         description: "Another event already uses this slug."
         error: ErrEventSlugTaken
+        constraints: [idx_events_slug_unique]
         detail: "another event already uses this slug, and slugs are unique; choose a different slug"
 
     RemoveEventOwner:
@@ -422,4 +423,5 @@ components:
         title: Event Member Exists
         description: "The person is already a member of the event."
         error: ErrEventMemberExists
+        constraints: [idx_one_event_member_per_event]
         detail: "this person is already a member of the event; to change their role, update their membership instead of adding them again"

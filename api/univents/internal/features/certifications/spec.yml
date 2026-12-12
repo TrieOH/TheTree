@@ -634,6 +634,7 @@ components:
         title: Certification Program Linked
         description: "The program is already linked to the certificate template."
         error: ErrCertificationProgramLinked
+        constraints: [idx_cert_template_program_unique]
         detail: "this program is already linked to the certificate template, so there is nothing to add"
 
     CertificateAlreadyIssued:
@@ -643,6 +644,7 @@ components:
         title: Certificate Already Issued
         description: "The person already holds this certificate."
         error: ErrCertificateAlreadyIssued
+        constraints: [idx_one_cert_per_registration_per_template, idx_one_cert_per_user_per_program, idx_one_edition_cert_per_registration]
         detail: "this person already holds this certificate, so a second one isn't issued"
 
     VerificationHashTaken:
@@ -652,4 +654,5 @@ components:
         title: Verification Hash Taken
         description: "Another certificate already uses this verification code."
         error: ErrVerificationHashTaken
+        constraints: [idx_certifications_verification_hash]
         detail: "another certificate already uses this verification code; issue the certificate again to get a new code"

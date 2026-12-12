@@ -22,6 +22,7 @@ components:
         title: Edition Overlap
         description: "This edition's dates overlap with another edition of the same event."
         error: ErrEditionOverlap
+        constraints: [excl_editions_no_overlap]
         detail: "this edition's dates overlap another edition of the same event; pick dates that don't overlap"
     TicketHeld:
       x-problem:
@@ -30,6 +31,7 @@ components:
         title: Ticket Held
         description: "This person already has a ticket for this edition."
         error: ErrTicketHeld
+        constraints: [uniq_registrations_active_per_edition_attendee, uniq_registrations_active_email_per_edition]
         detail: "this person already holds a ticket for this edition, and each person holds one"
     ProductCodeTaken:
       x-problem:
@@ -38,6 +40,7 @@ components:
         title: Product Code Taken
         description: "A product with this vendor code already exists in this edition."
         error: ErrProductCodeTaken
+        constraints: [uniq_products_edition_vendor_code]
         detail: "another product in this edition already uses this vendor code; choose a different code"
     VariantCodeTaken:
       x-problem:
@@ -46,6 +49,7 @@ components:
         title: Variant Code Taken
         description: "A product variant with this vendor code already exists in this edition."
         error: ErrVariantCodeTaken
+        constraints: [uniq_product_variants_edition_vendor_code]
         detail: "another product variant in this edition already uses this vendor code; choose a different code"
     OccurrenceRegistrationTaken:
       x-problem:
@@ -54,6 +58,7 @@ components:
         title: Occurrence Registration Taken
         description: "This person is already registered for this activity occurrence."
         error: ErrOccurrenceRegistrationTaken
+        constraints: [uniq_program_participations_active_per_occurrence_attendee]
         detail: "this person is already registered for this session of the activity"
     IdempotencyKeyUsed:
       x-problem:
@@ -62,6 +67,7 @@ components:
         title: Idempotency Key Used
         description: "This idempotency key has already been used."
         error: ErrIdempotencyKeyUsed
+        constraints: [uniq_signature_requests_idempotency_key]
         detail: "a signature request with this idempotency key already exists; reuse it, or send a new key for a new request"
     BadgeEmitted:
       x-problem:
@@ -70,6 +76,7 @@ components:
         title: Badge Emitted
         description: "This person already has a badge for this edition and origin."
         error: ErrBadgeEmitted
+        constraints: [uniq_badge_emissions_edition_user_origin]
         detail: "this person already has this badge for this edition; badges are updated in place, not emitted twice"
     BadgeTemplateScopeTaken:
       x-problem:
@@ -78,6 +85,7 @@ components:
         title: Badge Template Scope Taken
         description: "This edition already has a template for this scope (default, ticket type, or staff)."
         error: ErrBadgeTemplateScopeTaken
+        constraints: [idx_one_badge_template_per_scope]
         detail: "this edition already has a badge template for this scope (the default, this ticket type, or staff); edit that template instead"
     PendingPurchaseExists:
       x-problem:
@@ -86,6 +94,7 @@ components:
         title: Pending Purchase Exists
         description: "This person already has a pending purchase for this edition."
         error: ErrPendingPurchaseExists
+        constraints: [uniq_purchases_pending_per_purchaser_edition]
         detail: "this person already has a pending purchase for this edition; pay for or cancel it before starting another"
     TicketUnitInPurchase:
       x-problem:
@@ -94,6 +103,7 @@ components:
         title: Ticket Unit In Purchase
         description: "This ticket is already in this purchase for this person."
         error: ErrTicketUnitInPurchase
+        constraints: [uniq_purchase_items_ticket_unit]
         detail: "this purchase already has this ticket for this person; each person gets one ticket"
     ProductLineInPurchase:
       x-problem:
@@ -102,6 +112,7 @@ components:
         title: Product Line In Purchase
         description: "This product is already in this purchase."
         error: ErrProductLineInPurchase
+        constraints: [uniq_purchase_items_product_line]
         detail: "this purchase already has a line for this product; change that line's quantity instead"
     WSTokenIssued:
       x-problem:
@@ -110,6 +121,7 @@ components:
         title: WS Token Issued
         description: "This webhook token has already been issued."
         error: ErrWSTokenIssued
+        constraints: [uniq_ws_tokens_token_hash]
         detail: "this live-updates token was already issued; request a new token"
 
 # Named errors answered by a shared problem (api/problems.yml), each
@@ -130,21 +142,57 @@ x-shared-errors:
     ErrSignatureNotFound: "signature not found"
     ErrWSTokenNotFound: "live-updates token not found"
   validation:
-    ErrInvalidEventStatus: "event status must be one of: draft, active, discontinued"
-    ErrPublicKeyNeedsSeller: "an event's Payssage public key requires a connected seller"
-    ErrInvalidEventMemberRole: "member role must be one of: owner, admin, staff"
-    ErrEditionDates: "edition end date must be after the start date"
-    ErrRegistrationAfterStart: "registration opening date must be before or equal to the edition start date"
-    ErrInvalidRegistrationStatus: "registration status must be one of: pending, confirmed, cancelled, expired"
-    ErrInvalidProductPurchaseStatus: "product purchase status must be one of: pending, confirmed, cancelled, expired"
-    ErrInvalidProgramKind: "program kind must be one of: activity, checkpoint"
-    ErrOccurrenceDates: "program occurrence end time must be after the start time"
-    ErrInvalidParticipationStatus: "participation status must be one of: registered, attended, no_show, cancelled"
-    ErrInvalidSignatureRequestStatus: "signature request status must be one of: pending, completed, expired, cancelled"
-    ErrInvalidCertificationKind: "certification template kind must be one of: edition_attendance, program_attendance"
-    ErrInvalidBadgeEmissionOrigin: "badge emission origin must be one of: participant, staff"
-    ErrInvalidBadgeEmissionStatus: "badge emission status must be one of: active, revoked"
-    ErrInvalidBadgeTemplateScope: "badge template scope must be the edition default (null) or staff (staff, without a ticket type)"
-    ErrInvalidPurchaseStatus: "purchase status must be one of: pending, approved, expired, cancelled, failed, rejected, refunded"
-    ErrInvalidPurchaseItemType: "purchase item type must be one of: ticket, product"
-    ErrPurchaseItemQuantity: "purchase item quantity must be greater than zero"
+    ErrInvalidEventStatus:
+      detail: "event status must be one of: draft, active, discontinued"
+      constraints: [chk_event_status_valid]
+    ErrPublicKeyNeedsSeller:
+      detail: "an event's Payssage public key requires a connected seller"
+      constraints: [chk_event_payments_public_key_requires_seller]
+    ErrInvalidEventMemberRole:
+      detail: "member role must be one of: owner, admin, staff"
+      constraints: [chk_event_members_role_valid]
+    ErrEditionDates:
+      detail: "edition end date must be after the start date"
+      constraints: [chk_editions_dates_valid]
+    ErrRegistrationAfterStart:
+      detail: "registration opening date must be before or equal to the edition start date"
+      constraints: [chk_editions_registration_before_start]
+    ErrInvalidRegistrationStatus:
+      detail: "registration status must be one of: pending, confirmed, cancelled, expired"
+      constraints: [chk_registrations_status_valid]
+    ErrInvalidProductPurchaseStatus:
+      detail: "product purchase status must be one of: pending, confirmed, cancelled, expired"
+      constraints: [chk_product_purchases_status_valid]
+    ErrInvalidProgramKind:
+      detail: "program kind must be one of: activity, checkpoint"
+      constraints: [chk_programs_kind_valid]
+    ErrOccurrenceDates:
+      detail: "program occurrence end time must be after the start time"
+      constraints: [chk_program_occurrences_dates_valid]
+    ErrInvalidParticipationStatus:
+      detail: "participation status must be one of: registered, attended, no_show, cancelled"
+      constraints: [chk_program_participations_status_valid]
+    ErrInvalidSignatureRequestStatus:
+      detail: "signature request status must be one of: pending, completed, expired, cancelled"
+      constraints: [chk_signature_requests_status_valid]
+    ErrInvalidCertificationKind:
+      detail: "certification template kind must be one of: edition_attendance, program_attendance"
+      constraints: [chk_certification_templates_kind_valid]
+    ErrInvalidBadgeEmissionOrigin:
+      detail: "badge emission origin must be one of: participant, staff"
+      constraints: [chk_badge_emissions_origin_valid]
+    ErrInvalidBadgeEmissionStatus:
+      detail: "badge emission status must be one of: active, revoked"
+      constraints: [chk_badge_emissions_status_valid]
+    ErrInvalidBadgeTemplateScope:
+      detail: "badge template scope must be the edition default (null) or staff (staff, without a ticket type)"
+      constraints: [chk_badge_template_scope_valid]
+    ErrInvalidPurchaseStatus:
+      detail: "purchase status must be one of: pending, approved, expired, cancelled, failed, rejected, refunded"
+      constraints: [chk_purchases_status_valid]
+    ErrInvalidPurchaseItemType:
+      detail: "purchase item type must be one of: ticket, product"
+      constraints: [chk_purchase_items_type_valid]
+    ErrPurchaseItemQuantity:
+      detail: "purchase item quantity must be greater than zero"
+      constraints: [chk_purchase_items_quantity_positive]

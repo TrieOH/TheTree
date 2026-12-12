@@ -290,6 +290,7 @@ components:
         title: Invalid Domain
         description: "The domain isn't a hostname IdentityX can verify."
         error: ErrInvalidDomain
+        constraints: [chk_project_domain_token]
         detail: "the domain must be a hostname with at least two labels, like app.example.com; IPs, localhost and wildcards can't be verified"
 
     DomainNotSet:

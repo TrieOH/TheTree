@@ -3,10 +3,10 @@ package app_test
 import (
 	"context"
 	"testing"
+	"univents/internal/problems"
 
 	"lib/database"
 	"lib/testdb"
-	"univents/internal/app"
 )
 
 // TestConstraintsMatchSchema — the registry and the migrated schema name
@@ -14,7 +14,7 @@ import (
 // 500, and an entry naming nothing is one renamed or dropped.
 func TestConstraintsMatchSchema(t *testing.T) {
 	db := testdb.Postgres(t, "../../db/migrations")
-	missing, unknown, err := database.RegistryDrift(context.Background(), db, app.Constraints())
+	missing, unknown, err := database.RegistryDrift(context.Background(), db, problems.Constraints())
 	if err != nil {
 		t.Fatal(err)
 	}

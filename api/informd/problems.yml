@@ -47,6 +47,7 @@ components:
         title: Form Name Taken
         description: "A form with this name already exists in this namespace."
         error: ErrFormNameTaken
+        constraints: [uniq_form_name_per_namespace]
         detail: "this namespace already has a form with this name; choose a different name"
     FieldKeyTaken:
       x-problem:
@@ -55,6 +56,7 @@ components:
         title: Field Key Taken
         description: "A field with this key already exists in this step."
         error: ErrFieldKeyTaken
+        constraints: [uniq_key_per_step]
         detail: "this step already has a field with this key, and keys are unique within a step; choose a different key"
     NamespaceNameTaken:
       x-problem:
@@ -63,6 +65,7 @@ components:
         title: Namespace Name Taken
         description: "A namespace with this name already exists."
         error: ErrNamespaceNameTaken
+        constraints: [uniq_namespace_name_per_user]
         detail: "a namespace with this name already exists; choose a different name"
     FieldAlreadyAnswered:
       x-problem:
@@ -71,6 +74,7 @@ components:
         title: Field Already Answered
         description: "This field already has an answer in this response."
         error: ErrFieldAlreadyAnswered
+        constraints: [uniq_answer_per_field_per_response]
         detail: "this response already has an answer for this field; update that answer instead of adding another"
     ResponderEmailTaken:
       x-problem:
@@ -79,6 +83,7 @@ components:
         title: Responder Email Taken
         description: "A responder with this email already exists on this system."
         error: ErrResponderEmailTaken
+        constraints: [uniq_responder_email_on_system]
         detail: "a responder with this email already exists; reuse that responder instead of creating another"
     InviteTokenTaken:
       x-problem:
@@ -87,6 +92,7 @@ components:
         title: Invite Token Taken
         description: "An invite with this token already exists."
         error: ErrInviteTokenTaken
+        constraints: [form_invites_token_key]
         detail: "an invite with this token already exists; create the invite again to get a new token"
 
 # Named errors answered by a shared problem (api/problems.yml), each
@@ -102,13 +108,33 @@ x-shared-errors:
     ErrResponseNotFound: "response not found"
     ErrResponderNotFound: "responder not found"
   validation:
-    ErrInvalidFormStatus: "status must be one of: draft, open, closed, archived"
-    ErrInvalidFormStatusState: "opened_at, closed_at or archived_at must be set when status is open, closed or archived"
-    ErrInvalidFieldType: "field type must be one of: string, email, int, float, bool, date, time, datetime, select, file, phone, url"
-    ErrInvalidFieldKeyFormat: "field key must start with a letter or underscore and contain only lowercase letters, digits and underscores"
-    ErrInvalidSelectBehavior: "select fields must have a behaviour of checkbox or radio"
-    ErrEmptySelectOptions: "select fields must have a non-empty options array"
-    ErrInvalidSelectType: "select_type must be one of: email, int, float, date, time, datetime, phone, url"
-    ErrInvalidNamespaceMemberRole: "namespace member role must be one of: owner, admin, member"
-    ErrInvalidFormMemberRole: "form member role must be one of: owner, admin, member"
-    ErrInviteBothNamed: "an invite cannot have both responder_id and email set"
+    ErrInvalidFormStatus:
+      detail: "status must be one of: draft, open, closed, archived"
+      constraints: [chk_forms_valid_status]
+    ErrInvalidFormStatusState:
+      detail: "opened_at, closed_at or archived_at must be set when status is open, closed or archived"
+      constraints: [chk_forms_valid_status_state]
+    ErrInvalidFieldType:
+      detail: "field type must be one of: string, email, int, float, bool, date, time, datetime, select, file, phone, url"
+      constraints: [chk_fields_type]
+    ErrInvalidFieldKeyFormat:
+      detail: "field key must start with a letter or underscore and contain only lowercase letters, digits and underscores"
+      constraints: [chk_fields_key_format]
+    ErrInvalidSelectBehavior:
+      detail: "select fields must have a behaviour of checkbox or radio"
+      constraints: [chk_select_behaviour]
+    ErrEmptySelectOptions:
+      detail: "select fields must have a non-empty options array"
+      constraints: [chk_select_options]
+    ErrInvalidSelectType:
+      detail: "select_type must be one of: email, int, float, date, time, datetime, phone, url"
+      constraints: [chk_select_value_type]
+    ErrInvalidNamespaceMemberRole:
+      detail: "namespace member role must be one of: owner, admin, member"
+      constraints: [chk_valid_namespace_member_role]
+    ErrInvalidFormMemberRole:
+      detail: "form member role must be one of: owner, admin, member"
+      constraints: [chk_valid_form_member_role]
+    ErrInviteBothNamed:
+      detail: "an invite cannot have both responder_id and email set"
+      constraints: [chk_invite_not_both_named]

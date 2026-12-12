@@ -374,4 +374,5 @@ components:
         title: Edition Slug Taken
         description: "Another edition of the event already uses this slug."
         error: ErrEditionSlugTaken
+        constraints: [idx_edition_slug_unique]
         detail: "this event already has an edition with this slug; choose a different slug"
