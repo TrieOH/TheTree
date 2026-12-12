@@ -7,15 +7,7 @@ A backend has two sources of truth: its OpenAPI spec and its SQL. Most of the co
 
 ## Where the spec lives
 
-Each backend's `api-spec.yml` holds what's shared: the API's description, its security schemes, and the schemas and parameters that more than one feature uses. Its `paths` only point to the features' own files:
-
-```yaml
-# api/informd/api-spec.yml
-paths:
-  # ...
-  /forms/{form_id}/steps:
-    $ref: './internal/features/steps/spec.yml#/paths/~1forms~1{form_id}~1steps'
-```
+Each backend's `api-spec.yml` holds what's shared: the API's description, its security schemes, and the schemas and parameters that more than one feature uses. Its `paths` list only the routes served outside the features, `/health` and `/docs/openapi.yml`. problemgen adds every feature's paths to the bundle, in folder order, and fails when two files declare the same path.
 
 The feature's `spec.yml` holds the real operation, next to the Go code that serves it (ADR-0021):
 

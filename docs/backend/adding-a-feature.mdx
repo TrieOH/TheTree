@@ -12,7 +12,6 @@ You touch these files, in this order:
 | `db/migrations/NNN_labels.sql` | The table |
 | `db/queries/labels.sql` | The queries |
 | `internal/features/labels/spec.yml` | The routes, schemas and problems |
-| `api-spec.yml` | One `$ref` per path |
 | `models/labels.go`, `ports/labels.go` | The domain type and the repo interface |
 | `internal/features/labels/repo.go`, `operations.go` | The code (`just gen` writes the handlers) |
 | `internal/app/build.go` | The wiring |
@@ -55,15 +54,7 @@ ORDER BY name;
 
 ### Describe the routes
 
-Create `internal/features/labels/spec.yml` with the paths, the request schemas, and any problems only this feature answers. Then point `api-spec.yml` at each path:
-
-```yaml
-# api/informd/api-spec.yml
-paths:
-  # ...
-  /forms/{form_id}/labels:
-    $ref: './internal/features/labels/spec.yml#/paths/~1forms~1{form_id}~1labels'
-```
+Create `internal/features/labels/spec.yml` with the paths, the request schemas, and any problems only this feature answers. `just gen` adds its paths to the bundled spec, so `api-spec.yml` needs no change. Two files declaring the same path fail the build.
 
 The not-found error goes under `x-shared-errors` in `api/informd/problems.yml`. The constraint's error goes there too, or in the feature's spec as an `x-problem` with its own slug:
 

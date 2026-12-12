@@ -45,12 +45,7 @@ Routes start in the spec, not in Go. Add the path to the feature's `spec.yml`:
                 $ref: '../../../api-spec.yml#/components/schemas/Project'
 ```
 
-Then point `api-spec.yml` at it, next to the other project paths:
-
-```yaml
-  /projects/{project_id}:
-    $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}'
-```
+That's all the spec needs: `just gen` adds every feature's paths to the bundled spec, so `api-spec.yml` stays as it is.
 
 `x-problems` lists the problems the handler can answer, by slug. The ones answered before it runs (auth, the scope, a bad body, a 500) come from the spec and aren't listed. The shared problems live in `api/problems.yml`.
 

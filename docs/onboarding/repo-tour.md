@@ -26,7 +26,7 @@ Every API has the same layout. Using `api/identityx`:
 
 | Path | What it is |
 | --- | --- |
-| `api-spec.yml` | The OpenAPI spec. It pulls in each feature's `spec.yml`. |
+| `api-spec.yml` | The shared part of the OpenAPI spec. `just gen` adds each feature's `spec.yml` paths to it. |
 | `problems.yml` | The errors only this API returns |
 | `cmd/identityx/` | `main`, the entry point |
 | `internal/app/` | Startup: wiring, auth middleware, and the error mapper |
