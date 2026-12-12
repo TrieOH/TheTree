@@ -1,3 +1,4 @@
+import { DataView, Notice } from "./Shared";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 export interface ModernProfileProps {
@@ -19,10 +20,8 @@ export function ModernProfile(props: ModernProfileProps) {
         .then(setProfile);
   });
   return (
-    <Show when={profile()?.success} fallback={<p>Perfil indisponível.</p>}>
-      <pre class="max-h-96 overflow-auto rounded bg-muted p-4 text-xs">
-        {JSON.stringify(profile()?.data, null, 2)}
-      </pre>
+    <Show when={profile()?.success} fallback={<Notice tone="info">Perfil indisponível.</Notice>}>
+      <DataView data={profile()?.data} />
     </Show>
   );
 }

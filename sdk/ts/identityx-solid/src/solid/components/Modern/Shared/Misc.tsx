@@ -1,6 +1,7 @@
 import { createComponent } from "solid-js";
 import {
   DefaultDivider,
+  DefaultDataView, type DataViewProps,
   DefaultHeading, type HeadingProps, type EmailSummaryProps,
   DefaultLinkButton,
   DefaultNotice,
@@ -10,7 +11,7 @@ import {
 } from "./DefaultMisc";
 import { useAuthUI } from "./ui";
 
-export type { HeadingProps, EmailSummaryProps, DividerProps, LinkButtonProps, NoticeProps };
+export type { DataViewProps, HeadingProps, EmailSummaryProps, DividerProps, LinkButtonProps, NoticeProps };
 
 export function Divider(props: DividerProps) {
   const ui = useAuthUI();
@@ -40,4 +41,8 @@ export function DefaultEmailSummary(props: EmailSummaryProps) {
 
 export function EmailSummary(props: EmailSummaryProps) {
   return createComponent(useAuthUI().components.EmailSummary ?? DefaultEmailSummary, props);
+}
+
+export function DataView(props: DataViewProps) {
+  return createComponent(useAuthUI().components.DataView ?? DefaultDataView, props);
 }

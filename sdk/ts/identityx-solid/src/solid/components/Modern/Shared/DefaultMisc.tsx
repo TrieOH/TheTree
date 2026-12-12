@@ -73,3 +73,15 @@ export interface EmailSummaryProps {
   email: string;
   onEdit: () => void;
 }
+
+export interface DataViewProps {
+  data: unknown;
+}
+
+export function DefaultDataView(props: DataViewProps) {
+  return (
+    <pre class="max-h-96 overflow-auto rounded bg-muted p-4 text-xs">
+      {JSON.stringify(props.data, null, 2)}
+    </pre>
+  );
+}

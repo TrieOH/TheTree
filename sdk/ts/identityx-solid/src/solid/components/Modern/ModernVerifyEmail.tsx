@@ -1,6 +1,6 @@
 import { createSignal, onSettled } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button } from "./Shared";
+import { useAuthUI, Heading, Button } from "./Shared";
 import { Loader2, CheckCircle2, XCircle, ArrowRight } from "./Shared/Icons";
 
 export interface ModernVerifyEmailProps {
@@ -10,6 +10,7 @@ export interface ModernVerifyEmailProps {
 }
 
 export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [status, setStatus] = createSignal<"loading" | "success" | "error">("loading");
   const [message, setMessage] = createSignal("Verificando seu e-mail...");
@@ -64,14 +65,9 @@ export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
         )}
 
         <div class="space-y-2">
-          <h1 class="font-heading text-2xl font-bold tracking-tight">
-            {status() === "loading" ? "Verificando..."
-              : status() === "success" ? "Tudo certo!"
-                : "Ops, algo deu errado"}
-          </h1>
-          <p class="text-muted-foreground text-sm max-w-62.5 mx-auto">
-            {message()}
-          </p>
+          <Heading compact={ui.compact} subtitle={message()} title={
+            status() === "loading" ? "Verificando..." : status() === "success" ? "Tudo certo!" : "Ops, algo deu errado"
+          } />
         </div>
 
         {status() === "error" && (

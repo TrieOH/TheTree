@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button, FormError, FormInput } from "./Shared";
+import { useAuthUI, Button, FormInput, Notice } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernForgotPasswordProps {
@@ -10,6 +10,7 @@ export interface ModernForgotPasswordProps {
 }
 
 export function ModernForgotPassword(props: ModernForgotPasswordProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [email, setEmail] = createSignal("");
   const [error, setError] = createSignal("");
@@ -19,6 +20,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (!email()) return setError("E-mail é obrigatório");
+    setError("");
     setLoading(true);
     try {
       const result = await auth.sendForgotPassword(email());
@@ -35,11 +37,9 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
   };
 
   return (
-    <form onSubmit={submit} class="space-y-4">
+    <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
       {successMessage() && (
-        <div class="p-4 bg-primary/10 text-primary rounded-md text-sm text-center">
-          {successMessage()}
-        </div>
+        <Notice tone="success">{successMessage()}</Notice>
       )}
 
       <div class="space-y-1">
@@ -49,12 +49,11 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
           type="email"
           autocomplete="email"
           value={email()}
-          error={!!error()}
+          error={error()}
           onInput={(e) => setEmail(e.currentTarget.value)}
         />
-        <FormError id="email-error" message={error()} />
       </div>
-      
+
       <Button
         type="submit"
         disabled={loading() || !!successMessage()}

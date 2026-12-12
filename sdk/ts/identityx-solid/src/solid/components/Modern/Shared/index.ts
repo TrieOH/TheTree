@@ -9,4 +9,4 @@ export { DefaultFormInput } from "./DefaultFormInput";
 export { DefaultButton } from "./DefaultButton";
 export { DefaultOAuthProviderButton } from "./DefaultOAuthProviderButton";
 export * from "./Misc";
-export { DefaultHeading, DefaultDivider, DefaultLinkButton, DefaultNotice } from "./DefaultMisc";
+export { DefaultDataView, DefaultHeading, DefaultDivider, DefaultLinkButton, DefaultNotice } from "./DefaultMisc";

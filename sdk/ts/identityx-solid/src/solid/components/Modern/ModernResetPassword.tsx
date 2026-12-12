@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button, FormError, FormInput } from "./Shared";
+import { useAuthUI, Button, Notice, FormInput, LinkButton } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernResetPasswordProps {
@@ -11,6 +11,7 @@ export interface ModernResetPasswordProps {
 }
 
 export function ModernResetPassword(props: ModernResetPasswordProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [password, setPassword] = createSignal("");
   const [confirm, setConfirm] = createSignal("");
@@ -42,11 +43,11 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
 
   return (
     <>
-      <form onSubmit={submit} class="space-y-4">
+      <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
         {success() && (
-          <div class="p-4 bg-emerald-500/10 text-emerald-600 rounded-md text-sm text-center">
+          <Notice tone="success">
             Senha redefinida com sucesso!
-          </div>
+          </Notice>
         )}
 
         <div class="space-y-1">
@@ -65,10 +66,10 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
             name="confirmPassword"
             type="password"
             autocomplete="new-password"
+            error={error()}
             value={confirm()}
             onInput={(e) => setConfirm(e.currentTarget.value)}
           />
-          <FormError message={error()} />
         </div>
 
         <Button
@@ -89,13 +90,9 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
       
       {props.signInRedirect && (
         <div class="mt-6 text-center">
-          <button
-            type="button"
-            onClick={props.signInRedirect}
-            class="text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
-          >
+          <LinkButton tone="muted" onClick={props.signInRedirect}>
             Voltar para o login
-          </button>
+          </LinkButton>
         </div>
       )}
     </>

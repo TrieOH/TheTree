@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button, FormInput } from "./Shared";
+import { Button, FormInput, DataView } from "./Shared";
 export interface ModernIntrospectProps {
   data?: unknown;
 }
@@ -21,9 +21,7 @@ export function ModernIntrospect(props: ModernIntrospectProps) {
       />
       <Button onClick={() => void load()}>Consultar</Button>
       {data() && (
-        <pre class="max-h-96 overflow-auto rounded bg-muted p-4 text-xs">
-          {JSON.stringify(data(), null, 2)}
-        </pre>
+        <DataView data={data()} />
       )}
     </div>
   );

@@ -1,6 +1,8 @@
-import { createSignal, onSettled } from "solid-js";
+import { createSignal, onSettled, onCleanup } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { FormError, FormInput, OAuthDivider, Button } from "./Shared";
+import { useAuthUI } from "./Shared/ui";
+import { ViewTransition } from "./Shared/motion";
+import { EmailSummary, FormInput, OAuthDivider, Button, LinkButton } from "./Shared";
 import { OAuthProviderButton } from "./Shared/OAuthProviderButton";
 import type { OAuthProviderI } from "@trieoh/identityx-sdk-ts";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
@@ -15,17 +17,22 @@ export interface ModernSignInProps {
 
 export function ModernSignIn(props: ModernSignInProps) {
   const { auth } = useAuth();
+  const ui = useAuthUI();
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [emailError, setEmailError] = createSignal("");
   const [passwordError, setPasswordError] = createSignal("");
   const [loading, setLoading] = createSignal(false);
+  // Compact mode is email-first: pick a provider or enter the email, then the password.
+  const [step, setStep] = createSignal<"email" | "password">("email");
+  const emailStep = () => !ui.compact || step() === "email";
   const [oauthLoading, setOauthLoading] = createSignal<OAuthProviderI | null>(null);
   const [providers, setProviders] = createSignal<OAuthProviderI[]>(props.providers ?? []);
 
+  let cancelled = false;
+  onCleanup(() => { cancelled = true; });
   onSettled(() => {
     if (props.providers) return;
-    let cancelled = false;
     auth.getOAuthProviders().then((res) => {
       if (!cancelled && res.success) {
         setProviders(
@@ -39,7 +46,12 @@ export function ModernSignIn(props: ModernSignInProps) {
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
+    if (loading() || oauthLoading()) return;
     setEmailError(email() ? "" : "E-mail é obrigatório");
+    if (ui.compact && step() === "email") {
+      if (email()) setStep("password");
+      return;
+    }
     setPasswordError(password() ? "" : "A senha é obrigatória");
     if (!email() || !password()) return;
     setLoading(true);
@@ -55,6 +67,7 @@ export function ModernSignIn(props: ModernSignInProps) {
   };
 
   const loginWithProvider = async (provider: OAuthProviderI) => {
+    if (loading() || oauthLoading()) return;
     setOauthLoading(provider);
     try {
       const result = await auth.loginWithProvider(provider);
@@ -68,21 +81,39 @@ export function ModernSignIn(props: ModernSignInProps) {
     }
   };
 
-  return (
-    <form onSubmit={submit} class="space-y-4">
-      <div class="space-y-1">
-        <FormInput
-          label="E-mail"
-          name="email"
-          type="email"
-          value={email()}
-          autocomplete="email"
-          error={!!emailError()}
-          onInput={(event) => setEmail(event.currentTarget.value)}
-        />
-        <FormError id="email-error" message={emailError()} />
-      </div>
+  const oauth = () =>
+    providers().length > 0 && (
+        <>
+          {!ui.compact && <OAuthDivider />}
+          <div class="flex flex-col gap-2">
+            {providers().map((provider) => (
+              <OAuthProviderButton
+                provider={provider}
+                onClick={() => loginWithProvider(provider)}
+                isLoading={oauthLoading() === provider}
+              />
+            ))}
+          </div>
+          {ui.compact && <OAuthDivider />}
+        </>
+      );
 
+  const emailField = () => (
+    <div class="space-y-1">
+      <FormInput
+        label="E-mail"
+        name="email"
+        type="email"
+        value={email()}
+        autocomplete="email"
+        error={emailError()}
+        onInput={(event) => setEmail(event.currentTarget.value)}
+      />
+    </div>
+  );
+
+  const passwordFields = () => (
+    <>
       <div class="space-y-1">
         <FormInput
           label="Senha"
@@ -90,22 +121,48 @@ export function ModernSignIn(props: ModernSignInProps) {
           type="password"
           value={password()}
           autocomplete="current-password"
-          error={!!passwordError()}
+          error={passwordError()}
           onInput={(event) => setPassword(event.currentTarget.value)}
         />
-        <FormError id="password-error" message={passwordError()} />
       </div>
 
       {props.forgotPasswordRedirect && (
         <div class="flex justify-end">
-          <button
-            type="button"
-            onClick={props.forgotPasswordRedirect}
-            class="text-xs text-primary hover:underline font-medium"
-          >
+          <LinkButton onClick={props.forgotPasswordRedirect} class="text-xs">
             Esqueceu a senha?
-          </button>
+          </LinkButton>
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
+      {ui.compact ? (
+        <ViewTransition value={step()}>
+          {(currentStep) =>
+            currentStep === "email" ? (
+              <div class="space-y-3">
+                {oauth()}
+                {emailField()}
+              </div>
+            ) : (
+              <div class="space-y-3">
+                <EmailSummary email={email()} onEdit={() => {
+                  setPassword("");
+                  setPasswordError("");
+                  setStep("email");
+                }} />
+                {passwordFields()}
+              </div>
+            )
+          }
+        </ViewTransition>
+      ) : (
+        <>
+          {emailField()}
+          {passwordFields()}
+        </>
       )}
 
       <Button
@@ -117,26 +174,13 @@ export function ModernSignIn(props: ModernSignInProps) {
           <Loader2 class="w-5 h-5 animate-spin" />
         ) : (
           <>
-            Entrar
+            {emailStep() && ui.compact ? "Continuar" : "Entrar"}
             <ArrowRight class="w-4 h-4" />
           </>
         )}
       </Button>
 
-      {providers().length > 0 && (
-        <>
-          <OAuthDivider />
-          <div class="flex flex-col gap-2">
-            {providers().map((provider) => (
-              <OAuthProviderButton
-                provider={provider}
-                onClick={() => loginWithProvider(provider)}
-                isLoading={oauthLoading() === provider}
-              />
-            ))}
-          </div>
-        </>
-      )}
+      {!ui.compact && oauth()}
     </form>
   );
 }
