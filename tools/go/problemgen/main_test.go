@@ -751,3 +751,64 @@ func TestCapitalized(t *testing.T) {
 		}
 	}
 }
+
+// TestConstraints pins where Constraints comes from: the constraints a
+// problem's x-problem and an x-shared-errors entry declare, sorted, each
+// with the error its violation surfaces as. The bundle doesn't publish them.
+func TestConstraints(t *testing.T) {
+	own := strings.Replace(namedProblems, "        error: ErrAddSelf\n", "        error: ErrAddSelf\n        constraints: [uniq_member, chk_not_self]\n", 1) + `
+x-shared-errors:
+  validation:
+    ErrInvalidStatus:
+      detail: "status must be one of: draft, open"
+      constraints: [chk_status]
+`
+	specPath := fixture(t, own, "openapi: 3.1.0\npaths:\n  /x:\n    post:\n      x-problems: [add-self]\n")
+	dir := filepath.Dir(specPath)
+	err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module svc\n\ngo 1.27\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundled, src := generate(t, specPath)
+
+	want := "\t\t\"chk_not_self\": errs.ErrAddSelf,\n\t\t\"chk_status\":   errs.ErrInvalidStatus,\n\t\t\"uniq_member\":  errs.ErrAddSelf,\n"
+	if !strings.Contains(src, want) {
+		t.Errorf("Constraints lacks, in order:\n%s\n%s", want, src)
+	}
+	x := dig(t, bundled, "components", "schemas", "AddSelfProblem", "x-problem").(map[string]any)
+	if _, ok := x["constraints"]; ok {
+		t.Error("the bundle shows the constraints")
+	}
+}
+
+func TestConstraintsRejects(t *testing.T) {
+	cases := map[string]struct{ own, want string }{
+		"declared twice": {
+			own: strings.Replace(namedProblems, "        error: ErrAddSelf\n", "        error: ErrAddSelf\n        constraints: [uniq_member]\n", 1) +
+				"\nx-shared-errors:\n  validation:\n    ErrInvalidStatus:\n      detail: \"status must be one of: draft, open\"\n      constraints: [uniq_member]\n",
+			want: "constraint uniq_member is also declared by AddSelf",
+		},
+		"no error": {
+			own:  strings.Replace(namedProblems, "        error: ErrAddSelf\n", "        constraints: [uniq_member]\n", 1),
+			want: "x-problem needs an error",
+		},
+		"unknown key": {
+			own:  namedProblems + "\nx-shared-errors:\n  validation:\n    ErrInvalidStatus:\n      details: \"status must be one of: draft, open\"\n",
+			want: "unknown key details",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			specPath := fixture(t, c.own, "openapi: 3.1.0\npaths:\n  /x:\n    post:\n      x-problems: [add-self]\n")
+			dir := filepath.Dir(specPath)
+			err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module svc\n\ngo 1.27\n"), 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = run(specPath, filepath.Join(dir, "out.yml"), filepath.Join(dir, "p", "problems.gen.go"))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want it to mention %q", err, c.want)
+			}
+		})
+	}
+}
