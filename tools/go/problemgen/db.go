@@ -21,7 +21,7 @@ import (
 // dbModel is what a Backend's database can answer, read from its code and
 // schema: which query can find no row (sqlc's :one), which tables a query
 // writes, which constraints guard each table and the named error each
-// registered constraint is answered with (app.Constraints, ADR-0016).
+// registered constraint is answered with (problems.Constraints, ADR-0016).
 // lib/database's ErrorHandler turns a query's error into those named
 // errors; the analysis does the same with the query it was handed.
 type dbModel struct {
@@ -119,13 +119,13 @@ func newDBModel(module, dir string, pkgs []*packages.Package, prog *ssa.Program)
 		guards:   map[string][]guard{},
 		notFound: map[fieldKey][]string{},
 	}
-	var sqlcPkg, appPkg *packages.Package
+	var sqlcPkg, problemsPkg *packages.Package
 	packages.Visit(pkgs, nil, func(p *packages.Package) {
 		switch p.PkgPath {
 		case m.sqlcPkg:
 			sqlcPkg = p
-		case module + "/internal/app":
-			appPkg = p
+		case module + "/internal/problems":
+			problemsPkg = p
 		}
 	})
 	if sqlcPkg == nil {
@@ -133,7 +133,7 @@ func newDBModel(module, dir string, pkgs []*packages.Package, prog *ssa.Program)
 	}
 	m.readQueries(sqlcPkg)
 
-	registry := registeredConstraints(appPkg)
+	registry := registeredConstraints(problemsPkg)
 	schema, err := readSchema(filepath.Join(dir, "db", "migrations"))
 	if err != nil {
 		return nil, err
@@ -141,7 +141,7 @@ func newDBModel(module, dir string, pkgs []*packages.Package, prog *ssa.Program)
 	for name, named := range registry {
 		c, ok := schema[name]
 		if !ok {
-			return nil, fmt.Errorf("app.Constraints registers %s, which no migration declares", name)
+			return nil, fmt.Errorf("the spec declares constraint %s, which no migration declares", name)
 		}
 		g := guard{named: named, words: words(c.text), only: partialPredicate(c.text)}
 		m.guards[c.table] = append(m.guards[c.table], g)
@@ -213,8 +213,8 @@ func parseQuery(sql string) (string, query, bool) {
 	return match[1], q, true
 }
 
-// registeredConstraints reads app.Constraints: constraint name -> the
-// named error's id.
+// registeredConstraints reads problems.Constraints, generated from the
+// constraints the spec declares: constraint name -> the named error's id.
 func registeredConstraints(p *packages.Package) map[string]string {
 	out := map[string]string{}
 	if p == nil {
