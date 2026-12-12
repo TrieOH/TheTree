@@ -13,6 +13,8 @@ export type AuthView = "signin" | "signup" | "forgot-password";
 
 export interface ModernAuthProps {
   initialView?: AuthView;
+  /** Customize the title, subtitle and navigation copy for each view. */
+  labels?: Partial<Record<AuthView, Partial<AuthViewLabels>>>;
   onLoginSuccess?: () => Promise<void>;
   onSignUpSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
@@ -34,6 +36,13 @@ export interface ModernAuthProps {
   icon?: JSX.Element | false;
   /** Swap the inputs and buttons for your own design-system components. */
   components?: Partial<AuthUIComponents>;
+}
+
+export interface AuthViewLabels {
+  title: string;
+  subtitle: string;
+  toggleLabel: string;
+  toggleAction: string;
 }
 
 const viewConfig = {
@@ -78,6 +87,9 @@ function ModernAuthView(props: ModernAuthProps) {
   const ui = useAuthUI();
   const [view, setView] = createSignal<AuthView>(props.initialView ?? "signin");
 
+  const label = (view: AuthView, key: keyof AuthViewLabels) =>
+    props.labels?.[view]?.[key] ?? viewConfig[view][key];
+
   const signupSuccess = async (message?: string) => {
     setView("signin");
     await props.onSignUpSuccess?.(message);
@@ -90,7 +102,7 @@ function ModernAuthView(props: ModernAuthProps) {
       align={props.align}
     >
       <div
-        class={`w-full max-w-md z-10 flex flex-col ${props.card ? "rounded-xl border border-border bg-card/40 p-6 sm:p-8" : ""} ${props.class ?? ""}`}
+        class={`w-full ${ui.compact ? "max-w-96" : "max-w-md"} z-10 flex flex-col ${props.card ? "rounded-xl border border-border bg-card/40 p-6 sm:p-8" : ""} ${props.class ?? ""}`}
       >
         {props.backLinkPosition === "form" && props.backLink && (
           <div class="mb-4 flex justify-start">{props.backLink}</div>
@@ -102,7 +114,11 @@ function ModernAuthView(props: ModernAuthProps) {
           <ViewTransition value={view()}>
             {(v) => (
               <>
-                <Heading compact={ui.compact} title={viewConfig[v].title} subtitle={viewConfig[v].subtitle} />
+                <Heading
+                  compact={ui.compact}
+                  title={label(v, "title")}
+                  subtitle={label(v, "subtitle")}
+                />
 
                 {v === "signin" && (
                   <ModernSignIn
@@ -129,10 +145,18 @@ function ModernAuthView(props: ModernAuthProps) {
                   />
                 )}
 
-                <div class={ui.compact ? "mt-4 text-center text-sm" : "mt-6 text-center text-sm"}>
-                  <span class="text-muted-foreground">{viewConfig[v].toggleLabel} </span>
+                <div
+                  class={
+                    ui.compact
+                      ? "mt-4 text-center text-sm"
+                      : "mt-6 text-center text-sm"
+                  }
+                >
+                  <span class="text-muted-foreground">
+                    {label(v, "toggleLabel")}{" "}
+                  </span>
                   <LinkButton onClick={() => setView(viewConfig[v].toggleTo)}>
-                    {viewConfig[v].toggleAction}
+                    {label(v, "toggleAction")}
                   </LinkButton>
                 </div>
               </>

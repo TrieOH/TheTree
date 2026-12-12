@@ -28,7 +28,6 @@ function AuthPage() {
   return (
     <ModernAuth
       compact={search().compact}
-      class={search().compact ? "max-w-96" : undefined}
       card={search().card}
       align="top"
       backLinkPosition="form"

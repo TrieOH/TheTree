@@ -101,3 +101,12 @@ const controls = {
 Available entries are `Heading`, `EmailSummary`, `Input`, `Button`, `OAuthProviderButton`, `Divider`, `LinkButton`, `Notice` and `DataView` (profile and introspection results). Import the corresponding defaults such as `DefaultButton` to wrap them. Keep non-submit actions as `type="button"`.
 
 Compact sign-in and registration collect email first. Omit `providers` for discovery or pass an empty array to hide social login. Use `initialView`, `class`, `align`, `background`, `icon`, `backLink` and `backLinkPosition` to compose the page. For custom flows, use `useAuth().auth` directly. The built-in form copy is Brazilian Portuguese.
+
+Override the page copy per view without replacing the heading renderer. Field labels and validation messages still use the built-in language unless handled by custom controls.
+
+```tsx
+<ModernAuth labels={{
+  signin: { title: "Acesse sua conta", subtitle: "Use o e-mail do trabalho" },
+  signup: { toggleLabel: "Já tem cadastro?", toggleAction: "Entrar" },
+}} />
+```
