@@ -162,6 +162,10 @@ test-all TARGET="":
     export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
     gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
 
+# Run the ts CLI from source (ADR-0025), e.g. `just ts gen api/informd`.
+ts *ARGS:
+    go run github.com/TrieOH/ts/cmd/ts {{ARGS}}
+
 # ts/ must leave the repo as a plain folder move (ADR-0025).
 # Build and test ts/ alone, with GOWORK=off.
 ts-check:
