@@ -88,25 +88,24 @@ migrate SVC ACTION="up":
 
 # ── Code generation ───────────────────────────────────────────────────────
 
-# sqlc for all four backends at once (one root sqlc.yaml), then per backend
-# tools/go/generate.sh: the bundled spec, the problems package, the
-# oapi-codegen bindings (internal/openapi) and the Worker's route list
-# (cloudflare/src/routes.ts, committed: each API's deploy job has no Go);
-# then the orval TS clients (see gen-ts).
+# `ts gen` per backend (ADR-0025): sqlc, the bundled spec, the problems
+# package, the oapi-codegen bindings (internal/openapi) and the Worker's
+# route list (cloudflare/src/routes.ts, committed: each API's deploy job has
+# no Go); then the orval TS clients (see gen-ts) and the Workers' env types.
 #
 # Generate code for the given backends (default: all).
 gen +SERVICES=services:
     #!/usr/bin/env bash
     set -euo pipefail
-    sqlc generate
+    dirs=()
     for svc in {{SERVICES}}; do
       case " {{services}} " in
         *" $svc "*) ;;
         *) echo "unknown service: $svc (use any of: {{services}})" >&2; exit 2 ;;
       esac
-      echo "==> $svc"
-      tools/go/generate.sh "api/$svc"
+      dirs+=("api/$svc")
     done
+    go run github.com/TrieOH/ts/cmd/ts gen "${dirs[@]}"
     just gen-ts
     just gen-cf
 
@@ -119,9 +118,9 @@ gen +SERVICES=services:
 gen-ts:
     #!/usr/bin/env bash
     set -euo pipefail
-    for svc in {{services}}; do
-      (cd "api/$svc" && go run github.com/TrieOH/ts/cmd/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go)
-    done
+    dirs=()
+    for svc in {{services}}; do dirs+=("api/$svc"); done
+    go run github.com/TrieOH/ts/cmd/ts gen --spec-only "${dirs[@]}"
     pnpm orval
 
 # Built only from each wrangler.jsonc (vars, bindings, `secrets.required`) and
