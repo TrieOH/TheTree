@@ -118,6 +118,11 @@ linters:
     - testifylint         # common testify mistakes (require vs assert, error comparisons, etc.)
 
   settings:
+    gomoddirectives:
+      # Modules with a real path that live in this repo (the IdentityX Go
+      # SDK, ts/) are required at v0.0.0 and replaced with their folder, so
+      # `go mod tidy` resolves them without a release (ADR-0025).
+      replace-local: true
     misspell:
       locale: US
     testifylint:

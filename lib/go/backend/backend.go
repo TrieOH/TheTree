@@ -33,7 +33,7 @@ import (
 	"lib/openapispec"
 	"lib/telemetry"
 
-	idx "sdk/identityx"
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 
 	fp "github.com/MintzyG/problematic"
 	"github.com/go-chi/chi/v5"

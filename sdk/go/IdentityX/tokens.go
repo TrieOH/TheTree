@@ -193,29 +193,7 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 		if _, ok := token.Method.(*jwt.SigningMethodEd25519); !ok {
 			return nil, &InvalidTokenError{Cause: fmt.Errorf("unexpected signing method: %T", token.Method)}
 		}
-
-		jwks, err := s.GetJWKS(ctx, false)
-		if err != nil {
-			return nil, err
-		}
-		for _, key := range jwks.Keys {
-			if key.Kid == kid {
-				return s.decodeKey(key)
-			}
-		}
-
-		// Not in cache — try a forced refresh once.
-		jwks, err = s.GetJWKS(ctx, true)
-		if err != nil {
-			return nil, err
-		}
-		for _, key := range jwks.Keys {
-			if key.Kid == kid {
-				return s.decodeKey(key)
-			}
-		}
-
-		return nil, &KeyNotFoundError{Kid: kid}
+		return s.keyFor(ctx, kid)
 	}
 
 	token, err = jwt.ParseWithClaims(tokenStr, claims, keyFunc)
@@ -226,36 +204,9 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 		return nil, &InvalidTokenError{}
 	}
 
-	// Time validation.
-	now := time.Now()
-	if claims.ExpiresAt == nil || now.After(claims.ExpiresAt.Time) {
-		expAt := time.Time{}
-		if claims.ExpiresAt != nil {
-			expAt = claims.ExpiresAt.Time
-		}
-		return nil, &TokenExpiredError{ExpiredAt: expAt}
-	}
-	if claims.NotBefore != nil && now.Before(claims.NotBefore.Time) {
-		return nil, &TokenNotYetValidError{ValidAt: claims.NotBefore.Time}
-	}
-
-	if claims.Issuer != s.client.issuer {
-		return nil, &InvalidIssuerError{Got: claims.Issuer, Expected: s.client.issuer}
-	}
-
-	// The audience is the project the token was minted for: a token from
-	// another project, even one signed by the same IdentityX, is refused.
-	project := s.client.projectID.String()
-	if !slices.Contains(claims.Audience, project) {
-		return nil, &InvalidAudienceError{Got: claims.Audience, Expected: project}
-	}
-
-	if s.client.domain != "" && (claims.Sub.Domain == nil || *claims.Sub.Domain != s.client.domain) {
-		got := ""
-		if claims.Sub.Domain != nil {
-			got = *claims.Sub.Domain
-		}
-		return nil, &InvalidDomainError{Got: got, Expected: s.client.domain}
+	err = s.checkClaims(claims)
+	if err != nil {
+		return nil, err
 	}
 
 	err = ensureNotRefresh(parser, tokenStr)
@@ -264,6 +215,60 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 	}
 
 	return claims, nil
+}
+
+// keyFor is the public key with id kid, from the cached JWKS or, when the
+// cache doesn't have it, from one forced refresh.
+func (s *TokenService) keyFor(ctx context.Context, kid string) (any, error) {
+	for _, force := range []bool{false, true} {
+		jwks, err := s.GetJWKS(ctx, force)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range jwks.Keys {
+			if key.Kid == kid {
+				return s.decodeKey(key)
+			}
+		}
+	}
+	return nil, &KeyNotFoundError{Kid: kid}
+}
+
+// checkClaims checks a verified token's claims: expiry, nbf, issuer,
+// audience and, when pinned, domain.
+func (s *TokenService) checkClaims(claims *AccessClaims) error {
+	// Time validation.
+	now := time.Now()
+	if claims.ExpiresAt == nil || now.After(claims.ExpiresAt.Time) {
+		expAt := time.Time{}
+		if claims.ExpiresAt != nil {
+			expAt = claims.ExpiresAt.Time
+		}
+		return &TokenExpiredError{ExpiredAt: expAt}
+	}
+	if claims.NotBefore != nil && now.Before(claims.NotBefore.Time) {
+		return &TokenNotYetValidError{ValidAt: claims.NotBefore.Time}
+	}
+
+	if claims.Issuer != s.client.issuer {
+		return &InvalidIssuerError{Got: claims.Issuer, Expected: s.client.issuer}
+	}
+
+	// The audience is the project the token was minted for: a token from
+	// another project, even one signed by the same IdentityX, is refused.
+	project := s.client.projectID.String()
+	if !slices.Contains(claims.Audience, project) {
+		return &InvalidAudienceError{Got: claims.Audience, Expected: project}
+	}
+
+	if s.client.domain != "" && (claims.Sub.Domain == nil || *claims.Sub.Domain != s.client.domain) {
+		got := ""
+		if claims.Sub.Domain != nil {
+			got = *claims.Sub.Domain
+		}
+		return &InvalidDomainError{Got: got, Expected: s.client.domain}
+	}
+	return nil
 }
 
 // ensureNotRefresh refuses a refresh token: it is signed by the same key and

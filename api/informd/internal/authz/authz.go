@@ -8,7 +8,8 @@ import (
 	"Informd/ports"
 	libauthz "lib/authz"
 	"lib/database"
-	idx "sdk/identityx"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Service struct {

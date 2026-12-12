@@ -23,7 +23,7 @@ import (
 	"lib/httpserver"
 	"lib/telemetry"
 
-	idx "sdk/identityx"
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // introspectTimeout bounds one API-key introspection call.

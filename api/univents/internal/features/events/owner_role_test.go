@@ -13,12 +13,13 @@ import (
 
 	libauthz "lib/authz"
 	"lib/database"
-	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // ownerRoleEnv is an event whose caller holds callerRole and whose target

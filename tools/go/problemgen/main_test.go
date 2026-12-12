@@ -816,7 +816,7 @@ func TestConstraintsRejects(t *testing.T) {
 // The IdentityX cases go into the mapper only when the spec declares a
 // security scheme: a Backend without auth imports neither package.
 func TestIdentityXCasesFollowAuth(t *testing.T) {
-	wants := []string{`idx "sdk/identityx"`, `kit "lib/backend/identityx"`, "{idx.ErrNoIdentity, Unauthenticated}", "*idx.TokenExpiredError"}
+	wants := []string{`idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"`, `kit "lib/backend/identityx"`, "{idx.ErrNoIdentity, Unauthenticated}", "*idx.TokenExpiredError"}
 
 	_, off := generate(t, fixture(t, ownProblems, spec))
 	for _, w := range wants {

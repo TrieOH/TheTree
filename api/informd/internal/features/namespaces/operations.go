@@ -11,9 +11,10 @@ import (
 	"errors"
 	"lib/database"
 	"lib/validator"
-	idx "sdk/identityx"
 	"time"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {

@@ -21,7 +21,7 @@ func identityxReplacements(auth bool) []string {
 	}
 	return []string{
 		"%IDX_KIT_IMPORT%", "\n\tkit \"lib/backend/identityx\"",
-		"%IDX_SDK_IMPORT%", "\n\tidx \"sdk/identityx\"\n",
+		"%IDX_SDK_IMPORT%", "\n\tidx \"github.com/TrieOH/TheTree/sdk/go/IdentityX\"\n",
 		"%IDX_VARS%", `
 		invalidToken  *idx.InvalidTokenError
 		notYetValid   *idx.TokenNotYetValidError

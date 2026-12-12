@@ -9,10 +9,11 @@ package purchases
 
 import (
 	"context"
-	idx "sdk/identityx"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
