@@ -1,0 +1,43 @@
+import { createComponent } from "solid-js";
+import {
+  DefaultDivider,
+  DefaultHeading, type HeadingProps, type EmailSummaryProps,
+  DefaultLinkButton,
+  DefaultNotice,
+  type DividerProps,
+  type LinkButtonProps,
+  type NoticeProps,
+} from "./DefaultMisc";
+import { useAuthUI } from "./ui";
+
+export type { HeadingProps, EmailSummaryProps, DividerProps, LinkButtonProps, NoticeProps };
+
+export function Divider(props: DividerProps) {
+  const ui = useAuthUI();
+  return createComponent(ui.components.Divider ?? DefaultDivider, props);
+}
+export function LinkButton(props: LinkButtonProps) {
+  const ui = useAuthUI();
+  return createComponent(ui.components.LinkButton ?? DefaultLinkButton, props);
+}
+export function Notice(props: NoticeProps) {
+  const ui = useAuthUI();
+  return createComponent(ui.components.Notice ?? DefaultNotice, props);
+}
+
+export function Heading(props: HeadingProps) {
+  return createComponent(useAuthUI().components.Heading ?? DefaultHeading, props);
+}
+
+export function DefaultEmailSummary(props: EmailSummaryProps) {
+  return (
+    <div class="flex items-center justify-between gap-2 rounded-md border border-input px-3 py-2 text-sm">
+      <span class="truncate text-muted-foreground">{props.email}</span>
+      <LinkButton onClick={props.onEdit} class="shrink-0 text-xs">Alterar</LinkButton>
+    </div>
+  );
+}
+
+export function EmailSummary(props: EmailSummaryProps) {
+  return createComponent(useAuthUI().components.EmailSummary ?? DefaultEmailSummary, props);
+}
