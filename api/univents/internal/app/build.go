@@ -5,6 +5,7 @@ import (
 
 	"lib/backend"
 	"lib/database"
+	"lib/httpserver"
 	"univents/internal/authz"
 	"univents/internal/config"
 	"univents/internal/features/badges"
@@ -148,9 +149,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 		}
 		// The raw-request capture runs before the strict server decodes the
 		// body, so the Payssage webhook verifies its signature against the
-		// exact bytes Payssage POSTed (D2). Path-scoped to /webhooks/ inside
-		// the middleware.
-		openapi.Mount(r, srv, chains, webhooks.RawRequestMiddleware)
+		// exact bytes Payssage POSTed (D2). Only paths under /webhooks/ are
+		// captured.
+		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))
 		mountRaw(r, srv)
 		return nil
 	}

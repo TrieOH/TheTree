@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"lib/backend"
+	"lib/httpserver"
 	"payssage/internal/authz"
 	"payssage/internal/config"
 	"payssage/internal/features/collectors"
@@ -117,8 +118,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 		}
 		// The raw-request capture runs before the strict server decodes the
 		// body, so the provider webhook receive verifies signatures against
-		// the exact bytes. Path-scoped to /webhooks/ inside the middleware.
-		openapi.Mount(r, srv, chains, webhooks.RawRequestMiddleware)
+		// the exact bytes. Only paths under /webhooks/ are captured.
+		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))
 		return nil
 	}
 }
