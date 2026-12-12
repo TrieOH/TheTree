@@ -37,7 +37,7 @@ export function Mark(props: { class?: string }) {
 export function Brand() {
   return (
     <a
-      href="#top"
+      href="/#top"
       class="flex items-center gap-1.5 font-heading text-[22px] font-bold leading-[normal] tracking-[-0.06em] hover:text-accent home-md:gap-2 home-md:text-[27px]"
     >
       <Mark class="max-[861px]:w-7" />

@@ -2,6 +2,8 @@
 @import "@trieoh/ui-solid/tailwind.css";
 @import "./features/home/home.css";
 
+@import "@trieoh/identityx-sdk-ts-solid/sources.css";
+
 @theme {
   --font-heading: "IdentityX Space", sans-serif;
   --font-body: "IdentityX Geist", sans-serif;
@@ -11,6 +13,8 @@
   --color-muted-foreground: #bbc0cb;
   --color-accent: oklch(0.6999 0.157 61.76);
   --color-accent-foreground: oklch(0.1139 0.0789 264.05);
+  --color-primary: var(--color-accent);
+  --color-primary-foreground: var(--color-accent-foreground);
   --color-border: #ffffff20;
   --color-input: #ffffff32;
   --radius-md: 6px;

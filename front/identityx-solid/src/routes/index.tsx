@@ -1,10 +1,11 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, Link } from "@tanstack/solid-router";
 import ArrowRight from "~icons/lucide/arrow-right";
 import BookOpen from "~icons/lucide/book-open";
 import Menu from "~icons/lucide/menu";
 import Plus from "~icons/lucide/plus";
 import X from "~icons/lucide/x";
-import { createSignal } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, Show } from "solid-js";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Brand, HeroMark, Logo } from "@/features/home/Brand";
 import { Features } from "@/features/home/Features";
@@ -52,7 +53,24 @@ const questions = [
 
 function Home() {
   const { isAuthenticated: signedIn } = useAuth();
-  const destination = () => (signedIn() ? "/admin" : "/auth");
+  // `/auth` lives in this app, so go there without a page reload. `/admin` is
+  // served by another app behind the same origin, so it needs a real navigation.
+  function DestLink(props: { class?: string; children: JSX.Element }) {
+    return (
+      <Show
+        when={signedIn()}
+        fallback={
+          <Link to="/auth" class={props.class}>
+            {props.children}
+          </Link>
+        }
+      >
+        <a href="/admin" class={props.class}>
+          {props.children}
+        </a>
+      </Show>
+    );
+  }
   const [open, setOpen] = createSignal(false, { name: "navigationOpen" });
   let menuButton!: HTMLButtonElement;
 
@@ -82,12 +100,11 @@ function Home() {
         <Brand />
         <div class="flex items-center gap-4 home-lg:gap-6.5">
           {!signedIn() && (
-            <a href={destination()} class="py-3 hover:text-accent">
+            <DestLink class="py-3 hover:text-accent">
               Sign in
-            </a>
+            </DestLink>
           )}
-          <a
-            href={destination()}
+          <DestLink
             class={cn(
               action({ size: "small" }),
               !signedIn() && "hidden min-[921px]:inline-flex",
@@ -95,7 +112,7 @@ function Home() {
           >
             {signedIn() ? "Dashboard" : "Get started"}{" "}
             <ArrowRight width={16} height={16} aria-hidden="true" />
-          </a>
+          </DestLink>
           <button
             type="button"
             class={cn(iconButton, "-mr-2.5 home-md:hidden")}
@@ -168,10 +185,10 @@ function Home() {
             IdentityX handles accounts, sessions, and password resets.
           </p>
           <div class="mt-5.25 flex items-center gap-2 home-xs:gap-2.5 home-sm:mt-[clamp(16px,2.55svh,28px)] home-sm:gap-3.5">
-            <a href={destination()} class={action({ variant: "primary" })}>
+            <DestLink class={action({ variant: "primary" })}>
               {signedIn() ? "Dashboard" : "Create project"}{" "}
               <ArrowRight width={18} height={18} aria-hidden="true" />
-            </a>
+            </DestLink>
             <a class={action({ variant: "outline" })} href="#quickstart">
               <BookOpen width={18} height={18} aria-hidden="true" /> Quickstart
             </a>
@@ -231,10 +248,10 @@ function Home() {
       </main>
       <footer class={cn(pageRow, "border-t border-border py-9")}>
         <Brand />
-        <a href={destination()} class={action({ variant: "primary" })}>
+        <DestLink class={action({ variant: "primary" })}>
           {signedIn() ? "Dashboard" : "Get started"}{" "}
           <ArrowRight width={18} height={18} aria-hidden="true" />
-        </a>
+        </DestLink>
       </footer>
     </div>
   );
