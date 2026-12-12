@@ -12,12 +12,13 @@ import (
 	"context"
 	"errors"
 	"lib/crypto"
-	"lib/database"
-	"lib/telemetry"
 	"log/slog"
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Operations owns the session and account lifecycle: password login,

@@ -3,13 +3,14 @@ package checkouts
 import (
 	"context"
 	"errors"
-	"lib/database"
-	"lib/fielderr"
 	"sort"
 	"time"
 	"univents/errs"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/fielderr"
 )
 
 // reserve is the checkout transaction: locks the item rows in a

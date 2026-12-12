@@ -13,7 +13,8 @@ import (
 	"Informd/internal/features/steps"
 	"Informd/internal/openapi"
 	"Informd/internal/sqlc"
-	"lib/backend"
+
+	"github.com/TrieOH/ts/kit/backend"
 
 	"github.com/go-chi/chi/v5"
 )

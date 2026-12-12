@@ -3,7 +3,7 @@ package spec
 import (
 	"testing"
 
-	"lib/edgeroutes"
+	"github.com/TrieOH/ts/kit/edgeroutes"
 )
 
 // The Worker in cloudflare/ starts the container only for paths whose first

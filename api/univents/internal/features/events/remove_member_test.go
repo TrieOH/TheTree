@@ -2,9 +2,10 @@ package events_test
 
 import (
 	"context"
-	"lib/database"
 	"testing"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/ovechkin-dm/mockio/mock"
 

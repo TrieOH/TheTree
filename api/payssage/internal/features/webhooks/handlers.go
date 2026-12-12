@@ -2,7 +2,8 @@ package webhooks
 
 import (
 	"context"
-	"lib/httpserver"
+
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	"payssage/errs"
 	"payssage/internal/openapi"

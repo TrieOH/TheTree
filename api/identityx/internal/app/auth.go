@@ -7,8 +7,9 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"lib/httpserver"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // authPrimitives builds the primitives IdentityX's spec-derived chains

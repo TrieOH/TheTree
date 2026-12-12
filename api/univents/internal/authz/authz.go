@@ -4,8 +4,9 @@ import (
 	"context"
 	"uuid"
 
-	libauthz "lib/authz"
 	"univents/ports"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

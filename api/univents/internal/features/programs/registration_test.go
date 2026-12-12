@@ -11,8 +11,9 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	"lib/database"
 	"net/http"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"univents/errs"
 	"univents/internal/authz"

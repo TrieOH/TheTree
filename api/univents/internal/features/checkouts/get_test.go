@@ -8,9 +8,10 @@ import (
 	"time"
 	"uuid"
 
-	"lib/database"
-	"lib/testdb"
 	"net/http"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"univents/internal/authz"
 	checkouts "univents/internal/features/checkouts"

@@ -14,7 +14,7 @@ Every snippet is the real code, from the file named at its top. Some lines are c
 Go sets package variables before `main` runs. `lib/backend` uses that to record when the process started, so the boot trace also counts the time Go took to start:
 
 ```go
-// lib/go/backend/bootspan.go
+// ts/kit/backend/bootspan.go
 var processStart = time.Now()
 ```
 
@@ -61,7 +61,7 @@ type Config struct {
 ```
 
 ```go
-// lib/go/config/config.go
+// ts/kit/config/config.go
 type Server struct {
 	Port    string `env:"PORT"              envDefault:"8080"`
 	AppName string `env:"APP_NAME,required"`
@@ -80,7 +80,7 @@ func Load[T any]() T {
 If a `required` variable is missing, `env.Parse` fails, and `errx.Exit` logs one JSON line and exits with code 1. Nothing has started yet: no telemetry, no database. So a config problem is the first thing you find, and the cheapest.
 
 ```go
-// lib/go/errx/exit.go
+// ts/kit/errx/exit.go
 func Exit(err error, msg string) {
 	if err != nil {
 		slog.New(slog.NewJSONHandler(os.Stderr, nil)).ErrorContext(context.Background(), msg, "err", err)
@@ -108,7 +108,7 @@ var OpenAPISpec []byte
 **`postgres.Module(...)` and `identityx.Module(...)`** don't connect to anything yet. Each one returns a `backend.Module`: a name and an `Open` function to call later.
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 type Module struct {
 	Name string
 	Open func(ctx context.Context, d *Deps) (Close, error)
@@ -122,7 +122,7 @@ type Module struct {
 ## 3. backend.Run reads the spec
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 func Run(app App) error {
 	if app.Build == nil {
 		return fmt.Errorf("%s: backend.App.Build is required", app.Name)
@@ -145,7 +145,7 @@ func Run(app App) error {
 ## 4. boot starts telemetry and the boot span
 
 ```go
-// lib/go/backend/lifecycle.go
+// ts/kit/backend/lifecycle.go
 func boot(app App, ops []openapispec.Operation) error {
 	validator.SetupValidator()
 
@@ -167,7 +167,7 @@ func boot(app App, ops []openapispec.Operation) error {
 `startBoot` opens the **boot span**. This is where `processStart` from step 0 comes in:
 
 ```go
-// lib/go/backend/bootspan.go
+// ts/kit/backend/bootspan.go
 func startBoot(ctx context.Context, appName string) (context.Context, trace.Span) {
 	ctx, span := telemetry.StartSpan(ctx, "boot",
 		trace.WithTimestamp(processStart),
@@ -183,7 +183,7 @@ The span is backdated to the moment the process started. `boot.init` covers ever
 ## 5. start opens the modules
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 func start(ctx context.Context, app App, ops []openapispec.Operation) (http.Handler, func(context.Context) error, error) {
 	d := &Deps{ops: ops}
 	closeAll, err := openModules(ctx, d, app.Modules)
@@ -196,7 +196,7 @@ func start(ctx context.Context, app App, ops []openapispec.Operation) (http.Hand
 `Deps` starts out empty. Each module fills in its own fields:
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 type Deps struct {
 	// postgres
 	DB *pgxpool.Pool
@@ -216,7 +216,7 @@ A field stays `nil` when its module isn't listed. Informd doesn't list email or 
 `openModules` goes through the list in order. Each module gets its own `boot.module` span. If one fails, the ones already open are closed in reverse, and the boot stops:
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 for _, m := range modules {
 	closeFn, err := openModule(ctx, m, d)
 	if err != nil {
@@ -232,7 +232,7 @@ for _, m := range modules {
 ### The postgres module
 
 ```go
-// lib/go/backend/postgres/postgres.go
+// ts/kit/backend/postgres/postgres.go
 Open: func(ctx context.Context, d *backend.Deps) (backend.Close, error) {
 	pool, err := database.SetupDB(ctx, libconfig.DBConnectionConfig(cfg), constraints)
 	if err != nil {
@@ -250,7 +250,7 @@ Open: func(ctx context.Context, d *backend.Deps) (backend.Close, error) {
 `SetupDB` waits up to 30 seconds for Postgres to answer. That matters on Neon, which can be asleep too. Then it checks that the constraint map from `problems.Constraints()` still matches the real schema:
 
 ```go
-// lib/go/database/config.go
+// ts/kit/database/config.go
 db, err := WaitForDB(connectCtx, 30*time.Second, cfg)
 // ...
 UseConstraints(constraints)
@@ -268,7 +268,7 @@ After this, `d.DB` is the connection pool and `d.Tx` runs a function inside a tr
 ### The identityx module
 
 ```go
-// lib/go/backend/identityx/identityx.go
+// ts/kit/backend/identityx/identityx.go
 // It makes no call at boot: the JWKS is fetched on the first token to verify.
 Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
 	client, err := idx.NewClient(cfg.sdk(o.debug))
@@ -290,7 +290,7 @@ This module only builds things. It makes no network call. It used to fetch the s
 With the modules open, `start` builds the router every backend shares:
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 mux, handler := httpserver.NewRouter(httpserver.Config{
 	AppName:            app.Name,
 	CorsAllowedOrigins: app.CORS.AllowedOrigins,
@@ -303,7 +303,7 @@ mux, handler := httpserver.NewRouter(httpserver.Config{
 `NewRouter` adds the standard middleware stack and the routes every backend has:
 
 ```go
-// lib/go/httpserver/httpserver.go
+// ts/kit/httpserver/httpserver.go
 func NewRouter(cfg Config) (*chi.Mux, http.Handler) {
 	r := chi.NewRouter()
 
@@ -322,7 +322,7 @@ func NewRouter(cfg Config) (*chi.Mux, http.Handler) {
 ```
 
 ```go
-// lib/go/httpserver/httpserver.go
+// ts/kit/httpserver/httpserver.go
 mwStack := []func(http.Handler) http.Handler{
 	realIP(cfg.ClientIPSecret),
 	requestID,
@@ -343,7 +343,7 @@ It returns two things. `mux` is the chi router, which `Build` mounts routes on. 
 Now the kit hands control to the backend:
 
 ```go
-// lib/go/backend/backend.go
+// ts/kit/backend/backend.go
 func build(ctx context.Context, app App, d *Deps, r chi.Router) error {
 	ctx, span := telemetry.StartSpan(ctx, "boot.build")
 	defer span.End()
@@ -437,7 +437,7 @@ func Mount(r chi.Router, s StrictServerInterface, chains map[string][]func(http.
 This is where every route in the spec gets onto the chi router, and where every error handler points to the same `httpserver.WriteError`. The strict middleware is the same list in every backend:
 
 ```go
-// lib/go/httpserver/strict.go
+// ts/kit/httpserver/strict.go
 func StrictStack(chains map[string][]func(http.Handler) http.Handler) []StrictMiddlewareFunc {
 	return []StrictMiddlewareFunc{
 		ValidateMiddleware(),
@@ -455,7 +455,7 @@ After `Build`, `mountJobs` would mount `/_jobs` if the jobs module were listed. 
 Back in `boot`:
 
 ```go
-// lib/go/backend/lifecycle.go
+// ts/kit/backend/lifecycle.go
 srv := newServer(handler, app.Server.Port)
 stopCtx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 defer stop()
@@ -653,11 +653,11 @@ The next request starts again from step 0.
 
 | Step | File |
 | --- | --- |
-| Config | `lib/go/config/config.go`, `api/<api>/internal/config/config.go` |
+| Config | `ts/kit/config/config.go`, `api/<api>/internal/config/config.go` |
 | `main` | `api/<api>/cmd/<api>/main.go` |
-| Spec parsing, `Run`, modules, `Deps` | `lib/go/backend/backend.go` |
-| Telemetry, boot span, serving, shutdown | `lib/go/backend/lifecycle.go`, `lib/go/backend/bootspan.go` |
-| Modules | `lib/go/backend/postgres`, `identityx`, `email`, `jobs` |
-| Router frame | `lib/go/httpserver/httpserver.go` |
+| Spec parsing, `Run`, modules, `Deps` | `ts/kit/backend/backend.go` |
+| Telemetry, boot span, serving, shutdown | `ts/kit/backend/lifecycle.go`, `ts/kit/backend/bootspan.go` |
+| Modules | `ts/kit/backend/postgres`, `identityx`, `email`, `jobs` |
+| Router frame | `ts/kit/httpserver/httpserver.go` |
 | Wiring | `api/<api>/internal/app/build.go` |
-| Routes and strict server | `api/<api>/internal/openapi/*.gen.go`, `lib/go/httpserver/strict.go` |
+| Routes and strict server | `api/<api>/internal/openapi/*.gen.go`, `ts/kit/httpserver/strict.go` |

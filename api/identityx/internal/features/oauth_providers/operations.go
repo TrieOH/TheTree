@@ -24,12 +24,13 @@ import (
 	"errors"
 	"fmt"
 	"lib/crypto"
-	"lib/database"
 	"lib/oauth"
-	"lib/telemetry"
 	"log/slog"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"golang.org/x/oauth2"
 	"resty.dev/v3"

@@ -14,8 +14,9 @@ import (
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
 	"lib/crypto"
-	"lib/database"
-	"lib/testdb"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // TestCreateProjectProvisionsKeysRealDB pins the org-project gap fix

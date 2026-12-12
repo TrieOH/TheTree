@@ -29,7 +29,7 @@ On Cloudflare, the Worker sets `JOBS_URL`. The container sends each job to the W
 
 ## Retries
 
-The retry rules live in `lib/go/jobs` and are the same locally and on Cloudflare ([ADR-0023](/docs/decisions/adr-0023)).
+The retry rules live in `ts/kit/jobs` and are the same locally and on Cloudflare ([ADR-0023](/docs/decisions/adr-0023)).
 
 A failing handler runs at most 10 times in total: the first run and 9 retries. The waits between runs are 30 seconds, 1 minute, 2 minutes and so on, doubling up to 1 hour. The last run is about 3 hours after the first. After that, the job is dropped.
 

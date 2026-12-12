@@ -9,8 +9,8 @@ import (
 	"log/slog"
 	"uuid"
 
-	"lib/database"
-	"lib/telemetry"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"univents/internal/notify"
 	"univents/models"

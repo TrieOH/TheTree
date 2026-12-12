@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/telemetry"
 	"log/slog"
 	"payssage/errs"
 	"payssage/internal/authz"
@@ -15,6 +14,8 @@ import (
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

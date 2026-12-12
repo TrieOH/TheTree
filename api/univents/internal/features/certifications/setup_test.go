@@ -4,10 +4,11 @@ import (
 	"context"
 	"uuid"
 
-	libjobs "lib/jobs"
 	"univents/internal/authz"
 	certifications "univents/internal/features/certifications"
 	"univents/ports"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

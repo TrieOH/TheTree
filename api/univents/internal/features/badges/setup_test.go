@@ -8,7 +8,7 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	libjobs "lib/jobs"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	"univents/internal/authz"
 	badges "univents/internal/features/badges"

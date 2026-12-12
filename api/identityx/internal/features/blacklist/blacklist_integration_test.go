@@ -8,7 +8,8 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
-	"lib/testdb"
+
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 func entry(target string, typ models.BlacklistEntryType) models.BlacklistEntry {

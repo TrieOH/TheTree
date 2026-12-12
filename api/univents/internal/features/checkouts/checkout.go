@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/database"
-	"lib/fielderr"
-	"lib/telemetry"
 	"log/slog"
 	"time"
 	"univents/errs"
@@ -15,6 +12,10 @@ import (
 	"univents/internal/notify"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/fielderr"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // reservationDuration is how long an unpaid reservation is held: 10:01 (the

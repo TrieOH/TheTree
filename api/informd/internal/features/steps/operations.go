@@ -7,9 +7,10 @@ import (
 	"Informd/models"
 	"Informd/ports"
 	"context"
-	"lib/validator"
-	"lib/xslices"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/validator"
+	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {

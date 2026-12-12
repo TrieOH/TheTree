@@ -6,8 +6,9 @@ import (
 	"uuid"
 
 	"Informd/ports"
-	libauthz "lib/authz"
-	"lib/database"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

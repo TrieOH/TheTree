@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"Informd/internal/problems"
-	kit "lib/backend/identityx"
-	"lib/database"
-	"lib/httpserver"
+
+	kit "github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

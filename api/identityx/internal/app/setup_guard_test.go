@@ -9,7 +9,8 @@ import (
 	"testing"
 
 	"IdentityX/internal/setup"
-	"lib/validator"
+
+	"github.com/TrieOH/ts/kit/validator"
 )
 
 // TestSetupGuardBlocksUntilSetup pins the guard: before setup completes,

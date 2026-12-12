@@ -6,9 +6,10 @@ import (
 	"Informd/models"
 	"Informd/ports"
 	"context"
-	"lib/database"
-	"lib/xslices"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Repo struct {

@@ -3,9 +3,6 @@ package app
 import (
 	"context"
 
-	"lib/backend"
-	"lib/database"
-	"lib/httpserver"
 	"univents/internal/authz"
 	"univents/internal/config"
 	"univents/internal/features/badges"
@@ -27,6 +24,10 @@ import (
 	"univents/internal/jobs"
 	"univents/internal/openapi"
 	"univents/internal/sqlc"
+
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	"github.com/go-chi/chi/v5"
 )

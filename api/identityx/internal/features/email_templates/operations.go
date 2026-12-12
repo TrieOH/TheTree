@@ -13,8 +13,9 @@ import (
 	"IdentityX/ports"
 	"context"
 	"errors"
-	"lib/database"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {

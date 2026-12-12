@@ -7,11 +7,12 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	"lib/database"
 	"univents/internal/authz"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

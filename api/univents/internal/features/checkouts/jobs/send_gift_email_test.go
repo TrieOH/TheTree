@@ -14,8 +14,8 @@ import (
 	"time"
 	"uuid"
 
-	"lib/email"
-	"lib/testdb"
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"univents/internal/features/checkouts/jobs"
 	"univents/internal/sqlc"

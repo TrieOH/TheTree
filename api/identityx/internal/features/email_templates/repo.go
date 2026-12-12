@@ -8,7 +8,8 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {

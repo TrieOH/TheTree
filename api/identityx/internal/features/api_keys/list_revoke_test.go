@@ -7,7 +7,8 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/models"
-	libauthz "lib/authz"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
 
 	"github.com/ovechkin-dm/mockio/mock"
 )

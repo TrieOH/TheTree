@@ -8,14 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/database"
 	"log/slog"
 	"payssage/ports"
 	"time"
 	"uuid"
 
-	"lib/telemetry"
+	"github.com/TrieOH/ts/kit/database"
+
 	"payssage/models"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"resty.dev/v3"
 )

@@ -8,8 +8,9 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/internal/problems"
-	"lib/database"
-	"lib/httpserver"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 // TestConstraintErrorsAreMapped — every constraint's named error answers,

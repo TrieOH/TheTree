@@ -2,12 +2,13 @@ package app
 
 import (
 	"context"
-	"lib/httpserver"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
@@ -16,8 +17,9 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/database"
-	"lib/validator"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/validator"
 
 	"github.com/ovechkin-dm/mockio/matchers"
 	"github.com/ovechkin-dm/mockio/mock"

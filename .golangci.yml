@@ -16,6 +16,10 @@ run:
       path: api/univents
     - module: lib
       path: lib/go
+    - module: ts
+      path: ts
+    - module: tskit
+      path: ts/kit
     - module: IdentityXSDK
       path: sdk/go/IdentityX
     - module: PayssageSDK

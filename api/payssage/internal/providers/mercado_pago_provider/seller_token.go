@@ -8,9 +8,10 @@ import (
 	"log/slog"
 	"time"
 
-	"lib/telemetry"
 	"payssage/errs"
 	"payssage/models"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // tokenRefreshWindow is how long before expiry a seller's access token is

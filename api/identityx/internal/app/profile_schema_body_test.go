@@ -1,14 +1,15 @@
 package app
 
 import (
-	"lib/httpserver"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"uuid"
 
-	"lib/validator"
+	"github.com/TrieOH/ts/kit/httpserver"
+
+	"github.com/TrieOH/ts/kit/validator"
 )
 
 // schemaTestRouter mounts the real strict middleware stack over an empty

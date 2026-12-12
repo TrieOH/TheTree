@@ -6,8 +6,9 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/internal/setup"
-	"lib/httpserver"
-	"lib/openapispec"
+
+	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/openapispec"
 )
 
 // setupOperations are the two /auth/setup routes, which check the setup

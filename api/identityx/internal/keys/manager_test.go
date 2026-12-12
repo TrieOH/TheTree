@@ -10,7 +10,8 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/crypto"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 const (

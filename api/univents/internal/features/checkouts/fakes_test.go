@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	libjobs "lib/jobs"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	checkouts "univents/internal/features/checkouts"
 	"univents/internal/features/checkouts/jobs"

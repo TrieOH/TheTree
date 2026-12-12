@@ -6,13 +6,14 @@
 package jobs
 
 import (
-	"lib/database"
-	"lib/email"
-	libjobs "lib/jobs"
 	badges "univents/internal/features/badges/jobs"
 	certs "univents/internal/features/certifications/jobs"
 	checkouts "univents/internal/features/checkouts/jobs"
 	"univents/ports"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/email"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 // Deps are what the handlers need.

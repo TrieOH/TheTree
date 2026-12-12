@@ -9,10 +9,11 @@ import (
 	"Informd/ports"
 	"context"
 	"encoding/json"
-	"lib/database"
-	"lib/validator"
-	"lib/xslices"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/validator"
+	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {

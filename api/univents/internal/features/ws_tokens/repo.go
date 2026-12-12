@@ -3,11 +3,12 @@ package ws_tokens
 import (
 	"context"
 	"errors"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/sqlc"
 	"univents/models"
 	"univents/ports"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/jackc/pgx/v5"
 )

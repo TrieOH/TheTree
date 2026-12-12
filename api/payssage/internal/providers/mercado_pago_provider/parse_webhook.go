@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/database"
 	"log/slog"
 	"net/http"
 	"payssage/errs"
 	"payssage/models"
 	"slices"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (*models.WebhookParseResult, error) {

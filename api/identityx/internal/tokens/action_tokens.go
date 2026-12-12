@@ -11,8 +11,9 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/crypto"
-	"lib/database"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/golang-jwt/jwt/v5"
 )

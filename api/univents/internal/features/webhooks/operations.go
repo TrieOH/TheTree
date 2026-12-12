@@ -15,9 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/database"
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"log/slog"
 	"sort"
 	"time"
@@ -27,6 +24,10 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Badges is the badge-emission surface the receiver calls on approval and
