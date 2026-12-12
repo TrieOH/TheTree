@@ -5,8 +5,15 @@ import { safeDestination } from "@/features/auth/returnTo";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [{ title: "Sign in - IdentityX" }] }),
-  validateSearch: (search: { redirect?: unknown }): { redirect?: string } => ({
+  validateSearch: (search: {
+    redirect?: unknown;
+    view?: unknown;
+  }): { redirect?: string; view?: "signin" | "signup" } => ({
     redirect: safeDestination(search.redirect),
+    view:
+      search.view === "signup" || search.view === "signin"
+        ? search.view
+        : undefined,
   }),
   component: AuthPage,
 });

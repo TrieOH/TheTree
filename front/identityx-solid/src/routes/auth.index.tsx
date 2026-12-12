@@ -18,12 +18,11 @@ function AuthPage() {
   createEffect(
     () =>
       !isInitializing() && isAuthenticated()
-        ? (search().redirect ?? "/")
+        ? (search().redirect ?? "/admin")
         : undefined,
     (destination) => {
       if (!destination) return;
-      if (destination !== "/") window.location.replace(destination);
-      else void navigate({ to: "/", replace: true });
+      void navigate({ href: destination, replace: true });
     },
   );
 
@@ -55,7 +54,7 @@ function AuthPage() {
           </Link>
         </div>
       }
-      initialView="signin"
+      initialView={search().view ?? "signin"}
       onSignUpSuccess={() => {
         toast.success("Account created successfully.");
         return Promise.resolve();

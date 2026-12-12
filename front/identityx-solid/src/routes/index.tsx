@@ -54,9 +54,21 @@ const questions = [
 
 function Home() {
   const { isAuthenticated: signedIn } = useAuth();
-  function DestLink(props: { class?: string; children: JSX.Element }) {
-    return (
-      <Link to={signedIn() ? "/admin" : "/auth"} class={props.class}>
+  function DestLink(props: {
+    class?: string;
+    view?: "signin" | "signup";
+    children: JSX.Element;
+  }) {
+    return signedIn() ? (
+      <Link to="/admin" class={props.class}>
+        {props.children}
+      </Link>
+    ) : (
+      <Link
+        to="/auth"
+        search={props.view ? { view: props.view } : undefined}
+        class={props.class}
+      >
         {props.children}
       </Link>
     );
@@ -115,6 +127,7 @@ function Home() {
               </DestLink>
             )}
             <DestLink
+              view="signup"
               class={cn(
                 action({ size: "small" }),
                 "hidden home-sm:inline-flex",
@@ -166,7 +179,10 @@ function Home() {
                   Sign in
                 </DestLink>
               )}
-              <DestLink class={cn(action({ size: "small" }), "w-full")}>
+              <DestLink
+                view="signup"
+                class={cn(action({ size: "small" }), "w-full")}
+              >
                 {signedIn() ? "Dashboard" : "Get started"}{" "}
                 <ArrowRight width={16} height={16} aria-hidden="true" />
               </DestLink>
@@ -206,7 +222,7 @@ function Home() {
             IdentityX handles accounts, sessions, and password resets.
           </p>
           <div class="mt-5.25 flex items-center gap-2 home-xs:gap-2.5 home-sm:mt-[clamp(16px,2.55svh,28px)] home-sm:gap-3.5">
-            <DestLink class={action({ variant: "primary" })}>
+            <DestLink view="signup" class={action({ variant: "primary" })}>
               {signedIn() ? "Dashboard" : "Create project"}{" "}
               <ArrowRight width={18} height={18} aria-hidden="true" />
             </DestLink>
@@ -269,7 +285,7 @@ function Home() {
       </main>
       <footer class={cn(pageRow, "border-t border-border py-9")}>
         <Brand />
-        <DestLink class={action({ variant: "primary" })}>
+        <DestLink view="signup" class={action({ variant: "primary" })}>
           {signedIn() ? "Dashboard" : "Get started"}{" "}
           <ArrowRight width={18} height={18} aria-hidden="true" />
         </DestLink>
