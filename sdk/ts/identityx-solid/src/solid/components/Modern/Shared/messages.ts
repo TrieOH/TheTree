@@ -16,7 +16,7 @@ const ptBR = {
   edit: "Alterar",
   show: "Mostrar senha",
   hide: "Ocultar senha",
-  or: "ou",
+  or: "OU",
   provider: "Continuar com",
   newPassword: "Nova senha",
   invalidPassword: "As senhas não coincidem ou são muito curtas.",
@@ -78,7 +78,7 @@ const en: typeof ptBR = {
   edit: "Change",
   show: "Show password",
   hide: "Hide password",
-  or: "or",
+  or: "OR",
   provider: "Continue with",
   newPassword: "New password",
   invalidPassword:
