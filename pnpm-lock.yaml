@@ -2022,6 +2022,15 @@ importers:
       '@trieoh/identityx-sdk-ts':
         specifier: 'catalog:'
         version: 0.17.5
+      class-variance-authority:
+        specifier: 'catalog:'
+        version: 0.7.1
+      clsx:
+        specifier: 'catalog:'
+        version: 2.1.1
+      tailwind-merge:
+        specifier: 'catalog:'
+        version: 3.7.3
     devDependencies:
       '@iconify-json/lucide':
         specifier: 'catalog:'

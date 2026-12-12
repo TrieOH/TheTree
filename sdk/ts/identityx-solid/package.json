@@ -29,18 +29,21 @@
   },
   "dependencies": {
     "@trieoh/envoy-fetch-ts": "catalog:",
-    "@trieoh/identityx-sdk-ts": "catalog:"
+    "@trieoh/identityx-sdk-ts": "catalog:",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "tailwind-merge": "catalog:"
   },
   "devDependencies": {
     "@iconify-json/lucide": "catalog:",
-    "@trieoh/ui-solid": "workspace:*",
-    "unplugin-icons": "catalog:",
+    "@solidjs/vite-plugin": "catalog:",
     "@solidjs/web": "catalog:solid",
+    "@trieoh/ui-solid": "workspace:*",
     "@types/node": "catalog:",
     "solid-js": "catalog:solid",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "@solidjs/vite-plugin": "catalog:",
+    "unplugin-icons": "catalog:",
     "vite": "catalog:"
   },
   "publishConfig": {
