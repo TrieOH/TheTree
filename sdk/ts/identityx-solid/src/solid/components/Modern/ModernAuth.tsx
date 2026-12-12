@@ -1,46 +1,110 @@
 import { createSignal, type ParentProps } from "solid-js";
-import { AuthLayout } from "./Shared/AuthLayout";
+import type { JSX } from "@solidjs/web";
+import { Key } from "./Shared/Icons";
+import { AuthLayout, type AuthLayoutProps } from "./Shared/AuthLayout";
+import { Heading, LinkButton } from "./Shared/Misc";
+import { AnimatedHeight, ViewTransition } from "./Shared/motion";
+import {
+  AuthUIProvider,
+  useAuthUI,
+  type AuthUIComponents,
+  type AuthLocale,
+} from "./Shared/ui";
 import { ModernSignIn } from "./ModernSignIn";
 import { ModernSignUp } from "./ModernSignUp";
 import { ModernForgotPassword } from "./ModernForgotPassword";
 
 export type AuthView = "signin" | "signup" | "forgot-password";
 
+export type AuthPreviewAction = AuthView | "google" | "github";
+
 export interface ModernAuthProps {
+  /** Local demo mode. Skip provider discovery and all submissions. Receives only the action name. */
+  preview?: (action: AuthPreviewAction) => void;
+  /** Set to div when embedded in a page that already owns the main landmark. */
+  as?: AuthLayoutProps["as"];
   initialView?: AuthView;
+  locale?: AuthLocale;
+  /** Customize the title, subtitle and navigation copy for each view. */
+  labels?: Partial<Record<AuthView, Partial<AuthViewLabels>>>;
   onLoginSuccess?: () => Promise<void>;
   onSignUpSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   providers?: ("google" | "github")[];
   backLink?: ParentProps["children"];
+  /** `page` pins the back link to the page corner; `form` puts it above the form, aligned with it. */
+  backLinkPosition?: "page" | "form";
+  /** Compact card-style form, without the full-screen page chrome. */
+  compact?: boolean;
+  /** Extra classes for the form column (width, spacing, text colours). */
+  class?: string;
+  /** Wrap the form in a bordered card. Off by default so it blends into the page. */
+  card?: boolean;
+  /** `top` anchors the form near the top so switching views grows downward instead of shifting both ways. */
+  align?: "center" | "top";
+  /** Replaces the default blurred blobs behind the form. `false` removes them. */
+  background?: JSX.Element | false;
+  /** Replaces the default icon above the title. `false` removes it. Hidden in compact mode unless set. */
+  icon?: JSX.Element | false;
+  /** Swap the inputs and buttons for your own design-system components. */
+  components?: Partial<AuthUIComponents>;
+}
+
+export interface AuthViewLabels {
+  title: string;
+  subtitle: string;
+  toggleLabel: string;
+  toggleAction: string;
 }
 
 const viewConfig = {
   signin: {
-    title: "Bem-vindo de volta",
-    subtitle: "Entre com suas credenciais para acessar a plataforma",
-    toggleLabel: "Ainda não tem uma conta?",
-    toggleAction: "Cadastre-se",
+    title: "welcome",
+    subtitle: "welcomeDescription",
+    toggleLabel: "newUser",
+    toggleAction: "register",
     toggleTo: "signup" as const,
   },
   signup: {
-    title: "Criar sua conta",
-    subtitle: "Preencha os dados abaixo para se cadastrar",
-    toggleLabel: "Já possui uma conta?",
-    toggleAction: "Faça login",
+    title: "create",
+    subtitle: "createDescription",
+    toggleLabel: "existingUser",
+    toggleAction: "login",
     toggleTo: "signin" as const,
   },
   "forgot-password": {
-    title: "Recuperar senha",
-    subtitle: "Digite seu e-mail para receber instruções",
-    toggleLabel: "Lembrou da senha?",
-    toggleAction: "Voltar ao login",
+    title: "recovery",
+    subtitle: "recoveryDescription",
+    toggleLabel: "remember",
+    toggleAction: "return",
     toggleTo: "signin" as const,
   },
-};
+} as const;
+
+const DefaultIcon = () => (
+  <div class="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
+    <Key size={22} />
+  </div>
+);
 
 export function ModernAuth(props: ModernAuthProps) {
+  return (
+    <AuthUIProvider
+      locale={props.locale}
+      compact={props.compact}
+      components={props.components}
+    >
+      <ModernAuthView {...props} />
+    </AuthUIProvider>
+  );
+}
+
+function ModernAuthView(props: ModernAuthProps) {
+  const ui = useAuthUI();
   const [view, setView] = createSignal<AuthView>(props.initialView ?? "signin");
+
+  const label = (view: AuthView, key: keyof AuthViewLabels) =>
+    props.labels?.[view]?.[key] ?? ui.text[viewConfig[view][key]];
 
   const signupSuccess = async (message?: string) => {
     setView("signin");
@@ -48,55 +112,77 @@ export function ModernAuth(props: ModernAuthProps) {
   };
 
   return (
-    <AuthLayout backLink={props.backLink}>
-      <div class="w-full max-w-md z-10 flex flex-col">
-        <div class="text-center mb-6">
-          <h1 class="font-heading text-3xl font-bold tracking-tight mb-2">
-            {viewConfig[view()].title}
-          </h1>
-          <p class="text-muted-foreground text-sm mb-4">
-            {viewConfig[view()].subtitle}
-          </p>
+    <AuthLayout
+      as={props.as}
+      backLink={props.backLinkPosition === "form" ? undefined : props.backLink}
+      background={props.background}
+      align={props.align}
+    >
+      <div
+        class={`w-full ${ui.compact ? "max-w-96" : "max-w-md"} z-10 flex flex-col ${props.card ? "rounded-xl border border-border bg-card/40 p-6 sm:p-8" : ""} ${props.class ?? ""}`}
+      >
+        {props.backLinkPosition === "form" && props.backLink && (
+          <div class="mb-4 flex justify-start">{props.backLink}</div>
+        )}
+        <div class="text-center">
+          {(props.icon ?? (ui.compact ? false : <DefaultIcon />)) || null}
         </div>
+        <AnimatedHeight>
+          <ViewTransition value={view()}>
+            {(v) => (
+              <>
+                <Heading
+                  compact={ui.compact}
+                  title={label(v, "title")}
+                  subtitle={label(v, "subtitle")}
+                />
 
-        {view() === "signin" && (
-          <ModernSignIn
-            onSuccess={props.onLoginSuccess}
-            onFailed={props.onFailed}
-            forgotPasswordRedirect={() => setView("forgot-password")}
-            signUpRedirect={() => setView("signup")}
-            providers={props.providers}
-          />
-        )}
+                {v === "signin" && (
+                  <ModernSignIn
+                    preview={props.preview}
+                    onSuccess={props.onLoginSuccess}
+                    onFailed={props.onFailed}
+                    forgotPasswordRedirect={() => setView("forgot-password")}
+                    signUpRedirect={() => setView("signup")}
+                    providers={props.providers}
+                  />
+                )}
 
-        {view() === "signup" && (
-          <ModernSignUp
-            onSuccess={signupSuccess}
-            onFailed={props.onFailed}
-            signInRedirect={() => setView("signin")}
-          />
-        )}
+                {v === "signup" && (
+                  <ModernSignUp
+                    preview={props.preview}
+                    onSuccess={signupSuccess}
+                    onFailed={props.onFailed}
+                    signInRedirect={() => setView("signin")}
+                  />
+                )}
 
-        {view() === "forgot-password" && (
-          <ModernForgotPassword
-            onSuccess={async () => {
-              setView("signin");
-            }}
-            onFailed={props.onFailed}
-            signInRedirect={() => setView("signin")}
-          />
-        )}
+                {v === "forgot-password" && (
+                  <ModernForgotPassword
+                    preview={props.preview}
+                    onFailed={props.onFailed}
+                    signInRedirect={() => setView("signin")}
+                  />
+                )}
 
-        <div class="mt-6 text-center text-sm">
-          <span class="text-muted-foreground">{viewConfig[view()].toggleLabel} </span>
-          <button
-            type="button"
-            onClick={() => setView(viewConfig[view()].toggleTo)}
-            class="text-primary hover:underline font-medium"
-          >
-            {viewConfig[view()].toggleAction}
-          </button>
-        </div>
+                <div
+                  class={
+                    ui.compact
+                      ? "mt-4 text-center text-sm"
+                      : "mt-6 text-center text-sm"
+                  }
+                >
+                  <span class="text-muted-foreground">
+                    {label(v, "toggleLabel")}{" "}
+                  </span>
+                  <LinkButton onClick={() => setView(viewConfig[v].toggleTo)}>
+                    {label(v, "toggleAction")}
+                  </LinkButton>
+                </div>
+              </>
+            )}
+          </ViewTransition>
+        </AnimatedHeight>
       </div>
     </AuthLayout>
   );

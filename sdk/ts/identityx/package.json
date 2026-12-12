@@ -4,11 +4,7 @@
   "type": "module",
   "description": "SDK to consume IdentityX",
   "exports": {
-    ".": {
-      "types": "./dist/esm/index.d.ts",
-      "import": "./dist/esm/index.js",
-      "require": "./dist/cjs/index.js"
-    }
+    ".": "./src/index.ts"
   },
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -29,7 +25,14 @@
     "url": "https://github.com/TrieOH/TheTree"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/esm/index.d.ts",
+        "import": "./dist/esm/index.js",
+        "require": "./dist/cjs/index.js"
+      }
+    }
   },
   "devDependencies": {
     "@types/node": "catalog:",

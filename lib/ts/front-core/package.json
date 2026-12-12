@@ -33,12 +33,12 @@
   },
   "peerDependencies": {
     "@trieoh/envoy-fetch-ts": "catalog:",
-    "@trieoh/identityx-sdk-ts": "catalog:",
+    "@trieoh/identityx-sdk-ts": "workspace:*",
     "wrangler": "catalog:"
   },
   "devDependencies": {
     "@trieoh/envoy-fetch-ts": "catalog:",
-    "@trieoh/identityx-sdk-ts": "catalog:",
+    "@trieoh/identityx-sdk-ts": "workspace:*",
     "wrangler": "catalog:"
   }
 }

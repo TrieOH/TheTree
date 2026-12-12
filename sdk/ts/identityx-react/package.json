@@ -3,11 +3,7 @@
   "version": "0.17.1",
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/esm/index.d.ts",
-      "import": "./dist/esm/index.js",
-      "require": "./dist/cjs/index.js"
-    }
+    ".": "./src/index.ts"
   },
   "files": [
     "dist"
@@ -25,7 +21,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "catalog:",
-    "@trieoh/identityx-sdk-ts": "catalog:",
+    "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/envoy-fetch-ts": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
@@ -43,5 +39,14 @@
     "sonner": "catalog:",
     "tsup": "catalog:",
     "typescript": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/esm/index.d.ts",
+        "import": "./dist/esm/index.js",
+        "require": "./dist/cjs/index.js"
+      }
+    }
   }
 }

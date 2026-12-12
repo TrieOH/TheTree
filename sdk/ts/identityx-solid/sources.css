@@ -1,0 +1,4 @@
+/* Tailwind skips node_modules. Import this once so the SDK's classes get generated:
+   @import "@trieoh/identityx-sdk-ts-solid/sources.css"; */
+@source "./dist/esm";
+@source "./src";
