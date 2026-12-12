@@ -2,6 +2,7 @@ package webhooks
 
 import (
 	"context"
+	"lib/httpserver"
 
 	"payssage/errs"
 	"payssage/internal/openapi"
@@ -15,7 +16,7 @@ type Handlers struct {
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
 func (h *Handlers) ReceiveWebhook(ctx context.Context, req openapi.ReceiveWebhookRequestObject) (openapi.ReceiveWebhookResponseObject, error) {
-	raw := RawRequestFrom(ctx)
+	raw := httpserver.RawRequestFrom(ctx)
 	if raw == nil {
 		return nil, errs.ErrInvalidRequest
 	}
