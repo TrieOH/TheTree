@@ -9,8 +9,6 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
-      "@trieoh/identityx-sdk-ts-solid/sources.css": ["../../sdk/ts/identityx-solid/sources.css"],
-      "@trieoh/identityx-sdk-ts-solid": ["../../sdk/ts/identityx-solid/src/index.ts"],
       "@/*": [
         "./src/*"
       ]

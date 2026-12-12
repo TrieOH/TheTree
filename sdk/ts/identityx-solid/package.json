@@ -3,13 +3,8 @@
   "version": "0.18.0",
   "type": "module",
   "exports": {
-    ".": {
-      "solid": "./dist/esm/index.js",
-      "types": "./dist/esm/index.d.ts",
-      "import": "./dist/esm/index.js",
-      "require": "./dist/cjs/index.cjs"
-    },
-    "./styles.css": "./dist/solid/components/tailwind.css",
+    ".": "./src/index.ts",
+    "./styles.css": "./src/solid/components/tailwind.css",
     "./sources.css": "./sources.css"
   },
   "files": [
@@ -37,5 +32,17 @@
     "typescript": "catalog:",
     "@solidjs/vite-plugin": "catalog:",
     "vite": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "solid": "./dist/esm/index.js",
+        "types": "./dist/esm/index.d.ts",
+        "import": "./dist/esm/index.js",
+        "require": "./dist/cjs/index.cjs"
+      },
+      "./styles.css": "./dist/solid/components/tailwind.css",
+      "./sources.css": "./sources.css"
+    }
   }
 }
