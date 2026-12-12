@@ -356,3 +356,9 @@ x-shared-errors:
     ErrInvalidBlacklistType: "blacklist entry type must be one of: actor, token, api_key, email, ip"
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"
+  unauthenticated:
+    ErrNoIdentity: "this operation needs a signed-in caller; send a bearer token or an API key"
+  invalid-token:
+    ErrInvalidToken: "the token couldn't be read or verified; sign in again to get a new one"
+  invalid-api-key:
+    ErrInvalidAPIKey: "this API key is unknown, revoked or malformed; check the key you sent, or create a new one"
