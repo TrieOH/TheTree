@@ -77,7 +77,7 @@ pnpm identityx dev
 
 Payssage, Informd and Univents sign in to IdentityX like any other app, so each one needs its own project and an API key. Do this once for each of them:
 
-1. Open `localhost:3001` and sign up. The verification email lands in Mailpit, at `localhost:8025`.
+1. Open `localhost:3000` and sign up. The verification email lands in Mailpit, at `localhost:8025`.
 2. Under Projects, create a project, such as `payssage`.
 3. In the project, under Actors, create an actor of type Service.
 4. Back on the project page, create an API key with that actor as its Subject.
@@ -153,7 +153,7 @@ The other apps run the same way: `pnpm identityx dev`, `pnpm payssage dev`, `pnp
 
 | Product | API | Postgres | App |
 | --- | --- | --- | --- |
-| IdentityX | `8080` | `5432` | `3001` |
+| IdentityX | `8080` | `5432` | `3000` |
 | Payssage | `8082` | `5434` | `3003` |
 | Informd | `8083` | `5435` | `3004` |
 | Univents | `8081` | `5433` | `3002` |

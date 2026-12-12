@@ -1,3 +1,5 @@
+import { useAuthUI } from "./Shared/ui";
+import { DataView } from "./Shared";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 export interface ModernProfileProps {
@@ -7,6 +9,7 @@ export interface ModernProfileProps {
   onSuccess?: (message?: string) => Promise<void>;
 }
 export function ModernProfile(props: ModernProfileProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [profile, setProfile] = createSignal<{
     success: boolean;
@@ -19,10 +22,13 @@ export function ModernProfile(props: ModernProfileProps) {
         .then(setProfile);
   });
   return (
-    <Show when={profile()?.success} fallback={<p>Perfil indisponível.</p>}>
-      <pre class="max-h-96 overflow-auto rounded bg-muted p-4 text-xs">
-        {JSON.stringify(profile()?.data, null, 2)}
-      </pre>
+    <Show
+      when={profile()?.success}
+      fallback={
+        <p class="text-sm text-muted-foreground">{ui.text.noProfile}</p>
+      }
+    >
+      <DataView data={profile()?.data} />
     </Show>
   );
 }

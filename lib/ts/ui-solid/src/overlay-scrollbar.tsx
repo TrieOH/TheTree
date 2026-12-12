@@ -163,9 +163,11 @@ export const OverlayScrollbar: Component<OverlayScrollbarProps> = (props) => {
 
     const progress = maxTop > 0 ? (nextTop - TRACK_PADDING) / maxTop : 0;
 
+    // "auto" would inherit `scroll-behavior: smooth` from the host page and
+    // make the page chase the thumb while dragging.
     window.scrollTo({
       top: progress * maxScroll,
-      behavior: "auto",
+      behavior: "instant",
     });
   };
 

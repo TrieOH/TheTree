@@ -976,7 +976,7 @@ export function createCatalog(options: {
     {
       name: "InputLabel",
       group: "Formulários",
-      description: "Campo com rótulo integrado em quatro estilos. O sublinhado ganha fundo ao passar o mouse.",
+      description: "Campo com rótulo integrado em cinco estilos. O sublinhado ganha fundo ao passar o mouse.",
       defaults: {
         label: "Nome completo",
         variant: "underline",
@@ -987,7 +987,7 @@ export function createCatalog(options: {
       },
       controls: [
         text("label", "Rótulo"),
-        select("variant", "Estilo", ["underline", "outlined", "outlined-top", "outlined-contained"]),
+        select("variant", "Estilo", ["underline", "outlined", "outlined-top", "outlined-contained", "filled"]),
         text("value", "Valor"),
         text("placeholder", "Placeholder"),
         text("disabled", "Desabilitado"),

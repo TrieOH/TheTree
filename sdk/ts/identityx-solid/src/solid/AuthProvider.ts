@@ -9,7 +9,7 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import { logger, type DefaultFetchClientConfig } from "@trieoh/envoy-fetch-ts";
+import { logger } from "@trieoh/envoy-fetch-ts";
 
 import {
   Api,
@@ -19,6 +19,7 @@ import {
   getTokenClaims,
   isRefreshSessionExpired,
   validateProjectKey,
+  type ApiClientConfig,
   type AuthCallbacks,
   type AuthService,
   type AuthTokenClaims,
@@ -31,7 +32,7 @@ export interface AuthProviderProps extends ParentProps, AuthCallbacks {
   isProjectMode?: boolean;
   waitSession?: boolean;
   fallback?: ParentProps["children"];
-  clientConfig?: Omit<DefaultFetchClientConfig, "adapter">;
+  clientConfig?: ApiClientConfig;
   adapter?: AuthProviderAdapter;
 }
 
@@ -90,7 +91,11 @@ export function AuthProvider(props: AuthProviderProps) {
     props.baseURL,
     undefined,
     onTokenRefreshed,
-    props.clientConfig,
+    {
+      ...props.clientConfig,
+      // The 0.17.5 interceptor invokes the transport as a method. Native fetch needs its global receiver.
+      fetch: props.clientConfig?.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+    },
   );
   const defaultAuth = createAuthService(api, props);
   const auth = props.adapter

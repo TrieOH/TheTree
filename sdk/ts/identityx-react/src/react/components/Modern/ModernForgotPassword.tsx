@@ -24,7 +24,6 @@ export interface ModernForgotPasswordProps {
 export function ModernForgotPassword({
   onSuccess,
   onFailed,
-  signInRedirect,
 }: ModernForgotPasswordProps) {
   const [isLoading, setIsLoading] = useState(false);
   const { auth } = useAuth();
