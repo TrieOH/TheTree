@@ -72,7 +72,7 @@ jobs:
         uses: ./.github/actions/scan/trivy
         with:
           mode: start
-          paths: ${{ steps.tag.outputs.dir }} lib/go tools/go
+          paths: ${{ steps.tag.outputs.dir }} lib/go tools/go ts
 
       - name: Tidy drift
         if: steps.tag.outputs.lane == 'full'

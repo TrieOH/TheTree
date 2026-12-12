@@ -15,6 +15,8 @@ COPY lib/go/go.mod lib/go/go.sum ./lib/go/
 COPY sdk/go/IdentityX/go.mod sdk/go/IdentityX/go.sum ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/go.mod sdk/go/Payssage/go.sum ./sdk/go/Payssage/
 COPY tools/go/go.mod ./tools/go/
+COPY ts/go.mod ts/go.sum ./ts/
+COPY ts/kit/go.mod ts/kit/go.sum ./ts/kit/
 COPY api/identityx/go.mod api/identityx/go.sum ./api/identityx/
 COPY api/informd/go.mod api/informd/go.sum ./api/informd/
 COPY api/payssage/go.mod api/payssage/go.sum ./api/payssage/
@@ -26,6 +28,7 @@ COPY lib/go/ ./lib/go/
 COPY sdk/go/IdentityX/ ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/ ./sdk/go/Payssage/
 COPY tools/go/ ./tools/go/
+COPY ts/ ./ts/
 # sqlc.yaml covers all four backends, so it needs every schema and query;
 # the other services' output is deleted right after generating.
 COPY sqlc.yaml ./

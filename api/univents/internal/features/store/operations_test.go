@@ -14,11 +14,12 @@ import (
 	"time"
 	"uuid"
 
-	"lib/database"
-	"lib/httpserver"
 	store "univents/internal/features/store"
 	"univents/internal/notify"
 	"univents/models"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 // ── fakes ────────────────────────────────────────────────────────────────

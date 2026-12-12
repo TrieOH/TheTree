@@ -29,10 +29,11 @@ import (
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
-	"lib/backend"
 	"lib/crypto"
 	"lib/oauth"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/go-chi/chi/v5"
 	"resty.dev/v3"

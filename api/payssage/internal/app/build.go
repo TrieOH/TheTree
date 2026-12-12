@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"lib/backend"
-	"lib/httpserver"
 	"payssage/internal/authz"
 	"payssage/internal/config"
 	"payssage/internal/features/collectors"
@@ -26,6 +24,9 @@ import (
 	"payssage/internal/providers/mercado_pago_provider"
 	"payssage/internal/sqlc"
 	"payssage/ports"
+
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	"github.com/go-chi/chi/v5"
 	"resty.dev/v3"

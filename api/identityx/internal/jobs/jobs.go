@@ -13,8 +13,9 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/ports"
-	"lib/email"
-	libjobs "lib/jobs"
+
+	"github.com/TrieOH/ts/kit/email"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 // Deps are what the handlers need.

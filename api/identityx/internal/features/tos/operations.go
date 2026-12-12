@@ -19,9 +19,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"lib/database"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 // noticePeriod is how long existing users are given between a ToS

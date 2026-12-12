@@ -11,9 +11,9 @@ import (
 
 	"github.com/skip2/go-qrcode"
 
-	"lib/database"
-	"lib/email"
-	"lib/telemetry"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"univents/assets"
 	"univents/models"

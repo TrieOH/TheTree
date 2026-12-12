@@ -8,9 +8,10 @@ import (
 	"time"
 	"uuid"
 
-	"lib/database"
 	ws "univents/internal/features/ws"
 	"univents/models"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	payssage "sdk/payssage"
 )

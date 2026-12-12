@@ -2,12 +2,13 @@ package signatures
 
 import (
 	"context"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/sqlc"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {

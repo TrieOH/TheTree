@@ -9,7 +9,7 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 
-	"lib/jobs"
+	"github.com/TrieOH/ts/kit/jobs"
 )
 
 // Enqueuer is the background-work seam the Sender depends on: the

@@ -4,12 +4,13 @@ package ticket_types
 
 import (
 	"context"
-	"lib/httpcache"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {

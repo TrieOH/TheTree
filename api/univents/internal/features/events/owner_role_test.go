@@ -11,13 +11,14 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	libauthz "lib/authz"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/authz"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

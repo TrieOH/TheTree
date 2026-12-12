@@ -2,12 +2,13 @@ package webhook_events
 
 import (
 	"context"
-	"lib/database"
 	"payssage/errs"
 	"payssage/internal/sqlc"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {

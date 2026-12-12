@@ -9,9 +9,10 @@ import (
 	"univents/internal/problems"
 	"uuid"
 
-	"lib/database"
-	"lib/testdb"
 	"net/http"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"univents/errs"
 	"univents/internal/authz"

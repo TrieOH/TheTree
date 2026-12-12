@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 	"lib/crypto"
-	"lib/database"
-	"lib/email"
-	"lib/telemetry"
 	"log/slog"
 	"univents/assets"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type GrantCertsForEditionArgs struct {

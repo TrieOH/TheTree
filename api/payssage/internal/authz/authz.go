@@ -5,9 +5,10 @@ import (
 	"errors"
 	"uuid"
 
-	libauthz "lib/authz"
-	"lib/database"
 	"payssage/ports"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

@@ -6,10 +6,11 @@ import (
 	"time"
 	"uuid"
 
-	"lib/testdb"
 	"univents/internal/sqlc"
 	"univents/internal/testrepos"
 	"univents/models"
+
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // seedPurchase inserts the minimum purchase graph (edition → purchase) so a

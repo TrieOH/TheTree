@@ -30,12 +30,12 @@ oapi_codegen() {
 }
 
 cd "$1"
-go run tools/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go
+go run github.com/TrieOH/ts/cmd/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go
 oapi_codegen --config oapi-codegen.yaml -generate types -o internal/openapi/types.gen.go api-spec.gen.yml
 oapi_codegen --config oapi-codegen.yaml -generate chi-server,strict-server -o internal/openapi/server.gen.go api-spec.gen.yml
-go run tools/gluegen
-go run tools/strictmount internal/openapi/mount.gen.go internal/app/server.gen.go
+go run github.com/TrieOH/ts/cmd/gluegen
+go run github.com/TrieOH/ts/cmd/strictmount internal/openapi/mount.gen.go internal/app/server.gen.go
 # The generated bindings import oapi-codegen/runtime. They are not committed,
 # so `go mod tidy` drops it from go.mod: pin it at generation time.
 go get "github.com/oapi-codegen/runtime@v$OAPI_RUNTIME_VERSION"
-go run tools/problemgen check api-spec.yml
+go run github.com/TrieOH/ts/cmd/problemgen check api-spec.yml

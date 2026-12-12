@@ -8,9 +8,9 @@ import (
 	"time"
 	"uuid"
 
-	"lib/database"
-	libjobs "lib/jobs"
-	"lib/testdb"
+	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"univents/internal/features/checkouts/jobs"
 	webhooks "univents/internal/features/webhooks"

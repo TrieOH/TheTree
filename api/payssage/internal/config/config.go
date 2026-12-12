@@ -1,8 +1,8 @@
 package config
 
 import (
-	"lib/backend/identityx"
-	libconfig "lib/config"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	libconfig "github.com/TrieOH/ts/kit/config"
 )
 
 type Config struct {

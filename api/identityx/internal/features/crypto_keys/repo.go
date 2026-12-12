@@ -8,9 +8,10 @@ import (
 	"context"
 	"errors"
 	"lib/crypto"
-	"lib/database"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/jackc/pgx/v5"
 )

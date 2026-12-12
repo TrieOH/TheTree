@@ -120,7 +120,7 @@ gen-ts:
     #!/usr/bin/env bash
     set -euo pipefail
     for svc in {{services}}; do
-      (cd "api/$svc" && go run tools/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go)
+      (cd "api/$svc" && go run github.com/TrieOH/ts/cmd/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go)
     done
     pnpm orval
 
@@ -162,6 +162,11 @@ test-all TARGET="":
     export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
     gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
 
+# ts/ must leave the repo as a plain folder move (ADR-0025).
+# Build and test ts/ alone, with GOWORK=off.
+ts-check:
+    tools/ts-check.sh
+
 # Start (or reuse) the shared test database and print its URL. Export it as
 # TEST_DATABASE_URL to run integration tests with plain `go test`; `down`
 # removes it.
@@ -185,8 +190,9 @@ _go-pkgs TARGET="":
       lib) echo "./lib/go/..." ;;
       sdk) echo "./sdk/go/IdentityX/... ./sdk/go/Payssage/..." ;;
       tools) echo "./tools/go/..." ;;
-      "")  echo "./api/identityx/... ./api/informd/... ./api/payssage/... ./api/univents/... ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/..." ;;
-      *)   echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools)" >&2; exit 2 ;;
+      ts) echo "./ts/... ./ts/kit/..." ;;
+      "")  echo "./api/identityx/... ./api/informd/... ./api/payssage/... ./api/univents/... ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/... ./ts/... ./ts/kit/..." ;;
+      *)   echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools ts)" >&2; exit 2 ;;
     esac
 
 # ── End-to-end tests (Robot Framework, e2e/) ──────────────────────────────

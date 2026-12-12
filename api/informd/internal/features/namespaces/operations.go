@@ -9,10 +9,11 @@ import (
 	"Informd/ports"
 	"context"
 	"errors"
-	"lib/database"
-	"lib/validator"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/validator"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

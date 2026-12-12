@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
-	kit "lib/backend/identityx"
-	"lib/database"
-	"lib/httpserver"
 	"univents/internal/problems"
+
+	kit "github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

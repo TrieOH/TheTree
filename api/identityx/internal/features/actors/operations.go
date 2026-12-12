@@ -11,7 +11,7 @@ import (
 	"time"
 	"uuid"
 
-	libauthz "lib/authz"
+	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {

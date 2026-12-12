@@ -7,8 +7,9 @@ import (
 	"IdentityX/internal/emails"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/email"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // SendTosUpdateWorker fans a ToS-change notification out to every human

@@ -5,14 +5,15 @@ package certifications
 import (
 	"context"
 	"encoding/json"
-	"lib/email"
-	libjobs "lib/jobs"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/features/certifications/jobs"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/email"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

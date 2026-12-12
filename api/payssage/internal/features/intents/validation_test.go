@@ -3,9 +3,10 @@ package intents
 import (
 	"testing"
 
-	"lib/validator"
 	"payssage/internal/openapi"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/validator"
 )
 
 // The intents.currency column is CHAR(3): a bad currency or amount has to

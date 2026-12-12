@@ -1,17 +1,18 @@
 package main
 
 import (
-	"lib/backend"
-	"lib/backend/identityx"
-	"lib/backend/jobs"
-	"lib/backend/postgres"
-	libconfig "lib/config"
-	"lib/errx"
 	spec "payssage"
 	"payssage/internal/app"
 	"payssage/internal/app/errmap"
 	"payssage/internal/config"
 	"payssage/internal/problems"
+
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/backend/jobs"
+	"github.com/TrieOH/ts/kit/backend/postgres"
+	libconfig "github.com/TrieOH/ts/kit/config"
+	"github.com/TrieOH/ts/kit/errx"
 )
 
 func main() {

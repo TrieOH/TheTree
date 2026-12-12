@@ -9,11 +9,12 @@ import (
 	"time"
 	"uuid"
 
-	kit "lib/backend/identityx"
-	"lib/database"
-	"lib/httpserver"
 	"payssage/errs"
 	"payssage/internal/problems"
+
+	kit "github.com/TrieOH/ts/kit/backend/identityx"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )

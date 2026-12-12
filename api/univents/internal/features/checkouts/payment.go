@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/telemetry"
 	"log/slog"
 	payssage "sdk/payssage"
 	"univents/errs"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // attachIntent stores the intent on the purchase in a second, short

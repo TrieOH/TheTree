@@ -27,7 +27,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"lib/telemetry"
 	"log/slog"
 	"net/http"
 	payssage "sdk/payssage"
@@ -37,6 +36,8 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 

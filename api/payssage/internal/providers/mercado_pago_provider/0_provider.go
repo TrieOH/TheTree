@@ -2,9 +2,10 @@ package mercado_pago_provider
 
 import (
 	"errors"
-	"lib/errx"
 	"payssage/internal/config"
 	"payssage/ports"
+
+	"github.com/TrieOH/ts/kit/errx"
 
 	"resty.dev/v3"
 )
