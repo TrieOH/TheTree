@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"tools/internal/layout"
 	"unicode"
 )
 
@@ -126,7 +127,7 @@ var sharedSentinels = []sentinel{
 
 // errsFile is where the Backend's generated named errors go, next to the
 // ones written by hand.
-const errsFile = "errs/errs.gen.go"
+const errsFile = layout.ErrsGoFile
 
 func (b *bundler) goSource() ([]byte, error) {
 	var s strings.Builder

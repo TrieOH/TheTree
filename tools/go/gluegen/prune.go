@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"tools/internal/layout"
 
 	"golang.org/x/tools/imports"
 )
@@ -35,7 +36,7 @@ func pruneHandlers(dir string) (int, error) {
 // reproduced maps each handlers file to the byte ranges of the
 // hand-written handlers the generator reproduces exactly.
 func reproduced(dir string) (map[string][][2]int, error) {
-	feats, err := readFeatures(filepath.Join(dir, "internal", "features"))
+	feats, err := readFeatures(filepath.Join(dir, layout.FeaturesDir))
 	if err != nil {
 		return nil, err
 	}

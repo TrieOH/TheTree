@@ -14,8 +14,11 @@
 // paths, in folder order, merges every file's components under their own
 // names and leaves only local refs; a path declared by two files fails.
 //
-// The problems come from the shared ../problems.yml (api/problems.yml), the
-// Backend's own problems.yml and every feature's spec.yml. A
+// The problems come from the shared ../problems.yml (api/problems.yml, when
+// it exists), the Backend's own problems.yml and every feature's spec.yml.
+// The Backend's own problems.yml is the problems part's switch
+// (tools/internal/layout): without it the bundle is only the spec and its
+// features, no package is written and no x-problems may be listed. A
 // problem is a schema with an x-problem block (slug, status, title,
 // description) and only its extension members. The bundle merges the files'
 // schemas into the spec, expands each problem into a <Name>Problem schema
@@ -57,6 +60,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"tools/internal/layout"
 
 	"lib/edgeroutes"
 )
@@ -95,11 +99,22 @@ func run(specPath, specOut, goOut string) error {
 	if err != nil {
 		return err
 	}
-	src, err := b.goSource()
+	err = os.WriteFile(specOut, spec, 0o600) //nolint:gosec // codegen step run by just gen and the Dockerfiles; the path is the build's own
 	if err != nil {
 		return err
 	}
-	err = os.WriteFile(specOut, spec, 0o600) //nolint:gosec // codegen step run by just gen and the Dockerfiles; the path is the build's own
+	if !b.problemsOn {
+		// No problems package: remove any stale one, so the Backend can't
+		// build against it by accident.
+		for _, stale := range []string{goOut, filepath.Join(filepath.Dir(specPath), errsFile)} {
+			err = writeErrs(stale, nil)
+			if err != nil {
+				return err
+			}
+		}
+		return writeRoutes(filepath.Dir(specPath), spec)
+	}
+	src, err := b.goSource()
 	if err != nil {
 		return err
 	}
@@ -166,11 +181,8 @@ func writeErrs(path string, src []byte) error {
 // wakes the container (lib/edgeroutes) from the bundled spec, when the
 // Backend in dir has a Worker.
 func writeRoutes(dir string, bundled []byte) error {
-	_, err := os.Stat(filepath.Join(dir, filepath.Dir(edgeroutes.FileName))) //nolint:gosec // codegen step; the path is the build's own
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	on, err := layout.HasCloudflare(dir)
+	if err != nil || !on {
 		return err
 	}
 	return edgeroutes.Write(bundled, dir)
@@ -179,17 +191,9 @@ func writeRoutes(dir string, bundled []byte) error {
 // modulePath is the Go module the spec's Backend is, from its go.mod: the
 // generated mapper imports its errs package.
 func modulePath(dir string) (string, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, "go.mod")) //nolint:gosec // the Backend's own go.mod
+	module, err := layout.Module(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
-	if err != nil {
-		return "", err
-	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "module "); ok {
-			return strings.TrimSpace(rest), nil
-		}
-	}
-	return "", errors.New("go.mod declares no module")
+	return module, err
 }

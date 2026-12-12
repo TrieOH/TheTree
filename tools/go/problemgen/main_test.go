@@ -836,3 +836,63 @@ func TestIdentityXCasesFollowAuth(t *testing.T) {
 		}
 	}
 }
+
+// Without the Backend's own problems.yml the problems part is off: the
+// bundle is the spec and its features, no package is written (a stale one
+// is removed), and a spec that names problems is refused.
+func TestProblemsOff(t *testing.T) {
+	specPath := fixture(t, ownProblems, spec)
+	dir := filepath.Dir(specPath)
+	stale := filepath.Join(dir, "p", "problems.gen.go")
+	write := func(path, body string) {
+		t.Helper()
+		err := os.MkdirAll(filepath.Dir(path), 0o750)
+		if err == nil {
+			err = os.WriteFile(path, []byte(body), 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(stale, "package problems\n")
+	err := os.Remove(filepath.Join(dir, "problems.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = run(specPath, filepath.Join(dir, "out.yml"), stale)
+	if err == nil || !strings.Contains(err.Error(), "the problems part is off") {
+		t.Fatalf("x-problems without problems.yml: err = %v", err)
+	}
+
+	write(specPath, "openapi: 3.1.0\npaths:\n  /pay:\n    post:\n      responses:\n        \"200\": { description: ok }\n")
+	err = run(specPath, filepath.Join(dir, "out.yml"), stale)
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "out.yml")) //nolint:gosec // test temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "/pay:") || strings.Contains(string(raw), "Problem") {
+		t.Errorf("bundle without problems:\n%s", raw)
+	}
+	_, err = os.Stat(stale)
+	if !os.IsNotExist(err) {
+		t.Errorf("stale problems package kept (%v)", err)
+	}
+}
+
+// The shared problems file is optional: a Backend with only its own
+// problems.yml still gets its package.
+func TestSharedProblemsOptional(t *testing.T) {
+	specPath := fixture(t, sharedProblems+strings.TrimPrefix(ownProblems, "\ncomponents:\n  schemas:"), spec)
+	err := os.Remove(filepath.Join(filepath.Dir(filepath.Dir(specPath)), "problems.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, src := generate(t, specPath)
+	if !strings.Contains(src, "func PaymentRejected(") || !strings.Contains(src, "func NotFound(") {
+		t.Errorf("package lacks the Backend's problems:\n%.400s", src)
+	}
+}

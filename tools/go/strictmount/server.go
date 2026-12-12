@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"tools/internal/layout"
 )
 
 // feature is one folder under internal/features that declares a Handlers
@@ -42,7 +43,7 @@ func findFeatures(module, dir string) ([]feature, error) {
 			continue
 		}
 		out = append(out, feature{
-			path:  module + "/internal/features/" + e.Name(),
+			path:  module + "/" + layout.FeaturesDir + "/" + e.Name(),
 			pkg:   pkg,
 			field: camel(e.Name()) + "Handlers",
 		})
@@ -120,7 +121,7 @@ import (
 		}
 		imports = append(imports, line)
 	}
-	imports = append(imports, fmt.Sprintf("\t%q\n", module+"/internal/openapi"))
+	imports = append(imports, fmt.Sprintf("\t%q\n", module+"/"+layout.OpenAPIDir))
 	slices.Sort(imports)
 	b.WriteString(strings.Join(imports, ""))
 	b.WriteString(`)
@@ -143,17 +144,13 @@ type (
 	return format.Source(b.Bytes())
 }
 
-// writeServer generates out from the Backend in the current directory.
-func writeServer(out string) error {
-	mod, err := os.ReadFile("go.mod")
+// writeServer generates out from the Backend at root.
+func writeServer(root, out string) error {
+	module, err := layout.Module(root)
 	if err != nil {
 		return err
 	}
-	module, ok := modulePath(mod)
-	if !ok {
-		return errors.New("go.mod has no module line")
-	}
-	features, err := findFeatures(module, filepath.Join("internal", "features"))
+	features, err := findFeatures(module, filepath.Join(root, layout.FeaturesDir))
 	if err != nil {
 		return err
 	}
@@ -162,15 +159,4 @@ func writeServer(out string) error {
 		return err
 	}
 	return os.WriteFile(out, src, 0o600) //nolint:gosec // codegen step; the path is the build's own
-}
-
-// modulePath reads the module line of a go.mod.
-func modulePath(mod []byte) (string, bool) {
-	for line := range strings.Lines(string(mod)) {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "module ")
-		if ok {
-			return strings.Trim(strings.TrimSpace(rest), `"`), true
-		}
-	}
-	return "", false
 }

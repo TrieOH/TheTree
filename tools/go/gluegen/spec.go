@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"tools/internal/layout"
 	"unicode"
 
 	"gopkg.in/yaml.v3"
@@ -30,7 +31,7 @@ func readFeatures(dir string) ([]feat, error) {
 			continue
 		}
 		f := feat{name: e.Name(), dir: filepath.Join(dir, e.Name())}
-		raw, err := os.ReadFile(filepath.Join(f.dir, "spec.yml"))
+		raw, err := os.ReadFile(filepath.Join(f.dir, layout.FeatureSpec))
 		if err != nil {
 			if os.IsNotExist(err) {
 				out = append(out, f)
@@ -45,7 +46,7 @@ func readFeatures(dir string) ([]feat, error) {
 		}
 		err = yaml.Unmarshal(raw, &spec)
 		if err != nil {
-			return nil, fmt.Errorf("%s/spec.yml: %w", f.name, err)
+			return nil, fmt.Errorf("%s/%s: %w", f.name, layout.FeatureSpec, err)
 		}
 		for _, item := range spec.Paths {
 			for _, op := range item {
