@@ -1,10 +1,10 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -16,11 +16,10 @@ import (
 var componentKinds = []string{"schemas", "parameters", "responses", "requestBodies", "headers", "examples"}
 
 // specFile is a file the bundle reads: the spec, a problem file, or a
-// feature's spec.yml reached through a $ref.
+// feature's spec.yml.
 type specFile struct {
-	path  string
-	root  *yaml.Node
-	paths map[string]bool // the paths it declares that the spec imported
+	path string
+	root *yaml.Node
 }
 
 // ref is a parsed $ref: the file it points into (absolute; the spec's own
@@ -61,90 +60,68 @@ func (t refTarget) component() (kind, name string, ok bool) {
 	return t.pointer[1], t.pointer[2], true
 }
 
-// importPaths replaces every path item of the spec that is a $ref into
-// another file's paths with that item, and loads every file a $ref reaches.
-// Each $ref left in the bundle is local: a component keeps its name when
-// merged, so the ref only drops its file. The spec reads like any
-// multi-file OpenAPI document; only the bundle is one file.
+// featureSpecs is where a Backend's features declare their paths,
+// relative to the spec.
+const featureSpecs = "internal/features/*/spec.yml"
+
+// importPaths fills the spec's paths from its features: every path item a
+// feature's spec.yml declares joins the spec's own (the routes served
+// outside the features, like /health), feature by feature in folder order.
+// A path is declared once, by one file. Each $ref left in the bundle is
+// local: a component keeps its name when merged, so the ref only drops its
+// file.
 func (b *bundler) importPaths(specPath string) error {
 	b.specPath = specPath
-	paths := get(b.root, "paths")
-	if paths != nil {
-		for i := 0; i < len(paths.Content); i += 2 {
-			key, item := paths.Content[i].Value, paths.Content[i+1]
-			r := get(item, "$ref")
-			if r == nil {
-				err := b.localize(item, specPath)
-				if err != nil {
-					return fmt.Errorf("%s: paths %s: %w", specPath, key, err)
-				}
-				continue
+	paths := ensure(b.root, "paths")
+	owner := map[string]string{}
+	for i := 0; i < len(paths.Content); i += 2 {
+		key, item := paths.Content[i].Value, paths.Content[i+1]
+		if get(item, "$ref") != nil {
+			return fmt.Errorf("%s: paths %s: the features' spec.yml files declare their paths; the spec lists only its own", specPath, key)
+		}
+		err := b.localize(item, specPath)
+		if err != nil {
+			return fmt.Errorf("%s: paths %s: %w", specPath, key, err)
+		}
+		owner[key] = specPath
+	}
+	features, err := filepath.Glob(filepath.Join(filepath.Dir(specPath), filepath.FromSlash(featureSpecs)))
+	if err != nil {
+		return err
+	}
+	slices.Sort(features)
+	for _, path := range features {
+		f, err := b.loadSpecFile(path)
+		if err != nil {
+			return err
+		}
+		own := get(f.root, "paths")
+		for i := 0; own != nil && i < len(own.Content); i += 2 {
+			key, item := own.Content[i], own.Content[i+1]
+			if prev, ok := owner[key.Value]; ok {
+				return fmt.Errorf("%s: paths %s is also declared by %s", f.path, key.Value, prev)
 			}
-			if len(item.Content) != 2 {
-				return fmt.Errorf("%s: paths %s: a $ref path item has nothing beside the $ref", specPath, key)
-			}
-			imported, err := b.importPath(key, r.Value, specPath)
+			owner[key.Value] = f.path
+			err = b.localize(item, f.path)
 			if err != nil {
-				return fmt.Errorf("%s: paths %s: %w", specPath, key, err)
+				return fmt.Errorf("%s: paths %s: %w", f.path, key.Value, err)
 			}
-			paths.Content[i+1] = imported
+			paths.Content = append(paths.Content, key, item)
 		}
 	}
-	err := b.localize(get(b.root, "components"), specPath)
+	err = b.localize(get(b.root, "components"), specPath)
 	if err != nil {
 		return fmt.Errorf("%s: %w", specPath, err)
-	}
-	for _, f := range b.files {
-		for key, used := range f.paths {
-			if !used {
-				return fmt.Errorf("%s: paths %s is never imported by %s", f.path, key, specPath)
-			}
-		}
 	}
 	return nil
 }
 
-// importPath returns the path item a root path's $ref names, its own refs
-// made local.
-func (b *bundler) importPath(key, value, from string) (*yaml.Node, error) {
-	t, err := parseRef(value, from)
-	if err != nil {
-		return nil, err
-	}
-	if len(t.pointer) != 2 || t.pointer[0] != "paths" {
-		return nil, fmt.Errorf("$ref %s must point at a path item (#/paths/...)", value)
-	}
-	if t.pointer[1] != key {
-		return nil, fmt.Errorf("$ref %s imports %s under another path", value, t.pointer[1])
-	}
-	f, err := b.loadSpecFile(t.file)
-	if err != nil {
-		return nil, err
-	}
-	item := get(get(f.root, "paths"), key)
-	if item == nil {
-		return nil, fmt.Errorf("$ref %s: %s declares no path %s", value, f.path, key)
-	}
-	if f.paths[key] {
-		return nil, fmt.Errorf("$ref %s: the path is imported twice", value)
-	}
-	f.paths[key] = true
-	err = b.localize(item, f.path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: paths %s: %w", f.path, key, err)
-	}
-	return item, nil
-}
-
-// loadSpecFile reads a file a $ref reaches, once: its paths wait to be
-// imported, its components join the bundle like a problem file's.
+// loadSpecFile reads a feature's spec.yml, or a file a component $ref
+// reaches, once: its components join the bundle like a problem file's.
 func (b *bundler) loadSpecFile(path string) (*specFile, error) {
 	path = filepath.Clean(path)
 	if f, ok := b.files[path]; ok {
 		return f, nil
-	}
-	if path == filepath.Clean(b.specPath) {
-		return nil, errors.New("a path item can't $ref the spec itself")
 	}
 	err := b.loadFile(path)
 	if err != nil {

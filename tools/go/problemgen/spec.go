@@ -160,22 +160,17 @@ func readYAML(path string) (*yaml.Node, error) {
 }
 
 // loadFile reads a problem file or a feature's spec.yml: its problems
-// become the bundle's, its other components are merged in as they are, and
-// its paths wait for the spec to import them. Its $refs are made local
-// first, so a problem's members resolve like the spec's own.
+// become the bundle's and its other components are merged in as they are
+// (importPaths takes a feature's paths). Its $refs are made local first, so
+// a problem's members resolve like the spec's own.
 func (b *bundler) loadFile(path string) error {
 	path = filepath.Clean(path)
 	doc, err := readYAML(path)
 	if err != nil {
 		return err
 	}
-	f := &specFile{path: path, root: doc.Content[0], paths: map[string]bool{}}
+	f := &specFile{path: path, root: doc.Content[0]}
 	b.files[path] = f
-	if paths := get(f.root, "paths"); paths != nil {
-		for i := 0; i < len(paths.Content); i += 2 {
-			f.paths[paths.Content[i].Value] = false
-		}
-	}
 	components := get(f.root, "components")
 	err = b.localize(components, path)
 	if err != nil {
