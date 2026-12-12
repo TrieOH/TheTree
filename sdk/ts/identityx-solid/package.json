@@ -4,12 +4,19 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/solid/components/tailwind.css",
-    "./sources.css": "./sources.css"
+    "./styles.css": {
+      "types": "./styles.d.ts",
+      "default": "./src/solid/components/tailwind.css"
+    },
+    "./sources.css": {
+      "types": "./styles.d.ts",
+      "default": "./sources.css"
+    }
   },
   "files": [
     "dist",
-    "sources.css"
+    "sources.css",
+    "styles.d.ts"
   ],
   "scripts": {
     "build": "pnpm run clean && pnpm exec vite build && pnpm exec tsc -p tsconfig.types.json && mkdir -p dist/solid/components && cp src/solid/components/tailwind.css dist/solid/components/tailwind.css",
@@ -41,8 +48,14 @@
         "import": "./dist/esm/index.js",
         "require": "./dist/cjs/index.cjs"
       },
-      "./styles.css": "./dist/solid/components/tailwind.css",
-      "./sources.css": "./sources.css"
+      "./styles.css": {
+        "types": "./styles.d.ts",
+        "default": "./dist/solid/components/tailwind.css"
+      },
+      "./sources.css": {
+        "types": "./styles.d.ts",
+        "default": "./sources.css"
+      }
     }
   }
 }
