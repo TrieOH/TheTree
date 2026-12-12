@@ -46,7 +46,13 @@ function AuthPage() {
       background={<AuthBackground />}
       icon={
         <div class="mb-4 flex justify-center text-foreground">
-          <Mark class="h-9 w-auto" />
+          <Link
+            to="/"
+            aria-label="IdentityX, go to home"
+            class="rounded-md hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            <Mark class="h-9 w-auto" />
+          </Link>
         </div>
       }
       initialView="signin"
