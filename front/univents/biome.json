@@ -15,7 +15,8 @@
       "!**/src/routeTree.gen.ts",
       "!**/src/styles.css",
       "!**/src/**/*.svg",
-      "!**/public"
+      "!**/public",
+      "!**/dist"
     ]
   },
   "formatter": {

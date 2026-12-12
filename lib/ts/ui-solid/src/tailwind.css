@@ -2,8 +2,9 @@
 
 @source "./";
 
-/* Status colors. The fallbacks cover apps that bring their own palette instead of theme.css. */
+/* Status and accent fallbacks cover apps that bring their own palette instead of theme.css. */
 @theme {
+  --color-secondary: var(--secondary, oklch(0.1139 0.0789 264.05));
   --color-success: var(--success, oklch(0.6 0.13 155));
   --color-warning: var(--warning, oklch(0.72 0.15 75));
 }

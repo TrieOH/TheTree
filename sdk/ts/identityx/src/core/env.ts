@@ -8,23 +8,19 @@ export function resolveEnv(): TrieOHEnv {
   const isServer = typeof window === "undefined";
 
   const viteEnv = (
-    typeof import.meta !== "undefined" && import.meta.env
-      ? import.meta.env
-      : {}
-  ) as Partial<ImportMetaEnv>;
-
-  const safeProcessEnv: NodeJS.ProcessEnv =
-    typeof process !== "undefined" ? process.env : {};
+    import.meta as ImportMeta & {
+      env?: { VITE_TRIEOH_AUTH_PROJECT_ID?: string };
+    }
+  ).env;
+  const processEnv = typeof process !== "undefined" ? process.env : undefined;
 
   const resolvedProjectId =
-    viteEnv.VITE_TRIEOH_AUTH_PROJECT_ID ||
-    safeProcessEnv.NEXT_PUBLIC_TRIEOH_AUTH_PROJECT_ID ||
-    safeProcessEnv.PUBLIC_TRIEOH_AUTH_PROJECT_ID ||
+    viteEnv?.VITE_TRIEOH_AUTH_PROJECT_ID ||
+    processEnv?.NEXT_PUBLIC_TRIEOH_AUTH_PROJECT_ID ||
+    processEnv?.PUBLIC_TRIEOH_AUTH_PROJECT_ID ||
     "";
 
-  const resolvedApiKey = isServer
-    ? (safeProcessEnv.TRIEOH_AUTH_API_KEY || "")
-    : "";
+  const resolvedApiKey = isServer ? processEnv?.TRIEOH_AUTH_API_KEY || "" : "";
 
   return {
     PROJECT_ID: resolvedProjectId,

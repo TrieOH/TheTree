@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "@trieoh/ui-solid/tailwind.css";
+@import "./features/home/home.css";
+
+@import "@trieoh/identityx-sdk-ts-solid/sources.css";
+
+@theme {
+  --font-heading: "IdentityX Space", sans-serif;
+  --font-body: "IdentityX Geist", sans-serif;
+  --color-background: oklch(0.18 0.015 260);
+  --color-card: oklch(0.22 0.015 260);
+  --color-foreground: oklch(0.95 0.005 260);
+  --color-muted-foreground: #bbc0cb;
+  --color-accent: oklch(0.6999 0.157 61.76);
+  --color-accent-foreground: oklch(0.1139 0.0789 264.05);
+  --color-primary: var(--color-accent);
+  --color-primary-foreground: var(--color-accent-foreground);
+  --color-border: #ffffff20;
+  --color-input: #ffffff32;
+  --radius-md: 6px;
+}
+
+@layer base {
+  button:not(:disabled), summary {
+    cursor: pointer;
+  }
+}
+@custom-variant home-xs { @media (width >= 381px) { .ix & { @slot; } } }
+@custom-variant home-sm { @media (width >= 621px) { .ix & { @slot; } } }
+@custom-variant home-md { @media (width >= 861px) { .ix & { @slot; } } }
+@custom-variant home-lg { @media (width >= 1041px) { .ix & { @slot; } } }
+@custom-variant panel-xs { @media (width >= 390px) { .ix & { @slot; } } }
+@custom-variant panel-sm { @media (width >= 681px) { .ix & { @slot; } } }
+@custom-variant panel-md { @media (width >= 821px) { .ix & { @slot; } } }
+@custom-variant panel-lg { @media (width >= 961px) { .ix & { @slot; } } }
+
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+@theme {
+  --color-card-foreground: var(--color-foreground);
+  --color-popover: var(--color-card);
+  --color-popover-foreground: var(--color-foreground);
+  --color-muted: #272e3a;
+  --color-ring: var(--color-accent);
+  --color-destructive: #ff8585;
+  --color-destructive-foreground: #1f0808;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-background: #fafaf9;
+  --color-card: #ffffff;
+  --color-foreground: #171f2d;
+  --color-muted: #eceff3;
+  --color-muted-foreground: #505c70;
+  --color-border: #dce0e6;
+  --color-input: #acb5c2;
+  --color-accent: #ae4806;
+  --color-accent-foreground: white;
+  --color-destructive: #b52333;
+  --color-destructive-foreground: white;
+}
+
+[data-theme="light"] .ix {
+  --dim: #59667a;
+}
+
+[data-theme="light"] .ix-digital::before,
+[data-theme="light"] .ix-digital::after {
+  opacity: 0.6;
+}
+
+/* The document opts in before the app mounts, avoiding native scrollbar flash.
+   Match OverlayScrollbar input query so touch devices retain native bars. */
+@media (hover: hover) and (pointer: fine) {
+  html.overlay-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html.overlay-scrollbar::-webkit-scrollbar,
+  html.overlay-scrollbar body::-webkit-scrollbar {
+    display: none;
+  }
+}

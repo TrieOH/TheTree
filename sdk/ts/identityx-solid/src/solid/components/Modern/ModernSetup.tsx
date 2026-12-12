@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button, FormError, FormInput } from "./Shared";
+import { useAuthUI, Heading, Button, FormInput } from "./Shared";
 import { ArrowRight, Loader2, Sparkles } from "./Shared/Icons";
 
 export interface ModernSetupProps {
@@ -9,6 +9,7 @@ export interface ModernSetupProps {
 }
 
 export function ModernSetup(props: ModernSetupProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
@@ -17,13 +18,18 @@ export function ModernSetup(props: ModernSetupProps) {
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
+    if (!email() || password().length < 8) {
+      setError(ui.text.setupError);
+      return;
+    }
+    setError("");
     setLoading(true);
     try {
       const result = await auth.setup(email(), password());
       if (result.success) await props.onSuccess?.(result.message);
       else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -35,18 +41,24 @@ export function ModernSetup(props: ModernSetupProps) {
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary/10 text-primary mb-4">
           <Sparkles class="w-6 h-6" />
         </div>
-        <h1 class="font-heading text-3xl font-bold tracking-tight">
-          Configuração Inicial
-        </h1>
-        <p class="text-muted-foreground text-sm">
-          Crie a conta de administrador do sistema
-        </p>
+        <Heading
+          compact={ui.compact}
+          title={ui.text.setupTitle}
+          subtitle={ui.text.setupDescription}
+        />
       </div>
 
-      <form onSubmit={submit} class="space-y-4 bg-card p-6 rounded-2xl border shadow-sm">
+      <form
+        onSubmit={submit}
+        class={
+          ui.compact
+            ? "space-y-3"
+            : "space-y-4 bg-card p-6 rounded-2xl border shadow-sm"
+        }
+      >
         <div class="space-y-1">
           <FormInput
-            label="E-mail do Administrador"
+            label={ui.text.adminEmail}
             name="email"
             type="email"
             autocomplete="email"
@@ -56,14 +68,14 @@ export function ModernSetup(props: ModernSetupProps) {
         </div>
         <div class="space-y-1">
           <FormInput
-            label="Senha (Mín. 8 caracteres)"
+            label={ui.text.setupPassword}
             name="password"
             type="password"
             autocomplete="new-password"
+            error={error()}
             value={password()}
             onInput={(e) => setPassword(e.currentTarget.value)}
           />
-          <FormError message={error()} />
         </div>
 
         <Button
@@ -75,7 +87,7 @@ export function ModernSetup(props: ModernSetupProps) {
             <Loader2 class="w-5 h-5 animate-spin" />
           ) : (
             <>
-              Concluir configuração
+              {ui.text.setupAction}
               <ArrowRight class="w-4 h-4" />
             </>
           )}

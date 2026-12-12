@@ -4,9 +4,9 @@ import type { Api, ApiResponse } from "./api";
 import { env } from "./env";
 import { itemsOf } from "./wire";
 import type { IntrospectResponse } from "../types/instropect-types";
-import { AuthTokens } from "../types/token-types";
+import type { AuthTokens } from "../types/token-types";
 import type { OAuthProviderI } from "../types/common-types";
-import { ActorProfile, OAuthProviderDiscoveryItem, ProfileSchema, UpsertProfileRequest, UpsertProfileSchemaRequest } from "../types/auth-types";
+import type { ActorProfile, OAuthProviderDiscoveryItem, ProfileSchema, UpsertProfileRequest, UpsertProfileSchemaRequest } from "../types/auth-types";
 
 export interface AuthCallbacks {
   onLogin?: (res: ApiResponse<AuthTokens>) => void;

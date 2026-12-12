@@ -1,9 +1,6 @@
 export * from "./core/interceptor";
-export {
-  ApiResponse,
-  createFetcher,
-  createQueryFetcher
-} from "./core/api";
+export type { ApiResponse } from "./core/api";
+export { createFetcher, createQueryFetcher } from "./core/api";
 export type { ApiClientConfig } from "./core/api";
 export { configure } from "./core/env";
 export { Api } from "./core/api";

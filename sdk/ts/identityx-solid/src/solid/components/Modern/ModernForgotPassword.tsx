@@ -1,15 +1,18 @@
+import type { ModernAuthProps } from "./ModernAuth";
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button, FormError, FormInput } from "./Shared";
+import { useAuthUI, Button, FormInput } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernForgotPasswordProps {
+  preview?: ModernAuthProps["preview"];
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   signInRedirect?: () => void;
 }
 
 export function ModernForgotPassword(props: ModernForgotPasswordProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [email, setEmail] = createSignal("");
   const [error, setError] = createSignal("");
@@ -18,43 +21,43 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
-    if (!email()) return setError("E-mail é obrigatório");
+    if (!email()) return setError(ui.text.emailRequired);
+    setError("");
+    if (props.preview) return props.preview("forgot-password");
     setLoading(true);
     try {
       const result = await auth.sendForgotPassword(email());
       if (result.success) {
-        setSuccessMessage("Link enviado para o seu e-mail.");
+        setSuccessMessage(ui.text.linkSent);
         await props.onSuccess?.(result.message);
-      }
-      else await props.onFailed?.(result.message, result.trace);
+      } else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <form onSubmit={submit} class="space-y-4">
+    <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
       {successMessage() && (
-        <div class="p-4 bg-primary/10 text-primary rounded-md text-sm text-center">
+        <p role="status" class="text-sm text-muted-foreground">
           {successMessage()}
-        </div>
+        </p>
       )}
 
       <div class="space-y-1">
         <FormInput
-          label="E-mail"
+          label={ui.text.email}
           name="email"
           type="email"
-          autocomplete="email"
+          autocomplete={props.preview ? "off" : "email"}
           value={email()}
-          error={!!error()}
+          error={error()}
           onInput={(e) => setEmail(e.currentTarget.value)}
         />
-        <FormError id="email-error" message={error()} />
       </div>
-      
+
       <Button
         type="submit"
         disabled={loading() || !!successMessage()}
@@ -64,7 +67,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
           <Loader2 class="w-5 h-5 animate-spin" />
         ) : (
           <>
-            Enviar link de recuperação
+            {ui.text.sendLink}
             <ArrowRight class="w-4 h-4" />
           </>
         )}

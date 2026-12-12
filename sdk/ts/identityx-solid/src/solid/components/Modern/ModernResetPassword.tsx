@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { Button, FormError, FormInput } from "./Shared";
+import { useAuthUI, Button, FormInput, LinkButton } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernResetPasswordProps {
@@ -11,6 +11,7 @@ export interface ModernResetPasswordProps {
 }
 
 export function ModernResetPassword(props: ModernResetPasswordProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [password, setPassword] = createSignal("");
   const [confirm, setConfirm] = createSignal("");
@@ -21,7 +22,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (password().length < 8 || password() !== confirm()) {
-      return setError("As senhas não coincidem ou são muito curtas.");
+      return setError(ui.text.invalidPassword);
     }
     setError("");
     setLoading(true);
@@ -34,7 +35,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
         await props.onFailed?.(result.message, result.trace);
       }
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -42,16 +43,16 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
 
   return (
     <>
-      <form onSubmit={submit} class="space-y-4">
+      <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
         {success() && (
-          <div class="p-4 bg-emerald-500/10 text-emerald-600 rounded-md text-sm text-center">
-            Senha redefinida com sucesso!
-          </div>
+          <p role="status" class="text-sm text-muted-foreground">
+            {ui.text.resetDone}
+          </p>
         )}
 
         <div class="space-y-1">
           <FormInput
-            label="Nova senha"
+            label={ui.text.newPassword}
             name="newPassword"
             type="password"
             autocomplete="new-password"
@@ -61,14 +62,14 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
         </div>
         <div class="space-y-1">
           <FormInput
-            label="Confirmar senha"
+            label={ui.text.confirmPassword}
             name="confirmPassword"
             type="password"
             autocomplete="new-password"
+            error={error()}
             value={confirm()}
             onInput={(e) => setConfirm(e.currentTarget.value)}
           />
-          <FormError message={error()} />
         </div>
 
         <Button
@@ -80,22 +81,18 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
             <Loader2 class="w-5 h-5 animate-spin" />
           ) : (
             <>
-              Redefinir senha
+              {ui.text.reset}
               <ArrowRight class="w-4 h-4" />
             </>
           )}
         </Button>
       </form>
-      
+
       {props.signInRedirect && (
         <div class="mt-6 text-center">
-          <button
-            type="button"
-            onClick={props.signInRedirect}
-            class="text-sm font-medium text-muted-foreground hover:text-primary transition-colors"
-          >
-            Voltar para o login
-          </button>
+          <LinkButton tone="muted" onClick={props.signInRedirect}>
+            {ui.text.back}
+          </LinkButton>
         </div>
       )}
     </>

@@ -59,18 +59,19 @@ function AuthPage() {
   };
 
   return (
-    <div class="relative [&>main]:py-16 [&>main]:pt-52 md:[&>main]:pt-56 [&>main]:pb-28">
-      <div class="absolute left-1/2 top-16 md:top-20 z-20 w-32 md:w-40 -translate-x-1/2">
-        <Logo
-          home
-          variant="complete"
-          priority
-          imgClassName="h-auto max-h-16 md:max-h-20"
-        />
-      </div>
-
+    <div class="*:pb-28">
       <ModernAuth
         initialView="signin"
+        icon={
+          <div class="mx-auto mb-8 w-32 md:w-40">
+            <Logo
+              home
+              variant="complete"
+              priority
+              imgClassName="h-auto max-h-16 md:max-h-20"
+            />
+          </div>
+        }
         onLoginSuccess={handleLoginSuccess}
         onSignUpSuccess={handleSignUpSuccess}
         onFailed={handleFailure}

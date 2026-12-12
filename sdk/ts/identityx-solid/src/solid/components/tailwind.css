@@ -1,9 +1,13 @@
 @import "tailwindcss";
+@source "../../esm";
 @layer theme, base, components, utilities;
 
 /* SDK theme tokens — uses standard names with fallbacks to allow project overrides. */
 @theme {
-  --font-sans: var(--font-sans, "Inter", sans-serif);
+  --font-sans: "Inter", sans-serif;
+  --color-card: var(--card, white);
+  --color-card-foreground: var(--color-foreground);
+  --color-success: var(--success, oklch(0.48 0.13 155));
 
   /* Standard theme tokens with fallbacks.
     Uses var(--variable, fallback) pattern common in Shadcn-like projects. */
