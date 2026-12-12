@@ -4,6 +4,7 @@
   "packageManager": "pnpm@12.28.0",
   "scripts": {
     "identityx": "pnpm -F identityx",
+    "identityx-solid": "pnpm -F identityx-solid",
     "informd": "pnpm -F informd",
     "payssage": "pnpm -F payssage",
     "univents": "pnpm -F univents",

@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "@trieoh/ui-solid/tailwind.css";
+@import "./features/home/home.css";
+
+@theme {
+  --font-heading: "IdentityX Space", sans-serif;
+  --font-body: "IdentityX Geist", sans-serif;
+  --color-background: oklch(0.18 0.015 260);
+  --color-card: oklch(0.22 0.015 260);
+  --color-foreground: oklch(0.95 0.005 260);
+  --color-muted-foreground: #bbc0cb;
+  --color-accent: oklch(0.6999 0.157 61.76);
+  --color-accent-foreground: oklch(0.1139 0.0789 264.05);
+  --color-border: #ffffff20;
+  --color-input: #ffffff32;
+  --radius-md: 6px;
+}
+
+@layer base {
+  button:not(:disabled), summary {
+    cursor: pointer;
+  }
+}
+@custom-variant home-xs { @media (width >= 381px) { .ix & { @slot; } } }
+@custom-variant home-sm { @media (width >= 621px) { .ix & { @slot; } } }
+@custom-variant home-md { @media (width >= 861px) { .ix & { @slot; } } }
+@custom-variant home-lg { @media (width >= 1041px) { .ix & { @slot; } } }
+@custom-variant panel-xs { @media (width >= 390px) { .ix & { @slot; } } }
+@custom-variant panel-sm { @media (width >= 681px) { .ix & { @slot; } } }
+@custom-variant panel-md { @media (width >= 821px) { .ix & { @slot; } } }
+@custom-variant panel-lg { @media (width >= 961px) { .ix & { @slot; } } }
