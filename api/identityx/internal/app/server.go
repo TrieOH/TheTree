@@ -11,7 +11,6 @@ import (
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/tos"
-	"IdentityX/internal/setup"
 )
 
 // operations is every feature's operations. Build fills all of it; the
@@ -29,11 +28,11 @@ type operations struct {
 	tos            *tos.Operations
 }
 
-func newServer(ops operations, st *setup.State) *server {
+func newServer(ops operations) *server {
 	return &server{
 		actorsHandlers:         actors.NewHandlers(ops.actors),
 		apiKeysHandlers:        api_keys.NewHandlers(ops.apiKeys),
-		authnHandlers:          authn.NewHandlers(ops.authn, st),
+		authnHandlers:          authn.NewHandlers(ops.authn),
 		emailTemplatesHandlers: email_templates.NewHandlers(ops.emailTemplates),
 		oauthProvidersHandlers: oauth_providers.NewHandlers(ops.oauthProviders),
 		organizationsHandlers:  organizations.NewHandlers(ops.organizations),

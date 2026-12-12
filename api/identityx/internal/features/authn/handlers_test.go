@@ -16,7 +16,7 @@ func TestPostRegisterForwardsAcceptedTos(t *testing.T) {
 	projectID := uuid.New()
 	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1, Content: "terms v1"}
 	ops, _ := stubRegisterTos(t, projectID, current)
-	h := NewHandlers(ops, nil)
+	h := NewHandlers(ops)
 
 	accepted := true
 	_, err := h.PostRegister(context.Background(), openapi.PostRegisterRequestObject{

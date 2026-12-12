@@ -31,10 +31,6 @@ type SetupInput struct {
 	Password string
 }
 
-type LogoutInput struct {
-	AccessToken string
-}
-
 type VerifyEmailInput struct {
 	Token string
 }
@@ -50,6 +46,6 @@ type ForgotPasswordInput struct {
 }
 
 type ResetPasswordInput struct {
-	Token       string
-	NewPassword string
+	Token    string
+	Password string
 }

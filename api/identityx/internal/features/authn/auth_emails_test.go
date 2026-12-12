@@ -189,7 +189,7 @@ func TestResetPasswordSuccess(t *testing.T) {
 	ops := emailOps(t, actors, mgr)
 	ops.Tokens = tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](), blacklist, actors, mock.Mock[ports.ProjectRepo](), tokens.Config{RefreshTTL: time.Hour})
 	newPassword := "NewPassword123!"
-	err := ops.ResetPassword(context.Background(), models.ResetPasswordInput{Token: token, NewPassword: newPassword})
+	err := ops.PostResetPassword(context.Background(), models.ResetPasswordInput{Token: token, Password: newPassword})
 	if err != nil {
 		t.Fatalf("ResetPassword: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestResetPasswordRejectsUsedToken(t *testing.T) {
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
-	err := ops.ResetPassword(context.Background(), models.ResetPasswordInput{Token: token, NewPassword: "NewPassword123!"})
+	err := ops.PostResetPassword(context.Background(), models.ResetPasswordInput{Token: token, Password: "NewPassword123!"})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenUsed) {
 		t.Fatalf("want bad request for used reset token, got %v", err)
 	}
@@ -245,7 +245,7 @@ func TestResetPasswordRejectsExpiredToken(t *testing.T) {
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&expired, nil)
 
 	ops := emailOps(t, mock.Mock[ports.ActorRepo](), mgr)
-	err := ops.ResetPassword(context.Background(), models.ResetPasswordInput{Token: token, NewPassword: "NewPassword123!"})
+	err := ops.PostResetPassword(context.Background(), models.ResetPasswordInput{Token: token, Password: "NewPassword123!"})
 	if err == nil || !errors.Is(err, errs.ErrActionTokenExpired) {
 		t.Fatalf("want bad request for expired reset token, got %v", err)
 	}

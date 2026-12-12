@@ -865,7 +865,7 @@ func (h *keyHistory) checkJWKS(t *rapid.T) map[uuid.UUID]map[string]bool {
 			t.Fatalf("K5: JWKS(%v) = %v", scopeOf(sc), err)
 		}
 		ids := map[string]bool{}
-		for _, k := range doc["keys"].([]map[string]any) {
+		for _, k := range doc {
 			kid, _ := k["kid"].(string)
 			ids[kid] = true
 		}
