@@ -17,9 +17,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"uuid"
 
 	"lib/backend"
-	libconfig "lib/config"
 	"lib/httpserver"
 	"lib/telemetry"
 
@@ -41,6 +41,31 @@ var (
 	// for the logs.
 	ErrIntrospectionFailed = errors.New("IdentityX couldn't be reached to check the API key; retry in a moment")
 )
+
+// Config is the IdentityX client block, read from the environment
+// unprefixed (IDENTITY_X_URL, _API_KEY, _PROJECT_ID, ...). A Backend that
+// lists the module puts it in its config struct.
+type Config struct {
+	URL       string    `env:"IDENTITY_X_URL,required"`
+	APIKey    string    `env:"IDENTITY_X_API_KEY,required"`
+	ProjectID uuid.UUID `env:"IDENTITY_X_PROJECT_ID,required"`
+	// Issuer is the iss IdentityX signs with; empty means the SDK default.
+	Issuer string `env:"IDENTITY_X_ISSUER"`
+	// Domain pins the project's verified domain in tokens; empty skips it.
+	Domain string `env:"IDENTITY_X_DOMAIN"`
+}
+
+// sdk is the SDK client config for c.
+func (c Config) sdk(debug bool) idx.Config {
+	return idx.Config{
+		BaseURL:   c.URL,
+		APIKey:    c.APIKey,
+		ProjectID: c.ProjectID,
+		Issuer:    c.Issuer,
+		Domain:    c.Domain,
+		Debug:     debug,
+	}
+}
 
 // Option tunes the module per Backend.
 type Option func(*options)
@@ -83,7 +108,7 @@ func HTTPClient(c *http.Client) Option {
 // token to verify. A boot-time fetch woke IdentityX on every cold start of a
 // consumer, and failed the boot whenever IdentityX was slower to start than
 // the fetch's timeout.
-func Module(cfg libconfig.IdentityX, opts ...Option) backend.Module {
+func Module(cfg Config, opts ...Option) backend.Module {
 	o := options{httpClient: &http.Client{Timeout: introspectTimeout}}
 	for _, opt := range opts {
 		opt(&o)
@@ -91,7 +116,7 @@ func Module(cfg libconfig.IdentityX, opts ...Option) backend.Module {
 	return backend.Module{
 		Name: "identityx",
 		Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-			client, err := idx.NewClient(libconfig.IdentityXConfig(cfg, o.debug))
+			client, err := idx.NewClient(cfg.sdk(o.debug))
 			if err != nil {
 				return nil, err
 			}

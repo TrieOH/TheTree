@@ -58,24 +58,6 @@ func TestServerDefaults(t *testing.T) {
 	}
 }
 
-func TestIdentityXBlock(t *testing.T) {
-	var cfg struct {
-		IdentityX
-	}
-	parse(t, map[string]string{
-		"IDENTITY_X_URL":        "http://identityx:8080",
-		"IDENTITY_X_API_KEY":    "idx_v1_x",
-		"IDENTITY_X_PROJECT_ID": "019e4675-3b42-7d39-9a5e-7ba39715a1d3",
-	}, &cfg)
-
-	if cfg.URL != "http://identityx:8080" {
-		t.Errorf("URL = %q", cfg.URL)
-	}
-	if cfg.ProjectID.String() != "019e4675-3b42-7d39-9a5e-7ba39715a1d3" {
-		t.Errorf("ProjectID = %q", cfg.ProjectID)
-	}
-}
-
 func TestDBConfigShapesConnections(t *testing.T) {
 	got := DBConnectionConfig(Postgres{
 		Host: "h", Port: "5433", DB: "db", User: "u", Password: "p",

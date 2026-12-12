@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go/format"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -27,14 +28,11 @@ import (
 	"errors"%UUID%
 
 	%ERRS%
-	"lib/authz"
-	kit "lib/backend/identityx"
+	"lib/authz"%IDX_KIT_IMPORT%
 	"lib/database"
 	"lib/httpserver"
 	"lib/validator"
-
-	idx "sdk/identityx"
-
+%IDX_SDK_IMPORT%
 	fp "github.com/MintzyG/problematic"
 )
 
@@ -78,11 +76,7 @@ func shared(err error, m fp.ErrorMapper) *fp.Problem {
 	var (
 		notFound      *database.NotFoundError
 		batch         *database.BatchError
-		invalid       *validator.Error
-		invalidToken  *idx.InvalidTokenError
-		notYetValid   *idx.TokenNotYetValidError
-		invalidIssuer *idx.InvalidIssuerError
-		expired       *idx.TokenExpiredError
+		invalid       *validator.Error%IDX_VARS%
 		badBody       *httpserver.InvalidBodyError
 	)
 	switch {
@@ -99,15 +93,7 @@ func shared(err error, m fp.ErrorMapper) *fp.Problem {
 	case errors.As(err, &invalid):
 		return Validation(invalid.Error())
 	case errors.As(err, &badBody):
-		return Validation(badBody.Error())
-	case errors.As(err, &invalidToken):
-		return InvalidToken(invalidToken.Error())
-	case errors.As(err, &notYetValid):
-		return InvalidToken(notYetValid.Error())
-	case errors.As(err, &invalidIssuer):
-		return InvalidToken(invalidIssuer.Error())
-	case errors.As(err, &expired):
-		return TokenExpired(expired.Error())
+		return Validation(badBody.Error())%IDX_CASES%
 	}
 	for _, c := range sharedSentinels {
 		if errors.Is(err, c.target) {
@@ -129,17 +115,12 @@ type sentinel struct {
 var sharedSentinels = []sentinel{
 	{database.ErrNotFound, NotFound},
 	{authz.ErrInsufficientRole, InsufficientRole},
-	{idx.ErrNoIdentity, Unauthenticated},
 	{httpserver.ErrMissingBearer, Unauthenticated},
 	{httpserver.ErrMissingAPIKey, Unauthenticated},
 	{httpserver.ErrNoCredentials, Unauthenticated},
 	{httpserver.ErrRateLimited, RateLimited},
 	{httpserver.ErrInvalidParameter, Validation},
-	{httpserver.ErrInvalidHeader, Validation},
-	{kit.ErrInvalidAPIKey, InvalidAPIKey},
-	{kit.ErrAPIKeysNotAccepted, APIKeysNotAccepted},
-	{kit.ErrEmailNotVerified, EmailNotVerified},
-	{kit.ErrIntrospectionFailed, IdentityUnavailable},
+	{httpserver.ErrInvalidHeader, Validation},%IDX_SENTINELS%
 }
 `
 
@@ -157,7 +138,8 @@ func (b *bundler) goSource() ([]byte, error) {
 	if b.usesUUID() {
 		uuidImport = "\n\t\"uuid\""
 	}
-	s.WriteString(strings.NewReplacer("%ERRS%", errsImport, "%UUID%", uuidImport).Replace(prelude))
+	replacements := slices.Concat([]string{"%ERRS%", errsImport, "%UUID%", uuidImport}, identityxReplacements(b.usesAuth()))
+	s.WriteString(strings.NewReplacer(replacements...).Replace(prelude))
 	for _, p := range b.problems {
 		writeConstructor(&s, p)
 	}
