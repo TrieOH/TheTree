@@ -812,3 +812,27 @@ func TestConstraintsRejects(t *testing.T) {
 		})
 	}
 }
+
+// The IdentityX cases go into the mapper only when the spec declares a
+// security scheme: a Backend without auth imports neither package.
+func TestIdentityXCasesFollowAuth(t *testing.T) {
+	wants := []string{`idx "sdk/identityx"`, `kit "lib/backend/identityx"`, "{idx.ErrNoIdentity, Unauthenticated}", "*idx.TokenExpiredError"}
+
+	_, off := generate(t, fixture(t, ownProblems, spec))
+	for _, w := range wants {
+		if strings.Contains(off, w) {
+			t.Errorf("without a security scheme the package has %s", w)
+		}
+	}
+
+	withAuth := spec + `components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+`
+	_, on := generate(t, fixture(t, ownProblems, withAuth))
+	for _, w := range wants {
+		if !strings.Contains(on, w) {
+			t.Errorf("with a security scheme the package lacks %s", w)
+		}
+	}
+}

@@ -1,22 +1,18 @@
 // Package config holds the env blocks the Backends share: the server
-// settings, its own Postgres database, the IdentityX client, CORS, SMTP and
-// background jobs. Embed the blocks into the backend's Config; the own-DB
-// block takes its service env prefix from the envPrefix tag, e.g.
-// INFORMD_POSTGRES_HOST. Genuinely per-backend settings (feature fields,
-// providers) stay in the backend's config.go, and cmd/main reads the whole
-// Config with Load.
+// settings, its own Postgres database, CORS, SMTP and background jobs; the
+// IdentityX block lives with its module (lib/backend/identityx). Embed the
+// blocks into the backend's Config; the own-DB block takes its service env
+// prefix from the envPrefix tag, e.g. INFORMD_POSTGRES_HOST. Genuinely
+// per-backend settings (feature fields, providers) stay in the backend's
+// config.go, and cmd/main reads the whole Config with Load.
 package config
 
 import (
-	"uuid"
-
 	"lib/database"
 	"lib/email"
 	"lib/errx"
 
 	"github.com/caarlos0/env/v11"
-
-	idx "sdk/identityx"
 )
 
 // Server is the process-level block, unprefixed in every backend: PORT,
@@ -54,18 +50,6 @@ type Postgres struct {
 	// Behind a pooler (Neon's pooled endpoint, pgbouncer) keep it small:
 	// every container instance holds its own pool.
 	MaxConns int32 `env:"POSTGRES_MAX_CONNS"`
-}
-
-// IdentityX is the IdentityX client block (IDENTITY_X_URL / _API_KEY /
-// _PROJECT_ID), unprefixed.
-type IdentityX struct {
-	URL       string    `env:"IDENTITY_X_URL,required"`
-	APIKey    string    `env:"IDENTITY_X_API_KEY,required"`
-	ProjectID uuid.UUID `env:"IDENTITY_X_PROJECT_ID,required"`
-	// Issuer is the iss IdentityX signs with; empty means the SDK default.
-	Issuer string `env:"IDENTITY_X_ISSUER"`
-	// Domain pins the project's verified domain in tokens; empty skips it.
-	Domain string `env:"IDENTITY_X_DOMAIN"`
 }
 
 // CORS is the CORS pair, unprefixed. Both are comma-separated.
@@ -124,18 +108,6 @@ func DBConnectionConfig(p Postgres) database.Config {
 		SSLMode:        p.SSLMode,
 		ChannelBinding: p.ChannelBinding,
 		MaxConns:       p.MaxConns,
-	}
-}
-
-// IdentityXConfig assembles the SDK client config from the shared block.
-func IdentityXConfig(i IdentityX, debug bool) idx.Config {
-	return idx.Config{
-		BaseURL:   i.URL,
-		APIKey:    i.APIKey,
-		ProjectID: i.ProjectID,
-		Issuer:    i.Issuer,
-		Domain:    i.Domain,
-		Debug:     debug,
 	}
 }
 

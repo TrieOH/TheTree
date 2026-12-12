@@ -44,14 +44,15 @@ func main() {
 
 That's the whole file. Everything Informd is made of shows up here: its config, its spec, the modules it needs, how it's wired (`app.Build`) and how it answers errors (`problems.Mapper`).
 
-The first line reads the environment into a struct. `Config` is built from the shared blocks in `lib/config`, plus anything only Informd needs:
+The first line reads the environment into a struct. `Config` is built from the shared blocks in `lib/config`, the IdentityX block from its module, plus anything only Informd needs:
 
 ```go
 // api/informd/internal/config/config.go
 type Config struct {
 	libconfig.Server
-	libconfig.IdentityX
 	libconfig.CORS
+
+	IdentityX identityx.Config
 	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
 
 	// Feature fields
@@ -270,7 +271,7 @@ After this, `d.DB` is the connection pool and `d.Tx` runs a function inside a tr
 // lib/go/backend/identityx/identityx.go
 // It makes no call at boot: the JWKS is fetched on the first token to verify.
 Open: func(_ context.Context, d *backend.Deps) (backend.Close, error) {
-	client, err := idx.NewClient(libconfig.IdentityXConfig(cfg, o.debug))
+	client, err := idx.NewClient(cfg.sdk(o.debug))
 	if err != nil {
 		return nil, err
 	}

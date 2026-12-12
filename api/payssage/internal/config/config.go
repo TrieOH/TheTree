@@ -1,6 +1,7 @@
 package config
 
 import (
+	"lib/backend/identityx"
 	libconfig "lib/config"
 )
 
@@ -8,8 +9,9 @@ type Config struct {
 	MercadoPagoConfig
 
 	libconfig.Server
-	libconfig.IdentityX
 	libconfig.CORS
+
+	IdentityX identityx.Config
 
 	Postgres libconfig.Postgres `envPrefix:"PAYSSAGE_"`
 	Jobs     libconfig.Jobs

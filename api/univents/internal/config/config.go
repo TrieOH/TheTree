@@ -3,13 +3,15 @@ package config
 import (
 	"uuid"
 
+	"lib/backend/identityx"
 	libconfig "lib/config"
 )
 
 type Config struct {
 	libconfig.Server
-	libconfig.IdentityX
 	libconfig.CORS
+
+	IdentityX identityx.Config
 
 	Postgres libconfig.Postgres `envPrefix:"UNIVENTS_"`
 	SMTP     libconfig.SMTP
