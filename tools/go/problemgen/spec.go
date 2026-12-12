@@ -512,6 +512,10 @@ func (b *bundler) bundle() ([]byte, error) {
 			set(into, c.name, c.node)
 		}
 	}
+	err := mirrorsCheck(schemas)
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range b.problems {
 		name := p.Name + problemSuffix
 		if get(schemas, name) != nil || get(responses, name) != nil {
@@ -526,7 +530,7 @@ func (b *bundler) bundle() ([]byte, error) {
 		))
 	}
 
-	err := b.operationResponses()
+	err = b.operationResponses()
 	if err != nil {
 		return nil, err
 	}
@@ -540,6 +544,29 @@ func (b *bundler) bundle() ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), enc.Close()
+}
+
+var mirrorsRe = regexp.MustCompile("Mirrors `(models\\.\\w+)`")
+
+// mirrorsCheck keeps a schema's "Mirrors `models.X`" note true: the schema
+// must map to that model (x-go-type), or the note names a Go type the
+// generated code never uses. The note shows in the published reference, so
+// a stale one misleads readers.
+func mirrorsCheck(schemas *yaml.Node) error {
+	for i := 0; i < len(schemas.Content); i += 2 {
+		name, node := schemas.Content[i].Value, schemas.Content[i+1]
+		desc := get(node, "description")
+		if desc == nil {
+			continue
+		}
+		for _, m := range mirrorsRe.FindAllStringSubmatch(desc.Value, -1) {
+			goType := get(node, "x-go-type")
+			if goType == nil || goType.Value != m[1] {
+				return fmt.Errorf("schema %s says it mirrors %s, but its x-go-type doesn't name it; map it with x-go-type or drop the note", name, m[1])
+			}
+		}
+	}
+	return nil
 }
 
 // schema expands p into its full problem schema: the base Problem with

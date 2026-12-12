@@ -267,6 +267,11 @@ func TestRejects(t *testing.T) {
 			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [nope]\n",
 			want: "undeclared problem nope",
 		},
+		"a stale mirrors note": {
+			own:  ownProblems,
+			spec: spec + "components:\n  schemas:\n    PayRequest:\n      type: object\n      description: The body. Mirrors `models.PayRequest`.\n",
+			want: "schema PayRequest says it mirrors models.PayRequest",
+		},
 		"a status": {
 			own:  ownProblems,
 			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [404]\n",
