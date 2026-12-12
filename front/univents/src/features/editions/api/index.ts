@@ -38,11 +38,10 @@ export const patchEditionFn = createClientOnlyFn(
   },
 );
 
-export const publishEditionFn = createClientOnlyFn(
-  (eventId: string, editionId: string) =>
-    withSpan("action:edition-publish", () =>
-      publishEdition(eventId, editionId).then(orvalData<null>),
-    ),
+export const publishEditionFn = createClientOnlyFn((editionId: string) =>
+  withSpan("action:edition-publish", () =>
+    publishEdition(editionId).then(orvalData<null>),
+  ),
 );
 
 export const getAllPublicEditionsFn = async (eventId: string) => {
