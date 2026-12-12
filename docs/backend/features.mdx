@@ -8,7 +8,7 @@ A backend's code is split by feature, not by layer. Everything about Informd's s
 ```
 internal/features/steps/
   spec.yml        the routes this feature serves, and its own schemas and problems
-  handlers.go     Handlers, NewHandlers: HTTP in and out
+  handlers.gen.go Handlers, NewHandlers: HTTP in and out, written by gluegen
   operations.go   Deps, Operations, New, and every operation
   repo.go         Repo, NewRepo: the database calls
 ```
@@ -38,7 +38,7 @@ When an operation needs state it works out for itself, like a retry budget or a 
 ## Handlers only translate
 
 ```go
-// api/informd/internal/features/steps/handlers.go
+// api/informd/internal/features/steps/handlers.gen.go
 type Handlers struct {
 	ops *Operations
 }
@@ -46,7 +46,7 @@ type Handlers struct {
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 ```
 
-A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. If you find a rule in a handler, it belongs in the operation.
+A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `handlers.gen.go`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`. If you find a rule in a handler, it belongs in the operation.
 
 ## Repos end in One or Many
 
