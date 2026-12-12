@@ -30,7 +30,6 @@ export interface ModernSignInProps {
 export function ModernSignIn({
   onSuccess,
   onFailed,
-  signUpRedirect,
   forgotPasswordRedirect,
   providers,
 }: ModernSignInProps) {

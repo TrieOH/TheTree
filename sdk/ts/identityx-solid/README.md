@@ -98,7 +98,7 @@ const controls = {
 </AuthUIProvider>;
 ```
 
-Available entries are `Heading`, `EmailSummary`, `Input`, `Button`, `OAuthProviderButton`, `Divider`, `LinkButton`, `Notice` and `DataView` (profile and introspection results). Import the corresponding defaults such as `DefaultButton` to wrap them. Keep non-submit actions as `type="button"`.
+Available entries are `Heading`, `EmailSummary`, `Input`, `Button`, `OAuthProviderButton`, `Divider`, `LinkButton` and `DataView` (profile and introspection results). Import the corresponding defaults such as `DefaultButton` to wrap them. Keep non-submit actions as `type="button"`.
 
 Compact sign-in and registration collect email first. Omit `providers` for discovery or pass an empty array to hide social login. Use `initialView`, `class`, `align`, `background`, `icon`, `backLink` and `backLinkPosition` to compose the page. For custom flows, use `useAuth().auth` directly. Set `locale="en"` on `ModernAuth` or `AuthUIProvider` to use English throughout the forms, including validation. The default remains `pt-BR` for existing apps. API error messages come from the server.
 

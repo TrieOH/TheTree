@@ -1,5 +1,5 @@
 import { useAuthUI } from "./Shared/ui";
-import { DataView, Notice } from "./Shared";
+import { DataView } from "./Shared";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 export interface ModernProfileProps {
@@ -24,7 +24,9 @@ export function ModernProfile(props: ModernProfileProps) {
   return (
     <Show
       when={profile()?.success}
-      fallback={<Notice tone="info">{ui.text.noProfile}</Notice>}
+      fallback={
+        <p class="text-sm text-muted-foreground">{ui.text.noProfile}</p>
+      }
     >
       <DataView data={profile()?.data} />
     </Show>

@@ -15,7 +15,6 @@ import type {
   EmailSummaryProps,
   DividerProps,
   LinkButtonProps,
-  NoticeProps,
 } from "./DefaultMisc";
 import type { OAuthProviderButtonProps } from "./DefaultOAuthProviderButton";
 
@@ -31,8 +30,6 @@ export interface AuthUIComponents {
   Divider: Component<DividerProps>;
   /** Text-style button: forgot password, switch view, back links. */
   LinkButton: Component<LinkButtonProps>;
-  /** Inline message box: success, error or info. */
-  Notice: Component<NoticeProps>;
 }
 
 export interface AuthUIValue {

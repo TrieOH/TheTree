@@ -1,5 +1,5 @@
-import { OAuthProviderI } from "./common-types";
-import { JsonValue } from "./token-types";
+import type { OAuthProviderI } from "./common-types";
+import type { JsonValue } from "./token-types";
 
 export interface OAuthProviderDiscoveryItem {
   id: string;

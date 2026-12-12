@@ -1,11 +1,4 @@
-import {
-  Button,
-  Card,
-  Callout,
-  PageHeader,
-  Separator,
-  cn,
-} from "@trieoh/ui-solid/auth";
+import { Button, Card, PageHeader, Separator, cn } from "@trieoh/ui-solid/auth";
 import type { ParentProps } from "solid-js";
 
 export interface DividerProps {
@@ -35,30 +28,6 @@ export function DefaultLinkButton(props: LinkButtonProps) {
     >
       {props.children}
     </Button>
-  );
-}
-
-export interface NoticeProps extends ParentProps {
-  tone?: "success" | "error" | "info";
-  class?: string;
-}
-export function DefaultNotice(props: NoticeProps) {
-  return (
-    <div role={props.tone === "error" ? "alert" : "status"}>
-      <Callout
-        tone={
-          props.tone === "error"
-            ? "destructive"
-            : props.tone === "success"
-              ? "success"
-              : "info"
-        }
-        icon={null}
-        class={props.class}
-      >
-        {props.children}
-      </Callout>
-    </div>
   );
 }
 

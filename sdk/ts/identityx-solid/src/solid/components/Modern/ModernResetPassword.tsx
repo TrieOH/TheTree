@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { useAuthUI, Button, Notice, FormInput, LinkButton } from "./Shared";
+import { useAuthUI, Button, FormInput, LinkButton } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernResetPasswordProps {
@@ -44,7 +44,11 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
   return (
     <>
       <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
-        {success() && <Notice tone="success">{ui.text.resetDone}</Notice>}
+        {success() && (
+          <p role="status" class="text-sm text-muted-foreground">
+            {ui.text.resetDone}
+          </p>
+        )}
 
         <div class="space-y-1">
           <FormInput

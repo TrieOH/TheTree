@@ -1,7 +1,7 @@
 import type { ModernAuthProps } from "./ModernAuth";
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
-import { useAuthUI, Button, FormInput, Notice } from "./Shared";
+import { useAuthUI, Button, FormInput } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
 
 export interface ModernForgotPasswordProps {
@@ -40,7 +40,11 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
 
   return (
     <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
-      {successMessage() && <Notice tone="success">{successMessage()}</Notice>}
+      {successMessage() && (
+        <p role="status" class="text-sm text-muted-foreground">
+          {successMessage()}
+        </p>
+      )}
 
       <div class="space-y-1">
         <FormInput
