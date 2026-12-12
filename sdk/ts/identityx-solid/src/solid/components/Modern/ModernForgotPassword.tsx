@@ -27,8 +27,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
       if (result.success) {
         setSuccessMessage("Link enviado para o seu e-mail.");
         await props.onSuccess?.(result.message);
-      }
-      else await props.onFailed?.(result.message, result.trace);
+      } else await props.onFailed?.(result.message, result.trace);
     } catch {
       await props.onFailed?.("Ocorreu um erro inesperado");
     } finally {
@@ -38,9 +37,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
 
   return (
     <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
-      {successMessage() && (
-        <Notice tone="success">{successMessage()}</Notice>
-      )}
+      {successMessage() && <Notice tone="success">{successMessage()}</Notice>}
 
       <div class="space-y-1">
         <FormInput

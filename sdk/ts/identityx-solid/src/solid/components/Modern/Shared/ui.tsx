@@ -7,7 +7,14 @@ import {
 } from "solid-js";
 import type { ButtonProps } from "./DefaultButton";
 import type { FormInputProps } from "./DefaultFormInput";
-import type { DataViewProps, HeadingProps, EmailSummaryProps, DividerProps, LinkButtonProps, NoticeProps } from "./DefaultMisc";
+import type {
+  DataViewProps,
+  HeadingProps,
+  EmailSummaryProps,
+  DividerProps,
+  LinkButtonProps,
+  NoticeProps,
+} from "./DefaultMisc";
 import type { OAuthProviderButtonProps } from "./DefaultOAuthProviderButton";
 
 /** Building blocks the Modern* forms render. Override any of them to match your design system. */
@@ -32,7 +39,10 @@ export interface AuthUIValue {
   components: Partial<AuthUIComponents>;
 }
 
-const AuthUIContext = createContext<AuthUIValue>({ compact: false, components: {} });
+const AuthUIContext = createContext<AuthUIValue>({
+  compact: false,
+  components: {},
+});
 
 export interface AuthUIProviderProps extends ParentProps {
   compact?: boolean;

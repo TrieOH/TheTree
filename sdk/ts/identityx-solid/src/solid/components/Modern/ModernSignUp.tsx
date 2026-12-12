@@ -37,7 +37,9 @@ export function ModernSignUp(props: ModernSignUpProps) {
       if (email()) setConfirmedEmail(true);
       return;
     }
-    setPasswordError(password().length >= 8 ? "" : "A senha deve ter pelo menos 8 caracteres");
+    setPasswordError(
+      password().length >= 8 ? "" : "A senha deve ter pelo menos 8 caracteres",
+    );
     setConfirmError(password() === confirm() ? "" : "As senhas não coincidem");
     if (!email() || password().length < 8 || password() !== confirm()) {
       return;
@@ -56,43 +58,47 @@ export function ModernSignUp(props: ModernSignUpProps) {
 
   return (
     <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
-      {ui.compact && confirmedEmail() ? <EmailSummary email={email()} onEdit={editEmail} /> : (
-      <div class="space-y-1">
-        <FormInput
-          label="E-mail"
-          name="email"
-          type="email"
-          autocomplete="email"
-          value={email()}
-          error={emailError()}
-          onInput={(e) => setEmail(e.currentTarget.value)}
-        />
-      </div>)}
-      {!firstStep() && <>
-      <div class="space-y-1">
-        <FormInput
-          label="Senha"
-          name="password"
-          type="password"
-          autocomplete="new-password"
-          value={password()}
-          error={passwordError()}
-          onInput={(e) => setPassword(e.currentTarget.value)}
-        />
-      </div>
-      <div class="space-y-1">
-        <FormInput
-          label="Confirmar senha"
-          name="confirmPassword"
-          type="password"
-          autocomplete="new-password"
-          value={confirm()}
-          error={confirmError()}
-          onInput={(e) => setConfirm(e.currentTarget.value)}
-        />
-      </div>
-
-      </>}
+      {ui.compact && confirmedEmail() ? (
+        <EmailSummary email={email()} onEdit={editEmail} />
+      ) : (
+        <div class="space-y-1">
+          <FormInput
+            label="E-mail"
+            name="email"
+            type="email"
+            autocomplete="email"
+            value={email()}
+            error={emailError()}
+            onInput={(e) => setEmail(e.currentTarget.value)}
+          />
+        </div>
+      )}
+      {!firstStep() && (
+        <>
+          <div class="space-y-1">
+            <FormInput
+              label="Senha"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              value={password()}
+              error={passwordError()}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+            />
+          </div>
+          <div class="space-y-1">
+            <FormInput
+              label="Confirmar senha"
+              name="confirmPassword"
+              type="password"
+              autocomplete="new-password"
+              value={confirm()}
+              error={confirmError()}
+              onInput={(e) => setConfirm(e.currentTarget.value)}
+            />
+          </div>
+        </>
+      )}
       <Button
         type="submit"
         disabled={loading()}

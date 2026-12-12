@@ -45,9 +45,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
     <>
       <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
         {success() && (
-          <Notice tone="success">
-            Senha redefinida com sucesso!
-          </Notice>
+          <Notice tone="success">Senha redefinida com sucesso!</Notice>
         )}
 
         <div class="space-y-1">
@@ -87,7 +85,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
           )}
         </Button>
       </form>
-      
+
       {props.signInRedirect && (
         <div class="mt-6 text-center">
           <LinkButton tone="muted" onClick={props.signInRedirect}>

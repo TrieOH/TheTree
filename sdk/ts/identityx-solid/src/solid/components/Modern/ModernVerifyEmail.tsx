@@ -12,7 +12,9 @@ export interface ModernVerifyEmailProps {
 export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
   const ui = useAuthUI();
   const { auth } = useAuth();
-  const [status, setStatus] = createSignal<"loading" | "success" | "error">("loading");
+  const [status, setStatus] = createSignal<"loading" | "success" | "error">(
+    "loading",
+  );
   const [message, setMessage] = createSignal("Verificando seu e-mail...");
 
   const verify = async () => {
@@ -46,39 +48,47 @@ export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
 
   return (
     <div class="text-center flex flex-col items-center gap-6">
-        {status() === "loading" && (
-          <div class="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-            <Loader2 class="w-8 h-8 animate-spin" />
-          </div>
-        )}
-
-        {status() === "success" && (
-          <div class="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600">
-            <CheckCircle2 class="w-8 h-8" />
-          </div>
-        )}
-
-        {status() === "error" && (
-          <div class="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center text-destructive">
-            <XCircle class="w-8 h-8" />
-          </div>
-        )}
-
-        <div class="space-y-2">
-          <Heading compact={ui.compact} subtitle={message()} title={
-            status() === "loading" ? "Verificando..." : status() === "success" ? "Tudo certo!" : "Ops, algo deu errado"
-          } />
+      {status() === "loading" && (
+        <div class="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+          <Loader2 class="w-8 h-8 animate-spin" />
         </div>
+      )}
 
-        {status() === "error" && (
-          <Button
-            onClick={verify}
-            class="w-full mt-2 flex items-center justify-center gap-2"
-          >
-            Tentar novamente
-            <ArrowRight class="w-4 h-4" />
-          </Button>
-        )}
+      {status() === "success" && (
+        <div class="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-600">
+          <CheckCircle2 class="w-8 h-8" />
+        </div>
+      )}
+
+      {status() === "error" && (
+        <div class="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center text-destructive">
+          <XCircle class="w-8 h-8" />
+        </div>
+      )}
+
+      <div class="space-y-2">
+        <Heading
+          compact={ui.compact}
+          subtitle={message()}
+          title={
+            status() === "loading"
+              ? "Verificando..."
+              : status() === "success"
+                ? "Tudo certo!"
+                : "Ops, algo deu errado"
+          }
+        />
       </div>
+
+      {status() === "error" && (
+        <Button
+          onClick={verify}
+          class="w-full mt-2 flex items-center justify-center gap-2"
+        >
+          Tentar novamente
+          <ArrowRight class="w-4 h-4" />
+        </Button>
+      )}
+    </div>
   );
 }

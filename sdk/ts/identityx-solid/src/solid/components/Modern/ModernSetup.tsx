@@ -41,10 +41,21 @@ export function ModernSetup(props: ModernSetupProps) {
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary/10 text-primary mb-4">
           <Sparkles class="w-6 h-6" />
         </div>
-        <Heading compact={ui.compact} title="Configuração Inicial" subtitle="Crie a conta de administrador do sistema" />
+        <Heading
+          compact={ui.compact}
+          title="Configuração Inicial"
+          subtitle="Crie a conta de administrador do sistema"
+        />
       </div>
 
-      <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4 bg-card p-6 rounded-2xl border shadow-sm"}>
+      <form
+        onSubmit={submit}
+        class={
+          ui.compact
+            ? "space-y-3"
+            : "space-y-4 bg-card p-6 rounded-2xl border shadow-sm"
+        }
+      >
         <div class="space-y-1">
           <FormInput
             label="E-mail do Administrador"

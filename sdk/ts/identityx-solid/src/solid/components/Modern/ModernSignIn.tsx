@@ -2,7 +2,13 @@ import { createSignal, onSettled, onCleanup } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { useAuthUI } from "./Shared/ui";
 import { ViewTransition } from "./Shared/motion";
-import { EmailSummary, FormInput, OAuthDivider, Button, LinkButton } from "./Shared";
+import {
+  EmailSummary,
+  FormInput,
+  OAuthDivider,
+  Button,
+  LinkButton,
+} from "./Shared";
 import { OAuthProviderButton } from "./Shared/OAuthProviderButton";
 import type { OAuthProviderI } from "@trieoh/identityx-sdk-ts";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
@@ -26,22 +32,34 @@ export function ModernSignIn(props: ModernSignInProps) {
   // Compact mode is email-first: pick a provider or enter the email, then the password.
   const [step, setStep] = createSignal<"email" | "password">("email");
   const emailStep = () => !ui.compact || step() === "email";
-  const [oauthLoading, setOauthLoading] = createSignal<OAuthProviderI | null>(null);
-  const [providers, setProviders] = createSignal<OAuthProviderI[]>(props.providers ?? []);
+  const [oauthLoading, setOauthLoading] = createSignal<OAuthProviderI | null>(
+    null,
+  );
+  const [providers, setProviders] = createSignal<OAuthProviderI[]>(
+    props.providers ?? [],
+  );
 
   let cancelled = false;
-  onCleanup(() => { cancelled = true; });
+  onCleanup(() => {
+    cancelled = true;
+  });
   onSettled(() => {
     if (props.providers) return;
-    auth.getOAuthProviders().then((res) => {
-      if (!cancelled && res.success) {
-        setProviders(
-          res.data
-            .map(({ provider }) => provider)
-            .filter((provider): provider is OAuthProviderI => provider === "google" || provider === "github"),
-        );
-      }
-    }).catch(() => {});
+    auth
+      .getOAuthProviders()
+      .then((res) => {
+        if (!cancelled && res.success) {
+          setProviders(
+            res.data
+              .map(({ provider }) => provider)
+              .filter(
+                (provider): provider is OAuthProviderI =>
+                  provider === "google" || provider === "github",
+              ),
+          );
+        }
+      })
+      .catch(() => {});
   });
 
   const submit = async (event: SubmitEvent) => {
@@ -83,20 +101,20 @@ export function ModernSignIn(props: ModernSignInProps) {
 
   const oauth = () =>
     providers().length > 0 && (
-        <>
-          {!ui.compact && <OAuthDivider />}
-          <div class="flex flex-col gap-2">
-            {providers().map((provider) => (
-              <OAuthProviderButton
-                provider={provider}
-                onClick={() => loginWithProvider(provider)}
-                isLoading={oauthLoading() === provider}
-              />
-            ))}
-          </div>
-          {ui.compact && <OAuthDivider />}
-        </>
-      );
+      <>
+        {!ui.compact && <OAuthDivider />}
+        <div class="flex flex-col gap-2">
+          {providers().map((provider) => (
+            <OAuthProviderButton
+              provider={provider}
+              onClick={() => loginWithProvider(provider)}
+              isLoading={oauthLoading() === provider}
+            />
+          ))}
+        </div>
+        {ui.compact && <OAuthDivider />}
+      </>
+    );
 
   const emailField = () => (
     <div class="space-y-1">
@@ -148,11 +166,14 @@ export function ModernSignIn(props: ModernSignInProps) {
               </div>
             ) : (
               <div class="space-y-3">
-                <EmailSummary email={email()} onEdit={() => {
-                  setPassword("");
-                  setPasswordError("");
-                  setStep("email");
-                }} />
+                <EmailSummary
+                  email={email()}
+                  onEdit={() => {
+                    setPassword("");
+                    setPasswordError("");
+                    setStep("email");
+                  }}
+                />
                 {passwordFields()}
               </div>
             )
