@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"tools/internal/layout"
 	"unicode"
 
 	"gopkg.in/yaml.v3"
@@ -33,9 +35,9 @@ var (
 	// reserved are the members every problem has; an extension can't be one.
 	reserved = []string{"type", "status", "title", "detail", "instance", "errors"}
 	methods  = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
-	// problemFiles are read relative to the spec: the shared problems, then
-	// the Backend's own.
-	problemFiles = []string{"../problems.yml", "problems.yml"}
+	// problemFiles are read relative to the spec: the shared problems (when
+	// the repo has them), then the Backend's own.
+	problemFiles = []string{layout.SharedProblemsFile, layout.ProblemsFile}
 )
 
 // problem is one declared problem.
@@ -97,8 +99,11 @@ type bundler struct {
 	doc      *yaml.Node // the spec's document node
 	root     *yaml.Node // its top-level mapping
 	specPath string
-	module   string               // the Backend's Go module, for its errs package
-	files    map[string]*specFile // every other file read, by clean path
+	// problemsOn is the problems part (layout.HasProblems): off, the bundle
+	// is only the spec and its features, and no package is written.
+	problemsOn bool
+	module     string               // the Backend's Go module, for its errs package
+	files      map[string]*specFile // every other file read, by clean path
 	// components are the plain components the other files declare, by
 	// kind, merged into the spec as is.
 	components   map[string][]namedNode
@@ -121,13 +126,27 @@ func load(specPath string) (*bundler, error) {
 		components: map[string][]namedNode{},
 	}
 	dir := filepath.Dir(specPath)
-	for _, f := range problemFiles {
-		err = b.loadFile(filepath.Join(dir, f))
+	b.problemsOn, err = layout.HasProblems(dir)
+	if err != nil {
+		return nil, err
+	}
+	shared := filepath.Clean(filepath.Join(dir, layout.SharedProblemsFile))
+	if b.problemsOn {
+		hasShared, err := exists(shared)
 		if err != nil {
 			return nil, err
 		}
+		for _, f := range problemFiles {
+			path := filepath.Join(dir, f)
+			if f == layout.SharedProblemsFile && !hasShared {
+				continue
+			}
+			err = b.loadFile(path)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
-	shared := filepath.Clean(filepath.Join(dir, problemFiles[0]))
 	for _, p := range b.problems {
 		if p.file == shared && p.Error != "" {
 			return nil, fmt.Errorf("%s: %s: a shared problem answers lib errors, mapped in the prelude; it names no error", p.file, p.Name)
@@ -196,6 +215,15 @@ func (b *bundler) resolveConstraints() error {
 	}
 	slices.SortFunc(b.constraints, func(x, y constraint) int { return strings.Compare(x.Name, y.Name) })
 	return nil
+}
+
+// exists reports whether path exists.
+func exists(path string) (bool, error) {
+	_, err := os.Stat(path) //nolint:gosec // codegen step; the path is the Backend's own
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func readYAML(path string) (*yaml.Node, error) {
@@ -829,6 +857,9 @@ func (b *bundler) operationResponses() error {
 	if err != nil {
 		return err
 	}
+	if !b.problemsOn && get(b.root, "x-before-handler") != nil {
+		return fmt.Errorf("x-before-handler names problems, but the Backend has no %s (the problems part is off)", layout.ProblemsFile)
+	}
 	paths := get(b.root, "paths")
 	if paths == nil {
 		return nil
@@ -839,6 +870,9 @@ func (b *bundler) operationResponses() error {
 			op := get(item, method)
 			if op == nil || get(op, "x-problems") == nil {
 				continue
+			}
+			if !b.problemsOn {
+				return fmt.Errorf("%s %s: x-problems names problems, but the Backend has no %s (the problems part is off)", strings.ToUpper(method), path, layout.ProblemsFile)
 			}
 			err := b.operationProblems(bh, bySlug, strings.ToUpper(method)+" "+path, item, op)
 			if err != nil {

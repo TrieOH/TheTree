@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"tools/internal/layout"
 )
 
 func main() {
@@ -37,15 +38,20 @@ func main() {
 	prune := flag.Bool("prune", false, "delete the hand-written handlers the generator reproduces exactly, then generate")
 	flag.Parse()
 
+	root, err := layout.FindRoot(".")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gluegen:", err)
+		os.Exit(1)
+	}
 	if *prune {
-		n, err := pruneHandlers(".")
+		n, err := pruneHandlers(root)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "gluegen:", err)
 			os.Exit(1)
 		}
 		fmt.Printf("gluegen: pruned %d hand-written handlers\n", n)
 	}
-	err := run(".", *compare)
+	err = run(root, *compare)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gluegen:", err)
 		os.Exit(1)
@@ -53,7 +59,7 @@ func main() {
 }
 
 func run(dir string, compare bool) error {
-	feats, err := readFeatures(filepath.Join(dir, "internal", "features"))
+	feats, err := readFeatures(filepath.Join(dir, layout.FeaturesDir))
 	if err != nil {
 		return err
 	}

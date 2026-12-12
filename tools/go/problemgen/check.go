@@ -40,6 +40,9 @@ func check(specPath string) error {
 	if err != nil {
 		return err
 	}
+	if !b.problemsOn {
+		return nil // no x-problems lists to check
+	}
 	slugOf := map[string]string{}
 	for _, p := range b.problems {
 		slugOf[p.Name] = p.Slug

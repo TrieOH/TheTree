@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"tools/internal/layout"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -31,7 +32,7 @@ func load(dir string) (*world, error) {
 		Dir:  dir,
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedModule,
 	}
-	pkgs, err := packages.Load(cfg, "./internal/openapi", "./internal/features/...")
+	pkgs, err := packages.Load(cfg, "./"+layout.OpenAPIDir, "./"+layout.FeaturesDir+"/...")
 	if err != nil {
 		return nil, err
 	}
@@ -50,10 +51,10 @@ func load(dir string) (*world, error) {
 		}
 	}
 	if w.api == nil || w.api.Types == nil {
-		return nil, errors.New("internal/openapi did not load: run oapi-codegen first")
+		return nil, errors.New(layout.OpenAPIDir + " did not load: run oapi-codegen first")
 	}
 	if len(w.api.Errors) > 0 {
-		return nil, fmt.Errorf("internal/openapi: %w", w.api.Errors[0])
+		return nil, fmt.Errorf("%s: %w", layout.OpenAPIDir, w.api.Errors[0])
 	}
 	return w, nil
 }

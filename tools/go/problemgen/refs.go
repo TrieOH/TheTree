@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"tools/internal/layout"
 
 	"gopkg.in/yaml.v3"
 )
@@ -62,7 +63,7 @@ func (t refTarget) component() (kind, name string, ok bool) {
 
 // featureSpecs is where a Backend's features declare their paths,
 // relative to the spec.
-const featureSpecs = "internal/features/*/spec.yml"
+const featureSpecs = layout.FeaturesDir + "/*/" + layout.FeatureSpec
 
 // importPaths fills the spec's paths from its features: every path item a
 // feature's spec.yml declares joins the spec's own (the routes served
