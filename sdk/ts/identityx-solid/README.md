@@ -56,3 +56,48 @@ import { AuthProvider, ModernAuth } from "@trieoh/identityx-sdk-ts-solid";
 
 The CSS is opt-in so the SDK does not modify global styles without the
 application importing `@trieoh/identityx-sdk-ts-solid/styles.css`.
+
+## Compact and custom forms
+
+`ModernAuth` takes `compact` (card-style form, no full-screen chrome) and `components` to swap the building blocks for your own design-system ones. The same overrides apply to every `Modern*` form inside an `AuthUIProvider`.
+
+```tsx
+<ModernAuth
+  compact
+  components={{
+    Input: (props) => <MyInput {...props} />, // label, name, type, value, error (string), onInput…
+    Button: (props) => <MyButton {...props} />,
+    OAuthProviderButton: (props) => <MyProviderButton {...props} />,
+  }}
+/>
+```
+
+`error` on `Input` is the validation message; the default input renders it under the field, so a custom one should too.
+
+With Tailwind 4 and your own tokens, import the sources in the app stylesheet instead of importing the SDK theme.
+
+```css
+@import "tailwindcss";
+@import "@trieoh/identityx-sdk-ts-solid/sources.css";
+```
+
+The SDK has no dependency on a particular design system. Use a stable map of components and read reactive props inside JSX. Wrap multiple forms once or override individual entries on a nested `ModernAuth`.
+
+```tsx
+import { AuthUIProvider, ModernAuth, type AuthUIComponents } from "@trieoh/identityx-sdk-ts-solid";
+
+const controls = {
+  Heading: (props) => <header><h1>{props.title}</h1><p>{props.subtitle}</p></header>,
+  EmailSummary: (props) => (
+    <button type="button" onClick={props.onEdit}>{props.email} · Edit</button>
+  ),
+} satisfies Partial<AuthUIComponents>;
+
+<AuthUIProvider components={controls}>
+  <ModernAuth compact card providers={["github", "google"]} icon={false} />
+</AuthUIProvider>;
+```
+
+Available entries are `Heading`, `EmailSummary`, `Input`, `Button`, `OAuthProviderButton`, `Divider`, `LinkButton`, `Notice` and `DataView` (profile and introspection results). Import the corresponding defaults such as `DefaultButton` to wrap them. Keep non-submit actions as `type="button"`.
+
+Compact sign-in and registration collect email first. Omit `providers` for discovery or pass an empty array to hide social login. Use `initialView`, `class`, `align`, `background`, `icon`, `backLink` and `backLinkPosition` to compose the page. For custom flows, use `useAuth().auth` directly. The built-in form copy is Brazilian Portuguese.

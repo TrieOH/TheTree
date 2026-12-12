@@ -1,6 +1,6 @@
 {
   "name": "@trieoh/identityx-sdk-ts-solid",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "type": "module",
   "exports": {
     ".": {
@@ -9,10 +9,12 @@
       "import": "./dist/esm/index.js",
       "require": "./dist/cjs/index.cjs"
     },
-    "./styles.css": "./dist/solid/components/tailwind.css"
+    "./styles.css": "./dist/solid/components/tailwind.css",
+    "./sources.css": "./sources.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "sources.css"
   ],
   "scripts": {
     "build": "pnpm run clean && pnpm exec vite build && pnpm exec tsc -p tsconfig.types.json && mkdir -p dist/solid/components && cp src/solid/components/tailwind.css dist/solid/components/tailwind.css",
