@@ -8,8 +8,9 @@ import (
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
-	idx "sdk/identityx"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {

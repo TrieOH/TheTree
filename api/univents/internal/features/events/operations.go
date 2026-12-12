@@ -10,13 +10,14 @@ import (
 	"lib/objectstorage"
 	"lib/telemetry"
 	"log/slog"
-	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {

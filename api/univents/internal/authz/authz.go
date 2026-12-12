@@ -7,7 +7,7 @@ import (
 	libauthz "lib/authz"
 	"univents/ports"
 
-	idx "sdk/identityx"
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Service struct {

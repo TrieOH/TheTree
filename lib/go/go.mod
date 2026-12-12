@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/MintzyG/problematic v1.1.0
+	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.0.0
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.28
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.9
@@ -119,4 +120,7 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
+	resty.dev/v3 v3.0.0-rc.4 // indirect
 )
+
+replace github.com/TrieOH/TheTree/sdk/go/IdentityX => ../../sdk/go/IdentityX

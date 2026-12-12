@@ -5,7 +5,7 @@ import (
 	"errors"
 	"uuid"
 
-	idx "sdk/identityx"
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // ActorResolver is the IdentityX actor lookup seam: resolve an attendee

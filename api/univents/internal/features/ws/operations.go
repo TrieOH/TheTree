@@ -30,7 +30,6 @@ import (
 	"lib/telemetry"
 	"log/slog"
 	"net/http"
-	idx "sdk/identityx"
 	payssage "sdk/payssage"
 	"sync"
 	"time"
@@ -38,6 +37,8 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 
 	"github.com/coder/websocket"
 )

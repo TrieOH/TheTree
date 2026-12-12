@@ -7,10 +7,11 @@ import (
 	"testing"
 	"uuid"
 
-	idx "sdk/identityx"
 	"sdk/payssage"
 	checkouts "univents/internal/features/checkouts"
 	"univents/internal/openapi"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // TestGetEditionMyTicket_NoTicketIsNoContent pins the wire contract of "no

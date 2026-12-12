@@ -10,11 +10,12 @@ import (
 
 	libjobs "lib/jobs"
 
-	idx "sdk/identityx"
 	"univents/internal/authz"
 	badges "univents/internal/features/badges"
 	"univents/models"
 	"univents/ports"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // newOps builds a badges Operations with mocked ports. The caller wires the

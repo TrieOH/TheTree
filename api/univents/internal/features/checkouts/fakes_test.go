@@ -14,8 +14,9 @@ import (
 	"univents/models"
 	"univents/ports"
 
-	idx "sdk/identityx"
 	payssage "sdk/payssage"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // ── External-seam fakes (the DB-backed ports use the real repos) ──────────

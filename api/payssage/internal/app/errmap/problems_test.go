@@ -15,7 +15,7 @@ import (
 	"payssage/errs"
 	"payssage/internal/problems"
 
-	idx "sdk/identityx"
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // TestConstraintErrorsAreMapped — every constraint's named error answers,

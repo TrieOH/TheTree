@@ -17,7 +17,8 @@ import (
 	libauthz "lib/authz"
 	"lib/database"
 	"lib/testdb"
-	idx "sdk/identityx"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 
 	"github.com/stretchr/testify/require"
 )

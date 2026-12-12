@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"lib/email"
 	libjobs "lib/jobs"
-	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/features/certifications/jobs"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // Jobs is the cert-grant scheduling surface: a plain enqueue outside any tx

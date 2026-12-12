@@ -8,11 +8,12 @@ import (
 	"github.com/ovechkin-dm/mockio/mock"
 
 	"lib/database"
-	idx "sdk/identityx"
 	"univents/internal/authz"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 func TestCreate_Success(t *testing.T) {
