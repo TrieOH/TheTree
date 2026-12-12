@@ -1,8 +1,10 @@
-import type { JSX } from "@solidjs/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 import { useAuthUI } from "./ui";
 
 export interface AuthLayoutProps extends ParentProps {
+  /** Full pages own the main landmark. Use a div inside an existing main. */
+  as?: "main" | "div";
   class?: string;
   backLink?: ParentProps["children"];
   /** Replaces the default blurred blobs. `false` removes the background. */
@@ -21,8 +23,9 @@ export function DefaultBackground() {
 
 export function AuthLayout(props: AuthLayoutProps) {
   const ui = useAuthUI();
+  const Root = dynamic(() => props.as ?? (ui.compact ? "div" : "main"));
   return (
-    <div
+    <Root
       class={
         ui.compact
           ? `w-full text-foreground antialiased ${props.class ?? ""}`
@@ -42,6 +45,6 @@ export function AuthLayout(props: AuthLayoutProps) {
       >
         {props.children}
       </div>
-    </div>
+    </Root>
   );
 }

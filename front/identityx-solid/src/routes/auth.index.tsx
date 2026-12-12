@@ -29,6 +29,7 @@ function AuthPage() {
 
   return (
     <ModernAuth
+      as="div"
       align="top"
       backLinkPosition="form"
       backLink={

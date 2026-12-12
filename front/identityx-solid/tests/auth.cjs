@@ -49,6 +49,7 @@ test("IdentityX home and auth with the UI library", async (t) => {
   const email = page.locator("input[name=email]");
   await page.goto("/");
   await click("Preview");
+  assert.equal(await page.locator("main").count(), 1);
   await click("Continue with GitHub");
   await visible("GitHub sign-in preview complete");
   await click("Try again");
@@ -93,6 +94,7 @@ test("IdentityX home and auth with the UI library", async (t) => {
   await visible("Continue with Google");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  assert.equal(await page.locator("main").count(), 1);
   const form = page.locator("form");
   const fullForm = await form.innerText();
   assert.match(fullForm, /Email.*Password.*Sign in.*Google.*GitHub/s);
@@ -126,6 +128,7 @@ test("IdentityX home and auth with the UI library", async (t) => {
   })) {
     await page.goto("/auth/" + path);
     await visible(title);
+    assert.equal(await page.locator("main").count(), 1);
   }
   await page.goto("/auth?redirect=%2F%23faq");
   await email.fill("demo@example.org");

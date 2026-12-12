@@ -1,7 +1,7 @@
 import { createSignal, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Key } from "./Shared/Icons";
-import { AuthLayout } from "./Shared/AuthLayout";
+import { AuthLayout, type AuthLayoutProps } from "./Shared/AuthLayout";
 import { Heading, LinkButton } from "./Shared/Misc";
 import { AnimatedHeight, ViewTransition } from "./Shared/motion";
 import {
@@ -21,6 +21,8 @@ export type AuthPreviewAction = AuthView | "google" | "github";
 export interface ModernAuthProps {
   /** Local demo mode. Skip provider discovery and all submissions. Receives only the action name. */
   preview?: (action: AuthPreviewAction) => void;
+  /** Set to div when embedded in a page that already owns the main landmark. */
+  as?: AuthLayoutProps["as"];
   initialView?: AuthView;
   locale?: AuthLocale;
   /** Customize the title, subtitle and navigation copy for each view. */
@@ -111,6 +113,7 @@ function ModernAuthView(props: ModernAuthProps) {
 
   return (
     <AuthLayout
+      as={props.as}
       backLink={props.backLinkPosition === "form" ? undefined : props.backLink}
       background={props.background}
       align={props.align}
