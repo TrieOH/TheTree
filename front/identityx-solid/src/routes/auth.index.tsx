@@ -16,11 +16,13 @@ function AuthPage() {
   createEffect(() => search().redirect, rememberDestination);
   const { isAuthenticated, isInitializing } = useAuth();
   createEffect(
-    () => !isInitializing() && isAuthenticated(),
-    (signedIn) => {
-      if (!signedIn) return;
-      const destination = search().redirect;
-      if (destination) window.location.replace(destination);
+    () =>
+      !isInitializing() && isAuthenticated()
+        ? (search().redirect ?? "/")
+        : undefined,
+    (destination) => {
+      if (!destination) return;
+      if (destination !== "/") window.location.replace(destination);
       else void navigate({ to: "/", replace: true });
     },
   );
