@@ -111,7 +111,7 @@ export function Console(
           id="main-content"
           class={cn(
             "min-w-0 pb-6 sm:pb-8",
-            !props.organization &&
+            !workspaceItems.some((item) => item.id === props.activeId) &&
               "mx-auto w-full min-w-0 max-w-350 px-4 sm:px-7 xl:px-10 pt-6 sm:pt-8",
           )}
         >

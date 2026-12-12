@@ -214,7 +214,6 @@ export function OrganizationPage(props: { organizationId: string }) {
                           organizationId={props.organizationId}
                           items={projectsQuery().data ?? []}
                           reload={reloadProjects}
-                          hideHeading
                         />
                       ),
                     },

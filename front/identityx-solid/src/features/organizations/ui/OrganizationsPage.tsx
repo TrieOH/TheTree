@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
-import { Directory } from "@/features/admin/directory/Directory";
+import { DirectoryPage } from "@/features/admin/directory/Directory";
 import { useAdminShell } from "@/features/admin/shell/AdminShell";
-import { Panel } from "@/features/admin/shell/Panel";
 import { organizationKeys, organizationsQueryOptions } from "../api";
 
 export function OrganizationsPage() {
@@ -13,11 +12,5 @@ export function OrganizationsPage() {
     void queryClient.invalidateQueries({ queryKey: organizationKeys.lists() });
   };
 
-  return (
-    <Panel query={query}>
-      {(items) => (
-        <Directory kind="organization" items={items()} reload={reload} />
-      )}
-    </Panel>
-  );
+  return <DirectoryPage kind="organization" query={query} reload={reload} />;
 }

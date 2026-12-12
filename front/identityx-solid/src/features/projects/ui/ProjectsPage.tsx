@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
-import { Directory } from "@/features/admin/directory/Directory";
+import { DirectoryPage } from "@/features/admin/directory/Directory";
 import { useAdminShell } from "@/features/admin/shell/AdminShell";
-import { Panel } from "@/features/admin/shell/Panel";
 import { projectKeys, projectsQueryOptions } from "../api";
 
 export function ProjectsPage() {
@@ -13,9 +12,5 @@ export function ProjectsPage() {
     void queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
   };
 
-  return (
-    <Panel query={query}>
-      {(items) => <Directory kind="project" items={items()} reload={reload} />}
-    </Panel>
-  );
+  return <DirectoryPage kind="project" query={query} reload={reload} />;
 }
