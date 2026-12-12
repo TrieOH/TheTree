@@ -11,6 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthIndexRouteImport } from './routes/auth.index'
+import { Route as AuthActionRouteImport } from './routes/auth.$action'
+import { Route as AuthProviderCallbackRouteImport } from './routes/auth.$provider.callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +25,61 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthIndexRoute = AuthIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthActionRoute = AuthActionRouteImport.update({
+  id: '/$action',
+  path: '/$action',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthProviderCallbackRoute = AuthProviderCallbackRouteImport.update({
+  id: '/$provider/callback',
+  path: '/$provider/callback',
+  getParentRoute: () => AuthRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/auth/$action': typeof AuthActionRoute
+  '/auth/': typeof AuthIndexRoute
+  '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
+  '/auth/$action': typeof AuthActionRoute
+  '/auth': typeof AuthIndexRoute
+  '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/auth/$action': typeof AuthActionRoute
+  '/auth/': typeof AuthIndexRoute
+  '/auth/$provider/callback': typeof AuthProviderCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth'
+  fullPaths:
+    '/' | '/auth' | '/auth/$action' | '/auth/' | '/auth/$provider/callback'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth'
-  id: '__root__' | '/' | '/auth'
+  to: '/' | '/auth/$action' | '/auth' | '/auth/$provider/callback'
+  id:
+    | '__root__'
+    | '/'
+    | '/auth'
+    | '/auth/$action'
+    | '/auth/'
+    | '/auth/$provider/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthRoute: typeof AuthRoute
+  AuthRoute: typeof AuthRouteWithChildren
 }
 
 declare module '@tanstack/solid-router' {
@@ -65,12 +98,47 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/': {
+      id: '/auth/'
+      path: '/'
+      fullPath: '/auth/'
+      preLoaderRoute: typeof AuthIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/auth/$action': {
+      id: '/auth/$action'
+      path: '/$action'
+      fullPath: '/auth/$action'
+      preLoaderRoute: typeof AuthActionRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/auth/$provider/callback': {
+      id: '/auth/$provider/callback'
+      path: '/$provider/callback'
+      fullPath: '/auth/$provider/callback'
+      preLoaderRoute: typeof AuthProviderCallbackRouteImport
+      parentRoute: typeof AuthRoute
+    }
   }
 }
 
+interface AuthRouteChildren {
+  AuthActionRoute: typeof AuthActionRoute
+  AuthIndexRoute: typeof AuthIndexRoute
+  AuthProviderCallbackRoute: typeof AuthProviderCallbackRoute
+}
+
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthActionRoute: AuthActionRoute,
+  AuthIndexRoute: AuthIndexRoute,
+  AuthProviderCallbackRoute: AuthProviderCallbackRoute,
+}
+
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthRoute: AuthRoute,
+  AuthRoute: AuthRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
