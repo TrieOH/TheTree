@@ -6,7 +6,7 @@ import Menu from "~icons/lucide/menu";
 import Plus from "~icons/lucide/plus";
 import X from "~icons/lucide/x";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Brand, HeroMark, Logo } from "@/features/home/Brand";
 import { Features } from "@/features/home/Features";
@@ -54,22 +54,11 @@ const questions = [
 
 function Home() {
   const { isAuthenticated: signedIn } = useAuth();
-  // `/auth` lives in this app, so go there without a page reload. `/admin` is
-  // served by another app behind the same origin, so it needs a real navigation.
   function DestLink(props: { class?: string; children: JSX.Element }) {
     return (
-      <Show
-        when={signedIn()}
-        fallback={
-          <Link to="/auth" class={props.class}>
-            {props.children}
-          </Link>
-        }
-      >
-        <a href="/admin" class={props.class}>
-          {props.children}
-        </a>
-      </Show>
+      <Link to={signedIn() ? "/admin" : "/auth"} class={props.class}>
+        {props.children}
+      </Link>
     );
   }
   const [open, setOpen] = createSignal(false, { name: "navigationOpen" });
@@ -81,10 +70,7 @@ function Home() {
       id="top"
     >
       <header
-        class={cn(
-          pageRow,
-          "relative z-1 h-17 border-b border-border text-[15px] font-medium home-md:h-[clamp(64px,8.6svh,82px)]",
-        )}
+        class="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-md"
         onKeyDown={(event) => {
           if (open() && event.key === "Escape") {
             setOpen(false);
@@ -97,62 +83,96 @@ function Home() {
             setOpen(false);
         }}
       >
-        <Brand />
-        <div class="flex items-center gap-1 home-xs:gap-3 home-lg:gap-5">
-          <ThemeToggle label="Toggle color theme" />
-          {!signedIn() && (
-            <DestLink class="py-3 hover:text-accent">
-              Sign in
-            </DestLink>
-          )}
-          <DestLink
-            class={cn(
-              action({ size: "small" }),
-              !signedIn() && "hidden min-[921px]:inline-flex",
-            )}
-          >
-            {signedIn() ? "Dashboard" : "Get started"}{" "}
-            <ArrowRight width={16} height={16} aria-hidden="true" />
-          </DestLink>
-          <button
-            type="button"
-            class={cn(iconButton, "-mr-2.5 home-md:hidden")}
-            ref={(el) => {
-              menuButton = el;
-            }}
-            aria-label="Navigation"
-            aria-expanded={open() ? "true" : "false"}
-            aria-controls="sections"
-            onClick={() => setOpen(!open())}
-          >
-            {open() ? (
-              <X width={24} height={24} />
-            ) : (
-              <Menu width={24} height={24} />
-            )}
-          </button>
-        </div>
-        <nav
+        <div
           class={cn(
-            "absolute left-1/2 hidden -translate-x-1/2 text-muted-foreground",
-            "max-[861px]:top-full max-[861px]:w-full max-[861px]:rounded-[10px]",
-            "max-[861px]:border max-[861px]:border-input max-[861px]:bg-card max-[861px]:p-2 max-[861px]:shadow-[0_10px_30px_#0006]",
-            "home-md:flex home-md:items-center home-md:gap-3 home-lg:gap-[clamp(24px,2.6vw,40px)]",
-            open() && "max-[861px]:grid",
+            pageRow,
+            "relative h-16 gap-3 text-sm font-medium home-md:h-18 home-lg:grid home-lg:grid-cols-[1fr_auto_1fr] home-lg:items-center",
           )}
-          id="sections"
-          aria-label="On this page"
         >
-          {["Product", "Quickstart", "SDKs", "FAQ"].map((section) => (
-            <a
-              class="py-3 hover:text-accent max-[861px]:px-3"
-              href={`#${section.toLowerCase()}`}
-              onClick={() => setOpen(false)}
+          <div class="flex shrink-0 items-center">
+            <Brand />
+          </div>
+
+          <nav
+            class="hidden items-center gap-1 text-muted-foreground home-md:flex home-lg:justify-self-center home-lg:gap-2"
+            aria-label="On this page"
+          >
+            {["Product", "Quickstart", "SDKs", "FAQ"].map((section) => (
+              <a
+                class="whitespace-nowrap rounded-md px-2.5 py-2 transition-colors hover:bg-foreground/5 hover:text-foreground home-lg:px-3.5"
+                href={`#${section.toLowerCase()}`}
+              >
+                {section}
+              </a>
+            ))}
+          </nav>
+
+          <div class="flex shrink-0 items-center justify-end gap-1.5 home-sm:gap-2.5 home-lg:gap-3">
+            <ThemeToggle label="Toggle color theme" />
+            {!signedIn() && (
+              <DestLink class="hidden whitespace-nowrap rounded-md px-3 py-2 text-muted-foreground transition-colors hover:text-foreground home-sm:inline-flex">
+                Sign in
+              </DestLink>
+            )}
+            <DestLink
+              class={cn(
+                action({ size: "small" }),
+                "hidden home-sm:inline-flex",
+              )}
             >
-              {section}
-            </a>
-          ))}
-        </nav>
+              {signedIn() ? "Dashboard" : "Get started"}{" "}
+              <ArrowRight width={16} height={16} aria-hidden="true" />
+            </DestLink>
+            <button
+              type="button"
+              class={cn(iconButton, "ml-0 -mr-1.5 home-md:hidden")}
+              ref={(el) => {
+                menuButton = el;
+              }}
+              aria-label="Navigation"
+              aria-expanded={open() ? "true" : "false"}
+              aria-controls="sections"
+              onClick={() => setOpen(!open())}
+            >
+              {open() ? (
+                <X width={22} height={22} />
+              ) : (
+                <Menu width={22} height={22} />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {open() && (
+          <nav
+            id="sections"
+            aria-label="On this page"
+            class="border-t border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur-md home-md:hidden"
+          >
+            <div class="grid gap-1">
+              {["Product", "Quickstart", "SDKs", "FAQ"].map((section) => (
+                <a
+                  class="rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+                  href={`#${section.toLowerCase()}`}
+                  onClick={() => setOpen(false)}
+                >
+                  {section}
+                </a>
+              ))}
+            </div>
+            <div class="mt-3 flex flex-col gap-2 border-t border-border pt-3 home-sm:hidden">
+              {!signedIn() && (
+                <DestLink class="flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 text-sm font-medium hover:bg-foreground/5">
+                  Sign in
+                </DestLink>
+              )}
+              <DestLink class={cn(action({ size: "small" }), "w-full")}>
+                {signedIn() ? "Dashboard" : "Get started"}{" "}
+                <ArrowRight width={16} height={16} aria-hidden="true" />
+              </DestLink>
+            </div>
+          </nav>
+        )}
       </header>
       <main
         id="main-content"
