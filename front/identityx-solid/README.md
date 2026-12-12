@@ -12,6 +12,6 @@ To preview the build, stop the dev server and run `pnpm identityx-solid serve`. 
 
 The app uses `workspace:*` for the Solid SDK and UI library. Run `pnpm install` from the repository root after switching branches. Vite and TypeScript read the SDK source directly through its package exports. No SDK aliases or prebuild are needed.
 
-The authentication controls are defined in `src/features/auth/ui.tsx`. Development uses `http://localhost:8080` unless `VITE_API_URL` is set.
+The SDK embeds shared controls from `@trieoh/ui-solid/auth`. Customize them through `AuthUIProvider` in `src/routes/auth.tsx`. Development uses `http://localhost:8080` unless `VITE_API_URL` is set.
 
 To try a published SDK in this app only, run `pnpm -C front/identityx-solid add @trieoh/identityx-sdk-ts-solid@0.18.0` after that release is available. Keep the workspace dependency for live editing.

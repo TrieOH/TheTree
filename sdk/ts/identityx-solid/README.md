@@ -81,7 +81,7 @@ With Tailwind 4 and your own tokens, import the sources in the app stylesheet in
 @import "@trieoh/identityx-sdk-ts-solid/sources.css";
 ```
 
-The SDK has no dependency on a particular design system. Use a stable map of components and read reactive props inside JSX. Wrap multiple forms once or override individual entries on a nested `ModernAuth`.
+The SDK bundles its default controls from the private UI library. Consumers do not install the library. Use a stable map of components and read reactive props inside JSX. Wrap multiple forms once or override individual entries on a nested `ModernAuth`.
 
 ```tsx
 import { AuthUIProvider, ModernAuth, type AuthUIComponents } from "@trieoh/identityx-sdk-ts-solid";

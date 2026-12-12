@@ -6,6 +6,8 @@
 @theme {
   --font-sans: "Inter", sans-serif;
   --color-card: var(--card, white);
+  --color-card-foreground: var(--color-foreground);
+  --color-success: var(--success, oklch(0.48 0.13 155));
 
   /* Standard theme tokens with fallbacks.
     Uses var(--variable, fallback) pattern common in Shadcn-like projects. */

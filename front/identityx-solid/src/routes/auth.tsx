@@ -2,7 +2,6 @@ import { ThemeToggle } from "@/features/ThemeToggle";
 import { createFileRoute, Outlet } from "@tanstack/solid-router";
 import { AuthUIProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { safeDestination } from "@/features/auth/returnTo";
-import { authComponents } from "@/features/auth/ui";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [{ title: "Entrar - IdentityX" }] }),
@@ -22,7 +21,7 @@ function AuthPage() {
       <div class="absolute top-4 right-4 z-20">
         <ThemeToggle label="Alternar tema" />
       </div>
-      <AuthUIProvider components={authComponents}>
+      <AuthUIProvider>
         <Outlet />
       </AuthUIProvider>
     </main>

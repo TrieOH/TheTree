@@ -32,6 +32,9 @@
     "@trieoh/identityx-sdk-ts": "catalog:"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "catalog:",
+    "@trieoh/ui-solid": "workspace:*",
+    "unplugin-icons": "catalog:",
     "@solidjs/web": "catalog:solid",
     "@types/node": "catalog:",
     "solid-js": "catalog:solid",

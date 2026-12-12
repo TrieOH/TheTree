@@ -1,8 +1,9 @@
+import Icons from "unplugin-icons/vite";
 import { defineConfig } from "vite";
 import solid from "@solidjs/vite-plugin";
 
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [Icons({ compiler: "solid" }), solid()],
   build: {
     lib: {
       entry: "src/index.ts",

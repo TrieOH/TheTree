@@ -1,3 +1,4 @@
+import { Card } from "@trieoh/ui-solid/auth";
 import { createComponent } from "solid-js";
 import {
   DefaultDivider,
@@ -45,12 +46,12 @@ export function Heading(props: HeadingProps) {
 
 export function DefaultEmailSummary(props: EmailSummaryProps) {
   return (
-    <div class="flex items-center justify-between gap-2 rounded-md border border-input px-3 py-2 text-sm">
+    <Card class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
       <span class="truncate text-muted-foreground">{props.email}</span>
       <LinkButton onClick={props.onEdit} class="shrink-0 text-xs">
         Alterar
       </LinkButton>
-    </div>
+    </Card>
   );
 }
 
