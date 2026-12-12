@@ -44,7 +44,7 @@ export function DefaultEmailSummary(props: EmailSummaryProps) {
       shape={authField.shape}
       class={cn(
         authField.class,
-        "flex items-center justify-between gap-2 px-3 text-sm",
+        "flex items-center justify-between gap-2 px-3.5 text-sm",
       )}
     >
       <span class="truncate text-muted-foreground">{props.email}</span>

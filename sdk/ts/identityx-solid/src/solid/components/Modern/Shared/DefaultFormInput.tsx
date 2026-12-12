@@ -54,7 +54,7 @@ export function DefaultFormInput(props: FormInputProps) {
       aria-invalid={props.error === true ? true : undefined}
       onInput={props.onInput}
       class={props.class}
-      variant="outlined"
+      variant="filled"
       shape={authField.shape}
       inputClass={authField.class}
     />
