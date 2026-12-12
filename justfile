@@ -165,6 +165,11 @@ test-all TARGET="":
 ts *ARGS:
     go run github.com/TrieOH/ts/cmd/ts {{ARGS}}
 
+# Scaffold a fixture Backend with `ts add`, then gen, build, vet and test it
+# (ADR-0025). Slow; needs sqlc. Debug: TS_SMOKE_KEEP=1 just ts-smoke -v
+ts-smoke *ARGS:
+    cd ts && go test -tags smoke -count=1 {{ARGS}} ./internal/smoke/
+
 # ts/ must leave the repo as a plain folder move (ADR-0025).
 # Build and test ts/ alone, with GOWORK=off.
 ts-check:
