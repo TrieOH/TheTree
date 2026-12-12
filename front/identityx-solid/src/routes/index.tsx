@@ -6,7 +6,7 @@ import Menu from "~icons/lucide/menu";
 import Plus from "~icons/lucide/plus";
 import X from "~icons/lucide/x";
 import type { JSX } from "@solidjs/web";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Brand, HeroMark, Logo } from "@/features/home/Brand";
 import { Features } from "@/features/home/Features";
@@ -59,18 +59,23 @@ function Home() {
     view?: "signin" | "signup";
     children: JSX.Element;
   }) {
-    return signedIn() ? (
-      <Link to="/admin" class={props.class}>
-        {props.children}
-      </Link>
-    ) : (
-      <Link
-        to="/auth"
-        search={props.view ? { view: props.view } : undefined}
-        class={props.class}
+    return (
+      <Show
+        when={signedIn()}
+        fallback={
+          <Link
+            to="/auth"
+            search={props.view ? { view: props.view } : undefined}
+            class={props.class}
+          >
+            {props.children}
+          </Link>
+        }
       >
-        {props.children}
-      </Link>
+        <Link to="/admin" class={props.class}>
+          {props.children}
+        </Link>
+      </Show>
     );
   }
   const [open, setOpen] = createSignal(false, { name: "navigationOpen" });
