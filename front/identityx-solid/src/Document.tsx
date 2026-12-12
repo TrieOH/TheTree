@@ -21,6 +21,7 @@ export default function Document(props: ParentProps) {
             theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
           document.documentElement.dataset.theme = theme;
         })();`}</script>
+        <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link
           rel="preload"

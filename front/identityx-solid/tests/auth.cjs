@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium } = require("playwright");
 
-test("IdentityX home and auth with the UI library", async (t) => {
+test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
   });
@@ -17,9 +17,54 @@ test("IdentityX home and auth with the UI library", async (t) => {
   const errors = [];
   const authRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/*", (route) => {
+  const apiHosts = new Set();
+  const organizations = [];
+  const projects = [
+    {
+      id: "other",
+      name: "Second app",
+      brand_slug: "second-app",
+      domain: "studio.example.org",
+      created_at: "2026-09-01",
+    },
+  ];
+  let profile = {
+    actor_id: "demo",
+    handle: "demo",
+    profile: { locale: "pt-BR" },
+  };
+  await page.route("**/*", async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host === origin) return route.continue();
+    if (pathname === "/actors/demo/profile") {
+      if (route.request().method() === "PUT")
+        profile = { ...profile, ...route.request().postDataJSON() };
+      return route.fulfill({ json: profile });
+    }
+    if (/^\/(auth|projects|organizations)\b/.test(pathname)) apiHosts.add(host);
+    if (
+      pathname === "/organizations" ||
+      pathname === "/organizations/org/projects" ||
+      pathname === "/projects"
+    ) {
+      const items = pathname === "/organizations" ? organizations : projects;
+      if (!route.request().headers().authorization)
+        return route.fulfill({ status: 401 });
+      if (route.request().method() === "POST") {
+        const item = {
+          id: items === projects ? "prj" : "org",
+          created_at: "2026-09-02",
+          ...route.request().postDataJSON(),
+        };
+        items.push(item);
+        return route.fulfill({ status: 201, json: item });
+      }
+      return route.fulfill({ json: { items } });
+    }
+    if (pathname === "/organizations/org/members")
+      return route.fulfill({
+        json: { items: [{ actor_id: "org-member", role: "admin" }] },
+      });
     if (pathname.startsWith("/auth/")) authRequests.push(pathname);
     if (pathname === "/auth/oauth-providers")
       return route.fulfill({
@@ -28,7 +73,11 @@ test("IdentityX home and auth with the UI library", async (t) => {
     if (pathname === "/auth/login") {
       const expires = new Date(Date.now() + 60000).toISOString();
       const claims = Buffer.from(
-        JSON.stringify({ sub: "demo", exp: Date.now() / 1000 + 60 }),
+        JSON.stringify({
+          sub: "demo",
+          subject: { id: "demo", email: "demo@example.org", project_id: null },
+          exp: Date.now() / 1000 + 60,
+        }),
       ).toString("base64url");
       return route.fulfill({
         json: {
@@ -55,11 +104,19 @@ test("IdentityX home and auth with the UI library", async (t) => {
   await click("Try again");
   await email.fill("preview@example.org");
   await click("Continue");
-  const fieldStyle = (field) => field.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return [style.height, style.borderRadius, style.borderColor, style.backgroundColor];
-  });
-  const summary = page.locator("form article").filter({ hasText: "preview@example.org" });
+  const fieldStyle = (field) =>
+    field.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [
+        style.height,
+        style.borderRadius,
+        style.borderColor,
+        style.backgroundColor,
+      ];
+    });
+  const summary = page
+    .locator("form article")
+    .filter({ hasText: "preview@example.org" });
   assert.deepEqual(
     await fieldStyle(summary),
     await fieldStyle(page.locator("input[name=password]")),
@@ -135,5 +192,109 @@ test("IdentityX home and auth with the UI library", async (t) => {
   await page.locator("input[name=password]").fill("example-only");
   await click("Sign in");
   await page.waitForURL(origin + "/#faq");
+  await page.goto("/admin");
+  await visible("No organizations yet");
+  assert.equal(await page.getByRole("searchbox").count(), 0);
+  const header = await page.locator("header").first().elementHandle();
+  await click("Account menu");
+  await click("Edit profile");
+  await page.locator("input[name=display_name]").fill("Demo User");
+  const upload = page.locator("input[type=file]");
+  await upload.setInputFiles({
+    name: "test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("invalid"),
+  });
+  await visible("Could not read this image");
+  const png = await page.evaluate(() =>
+    document.createElement("canvas").toDataURL(),
+  );
+  await upload.setInputFiles({
+    name: "test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png.split(",")[1], "base64"),
+  });
+  await visible("Change photo");
+  await click("Save changes");
+  const avatar = page.locator('header [aria-label="Account menu"] img');
+  await avatar.waitFor();
+  assert.match(profile.pfp_url, /^data:image\/webp;base64,/);
+  assert.equal(profile.handle, "demo");
+  assert.deepEqual(profile.profile, {
+    locale: "pt-BR",
+    display_name: "Demo User",
+  });
+  async function create(kind, name, slug) {
+    await click("New " + kind);
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name", { exact: false }).first().waitFor();
+    await click("Create " + kind);
+    await visible("Enter at least 3 characters.");
+    await page.locator("input[name=name]").fill(name);
+    assert.equal(
+      await page.locator("input[name=slug]").inputValue(),
+      name.toLowerCase().replaceAll(" ", "-"),
+    );
+    await page.locator("input[name=slug]").fill(slug);
+    await click("Create " + kind);
+    if (kind === "organization")
+      await page.getByRole("link", { name: new RegExp(name) }).click();
+    else await visible(name);
+  }
+  await create("organization", "Test Studio", "studio");
+  const projectsTab = page.getByRole("tab", { name: /^Projects/ });
+  const membersTab = page.getByRole("tab", { name: /^Members/ });
+  await projectsTab.waitFor();
+  assert.equal(await projectsTab.getAttribute("aria-selected"), "true");
+  await membersTab.click();
+  await visible("org-member");
+  await page.getByRole("button", { name: /^Add member/ }).click();
+  await page.getByRole("dialog").waitFor();
+  const memberRole = page.getByLabel("Member role");
+  await memberRole.click();
+  await page.getByRole("option", { name: /^Admin/ }).click();
+  assert.match(await memberRole.innerText(), /Admin/);
+  await page.keyboard.press("Escape");
+  await projectsTab.click();
+  await click("Toggle color theme");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await create("project", "Test App", "testapp");
+  await click("Account menu");
+  assert.equal(await header.evaluate((el) => el.isConnected), true);
+  await visible("Demo User");
+  await click("Edit profile");
+  await click("Remove");
+  await click("Save changes");
+  await avatar.waitFor({ state: "detached" });
+  assert.equal(profile.pfp_url, "");
+  await click("Account menu");
+  await click("Sign out");
+  await page.waitForURL(origin + "/");
+  await page.route(
+    "**/actors/demo/profile",
+    (route) => route.fulfill({ status: 404, json: { title: "Not Found" } }),
+    { times: 1 },
+  );
+  await page.goto("/admin/projects");
+  await email.waitFor();
+  assert.equal(
+    new URL(page.url()).searchParams.get("redirect"),
+    "/admin/projects",
+  );
+  await email.fill("demo@example.org");
+  await page.locator("input[name=password]").fill("example-only");
+  const documentRoot = await page.locator("html").elementHandle();
+  await click("Sign in");
+  await page.waitForURL(origin + "/admin/projects");
+  assert.equal(await documentRoot.evaluate((el) => el.isConnected), true);
+  await visible("Test App");
+  await click("Account menu");
+  await click("Edit profile");
+  await page.locator("input[name=display_name]").fill("First profile");
+  await click("Save changes");
+  await click("Account menu");
+  await visible("First profile");
+  assert.deepEqual(profile.profile, { display_name: "First profile" });
+  assert.equal(apiHosts.size, 1);
   assert.deepEqual(errors, []);
 });

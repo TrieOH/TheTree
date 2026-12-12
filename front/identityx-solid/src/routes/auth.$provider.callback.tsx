@@ -22,7 +22,7 @@ function CallbackPage() {
       try {
         const result = await auth.completeProviderLogin(provider, code, state);
         if (result.success) {
-          window.location.replace(destination ?? "/");
+          await navigate({ href: destination ?? "/admin", replace: true });
           return;
         }
       } catch {

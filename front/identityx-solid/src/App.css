@@ -87,3 +87,15 @@
     display: none;
   }
 }
+
+/* Include portaled menus and dialogs while the admin is mounted. */
+html:has(.ix-admin) {
+  --radius-sm: 8px;
+  --radius-md: var(--radius-sm);
+  --radius-lg: var(--radius-sm);
+  --radius-xl: var(--radius-sm);
+  --radius-2xl: var(--radius-sm);
+}
+
+/* The drawer backdrop is outside the sidebar component. */
+:has(> .ix-drawer) { z-index: 110; }

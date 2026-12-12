@@ -28,7 +28,10 @@
   },
   "dependencies": {
     "@solidjs/web": "catalog:solid",
+    "@tanstack/query-core": "catalog:",
     "@tanstack/solid-router": "catalog:solid",
+    "@trieoh/front-core-solid": "workspace:*",
+    "@trieoh/identityx-api": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
     "@trieoh/ui-solid": "workspace:*",
     "solid-js": "catalog:solid",

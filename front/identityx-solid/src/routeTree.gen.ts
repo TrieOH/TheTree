@@ -10,9 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminOrganizationIDRouteImport } from './routes/admin.$organizationID'
 import { Route as AuthIndexRouteImport } from './routes/auth.index'
 import { Route as AuthActionRouteImport } from './routes/auth.$action'
+import { Route as AdminProjectsIndexRouteImport } from './routes/admin.projects.index'
 import { Route as AuthProviderCallbackRouteImport } from './routes/auth.$provider.callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -20,10 +24,25 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminOrganizationIDRoute = AdminOrganizationIDRouteImport.update({
+  id: '/$organizationID',
+  path: '/$organizationID',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AuthIndexRoute = AuthIndexRouteImport.update({
   id: '/',
@@ -35,6 +54,11 @@ const AuthActionRoute = AuthActionRouteImport.update({
   path: '/$action',
   getParentRoute: () => AuthRoute,
 } as any)
+const AdminProjectsIndexRoute = AdminProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AuthProviderCallbackRoute = AuthProviderCallbackRouteImport.update({
   id: '/$provider/callback',
   path: '/$provider/callback',
@@ -43,42 +67,73 @@ const AuthProviderCallbackRoute = AuthProviderCallbackRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
+  '/admin/$organizationID': typeof AdminOrganizationIDRoute
   '/auth/$action': typeof AuthActionRoute
+  '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
+  '/admin/projects/': typeof AdminProjectsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin/$organizationID': typeof AdminOrganizationIDRoute
   '/auth/$action': typeof AuthActionRoute
+  '/admin': typeof AdminIndexRoute
   '/auth': typeof AuthIndexRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
+  '/admin/projects': typeof AdminProjectsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
+  '/admin/$organizationID': typeof AdminOrganizationIDRoute
   '/auth/$action': typeof AuthActionRoute
+  '/admin/': typeof AdminIndexRoute
   '/auth/': typeof AuthIndexRoute
   '/auth/$provider/callback': typeof AuthProviderCallbackRoute
+  '/admin/projects/': typeof AdminProjectsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/auth' | '/auth/$action' | '/auth/' | '/auth/$provider/callback'
+    | '/'
+    | '/admin'
+    | '/auth'
+    | '/admin/$organizationID'
+    | '/auth/$action'
+    | '/admin/'
+    | '/auth/'
+    | '/auth/$provider/callback'
+    | '/admin/projects/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth/$action' | '/auth' | '/auth/$provider/callback'
+  to:
+    | '/'
+    | '/admin/$organizationID'
+    | '/auth/$action'
+    | '/admin'
+    | '/auth'
+    | '/auth/$provider/callback'
+    | '/admin/projects'
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/auth'
+    | '/admin/$organizationID'
     | '/auth/$action'
+    | '/admin/'
     | '/auth/'
     | '/auth/$provider/callback'
+    | '/admin/projects/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
 }
 
@@ -91,12 +146,33 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth': {
       id: '/auth'
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/$organizationID': {
+      id: '/admin/$organizationID'
+      path: '/$organizationID'
+      fullPath: '/admin/$organizationID'
+      preLoaderRoute: typeof AdminOrganizationIDRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/auth/': {
       id: '/auth/'
@@ -112,6 +188,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AuthActionRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/admin/projects/': {
+      id: '/admin/projects/'
+      path: '/projects'
+      fullPath: '/admin/projects/'
+      preLoaderRoute: typeof AdminProjectsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/auth/$provider/callback': {
       id: '/auth/$provider/callback'
       path: '/$provider/callback'
@@ -121,6 +204,20 @@ declare module '@tanstack/solid-router' {
     }
   }
 }
+
+interface AdminRouteChildren {
+  AdminOrganizationIDRoute: typeof AdminOrganizationIDRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminProjectsIndexRoute: typeof AdminProjectsIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminOrganizationIDRoute: AdminOrganizationIDRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  AdminProjectsIndexRoute: AdminProjectsIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface AuthRouteChildren {
   AuthActionRoute: typeof AuthActionRoute
@@ -138,6 +235,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
 }
 export const routeTree = rootRouteImport

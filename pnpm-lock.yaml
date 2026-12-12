@@ -696,9 +696,18 @@ importers:
       '@solidjs/web':
         specifier: catalog:solid
         version: 2.0.5(solid-js@2.0.5)
+      '@tanstack/query-core':
+        specifier: 5.108.7
+        version: 5.108.7
       '@tanstack/solid-router':
         specifier: catalog:solid
         version: 2.0.0-rc.12(patch_hash=da0d319c3b76fd5a774033f5554630a52dde7f7434c6167974b644a481ca863a)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+      '@trieoh/front-core-solid':
+        specifier: workspace:*
+        version: link:../../lib/ts/front-core-solid
+      '@trieoh/identityx-api':
+        specifier: workspace:*
+        version: link:../../lib/ts/identityx
       '@trieoh/identityx-sdk-ts-solid':
         specifier: workspace:*
         version: link:../../sdk/ts/identityx-solid

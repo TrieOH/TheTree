@@ -1,5 +1,7 @@
 import { RouterProvider, createRouter } from "@tanstack/solid-router";
+import { TanStackQueryProvider } from "@trieoh/front-core-solid";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-solid";
+import { appQueryClient } from "./shared/lib/query-client";
 import { routeTree } from "./routeTree.gen";
 import "./App.css";
 
@@ -13,15 +15,17 @@ declare module "@tanstack/solid-router" {
 
 export default function App() {
   return (
-    <AuthProvider
-      isProjectMode={false}
-      baseURL={
-        import.meta.env.VITE_API_URL ||
-        (import.meta.env.DEV ? "http://localhost:8080" : undefined)
-      }
-      waitSession={false}
-    >
-      <RouterProvider router={router} />
-    </AuthProvider>
+    <TanStackQueryProvider client={appQueryClient}>
+      <AuthProvider
+        isProjectMode={false}
+        baseURL={
+          import.meta.env.VITE_API_URL ||
+          (import.meta.env.DEV ? "http://localhost:8080" : undefined)
+        }
+        waitSession={false}
+      >
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </TanStackQueryProvider>
   );
 }
