@@ -124,6 +124,9 @@ security:
   - bearerAuth: []
   - apiKeyAuth: []
 
+# Only the routes served outside the features live here. Every feature's
+# internal/features/<name>/spec.yml declares its own paths, and
+# tools/problemgen adds them to the bundle (api-spec.gen.yml).
 paths:
   /docs/openapi.yml:
     get:
@@ -171,132 +174,6 @@ paths:
               example:
                 status: ok
                 service: IdentityX
-
-  /auth/setup:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1setup'
-
-  /auth/register:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1register'
-
-  /auth/verify-email:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1verify-email'
-
-  /auth/resend-verification:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1resend-verification'
-
-  /auth/forgot-password:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1forgot-password'
-
-  /auth/reset-password:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1reset-password'
-
-  /auth/login:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1login'
-
-  /auth/logout:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1logout'
-
-  /auth/refresh:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1refresh'
-
-  /auth/{provider}/connect:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1auth~1{provider}~1connect'
-
-  /auth/{provider}/callback:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1auth~1{provider}~1callback'
-
-  /auth/oauth-providers:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1auth~1oauth-providers'
-
-  /auth/introspect:
-    $ref: './internal/features/authn/spec.yml#/paths/~1auth~1introspect'
-
-  /.well-known/jwks.json:
-    $ref: './internal/features/authn/spec.yml#/paths/~1.well-known~1jwks.json'
-
-  /organizations:
-    $ref: './internal/features/organizations/spec.yml#/paths/~1organizations'
-
-  /organizations/{organization_id}/members:
-    $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{organization_id}~1members'
-
-  /organizations/{organization_id}/projects:
-    $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{organization_id}~1projects'
-
-  /organizations/{organization_id}/projects/{project_id}/members:
-    $ref: './internal/features/organizations/spec.yml#/paths/~1organizations~1{organization_id}~1projects~1{project_id}~1members'
-
-  /projects:
-    $ref: './internal/features/projects/spec.yml#/paths/~1projects'
-
-  /projects/{project_id}/members:
-    $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}~1members'
-
-  /projects/{project_id}/domain:
-    $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}~1domain'
-
-  /projects/{project_id}/domain:verify:
-    $ref: './internal/features/projects/spec.yml#/paths/~1projects~1{project_id}~1domain:verify'
-
-  /projects/{project_id}/actors:
-    $ref: './internal/features/actors/spec.yml#/paths/~1projects~1{project_id}~1actors'
-
-  /projects/{project_id}/actors/{actor_id}:
-    $ref: './internal/features/actors/spec.yml#/paths/~1projects~1{project_id}~1actors~1{actor_id}'
-
-  /projects/{project_id}/actors/{actor_email}:by_email:
-    $ref: './internal/features/actors/spec.yml#/paths/~1projects~1{project_id}~1actors~1{actor_email}:by_email'
-
-  /projects/{project_id}/email-templates:
-    $ref: './internal/features/email_templates/spec.yml#/paths/~1projects~1{project_id}~1email-templates'
-
-  /projects/{project_id}/email-templates/{kind}:
-    $ref: './internal/features/email_templates/spec.yml#/paths/~1projects~1{project_id}~1email-templates~1{kind}'
-
-  /projects/{project_id}/terms-of-service:
-    $ref: './internal/features/tos/spec.yml#/paths/~1projects~1{project_id}~1terms-of-service'
-
-  /projects/{project_id}/terms-of-service/acceptances:
-    $ref: './internal/features/tos/spec.yml#/paths/~1projects~1{project_id}~1terms-of-service~1acceptances'
-
-  /projects/{project_id}/api_keys:
-    $ref: './internal/features/api_keys/spec.yml#/paths/~1projects~1{project_id}~1api_keys'
-
-  /projects/{project_id}/api_keys/{api_key_id}:
-    $ref: './internal/features/api_keys/spec.yml#/paths/~1projects~1{project_id}~1api_keys~1{api_key_id}'
-
-  /projects/{project_id}/oauth-providers:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1projects~1{project_id}~1oauth-providers'
-
-  /oauth-providers/{oauth_provider_id}:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1oauth-providers~1{oauth_provider_id}'
-
-  /oauth-providers/{oauth_provider_id}/disable:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1oauth-providers~1{oauth_provider_id}~1disable'
-
-  /oauth-providers/{oauth_provider_id}/enable:
-    $ref: './internal/features/oauth_providers/spec.yml#/paths/~1oauth-providers~1{oauth_provider_id}~1enable'
-
-  /profile-schema:
-    $ref: './internal/features/profile_schemas/spec.yml#/paths/~1profile-schema'
-
-  /projects/{project_id}/profile-schema:
-    $ref: './internal/features/profile_schemas/spec.yml#/paths/~1projects~1{project_id}~1profile-schema'
-
-  /actors/{actor_id}/profile:
-    $ref: './internal/features/profiles/spec.yml#/paths/~1actors~1{actor_id}~1profile'
-
-  /projects/{project_id}/actors/{actor_id}/profile:
-    $ref: './internal/features/profiles/spec.yml#/paths/~1projects~1{project_id}~1actors~1{actor_id}~1profile'
-
-  /profiles/by-handle/{handle}:
-    $ref: './internal/features/profiles/spec.yml#/paths/~1profiles~1by-handle~1{handle}'
-
-  /profiles/outdated:
-    $ref: './internal/features/profiles/spec.yml#/paths/~1profiles~1outdated'
-
-  /projects/{project_id}/profiles/outdated:
-    $ref: './internal/features/profiles/spec.yml#/paths/~1projects~1{project_id}~1profiles~1outdated'
 
 components:
   securitySchemes:
@@ -428,7 +305,7 @@ components:
 
     CreateActorRequest:
       type: object
-      description: Request body for actor creation. Mirrors `models.CreateActorRequest`.
+      description: Request body for actor creation.
       required: [auth_method, type]
       properties:
         auth_method:

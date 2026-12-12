@@ -391,10 +391,10 @@ func (m *Manager) ensureSessionsNotEnded(ctx context.Context, claims jwt.Claims)
 	return nil
 }
 
-// JWKS publishes the public signing keys of a scope as a JWKS document, so
-// clients can verify tokens without holding keys themselves. A missing
+// JWKS publishes the public signing keys of a scope, the keys of a JWKS
+// document, so clients can verify tokens without holding keys themselves. A missing
 // project surfaces as not found.
-func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) (map[string]any, error) {
+func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) ([]map[string]any, error) {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.JWKS")
 	defer span.End()
 
@@ -420,7 +420,7 @@ func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) (map[string]an
 		jwks = append(jwks, jwk)
 	}
 
-	return map[string]any{"keys": jwks}, nil
+	return jwks, nil
 }
 
 // tokenEntry shapes the blacklist entry that revokes a token. The reason

@@ -5,6 +5,7 @@ import (
 	"lib/httpserver"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -50,13 +51,17 @@ func mountLogoutServer(t *testing.T, key models.CryptoKey, actor models.Actor, b
 		Tx: database.NoTx{},
 	})
 	st := completedSetup()
-	server := newServer(operations{authn: ops}, st)
+	server := newServer(operations{authn: ops})
 	jwtStub := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := models.WithIdentity(r.Context(), &models.Identity{
 				Sub:  models.Subject{ID: actor.ID, ProjectID: nil, Email: actor.Email, Type: actor.Type},
 				Cred: models.Credential{Type: models.TokenCredentialType},
 			})
+			// Like the real JWT authenticator: the bearer token rides
+			// along for the operations that act on it.
+			token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			ctx = models.WithAccessToken(ctx, token)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

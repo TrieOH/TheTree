@@ -26,13 +26,11 @@ type CreateWalletInput struct {
 }
 
 type SetFeeBPSInput struct {
-	WalletID       uuid.UUID  `json:"wallet_id"`
-	FeeBps         int        `json:"fee_bps"`
-	OrganizationID *uuid.UUID `json:"organization_id"`
+	WalletID uuid.UUID `json:"wallet_id"`
+	FeeBps   int       `json:"fee_bps"`
 }
 
 type SetSandboxInput struct {
-	WalletID       uuid.UUID  `json:"wallet_id"`
-	Sandbox        bool       `json:"sandbox"`
-	OrganizationID *uuid.UUID `json:"organization_id"`
+	WalletID uuid.UUID `json:"wallet_id"`
+	Sandbox  bool      `json:"sandbox"`
 }

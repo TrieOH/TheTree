@@ -228,7 +228,7 @@ components:
 
     CreateWalletRequest:
       type: object
-      description: Request body for wallet creation. Mirrors `models.CreateWalletRequest`.
+      description: Request body for wallet creation.
       required: [name]
       properties:
         name:
@@ -240,7 +240,7 @@ components:
 
     SetFeeBPSRequest:
       type: object
-      description: Request body for setting a wallet fee. Mirrors `models.SetFeeBPSRequest`.
+      description: Request body for setting a wallet fee.
       required: [fee_bps]
       properties:
         fee_bps:
@@ -248,12 +248,10 @@ components:
             validate: "required"
           type: integer
           description: Fee in basis points (100 bps = 1%).
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
 
     BindCollectorRequest:
       type: object
-      description: Request body for binding a collector to a wallet. Mirrors the handler's `bindCollectorRequest`.
+      description: Request body for binding a collector to a wallet.
       required: [collector_id]
       properties:
         collector_id:
@@ -263,10 +261,8 @@ components:
 
     SetSandboxRequest:
       type: object
-      description: Request body for setting sandbox state. Mirrors `models.SetSandboxRequest`.
+      description: Request body for setting sandbox state.
       required: [sandbox]
       properties:
         sandbox:
           type: boolean
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'

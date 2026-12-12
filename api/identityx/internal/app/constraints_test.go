@@ -1,10 +1,10 @@
 package app_test
 
 import (
+	"IdentityX/internal/problems"
 	"context"
 	"testing"
 
-	"IdentityX/internal/app"
 	"lib/database"
 	"lib/testdb"
 )
@@ -14,7 +14,7 @@ import (
 // 500, and an entry naming nothing is one renamed or dropped.
 func TestConstraintsMatchSchema(t *testing.T) {
 	db := testdb.Postgres(t, "../../db/migrations")
-	missing, unknown, err := database.RegistryDrift(context.Background(), db, app.Constraints())
+	missing, unknown, err := database.RegistryDrift(context.Background(), db, problems.Constraints())
 	if err != nil {
 		t.Fatal(err)
 	}

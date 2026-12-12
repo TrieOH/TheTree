@@ -27,14 +27,12 @@ export const walletSetFeeBpsSchema = z.object({
     .number({ error: "Fee is required" })
     .min(0, "Fee must be greater than or equal to 0")
     .max(10000, "Fee must be less than or equal to 10000"),
-  organization_id: z.string().optional().catch(undefined),
 }) satisfies z.ZodType<SetFeeBPSRequest>;
 
 export type WalletSetFeeBpsI = SetFeeBPSRequest;
 
 export const walletSetSandboxSchema = z.object({
   sandbox: z.boolean({ error: "Sandbox is required" }),
-  organization_id: z.string().optional().catch(undefined),
 }) satisfies z.ZodType<SetSandboxRequest>;
 
 export type WalletSetSandboxI = SetSandboxRequest;

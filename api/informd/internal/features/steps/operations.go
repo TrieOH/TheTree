@@ -3,7 +3,6 @@
 package steps
 
 import (
-	"Informd/errs"
 	"Informd/internal/authz"
 	"Informd/models"
 	"Informd/ports"
@@ -30,14 +29,23 @@ func (o *Operations) BulkEdit(ctx context.Context, formID uuid.UUID, payload []m
 		return err
 	}
 
-	for _, p := range payload {
-		if p.FormID != formID {
-			return errs.ErrStepsAcrossForms
-		}
-	}
-
 	steps := xslices.MapSlice(payload, models.UpdateFormStepInputToStep)
 	return o.Steps.BulkEdit(ctx, steps)
+}
+
+// BulkEditSteps edits the form's steps through BulkEdit.
+func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body []models.UpdateStepRequest) error {
+	payload := make([]models.UpdateFormStepInput, 0, len(body))
+	for _, s := range body {
+		payload = append(payload, models.UpdateFormStepInput{
+			FormID:       formID,
+			ID:           s.ID,
+			Title:        s.Title,
+			Description:  s.Description,
+			PositionHint: s.PositionHint,
+		})
+	}
+	return o.BulkEdit(ctx, formID, payload)
 }
 
 func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {

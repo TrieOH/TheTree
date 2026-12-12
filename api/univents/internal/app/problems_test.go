@@ -11,7 +11,6 @@ import (
 	kit "lib/backend/identityx"
 	"lib/database"
 	"lib/httpserver"
-	"univents/internal/app"
 	"univents/internal/problems"
 
 	idx "sdk/identityx"
@@ -23,7 +22,7 @@ import (
 // check a 400.
 func TestConstraintErrorsAreMapped(t *testing.T) {
 	m := problems.Mapper(nil)
-	for name, named := range app.Constraints() {
+	for name, named := range problems.Constraints() {
 		class, want := database.ErrCheckViolation, http.StatusBadRequest
 		switch {
 		case strings.HasPrefix(name, "uniq_"), strings.HasPrefix(name, "idx_"):

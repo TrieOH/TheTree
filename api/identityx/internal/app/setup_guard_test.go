@@ -17,11 +17,10 @@ import (
 func TestSetupGuardBlocksUntilSetup(t *testing.T) {
 	validator.SetupValidator()
 	st := setup.NewState(func(context.Context) (bool, error) { return false, nil })
-	r := newTestRouter(t, newServer(operations{}, st), testPrimitives(), st)
+	r := newTestRouter(t, newServer(operations{}), testPrimitives(), st)
 
-	// Required params bind before the chains run, so the request carries
-	// both logout headers; the token lacks "Bearer " so the handler answers
-	// 401 after setup without reaching the nil operations.
+	// The stub JWT middleware puts no access token in the context, so
+	// after setup logout answers 401 before reaching the nil operations.
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/auth/logout", nil)
 	req.Header.Set("Authorization", "token")
 	req.Header.Set("Refresh-Token", "token")

@@ -87,7 +87,7 @@ paths:
                 title: Preferences
                 description: Tell us what you like.
                 position_hint: 2
-      x-problems: [batch-failed, steps-across-forms, insufficient-role, not-found]
+      x-problems: [batch-failed, insufficient-role, not-found]
       responses:
         '204':
           description: Steps updated
@@ -96,7 +96,7 @@ components:
   schemas:
     CreateStepRequest:
       type: object
-      description: Request body for step creation. Mirrors `models.CreateStepRequest`.
+      description: Request body for step creation.
       required: [title, position_hint]
       properties:
         title:
@@ -112,6 +112,9 @@ components:
           minimum: 1
 
     UpdateStepRequest:
+      x-go-type: models.UpdateStepRequest
+      x-go-type-import:
+        path: Informd/models
       type: object
       description: Entry for bulk step editing. Mirrors `models.UpdateStepRequest`.
       required: [id, title, position_hint]
@@ -131,13 +134,3 @@ components:
             validate: "required"
           type: integer
           minimum: 1
-
-    # form contents
-    StepsAcrossForms:
-      x-problem:
-        slug: steps-across-forms
-        status: 400
-        title: Steps Across Forms
-        description: "All steps must belong to the same form."
-        error: ErrStepsAcrossForms
-        detail: "a bulk edit changes the steps of one form, and the request mixes steps from several; send one request per form"

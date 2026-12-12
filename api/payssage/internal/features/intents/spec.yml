@@ -336,7 +336,7 @@ components:
       description: |
         Request body for checkout. `checkout_provider_data` is
         provider-specific and may carry payer info, installments, card
-        tokens, etc. Mirrors `models.CreateIntentRequest`.
+        tokens, etc.
       required: [seller_id, currency, amount_cents]
       properties:
         seller_id:
@@ -371,8 +371,7 @@ components:
     HardCreateIntentRequest:
       type: object
       description: |
-        Request body for test-mode intent creation. Mirrors
-        `models.HardCreateIntentRequest`.
+        Request body for test-mode intent creation.
       required: [wallet_id, seller_id, amount_cents, currency, provider, status]
       properties:
         wallet_id:

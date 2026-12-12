@@ -6,8 +6,9 @@
 //
 // A handler is generated only when every step is exact: each request input
 // lands in exactly one argument (matched by name and type), nothing in the
-// request goes unused and the result converts to the one 2xx response.
-// Anything else (headers, cookies, several success responses, logic in the
+// request goes unused and the result converts to the one 2xx response. A
+// 204 next to one 2xx with a body is answered when the result is a nil
+// pointer. Anything else (headers, cookies, several success responses, logic in the
 // handler) stays hand-written in the feature's handlers.go; a hand-written
 // handler always wins. An operation with neither is listed with the
 // reason, and the build fails until it has one, because the server must

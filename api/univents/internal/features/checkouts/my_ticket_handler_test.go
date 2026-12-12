@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"uuid"
 
@@ -14,9 +13,9 @@ import (
 	"univents/internal/openapi"
 )
 
-// TestGetEditionMyTicket_NoTicketIsNullBody pins the wire contract of "no
-// ticket": a 200 whose body is null, not a panic.
-func TestGetEditionMyTicket_NoTicketIsNullBody(t *testing.T) {
+// TestGetEditionMyTicket_NoTicketIsNoContent pins the wire contract of "no
+// ticket": a 204 with no body, not a panic.
+func TestGetEditionMyTicket_NoTicketIsNoContent(t *testing.T) {
 	r, ops, _ := newOps(t, nil)
 	fx := seedStore(t, r)
 
@@ -31,11 +30,8 @@ func TestGetEditionMyTicket_NoTicketIsNullBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("write response: %v", err)
 	}
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "null" {
-		t.Fatalf("got %d %q, want 200 null", rec.Code, rec.Body.String())
-	}
-	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-		t.Fatalf("content type = %q, want application/json", ct)
+	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Fatalf("got %d %q, want 204 with no body", rec.Code, rec.Body.String())
 	}
 }
 

@@ -5,6 +5,7 @@ package authn
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/features/tos"
+	"IdentityX/internal/setup"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -39,6 +40,9 @@ type Deps struct {
 	// Tos owns the terms documents and the consent ledger; registration
 	// gates on it and pins the acceptance row through it.
 	Tos *tos.Operations
+	// SetupState says whether setup has completed; the setup routes read
+	// it and PostSetup closes it.
+	SetupState *setup.State
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
@@ -48,11 +52,21 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// JWKS publishes the project's public signing keys as a JWKS document. The
-// tokens module owns key policy: scope validation and the key read live
-// there, not here.
-func (o *Operations) JWKS(ctx context.Context, projectID *uuid.UUID) (map[string]any, error) {
-	return o.Tokens.JWKS(ctx, projectID)
+// GetJWKS publishes the project's public signing keys, the keys of a JWKS
+// document. The tokens module owns key policy: scope validation and the key
+// read live there, not here.
+func (o *Operations) GetJWKS(ctx context.Context, projectID *uuid.UUID) (*[]map[string]any, error) {
+	keys, err := o.Tokens.JWKS(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return &keys, nil
+}
+
+// GetIntrospect answers who the caller is: the identity the request
+// authenticated as.
+func (o *Operations) GetIntrospect(ctx context.Context) (*models.Identity, error) {
+	return models.RequireIdentity(ctx)
 }
 
 func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
@@ -98,10 +112,15 @@ func (o *Operations) stampUse(ctx context.Context, actor *models.Actor) {
 	}
 }
 
-// Logout ends the session the access token belongs to: the tokens module
-// blacklists it, and the refresh token minted with it stops working too.
-func (o *Operations) Logout(ctx context.Context, in models.LogoutInput) error {
-	return o.Tokens.Revoke(ctx, in.AccessToken)
+// PostLogout ends the session of the access token the request
+// authenticated with: the tokens module blacklists it, and the refresh token
+// minted with it stops working too.
+func (o *Operations) PostLogout(ctx context.Context) error {
+	accessToken, err := models.RequireAccessToken(ctx)
+	if err != nil {
+		return err
+	}
+	return o.Tokens.Revoke(ctx, accessToken)
 }
 
 // PostForgotPassword mints and dispatches a reset link for the actor's email.
@@ -139,20 +158,20 @@ func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPas
 	return nil
 }
 
-// ResetPassword redeems a single-use reset link through the token module:
+// PostResetPassword redeems a single-use reset link through the token module:
 // validates the HMAC JWT (signature, purpose, expiry), consumes the jti
 // anti-replay record, replaces the actor's password hash, and ends every
 // session the actor had, in one transaction: whoever held the old password
 // may hold a session too. Unlike verification, reset is never idempotent —
 // a consumed token is dead, and the user requests a new link if they need
 // another reset.
-func (o *Operations) ResetPassword(ctx context.Context, in models.ResetPasswordInput) error {
+func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPasswordInput) error {
 	actorID, err := o.ActionTokens.Redeem(ctx, models.PasswordResetActionTokenPurpose, in.Token)
 	if err != nil {
 		return err
 	}
 
-	hashed, err := crypto.Hash(in.NewPassword, crypto.Strong)
+	hashed, err := crypto.Hash(in.Password, crypto.Strong)
 	if err != nil {
 		return err
 	}
@@ -182,6 +201,17 @@ func (o *Operations) PostRefresh(ctx context.Context, refreshToken string) (*mod
 	}
 	o.stampUse(ctx, actor)
 	return tokens, nil
+}
+
+// PostRegister registers a password account. A missing acceptedTos is no
+// consent.
+func (o *Operations) PostRegister(ctx context.Context, email, password string, acceptedTos *bool, projectID *uuid.UUID) error {
+	return o.Register(ctx, models.IDXRegisterInput{
+		Email:       email,
+		Password:    password,
+		ProjectID:   projectID,
+		AcceptedTos: acceptedTos != nil && *acceptedTos,
+	})
 }
 
 func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) error {
@@ -254,6 +284,38 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 	return nil
 }
 
+// GetSetup answers whether setup is still open: nil until it completes,
+// then ErrSetupComplete.
+func (o *Operations) GetSetup(ctx context.Context) error {
+	done, err := o.SetupState.Check(ctx)
+	if err != nil {
+		return err
+	}
+	if done {
+		return errs.ErrSetupComplete
+	}
+	return nil
+}
+
+// PostSetup creates the first platform admin, signs them in and closes
+// setup.
+func (o *Operations) PostSetup(ctx context.Context, email, password string) (*models.UserTokensOutput, error) {
+	err := o.GetSetup(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Setup(ctx, models.SetupInput{Email: email, Password: password})
+	if err != nil {
+		return nil, err
+	}
+	tokens, err := o.PostLogin(ctx, models.IDXLoginInput{Email: email, Password: password})
+	if err != nil {
+		return nil, err
+	}
+	o.SetupState.MarkComplete()
+	return tokens, nil
+}
+
 func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
@@ -264,7 +326,7 @@ func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 
 	var actor *models.Actor
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		// The handler checked setup already, but two first setups can both
+		// PostSetup checked setup already, but two first setups can both
 		// pass that check. Under the lock only the first one finds the
 		// database empty.
 		err := o.Actors.LockSetup(ctx)

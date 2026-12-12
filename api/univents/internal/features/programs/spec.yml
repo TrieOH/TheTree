@@ -562,7 +562,7 @@ components:
 
     CreateProgramRequest:
       type: object
-      description: Request body for program creation. Mirrors `models.CreateProgramRequest`.
+      description: Request body for program creation.
       required: [kind, name]
       properties:
         kind:
@@ -584,7 +584,7 @@ components:
 
     PatchProgramRequest:
       type: object
-      description: Request body for program updates. Mirrors `models.PatchProgramRequest`.
+      description: Request body for program updates.
       required: [kind, name]
       properties:
         kind:
@@ -731,7 +731,7 @@ components:
 
     CreateProgramOccurrenceRequest:
       type: object
-      description: Request body for occurrence creation. Mirrors `models.CreateProgramOccurrenceRequest`.
+      description: Request body for occurrence creation.
       required: [starts_at, ends_at]
       properties:
         starts_at:
@@ -750,7 +750,7 @@ components:
 
     PatchProgramOccurrenceRequest:
       type: object
-      description: Request body for occurrence updates. Mirrors `models.PatchProgramOccurrenceRequest`.
+      description: Request body for occurrence updates.
       required: [starts_at, ends_at]
       properties:
         starts_at:

@@ -80,7 +80,6 @@ export default function WalletCard({
             runMenuAction(event, () =>
               onSetSandbox(data.id, {
                 sandbox: !data.sandbox,
-                organization_id: data.organization_id,
               }),
             )
           }

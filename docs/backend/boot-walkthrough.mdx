@@ -32,7 +32,7 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, app.Constraints()),
+			postgres.Module(cfg.Postgres, problems.Constraints()),
 			identityx.Module(cfg.IdentityX),
 		},
 		Build:    app.Build,
@@ -114,7 +114,7 @@ type Module struct {
 }
 ```
 
-**`app.Constraints()`** maps each named constraint in Informd's schema to the error it should become. It's covered in [Errors](/docs/backend/errors).
+**`problems.Constraints()`** maps each named constraint in Informd's schema to the error it should become. `just gen` writes it from the constraints the spec lists next to each error. It's covered in [Errors](/docs/backend/errors).
 
 **`problems.Mapper(nil)`** and **`problems.Docs`** come from `internal/problems/problems.gen.go`, generated from the spec. The mapper turns any error into its problem. `nil` means Informd has no hand-written cases to add. Payssage passes `errmap.Problem` here instead.
 
@@ -246,7 +246,7 @@ Open: func(ctx context.Context, d *backend.Deps) (backend.Close, error) {
 },
 ```
 
-`SetupDB` waits up to 30 seconds for Postgres to answer. That matters on Neon, which can be asleep too. Then it checks that the constraint map from `app.Constraints()` still matches the real schema:
+`SetupDB` waits up to 30 seconds for Postgres to answer. That matters on Neon, which can be asleep too. Then it checks that the constraint map from `problems.Constraints()` still matches the real schema:
 
 ```go
 // lib/go/database/config.go
@@ -561,9 +561,9 @@ If any of these rejects the request, the error goes to `WriteError`, and Informd
 Now the request reaches the feature. The handler turns the generated request into the operation's input:
 
 ```go
-// api/informd/internal/features/steps/handlers.go
+// api/informd/internal/features/steps/handlers.gen.go
 func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequestObject) (openapi.CreateStepResponseObject, error) {
-	step, err := h.ops.Create(ctx, models.CreateFormStepInput{
+	res, err := h.ops.CreateStep(ctx, models.CreateFormStepInput{
 		FormID:       req.FormId,
 		Title:        req.Body.Title,
 		Description:  req.Body.Description,
@@ -572,7 +572,7 @@ func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequest
 	if err != nil {
 		return nil, err
 	}
-	return openapi.CreateStep201JSONResponse(*step), nil
+	return openapi.CreateStep201JSONResponse(*res), nil
 }
 ```
 
@@ -580,7 +580,7 @@ The operation holds the rules. It validates the step, checks that the caller is 
 
 ```go
 // api/informd/internal/features/steps/operations.go
-func (o *Operations) Create(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
+func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
 	step := &models.Step{
 		FormID:       payload.FormID,
 		Title:        payload.Title,

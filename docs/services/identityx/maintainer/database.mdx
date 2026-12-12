@@ -45,11 +45,32 @@ Run `just gen identityx`, so sqlc reads the new schema.
 
 ### Map the constraint to an error
 
-A constraint is a rule the database enforces, like "unique". Add each new one to `Constraints()` in `internal/app/constraints.go`, with the named error it should answer:
+A constraint is a rule the database enforces, like "unique". Name each new one in the spec, next to the error it should answer. For a problem with its own error, list it under the problem's `x-problem`:
 
-```go
-"uniq_actors_nickname": errs.ErrNicknameTaken,
+```yaml
+# api/identityx/problems.yml
+NicknameTaken:
+  x-problem:
+    slug: nickname-taken
+    status: 409
+    title: Nickname Taken
+    description: "This nickname is already in use."
+    error: ErrNicknameTaken
+    constraints: [uniq_actors_nickname]
+    detail: "another account already uses this nickname; choose a different one"
 ```
+
+For an error under `x-shared-errors`, give the entry a `detail` and `constraints`:
+
+```yaml
+x-shared-errors:
+  validation:
+    ErrInvalidActorType:
+      detail: "actor type must be one of: human, service, machine"
+      constraints: [chk_actors_type]
+```
+
+`just gen` writes them all into `Constraints()` in `internal/problems/problems.gen.go`.
 
 ### Migrate production
 
@@ -59,7 +80,7 @@ No deploy runs migrations. Run the same recipe by hand against Neon's direct end
 
 A migration must also work with the release that is running now, because the old release keeps serving while the new one starts. Add tables, and columns that are nullable or have a default, first. Drop or rename only in a later release, once no running code reads the old shape. Rolling back a release tag does not change the schema back.
 
-Every constraint and unique index in the schema needs an entry in `Constraints()`. Without one, a violation answers `internal-server-error` instead of its own problem. `TestConstraintsMatchSchema` in `internal/app/constraints_test.go` checks this against the migrated schema, in both directions: a constraint with no entry, and an entry that names nothing in the schema. If the two still drift apart in production, the boot logs `constraint registry drift` as a warning, with the `missing` and `unknown` names, and keeps starting.
+Every constraint and unique index in the schema needs to be named in the spec, so it lands in `Constraints()`. Without that, a violation answers `internal-server-error` instead of its own problem. `TestConstraintsMatchSchema` in `internal/app/constraints_test.go` checks this against the migrated schema, in both directions: a constraint with no entry, and an entry that names nothing in the schema. If the two still drift apart in production, the boot logs `constraint registry drift` as a warning, with the `missing` and `unknown` names, and keeps starting.
 
 ## From the code to the database
 

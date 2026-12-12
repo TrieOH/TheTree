@@ -115,7 +115,7 @@ components:
 
     ConnectRequest:
       type: object
-      description: Request body for starting a provider OAuth connection. Mirrors `models.ConnectRequest`.
+      description: Request body for starting a provider OAuth connection.
       required: [flow, final_redirect_url]
       properties:
         flow:
@@ -135,7 +135,7 @@ components:
 
     RevokeRequest:
       type: object
-      description: Request body for revoking a provider connection. Mirrors `models.RevokeRequest`.
+      description: Request body for revoking a provider connection.
       required: [flow, id]
       properties:
         flow:

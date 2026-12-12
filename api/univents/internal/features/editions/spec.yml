@@ -214,7 +214,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Edition'
 
-  /events/{event_id}/editions/{edition_id}/publish:
+  /editions/{edition_id}/publish:
     post:
       tags: [editions]
       operationId: publishEdition
@@ -226,7 +226,6 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [edition-already-published, insufficient-role, not-found]
       responses:
@@ -296,7 +295,7 @@ components:
 
     CreateEditionRequest:
       type: object
-      description: Request body for edition creation. Mirrors `models.CreateEditionRequest`.
+      description: Request body for edition creation.
       required: [name, slug, starts_at, ends_at]
       properties:
         name:
@@ -318,7 +317,7 @@ components:
 
     PatchEditionRequest:
       type: object
-      description: Request body for edition updates. Mirrors `models.PatchEditionRequest`.
+      description: Request body for edition updates.
       required: [name, slug, starts_at, ends_at]
       properties:
         name:
@@ -375,4 +374,5 @@ components:
         title: Edition Slug Taken
         description: "Another edition of the event already uses this slug."
         error: ErrEditionSlugTaken
+        constraints: [idx_edition_slug_unique]
         detail: "this event already has an edition with this slug; choose a different slug"

@@ -40,7 +40,7 @@ type Registration struct {
 // "what do I hold" read the front uses to show upgrade options on the more
 // expensive ticket types.
 type MyTicket struct {
-	RegistrationID uuid.UUID
-	TicketType     TicketType
-	Status         RegistrationStatus
+	RegistrationID uuid.UUID          `json:"registration_id"`
+	TicketType     TicketType         `json:"ticket_type"`
+	Status         RegistrationStatus `json:"status"`
 }

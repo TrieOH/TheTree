@@ -188,6 +188,7 @@ components:
         title: Email Taken For Scope
         description: "An account with this email already exists for this scope and auth method."
         error: ErrEmailTakenForScope
+        constraints: [uniq_email_per_scope_per_method]
         detail: "an account with this email already exists here for this sign-in method; sign in to it instead, or use a different email"
     ExternalIdentityTaken:
       x-problem:
@@ -196,6 +197,7 @@ components:
         title: External Identity Taken
         description: "This external identity is already linked to this account."
         error: ErrExternalIdentityTaken
+        constraints: [uniq_external_identity_per_actor]
         detail: "this provider account is already linked to an IdentityX account; sign in with it instead of linking it again"
     OrgSlugTaken:
       x-problem:
@@ -204,6 +206,7 @@ components:
         title: Org Slug Taken
         description: "An organization with this slug already exists."
         error: ErrOrgSlugTaken
+        constraints: [uniq_organizations_slug]
         detail: "another organization already uses this slug, and slugs are unique; choose a different slug"
     DomainTaken:
       x-problem:
@@ -212,6 +215,7 @@ components:
         title: Domain Taken
         description: "Another project holds this domain verified."
         error: ErrDomainTaken
+        constraints: [uniq_verified_domain]
         detail: "another project holds this domain verified and its challenge record is still published; the domain moves here once that record is removed and you verify again"
     OAuthProviderConfigured:
       x-problem:
@@ -220,6 +224,7 @@ components:
         title: OAuth Provider Configured
         description: "This OAuth provider is already configured for this project."
         error: ErrOAuthProviderConfigured
+        constraints: [uniq_project_oauth_provider]
         detail: "this project already has this OAuth provider configured; update the existing configuration instead of creating another"
     DuplicateOAuthState:
       x-problem:
@@ -228,6 +233,7 @@ components:
         title: Duplicate OAuth State
         description: "Duplicate OAuth login state."
         error: ErrDuplicateOAuthState
+        constraints: [uniq_oauth_login_state]
         detail: "an OAuth login with this state is already in progress; start a new login to get a fresh state"
     APIKeyPrefixTaken:
       x-problem:
@@ -236,6 +242,7 @@ components:
         title: API Key Prefix Taken
         description: "An API key with this display prefix already exists."
         error: ErrAPIKeyPrefixTaken
+        constraints: [uniq_idx_api_keys_display_prefix]
         detail: "an API key with this display prefix already exists; create the key again to get a new prefix"
     ActiveCryptoKeyTaken:
       x-problem:
@@ -246,6 +253,7 @@ components:
         # first" and carries on, so no operation answers it.
         description: "The scope already holds an active key of this type."
         error: ErrActiveCryptoKeyTaken
+        constraints: [uniq_crypto_keys_active]
         detail: "this scope already holds an active key of this type"
     ProjectProfileSchemaExists:
       x-problem:
@@ -254,6 +262,7 @@ components:
         title: Project Profile Schema Exists
         description: "A profile schema already exists for this project."
         error: ErrProjectProfileSchemaExists
+        constraints: [uniq_project_profile_schema_project_id]
         detail: "this project already has a profile schema; publish a new version of it instead of creating another"
     ProfileSchemaVersionExists:
       x-problem:
@@ -262,6 +271,7 @@ components:
         title: Profile Schema Version Exists
         description: "This profile schema version already exists for the scope."
         error: ErrProfileSchemaVersionExists
+        constraints: [uniq_profile_schema_version_per_scope]
         detail: "this profile schema already has a version with this number; publish it under the next version number"
     PlatformSchemaVersionExists:
       x-problem:
@@ -270,6 +280,7 @@ components:
         title: Platform Schema Version Exists
         description: "A platform profile schema version already exists."
         error: ErrPlatformSchemaVersionExists
+        constraints: [uniq_profile_schema_version_platform]
         detail: "the platform profile schema already has a version with this number; publish it under the next version number"
     HandleTaken:
       x-problem:
@@ -278,6 +289,7 @@ components:
         title: Handle Taken
         description: "This handle is already in use by another profile."
         error: ErrHandleTaken
+        constraints: [uniq_actor_profiles_handle]
         detail: "another profile already uses this handle; choose a different one"
     EmailTemplateExists:
       x-problem:
@@ -286,6 +298,7 @@ components:
         title: Email Template Exists
         description: "This project already has an email template of this kind."
         error: ErrEmailTemplateExists
+        constraints: [uniq_email_template_per_project]
         detail: "this project already has an email template of this kind; update that template instead of creating another"
     TosAlreadyExists:
       x-problem:
@@ -294,6 +307,7 @@ components:
         title: ToS Already Exists
         description: "This project already has terms of service."
         error: ErrTosAlreadyExists
+        constraints: [uniq_terms_of_service_per_project]
         detail: "this project already has terms of service; publish a new version of them instead of creating another"
     TosAlreadyAccepted:
       x-problem:
@@ -302,6 +316,7 @@ components:
         title: ToS Already Accepted
         description: "This actor has already accepted this terms version."
         error: ErrTosAlreadyAccepted
+        constraints: [uniq_tos_acceptance_per_actor_version]
         detail: "this actor already accepted this version of the terms; there's nothing more to accept"
     AlreadyBlacklisted:
       x-problem:
@@ -310,6 +325,7 @@ components:
         title: Already Blacklisted
         description: "This target is already blacklisted for this scope."
         error: ErrAlreadyBlacklisted
+        constraints: [uniq_blacklist_target_type_project]
         detail: "this target is already blacklisted here; there's nothing more to block"
 
 # Named errors answered by a shared problem (api/problems.yml), each
@@ -336,23 +352,65 @@ x-shared-errors:
     ErrInvalidTemplateKind: "email template kind must be one of: verify, reset, tos"
     ErrTemplateMissingActionURL: "email template body must include the {{.ActionURL}} variable at least once"
     ErrTosEmpty: "terms of service content must not be empty"
-    ErrInvalidActorType: "actor type must be one of: human, service, machine"
-    ErrInvalidAuthMethod: "auth method must be one of: api_key, password, google, github"
-    ErrHumanEmailRequired: "email is required for human actors"
-    ErrInvalidExternalIDP: "external identity provider must be one of: google, github"
-    ErrInvalidOrgRole: "organization role must be one of: owner, admin, member"
-    ErrInvalidBrandSlugFormat: "brand slug must contain only lowercase letters"
-    ErrInvalidBrandSlugLength: "brand slug length must be between 3 and 32 characters"
-    ErrInvalidProjectRole: "project role must be one of: owner, admin, member"
-    ErrInvalidPlatformRole: "platform role must be one of: super_admin, admin, support"
-    ErrInvalidOAuthProvider: "OAuth provider must be one of: google, github"
-    ErrInvalidCryptoKeyType: "crypto key type must be one of: encryption, signing"
-    ErrInvalidCryptoKeyStat: "crypto key status must be one of: active, retiring, retired, revoked"
-    ErrInvalidTemplateKindColumn: "email template kind must be one of: verify, reset"
-    ErrTosContentEmpty: "terms of service content must not be empty"
-    ErrInvalidTosVersion: "terms of service version must be at least 1"
-    ErrInvalidAcceptanceSource: "terms acceptance source must be clickwrap or continued_use"
-    ErrInvalidActionTokenPurpose: "action token purpose must be one of: email_verify, password_reset"
-    ErrInvalidBlacklistType: "blacklist entry type must be one of: actor, token, api_key, email, ip"
+    ErrInvalidActorType:
+      detail: "actor type must be one of: human, service, machine"
+      constraints: [chk_actors_type]
+    ErrInvalidAuthMethod:
+      detail: "auth method must be one of: api_key, password, google, github"
+      constraints: [chk_actors_auth_method]
+    ErrHumanEmailRequired:
+      detail: "email is required for human actors"
+      constraints: [chk_actors_email_required_for_humans]
+    ErrInvalidExternalIDP:
+      detail: "external identity provider must be one of: google, github"
+      constraints: [chk_actor_external_identities_provider]
+    ErrInvalidOrgRole:
+      detail: "organization role must be one of: owner, admin, member"
+      constraints: [chk_org_members_role]
+    ErrInvalidBrandSlugFormat:
+      detail: "brand slug must contain only lowercase letters"
+      constraints: [chk_brand_slug_format]
+    ErrInvalidBrandSlugLength:
+      detail: "brand slug length must be between 3 and 32 characters"
+      constraints: [chk_brand_slug_length]
+    ErrInvalidProjectRole:
+      detail: "project role must be one of: owner, admin, member"
+      constraints: [chk_project_members_role]
+    ErrInvalidPlatformRole:
+      detail: "platform role must be one of: super_admin, admin, support"
+      constraints: [chk_platform_roles_role]
+    ErrInvalidOAuthProvider:
+      detail: "OAuth provider must be one of: google, github"
+      constraints: [chk_project_oauth_providers_provider, chk_oauth_login_states_provider]
+    ErrInvalidCryptoKeyType:
+      detail: "crypto key type must be one of: encryption, signing"
+      constraints: [chk_crypto_keys_type]
+    ErrInvalidCryptoKeyStat:
+      detail: "crypto key status must be one of: active, retiring, retired, revoked"
+      constraints: [chk_crypto_keys_status]
+    ErrInvalidTemplateKindColumn:
+      detail: "email template kind must be one of: verify, reset"
+      constraints: [chk_email_templates_kind]
+    ErrTosContentEmpty:
+      detail: "terms of service content must not be empty"
+      constraints: [chk_terms_of_service_content]
+    ErrInvalidTosVersion:
+      detail: "terms of service version must be at least 1"
+      constraints: [chk_terms_of_service_version]
+    ErrInvalidAcceptanceSource:
+      detail: "terms acceptance source must be clickwrap or continued_use"
+      constraints: [chk_tos_acceptances_source]
+    ErrInvalidActionTokenPurpose:
+      detail: "action token purpose must be one of: email_verify, password_reset"
+      constraints: [chk_action_tokens_purpose]
+    ErrInvalidBlacklistType:
+      detail: "blacklist entry type must be one of: actor, token, api_key, email, ip"
+      constraints: [chk_blacklist_entries_type]
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"
+  unauthenticated:
+    ErrNoIdentity: "this operation needs a signed-in caller; send a bearer token or an API key"
+  invalid-token:
+    ErrInvalidToken: "the token couldn't be read or verified; sign in again to get a new one"
+  invalid-api-key:
+    ErrInvalidAPIKey: "this API key is unknown, revoked or malformed; check the key you sent, or create a new one"

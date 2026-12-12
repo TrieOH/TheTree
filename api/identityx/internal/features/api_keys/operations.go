@@ -81,6 +81,28 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 	}, nil
 }
 
+// CreateAPIKey mints a key through Create; an omitted name or env is empty.
+func (o *Operations) CreateAPIKey(ctx context.Context, subjectID *uuid.UUID, name, env *string, expiresAt *time.Time, projectID uuid.UUID) (*models.CreateAPIKeyResponse, error) {
+	key, raw, err := o.Create(ctx, models.CreateAPIKeyInput{
+		SubjectID: subjectID,
+		Name:      deref(name),
+		Env:       deref(env),
+		ExpiresAt: expiresAt,
+		ProjectID: &projectID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &models.CreateAPIKeyResponse{Key: key, RawKey: raw}, nil
+}
+
+func deref(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
+}
+
 func (o *Operations) Create(ctx context.Context, payload models.CreateAPIKeyInput) (*models.APIKey, string, error) {
 	project, err := o.Projects.GetByID(ctx, *payload.ProjectID)
 	if err != nil {

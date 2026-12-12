@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -266,6 +267,11 @@ func TestRejects(t *testing.T) {
 			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [nope]\n",
 			want: "undeclared problem nope",
 		},
+		"a stale mirrors note": {
+			own:  ownProblems,
+			spec: spec + "components:\n  schemas:\n    PayRequest:\n      type: object\n      description: The body. Mirrors `models.PayRequest`.\n",
+			want: "schema PayRequest says it mirrors models.PayRequest",
+		},
 		"a status": {
 			own:  ownProblems,
 			spec: "openapi: 3.1.0\npaths:\n  /x:\n    get:\n      x-problems: [404]\n",
@@ -431,10 +437,8 @@ components:
 
 const featureRoot = `openapi: 3.1.0
 paths:
-  /pay:
-    $ref: './internal/features/pay/spec.yml#/paths/~1pay'
-  /unused:
-    $ref: './internal/features/pay/spec.yml#/paths/~1unused'
+  /health:
+    get: { security: [], responses: { "200": { description: ok } } }
 components:
   schemas:
     Receipt: { type: object }
@@ -442,7 +446,12 @@ components:
 
 func writeFeature(t *testing.T, specPath, body string) {
 	t.Helper()
-	path := filepath.Join(filepath.Dir(specPath), "internal", "features", "pay", "spec.yml")
+	writeNamedFeature(t, specPath, "pay", body)
+}
+
+func writeNamedFeature(t *testing.T, specPath, name, body string) {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(specPath), "internal", "features", name, "spec.yml")
 	err := os.MkdirAll(filepath.Dir(path), 0o750)
 	if err != nil {
 		t.Fatal(err)
@@ -479,22 +488,48 @@ func TestFeatureSpec(t *testing.T) {
 	}
 }
 
+// TestFeaturePathsOrder pins where the bundle's paths come from: the spec's
+// own first, then each feature's in folder order and file order.
+func TestFeaturePathsOrder(t *testing.T) {
+	specPath := fixture(t, ownProblems, featureRoot)
+	writeFeature(t, specPath, featureSpec)
+	writeNamedFeature(t, specPath, "audit", "paths:\n  /audit:\n    get: { responses: { \"200\": { description: ok } } }\n")
+	dir := filepath.Dir(specPath)
+	err := run(specPath, filepath.Join(dir, "out.yml"), filepath.Join(dir, "p", "problems.gen.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := readYAML(filepath.Join(dir, "out.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := get(doc.Content[0], "paths")
+	var got []string
+	for i := 0; i < len(paths.Content); i += 2 {
+		got = append(got, paths.Content[i].Value)
+	}
+	want := []string{"/health", "/audit", "/pay", "/unused"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+}
+
 func TestFeatureSpecRejects(t *testing.T) {
 	cases := map[string]struct {
 		root, feature, want string
 	}{
-		"path never imported": {
-			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\ncomponents:\n  schemas:\n    Receipt: { type: object }\n",
-			feature: featureSpec,
-			want:    "paths /unused is never imported",
-		},
-		"imported under another path": {
-			root:    "openapi: 3.1.0\npaths:\n  /other:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\n",
+		"spec imports a feature path": {
+			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\n",
 			feature: "paths:\n  /pay:\n    get: { responses: { \"200\": { description: ok } } }\n",
-			want:    "under another path",
+			want:    "the features' spec.yml files declare their paths",
+		},
+		"path declared twice": {
+			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    get: { responses: { \"200\": { description: ok } } }\n",
+			feature: "paths:\n  /pay:\n    post: { responses: { \"200\": { description: ok } } }\n",
+			want:    "paths /pay is also declared by",
 		},
 		"missing component": {
-			root:    "openapi: 3.1.0\npaths:\n  /pay:\n    $ref: './internal/features/pay/spec.yml#/paths/~1pay'\n",
+			root:    "openapi: 3.1.0\n",
 			feature: "paths:\n  /pay:\n    get:\n      responses:\n        \"200\":\n          description: ok\n          content: { application/json: { schema: { $ref: '#/components/schemas/Gone' } } }\n",
 			want:    "declares no schemas Gone",
 		},
@@ -714,5 +749,66 @@ func TestCapitalized(t *testing.T) {
 		if got := capitalized(in); got != want {
 			t.Errorf("capitalized(%q) = %v, want %v", in, got, want)
 		}
+	}
+}
+
+// TestConstraints pins where Constraints comes from: the constraints a
+// problem's x-problem and an x-shared-errors entry declare, sorted, each
+// with the error its violation surfaces as. The bundle doesn't publish them.
+func TestConstraints(t *testing.T) {
+	own := strings.Replace(namedProblems, "        error: ErrAddSelf\n", "        error: ErrAddSelf\n        constraints: [uniq_member, chk_not_self]\n", 1) + `
+x-shared-errors:
+  validation:
+    ErrInvalidStatus:
+      detail: "status must be one of: draft, open"
+      constraints: [chk_status]
+`
+	specPath := fixture(t, own, "openapi: 3.1.0\npaths:\n  /x:\n    post:\n      x-problems: [add-self]\n")
+	dir := filepath.Dir(specPath)
+	err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module svc\n\ngo 1.27\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundled, src := generate(t, specPath)
+
+	want := "\t\t\"chk_not_self\": errs.ErrAddSelf,\n\t\t\"chk_status\":   errs.ErrInvalidStatus,\n\t\t\"uniq_member\":  errs.ErrAddSelf,\n"
+	if !strings.Contains(src, want) {
+		t.Errorf("Constraints lacks, in order:\n%s\n%s", want, src)
+	}
+	x := dig(t, bundled, "components", "schemas", "AddSelfProblem", "x-problem").(map[string]any)
+	if _, ok := x["constraints"]; ok {
+		t.Error("the bundle shows the constraints")
+	}
+}
+
+func TestConstraintsRejects(t *testing.T) {
+	cases := map[string]struct{ own, want string }{
+		"declared twice": {
+			own: strings.Replace(namedProblems, "        error: ErrAddSelf\n", "        error: ErrAddSelf\n        constraints: [uniq_member]\n", 1) +
+				"\nx-shared-errors:\n  validation:\n    ErrInvalidStatus:\n      detail: \"status must be one of: draft, open\"\n      constraints: [uniq_member]\n",
+			want: "constraint uniq_member is also declared by AddSelf",
+		},
+		"no error": {
+			own:  strings.Replace(namedProblems, "        error: ErrAddSelf\n", "        constraints: [uniq_member]\n", 1),
+			want: "x-problem needs an error",
+		},
+		"unknown key": {
+			own:  namedProblems + "\nx-shared-errors:\n  validation:\n    ErrInvalidStatus:\n      details: \"status must be one of: draft, open\"\n",
+			want: "unknown key details",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			specPath := fixture(t, c.own, "openapi: 3.1.0\npaths:\n  /x:\n    post:\n      x-problems: [add-self]\n")
+			dir := filepath.Dir(specPath)
+			err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module svc\n\ngo 1.27\n"), 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = run(specPath, filepath.Join(dir, "out.yml"), filepath.Join(dir, "p", "problems.gen.go"))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want it to mention %q", err, c.want)
+			}
+		})
 	}
 }

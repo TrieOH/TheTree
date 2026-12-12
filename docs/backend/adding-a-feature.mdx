@@ -12,11 +12,9 @@ You touch these files, in this order:
 | `db/migrations/NNN_labels.sql` | The table |
 | `db/queries/labels.sql` | The queries |
 | `internal/features/labels/spec.yml` | The routes, schemas and problems |
-| `api-spec.yml` | One `$ref` per path |
 | `models/labels.go`, `ports/labels.go` | The domain type and the repo interface |
 | `internal/features/labels/repo.go`, `operations.go` | The code (`just gen` writes the handlers) |
 | `internal/app/build.go` | The wiring |
-| `internal/app/constraints.go` | Any named constraints |
 
 <Steps>
 
@@ -55,15 +53,7 @@ ORDER BY name;
 
 ### Describe the routes
 
-Create `internal/features/labels/spec.yml` with the paths, the request schemas, and any problems only this feature answers. Then point `api-spec.yml` at each path:
-
-```yaml
-# api/informd/api-spec.yml
-paths:
-  # ...
-  /forms/{form_id}/labels:
-    $ref: './internal/features/labels/spec.yml#/paths/~1forms~1{form_id}~1labels'
-```
+Create `internal/features/labels/spec.yml` with the paths, the request schemas, and any problems only this feature answers. `just gen` adds its paths to the bundled spec, so `api-spec.yml` needs no change. Two files declaring the same path fail the build.
 
 The not-found error goes under `x-shared-errors` in `api/informd/problems.yml`. The constraint's error goes there too, or in the feature's spec as an `x-problem` with its own slug:
 
@@ -183,12 +173,18 @@ srv := &server{
 
 ### Map the constraint
 
-```go
-// api/informd/internal/app/constraints.go
-"uniq_label_name_per_form": errs.ErrLabelNameTaken,
+List the constraint under the problem that answers it, next to its error:
+
+```yaml
+# api/informd/internal/features/labels/spec.yml
+LabelNameTaken:
+  x-problem:
+    # ...
+    error: ErrLabelNameTaken
+    constraints: [uniq_label_name_per_form]
 ```
 
-`TestConstraintsMatchSchema` fails until every named constraint in the schema is in this map.
+`just gen` adds it to `problems.Constraints()`. `TestConstraintsMatchSchema` fails until every named constraint in the schema is listed in the spec.
 
 ### Test and run
 
@@ -205,7 +201,7 @@ Write unit tests for the operations with fake ports. Write database tests in `pa
 ## Checklist
 
 - The spec lists every problem the handler can answer in `x-problems` (`just gen` checks it)
-- Every constraint is named, and is in `Constraints()`
+- Every constraint is named, and is listed in the spec next to its error
 - Handlers only translate; the rules are in the operations
 - No feature imports another feature's package
 - No spans added by hand unless one step really needs its own

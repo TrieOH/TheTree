@@ -287,7 +287,7 @@ components:
 
     CreateBadgeTemplateRequest:
       type: object
-      description: Request body for badge template creation. Mirrors `models.CreateBadgeTemplateRequest`.
+      description: Request body for badge template creation.
       required: [name, design_data]
       properties:
         ticket_type_id:
@@ -309,7 +309,7 @@ components:
 
     UpdateBadgeTemplateRequest:
       type: object
-      description: Request body for badge template update. Mirrors `models.UpdateBadgeTemplateInput`.
+      description: Request body for badge template update.
       properties:
         name:
           x-oapi-codegen-extra-tags:

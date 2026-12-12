@@ -127,7 +127,7 @@ components:
 
     CreateWebhookEndpointRequest:
       type: object
-      description: Request body for webhook endpoint creation. Mirrors `models.CreateWebhookEndpointRequest`.
+      description: Request body for webhook endpoint creation.
       required: [name, url]
       properties:
         name:

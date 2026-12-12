@@ -123,6 +123,9 @@ x-before-handler:
 security:
   - bearerAuth: []
 
+# Only the routes served outside the features live here. Every feature's
+# internal/features/<name>/spec.yml declares its own paths, and
+# tools/problemgen adds them to the bundle (api-spec.gen.yml).
 paths:
   /docs/openapi.yml:
     get:
@@ -165,63 +168,6 @@ paths:
                   service:
                     type: string
                     const: "Informd"
-
-  /namespaces:
-    $ref: './internal/features/namespaces/spec.yml#/paths/~1namespaces'
-
-  /namespaces/{namespace_id}/members:
-    $ref: './internal/features/namespaces/spec.yml#/paths/~1namespaces~1{namespace_id}~1members'
-
-  /namespaces/{namespace_id}/forms:
-    $ref: './internal/features/namespaces/spec.yml#/paths/~1namespaces~1{namespace_id}~1forms'
-
-  /namespaces/{namespace_id}/forms/archived:
-    $ref: './internal/features/namespaces/spec.yml#/paths/~1namespaces~1{namespace_id}~1forms~1archived'
-
-  /forms:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms'
-
-  /forms/archived:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1archived'
-
-  /forms/{form_id}/asnwerable:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1asnwerable'
-
-  /forms/{form_id}/full:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1full'
-
-  /forms/{form_id}/members:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1members'
-
-  /forms/{form_id}/open:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1open'
-
-  /forms/{form_id}/close:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1close'
-
-  /forms/{form_id}/archive:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1archive'
-
-  /forms/{form_id}/redraft:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1redraft'
-
-  /forms/{form_id}/responses/count:
-    $ref: './internal/features/forms/spec.yml#/paths/~1forms~1{form_id}~1responses~1count'
-
-  /forms/{form_id}/steps:
-    $ref: './internal/features/steps/spec.yml#/paths/~1forms~1{form_id}~1steps'
-
-  /forms/{form_id}/steps/{step_id}/fields:
-    $ref: './internal/features/fields/spec.yml#/paths/~1forms~1{form_id}~1steps~1{step_id}~1fields'
-
-  /forms/{form_id}/steps/{step_id}/fields/{field_id}/select:
-    $ref: './internal/features/fields/spec.yml#/paths/~1forms~1{form_id}~1steps~1{step_id}~1fields~1{field_id}~1select'
-
-  /forms/{form_id}/steps/{step_id}/fields/{field_id}:
-    $ref: './internal/features/fields/spec.yml#/paths/~1forms~1{form_id}~1steps~1{step_id}~1fields~1{field_id}'
-
-  /forms/{form_id}/responses:
-    $ref: './internal/features/responses/spec.yml#/paths/~1forms~1{form_id}~1responses'
 
 components:
   securitySchemes:
@@ -306,7 +252,7 @@ components:
 
     CreateFormRequest:
       type: object
-      description: Request body for form creation. Mirrors `models.CreateFormRequest`.
+      description: Request body for form creation.
       required: [title]
       properties:
         title:

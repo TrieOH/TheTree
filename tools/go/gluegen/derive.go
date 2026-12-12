@@ -155,7 +155,7 @@ func (w *world) derive(fp *featPkg, name, op string) (*handler, error) {
 	g := &gen{w: w, fp: fp, imps: map[string]string{}}
 	g.qual(w.api.Types)
 
-	success, err := w.success(name)
+	success, empty, err := w.success(name)
 	if err != nil {
 		return nil, err
 	}
@@ -180,6 +180,13 @@ func (w *world) derive(fp *featPkg, name, op string) (*handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	var none string
+	if empty != nil {
+		if sig.Results().Len() != 2 || !nilable(sig.Results().At(0).Type()) {
+			return nil, fmt.Errorf("the 204 needs Operations.%s to return a pointer, nil for the 204", op)
+		}
+		none = types.TypeString(empty.Type(), g.qual) + "{}"
+	}
 
 	api := w.api.Types.Name()
 	reqName := "req"
@@ -194,26 +201,50 @@ func (w *world) derive(fp *featPkg, name, op string) (*handler, error) {
 	} else {
 		fmt.Fprintf(&b, "res, err := %s\n", call)
 	}
-	fmt.Fprintf(&b, "if err != nil {\nreturn nil, err\n}\nreturn %s, nil\n}\n", ret)
+	b.WriteString("if err != nil {\nreturn nil, err\n}\n")
+	if none != "" {
+		fmt.Fprintf(&b, "if res == nil {\nreturn %s, nil\n}\n", none)
+	}
+	fmt.Fprintf(&b, "return %s, nil\n}\n", ret)
 	return &handler{name: name, src: b.String(), imports: g.imps}, nil
 }
 
-// success is the operation's one 2xx response type.
-func (w *world) success(name string) (types.Object, error) {
+// success is the operation's one 2xx response type. An operation may also
+// have a 204 next to one 2xx with a body (a read that can find nothing);
+// that 204 is empty, and the handler answers it when the result is nil.
+func (w *world) success(name string) (success, empty types.Object, err error) {
 	scope := w.api.Types.Scope()
-	var success types.Object
+	var all []types.Object
 	for _, n := range scope.Names() {
 		if rest, ok := strings.CutPrefix(n, name); ok && successRe.MatchString(rest) {
-			if success != nil {
-				return nil, errors.New("more than one success response")
-			}
-			success = scope.Lookup(n)
+			all = append(all, scope.Lookup(n))
 		}
 	}
-	if success == nil {
-		return nil, errors.New("no 2xx response")
+	switch len(all) {
+	case 0:
+		return nil, nil, errors.New("no 2xx response")
+	case 1:
+		return all[0], nil, nil
+	case 2:
+		for i, o := range all {
+			other := all[1-i]
+			if o.Name() == name+"204Response" && !emptyStruct(other.Type()) {
+				return other, o, nil
+			}
+		}
 	}
-	return success, nil
+	return nil, nil, errors.New("more than one success response")
+}
+
+func emptyStruct(t types.Type) bool {
+	st, ok := t.Underlying().(*types.Struct)
+	return ok && st.NumFields() == 0
+}
+
+// nilable reports whether a result can be nil to stand for nothing found.
+func nilable(t types.Type) bool {
+	_, ok := t.(*types.Pointer)
+	return ok
 }
 
 // signature is Operations.<op>, which must take a context first and return
@@ -249,11 +280,14 @@ func (g *gen) inputs(name string) error {
 			if !ok {
 				return errors.New("the body is not JSON")
 			}
+			g.whole = &source{expr: "*req.Body", typ: ptr.Elem()}
 			body, ok := ptr.Elem().Underlying().(*types.Struct)
 			if !ok {
-				return errors.New("the body is not an object")
+				// An array or other non-object body has no fields to
+				// spread; it can only be passed whole, and must be.
+				g.srcs = append(g.srcs, g.whole)
+				continue
 			}
-			g.whole = &source{expr: "*req.Body", typ: ptr.Elem()}
 			for b := range body.Fields() {
 				g.srcs = append(g.srcs, &source{expr: "req.Body." + b.Name(), name: b.Name(), typ: b.Type()})
 			}
