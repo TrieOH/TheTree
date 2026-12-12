@@ -47,27 +47,24 @@ test("IdentityX home and auth with the UI library", async (t) => {
   const email = page.locator("input[name=email]");
   await page.goto("/");
   await click("Toggle color theme");
-  await page.goto("/auth?compact&card");
+  await page.goto("/auth");
   await visible("Continuar com Google");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
-  assert.match(
-    await page.locator("form").innerText(),
-    /Google.*GitHub.*E-mail.*Continuar/s,
-  );
-  await click("Continuar");
+  const form = page.locator("form");
+  const fullForm = await form.innerText();
+  assert.match(fullForm, /E-mail.*Senha.*Entrar.*Google.*GitHub/s);
+  // Old preview links must render the same login page.
+  await page.goto("/auth?compact&card");
+  await visible("Continuar com Google");
+  assert.equal(await form.innerText(), fullForm);
+  await click("Entrar");
   await page.getByRole("alert").first().waitFor();
-  await email.fill("demo@example.org");
-  await click("Continuar");
   await click("Mostrar senha");
   await page.locator("input[name=password][type=text]").waitFor();
-  await click("Alterar");
-  await email.waitFor();
-  assert.equal(await email.inputValue(), "demo@example.org");
   await click("Cadastre-se");
   await visible("Criar sua conta");
   await email.fill("demo@example.org");
-  await click("Continuar");
   await click("Criar conta");
   await visible("A senha deve ter pelo menos 8 caracteres");
 

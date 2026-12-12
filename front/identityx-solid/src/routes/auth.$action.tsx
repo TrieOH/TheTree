@@ -72,7 +72,7 @@ function ActionPage() {
   const search = Route.useSearch();
   const action = () => params().action;
   return (
-    <AuthLayout background={search().compact ? false : <AuthBackground />}>
+    <AuthLayout background={<AuthBackground />}>
       <div class="w-full max-w-md space-y-6">
         <Switch>
           <Match when={action() === "setup"}>

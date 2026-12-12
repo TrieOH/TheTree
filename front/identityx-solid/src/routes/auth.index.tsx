@@ -29,8 +29,6 @@ function AuthPage() {
 
   return (
     <ModernAuth
-      compact={search().compact}
-      card={search().card}
       align="top"
       backLinkPosition="form"
       backLink={
@@ -44,7 +42,7 @@ function AuthPage() {
           <ArrowLeft width={16} height={16} aria-hidden="true" /> Voltar
         </Link>
       }
-      background={search().compact ? false : <AuthBackground />}
+      background={<AuthBackground />}
       icon={
         <div class="mb-4 flex justify-center text-foreground">
           <Mark class="h-9 w-auto" />
