@@ -368,13 +368,12 @@ func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
 	// ... one line per repo
 	az := authz.New(formsRepo, namespacesRepo)
 
-	srv := &server{
-		// ...
-		stepsHandlers: steps.NewHandlers(steps.New(steps.Deps{
+	srv := newServer(
+		// ... one argument per feature, in folder order
+		steps.NewHandlers(steps.New(steps.Deps{
 			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Authz: az,
 		})),
-		// ... one entry per feature
-	}
+	)
 
 	chains, err := d.Chains(d.IDX.Auth)
 	if err != nil {

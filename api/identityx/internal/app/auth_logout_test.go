@@ -53,7 +53,7 @@ func mountLogoutServer(t *testing.T, key models.CryptoKey, actor models.Actor, b
 		Tx: database.NoTx{},
 	})
 	st := completedSetup()
-	server := newServer(operations{authn: ops})
+	server := serverFrom(operations{authn: ops})
 	jwtStub := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := models.WithIdentity(r.Context(), &models.Identity{

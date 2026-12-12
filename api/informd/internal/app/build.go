@@ -33,25 +33,25 @@ func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
 	responsesRepo := responses.NewRepo(q)
 	az := authz.New(formsRepo, namespacesRepo)
 
-	srv := &server{
-		namespacesHandlers: namespaces.NewHandlers(namespaces.New(namespaces.Deps{
-			Namespaces: namespacesRepo, Forms: formsRepo, Steps: stepsRepo, Fields: fieldsRepo,
-			Answers: answersRepo, Responses: responsesRepo, Responders: respondersRepo, Authz: az, Tx: d.Tx,
+	srv := newServer(
+		fields.NewHandlers(fields.New(fields.Deps{
+			Forms: formsRepo, Steps: stepsRepo, Fields: fieldsRepo, Namespaces: namespacesRepo, Authz: az, Tx: d.Tx,
 		})),
-		formsHandlers: forms.NewHandlers(forms.New(forms.Deps{
+		forms.NewHandlers(forms.New(forms.Deps{
 			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Fields: fieldsRepo,
 			Answers: answersRepo, Responses: responsesRepo, Responders: respondersRepo, Authz: az, Tx: d.Tx,
 		})),
-		stepsHandlers: steps.NewHandlers(steps.New(steps.Deps{
-			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Authz: az,
+		namespaces.NewHandlers(namespaces.New(namespaces.Deps{
+			Namespaces: namespacesRepo, Forms: formsRepo, Steps: stepsRepo, Fields: fieldsRepo,
+			Answers: answersRepo, Responses: responsesRepo, Responders: respondersRepo, Authz: az, Tx: d.Tx,
 		})),
-		fieldsHandlers: fields.NewHandlers(fields.New(fields.Deps{
-			Forms: formsRepo, Steps: stepsRepo, Fields: fieldsRepo, Namespaces: namespacesRepo, Authz: az, Tx: d.Tx,
-		})),
-		responsesHandlers: responses.NewHandlers(responses.New(responses.Deps{
+		responses.NewHandlers(responses.New(responses.Deps{
 			Responders: respondersRepo, Responses: responsesRepo, Answers: answersRepo, Forms: formsRepo, Tx: d.Tx,
 		})),
-	}
+		steps.NewHandlers(steps.New(steps.Deps{
+			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Authz: az,
+		})),
+	)
 
 	chains, err := d.Chains(d.IDX.Auth)
 	if err != nil {

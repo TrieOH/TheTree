@@ -76,42 +76,42 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Enqueuer:   d.Jobs,
 		}), jobs.Periodic()...)
 
-		srv := &server{
-			orgsHandlers: orgs.NewHandlers(orgs.New(orgs.Deps{
-				Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
-			})),
-			walletsHandlers: wallets.NewHandlers(wallets.New(wallets.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			oauthHandlers: oauth.NewHandlers(oauth.New(oauth.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
-				Sellers: sellersRepo, Authz: az, Registry: registry,
-			})),
-			collectorsHandlers: collectors.NewHandlers(collectors.New(collectors.Deps{
+		srv := newServer(
+			collectors.NewHandlers(collectors.New(collectors.Deps{
 				Collectors: collectorsRepo, Orgs: orgsRepo, Authz: az,
 			})),
-			sellersHandlers: sellers.NewHandlers(sellers.New(sellers.Deps{
-				Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			intentsHandlers: intents.NewHandlers(intents.New(intents.Deps{
+			intents.NewHandlers(intents.New(intents.Deps{
 				Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
 				Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
 			})),
-			webhooksHandlers: webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				Jobs: d.Jobs, Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo,
-				Authz: az, Registry: registry, Tx: d.Tx,
+			oauth.NewHandlers(oauth.New(oauth.Deps{
+				Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
+				Sellers: sellersRepo, Authz: az, Registry: registry,
 			})),
-			webhookEndpointsHandlers: webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
+			orgs.NewHandlers(orgs.New(orgs.Deps{
+				Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
+			})),
+			sellers.NewHandlers(sellers.New(sellers.Deps{
+				Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+			})),
+			wallets.NewHandlers(wallets.New(wallets.Deps{
+				Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+			})),
+			webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
+				Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+			})),
+			webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
 				Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 				Trusted: trusted,
 			})),
-			webhookEventsHandlers: webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
+			webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 				Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 			})),
-			webhookDeliveriesHandlers: webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
-				Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
+				Jobs: d.Jobs, Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo,
+				Authz: az, Registry: registry, Tx: d.Tx,
 			})),
-		}
+		)
 
 		chains, err := d.Chains(d.IDX.Auth)
 		if err != nil {
