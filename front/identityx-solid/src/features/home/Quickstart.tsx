@@ -266,7 +266,7 @@ export function Quickstart() {
         data-slide="code"
         class={cn(
           pane,
-          "grid-rows-[1fr_auto] bg-[oklch(0.16_0.012_260)] home-md:z-1 home-md:w-(--code-width) home-md:grid-rows-[auto_1fr_auto] home-md:border-r home-md:border-border",
+          "grid-rows-[1fr_auto] bg-[oklch(0.16_0.012_260)] light:bg-slate-50 home-md:z-1 home-md:w-(--code-width) home-md:grid-rows-[auto_1fr_auto] home-md:border-r home-md:border-border",
           preview() && "max-[861px]:invisible max-[861px]:opacity-0",
         )}
       >
