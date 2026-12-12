@@ -56,13 +56,15 @@ These packages boot and serve every backend. You'll rarely change them, but you'
 
 ## The generators
 
-Not in `lib/go`, but they're part of the same kit. They live in `tools/go` and run through `just gen`:
+Not in `lib/go`, but they're part of the same kit. They live in `ts/internal` and run as one command, `ts gen`, through `just gen`:
 
-| Tool | What it writes |
+| Generator | What it writes |
 | --- | --- |
-| `ts/cmd/problemgen` | The bundled spec, the problems package, the named errors and the Worker's route list |
-| `ts/cmd/gluegen` | The handlers that only translate a request into an `Operations` call (`-compare` shows which hand-written ones it reproduces, `-prune` deletes them) |
-| `ts/cmd/strictmount` | `Mount` and the `server` type that embeds every feature's handlers |
+| sqlc | The query code in `internal/sqlc`, from the backend's `sqlc.yaml` (when it has `db/`) |
+| `problemgen` | The bundled spec, the problems package, the named errors and the Worker's route list |
+| oapi-codegen | The types and the strict server in `internal/openapi` |
+| `gluegen` | The handlers that only translate a request into an `Operations` call |
+| `strictmount` | `Mount` and the `server` type that embeds every feature's handlers |
 
 ## Changing a library
 

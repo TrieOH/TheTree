@@ -7,8 +7,7 @@ WORKDIR /app
 COPY tools.versions ./
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     . ./tools.versions && \
-    curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" | tar -xz -C /go/bin sqlc && \
-    GOBIN=/go/bin go install "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v${OAPI_CODEGEN_VERSION}"
+    curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" | tar -xz -C /go/bin sqlc
 # --- Dependency layer ---
 COPY go.work go.work.sum ./
 COPY lib/go/go.mod lib/go/go.sum ./lib/go/
@@ -29,22 +28,15 @@ COPY sdk/go/IdentityX/ ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/ ./sdk/go/Payssage/
 COPY tools/go/ ./tools/go/
 COPY ts/ ./ts/
-# sqlc.yaml covers all four backends, so it needs every schema and query;
-# the other services' output is deleted right after generating.
-COPY sqlc.yaml ./
-COPY api/identityx/db/ ./api/identityx/db/
-COPY api/informd/db/ ./api/informd/db/
-COPY api/payssage/db/ ./api/payssage/db/
 COPY api/univents/ ./api/univents/
 COPY api/problems.yml ./api/problems.yml
 WORKDIR /app/api/univents
 # The release tag's version, stamped into the bundled spec's info.version
-# (tools/go/problemgen); compose leaves it empty, keeping the placeholder.
+# (ts gen); compose leaves it empty, keeping the placeholder.
 ARG SPEC_VERSION
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
-    sqlc generate -f /app/sqlc.yaml && \
-    rm -rf /app/api/identityx/db /app/api/identityx/internal /app/api/informd/db /app/api/informd/internal /app/api/payssage/db /app/api/payssage/internal && \
-    /app/tools/go/generate.sh .
+    --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
+    go run github.com/TrieOH/ts/cmd/ts gen .
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
     CGO_ENABLED=0 GOOS=linux go build -o univents ./cmd/univents

@@ -9,7 +9,7 @@ added under the old paths, and rewrites any import of an old path.
 
 What it does:
   1. git mv the kit packages lib/go/<pkg> -> ts/kit/<pkg>, and the
-     generators tools/go/<cmd> -> ts/cmd/<cmd>, tools/go/internal/layout ->
+     generators tools/go/<cmd> -> ts/internal/<cmd>, tools/go/internal/layout ->
      ts/internal/layout. A folder already moved gets only the files main
      added since.
   2. Rewrites Go import paths (and the import paths the generators write
@@ -18,7 +18,7 @@ What it does:
      "tools/internal/layout" -> "github.com/TrieOH/ts/internal/layout".
      OpenTelemetry meter names (otel.Meter("lib/...")) are kept: dashboards
      filter on them.
-  3. Rewrites `go run tools/<cmd>` in generate.sh and the justfile.
+  3. Rewrites `go run tools/<cmd>` in the justfile (fold those into `ts gen` by hand).
 Then run goimports and go mod tidy (the script prints the commands).
 """
 
@@ -60,8 +60,11 @@ def move(src, dst):
 
 for pkg in KIT:
     move(f"lib/go/{pkg}", f"ts/kit/{pkg}")
+# Since phase 2 the generators are packages in ts/internal/<cmd> behind
+# `ts gen`; anything main adds under tools/go/<cmd> is a main package and
+# lands there to be folded in by hand.
 for cmd in CMDS:
-    move(f"tools/go/{cmd}", f"ts/cmd/{cmd}")
+    move(f"tools/go/{cmd}", f"ts/internal/{cmd}")
 move("tools/go/internal/layout", "ts/internal/layout")
 
 kit_re = re.compile(r'"lib/(' + "|".join(KIT) + r')(?=[/"\\.])')
@@ -82,7 +85,7 @@ for top in ["api", "lib", "tools", "sdk", "ts"]:
             f.write_text(new)
             changed.append(str(f.relative_to(root)))
 
-for path in ["tools/go/generate.sh", "justfile"]:
+for path in ["justfile"]:
     p = root / path
     src = p.read_text()
     new = src

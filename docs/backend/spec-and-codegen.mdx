@@ -48,15 +48,15 @@ The kit reads a few extensions that plain OpenAPI doesn't have:
 
 ## What just gen builds
 
-`just gen` runs sqlc once for every backend, then `tools/go/generate.sh` for each one, then the TypeScript clients and the Worker types:
+`just gen` runs `ts gen` for each backend, then the TypeScript clients and the Worker types. `ts gen` runs these steps in order:
 
 ```sh
-# tools/go/generate.sh
-go run tools/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go
-oapi_codegen --config oapi-codegen.yaml -generate types -o internal/openapi/types.gen.go api-spec.gen.yml
-oapi_codegen --config oapi-codegen.yaml -generate chi-server,strict-server -o internal/openapi/server.gen.go api-spec.gen.yml
-go run tools/gluegen
-go run tools/strictmount internal/openapi/mount.gen.go internal/app/server.gen.go
+sqlc generate -f sqlc.yaml        # when the backend has db/
+problemgen                        # api-spec.gen.yml, internal/problems, errs/errs.gen.go, routes.ts
+oapi-codegen                      # internal/openapi/types.gen.go and server.gen.go
+gluegen                           # features/*/handlers.gen.go
+strictmount                       # internal/openapi/mount.gen.go and internal/app/server.gen.go
+problemgen check                  # each operation's x-problems against its handler
 ```
 
 ```mermaid
