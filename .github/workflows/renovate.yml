@@ -110,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # tools/problemgen bundles the specs orval reads
+      # ts gen --spec-only bundles the specs orval reads
       - name: Setup Go
         if: matrix.worker
         uses: ./.github/actions/setup/go
