@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@/features/ThemeToggle";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import ArrowRight from "~icons/lucide/arrow-right";
 import BookOpen from "~icons/lucide/book-open";
@@ -76,8 +77,7 @@ function Home() {
 
   return (
     <div
-      class="ix bg-background font-body text-base text-foreground tracking-[-0.018em] wrap-normal scheme-dark"
-      data-theme="dark"
+      class="ix bg-background font-body text-base text-foreground tracking-[-0.018em] wrap-normal"
       id="top"
     >
       <header
@@ -98,7 +98,8 @@ function Home() {
         }}
       >
         <Brand />
-        <div class="flex items-center gap-4 home-lg:gap-6.5">
+        <div class="flex items-center gap-1 home-xs:gap-3 home-lg:gap-5">
+          <ThemeToggle label="Toggle color theme" />
           {!signedIn() && (
             <DestLink class="py-3 hover:text-accent">
               Sign in
@@ -133,10 +134,10 @@ function Home() {
         </div>
         <nav
           class={cn(
-            "absolute left-1/2 hidden -translate-x-1/2 text-[#ccd1dc]",
+            "absolute left-1/2 hidden -translate-x-1/2 text-muted-foreground",
             "max-[861px]:top-full max-[861px]:w-full max-[861px]:rounded-[10px]",
             "max-[861px]:border max-[861px]:border-input max-[861px]:bg-card max-[861px]:p-2 max-[861px]:shadow-[0_10px_30px_#0006]",
-            "home-md:flex home-md:items-center home-md:gap-5.25 home-lg:gap-[clamp(24px,2.6vw,40px)]",
+            "home-md:flex home-md:items-center home-md:gap-3 home-lg:gap-[clamp(24px,2.6vw,40px)]",
             open() && "max-[861px]:grid",
           )}
           id="sections"

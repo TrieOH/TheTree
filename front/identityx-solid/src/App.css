@@ -33,3 +33,43 @@
 @custom-variant panel-sm { @media (width >= 681px) { .ix & { @slot; } } }
 @custom-variant panel-md { @media (width >= 821px) { .ix & { @slot; } } }
 @custom-variant panel-lg { @media (width >= 961px) { .ix & { @slot; } } }
+
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+@theme {
+  --color-card-foreground: var(--color-foreground);
+  --color-popover: var(--color-card);
+  --color-popover-foreground: var(--color-foreground);
+  --color-muted: #272e3a;
+  --color-ring: var(--color-accent);
+  --color-destructive: #ff8585;
+  --color-destructive-foreground: #1f0808;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-background: #fafaf9;
+  --color-card: #ffffff;
+  --color-foreground: #171f2d;
+  --color-muted: #eceff3;
+  --color-muted-foreground: #505c70;
+  --color-border: #dce0e6;
+  --color-input: #acb5c2;
+  --color-accent: #ae4806;
+  --color-accent-foreground: white;
+  --color-destructive: #b52333;
+  --color-destructive-foreground: white;
+}
+
+[data-theme="light"] .ix {
+  --dim: #59667a;
+}
+
+[data-theme="light"] .ix-digital::before,
+[data-theme="light"] .ix-digital::after {
+  opacity: 0.6;
+}

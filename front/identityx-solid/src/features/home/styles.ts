@@ -16,10 +16,10 @@ export const action = cva(
     variants: {
       variant: {
         primary:
-          "bg-accent text-accent-foreground hover:bg-[color-mix(in_srgb,var(--color-accent),white_18%)]",
-        secondary: "bg-foreground text-accent-foreground hover:bg-white",
+          "bg-accent text-accent-foreground hover:bg-[color-mix(in_srgb,var(--color-accent),black_10%)]",
+        secondary: "bg-foreground text-background hover:bg-foreground/90",
         outline:
-          "border border-input bg-card text-foreground hover:border-white/35 hover:bg-white/6 hover:text-white",
+          "border border-input bg-card text-foreground hover:border-foreground/35 hover:bg-foreground/6 hover:text-foreground",
       },
       size: {
         default:

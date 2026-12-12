@@ -61,11 +61,11 @@ function CopyButton(props: { label: string; text: string; class?: string }) {
 }
 
 function tokenColor(token: string) {
-  if (token.startsWith('"')) return "text-[oklch(0.8_0.1_155)]";
-  if (token === "App") return "text-[oklch(0.85_0.13_70)]";
+  if (token.startsWith('"')) return "text-[oklch(0.8_0.1_155)] light:text-emerald-800";
+  if (token === "App") return "text-[oklch(0.85_0.13_70)] light:text-orange-800";
   if (token === "ModernAuth" || token === "AuthProvider")
-    return "text-[oklch(0.8_0.1_260)]";
-  return "text-[oklch(0.78_0.12_300)]";
+    return "text-[oklch(0.8_0.1_260)] light:text-blue-800";
+  return "text-[oklch(0.78_0.12_300)] light:text-purple-800";
 }
 
 // Keep the copied example and the syntax-highlighted lines in sync.
@@ -225,7 +225,7 @@ export function Quickstart() {
     <section
       class={cn(
         contentWidth,
-        "ix-demo grid scroll-mt-6 grid-cols-1 overflow-hidden rounded-[14px] border border-[#ffffff35] bg-card text-sm/normal",
+        "ix-demo grid scroll-mt-6 grid-cols-1 overflow-hidden rounded-[14px] border border-input bg-card text-sm/normal",
         "shadow-[0_0_0_7px_#ffffff08,0_20px_40px_#0003,0_6px_110px_#d5771010]",
         "max-[861px]:max-w-155 max-[861px]:grid-rows-[auto_1fr] max-[361px]:w-[calc(100%-28px)]",
         "home-md:min-h-[clamp(365px,47.5svh,500px)]",
@@ -237,7 +237,7 @@ export function Quickstart() {
       <div
         class={cn(
           bar,
-          "flex gap-3.75 bg-[#ffffff04] pr-1 pl-3.25 home-sm:gap-4.5 home-sm:pr-2.25 home-sm:pl-5.5 home-md:hidden",
+          "flex gap-3.75 bg-foreground/2 pr-1 pl-3.25 home-sm:gap-4.5 home-sm:pr-2.25 home-sm:pl-5.5 home-md:hidden",
         )}
         role="group"
         aria-label="Example view"
@@ -248,7 +248,7 @@ export function Quickstart() {
           aria-pressed={!preview() ? "true" : "false"}
           onClick={() => setPreview(false)}
         >
-          <Logo class="text-[#9bbcff]" name="Solid" size={20} /> App.tsx
+          <Logo class="text-[#9bbcff] light:text-blue-800" name="Solid" size={20} /> App.tsx
         </button>
         <button
           type="button"
@@ -273,11 +273,11 @@ export function Quickstart() {
         <div
           class={cn(
             bar,
-            "hidden items-center bg-[#ffffff04] pr-2.25 pl-5.5 home-md:flex",
+            "hidden items-center bg-foreground/2 pr-2.25 pl-5.5 home-md:flex",
           )}
         >
           <span class="flex items-center gap-2.5 self-stretch border-b-2 border-accent px-1">
-            <Logo class="text-[#9bbcff]" name="Solid" size={20} /> App.tsx
+            <Logo class="text-[#9bbcff] light:text-blue-800" name="Solid" size={20} /> App.tsx
           </span>
           <CopyButton label="App.tsx" text={snippet} />
         </div>
@@ -285,7 +285,7 @@ export function Quickstart() {
         <div
           class={cn(
             "flex min-h-(--bar) items-center gap-1.5 border-t border-border pr-1 pl-3.25",
-            "text-[clamp(11px,2.9vw,14px)] text-[#cccfd8]",
+            "text-[clamp(11px,2.9vw,14px)] text-muted-foreground",
             "max-[361px]:pl-1.75 max-[361px]:tracking-[-0.03em]",
             "home-sm:gap-2.5 home-sm:pr-2.25 home-sm:pl-5.5 home-sm:text-sm/normal",
           )}
@@ -303,7 +303,7 @@ export function Quickstart() {
       <div
         class={cn(
           pane,
-          "grid-rows-1 bg-[radial-gradient(#ffffff19_1px,transparent_1px)] bg-size-[14px_14px] bg-center",
+          "grid-rows-1 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[14px_14px] bg-center",
           "max-[861px]:min-h-[calc(clamp(230px,30svh,290px)+36px+var(--bar))] home-md:grid-rows-[auto_1fr]",
           !preview() && "max-[861px]:invisible max-[861px]:opacity-0",
         )}

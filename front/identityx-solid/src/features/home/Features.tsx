@@ -25,7 +25,7 @@ const row =
 const meta = "ml-auto text-muted-foreground";
 const hint = "block text-[0.92em] font-normal text-(--dim)";
 const templateButton =
-  "min-h-10 rounded-[7px] border border-input px-3 hover:bg-white/5 aria-pressed:border-accent/50 aria-pressed:bg-accent/12 aria-pressed:text-accent";
+  "min-h-10 rounded-[7px] border border-input px-3 hover:bg-foreground/5 aria-pressed:border-accent/50 aria-pressed:bg-accent/12 aria-pressed:text-accent";
 const separator = "mx-0.5 text-(--dim) panel-sm:mx-1";
 
 function ApiKeys() {
@@ -263,7 +263,7 @@ export function Features() {
         <div class="grid grid-cols-1 bg-background panel-md:grid-cols-[20%_minmax(0,1fr)]">
           <div
             class={cn(
-              "relative grid grid-cols-3 content-start gap-1 border-border bg-[#ffffff08] p-2",
+              "relative grid grid-cols-3 content-start gap-1 border-border bg-foreground/3 p-2",
               "max-[821px]:border-b panel-sm:grid-cols-6",
               "panel-md:grid-cols-1 panel-md:border-r panel-md:py-5 panel-lg:px-3.5",
             )}
@@ -276,7 +276,7 @@ export function Features() {
               <button
                 class={cn(
                   "flex min-h-11 items-center gap-1 rounded-[7px] font-medium text-muted-foreground",
-                  "hover:bg-white/5 hover:text-foreground aria-selected:text-accent",
+                  "hover:bg-foreground/5 hover:text-foreground aria-selected:text-accent",
                   "max-[821px]:justify-center panel-xs:gap-1.25 panel-xs:text-[13px]",
                   "panel-md:gap-2 panel-md:px-2.5 panel-md:text-sm/normal panel-lg:gap-3 panel-lg:px-3.5",
                 )}

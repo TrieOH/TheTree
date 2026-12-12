@@ -22,7 +22,7 @@ type InputType = NonNullable<Parameters<typeof InputLabel>[0]["type"]>;
 const input = {
   variant: "outlined", // "outlined" | "underline" | "outlined-top" | "outlined-contained"
   shape: "soft", // see ui-solid `Shape`
-  class: "min-h-10.5 bg-[#ffffff08] text-foreground",
+  class: "min-h-10.5 bg-foreground/3 text-foreground",
 } as const;
 
 const buttonClass =
@@ -106,7 +106,7 @@ export const authComponents: AuthUIComponents = {
       class={cn(
         (!props.variant || props.variant === "default") && buttonClass,
         props.variant === "outline" &&
-          "border-input bg-card text-foreground hover:bg-white/6",
+          "border-input bg-card text-foreground hover:bg-foreground/6",
         props.class,
       )}
     >
@@ -119,7 +119,7 @@ export const authComponents: AuthUIComponents = {
       variant="outline"
       disabled={props.isLoading}
       onClick={props.onClick}
-      class="min-h-10.5 w-full rounded-[7px] border-input bg-card text-foreground hover:bg-white/6"
+      class="min-h-10.5 w-full rounded-[7px] border-input bg-card text-foreground hover:bg-foreground/6"
     >
       <Logo name={props.provider === "github" ? "GitHub" : "Google"} />
       Continuar com {props.provider === "github" ? "GitHub" : "Google"}

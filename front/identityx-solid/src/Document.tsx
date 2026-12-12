@@ -13,8 +13,14 @@ export default function Document(props: ParentProps) {
           name="description"
           content="Build sign-in with IdentityX. Manage accounts, sessions, OAuth and API keys in one place."
         />
-        <meta name="theme-color" content="#0e1218" />
-        <meta name="color-scheme" content="dark" />
+        <meta name="color-scheme" content="light dark" />
+        <script>{`(() => {
+          let theme;
+          try { theme = localStorage.getItem("identityx-theme"); } catch {}
+          if (theme !== "light" && theme !== "dark")
+            theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          document.documentElement.dataset.theme = theme;
+        })();`}</script>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link
           rel="preload"

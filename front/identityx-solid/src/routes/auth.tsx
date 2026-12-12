@@ -1,3 +1,4 @@
+import { ThemeToggle } from "@/features/ThemeToggle";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import { ModernAuth, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { buttonVariants, cn, toast } from "@trieoh/ui-solid";
@@ -68,10 +69,13 @@ function AuthPage() {
       lang="pt-BR"
       class={cn(
         "ix relative isolate bg-background font-body text-base tracking-[-0.018em] text-foreground",
-        search().compact && "grid min-h-svh place-items-center px-5 py-10",
+        search().compact && "grid min-h-svh place-items-center px-5 py-16",
       )}
     >
       {search().compact && <AuthBackground />}
+      <div class="absolute top-4 right-4 z-20">
+        <ThemeToggle label="Alternar tema" />
+      </div>
       <ModernAuth
         compact={search().compact}
         class={search().compact ? "max-w-96" : undefined}

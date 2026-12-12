@@ -2,13 +2,13 @@ import type { JSX } from "@solidjs/web";
 import { cn } from "@trieoh/ui-solid";
 
 export const previewCard =
-  "w-full overflow-hidden rounded-[9px] border border-border bg-[#ffffff03]";
+  "w-full overflow-hidden rounded-[9px] border border-border bg-foreground/1";
 
 export const previewButton =
-  "min-h-10 rounded-md text-muted-foreground hover:bg-white/5 hover:text-foreground data-popup-open:bg-white/5 data-popup-open:text-foreground";
+  "min-h-10 rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground data-popup-open:bg-foreground/5 data-popup-open:text-foreground";
 
 export const field =
-  "min-h-10 rounded-[7px] border border-input bg-[#ffffff08] text-foreground";
+  "min-h-10 rounded-[7px] border border-input bg-foreground/3 text-foreground";
 
 export function Toolbar(props: {
   title: string;
@@ -34,7 +34,7 @@ const badge =
   "grid size-5.5 place-items-center panel-xs:size-6.5 panel-sm:size-8";
 export const serviceIcon = cn(
   badge,
-  "rounded-[7px] bg-white/6 text-muted-foreground",
+  "rounded-[7px] bg-foreground/6 text-muted-foreground",
 );
 
 export function Avatar(props: { initials: string }) {
@@ -45,8 +45,8 @@ export function Avatar(props: { initials: string }) {
         badge,
         "rounded-full text-[10px] font-semibold panel-sm:text-xs/normal",
         props.initials === "LM"
-          ? "bg-[#719eff36] text-[#b8d0ff]"
-          : "bg-[#ffab5424] text-[#ffbd80]",
+          ? "bg-[#719eff36] text-[#b8d0ff] light:text-blue-900"
+          : "bg-[#ffab5424] text-[#ffbd80] light:text-orange-900",
       )}
     >
       {props.initials}

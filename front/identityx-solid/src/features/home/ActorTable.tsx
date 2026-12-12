@@ -57,7 +57,7 @@ const filters = [
 
 // The filter and details popups render outside the home theme.
 const popup =
-  "scheme-dark rounded-[11px] border border-[#ffffff2e] bg-[#1c2029] font-['IdentityX_Geist',sans-serif] text-sm/[normal] tracking-[-0.016em] text-[#f1f3f7] shadow-[0_10px_30px_#0008]";
+  "rounded-[11px] border border-input bg-card font-['IdentityX_Geist',sans-serif] text-sm/[normal] tracking-[-0.016em] text-foreground shadow-[0_10px_30px_#0008]";
 const cell = "px-1 panel-xs:px-[7px] panel-sm:px-[9px] panel-lg:px-3.5";
 const moreCell = "w-10 panel-sm:w-13 panel-sm:pr-2";
 const cellContent =
@@ -82,7 +82,7 @@ function ActorDetails(props: { actor: Actor }) {
       )}
     >
       <h4 class="font-semibold">{props.actor.name}</h4>
-      <dl class="mt-3 space-y-2 *:flex *:justify-between [&_dt]:text-[#bbc0cb]">
+      <dl class="mt-3 space-y-2 *:flex *:justify-between [&_dt]:text-muted-foreground">
         <div>
           <dt>Type</dt>
           <dd>{props.actor.type}</dd>
@@ -178,7 +178,7 @@ export function ActorTable() {
               {...trigger}
               class={cn(
                 field,
-                "flex min-w-21.5 items-center gap-1.5 pl-2.25 font-[510] hover:bg-white/5 aria-expanded:bg-white/5 panel-sm:min-w-24 panel-sm:gap-2 panel-sm:pl-2.75",
+                "flex min-w-21.5 items-center gap-1.5 pl-2.25 font-[510] hover:bg-foreground/5 aria-expanded:bg-foreground/5 panel-sm:min-w-24 panel-sm:gap-2 panel-sm:pl-2.75",
                 type() && "border-accent/50 bg-accent/12 text-accent",
               )}
               aria-label={
@@ -203,7 +203,7 @@ export function ActorTable() {
                   role="menuitemradio"
                   aria-checked={value === type() ? "true" : "false"}
                   class={cn(
-                    "flex min-h-10.5 w-full items-center gap-2.5 rounded-md px-2.5 hover:bg-white/5 focus-visible:outline-accent",
+                    "flex min-h-10.5 w-full items-center gap-2.5 rounded-md px-2.5 hover:bg-foreground/5 focus-visible:outline-accent",
                     "aria-checked:bg-[#ff95221a] aria-checked:text-accent",
                   )}
                   onClick={() => {
@@ -233,7 +233,7 @@ export function ActorTable() {
         )}
         aria-label="Sample actors"
       >
-        <thead class="bg-[#ffffff08] text-[11px] text-muted-foreground panel-xs:text-xs/normal panel-sm:text-[13px]">
+        <thead class="bg-foreground/3 text-[11px] text-muted-foreground panel-xs:text-xs/normal panel-sm:text-[13px]">
           <tr class="h-(--head)">
             <th class={cn(cell, "w-[51%] panel-sm:w-[33%]")}>Name</th>
             <th class={cn(cell, "w-[17%] max-[681px]:hidden")}>Type</th>
@@ -247,7 +247,7 @@ export function ActorTable() {
         <tbody class="motion-safe:animate-[ix-reveal_160ms_ease-out]">
           <For each={matches()} keyed>
             {(actor) => (
-              <tr class="h-(--row) hover:bg-[#ffffff08] *:border-t *:border-border">
+              <tr class="h-(--row) hover:bg-foreground/3 *:border-t *:border-border">
                 <th class={cell} scope="row">
                   <div class={cellContent}>
                     {actor.type === "Human" ? (
