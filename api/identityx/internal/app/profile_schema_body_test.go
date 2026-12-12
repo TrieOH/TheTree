@@ -20,7 +20,7 @@ func schemaTestRouter(t *testing.T) http.Handler {
 	t.Helper()
 	validator.SetupValidator()
 	st := completedSetup()
-	server := newServer(operations{})
+	server := serverFrom(operations{})
 	return newTestRouter(t, server, httpserver.Primitives{
 		JWT:    mwJWT,
 		APIKey: mwJWT,

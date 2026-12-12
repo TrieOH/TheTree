@@ -177,7 +177,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		openapi.Mount(r, newServer(ops), chains)
+		openapi.Mount(r, serverFrom(ops), chains)
 		return nil
 	}
 }

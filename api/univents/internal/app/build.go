@@ -96,53 +96,53 @@ func Build(cfg config.Config) backend.BuildFunc {
 		})
 		wsOps := ws.New(ws.Deps{Tokens: wsTokensRepo, Purchases: purchasesRepo, Intents: pay, Notifier: notifier})
 
-		srv := &server{
-			eventsHandlers: events.NewHandlers(events.New(events.Deps{
-				Events: eventsRepo, Obj: storage, IDX: d.IDX.Client, Authz: az, Badges: badgesOps, Tx: d.Tx,
-			})),
-			editionsHandlers: editions.NewHandlers(editions.New(editions.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Authz: az, Badges: badgesOps,
-			})),
-			ticketTypesHandlers: ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{
-				Events: eventsRepo, Editions: editionsRepo, TicketTypes: ticketTypesRepo, Authz: az,
-			})),
-			productsHandlers: products.NewHandlers(products.New(products.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Products: productsRepo, Authz: az, Tx: d.Tx,
-			})),
-			programsHandlers: programs.NewHandlers(programs.New(programs.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Programs: programsRepo, Occurrences: programsRepo,
-				Registrations: registrationsRepo, TicketTypes: ticketTypesRepo, Participations: programsRepo,
-				Authz: az, Notifier: notifier, Tx: d.Tx,
-			})),
-			badgesHandlers: badges.NewHandlers(badgesOps),
-			signaturesHandlers: signatures.NewHandlers(signatures.New(signatures.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Signatures: signaturesRepo, Requests: signaturesRepo,
-				Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
-			})),
-			certificationsHandlers: certifications.NewHandlers(certifications.New(certifications.Deps{
+		srv := newServer(
+			badges.NewHandlers(badgesOps),
+			certifications.NewHandlers(certifications.New(certifications.Deps{
 				Events: eventsRepo, Editions: editionsRepo, Certs: certsRepo, Programs: programsRepo,
 				Email: d.Email, Jobs: d.Jobs, Authz: az,
 			})),
-			paymentsHandlers: payments.NewHandlers(payments.New(payments.Deps{
-				Events: eventsRepo, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
-			})),
-			webhooksHandlers: webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				Purchases: purchasesRepo, Registrations: registrationsRepo, ProductPurchases: productsRepo,
-				TicketTypes: ticketTypesRepo, Products: productsRepo, Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx,
-				Secret: cfg.PayssageWebhookSecret,
-			})),
-			checkoutsHandlers: checkouts.NewHandlers(checkouts.New(checkouts.Deps{
+			checkouts.NewHandlers(checkouts.New(checkouts.Deps{
 				Purchases: purchasesRepo, Editions: editionsRepo, Events: eventsRepo, TicketTypes: ticketTypesRepo,
 				Products: productsRepo, Registrations: registrationsRepo, ProductPurchases: productsRepo,
 				Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx, Intents: pay, Payssage: pay,
 				WalletID: cfg.PayssageWalletID, Tokens: wsOps, Actors: actors, Authz: az,
 			})),
-			purchasesHandlers: purchases.NewHandlers(purchases.New(purchases.Deps{Purchases: purchasesRepo})),
-			wsHandlers:        ws.NewHandlers(wsOps),
-			storeHandlers: store.NewHandlers(store.New(store.Deps{
+			editions.NewHandlers(editions.New(editions.Deps{
+				Events: eventsRepo, Editions: editionsRepo, Authz: az, Badges: badgesOps,
+			})),
+			events.NewHandlers(events.New(events.Deps{
+				Events: eventsRepo, Obj: storage, IDX: d.IDX.Client, Authz: az, Badges: badgesOps, Tx: d.Tx,
+			})),
+			payments.NewHandlers(payments.New(payments.Deps{
+				Events: eventsRepo, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
+			})),
+			products.NewHandlers(products.New(products.Deps{
+				Events: eventsRepo, Editions: editionsRepo, Products: productsRepo, Authz: az, Tx: d.Tx,
+			})),
+			programs.NewHandlers(programs.New(programs.Deps{
+				Events: eventsRepo, Editions: editionsRepo, Programs: programsRepo, Occurrences: programsRepo,
+				Registrations: registrationsRepo, TicketTypes: ticketTypesRepo, Participations: programsRepo,
+				Authz: az, Notifier: notifier, Tx: d.Tx,
+			})),
+			purchases.NewHandlers(purchases.New(purchases.Deps{Purchases: purchasesRepo})),
+			signatures.NewHandlers(signatures.New(signatures.Deps{
+				Events: eventsRepo, Editions: editionsRepo, Signatures: signaturesRepo, Requests: signaturesRepo,
+				Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
+			})),
+			store.NewHandlers(store.New(store.Deps{
 				Avail: purchasesRepo, Editions: editionsRepo, Notifier: notifier,
 			})),
-		}
+			ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{
+				Events: eventsRepo, Editions: editionsRepo, TicketTypes: ticketTypesRepo, Authz: az,
+			})),
+			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
+				Purchases: purchasesRepo, Registrations: registrationsRepo, ProductPurchases: productsRepo,
+				TicketTypes: ticketTypesRepo, Products: productsRepo, Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx,
+				Secret: cfg.PayssageWebhookSecret,
+			})),
+			ws.NewHandlers(wsOps),
+		)
 
 		chains, err := d.Chains(d.IDX.Auth)
 		if err != nil {

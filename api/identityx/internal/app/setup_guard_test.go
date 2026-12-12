@@ -18,7 +18,7 @@ import (
 func TestSetupGuardBlocksUntilSetup(t *testing.T) {
 	validator.SetupValidator()
 	st := setup.NewState(func(context.Context) (bool, error) { return false, nil })
-	r := newTestRouter(t, newServer(operations{}), testPrimitives(), st)
+	r := newTestRouter(t, serverFrom(operations{}), testPrimitives(), st)
 
 	// The stub JWT middleware puts no access token in the context, so
 	// after setup logout answers 401 before reaching the nil operations.
