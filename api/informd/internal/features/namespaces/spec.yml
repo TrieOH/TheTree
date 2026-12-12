@@ -235,7 +235,7 @@ components:
 
     CreateNamespaceRequest:
       type: object
-      description: Request body for namespace creation. Mirrors `models.CreateNamespaceRequest`.
+      description: Request body for namespace creation.
       required: [name]
       properties:
         name:
@@ -272,7 +272,7 @@ components:
 
     AddNamespaceMemberRequest:
       type: object
-      description: Request body for adding a namespace member. Mirrors `models.AddNamespaceMemberRequest`.
+      description: Request body for adding a namespace member.
       required: [user_id, role]
       properties:
         user_id:
@@ -286,7 +286,7 @@ components:
 
     RemoveNamespaceMemberRequest:
       type: object
-      description: Request body for removing a namespace member. Mirrors `models.RemoveNamespaceMemberRequest`.
+      description: Request body for removing a namespace member.
       required: [user_id]
       properties:
         user_id:

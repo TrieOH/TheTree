@@ -252,7 +252,7 @@ components:
 
     CreateFormRequest:
       type: object
-      description: Request body for form creation. Mirrors `models.CreateFormRequest`.
+      description: Request body for form creation.
       required: [title]
       properties:
         title:

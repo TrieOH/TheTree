@@ -129,7 +129,7 @@ components:
 
     UpsertProfileSchemaRequest:
       type: object
-      description: Request body for schema upserts. Mirrors `models.UpsertProfileSchemaRequest`.
+      description: Request body for schema upserts.
       required: [schema, active]
       properties:
         schema:

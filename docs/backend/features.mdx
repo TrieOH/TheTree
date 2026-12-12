@@ -72,7 +72,7 @@ func (repo *Repo) List(ctx context.Context, formID uuid.UUID) ([]models.Step, er
 }
 ```
 
-A repo method calls one sqlc query and finishes with `database.One` or `database.Many`. Those map the rows to `models` types and send errors through `dbe`. `dbe` turns "no rows" into `ErrStepNotFound`, and a constraint violation into the named error `app.Constraints()` maps it to. Any other driver error goes up unchanged and is answered as a 500.
+A repo method calls one sqlc query and finishes with `database.One` or `database.Many`. Those map the rows to `models` types and send errors through `dbe`. `dbe` turns "no rows" into `ErrStepNotFound`, and a constraint violation into the named error `problems.Constraints()` maps it to. Any other driver error goes up unchanged and is answered as a 500.
 
 The `var _ ports.StepRepo = (*Repo)(nil)` line makes the build fail if the repo stops satisfying its interface.
 

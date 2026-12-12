@@ -54,6 +54,9 @@ type problem struct {
 	// problem with no Error is answered by the Backend's own mapper.
 	Error  string
 	Detail string
+	// Constraints are the database constraints whose violation the
+	// repos surface as Error (ADR-0016), generated into Constraints.
+	Constraints []string
 
 	xProblem *yaml.Node // the authored x-problem block, kept in the bundle
 	file     string
@@ -74,9 +77,10 @@ type member struct {
 // declared under x-shared-errors in its problems.yml or a feature's
 // spec.yml: generated into its errs package with Detail as its text.
 type sharedError struct {
-	Error   string
-	Detail  string
-	problem *problem // the shared problem, resolved once every file is read
+	Error       string
+	Detail      string
+	Constraints []string // as a problem's
+	problem     *problem // the shared problem, resolved once every file is read
 
 	slug string
 	file string
@@ -100,7 +104,8 @@ type bundler struct {
 	components   map[string][]namedNode
 	problems     []*problem
 	sharedErrors []*sharedError
-	operations   []operation // filled by bundle
+	constraints  []constraint // sorted by name, filled by load
+	operations   []operation  // filled by bundle
 }
 
 func load(specPath string) (*bundler, error) {
@@ -140,7 +145,57 @@ func load(specPath string) (*bundler, error) {
 	if err != nil {
 		return nil, err
 	}
+	err = b.resolveConstraints()
+	if err != nil {
+		return nil, err
+	}
 	return b, nil
+}
+
+// constraint is one database constraint and the named error its violation
+// surfaces as.
+type constraint struct {
+	Name  string
+	Error string
+}
+
+var constraintPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// resolveConstraints gathers the constraints the problems and
+// x-shared-errors declare. Each is declared once, and names a sentinel: a
+// violation carries no members to fill a typed error with.
+func (b *bundler) resolveConstraints() error {
+	where := map[string]string{}
+	add := func(file, owner, errName string, names []string) error {
+		for _, n := range names {
+			if !constraintPattern.MatchString(n) {
+				return fmt.Errorf("%s: %s: constraint %q is not a Postgres identifier", file, owner, n)
+			}
+			if prev, ok := where[n]; ok {
+				return fmt.Errorf("%s: %s: constraint %s is also declared by %s", file, owner, n, prev)
+			}
+			where[n] = owner
+			b.constraints = append(b.constraints, constraint{Name: n, Error: errName})
+		}
+		return nil
+	}
+	for _, p := range b.problems {
+		if len(p.Constraints) > 0 && len(p.Members) > 0 {
+			return fmt.Errorf("%s: %s: a problem with members is answered from a typed error, which a constraint can't fill", p.file, p.Name)
+		}
+		err := add(p.file, p.Name, p.Error, p.Constraints)
+		if err != nil {
+			return err
+		}
+	}
+	for _, e := range b.sharedErrors {
+		err := add(e.file, "x-shared-errors."+e.slug+"."+e.Error, e.Error, e.Constraints)
+		if err != nil {
+			return err
+		}
+	}
+	slices.SortFunc(b.constraints, func(x, y constraint) int { return strings.Compare(x.Name, y.Name) })
+	return nil
 }
 
 func readYAML(path string) (*yaml.Node, error) {
@@ -232,12 +287,30 @@ func (b *bundler) loadSharedErrors(root *yaml.Node, path string) error {
 			return fmt.Errorf("%s: x-shared-errors.%s maps each error to its detail", path, slug)
 		}
 		for k := 0; k < len(errs.Content); k += 2 {
-			b.sharedErrors = append(b.sharedErrors, &sharedError{
-				Error:  errs.Content[k].Value,
-				Detail: oneLine(errs.Content[k+1].Value),
-				slug:   slug,
-				file:   path,
-			})
+			name, v := errs.Content[k].Value, errs.Content[k+1]
+			e := &sharedError{Error: name, slug: slug, file: path}
+			switch v.Kind {
+			case yaml.ScalarNode:
+				e.Detail = oneLine(v.Value)
+			case yaml.MappingNode:
+				var entry struct {
+					Detail      string   `yaml:"detail"`
+					Constraints []string `yaml:"constraints"`
+				}
+				err := v.Decode(&entry)
+				if err != nil {
+					return fmt.Errorf("%s: x-shared-errors.%s.%s: %w", path, slug, name, err)
+				}
+				for j := 0; j < len(v.Content); j += 2 {
+					if key := v.Content[j].Value; key != "detail" && key != "constraints" {
+						return fmt.Errorf("%s: x-shared-errors.%s.%s: unknown key %s (detail, constraints)", path, slug, name, key)
+					}
+				}
+				e.Detail, e.Constraints = oneLine(entry.Detail), entry.Constraints
+			default:
+				return fmt.Errorf("%s: x-shared-errors.%s.%s is its detail, or a mapping of detail and constraints", path, slug, name)
+			}
+			b.sharedErrors = append(b.sharedErrors, e)
 		}
 	}
 	return nil
@@ -301,12 +374,13 @@ func (b *bundler) declared(kind, name string, isProblem bool) bool {
 
 func parseProblem(name string, node, x *yaml.Node) (*problem, error) {
 	var meta struct {
-		Slug        string `yaml:"slug"`
-		Status      int    `yaml:"status"`
-		Title       string `yaml:"title"`
-		Description string `yaml:"description"`
-		Error       string `yaml:"error"`
-		Detail      string `yaml:"detail"`
+		Slug        string   `yaml:"slug"`
+		Status      int      `yaml:"status"`
+		Title       string   `yaml:"title"`
+		Description string   `yaml:"description"`
+		Error       string   `yaml:"error"`
+		Detail      string   `yaml:"detail"`
+		Constraints []string `yaml:"constraints"`
 	}
 	err := x.Decode(&meta)
 	if err != nil {
@@ -326,6 +400,8 @@ func parseProblem(name string, node, x *yaml.Node) (*problem, error) {
 		return nil, fmt.Errorf("%s: x-problem needs a title", name)
 	case meta.Description == "":
 		return nil, fmt.Errorf("%s: x-problem needs a description", name)
+	case len(meta.Constraints) > 0 && meta.Error == "":
+		return nil, fmt.Errorf("%s: constraints name the error their violation surfaces as; x-problem needs an error", name)
 	}
 	p := &problem{
 		Name:        name,
@@ -335,7 +411,8 @@ func parseProblem(name string, node, x *yaml.Node) (*problem, error) {
 		Description: strings.TrimSpace(meta.Description),
 		Error:       meta.Error,
 		Detail:      oneLine(meta.Detail),
-		xProblem:    withoutKeys(x, "error", "detail"),
+		Constraints: meta.Constraints,
+		xProblem:    withoutKeys(x, "error", "detail", "constraints"),
 	}
 	for k := 0; k < len(node.Content); k += 2 {
 		switch key := node.Content[k].Value; key {
@@ -512,6 +589,10 @@ func (b *bundler) bundle() ([]byte, error) {
 			set(into, c.name, c.node)
 		}
 	}
+	err := mirrorsCheck(schemas)
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range b.problems {
 		name := p.Name + problemSuffix
 		if get(schemas, name) != nil || get(responses, name) != nil {
@@ -526,7 +607,7 @@ func (b *bundler) bundle() ([]byte, error) {
 		))
 	}
 
-	err := b.operationResponses()
+	err = b.operationResponses()
 	if err != nil {
 		return nil, err
 	}
@@ -540,6 +621,29 @@ func (b *bundler) bundle() ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), enc.Close()
+}
+
+var mirrorsRe = regexp.MustCompile("Mirrors `(models\\.\\w+)`")
+
+// mirrorsCheck keeps a schema's "Mirrors `models.X`" note true: the schema
+// must map to that model (x-go-type), or the note names a Go type the
+// generated code never uses. The note shows in the published reference, so
+// a stale one misleads readers.
+func mirrorsCheck(schemas *yaml.Node) error {
+	for i := 0; i < len(schemas.Content); i += 2 {
+		name, node := schemas.Content[i].Value, schemas.Content[i+1]
+		desc := get(node, "description")
+		if desc == nil {
+			continue
+		}
+		for _, m := range mirrorsRe.FindAllStringSubmatch(desc.Value, -1) {
+			goType := get(node, "x-go-type")
+			if goType == nil || goType.Value != m[1] {
+				return fmt.Errorf("schema %s says it mirrors %s, but its x-go-type doesn't name it; map it with x-go-type or drop the note", name, m[1])
+			}
+		}
+	}
+	return nil
 }
 
 // schema expands p into its full problem schema: the base Problem with

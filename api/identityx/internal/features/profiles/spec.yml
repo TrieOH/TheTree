@@ -225,7 +225,7 @@ components:
 
     UpsertProfileRequest:
       type: object
-      description: Request body for profile upserts. Mirrors `models.UpsertProfileRequest`.
+      description: Request body for profile upserts.
       required: [profile]
       properties:
         handle:

@@ -171,7 +171,7 @@ components:
   schemas:
     CreateFieldRequest:
       type: object
-      description: Request body for field creation. Mirrors `models.CreateFieldRequest`.
+      description: Request body for field creation.
       required: [key, title, position_hint, required, type]
       properties:
         key:

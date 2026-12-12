@@ -207,7 +207,7 @@ components:
 
     CreateOrganizationRequest:
       type: object
-      description: Request body for organization creation. Mirrors `models.CreateOrganizationRequest`.
+      description: Request body for organization creation.
       required: [name, slug]
       properties:
         name:
@@ -247,7 +247,7 @@ components:
 
     AddOrganizationMemberRequest:
       type: object
-      description: Request body for adding an organization member. Mirrors `models.AddOrganizationMemberRequest`.
+      description: Request body for adding an organization member.
       required: [actor_email, role]
       properties:
         actor_email:
@@ -263,7 +263,7 @@ components:
 
     RemoveOrganizationMemberRequest:
       type: object
-      description: Request body for removing an organization member. Mirrors `models.RemoveOrganizationMemberRequest`.
+      description: Request body for removing an organization member.
       required: [actor_email]
       properties:
         actor_email:

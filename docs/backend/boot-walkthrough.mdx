@@ -32,7 +32,7 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, app.Constraints()),
+			postgres.Module(cfg.Postgres, problems.Constraints()),
 			identityx.Module(cfg.IdentityX),
 		},
 		Build:    app.Build,
@@ -114,7 +114,7 @@ type Module struct {
 }
 ```
 
-**`app.Constraints()`** maps each named constraint in Informd's schema to the error it should become. It's covered in [Errors](/docs/backend/errors).
+**`problems.Constraints()`** maps each named constraint in Informd's schema to the error it should become. `just gen` writes it from the constraints the spec lists next to each error. It's covered in [Errors](/docs/backend/errors).
 
 **`problems.Mapper(nil)`** and **`problems.Docs`** come from `internal/problems/problems.gen.go`, generated from the spec. The mapper turns any error into its problem. `nil` means Informd has no hand-written cases to add. Payssage passes `errmap.Problem` here instead.
 
@@ -246,7 +246,7 @@ Open: func(ctx context.Context, d *backend.Deps) (backend.Close, error) {
 },
 ```
 
-`SetupDB` waits up to 30 seconds for Postgres to answer. That matters on Neon, which can be asleep too. Then it checks that the constraint map from `app.Constraints()` still matches the real schema:
+`SetupDB` waits up to 30 seconds for Postgres to answer. That matters on Neon, which can be asleep too. Then it checks that the constraint map from `problems.Constraints()` still matches the real schema:
 
 ```go
 // lib/go/database/config.go

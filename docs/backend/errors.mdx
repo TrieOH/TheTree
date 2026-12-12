@@ -129,17 +129,20 @@ dbe: database.NewErrorHandler(errs.ErrStepNotFound),
 It handles a driver error like this:
 
 - **No rows** becomes the resource's not-found error, which is answered as `not-found` with the error's text.
-- **A violated constraint** becomes the named error `app.Constraints()` maps it to:
+- **A violated constraint** becomes the named error the spec declares it with. The problem lists it under `constraints`, and `just gen` writes the map `problems.Constraints()`:
 
-  ```go
-  // api/informd/internal/app/constraints.go
-  "uniq_form_name_per_namespace": errs.ErrFormNameTaken,
+  ```yaml
+  # api/informd/problems.yml
+  error: ErrFormNameTaken
+  constraints: [uniq_form_name_per_namespace]
   ```
 
-- **A constraint missing from that map** is answered as a 500. The boot logs a warning when the map and the schema drift apart, and `TestConstraintsMatchSchema` fails before a deploy.
+  An error under `x-shared-errors` takes the same list, written as `{detail: ..., constraints: [...]}`.
+
+- **A constraint the spec doesn't name** is answered as a 500. The boot logs a warning when the map and the schema drift apart, and `TestConstraintsMatchSchema` fails before a deploy.
 - **Anything else** is returned as it is, and answered as a 500.
 
-So name every constraint in a migration, and add it to `Constraints()` with the error it means.
+So name every constraint in a migration, and list it in the spec with the error it means.
 
 Errors that only say "this resource doesn't exist" don't need a problem of their own. List them under `x-shared-errors` in the backend's `problems.yml`, and they're answered with the shared `not-found`:
 

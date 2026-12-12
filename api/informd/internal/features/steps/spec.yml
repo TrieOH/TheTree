@@ -96,7 +96,7 @@ components:
   schemas:
     CreateStepRequest:
       type: object
-      description: Request body for step creation. Mirrors `models.CreateStepRequest`.
+      description: Request body for step creation.
       required: [title, position_hint]
       properties:
         title:

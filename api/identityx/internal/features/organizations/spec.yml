@@ -307,7 +307,7 @@ components:
 
     CreateOrganizationRequest:
       type: object
-      description: Request body for organization creation. Mirrors `models.CreateOrganizationRequest`.
+      description: Request body for organization creation.
       required: [name, slug]
       properties:
         name:
@@ -351,7 +351,7 @@ components:
 
     AddOrganizationMemberRequest:
       type: object
-      description: Request body for adding an organization member. Mirrors `models.AddOrganizationMemberRequest`.
+      description: Request body for adding an organization member.
       required: [actor_email, role]
       properties:
         actor_email:
@@ -367,7 +367,7 @@ components:
 
     RemoveOrganizationMemberRequest:
       type: object
-      description: Request body for removing an organization member. Mirrors `models.RemoveOrganizationMemberRequest`.
+      description: Request body for removing an organization member.
       required: [actor_email]
       properties:
         actor_email:
@@ -379,7 +379,7 @@ components:
 
     CreateOrgProjectRequest:
       type: object
-      description: Request body for organization project creation. Mirrors `models.CreateOrgProjectRequest`.
+      description: Request body for organization project creation.
       required: [name, brand_slug]
       properties:
         name:
@@ -397,7 +397,7 @@ components:
 
     AddOrgProjectMemberRequest:
       type: object
-      description: Request body for adding an org project member. Mirrors `models.AddOrgProjectMemberRequest`.
+      description: Request body for adding an org project member.
       required: [actor_email, role]
       properties:
         actor_email:
@@ -413,7 +413,7 @@ components:
 
     RemoveOrgProjectMemberRequest:
       type: object
-      description: Request body for removing an org project member. Mirrors `models.RemoveOrgProjectMemberRequest`.
+      description: Request body for removing an org project member.
       required: [actor_email]
       properties:
         actor_email:

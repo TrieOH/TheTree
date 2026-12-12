@@ -20,7 +20,7 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, app.Constraints()),
+			postgres.Module(cfg.Postgres, problems.Constraints()),
 			identityx.Module(cfg.IdentityX),
 		},
 		Build:    app.Build,

@@ -192,6 +192,16 @@ func (b *bundler) goSource() ([]byte, error) {
 	}
 	s.WriteString("\treturn nil\n}\n")
 
+	s.WriteString("\n// Constraints maps every database constraint the spec declares to the\n")
+	s.WriteString("// named error its violation surfaces as (ADR-0016); the postgres module\n")
+	s.WriteString("// takes it at boot. Each Backend's TestConstraintsMatchSchema fails when it\n")
+	s.WriteString("// and the schema drift apart.\n")
+	s.WriteString("func Constraints() database.ConstraintErrors {\n\treturn database.ConstraintErrors{\n")
+	for _, c := range b.constraints {
+		fmt.Fprintf(&s, "\t\t%q: errs.%s,\n", c.Name, c.Error)
+	}
+	s.WriteString("\t}\n}\n")
+
 	s.WriteString("\n// Docs documents every declared problem, for GET /problems/{slug}.\n")
 	s.WriteString("var Docs = []httpserver.ProblemDoc{\n")
 	for _, p := range b.problems {
