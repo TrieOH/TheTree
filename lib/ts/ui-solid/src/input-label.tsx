@@ -12,6 +12,8 @@ export type InputLabelVariant =
 
 export interface InputLabelProps extends InputProps {
   label: JSX.Element;
+  /** Optional control inside the trailing edge of the field. */
+  endAdornment?: JSX.Element;
   /** Classes for the visible label text. */
   labelClass?: string;
   /** Classes for the input itself. `class` styles the wrapper. */
@@ -88,6 +90,7 @@ export function InputLabel(props: InputLabelProps) {
             variant() !== "underline" &&
               "focus:inset-ring-1 focus:inset-ring-primary aria-invalid:focus:inset-ring-destructive",
             inputClasses[variant()],
+            props.endAdornment && "pe-12",
             props.inputClass,
           )}
         />
@@ -107,6 +110,11 @@ export function InputLabel(props: InputLabelProps) {
             </span>
           </Show>
         </label>
+        <Show when={props.endAdornment}>
+          <div class={cn("absolute end-1 flex items-center", variant() === "outlined-top" ? "bottom-0 h-12" : variant() === "underline" ? "bottom-0 h-10" : "inset-y-0")}>
+            {props.endAdornment}
+          </div>
+        </Show>
       </div>
       <Show
         when={props.error}
