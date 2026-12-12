@@ -18,6 +18,8 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   const authRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const apiHosts = new Set();
+  let uploadedPhoto;
+  const photoPath = "/storage/avatars/12345678-1234-1234-1234-123456789abc.webp";
   const organizations = [];
   const projects = [
     {
@@ -35,6 +37,20 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   };
   await page.route("**/*", async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
+    if (host === origin && pathname === "/storage/image/preprocess") {
+      const request = route.request();
+      assert.match(request.headers().authorization, /^Bearer /);
+      const body = await new Response(request.postDataBuffer(), {
+        headers: { "Content-Type": request.headers()["content-type"] },
+      }).formData();
+      assert.equal(body.get("field"), "pfpUrl");
+      const file = body.get("file");
+      assert.equal(file.type, "image/webp");
+      uploadedPhoto = Buffer.from(await file.arrayBuffer());
+      return route.fulfill({ json: { approved: true, key: photoPath } });
+    }
+    if (host === origin && pathname === photoPath)
+      return route.fulfill({ contentType: "image/webp", body: uploadedPhoto });
     if (host === origin) return route.continue();
     if (pathname === "/actors/demo/profile") {
       if (route.request().method() === "PUT")
@@ -215,10 +231,12 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     buffer: Buffer.from(png.split(",")[1], "base64"),
   });
   await visible("Change photo");
+  assert.equal(uploadedPhoto, undefined);
   await click("Save changes");
   const avatar = page.locator('header [aria-label="Account menu"] img');
   await avatar.waitFor();
-  assert.match(profile.pfp_url, /^data:image\/webp;base64,/);
+  assert.equal(profile.pfp_url, photoPath);
+  await avatar.evaluate((image) => image.decode());
   assert.equal(profile.handle, "demo");
   assert.deepEqual(profile.profile, {
     locale: "pt-BR",
@@ -248,6 +266,16 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   assert.equal(await projectsTab.getAttribute("aria-selected"), "true");
   await membersTab.click();
   await visible("org-member");
+  const memberSearch = page.getByRole("searchbox", { name: "Search organization members" });
+  await page.getByLabel("Filter by role").click();
+  await page.getByRole("option", { name: "Owner" }).click();
+  await visible("No members match your filters.");
+  await memberSearch.fill("missing");
+  await click("Clear filters");
+  await visible("org-member");
+  assert.equal(await memberSearch.inputValue(), "");
+  await memberSearch.fill("missing");
+  await visible("No members match your filters.");
   await page.getByRole("button", { name: /^Add member/ }).click();
   await page.getByRole("dialog").waitFor();
   const memberRole = page.getByLabel("Member role");
@@ -256,6 +284,11 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   assert.match(await memberRole.innerText(), /Admin/);
   await page.keyboard.press("Escape");
   await projectsTab.click();
+  const search = page.getByRole("searchbox", { name: "Search organization projects" });
+  await search.fill("missing");
+  await visible("No projects match your filters.");
+  await click("Clear search");
+  await visible("Second app");
   await click("Toggle color theme");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   await create("project", "Test App", "testapp");

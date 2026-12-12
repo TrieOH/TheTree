@@ -35,6 +35,7 @@ export function Records<T>(props: {
   tableClass?: string;
   grid?: {
     leading: () => JSX.Element;
+    empty: (clearSearch: () => void) => JSX.Element;
     card: (item: T) => JSX.Element;
   };
   hideHeading?: boolean;
@@ -52,6 +53,7 @@ export function Records<T>(props: {
             : (count) => <RecordsHeader title={props.title} count={count} />
         }
         filterValue={query()}
+        filterDebounceMs={props.grid ? 0 : undefined}
         onFilterChange={searchable() ? setQuery : undefined}
         filterPlaceholder={"Search " + props.title.toLowerCase()}
         filterFields={props.filterFields}
@@ -87,10 +89,8 @@ export function Records<T>(props: {
           )
         }
         emptyState={
-          props.grid && !searchable() ? (
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17.5rem),1fr))] gap-4">
-              {props.grid.leading()}
-            </div>
+          props.grid ? (
+            props.grid.empty(() => setQuery(""))
           ) : (
             <div
               role="status"

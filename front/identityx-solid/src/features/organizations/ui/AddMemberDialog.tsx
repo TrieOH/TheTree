@@ -5,16 +5,12 @@ import {
   Combobox,
   Dialog,
   FormError,
-  Input,
-  Label,
+  InputLabel,
   toast,
 } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
 import UserPlus from "~icons/lucide/user-plus";
 import { httpStatus } from "@/features/admin/shell/errors";
-
-const fieldClass =
-  "h-10 rounded-md border-border bg-background px-3 text-sm shadow-none hover:bg-background hover:border-input focus-visible:border-accent focus-visible:ring-accent/20 focus-visible:ring-offset-0 aria-invalid:border-destructive";
 
 const roleOptions = [
   { value: "member", label: "Member — Access assigned projects" },
@@ -115,30 +111,24 @@ export function AddMemberDialog(props: {
           void submit();
         }}
       >
-        <div class="grid gap-1.5">
-          <Label for={formId + "-email"}>
-            Email address <span aria-hidden="true" class="text-destructive">*</span>
-          </Label>
-          <Input
-            id={formId + "-email"}
-            class={fieldClass}
-            name="actor_email"
-            type="email"
-            placeholder="member@company.com"
-            required
-            disabled={saving()}
-            value={email()}
-            aria-invalid={!!emailError()}
-            aria-describedby={emailError() ? formId + "-error" : undefined}
-            onInput={(e) => setEmail(e.currentTarget.value)}
-          />
-          <FormError id={formId + "-error"}>{emailError()}</FormError>
-        </div>
-
-        <div class="grid gap-1.5">
-          <Label>Role</Label>
+        <InputLabel
+          variant="filled"
+          shape="soft"
+          inputClass="border-border focus:border-accent/70"
+          name="actor_email"
+          type="email"
+          label="Email address"
+          placeholder="member@company.com"
+          required
+          disabled={saving()}
+          value={email()}
+          error={emailError()}
+          onInput={(e) => setEmail(e.currentTarget.value)}
+        />
+        <div class="relative">
           <Combobox
-            triggerClass={fieldClass}
+            shape="soft"
+            triggerClass="h-13 bg-muted/40 px-3.5 pt-4 pb-1 hover:bg-muted/40 focus:border-accent/70 focus:bg-muted/60 focus-visible:ring-0 aria-expanded:border-accent/70"
             dropdownClass="z-100"
             aria-label="Member role"
             placeholder="Select a role"
@@ -150,6 +140,12 @@ export function AddMemberDialog(props: {
                 setRole(value);
             }}
           />
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute start-3.5 top-1.5 text-[10px] font-semibold tracking-wider text-primary/70"
+          >
+            Role
+          </span>
         </div>
 
         <FormError>{error()}</FormError>

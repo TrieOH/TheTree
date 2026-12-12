@@ -13,11 +13,16 @@ import {
   Show,
   createSignal,
   createUniqueId,
+  onCleanup,
   onSettled,
   untrack,
 } from "solid-js";
+import { PhotoRejected, uploadPhoto } from "@/features/profiles/api/photo";
+import { profileKeys } from "@/features/profiles/api";
+import { appQueryClient } from "@/shared/lib/query-client";
 import LogOut from "~icons/lucide/log-out";
 import User from "~icons/lucide/user-round-pen";
+import Trash from "~icons/lucide/trash-2";
 import Camera from "~icons/lucide/camera";
 
 type Profile = {
@@ -70,11 +75,16 @@ export function Account() {
         width={240}
         class="p-2 font-body text-sm"
         trigger={(trigger) => (
-          <button {...trigger} aria-label="Account menu" class="rounded-full">
+          <button
+            {...trigger}
+            aria-label="Account menu"
+            class="grid size-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-foreground/10 aria-expanded:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-accent"
+          >
             <Avatar
               name={displayName(profile()) || email}
               src={profile()?.pfp_url || undefined}
-              class="size-8 rounded-full border-0 bg-accent/15 text-accent"
+              shape="pill"
+              class="size-8 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
             />
           </button>
         )}
@@ -150,7 +160,7 @@ export function Account() {
   );
 }
 
-async function thumbnail(file: File) {
+async function thumbnail(file: Blob) {
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
@@ -169,7 +179,14 @@ async function thumbnail(file: File) {
       256,
       256,
     );
-    return canvas.toDataURL("image/webp", 0.84);
+    return new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (blob) =>
+          blob ? resolve(blob) : reject(new Error("Image encoding failed")),
+        "image/webp",
+        0.84,
+      ),
+    );
   } finally {
     bitmap.close();
   }
@@ -185,10 +202,23 @@ function ProfileEditor(props: {
   const formId = createUniqueId();
   const [name, setName] = createSignal(untrack(() => displayName(props.data)));
   const [photo, setPhoto] = createSignal(untrack(() => props.data.pfp_url));
+  let preview: string | undefined;
+  let pendingPhoto: Blob | undefined;
+  let disposed = false;
+  function clearPreview() {
+    if (preview) URL.revokeObjectURL(preview);
+    preview = undefined;
+    pendingPhoto = undefined;
+  }
+  onCleanup(() => {
+    disposed = true;
+    clearPreview();
+  });
   const [processing, setProcessing] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal("");
   const busy = () => processing() || saving();
+  const [dragging, setDragging] = createSignal(false);
   let input!: HTMLInputElement;
   async function choose(file?: File) {
     if (!file || busy()) return;
@@ -202,7 +232,12 @@ function ProfileEditor(props: {
     }
     setProcessing(true);
     try {
-      setPhoto(await thumbnail(file));
+      const image = await thumbnail(file);
+      if (disposed) return;
+      clearPreview();
+      pendingPhoto = image;
+      preview = URL.createObjectURL(image);
+      setPhoto(preview);
     } catch {
       setError("Could not read this image. Try another photo.");
     } finally {
@@ -217,10 +252,31 @@ function ProfileEditor(props: {
     if (name().trim()) profile.display_name = name().trim();
     else delete profile.display_name;
     try {
+      let current = photo();
+      if (pendingPhoto || current?.startsWith("data:")) {
+        try {
+          let image = pendingPhoto;
+          if (!image && current?.startsWith("data:image/")) {
+            const legacy = await fetch(current);
+            image = await thumbnail(await legacy.blob());
+          }
+          if (!image) throw new Error("Invalid profile photo");
+          current = await uploadPhoto(image);
+          setPhoto(current);
+          clearPreview();
+        } catch (error) {
+          setError(
+            error instanceof PhotoRejected
+              ? "Photo not approved. Choose another image."
+              : "Could not upload your photo. Please try again.",
+          );
+          return;
+        }
+      }
       const result = await auth.upsertPlatformProfile(props.actorId, {
         profile,
         handle: props.data.handle,
-        pfp_url: photo(),
+        pfp_url: current,
       });
       if (!result.success) {
         setError(
@@ -231,6 +287,7 @@ function ProfileEditor(props: {
         return;
       }
       props.saved(result.data);
+      void appQueryClient.invalidateQueries({ queryKey: profileKeys.all });
       props.close();
       toast.success("Profile saved.");
     } catch {
@@ -269,60 +326,83 @@ function ProfileEditor(props: {
           void save();
         }}
       >
-        <div class="flex flex-wrap items-center gap-4">
-          <Avatar
-            name={name() || props.data.handle || "Profile"}
-            src={photo() || undefined}
-            class="size-20 rounded-full border-accent/20 bg-accent/10 text-xl text-accent"
-          />
-          <div class="min-w-0 flex-1 basis-40">
-            <input
-              hidden
-              type="file"
-              ref={(el) => {
-                input = el;
-              }}
-              accept="image/png,image/jpeg,image/webp"
-              aria-label="Profile photo"
-              onChange={(e) => {
-                void choose(e.currentTarget.files?.[0]);
-                e.currentTarget.value = "";
-              }}
-            />
-            <div class="flex flex-wrap items-center gap-1">
-              <Button
+        <div class="grid gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-medium">Profile photo</span>
+            <Show when={photo()}>
+              <button
                 type="button"
-                size="sm"
-                variant="outline"
+                class="inline-flex items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted-foreground hover:text-destructive disabled:opacity-50"
                 disabled={busy()}
-                onClick={() => input.click()}
+                onClick={() => {
+                  clearPreview();
+                  setPhoto("");
+                  setError("");
+                }}
               >
-                <Camera class="size-4" />
+                <Trash class="size-3.5" aria-hidden="true" />
+                Remove
+              </button>
+            </Show>
+          </div>
+          <input
+            hidden
+            type="file"
+            ref={(el) => {
+              input = el;
+            }}
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Profile photo"
+            onChange={(e) => {
+              void choose(e.currentTarget.files?.[0]);
+              e.currentTarget.value = "";
+            }}
+          />
+          <button
+            type="button"
+            aria-label={photo() ? "Change photo" : "Add photo"}
+            class="group flex w-full items-center gap-4 rounded-lg border border-dashed border-input bg-background/50 p-4 text-left transition-colors hover:border-accent/60 hover:bg-accent/5 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 data-[dragging=true]:border-accent data-[dragging=true]:bg-accent/10"
+            data-dragging={dragging()}
+            disabled={busy()}
+            onClick={() => input.click()}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              void choose(event.dataTransfer?.files[0]);
+            }}
+          >
+            <span class="pointer-events-none relative shrink-0">
+              <Avatar
+                name={name() || props.data.handle || "Profile"}
+                src={photo() || undefined}
+                shape="pill"
+                class="size-16 border-border bg-accent/10 text-xl text-accent"
+              />
+              <span class="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full border-2 border-card bg-accent text-accent-foreground">
+                <Camera class="size-3.5" aria-hidden="true" />
+              </span>
+            </span>
+            <span class="pointer-events-none grid min-w-0 gap-1">
+              <span class="font-medium">
                 {processing()
                   ? "Preparing…"
-                  : photo()
-                    ? "Change photo"
-                    : "Add photo"}
-              </Button>
-              <Show when={photo()}>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy()}
-                  onClick={() => {
-                    setPhoto("");
-                    setError("");
-                  }}
-                >
-                  Remove
-                </Button>
-              </Show>
-            </div>
-            <p class="mt-2 text-xs text-muted-foreground">
-              PNG, JPEG or WebP · 5 MB max
-            </p>
-          </div>
+                  : dragging()
+                    ? "Drop photo here"
+                    : photo()
+                      ? "Change photo"
+                      : "Add photo"}
+              </span>
+              <span class="text-xs leading-relaxed text-muted-foreground">
+                <span class="hidden sm:block">Click or drop an image here</span>
+                PNG, JPEG or WebP · Up to 5 MB
+              </span>
+            </span>
+          </button>
         </div>
         <InputLabel
           variant="filled"

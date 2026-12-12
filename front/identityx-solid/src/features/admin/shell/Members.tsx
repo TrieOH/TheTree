@@ -18,6 +18,8 @@ import {
   directoryCardFooter,
   NewEntryCard,
 } from "../directory/DirectoryCard";
+import { DirectoryEmptyState } from "../directory/DirectoryEmptyState";
+import Users from "~icons/lucide/users";
 import Crown from "~icons/lucide/crown";
 import Shield from "~icons/lucide/shield";
 import User from "~icons/lucide/user";
@@ -194,6 +196,25 @@ export function Members(props: {
           ? {
               leading: () => (
                 <NewEntryCard kind="member" onClick={() => props.onAdd?.()} />
+              ),
+              empty: (clearSearch) => (
+                <DirectoryEmptyState
+                  icon={<Users class="size-6 text-accent" />}
+                  title="No members yet"
+                  description="Add someone to this organization."
+                  plural="members"
+                  actionLabel="Add member"
+                  create={() => props.onAdd?.()}
+                  clearLabel={roleFilter() ? "Clear filters" : "Clear search"}
+                  clear={
+                    props.data.length
+                      ? () => {
+                          clearSearch();
+                          setRoleFilter("");
+                        }
+                      : undefined
+                  }
+                />
               ),
               card: (item) => (
                 <Card class={directoryCardLayout}>

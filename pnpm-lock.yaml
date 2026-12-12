@@ -708,15 +708,24 @@ importers:
       '@trieoh/identityx-api':
         specifier: workspace:*
         version: link:../../lib/ts/identityx
+      '@trieoh/identityx-sdk-ts':
+        specifier: workspace:*
+        version: link:../../sdk/ts/identityx
       '@trieoh/identityx-sdk-ts-solid':
         specifier: workspace:*
         version: link:../../sdk/ts/identityx-solid
       '@trieoh/ui-solid':
         specifier: workspace:*
         version: link:../../lib/ts/ui-solid
+      aws4fetch:
+        specifier: 'catalog:'
+        version: 1.0.20
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
       solid-js:
         specifier: catalog:solid
         version: 2.0.5

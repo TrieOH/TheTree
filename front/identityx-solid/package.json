@@ -32,10 +32,13 @@
     "@tanstack/solid-router": "catalog:solid",
     "@trieoh/front-core-solid": "workspace:*",
     "@trieoh/identityx-api": "workspace:*",
+    "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
     "@trieoh/ui-solid": "workspace:*",
+    "aws4fetch": "catalog:",
+    "class-variance-authority": "catalog:",
+    "effect": "catalog:",
     "solid-js": "catalog:solid",
-    "unplugin-icons": "catalog:",
-    "class-variance-authority": "catalog:"
+    "unplugin-icons": "catalog:"
   }
 }
