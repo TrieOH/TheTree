@@ -48,39 +48,39 @@ test("IdentityX home and auth with the UI library", async (t) => {
   await page.goto("/");
   await click("Toggle color theme");
   await page.goto("/auth");
-  await visible("Continuar com Google");
+  await visible("Continue with Google");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
   const form = page.locator("form");
   const fullForm = await form.innerText();
-  assert.match(fullForm, /E-mail.*Senha.*Entrar.*Google.*GitHub/s);
+  assert.match(fullForm, /Email.*Password.*Sign in.*Google.*GitHub/s);
   // Old preview links must render the same login page.
   await page.goto("/auth?compact&card");
-  await visible("Continuar com Google");
+  await visible("Continue with Google");
   assert.equal(await form.innerText(), fullForm);
-  await click("Entrar");
+  await click("Sign in");
   await page.getByRole("alert").first().waitFor();
-  await click("Mostrar senha");
+  await click("Show password");
   await page.locator("input[name=password][type=text]").waitFor();
-  await click("Cadastre-se");
-  await visible("Criar sua conta");
+  await click("Sign up");
+  await visible("Create your account");
   await email.fill("demo@example.org");
-  await click("Criar conta");
-  await visible("A senha deve ter pelo menos 8 caracteres");
+  await click("Create account");
+  await visible("Use at least 8 characters");
 
   await page.goto("/auth");
-  await click("Esqueceu a senha?");
-  await visible("Recuperar senha");
+  await click("Forgot password?");
+  await visible("Forgot your password?");
   await email.fill("demo@example.org");
-  await click("Enviar link de recuperação");
-  await visible("Link enviado para o seu e-mail.");
+  await click("Send reset link");
+  await visible("Check your email for a reset link.");
   for (const [path, title] of Object.entries({
-    setup: "Configuração Inicial",
-    "verify?token=demo": "Tudo certo!",
-    "verify-email": "Link inválido",
-    "reset-password?token=demo": "Redefinir senha",
-    "resend-verification": "Reenviar verificação",
-    "github/callback?code=demo&state=demo": "Bem-vindo de volta",
+    setup: "Initial setup",
+    "verify?token=demo": "Email verified",
+    "verify-email": "Invalid or incomplete link",
+    "reset-password?token=demo": "Reset password",
+    "resend-verification": "Resend verification email",
+    "github/callback?code=demo&state=demo": "Welcome back",
   })) {
     await page.goto("/auth/" + path);
     await visible(title);
@@ -88,7 +88,7 @@ test("IdentityX home and auth with the UI library", async (t) => {
   await page.goto("/auth?redirect=%2F%23faq");
   await email.fill("demo@example.org");
   await page.locator("input[name=password]").fill("example-only");
-  await click("Entrar");
+  await click("Sign in");
   await page.waitForURL(origin + "/#faq");
   assert.deepEqual(errors, []);
 });

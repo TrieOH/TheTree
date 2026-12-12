@@ -4,7 +4,7 @@ import { AuthUIProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { safeDestination } from "@/features/auth/returnTo";
 
 export const Route = createFileRoute("/auth")({
-  head: () => ({ meta: [{ title: "Entrar - IdentityX" }] }),
+  head: () => ({ meta: [{ title: "Sign in - IdentityX" }] }),
   validateSearch: (search: { redirect?: unknown }): { redirect?: string } => ({
     redirect: safeDestination(search.redirect),
   }),
@@ -15,13 +15,13 @@ function AuthPage() {
   return (
     <main
       id="main-content"
-      lang="pt-BR"
+      lang="en"
       class="ix relative isolate bg-background font-body text-base tracking-[-0.018em] text-foreground"
     >
       <div class="absolute top-4 right-4 z-20">
-        <ThemeToggle label="Alternar tema" />
+        <ThemeToggle label="Toggle color theme" />
       </div>
-      <AuthUIProvider>
+      <AuthUIProvider locale="en">
         <Outlet />
       </AuthUIProvider>
     </main>

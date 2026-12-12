@@ -100,7 +100,7 @@ const controls = {
 
 Available entries are `Heading`, `EmailSummary`, `Input`, `Button`, `OAuthProviderButton`, `Divider`, `LinkButton`, `Notice` and `DataView` (profile and introspection results). Import the corresponding defaults such as `DefaultButton` to wrap them. Keep non-submit actions as `type="button"`.
 
-Compact sign-in and registration collect email first. Omit `providers` for discovery or pass an empty array to hide social login. Use `initialView`, `class`, `align`, `background`, `icon`, `backLink` and `backLinkPosition` to compose the page. For custom flows, use `useAuth().auth` directly. The built-in form copy is Brazilian Portuguese.
+Compact sign-in and registration collect email first. Omit `providers` for discovery or pass an empty array to hide social login. Use `initialView`, `class`, `align`, `background`, `icon`, `backLink` and `backLinkPosition` to compose the page. For custom flows, use `useAuth().auth` directly. Set `locale="en"` on `ModernAuth` or `AuthUIProvider` to use English throughout the forms, including validation. The default remains `pt-BR` for existing apps. API error messages come from the server.
 
 Override the page copy per view without replacing the heading renderer. Field labels and validation messages still use the built-in language unless handled by custom controls.
 

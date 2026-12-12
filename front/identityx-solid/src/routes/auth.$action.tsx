@@ -50,14 +50,14 @@ function Setup() {
         else void navigate({ to: "/auth", replace: true });
       })
       .catch(() => {
-        toast.error("Não foi possível consultar a configuração.");
+        toast.error("Could not check setup status.");
         void navigate({ to: "/auth", replace: true });
       });
   });
   return (
     <Show
       when={pending()}
-      fallback={<p role="status">Verificando configuração…</p>}
+      fallback={<p role="status">Checking setup…</p>}
     >
       <ModernSetup
         onFailed={failed}
@@ -79,18 +79,18 @@ function ActionPage() {
             <Setup />
           </Match>
           <Match when={action() === "forgot-password"}>
-            <PageHeader title="Recuperar senha" />
+            <PageHeader title="Forgot your password?" />
             <ModernForgotPassword onFailed={failed} />
           </Match>
           <Match when={action() === "resend-verification"}>
-            <PageHeader title="Reenviar verificação" />
+            <PageHeader title="Resend verification email" />
             <ModernResendVerification onFailed={failed} />
           </Match>
           <Match when={!search().token}>
-            <Callout tone="destructive">Link inválido ou incompleto.</Callout>
+            <Callout tone="destructive">Invalid or incomplete link.</Callout>
           </Match>
           <Match when={action() === "reset-password" || action() === "reset"}>
-            <PageHeader title="Redefinir senha" />
+            <PageHeader title="Reset password" />
             <ModernResetPassword token={search().token} onFailed={failed} />
           </Match>
           <Match when={action() === "verify-email" || action() === "verify"}>
@@ -101,7 +101,7 @@ function ActionPage() {
           to="/auth"
           class="block text-center text-sm text-accent hover:underline"
         >
-          Voltar ao login
+          Back to sign in
         </Link>
       </div>
     </AuthLayout>

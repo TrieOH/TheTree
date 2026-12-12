@@ -4,7 +4,12 @@ import { Key } from "./Shared/Icons";
 import { AuthLayout } from "./Shared/AuthLayout";
 import { Heading, LinkButton } from "./Shared/Misc";
 import { AnimatedHeight, ViewTransition } from "./Shared/motion";
-import { AuthUIProvider, useAuthUI, type AuthUIComponents } from "./Shared/ui";
+import {
+  AuthUIProvider,
+  useAuthUI,
+  type AuthUIComponents,
+  type AuthLocale,
+} from "./Shared/ui";
 import { ModernSignIn } from "./ModernSignIn";
 import { ModernSignUp } from "./ModernSignUp";
 import { ModernForgotPassword } from "./ModernForgotPassword";
@@ -13,6 +18,7 @@ export type AuthView = "signin" | "signup" | "forgot-password";
 
 export interface ModernAuthProps {
   initialView?: AuthView;
+  locale?: AuthLocale;
   /** Customize the title, subtitle and navigation copy for each view. */
   labels?: Partial<Record<AuthView, Partial<AuthViewLabels>>>;
   onLoginSuccess?: () => Promise<void>;
@@ -47,27 +53,27 @@ export interface AuthViewLabels {
 
 const viewConfig = {
   signin: {
-    title: "Bem-vindo de volta",
-    subtitle: "Entre com suas credenciais para acessar a plataforma",
-    toggleLabel: "Ainda não tem uma conta?",
-    toggleAction: "Cadastre-se",
+    title: "welcome",
+    subtitle: "welcomeDescription",
+    toggleLabel: "newUser",
+    toggleAction: "register",
     toggleTo: "signup" as const,
   },
   signup: {
-    title: "Criar sua conta",
-    subtitle: "Preencha os dados abaixo para se cadastrar",
-    toggleLabel: "Já possui uma conta?",
-    toggleAction: "Faça login",
+    title: "create",
+    subtitle: "createDescription",
+    toggleLabel: "existingUser",
+    toggleAction: "login",
     toggleTo: "signin" as const,
   },
   "forgot-password": {
-    title: "Recuperar senha",
-    subtitle: "Digite seu e-mail para receber instruções",
-    toggleLabel: "Lembrou da senha?",
-    toggleAction: "Voltar ao login",
+    title: "recovery",
+    subtitle: "recoveryDescription",
+    toggleLabel: "remember",
+    toggleAction: "return",
     toggleTo: "signin" as const,
   },
-};
+} as const;
 
 const DefaultIcon = () => (
   <div class="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-primary/15 text-primary">
@@ -77,7 +83,11 @@ const DefaultIcon = () => (
 
 export function ModernAuth(props: ModernAuthProps) {
   return (
-    <AuthUIProvider compact={props.compact} components={props.components}>
+    <AuthUIProvider
+      locale={props.locale}
+      compact={props.compact}
+      components={props.components}
+    >
       <ModernAuthView {...props} />
     </AuthUIProvider>
   );
@@ -88,7 +98,7 @@ function ModernAuthView(props: ModernAuthProps) {
   const [view, setView] = createSignal<AuthView>(props.initialView ?? "signin");
 
   const label = (view: AuthView, key: keyof AuthViewLabels) =>
-    props.labels?.[view]?.[key] ?? viewConfig[view][key];
+    props.labels?.[view]?.[key] ?? ui.text[viewConfig[view][key]];
 
   const signupSuccess = async (message?: string) => {
     setView("signin");

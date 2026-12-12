@@ -19,7 +19,7 @@ export function ModernSetup(props: ModernSetupProps) {
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (!email() || password().length < 8) {
-      setError("Informe um e-mail e uma senha de pelo menos 8 caracteres.");
+      setError(ui.text.setupError);
       return;
     }
     setError("");
@@ -29,7 +29,7 @@ export function ModernSetup(props: ModernSetupProps) {
       if (result.success) await props.onSuccess?.(result.message);
       else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -43,8 +43,8 @@ export function ModernSetup(props: ModernSetupProps) {
         </div>
         <Heading
           compact={ui.compact}
-          title="Configuração Inicial"
-          subtitle="Crie a conta de administrador do sistema"
+          title={ui.text.setupTitle}
+          subtitle={ui.text.setupDescription}
         />
       </div>
 
@@ -58,7 +58,7 @@ export function ModernSetup(props: ModernSetupProps) {
       >
         <div class="space-y-1">
           <FormInput
-            label="E-mail do Administrador"
+            label={ui.text.adminEmail}
             name="email"
             type="email"
             autocomplete="email"
@@ -68,7 +68,7 @@ export function ModernSetup(props: ModernSetupProps) {
         </div>
         <div class="space-y-1">
           <FormInput
-            label="Senha (Mín. 8 caracteres)"
+            label={ui.text.setupPassword}
             name="password"
             type="password"
             autocomplete="new-password"
@@ -87,7 +87,7 @@ export function ModernSetup(props: ModernSetupProps) {
             <Loader2 class="w-5 h-5 animate-spin" />
           ) : (
             <>
-              Concluir configuração
+              {ui.text.setupAction}
               <ArrowRight class="w-4 h-4" />
             </>
           )}

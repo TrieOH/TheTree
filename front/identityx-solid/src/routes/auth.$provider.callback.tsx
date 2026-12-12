@@ -29,7 +29,7 @@ function CallbackPage() {
         // Do not include the callback URL or credentials in the error.
       }
     }
-    toast.error("Não foi possível concluir o login.");
+    toast.error("Could not complete sign-in.");
     await navigate({
       to: "/auth",
       search: { redirect: destination },
@@ -39,7 +39,7 @@ function CallbackPage() {
   onSettled(() => void complete());
   return (
     <p class="grid min-h-svh place-items-center" role="status">
-      Entrando…
+      Signing in…
     </p>
   );
 }

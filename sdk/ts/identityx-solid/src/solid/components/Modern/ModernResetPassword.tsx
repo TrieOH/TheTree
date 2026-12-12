@@ -22,7 +22,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     if (password().length < 8 || password() !== confirm()) {
-      return setError("As senhas não coincidem ou são muito curtas.");
+      return setError(ui.text.invalidPassword);
     }
     setError("");
     setLoading(true);
@@ -35,7 +35,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
         await props.onFailed?.(result.message, result.trace);
       }
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -44,13 +44,11 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
   return (
     <>
       <form onSubmit={submit} class={ui.compact ? "space-y-3" : "space-y-4"}>
-        {success() && (
-          <Notice tone="success">Senha redefinida com sucesso!</Notice>
-        )}
+        {success() && <Notice tone="success">{ui.text.resetDone}</Notice>}
 
         <div class="space-y-1">
           <FormInput
-            label="Nova senha"
+            label={ui.text.newPassword}
             name="newPassword"
             type="password"
             autocomplete="new-password"
@@ -60,7 +58,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
         </div>
         <div class="space-y-1">
           <FormInput
-            label="Confirmar senha"
+            label={ui.text.confirmPassword}
             name="confirmPassword"
             type="password"
             autocomplete="new-password"
@@ -79,7 +77,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
             <Loader2 class="w-5 h-5 animate-spin" />
           ) : (
             <>
-              Redefinir senha
+              {ui.text.reset}
               <ArrowRight class="w-4 h-4" />
             </>
           )}
@@ -89,7 +87,7 @@ export function ModernResetPassword(props: ModernResetPasswordProps) {
       {props.signInRedirect && (
         <div class="mt-6 text-center">
           <LinkButton tone="muted" onClick={props.signInRedirect}>
-            Voltar para o login
+            {ui.text.back}
           </LinkButton>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { useAuthUI } from "./ui";
 import { InputLabel, Button } from "@trieoh/ui-solid/auth";
 import { createSignal } from "solid-js";
 import { Eye, EyeOff } from "./Icons";
@@ -19,6 +20,7 @@ export interface FormInputProps {
 }
 
 export function DefaultFormInput(props: FormInputProps) {
+  const ui = useAuthUI();
   const [visible, setVisible] = createSignal(false);
   const password = () => props.type === "password";
   return (
@@ -34,7 +36,7 @@ export function DefaultFormInput(props: FormInputProps) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label={visible() ? "Ocultar senha" : "Mostrar senha"}
+            aria-label={visible() ? ui.text.hide : ui.text.show}
             class="text-muted-foreground"
             onClick={() => setVisible(!visible())}
           >

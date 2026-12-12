@@ -1,3 +1,4 @@
+import { useAuthUI } from "./Shared/ui";
 import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { Button, FormInput } from "./Shared";
@@ -7,6 +8,7 @@ export interface ModernResendVerificationProps {
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
 }
 export function ModernResendVerification(props: ModernResendVerificationProps) {
+  const ui = useAuthUI();
   const { auth } = useAuth();
   const [loading, setLoading] = createSignal(false);
   const [sent, setSent] = createSignal(false);
@@ -16,7 +18,7 @@ export function ModernResendVerification(props: ModernResendVerificationProps) {
     event?.preventDefault();
     if (loading()) return;
     const address = props.email ?? email();
-    if (!address) return setError("E-mail é obrigatório");
+    if (!address) return setError(ui.text.emailRequired);
     setError("");
     setLoading(true);
     try {
@@ -26,17 +28,13 @@ export function ModernResendVerification(props: ModernResendVerificationProps) {
         await props.onSuccess?.(result.message);
       } else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Não foi possível reenviar a verificação.");
+      await props.onFailed?.(ui.text.resendFailed);
     } finally {
       setLoading(false);
     }
   };
   const label = () =>
-    sent()
-      ? "E-mail reenviado"
-      : loading()
-        ? "Enviando..."
-        : "Reenviar verificação";
+    sent() ? ui.text.resent : loading() ? ui.text.sending : ui.text.resend;
   return props.email !== undefined ? (
     <Button onClick={() => void resend()} disabled={loading()}>
       {label()}
@@ -44,7 +42,7 @@ export function ModernResendVerification(props: ModernResendVerificationProps) {
   ) : (
     <form onSubmit={resend} class="space-y-4">
       <FormInput
-        label="E-mail"
+        label={ui.text.email}
         name="email"
         type="email"
         autocomplete="email"

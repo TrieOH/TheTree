@@ -19,17 +19,17 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
-    if (!email()) return setError("E-mail é obrigatório");
+    if (!email()) return setError(ui.text.emailRequired);
     setError("");
     setLoading(true);
     try {
       const result = await auth.sendForgotPassword(email());
       if (result.success) {
-        setSuccessMessage("Link enviado para o seu e-mail.");
+        setSuccessMessage(ui.text.linkSent);
         await props.onSuccess?.(result.message);
       } else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -41,7 +41,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
 
       <div class="space-y-1">
         <FormInput
-          label="E-mail"
+          label={ui.text.email}
           name="email"
           type="email"
           autocomplete="email"
@@ -60,7 +60,7 @@ export function ModernForgotPassword(props: ModernForgotPasswordProps) {
           <Loader2 class="w-5 h-5 animate-spin" />
         ) : (
           <>
-            Enviar link de recuperação
+            {ui.text.sendLink}
             <ArrowRight class="w-4 h-4" />
           </>
         )}

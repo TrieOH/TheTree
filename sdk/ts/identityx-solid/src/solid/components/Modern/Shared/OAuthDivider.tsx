@@ -1,5 +1,7 @@
+import { useAuthUI } from "./ui";
 import { Divider } from "./Misc";
 
 export function OAuthDivider() {
-  return <Divider label="ou" />;
+  const ui = useAuthUI();
+  return <Divider label={ui.text.or} />;
 }

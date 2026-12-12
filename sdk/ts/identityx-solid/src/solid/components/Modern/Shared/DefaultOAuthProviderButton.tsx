@@ -58,7 +58,9 @@ export function DefaultOAuthProviderButton(props: OAuthProviderButtonProps) {
       )}
     >
       {icon()}
-      <span>Continuar com {label()}</span>
+      <span>
+        {ui.text.provider} {label()}
+      </span>
     </Button>
   );
 }

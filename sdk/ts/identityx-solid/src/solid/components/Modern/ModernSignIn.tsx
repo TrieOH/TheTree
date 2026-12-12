@@ -65,12 +65,12 @@ export function ModernSignIn(props: ModernSignInProps) {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     if (loading() || oauthLoading()) return;
-    setEmailError(email() ? "" : "E-mail é obrigatório");
+    setEmailError(email() ? "" : ui.text.emailRequired);
     if (ui.compact && step() === "email") {
       if (email()) setStep("password");
       return;
     }
-    setPasswordError(password() ? "" : "A senha é obrigatória");
+    setPasswordError(password() ? "" : ui.text.passwordRequired);
     if (!email() || !password()) return;
     setLoading(true);
     try {
@@ -78,7 +78,7 @@ export function ModernSignIn(props: ModernSignInProps) {
       if (result.success) await props.onSuccess?.(result.message);
       else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -91,9 +91,9 @@ export function ModernSignIn(props: ModernSignInProps) {
       const result = await auth.loginWithProvider(provider);
       if (result.success && result.data?.url)
         window.location.href = result.data.url;
-      else await props.onFailed?.(result.message || "Falha na autenticação");
+      else await props.onFailed?.(result.message || ui.text.authFailed);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setOauthLoading(null);
     }
@@ -119,7 +119,7 @@ export function ModernSignIn(props: ModernSignInProps) {
   const emailField = () => (
     <div class="space-y-1">
       <FormInput
-        label="E-mail"
+        label={ui.text.email}
         name="email"
         type="email"
         value={email()}
@@ -134,7 +134,7 @@ export function ModernSignIn(props: ModernSignInProps) {
     <>
       <div class="space-y-1">
         <FormInput
-          label="Senha"
+          label={ui.text.password}
           name="password"
           type="password"
           value={password()}
@@ -147,7 +147,7 @@ export function ModernSignIn(props: ModernSignInProps) {
       {props.forgotPasswordRedirect && (
         <div class="flex justify-end">
           <LinkButton onClick={props.forgotPasswordRedirect} class="text-xs">
-            Esqueceu a senha?
+            {ui.text.forgot}
           </LinkButton>
         </div>
       )}
@@ -195,7 +195,7 @@ export function ModernSignIn(props: ModernSignInProps) {
           <Loader2 class="w-5 h-5 animate-spin" />
         ) : (
           <>
-            {emailStep() && ui.compact ? "Continuar" : "Entrar"}
+            {emailStep() && ui.compact ? ui.text.continue : ui.text.signIn}
             <ArrowRight class="w-4 h-4" />
           </>
         )}

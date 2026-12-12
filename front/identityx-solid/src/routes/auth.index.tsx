@@ -39,7 +39,7 @@ function AuthPage() {
             "-ml-2 text-muted-foreground",
           )}
         >
-          <ArrowLeft width={16} height={16} aria-hidden="true" /> Voltar
+          <ArrowLeft width={16} height={16} aria-hidden="true" /> Back
         </Link>
       }
       background={<AuthBackground />}
@@ -49,8 +49,8 @@ function AuthPage() {
         </div>
       }
       initialView="signin"
-      onSignUpSuccess={(message) => {
-        toast.success(message || "Conta criada com sucesso.");
+      onSignUpSuccess={() => {
+        toast.success("Account created successfully.");
         return Promise.resolve();
       }}
       onFailed={(message, trace) => {

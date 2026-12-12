@@ -1,3 +1,5 @@
+import { messages, type AuthLocale } from "./messages";
+export type { AuthLocale };
 import {
   createComponent,
   createContext,
@@ -35,16 +37,21 @@ export interface AuthUIComponents {
 
 export interface AuthUIValue {
   /** Tighter spacing and control heights, without the full-screen page chrome. */
+  locale: AuthLocale;
+  text: typeof messages.en;
   compact: boolean;
   components: Partial<AuthUIComponents>;
 }
 
 const AuthUIContext = createContext<AuthUIValue>({
+  locale: "pt-BR",
+  text: messages["pt-BR"],
   compact: false,
   components: {},
 });
 
 export interface AuthUIProviderProps extends ParentProps {
+  locale?: AuthLocale;
   compact?: boolean;
   components?: Partial<AuthUIComponents>;
 }
@@ -53,6 +60,12 @@ export function AuthUIProvider(props: AuthUIProviderProps) {
   const parent = useAuthUI();
   const components = { ...parent.components, ...props.components };
   const value: AuthUIValue = {
+    get locale() {
+      return props.locale ?? parent.locale;
+    },
+    get text() {
+      return messages[this.locale];
+    },
     get compact() {
       return props.compact ?? parent.compact;
     },

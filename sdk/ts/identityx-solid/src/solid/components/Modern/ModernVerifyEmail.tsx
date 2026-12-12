@@ -15,25 +15,25 @@ export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
   const [status, setStatus] = createSignal<"loading" | "success" | "error">(
     "loading",
   );
-  const [message, setMessage] = createSignal("Verificando seu e-mail...");
+  const [message, setMessage] = createSignal(ui.text.verifyingEmail);
 
   const verify = async () => {
     setStatus("loading");
-    setMessage("Verificando seu e-mail...");
+    setMessage(ui.text.verifyingEmail);
     try {
       const result = await auth.verifyEmail(props.token);
       if (result.success) {
         setStatus("success");
-        setMessage(result.message || "E-mail verificado com sucesso!");
+        setMessage(ui.text.verified);
         await props.onSuccess?.(result.message);
       } else {
         setStatus("error");
-        setMessage(result.message || "Falha ao verificar e-mail.");
+        setMessage(result.message || ui.text.verifyFailed);
         await props.onFailed?.(result.message, result.trace);
       }
     } catch {
       setStatus("error");
-      setMessage("Ocorreu um erro inesperado.");
+      setMessage(ui.text.unexpected);
     }
   };
 
@@ -42,7 +42,7 @@ export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
       void verify();
     } else {
       setStatus("error");
-      setMessage("Token de verificação inválido ou ausente.");
+      setMessage(ui.text.invalidToken);
     }
   });
 
@@ -72,10 +72,10 @@ export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
           subtitle={message()}
           title={
             status() === "loading"
-              ? "Verificando..."
+              ? ui.text.verifying
               : status() === "success"
-                ? "Tudo certo!"
-                : "Ops, algo deu errado"
+                ? ui.text.success
+                : ui.text.error
           }
         />
       </div>
@@ -85,7 +85,7 @@ export function ModernVerifyEmail(props: ModernVerifyEmailProps) {
           onClick={verify}
           class="w-full mt-2 flex items-center justify-center gap-2"
         >
-          Tentar novamente
+          {ui.text.retry}
           <ArrowRight class="w-4 h-4" />
         </Button>
       )}

@@ -32,15 +32,13 @@ export function ModernSignUp(props: ModernSignUpProps) {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     if (loading()) return;
-    setEmailError(email() ? "" : "E-mail inválido");
+    setEmailError(email() ? "" : ui.text.emailInvalid);
     if (firstStep()) {
       if (email()) setConfirmedEmail(true);
       return;
     }
-    setPasswordError(
-      password().length >= 8 ? "" : "A senha deve ter pelo menos 8 caracteres",
-    );
-    setConfirmError(password() === confirm() ? "" : "As senhas não coincidem");
+    setPasswordError(password().length >= 8 ? "" : ui.text.minPassword);
+    setConfirmError(password() === confirm() ? "" : ui.text.mismatch);
     if (!email() || password().length < 8 || password() !== confirm()) {
       return;
     }
@@ -50,7 +48,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
       if (result.success) await props.onSuccess?.(result.message);
       else await props.onFailed?.(result.message, result.trace);
     } catch {
-      await props.onFailed?.("Ocorreu um erro inesperado");
+      await props.onFailed?.(ui.text.unexpected);
     } finally {
       setLoading(false);
     }
@@ -63,7 +61,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
       ) : (
         <div class="space-y-1">
           <FormInput
-            label="E-mail"
+            label={ui.text.email}
             name="email"
             type="email"
             autocomplete="email"
@@ -77,7 +75,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
         <>
           <div class="space-y-1">
             <FormInput
-              label="Senha"
+              label={ui.text.password}
               name="password"
               type="password"
               autocomplete="new-password"
@@ -88,7 +86,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
           </div>
           <div class="space-y-1">
             <FormInput
-              label="Confirmar senha"
+              label={ui.text.confirmPassword}
               name="confirmPassword"
               type="password"
               autocomplete="new-password"
@@ -108,7 +106,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
           <Loader2 class="w-5 h-5 animate-spin" />
         ) : (
           <>
-            {firstStep() ? "Continuar" : "Criar conta"}
+            {firstStep() ? ui.text.continue : ui.text.signUp}
             <ArrowRight class="w-4 h-4" />
           </>
         )}
