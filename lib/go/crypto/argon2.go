@@ -25,20 +25,15 @@ type Params struct {
 	KeyLength   uint32
 }
 
-// Default is a safe baseline for most use cases.
+// Default is OWASP's recommended argon2id setting: 19 MiB, 2 passes, one
+// lane. The 128 MiB, 4-pass, 4-lane setting it replaces took ~10s per
+// login on a lite container (1/16 vCPU) and needed 128 MiB per login
+// against a 200 MiB GOMEMLIMIT. Hashes keep the parameters they were made
+// with, so old ones still verify; NeedsRehash finds them.
 var Default = Params{
-	Memory:      64 * 1024, // 64mb
-	Iterations:  3,
-	Parallelism: 2,
-	SaltLength:  16,
-	KeyLength:   32,
-}
-
-// Strong is for high-value credentials like super admin passwords.
-var Strong = Params{
-	Memory:      128 * 1024, // 128mb
-	Iterations:  4,
-	Parallelism: 4,
+	Memory:      19 * 1024, // 19 MiB
+	Iterations:  2,
+	Parallelism: 1,
 	SaltLength:  16,
 	KeyLength:   32,
 }
@@ -95,6 +90,18 @@ func Verify(password, encoded string) error {
 	}
 
 	return nil
+}
+
+// NeedsRehash reports whether encoded was made with other parameters than
+// p, so a login that just verified the password can store a fresh hash. A
+// hash it can't read needs one too.
+func NeedsRehash(encoded string, p Params) bool {
+	got, salt, hash, err := decode(encoded)
+	if err != nil {
+		return true
+	}
+	return got.Memory != p.Memory || got.Iterations != p.Iterations || got.Parallelism != p.Parallelism ||
+		len(salt) != int(p.SaltLength) || len(hash) != int(p.KeyLength)
 }
 
 func decode(encoded string) (Params, []byte, []byte, error) {

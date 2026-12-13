@@ -86,12 +86,32 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 	if err != nil {
 		return nil, errs.ErrInvalidCredentials
 	}
+	o.rehash(ctx, actor, in.Password)
 	err = o.Actors.UpdateLastLoginAt(ctx, actor.ID)
 	if err != nil {
 		return nil, err
 	}
 	o.stampUse(ctx, actor)
 	return o.Tokens.Mint(ctx, actor)
+}
+
+// rehash moves a password hashed with older parameters to crypto.Default,
+// now that the login proved it right. A failure must not block the login:
+// log it, and the next login tries again.
+func (o *Operations) rehash(ctx context.Context, actor *models.Actor, password string) {
+	if !crypto.NeedsRehash(*actor.PasswordHash, crypto.Default) {
+		return
+	}
+	hashed, err := crypto.Hash(password, crypto.Default)
+	if err == nil {
+		err = o.Actors.UpdatePasswordHash(ctx, actor.ID, hashed)
+	}
+	if err != nil {
+		telemetry.Log().WarnContext(ctx, "failed to rehash a password with the current parameters",
+			slog.String("actor_id", actor.ID.String()),
+			telemetry.Err(err),
+		)
+	}
 }
 
 // stampUse records the continued-use consent stamp: after a version's
@@ -171,7 +191,7 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 		return err
 	}
 
-	hashed, err := crypto.Hash(in.Password, crypto.Strong)
+	hashed, err := crypto.Hash(in.Password, crypto.Default)
 	if err != nil {
 		return err
 	}
@@ -217,7 +237,7 @@ func (o *Operations) PostRegister(ctx context.Context, email, password string, a
 func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
-	hashedPassword, err := crypto.Hash(in.Password, crypto.Strong)
+	hashedPassword, err := crypto.Hash(in.Password, crypto.Default)
 	if err != nil {
 		return err
 	}
@@ -319,7 +339,7 @@ func (o *Operations) PostSetup(ctx context.Context, email, password string) (*mo
 func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
-	hashedPassword, err := crypto.Hash(in.Password, crypto.Strong)
+	hashedPassword, err := crypto.Hash(in.Password, crypto.Default)
 	if err != nil {
 		return err
 	}
