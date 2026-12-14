@@ -25,7 +25,7 @@ runs:
           SPEC_VERSION=$(git ls-remote --tags --refs origin "refs/tags/$svc/v*" \
             | sed "s|.*refs/tags/$svc/||" | sort -V | tail -1)
           export SPEC_VERSION
-          go run github.com/TrieOH/ts/cmd/ts gen --spec-only "api/$svc"
+          go run "github.com/TrieOH/ts/cmd/ts@v${TS_VERSION}" gen --spec-only "api/$svc"
         done
         pnpm orval
         pnpm -F "$PACKAGE" exec wrangler types --strict-vars=false

@@ -7,15 +7,14 @@ WORKDIR /app
 COPY tools.versions ./
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     . ./tools.versions && \
-    curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" | tar -xz -C /go/bin sqlc
+    curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" | tar -xz -C /go/bin sqlc && \
+    go install "github.com/TrieOH/ts/cmd/ts@v${TS_VERSION}"
 # --- Dependency layer ---
 COPY go.work go.work.sum ./
 COPY lib/go/go.mod lib/go/go.sum ./lib/go/
 COPY sdk/go/IdentityX/go.mod sdk/go/IdentityX/go.sum ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/go.mod sdk/go/Payssage/go.sum ./sdk/go/Payssage/
 COPY tools/go/go.mod ./tools/go/
-COPY ts/go.mod ts/go.sum ./ts/
-COPY ts/kit/go.mod ts/kit/go.sum ./ts/kit/
 COPY api/identityx/go.mod api/identityx/go.sum ./api/identityx/
 COPY api/informd/go.mod api/informd/go.sum ./api/informd/
 COPY api/payssage/go.mod api/payssage/go.sum ./api/payssage/
@@ -27,7 +26,6 @@ COPY lib/go/ ./lib/go/
 COPY sdk/go/IdentityX/ ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/ ./sdk/go/Payssage/
 COPY tools/go/ ./tools/go/
-COPY ts/ ./ts/
 COPY api/payssage/ ./api/payssage/
 COPY api/problems.yml ./api/problems.yml
 WORKDIR /app/api/payssage
@@ -36,7 +34,7 @@ WORKDIR /app/api/payssage
 ARG SPEC_VERSION
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
-    go run github.com/TrieOH/ts/cmd/ts gen .
+    ts gen .
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
     CGO_ENABLED=0 GOOS=linux go build -o payssage ./cmd/payssage

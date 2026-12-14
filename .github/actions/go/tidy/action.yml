@@ -19,7 +19,7 @@ runs:
       run: |
         set -uo pipefail
         rc=0
-        for mod in "$DIR" lib/go ts ts/kit; do
+        for mod in "$DIR" lib/go; do
           if ! (cd "$mod" && go mod tidy -diff); then
             echo "::error::$mod: go.mod/go.sum are not tidy (run go mod tidy there and commit)"
             rc=1

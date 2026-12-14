@@ -80,3 +80,7 @@ __pycache__/
 
 # rapid writes the failing history of an oracle run here
 api/*/internal/*/testdata/rapid/
+
+# A local workspace that uses a ts checkout next to TheTree (docs/backend/libraries.mdx)
+go.work.dev
+go.work.dev.sum

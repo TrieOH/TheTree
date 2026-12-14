@@ -10,6 +10,9 @@ set dotenv-filename := "tools.versions"
 # one needs no edits here.
 services := `for spec in api/*/api-spec.yml; do basename "$(dirname "$spec")"; done | xargs`
 
+# The ts CLI: the pinned release, or the local checkout a go.work.dev uses.
+ts_run := if env("GOWORK", "") =~ 'go\.work\.dev$' { "go run github.com/TrieOH/ts/cmd/ts" } else { "go run github.com/TrieOH/ts/cmd/ts@v" + env("TS_VERSION") }
+
 default:
     @just --list
 
@@ -115,7 +118,7 @@ gen +SERVICES=services:
       esac
       dirs+=("api/$svc")
     done
-    go run github.com/TrieOH/ts/cmd/ts gen "${dirs[@]}"
+    {{ts_run}} gen "${dirs[@]}"
     just gen-ts
     just gen-cf
 
@@ -130,7 +133,7 @@ gen-ts:
     set -euo pipefail
     dirs=()
     for svc in {{services}}; do dirs+=("api/$svc"); done
-    go run github.com/TrieOH/ts/cmd/ts gen --spec-only "${dirs[@]}"
+    {{ts_run}} gen --spec-only "${dirs[@]}"
     pnpm orval
 
 # Built only from each wrangler.jsonc (vars, bindings, `secrets.required`) and
@@ -171,23 +174,15 @@ test-all TARGET="":
     export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
     gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
 
-# Run the ts CLI from source (ADR-0025), in the folder you call it from:
-# `just ts add feature labels` inside api/informd, `just ts gen api/informd`
-# at the root. Arguments pass through as given, spaces included.
+# Run the ts CLI (github.com/TrieOH/ts) at TS_VERSION, in the folder you call
+# it from: `just ts add feature labels` inside api/informd, `just ts gen
+# api/informd` at the root. Arguments pass through as given, spaces included.
+# With GOWORK pointing at a go.work.dev that uses a local ts checkout, it
+# runs that checkout instead (docs/backend/libraries.mdx).
 [no-cd]
 [positional-arguments]
 ts *ARGS:
-    go run github.com/TrieOH/ts/cmd/ts "$@"
-
-# Scaffold a fixture Backend with `ts add`, then gen, build, vet and test it
-# (ADR-0025). Slow; needs sqlc. Debug: TS_SMOKE_KEEP=1 just ts-smoke -v
-ts-smoke *ARGS:
-    cd ts && go test -tags smoke -count=1 {{ARGS}} ./internal/smoke/
-
-# ts/ must leave the repo as a plain folder move (ADR-0025).
-# Build and test ts/ alone, with GOWORK=off.
-ts-check:
-    tools/ts-check.sh
+    {{ts_run}} "$@"
 
 # Start (or reuse) the shared test database and print its URL. Export it as
 # TEST_DATABASE_URL to run integration tests with plain `go test`; `down`
@@ -210,13 +205,12 @@ _go-pkgs TARGET="":
     case "{{TARGET}}" in
       "") pkgs=""
           for svc in {{services}}; do pkgs="$pkgs ./api/$svc/..."; done
-          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/... ./ts/... ./ts/kit/..." ;;
+          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/..." ;;
       lib) echo "./lib/go/..." ;;
       sdk) echo "./sdk/go/IdentityX/... ./sdk/go/Payssage/..." ;;
       tools) echo "./tools/go/..." ;;
-      ts) echo "./ts/... ./ts/kit/..." ;;
       *)  if [ -f "api/{{TARGET}}/api-spec.yml" ]; then echo "./api/{{TARGET}}/..."; exit 0; fi
-          echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools ts)" >&2; exit 2 ;;
+          echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools)" >&2; exit 2 ;;
     esac
 
 # ── End-to-end tests (Robot Framework, e2e/) ──────────────────────────────
