@@ -50,15 +50,6 @@
       ],
     },
     {
-      // ts gen adds oapi-codegen/runtime at this version to a go.mod that
-      // lacks it (ts/internal/gen/gen.go).
-      customType: 'regex',
-      managerFilePatterns: ['/(^|/)ts/internal/gen/gen\\.go$/'],
-      matchStrings: ['oapiRuntimeVersion = "(?<currentValue>[^"]+)"'],
-      depNameTemplate: 'github.com/oapi-codegen/runtime',
-      datasourceTemplate: 'go',
-    },
-    {
       // go directives must stay on GO_VERSION (setup-go fails CI otherwise).
       customType: 'regex',
       managerFilePatterns: ['/(^|/)go\\.(mod|work)$/'],
