@@ -171,9 +171,13 @@ test-all TARGET="":
     export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
     gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
 
-# Run the ts CLI from source (ADR-0025), e.g. `just ts gen api/informd`.
+# Run the ts CLI from source (ADR-0025), in the folder you call it from:
+# `just ts add feature labels` inside api/informd, `just ts gen api/informd`
+# at the root. Arguments pass through as given, spaces included.
+[no-cd]
+[positional-arguments]
 ts *ARGS:
-    go run github.com/TrieOH/ts/cmd/ts {{ARGS}}
+    go run github.com/TrieOH/ts/cmd/ts "$@"
 
 # Scaffold a fixture Backend with `ts add`, then gen, build, vet and test it
 # (ADR-0025). Slow; needs sqlc. Debug: TS_SMOKE_KEEP=1 just ts-smoke -v
