@@ -10,12 +10,13 @@ import (
 	"context"
 	"fmt"
 	"lib/apikeys"
-	"lib/telemetry"
 	"log/slog"
 	"time"
 	"uuid"
 
-	libauthz "lib/authz"
+	"github.com/TrieOH/ts/kit/telemetry"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {

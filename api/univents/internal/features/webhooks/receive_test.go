@@ -13,8 +13,9 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	"lib/database"
 	"net/http"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	webhooks "univents/internal/features/webhooks"
 	"univents/models"

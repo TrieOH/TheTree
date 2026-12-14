@@ -15,7 +15,8 @@ import (
 	"IdentityX/assets"
 	"IdentityX/errs"
 	"IdentityX/models"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 // Data are the variables available to every email template.

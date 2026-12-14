@@ -6,8 +6,9 @@ import (
 	"Informd/models"
 	"Informd/ports"
 	"context"
-	"lib/database"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {

@@ -7,12 +7,13 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	libauthz "lib/authz"
-	"lib/database"
 	"univents/internal/authz"
 	certifications "univents/internal/features/certifications"
 	"univents/models"
 	"univents/ports"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 // TestListAuthz — the edition's certifications need staff, its emission

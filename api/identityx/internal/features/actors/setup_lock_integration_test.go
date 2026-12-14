@@ -7,7 +7,8 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
-	"lib/testdb"
+
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 func TestSetupLockAndHasAnyRealDB(t *testing.T) {

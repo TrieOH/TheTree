@@ -11,11 +11,7 @@ package checkouts
 import (
 	"context"
 	"errors"
-	"lib/database"
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"log/slog"
-	idx "sdk/identityx"
 	payssage "sdk/payssage"
 	"strings"
 	"time"
@@ -25,6 +21,12 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // defaultIntentAttempts / defaultIntentRetryDelay are the resume's intent

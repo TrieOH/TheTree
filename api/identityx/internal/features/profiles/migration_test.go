@@ -14,8 +14,9 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/models"
 	"IdentityX/ports"
-	libauthz "lib/authz"
-	"lib/database"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/ovechkin-dm/mockio/mock"
 )

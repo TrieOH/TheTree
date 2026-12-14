@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	"lib/database"
-	"lib/testdb"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // TestConstraintsMatchSchema — the registry and the migrated schema name

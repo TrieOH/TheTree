@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/telemetry"
 	"log/slog"
 	"net"
 	"net/http"
@@ -33,6 +32,8 @@ import (
 	"univents/internal/notify"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Notifier is the LISTEN/NOTIFY subscribe surface (split 6 subscribes to

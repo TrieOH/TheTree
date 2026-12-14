@@ -7,9 +7,10 @@ package jobs
 import (
 	"time"
 
-	libjobs "lib/jobs"
 	webhooks "payssage/internal/features/webhooks/jobs"
 	"payssage/ports"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	"resty.dev/v3"
 )

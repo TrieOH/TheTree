@@ -5,14 +5,15 @@ package products
 import (
 	"context"
 	"encoding/json"
-	"lib/database"
-	"lib/httpcache"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {

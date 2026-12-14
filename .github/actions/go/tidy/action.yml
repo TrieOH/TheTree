@@ -1,6 +1,6 @@
 name: Go tidy drift
 description: >
-  Fails when the module's or lib/go's go.mod/go.sum is not what `go mod tidy`
+  Fails when the module's, lib/go's or ts's go.mod/go.sum is not what `go mod tidy`
   leaves, or when go/generate changed them or go.work.sum. Runs after
   go/generate: the bindings it writes are not committed but import
   oapi-codegen/runtime, so the committed go.mod is the tidy one with them in
@@ -19,7 +19,7 @@ runs:
       run: |
         set -uo pipefail
         rc=0
-        for mod in "$DIR" lib/go; do
+        for mod in "$DIR" lib/go ts ts/kit; do
           if ! (cd "$mod" && go mod tidy -diff); then
             echo "::error::$mod: go.mod/go.sum are not tidy (run go mod tidy there and commit)"
             rc=1

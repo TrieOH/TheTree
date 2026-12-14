@@ -6,11 +6,12 @@ import (
 	"time"
 	"uuid"
 
-	"lib/database"
-	"lib/testdb"
 	"univents/internal/sqlc"
 	"univents/internal/testrepos"
 	"univents/models"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // fixture is the minimum store graph: event → edition → ticket_type +

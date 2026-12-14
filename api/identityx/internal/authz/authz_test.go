@@ -10,8 +10,9 @@ import (
 	"IdentityX/errs"
 	"IdentityX/models"
 	"IdentityX/ports"
-	libauthz "lib/authz"
-	"lib/database"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 // ── In-memory fakes (the seam's second adapter) ──────────────────────────

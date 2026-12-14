@@ -6,9 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"lib/database"
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"log/slog"
 	"net/http"
 	"payssage/errs"
@@ -18,6 +15,10 @@ import (
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {

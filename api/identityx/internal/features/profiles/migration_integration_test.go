@@ -15,7 +15,8 @@ import (
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/testdb"
+
+	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB pins the on-demand

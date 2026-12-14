@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"lib/fielderr"
 	"strings"
 	"univents/errs"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/fielderr"
 )
 
 func (o *Operations) validatePayment(in CheckoutInput) error {

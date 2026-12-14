@@ -12,7 +12,8 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/apikeys"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/ovechkin-dm/mockio/mock"
 )

@@ -3,7 +3,7 @@ package config
 import (
 	"time"
 
-	libconfig "lib/config"
+	libconfig "github.com/TrieOH/ts/kit/config"
 )
 
 type Config struct {

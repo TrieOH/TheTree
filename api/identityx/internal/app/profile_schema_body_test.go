@@ -1,14 +1,15 @@
 package app
 
 import (
-	"lib/httpserver"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"uuid"
 
-	"lib/validator"
+	"github.com/TrieOH/ts/kit/httpserver"
+
+	"github.com/TrieOH/ts/kit/validator"
 )
 
 // schemaTestRouter mounts the real strict middleware stack over an empty
@@ -19,7 +20,7 @@ func schemaTestRouter(t *testing.T) http.Handler {
 	t.Helper()
 	validator.SetupValidator()
 	st := completedSetup()
-	server := newServer(operations{})
+	server := serverFrom(operations{})
 	return newTestRouter(t, server, httpserver.Primitives{
 		JWT:    mwJWT,
 		APIKey: mwJWT,

@@ -51,7 +51,7 @@ jobs:
         with:
           expect: front
 
-      # tools/problemgen bundles the specs orval reads
+      # ts gen --spec-only bundles the specs orval reads
       - name: Setup Go
         uses: ./.github/actions/setup/go
         with:

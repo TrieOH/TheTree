@@ -3,12 +3,13 @@ package badges
 import (
 	"context"
 	"encoding/json"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/sqlc"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {

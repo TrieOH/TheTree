@@ -9,7 +9,7 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	"lib/email"
+	"github.com/TrieOH/ts/kit/email"
 
 	"univents/internal/features/badges/jobs"
 	"univents/models"

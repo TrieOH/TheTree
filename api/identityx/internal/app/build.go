@@ -29,10 +29,11 @@ import (
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
-	"lib/backend"
 	"lib/crypto"
 	"lib/oauth"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/go-chi/chi/v5"
 	"resty.dev/v3"
@@ -176,7 +177,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		openapi.Mount(r, newServer(ops), chains)
+		openapi.Mount(r, serverFrom(ops), chains)
 		return nil
 	}
 }

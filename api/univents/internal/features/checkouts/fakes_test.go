@@ -7,15 +7,16 @@ import (
 	"time"
 	"uuid"
 
-	libjobs "lib/jobs"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	checkouts "univents/internal/features/checkouts"
 	"univents/internal/features/checkouts/jobs"
 	"univents/models"
 	"univents/ports"
 
-	idx "sdk/identityx"
 	payssage "sdk/payssage"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // ── External-seam fakes (the DB-backed ports use the real repos) ──────────

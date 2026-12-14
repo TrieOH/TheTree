@@ -25,8 +25,9 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/crypto"
-	"lib/database"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Config carries the key-policy knobs, resolved once at construction:

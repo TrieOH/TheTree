@@ -8,10 +8,11 @@ import (
 	"IdentityX/errs"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/database"
 
-	libauthz "lib/authz"
-	"lib/httpserver"
+	"github.com/TrieOH/ts/kit/database"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 type Service struct {

@@ -9,4 +9,6 @@ use (
 	./sdk/go/IdentityX
 	./sdk/go/Payssage
 	./tools/go
+	./ts
+	./ts/kit
 )

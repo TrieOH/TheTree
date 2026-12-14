@@ -13,7 +13,6 @@ package payments
 import (
 	"context"
 	"fmt"
-	"lib/httpcache"
 	payssage "sdk/payssage"
 	"strings"
 	"univents/errs"
@@ -22,6 +21,8 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 // PayssageClient is the service-to-service seam into Payssage. It is

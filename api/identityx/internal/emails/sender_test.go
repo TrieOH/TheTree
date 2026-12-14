@@ -12,7 +12,7 @@ import (
 	"IdentityX/ports"
 	"lib/crypto"
 
-	"lib/jobs"
+	"github.com/TrieOH/ts/kit/jobs"
 
 	"github.com/ovechkin-dm/mockio/mock"
 )

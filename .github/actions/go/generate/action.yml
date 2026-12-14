@@ -1,7 +1,7 @@
 name: Go generate
 description: >
-  sqlc, then tools/go/generate.sh for one service: the generated code is
-  gitignored, same recipe as `just gen`. Requires setup/go and
+  `ts gen` for one service (sqlc, the bundled spec, the problems package and
+  the bindings): the generated code is gitignored, same recipe as `just gen`. Requires setup/go and
   setup/go-tools.
 inputs:
   dir:
@@ -15,6 +15,4 @@ runs:
       working-directory: ${{ inputs.dir }}
       run: |
         set -euo pipefail
-        # One root sqlc.yaml for all four backends; it generates them all.
-        sqlc generate -f "$GITHUB_WORKSPACE/sqlc.yaml"
-        "$GITHUB_WORKSPACE/tools/go/generate.sh" .
+        go run github.com/TrieOH/ts/cmd/ts gen .

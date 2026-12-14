@@ -1,6 +1,6 @@
 name: Setup Go tools
 description: >
-  sqlc, oapi-codegen, golangci-lint, gotestsum and govulncheck at the versions in
+  sqlc, golangci-lint, gotestsum and govulncheck at the versions in
   tools.versions (the same ones `just setup` installs on dev machines), one
   dir each under ~/.local/thetree-tools, kept in the Actions cache per
   tools.versions. A tool is installed only when its dir doesn't hold the
@@ -45,11 +45,6 @@ runs:
           done_ golangci-lint "$GCL"
         fi
 
-        if want oapi-codegen "$OAPI_CODEGEN_VERSION"; then
-          GOBIN="$ROOT/oapi-codegen" go install "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v$OAPI_CODEGEN_VERSION"
-          done_ oapi-codegen "$OAPI_CODEGEN_VERSION"
-        fi
-
         if want gotestsum "$GOTESTSUM_VERSION"; then
           GOBIN="$ROOT/gotestsum" go install "gotest.tools/gotestsum@v$GOTESTSUM_VERSION"
           done_ gotestsum "$GOTESTSUM_VERSION"
@@ -60,13 +55,12 @@ runs:
           done_ govulncheck "$GOVULNCHECK_VERSION"
         fi
 
-        for t in sqlc golangci-lint oapi-codegen gotestsum govulncheck; do echo "$ROOT/$t" >> "$GITHUB_PATH"; done
+        for t in sqlc golangci-lint gotestsum govulncheck; do echo "$ROOT/$t" >> "$GITHUB_PATH"; done
         "$GITHUB_WORKSPACE/.github/scripts/metric" setup/go-tools tools_installed "$installed"
 
     - name: Report
       shell: bash
       run: |
         sqlc version
-        oapi-codegen --version
         golangci-lint version
         gotestsum --version

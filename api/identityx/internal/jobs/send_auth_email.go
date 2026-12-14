@@ -7,8 +7,9 @@ import (
 	"IdentityX/internal/emails"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/email"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // SendAuthEmailWorker renders and sends the async verify/reset email.

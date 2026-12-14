@@ -176,6 +176,8 @@ engine_targets() {
         [ -d lib/go ] && add_target "go:lib/go"
         for d in sdk/go/*/; do [ -d "$d" ] && add_target "go:${d%/}"; done
         [ -d tools/go ] && add_target "go:tools/go"
+        [ -d ts ] && add_target "go:ts"
+        [ -d ts/kit ] && add_target "go:ts/kit"
     fi
     if grep -q '^root-ts' "$ENGINE_TMP/classes"; then
         for d in front/*/; do
@@ -211,6 +213,8 @@ engine_targets() {
                 [ -d "api/$name" ] && add_target "go:api/$name" ;;
             lib/go/*) [ -d lib/go ] && add_target "go:lib/go" ;;
             tools/go/*) [ -d tools/go ] && add_target "go:tools/go" ;;
+            ts/kit/*) [ -d ts/kit ] && add_target "go:ts/kit" ;;
+            ts/*) [ -d ts ] && add_target "go:ts" ;;
             sdk/go/*)
                 rest=${f#sdk/go/}; name=${rest%%/*}
                 [ -d "sdk/go/$name" ] && add_target "go:sdk/go/$name" ;;

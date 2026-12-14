@@ -11,12 +11,13 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"lib/database"
 	"payssage/errs"
 	"payssage/internal/config"
 	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
 	"payssage/ports"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"resty.dev/v3"
 )

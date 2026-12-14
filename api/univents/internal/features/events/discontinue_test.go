@@ -2,17 +2,19 @@ package events_test
 
 import (
 	"context"
-	"lib/database"
 	"testing"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/database"
+
 	"github.com/ovechkin-dm/mockio/mock"
 
-	idx "sdk/identityx"
 	"univents/internal/authz"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 func TestDiscontinue_OwnerCanDiscontinueActive(t *testing.T) {

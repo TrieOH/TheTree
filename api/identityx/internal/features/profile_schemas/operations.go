@@ -8,8 +8,9 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
-	"lib/httpcache"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {

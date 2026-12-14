@@ -5,8 +5,6 @@ package badges
 import (
 	"context"
 	"encoding/json"
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"log/slog"
 	"sort"
 	"strings"
@@ -17,6 +15,9 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Jobs is the background-work surface: the badge email is enqueued inside

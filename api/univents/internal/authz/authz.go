@@ -4,10 +4,11 @@ import (
 	"context"
 	"uuid"
 
-	libauthz "lib/authz"
 	"univents/ports"
 
-	idx "sdk/identityx"
+	libauthz "github.com/TrieOH/ts/kit/authz"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Service struct {

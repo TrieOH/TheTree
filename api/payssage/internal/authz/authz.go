@@ -5,10 +5,12 @@ import (
 	"errors"
 	"uuid"
 
-	libauthz "lib/authz"
-	"lib/database"
 	"payssage/ports"
-	idx "sdk/identityx"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Service struct {

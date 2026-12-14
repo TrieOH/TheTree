@@ -7,7 +7,8 @@ import (
 	"IdentityX/ports"
 	"context"
 	"errors"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/jackc/pgx/v5"
 )
