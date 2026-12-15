@@ -66,22 +66,18 @@ A later change to the table gets its own migration: `just ts add migration add_l
 ### Add a route
 
 ```sh
-just ts add route labels GET /labels/{label_id} --response Label
+just ts add route labels GET /labels/{label_id} --param label_id=int64 --response Label
 ```
+
+`ts` asks about the rest, with your flags filled in. Enter accepts each answer, and `-y` skips the questions. Before it writes anything, it shows the files it will change.
 
 The command adds the operation to the feature's `spec.yml`, writes a stub method in `operations.go`, generates its handler and wires the feature into `internal/app/build.go`. The API builds, and the route answers 501 until you write the stub.
 
-- `--body Schema` names the request body's schema. Add the schema under `components.schemas` in `spec.yml` first.
-- `--response Schema` names the 2xx body. With no `--response`, the route answers 204.
+- `--body Schema` and `--response Schema` name the request body's and the 2xx body's schemas. Pick "New schema…" in the questions to make one. `none` means no body, and a route with no response answers 204.
+- `--param name=type` sets a path parameter's type, and `--query name=type` adds a query parameter.
 - `--op name` sets the operationId. By default it comes from the method and the path (`getLabel`).
 
-A path parameter that `api-spec.yml` already declares (like `ProjectID`) keeps its type. Any other path parameter is written as a `string`. Here `label_id` is a number, so change its schema in `spec.yml`:
-
-```yaml
-          schema:
-            type: integer
-            format: int64
-```
+A path parameter that `api-spec.yml` already declares (like `ProjectID`) keeps its type. Any other `{x_id}` is taken as a UUID, so `label_id`, a number, needs its `--param`. `just ts help` lists every flag and type.
 
 ### Write the operation
 
@@ -89,12 +85,12 @@ The stub looks like this:
 
 ```go
 // GetLabel is a stub written by ts add route: it answers 501 until you write it.
-func (o *Operations) GetLabel(ctx context.Context, labelId string) (*models.Label, error) { //nolint:revive // a stub until written
+func (o *Operations) GetLabel(ctx context.Context, labelId int64) (*models.Label, error) { //nolint:revive // a stub until written
 	return nil, fmt.Errorf("operations.GetLabel: %w", httpserver.ErrNotImplemented)
 }
 ```
 
-Replace it with the real code. Match the parameter's type to the spec (`int64`), and name it in Go style (`labelID`):
+Replace it with the real code, and name the parameter in Go style (`labelID`):
 
 ```go
 // GetLabel reads one label.

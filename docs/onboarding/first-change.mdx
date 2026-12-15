@@ -38,7 +38,7 @@ just ts add route projects PATCH /projects/{project_id} --op renameProject \
   --body RenameProjectRequest --response Project
 ```
 
-The command does four things:
+`ts` asks about the rest, with your flags filled in. Press Enter to accept each answer, then confirm the list of files it will change. The command then does four things:
 
 1. It adds the operation to `internal/features/projects/spec.yml`. `project_id` uses the API's `ProjectID` parameter, and `Project` comes from `api-spec.yml`.
 2. It writes a stub method, `RenameProject`, at the end of `operations.go`. The stub answers 501.
