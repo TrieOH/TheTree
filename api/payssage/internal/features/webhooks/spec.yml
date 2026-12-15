@@ -25,8 +25,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-not-implemented, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, delivery-exists, provider-conflict, seller-reconnect-required, webhook-event-exists, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '204':
@@ -62,3 +61,6 @@ components:
         description: "Webhook handling not implemented for this provider."
         error: ErrWebhookNotImplemented
         detail: "webhooks from this provider aren't handled yet, so this one was ignored"
+    ProviderWebhookEvent:
+      type: object
+      additionalProperties: true

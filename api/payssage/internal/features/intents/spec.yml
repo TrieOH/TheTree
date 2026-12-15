@@ -194,7 +194,7 @@ paths:
 
   /testmode/intents/create:
     post:
-      tags: [testmode, intents]
+      tags: [testmode]
       operationId: hardCreateIntent
       summary: Create an intent directly (test mode)
       description: |
@@ -232,7 +232,7 @@ paths:
 
   /testmode/intents/{intent_id}/refund:
     post:
-      tags: [testmode, intents]
+      tags: [testmode]
       operationId: testmodeRefundIntent
       summary: Refund an intent directly (test mode)
       description: |

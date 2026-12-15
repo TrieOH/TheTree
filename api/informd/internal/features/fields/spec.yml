@@ -81,9 +81,7 @@ paths:
         content:
           application/json:
             schema:
-              type: array
-              items:
-                $ref: '#/components/schemas/UpdateFieldRequest'
+              $ref: '#/components/schemas/BulkEditFieldsRequest'
       x-problems: [batch-failed, insufficient-role, not-found]
       responses:
         '204':
@@ -312,6 +310,10 @@ components:
         description: "Invalid options."
         error: ErrInvalidSelectOptions
         detail: "the select options couldn't be read; send options as a list of objects shaped like the field's select config"
+    BulkEditFieldsRequest:
+      type: array
+      items:
+        $ref: '#/components/schemas/UpdateFieldRequest'
 
   parameters:
     StepID:

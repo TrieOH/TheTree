@@ -75,9 +75,7 @@ paths:
         content:
           application/json:
             schema:
-              type: array
-              items:
-                $ref: '#/components/schemas/UpdateStepRequest'
+              $ref: '#/components/schemas/BulkEditStepsRequest'
             example:
               - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
                 title: Personal Info
@@ -134,3 +132,7 @@ components:
             validate: "required"
           type: integer
           minimum: 1
+    BulkEditStepsRequest:
+      type: array
+      items:
+        $ref: '#/components/schemas/UpdateStepRequest'

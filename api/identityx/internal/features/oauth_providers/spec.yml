@@ -38,13 +38,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [url]
-                properties:
-                  url:
-                    type: string
-                    format: uri
-                    description: URL to redirect the user to.
+                $ref: '#/components/schemas/OAuthConnectURL'
 
   /auth/{provider}/callback:
     get:
@@ -507,6 +501,14 @@ components:
       required: [provider]
       properties:
         provider: { type: string, description: "The provider's name." }
+    OAuthConnectURL:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: URL to redirect the user to.
 
   parameters:
     OAuthProviderID:
