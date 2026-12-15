@@ -299,12 +299,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [count]
-                properties:
-                  count:
-                    type: integer
-                    description: Number of responses.
+                $ref: '#/components/schemas/FormResponseCount'
               example:
                 count: 42
 
@@ -598,3 +593,10 @@ components:
         description: "User is not a member of the form."
         error: ErrNotFormMember
         detail: "that person is not a member of the form, so there is no membership to change or remove"
+    FormResponseCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+          description: Number of responses.

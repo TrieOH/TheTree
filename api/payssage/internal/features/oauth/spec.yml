@@ -37,8 +37,7 @@ paths:
           content:
             application/json:
               schema:
-                type: string
-                format: uri
+                $ref: '#/components/schemas/ProviderRedirectURL'
 
   /providers/{provider}/callback:
     get:
@@ -76,8 +75,7 @@ paths:
           content:
             application/json:
               schema:
-                type: string
-                format: uri
+                $ref: '#/components/schemas/ProviderRedirectURL'
 
   /providers/{provider}/revoke:
     post:
@@ -184,3 +182,6 @@ components:
         description: "Wallet_id is required for seller flow."
         error: ErrSellerFlowNeedsWallet
         detail: "connecting a seller needs the wallet to connect it to; send wallet_id"
+    ProviderRedirectURL:
+      type: string
+      format: uri

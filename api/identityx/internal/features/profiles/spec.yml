@@ -155,8 +155,6 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ActorProfile'
-                    x-go-type: '[]ActorProfile'
-                    x-go-type-skip-optional-pointer: true
 
   /projects/{project_id}/profiles/outdated:
     get:
@@ -186,8 +184,6 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ActorProfile'
-                    x-go-type: '[]ActorProfile'
-                    x-go-type-skip-optional-pointer: true
 
 components:
   schemas:

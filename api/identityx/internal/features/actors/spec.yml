@@ -103,14 +103,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - name: actor_email
-          in: path
-          required: true
-          description: Email address of the actor to fetch.
-          schema:
-            x-go-type: string
-            type: string
-            format: email
+        - $ref: '#/components/parameters/ActorEmail'
       x-problems: [insufficient-role, not-found]
       responses:
         '200':
@@ -119,3 +112,14 @@ paths:
             application/json:
               schema:
                 $ref: '../../../api-spec.yml#/components/schemas/Actor'
+components:
+  parameters:
+    ActorEmail:
+      name: actor_email
+      in: path
+      required: true
+      description: Email address of the actor to fetch.
+      schema:
+        x-go-type: string
+        type: string
+        format: email

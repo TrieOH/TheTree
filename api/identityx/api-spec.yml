@@ -210,6 +210,13 @@ components:
       description: Actor ID.
       schema:
         $ref: '#/components/schemas/UUID'
+    RefreshToken:
+      name: Refresh-Token
+      in: header
+      required: true
+      description: The refresh token to exchange.
+      schema:
+        type: string
 
   schemas:
     UUID:
