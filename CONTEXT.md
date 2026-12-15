@@ -155,7 +155,7 @@ The concrete thing behind an interface, like the MercadoPago provider or a SQL r
 ## Releases
 
 **Release tag**:
-A tag like `payssage/v0.7.11` or `univents-ui/v0.10.6`. Pushing one runs every check, then deploys to production. Only people push tags. Agents never do. If a release is asked for, an agent gets everything ready and leaves the tag to a person.
+A tag like `payssage/v0.7.11` or `univents-ui/v0.10.6`. Pushing one runs every check, then deploys to production. Agents only push tags when explicitly asked to release.
 
 **Hotfix tag**:
 A release tag ending in `-hotfix.N`. It skips everything but the build and unit tests, for real emergencies only. The next normal release runs the full checks.
