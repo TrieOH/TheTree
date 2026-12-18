@@ -666,6 +666,9 @@ components:
           format: date-time
 
     ProgramParticipationStatus:
+      x-go-type: models.ProgramParticipationStatus
+      x-go-type-import:
+        path: univents/models
       type: string
       enum: [registered, attended, no_show, cancelled]
       description: |

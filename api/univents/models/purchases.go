@@ -102,13 +102,13 @@ type ItemAvailability struct {
 // payment details. It mirrors the spec's CreateCheckoutRequest, validate tags
 // included.
 type CreateCheckoutRequest struct {
-	CardToken       *string        `json:"card_token"`
-	Installments    *int           `json:"installments"`
-	IssuerID        *string        `json:"issuer_id"`
-	Items           []CheckoutItem `json:"items"                    validate:"required,min=1"`
-	Payer           *CheckoutPayer `json:"payer,omitempty"`
-	PaymentMethod   *string        `json:"payment_method,omitempty"`
-	PaymentMethodID *string        `json:"payment_method_id"`
+	CardToken       *string                `json:"card_token"`
+	Installments    *int                   `json:"installments"`
+	IssuerID        *string                `json:"issuer_id"`
+	Items           []CheckoutItem         `json:"items"                    validate:"required,min=1"`
+	Payer           *CheckoutPayer         `json:"payer,omitempty"`
+	PaymentMethod   *CheckoutPaymentMethod `json:"payment_method,omitempty"`
+	PaymentMethodID *string                `json:"payment_method_id"`
 }
 
 // CheckoutItem is one requested cart line of a CreateCheckoutRequest.

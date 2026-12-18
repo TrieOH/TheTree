@@ -65,7 +65,7 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			Status:        models.PurchaseStatusPending,
 			TotalCents:    total,
 			Currency:      currencyBRL,
-			PaymentMethod: &in.PaymentMethod,
+			PaymentMethod: new(string(in.PaymentMethod)),
 			ExpiresAt:     expiresAt,
 		}
 		// Payer identity for refunds (refund plan B3): who the provider will
