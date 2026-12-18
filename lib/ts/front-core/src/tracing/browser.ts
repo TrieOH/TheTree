@@ -1,4 +1,4 @@
-import { context, propagation, SpanStatusCode, trace, type Context, type Span } from "@opentelemetry/api"
+import { context, propagation, ROOT_CONTEXT, SpanStatusCode, trace, type Context, type Span } from "@opentelemetry/api"
 import { resourceFromAttributes } from "@opentelemetry/resources"
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions"
 import {
@@ -103,7 +103,7 @@ function startPageTrace(pathname = window.location.pathname): void {
   }
 
   pagePath = pathname
-  pageSpan = tracer.startSpan(`page: ${pathname}`)
+  pageSpan = tracer.startSpan(`page: ${pathname}`, undefined, ROOT_CONTEXT)
   pageSpanEnded = false
   pageSpan.addEvent("page.loaded")
   setTimeout(() => {
@@ -117,7 +117,7 @@ function startPageTrace(pathname = window.location.pathname): void {
 class PageContextManager extends StackContextManager {
   active(): Context {
     const current = super.active()
-    if (trace.getSpan(current) || !pageSpan) return current
+    if (trace.getSpan(current) || !pageSpan || pageSpanEnded) return current
     return trace.setSpan(current, pageSpan)
   }
 }
@@ -226,6 +226,7 @@ export function initBrowserTracing(
         ignoreUrls: [
           new RegExp(escapeRegExp(TRACES_INGEST_PATH)),
           /\/__tsd\//,
+          /posthog\.com/,
           ...ignoredUrls.map((url) => new RegExp(escapeRegExp(url))),
         ],
         propagateTraceHeaderCorsUrls: [],

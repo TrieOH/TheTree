@@ -399,11 +399,17 @@ export function createBffProxyFetchers(
       throw new Error(`Unsupported proxy method: ${method}`);
     }
 
-    const result = await withSpan("bff:apiRequest", async () => {
+    const path = url.split("?", 1)[0] ?? url;
+    const normalizedPath = path.replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+      "{id}",
+    );
+
+    const result = await withSpan(`bff: ${method} ${normalizedPath}`, async () => {
       setActiveSpanAttributes({
         "bff.operation": "apiRequest",
         "bff.target": "identityx",
-        "bff.path": url.split("?", 1)[0] ?? url,
+        "bff.path": path,
         "bff.method": method,
       });
       addActiveSpanEvent("bff.request.started");

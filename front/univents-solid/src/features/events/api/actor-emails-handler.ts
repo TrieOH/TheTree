@@ -74,41 +74,50 @@ export async function handleActorEmailsRequest(
       return privateJsonResponse(Object.fromEntries(resultEntries));
     }
 
+    // Batch-fetch all missing profiles in one public request (chunked at 200)
+    // instead of N individual /profile calls.
+    const profilesByActor = new Map<string, string | null>();
+    for (let i = 0; i < missingIds.length; i += 200) {
+      const chunk = missingIds.slice(i, i + 200);
+      const batchRes = await fetch(`${baseURL}/projects/${projectId}/profiles:batch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ actor_ids: chunk }),
+      }).catch(() => null);
+      if (batchRes?.ok) {
+        const data = (await batchRes.json().catch(() => null)) as {
+          items?: Array<{ actor_id?: string; pfp_url?: string | null }>;
+        } | null;
+        for (const item of data?.items ?? []) {
+          if (item.actor_id) {
+            profilesByActor.set(item.actor_id, item.pfp_url ?? null);
+          }
+        }
+      }
+    }
+
     const fetchedResults = await Promise.all(
       missingIds.map(async (actorId): Promise<[string, ActorRecord] | null> => {
         try {
-          const [actorRes, profileRes] = await Promise.all([
-            fetch(`${baseURL}/projects/${projectId}/actors/${actorId}`, {
-              method: "GET",
-              headers: {
-                "X-API-Key": apiKey,
-                Accept: "application/json",
-              },
-            }).catch(() => null),
-            fetch(`${baseURL}/projects/${projectId}/actors/${actorId}/profile`, {
-              method: "GET",
-              headers: {
-                "X-API-Key": apiKey,
-                Accept: "application/json",
-              },
-            }).catch(() => null),
-          ]);
+          const actorRes = await fetch(`${baseURL}/projects/${projectId}/actors/${actorId}`, {
+            method: "GET",
+            headers: {
+              "X-API-Key": apiKey,
+              Accept: "application/json",
+            },
+          }).catch(() => null);
 
           let email: string | null = null;
-          let pfp_url: string | null = null;
+          const pfp_url: string | null = profilesByActor.get(actorId) ?? null;
 
           if (actorRes?.ok) {
             const actor = (await actorRes.json().catch(() => null)) as {
               email?: string | null;
             } | null;
             email = actor?.email ?? null;
-          }
-
-          if (profileRes?.ok) {
-            const profile = (await profileRes.json().catch(() => null)) as {
-              pfp_url?: string | null;
-            } | null;
-            pfp_url = profile?.pfp_url ?? null;
           }
 
           if (!email && !pfp_url) {

@@ -1,9 +1,8 @@
 import { appQueryClient } from "@/shared/lib/query-client";
-import { fetchCachedActorProfile } from "@/features/profile/api/cache";
+import { fetchCachedActorProfilesBatch } from "@/features/profile/api/cache";
 import type { JSX } from "@solidjs/web";
 import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
   Button,
   EmptyState,
@@ -162,7 +161,6 @@ function AdminEditionBadgesRoute(): JSX.Element {
   const params = Route.useParams();
   const eventId = () => params().eventId;
   const editionId = () => params().editionId;
-  const { auth } = useAuth();
 
   // Queries
   const templatesQuery = useQuery(() => badgeTemplatesQueryOptions(editionId()));
@@ -245,20 +243,11 @@ function AdminEditionBadgesRoute(): JSX.Element {
     (ids) => {
       if (!ids || ids.length === 0) return;
       void (async () => {
+        const profiles = await fetchCachedActorProfilesBatch(appQueryClient, ids);
         const result: Record<string, string> = {};
-        await Promise.all(
-          ids.map(async (id) => {
-            try {
-              const data = await fetchCachedActorProfile(appQueryClient, id, (actorId) => auth.getActorProfile(actorId));
-              if (data) {
-                const p = asUniventsProfile(data.profile ?? {});
-                result[id] = profileDisplayName(p);
-              }
-            } catch {
-              // ignore
-            }
-          }),
-        );
+        for (const [id, data] of Object.entries(profiles)) {
+          result[id] = profileDisplayName(asUniventsProfile(data.profile ?? {}));
+        }
         setParticipantNames((prev) => ({ ...prev, ...result }));
       })();
     },
