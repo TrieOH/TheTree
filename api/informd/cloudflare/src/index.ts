@@ -6,8 +6,8 @@ import { ROUTES } from "./routes";
 // How many container instances share the traffic. Informd keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const DO_NAME = "sam-0";
-const DO_LOCATION_HINT: DurableObjectLocationHint = "sam";
+const DO_NAME = "enam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 function instance(env: Env) {
 	return env.INFORMD.get(env.INFORMD.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });

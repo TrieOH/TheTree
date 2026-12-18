@@ -158,8 +158,11 @@ func TestPrintByEdition_StaffTemplateDesignData(t *testing.T) {
 	if items[0].TemplateID == nil || *items[0].TemplateID != staffTpl.ID {
 		t.Errorf("want staff template in print payload, got %v", items[0].TemplateID)
 	}
-	if string(items[0].DesignData) != `{"kind":"staff"}` {
-		t.Errorf("want staff design data, got %s", items[0].DesignData)
+	if items[0].TemplateName == nil || *items[0].TemplateName != staffTpl.Name {
+		t.Errorf("want staff template name in print payload, got %v", items[0].TemplateName)
+	}
+	if len(items[0].DesignData) != 0 {
+		t.Errorf("design_data should be omitted from print payload, got %s", items[0].DesignData)
 	}
 }
 

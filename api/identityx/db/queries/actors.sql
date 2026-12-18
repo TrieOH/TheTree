@@ -89,3 +89,9 @@ RETURNING *;
 SELECT *
 FROM actors
 WHERE project_id = @project_id;
+
+-- name: ListActorsByIDsFromProject :many
+SELECT *
+FROM actors
+WHERE project_id = @project_id
+  AND id = ANY(@actor_ids::uuid[]);

@@ -28,6 +28,12 @@ func EditionPrograms(editionID uuid.UUID) string { return edition(editionID, "pr
 // EditionOccurrences is an edition's occurrence list.
 func EditionOccurrences(editionID uuid.UUID) string { return edition(editionID, "occurrences") }
 
+// EditionBadges is an edition's badge template list.
+func EditionBadges(editionID uuid.UUID) string { return edition(editionID, "badges") }
+
+// BadgeTemplate is one badge template by ID.
+func BadgeTemplate(id uuid.UUID) string { return "badge-template:" + id.String() }
+
 func edition(id uuid.UUID, collection string) string {
 	return "edition:" + id.String() + ":" + collection
 }

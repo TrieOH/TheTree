@@ -98,6 +98,7 @@ paths:
         (env-configured). The frontend login modal renders one button per
         returned provider.
       security: []
+      x-cache: shared
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
       x-problems: [not-found]

@@ -19,8 +19,8 @@ export { ContainerProxy } from "@cloudflare/containers";
 // How many container instances share the traffic. IdentityX keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const DO_NAME = "sam-0";
-const DO_LOCATION_HINT: DurableObjectLocationHint = "sam";
+const DO_NAME = "enam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 // Public signing keys. Every other API fetches them to verify tokens, so
 // the Worker answers from the edge cache, then from KV (shared by every
