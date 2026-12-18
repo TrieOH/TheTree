@@ -8,12 +8,14 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"errors"
 	"fmt"
 	"lib/apikeys"
 	"log/slog"
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -45,8 +47,12 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 
 	apiKey, err := o.APIKeys.GetByPrefix(ctx, key.DisplayPrefix)
 	if err != nil {
-		telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
-		return nil, errs.ErrInvalidAPIKey
+		if errors.Is(err, database.ErrNotFound) {
+			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
+			return nil, errs.ErrInvalidAPIKey
+		}
+		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
+		return nil, err
 	}
 
 	if !apikeys.VerifyAPIKey(rawKey, apiKey.KeyHash, o.HmacSecret) {
@@ -61,8 +67,12 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 
 	actor, err := o.Actors.GetByID(ctx, apiKey.SubjectID)
 	if err != nil {
-		telemetry.Log().WarnContext(ctx, "actor lookup failed", slog.String("prefix", key.DisplayPrefix), slog.String("subject_id", apiKey.SubjectID.String()), telemetry.Err(err))
-		return nil, errs.ErrInvalidAPIKey
+		if errors.Is(err, database.ErrNotFound) {
+			telemetry.Log().WarnContext(ctx, "actor lookup failed", slog.String("prefix", key.DisplayPrefix), slog.String("subject_id", apiKey.SubjectID.String()), telemetry.Err(err))
+			return nil, errs.ErrInvalidAPIKey
+		}
+		telemetry.Log().ErrorContext(ctx, "actor lookup error", slog.String("prefix", key.DisplayPrefix), slog.String("subject_id", apiKey.SubjectID.String()), telemetry.Err(err))
+		return nil, err
 	}
 
 	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix))

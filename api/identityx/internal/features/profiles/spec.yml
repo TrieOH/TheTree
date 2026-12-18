@@ -156,6 +156,39 @@ paths:
                     items:
                       $ref: '#/components/schemas/ActorProfile'
 
+  /projects/{project_id}/profiles:batch:
+    post:
+      tags: [profiles]
+      operationId: batchGetProjectProfiles
+      summary: Batch-fetch project actor profiles
+      description: |
+        Fetches profiles for up to 200 project-scoped actors in a single
+        request. Actors without a profile or outside the project are simply
+        omitted from `items`. Public read.
+      security: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchGetProfilesRequest'
+      x-problems: [not-found, handle-taken]
+      responses:
+        '200':
+          description: Matching actor profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActorProfile'
+
   /projects/{project_id}/profiles/outdated:
     get:
       tags: [profiles]
@@ -218,6 +251,17 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    BatchGetProfilesRequest:
+      type: object
+      description: Request body for batch profile lookups.
+      required: [actor_ids]
+      properties:
+        actor_ids:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
     UpsertProfileRequest:
       type: object

@@ -21,4 +21,7 @@ type ProfileRepo interface {
 	// ListOutdated returns profiles flagged as outdated. A nil projectID
 	// means the platform scope (actors with no project).
 	ListOutdated(ctx context.Context, projectID *uuid.UUID) ([]models.ActorProfile, error)
+	// ListByActorIDs returns existing profiles belonging to the given project
+	// for any of actorIDs. Missing profiles and actors outside the project are omitted.
+	ListByActorIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error)
 }

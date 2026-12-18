@@ -59,6 +59,14 @@ func (r *Repo) ListOutdated(ctx context.Context, projectID *uuid.UUID) ([]models
 	return database.Many(results, err, r.dbe, mapActorProfile)
 }
 
+func (r *Repo) ListByActorIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
+	results, err := r.db(ctx).GetProjectActorProfilesByIDs(ctx, sqlc.GetProjectActorProfilesByIDsParams{
+		ProjectID: &projectID,
+		ActorIds:  actorIDs,
+	})
+	return database.Many(results, err, r.dbe, mapActorProfile)
+}
+
 // SetMigrationState bumps the schema version pointer or toggles the
 // outdated flag without touching the profile document itself.
 func (r *Repo) SetMigrationState(ctx context.Context, actorID uuid.UUID, schemaVersion int, outdated bool) (*models.ActorProfile, error) {

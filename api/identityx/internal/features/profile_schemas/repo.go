@@ -6,23 +6,44 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"errors"
+	"sync"
+	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
+const schemaCacheTTL = 60 * time.Second
+
+type cachedSchema struct {
+	schema      *models.ProjectProfileSchema
+	notFoundErr error
+	expiresAt   time.Time
+}
+
 type Repo struct {
-	q   *sqlc.Queries
-	dbe database.ErrorHandler
+	q     *sqlc.Queries
+	dbe   database.ErrorHandler
+	mu    sync.RWMutex
+	cache map[uuid.UUID]cachedSchema
 }
 
 var _ ports.ProfileSchemaRepo = (*Repo)(nil)
 
 func NewRepo(q *sqlc.Queries) *Repo {
 	return &Repo{
-		q:   q,
-		dbe: database.NewErrorHandler(errs.ErrProfileSchemaNotFound),
+		q:     q,
+		dbe:   database.NewErrorHandler(errs.ErrProfileSchemaNotFound),
+		cache: make(map[uuid.UUID]cachedSchema),
 	}
+}
+
+func schemaCacheKey(projectID *uuid.UUID) uuid.UUID {
+	if projectID == nil {
+		return uuid.Nil()
+	}
+	return *projectID
 }
 
 // db is the queries handle, on the context's transaction when it carries one.
@@ -46,8 +67,36 @@ func mapUpsertedProfileSchema(src sqlc.UpsertProfileSchemaRow) models.ProjectPro
 }
 
 func (r *Repo) Get(ctx context.Context, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
+	key := schemaCacheKey(projectID)
+	now := time.Now()
+
+	r.mu.RLock()
+	entry, ok := r.cache[key]
+	r.mu.RUnlock()
+	if ok && now.Before(entry.expiresAt) {
+		if entry.notFoundErr != nil {
+			return nil, entry.notFoundErr
+		}
+		cp := *entry.schema
+		return &cp, nil
+	}
+
 	result, err := r.db(ctx).GetProfileSchema(ctx, projectID)
-	return database.One(result, err, r.dbe, mapProfileSchema)
+	mapped, err := database.One(result, err, r.dbe, mapProfileSchema)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			r.mu.Lock()
+			r.cache[key] = cachedSchema{notFoundErr: err, expiresAt: now.Add(schemaCacheTTL)}
+			r.mu.Unlock()
+		}
+		return nil, err
+	}
+
+	cp := *mapped
+	r.mu.Lock()
+	r.cache[key] = cachedSchema{schema: &cp, expiresAt: now.Add(schemaCacheTTL)}
+	r.mu.Unlock()
+	return mapped, nil
 }
 
 func (r *Repo) Upsert(ctx context.Context, schema models.ProjectProfileSchema) (*models.ProjectProfileSchema, error) {
@@ -56,5 +105,14 @@ func (r *Repo) Upsert(ctx context.Context, schema models.ProjectProfileSchema) (
 		Schema:    schema.Schema,
 		Active:    schema.Active,
 	})
-	return database.One(result, err, r.dbe, mapUpsertedProfileSchema)
+	mapped, err := database.One(result, err, r.dbe, mapUpsertedProfileSchema)
+	if err != nil {
+		return nil, err
+	}
+	key := schemaCacheKey(schema.ProjectID)
+	cp := *mapped
+	r.mu.Lock()
+	r.cache[key] = cachedSchema{schema: &cp, expiresAt: time.Now().Add(schemaCacheTTL)}
+	r.mu.Unlock()
+	return mapped, nil
 }
