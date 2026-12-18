@@ -140,7 +140,7 @@ export function Directory(
             <>
               <NewEntryCard kind={props.kind} onClick={create} />
               <For keyed each={entries}>
-                {renderEntryCard}
+                {(item) => renderEntryCard(item, props.organizationId)}
               </For>
             </>
           )}

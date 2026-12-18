@@ -3,12 +3,16 @@ import {
   createProject,
   createOrganizationProject,
 } from "@trieoh/identityx-api";
-import { Button, Dialog, FormError, InputLabel, toast } from "@trieoh/ui-solid";
+import type { Organization, Project } from "@trieoh/identityx-api/schemas";
+import { organizationKeys } from "@/features/organizations/api/query-keys";
+import { projectKeys } from "@/features/projects/api/query-keys";
+import { appQueryClient } from "@/shared/lib/query-client";
+import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { Show, createSignal, createUniqueId } from "solid-js";
 import Building from "~icons/lucide/building-2";
 import Layers from "~icons/lucide/layers";
 import Globe from "~icons/lucide/globe";
-import { httpStatus } from "../shell/errors";
+import { httpMessage, httpStatus } from "../shell/errors";
 
 export type DirectoryProps = {
   kind: "organization" | "project";
@@ -30,7 +34,6 @@ export function CreateDialog(
 ) {
   const formId = createUniqueId();
   const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal("");
   const [name, setName] = createSignal("");
   const [customSlug, setCustomSlug] = createSignal<string>();
   const [domain, setDomain] = createSignal("");
@@ -50,7 +53,6 @@ export function CreateDialog(
   async function submit() {
     if (saving()) return;
     setSubmitted(true);
-    setError("");
     const title = name().trim();
     const identifier = slug().trim();
     if (title.length < 3 || identifier.length < minSlug()) return;
@@ -62,23 +64,52 @@ export function CreateDialog(
           brand_slug: identifier,
           ...(domain().trim() ? { domain: domain().trim() } : {}),
         };
-        if (props.organizationId)
-          await createOrganizationProject(props.organizationId, body);
-        else await createProject(body);
-      } else await createOrganization({ name: title, slug: identifier });
+        const result = props.organizationId
+          ? await createOrganizationProject(props.organizationId, body)
+          : await createProject(body);
+        if (result.status === 201 && result.data) {
+          const created = result.data;
+          appQueryClient.setQueryData<Project[]>(projectKeys.lists(), (prev) =>
+            prev ? [...prev, created] : [created],
+          );
+          if (props.organizationId) {
+            appQueryClient.setQueryData<Project[]>(
+              organizationKeys.projects(props.organizationId),
+              (prev) => (prev ? [...prev, created] : [created]),
+            );
+          }
+        } else {
+          props.created();
+        }
+      } else {
+        const result = await createOrganization({
+          name: title,
+          slug: identifier,
+        });
+        if (result.status === 201 && result.data) {
+          const created = result.data;
+          appQueryClient.setQueryData<Organization[]>(
+            organizationKeys.lists(),
+            (prev) => (prev ? [...prev, created] : [created]),
+          );
+        } else {
+          props.created();
+        }
+      }
       toast.success(project() ? "Project created." : "Organization created.");
-      props.created();
+      props.close();
     } catch (err) {
       const status = httpStatus(err);
-      setError(
-        status === 403
+      const message =
+        httpMessage(err) ??
+        (status === 403
           ? "You don’t have permission to create this " + props.kind + "."
           : status === 409
             ? "These details are already in use. Check the slug and domain."
             : status === 400
               ? "Check the fields and try again."
-              : "Could not create this " + props.kind + ". Please try again.",
-      );
+              : "Could not create this " + props.kind + ". Please try again.");
+      toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -112,7 +143,6 @@ export function CreateDialog(
           : "Group projects and manage team access in one place."
       }
       preventClose={saving()}
-      closable={!saving()}
       onOpenChange={(open) => {
         if (!open && !saving()) props.close();
       }}
@@ -176,7 +206,6 @@ export function CreateDialog(
             }
           />
         </Show>
-        <FormError>{error()}</FormError>
       </form>
     </Dialog>
   );

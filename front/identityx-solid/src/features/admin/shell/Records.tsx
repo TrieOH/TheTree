@@ -5,9 +5,10 @@ import {
   Table,
   type TableColumn,
 } from "@trieoh/ui-solid";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
+import Plus from "~icons/lucide/plus";
 import fingerprint from "@/features/home/fingerprint.svg?url";
 
 export function RecordsHeader(props: { title: string; count: number }) {
@@ -29,6 +30,7 @@ export function Records<T>(props: {
   filterFields: PaginatedContainerProps<T>["filterFields"];
   sortFields: PaginatedContainerProps<T>["sortFields"];
   filterKey?: string;
+  createAction?: { label: string; onClick: () => void };
   actions?: JSX.Element;
   empty?: string;
   emptyTitle?: string;
@@ -43,6 +45,45 @@ export function Records<T>(props: {
   const [query, setQuery] = createSignal("");
 
   const searchable = () => props.data.length > 0 || !!props.filterKey;
+  const emptyTitle = () =>
+    query().trim() || searchable()
+      ? "No results"
+      : (props.emptyTitle ?? "No " + props.title.toLowerCase() + " yet");
+  const renderTable = (rows: T[]) => (
+    <Table
+      class={
+        "rounded-xl border border-border bg-card/40 shadow-sm light:bg-card [&_thead]:bg-foreground/3 [&_thead]:text-[13px] [&_th]:h-10.5 [&_th]:font-[530] [&_td]:h-15 [&_td:not([colspan])]:py-1.5 [&_td:not([colspan])]:text-sm [&_:is(td:not([colspan]),th)]:px-3.5 [&_tbody_tr:hover]:bg-foreground/3 max-[681px]:[&_:is(td:not([colspan]),th)]:px-2 max-[681px]:[&_:is(td:not([colspan]),th)]:text-xs " +
+        (props.tableClass ?? "")
+      }
+      caption={props.title}
+      leadingRow={
+        props.createAction ? (
+          <>
+            <button
+              type="button"
+              onClick={() => props.createAction?.onClick()}
+              class="group flex h-full min-h-14 w-full cursor-pointer items-center gap-2.5 px-2 text-left text-sm font-medium text-accent transition-colors hover:bg-accent/5 max-[681px]:text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent min-[682px]:px-3.5"
+            >
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-accent/10 transition-colors group-hover:bg-accent/15">
+                <Plus aria-hidden="true" class="size-4" />
+              </span>
+              {props.createAction.label}
+            </button>
+            <Show when={!rows.length && (query().trim() || searchable())}>
+              <div
+                role="status"
+                class="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground"
+              >
+                {emptyTitle()}
+              </div>
+            </Show>
+          </>
+        ) : undefined
+      }
+      items={rows}
+      columns={props.columns}
+    />
+  );
   return (
     <section>
       <PaginatedContainer<T>
@@ -77,20 +118,14 @@ export function Records<T>(props: {
               </For>
             </>
           ) : (
-            <Table
-              class={
-                "rounded-xl border border-border bg-card/40 shadow-sm light:bg-card [&_thead]:bg-foreground/3 [&_thead]:text-[13px] [&_th]:h-10.5 [&_th]:font-[530] [&_td]:h-15 [&_td]:text-sm [&_:is(td,th)]:px-3.5 [&_tbody_tr:hover]:bg-foreground/3 max-[681px]:[&_:is(td,th)]:px-2 max-[681px]:[&_:is(td,th)]:text-xs " +
-                (props.tableClass ?? "")
-              }
-              caption={props.title}
-              items={rows}
-              columns={props.columns}
-            />
+            renderTable(rows)
           )
         }
         emptyState={
           props.grid ? (
             props.grid.empty(() => setQuery(""))
+          ) : props.createAction ? (
+            renderTable([])
           ) : (
             <div
               role="status"
@@ -105,12 +140,7 @@ export function Records<T>(props: {
                 variant="plain"
                 glow={false}
                 class="px-5 py-12 sm:py-16 [&_h3]:font-heading"
-                title={
-                  query().trim() || searchable()
-                    ? "No results"
-                    : (props.emptyTitle ??
-                      "No " + props.title.toLowerCase() + " yet")
-                }
+                title={emptyTitle()}
                 description={
                   query().trim() || searchable()
                     ? "Try another search or filter."

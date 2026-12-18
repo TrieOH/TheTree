@@ -15,7 +15,6 @@ import Layers from "~icons/lucide/layers";
 import Users from "~icons/lucide/users";
 import { Directory } from "@/features/admin/directory/Directory";
 import { artwork, Contour } from "@/features/admin/directory/DirectoryCard";
-import { useAdminShell } from "@/features/admin/shell/AdminShell";
 import { Members } from "@/features/admin/shell/Members";
 import { date } from "@/features/admin/shell/Records";
 import {
@@ -53,11 +52,6 @@ export function OrganizationPage(props: { organizationId: string }) {
     const ownerId = org()?.owner_id;
     return actorProfilesQueryOptions(ownerId ? [ownerId] : []);
   });
-
-  useAdminShell(() => ({
-    activeId: "organizations",
-    organization: org()?.name,
-  }));
 
   const reloadProjects = () => {
     void queryClient.invalidateQueries({

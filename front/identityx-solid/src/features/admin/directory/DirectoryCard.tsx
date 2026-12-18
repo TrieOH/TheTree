@@ -75,7 +75,7 @@ export function NewEntryCard(props: {
     <Button
       variant="outline"
       aria-label={label()}
-      class="group relative isolate h-auto min-h-[106px] min-w-0 justify-start gap-3 overflow-hidden rounded-xl border-2 border-dashed border-accent/40 bg-card/40 bg-radial-[at_90%_0%] from-accent/13 to-transparent to-80% px-4 py-2 text-left whitespace-normal text-foreground hover:border-accent hover:bg-card"
+      class="group relative isolate h-auto min-h-26.5 min-w-0 justify-start gap-3 overflow-hidden rounded-xl border-2 border-dashed border-accent/40 bg-card/40 bg-radial-[at_90%_0%] from-accent/13 to-transparent to-80% px-4 py-2 text-left whitespace-normal text-foreground hover:border-accent hover:bg-card"
       onClick={props.onClick}
     >
       <img
@@ -102,8 +102,18 @@ export function NewEntryCard(props: {
   );
 }
 
-export function renderEntryCard(item: Entry) {
+export function renderEntryCard(item: Entry, organizationId?: string) {
   const org = "slug" in item;
+  const link = org
+    ? {
+      to: "/admin/$organizationID" as const,
+      params: { organizationID: item.id },
+    }
+    : {
+      to: "/admin/projects/$projectID" as const,
+      params: { projectID: item.id },
+      search: { org: organizationId },
+    };
   const pattern = artwork(item.id);
   const domain = org ? null : item.domain;
   const verified = !org && !!item.domain_verified_at;
@@ -114,9 +124,11 @@ export function renderEntryCard(item: Entry) {
         " transition-[border-color,box-shadow] duration-180 hover:border-input focus-within:border-input hover:shadow-md focus-within:shadow-md relative isolate rounded-xl"
       }
     >
-      <div
-        class="ix-entry-main flex min-w-0 items-center gap-3 px-4 py-2"
+      <Link
+        {...link}
+        class="ix-entry-main group/entry after:absolute after:inset-0 focus-visible:rounded-xl focus-visible:-outline-offset-3 flex min-w-0 items-center gap-3 px-4 py-2"
         style={{ "--hue": pattern.hue }}
+        aria-label={item.name}
       >
         <Contour path={pattern.d} />
         <Avatar
@@ -155,17 +167,10 @@ export function renderEntryCard(item: Entry) {
             </div>
           </Show>
         </div>
-        {org && (
-          <Link
-            to="/admin/$organizationID"
-            params={{ organizationID: item.id }}
-            aria-label={item.name}
-            class="grid size-8 shrink-0 place-items-center rounded-full bg-card/86 text-muted-foreground after:absolute after:inset-0 hover:text-foreground"
-          >
-            <Arrow class="size-4" aria-hidden="true" />
-          </Link>
-        )}
-      </div>
+        <span class="relative bg-card/86 transition-[color,transform] group-hover/entry:text-(--ink) group-focus-visible/entry:text-(--ink) motion-safe:group-hover/entry:translate-x-px motion-safe:group-hover/entry:-translate-y-px grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground">
+          <Arrow class="size-4.25" aria-hidden="true" />
+        </span>
+      </Link>
       <div class={directoryCardFooter}>
         <span class="flex items-center gap-2">
           <Calendar class="size-3.5" aria-hidden="true" />

@@ -45,6 +45,7 @@ export function Account() {
     try {
       const result = await auth.logout();
       if (!result.success) throw new Error();
+      appQueryClient.clear();
       await navigate({ to: "/", replace: true });
     } catch {
       toast.error("Could not sign out. Please try again.");

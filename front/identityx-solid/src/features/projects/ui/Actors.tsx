@@ -1,0 +1,178 @@
+import type { Actor } from "@trieoh/identityx-api/schemas";
+import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
+import { createSignal, createMemo } from "solid-js";
+
+import More from "~icons/lucide/ellipsis";
+import Key from "~icons/lucide/key-round";
+import Lock from "~icons/lucide/lock";
+import Box from "~icons/lucide/box";
+import { Logo } from "@/features/home/Brand";
+import { previewButton, serviceIcon } from "@/features/home/PreviewUI";
+
+import { Records, date } from "@/features/admin/shell/Records";
+
+function name(actor: Actor) {
+  const label = actor.metadata?.name;
+  return typeof label === "string" && label.trim()
+    ? label
+    : actor.email || actor.id;
+}
+const methods = {
+  password: "Password",
+  api_key: "API key",
+  github_auth: "GitHub",
+  google_auth: "Google",
+} as const;
+
+export function Actors(props: { onCreate?: () => void; items: Actor[] }) {
+  const [type, setType] = createSignal("");
+  const items = createMemo(() =>
+    type() ? props.items.filter((actor) => actor.type === type()) : props.items,
+  );
+  return (
+    <Records
+      createAction={
+        props.onCreate
+          ? { label: "New actor", onClick: props.onCreate }
+          : undefined
+      }
+      title="Actors"
+      tableClass="max-[681px]:[&_:is(td,th):is(:nth-child(2),:nth-child(4))]:hidden"
+      data={items()}
+      filterKey={type()}
+      filterFields={[name, "email", "id"]}
+      sortFields={[
+        {
+          key: "id",
+          label: "Name",
+          comparator: (a, b) => name(a).localeCompare(name(b)),
+          ascLabel: "A to Z",
+          descLabel: "Z to A",
+        },
+        { key: "type", label: "Type" },
+        { key: "auth_method", label: "Auth method" },
+        {
+          key: "created_at",
+          label: "Created",
+          ascLabel: "Oldest first",
+          descLabel: "Newest first",
+        },
+      ]}
+      actions={
+        props.items.length > 0 && (
+          <Combobox
+            aria-label="Filter by actor type"
+            placeholder="All actors"
+            searchable={false}
+            class="w-36"
+            shape="soft"
+            options={[
+              { value: "", label: "All actors" },
+              { value: "human", label: "Human" },
+              { value: "service", label: "Service" },
+              { value: "machine", label: "Machine" },
+            ]}
+            value={type()}
+            onChange={setType}
+          />
+        )
+      }
+      columns={[
+        {
+          id: "name",
+          header: "Name",
+          cell: (actor) => (
+            <div class="flex items-center gap-2.5 font-medium">
+              {actor.type === "human" ? (
+                <Avatar
+                  name={name(actor)}
+                  class={cn(
+                    "size-8 rounded-full border-none",
+                    actor.id.charCodeAt(0) % 2
+                      ? "bg-accent/15 text-accent"
+                      : "bg-blue-400/20 text-blue-200 light:text-blue-900",
+                  )}
+                />
+              ) : (
+                <span class={cn(serviceIcon, "shrink-0 rounded-md")}>
+                  <Box class="size-4" />
+                </span>
+              )}
+              <span class="max-w-[24vw] truncate" title={name(actor)}>
+                {name(actor)}
+              </span>
+            </div>
+          ),
+        },
+        {
+          id: "type",
+          header: "Type",
+          class: "capitalize",
+          cell: (actor) => actor.type,
+        },
+        {
+          id: "method",
+          header: "Auth method",
+          cell: (actor) => {
+            const method = methods[actor.auth_method];
+            return (
+              <div class="flex items-center gap-2 whitespace-nowrap">
+                {method === "API key" ? (
+                  <Key class="size-4" />
+                ) : method === "Password" ? (
+                  <Lock class="size-4" />
+                ) : (
+                  <Logo name={method} size={16} />
+                )}
+                {method}
+              </div>
+            );
+          },
+        },
+        {
+          id: "created",
+          header: "Created",
+          class: "text-muted-foreground",
+          cell: (actor) => date(actor.created_at),
+        },
+        {
+          id: "details",
+          header: <span class="sr-only">Details</span>,
+          align: "right",
+          class: "w-12",
+          cell: (actor) => (
+            <Popover
+              ariaLabel="Actor details"
+              align="end"
+              class="space-y-2 break-all p-4 font-body text-sm"
+              trigger={(trigger) => (
+                <button
+                  {...trigger}
+                  class={cn(previewButton, "grid w-8 place-items-center")}
+                  aria-label={"Details for " + name(actor)}
+                >
+                  <More class="size-4" />
+                </button>
+              )}
+            >
+              <strong>{name(actor)}</strong>
+              <p>{actor.email}</p>
+              <div class="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+                {actor.id}
+                <CopyButton
+                  text={actor.id}
+                  label="Copy actor ID"
+                  copiedLabel="Copied"
+                />
+              </div>
+              <p class="capitalize">
+                {actor.type} · {methods[actor.auth_method]}
+              </p>
+              <p>Created {date(actor.created_at)}</p>
+            </Popover>
+          ),
+        },
+      ]}
+    />
+  );
+}

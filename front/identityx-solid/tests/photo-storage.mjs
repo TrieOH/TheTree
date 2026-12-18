@@ -11,10 +11,17 @@ test("only approved platform photos reach S3", async (t) => {
     S3_BUCKET: "photos",
     S3_ACCESS_KEY_ID: "test",
     S3_SECRET_ACCESS_KEY: "mock",
+    STORAGE_IMAGE_MODERATION_MODEL: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    STORAGE_IMAGE_MODERATION_PROMPT: "Is the image unsafe?",
     AI: {
-      async run() {
+      async run(model, input) {
+        assert.equal(model, "@cf/mistralai/mistral-small-3.1-24b-instruct");
+        const content = input.messages[0].content;
+        assert.equal(content[0].text, "Is the image unsafe?");
+        assert.match(content[1].image_url.url, /^data:image\/webp;base64,/);
         if (verdict === "offline") throw new Error("Unavailable");
-        return { description: verdict };
+        if (verdict === "invalid") return {};
+        return { response: verdict === "safe" ? "safe" : "unsafe" };
       },
     },
   };
@@ -55,6 +62,8 @@ test("only approved platform photos reach S3", async (t) => {
   assert.equal((await upload()).status, 403);
   projectId = null;
   assert.deepEqual(await (await upload()).json(), { approved: false });
+  verdict = "invalid";
+  assert.equal((await upload()).status, 503);
   verdict = "offline";
   assert.equal((await upload()).status, 503);
   assert.equal(objects.size, 0);

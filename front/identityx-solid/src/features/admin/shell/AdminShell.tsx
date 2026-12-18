@@ -1,34 +1,52 @@
-import {
-  createContext,
-  createEffect,
-  createSignal,
-  useContext,
-  type ParentProps,
-} from "solid-js";
+import { useLocation, useParams, useSearch } from "@tanstack/solid-router";
+import { useQuery } from "@trieoh/front-core-solid";
+import type { Project } from "@trieoh/identityx-api/schemas";
+import { createMemo, type ParentProps } from "solid-js";
+import { organizationsQueryOptions } from "@/features/organizations/api";
+import { scopedProjectsQueryOptions } from "@/features/projects/api";
 import { Console } from "./Console";
 
 export type AdminShellState = {
   activeId: string;
+  project?: Project;
+  projects?: Project[];
   organization?: string;
+  organizationId?: string;
 };
 
-type AdminShellSetter = (state: AdminShellState) => void;
-
-const AdminShellContext = createContext<AdminShellSetter>();
-
 export function AdminShell(props: ParentProps) {
-  const [state, setState] = createSignal<AdminShellState>({ activeId: "" });
-
-  return (
-    <AdminShellContext value={setState}>
-      <Console {...state()}>{props.children}</Console>
-    </AdminShellContext>
-  );
-}
-
-export function useAdminShell(state: () => AdminShellState) {
-  const setState = useContext(AdminShellContext);
-  createEffect(state, (next) => {
-    setState?.(next);
+  const params = useParams({ strict: false });
+  const search = useSearch({ strict: false });
+  const location = useLocation();
+  const organizations = useQuery(() => ({
+    ...organizationsQueryOptions(),
+    enabled: !!params().organizationID,
+  }));
+  const projects = useQuery(() => ({
+    ...scopedProjectsQueryOptions(search().org),
+    enabled: !!params().projectID,
+  }));
+  const state = createMemo<AdminShellState>(() => {
+    const { projectID, organizationID } = params();
+    if (projectID) {
+      const items = projects().data;
+      const section = location().pathname.split("/")[4];
+      return {
+        activeId: section || "actors",
+        project: items?.find((item) => item.id === projectID),
+        projects: items,
+        organizationId: search().org,
+      };
+    }
+    return {
+      activeId:
+        location().pathname.replace(/\/$/, "") === "/admin/projects"
+          ? "projects"
+          : "organizations",
+      organization: organizationID
+        ? organizations().data?.find((item) => item.id === organizationID)?.name
+        : undefined,
+    };
   });
+  return <Console {...state()}>{props.children}</Console>;
 }

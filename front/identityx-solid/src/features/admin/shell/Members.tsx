@@ -190,9 +190,14 @@ export function Members(props: {
     <Records<MemberItem>
       title={props.organization ? "Organization members" : "Members"}
       hideHeading={props.hideHeading}
+      createAction={
+        !props.organization && props.onAdd
+          ? { label: "Add member", onClick: props.onAdd }
+          : undefined
+      }
       data={filteredData()}
       grid={
-        props.onAdd
+        props.onAdd && props.organization
           ? {
               leading: () => (
                 <NewEntryCard kind="member" onClick={() => props.onAdd?.()} />
@@ -238,18 +243,16 @@ export function Members(props: {
         (item) => handleOf(item) ?? "",
       ]}
       actions={
-        <div class="flex flex-wrap items-center gap-2">
-          <Show when={props.data.length > 0}>
-            <Combobox
-              aria-label="Filter by role"
-              placeholder="All roles"
-              class="w-36"
-              options={roleFilterOptions}
-              value={roleFilter()}
-              onChange={(value) => setRoleFilter(value ?? "")}
-            />
-          </Show>
-        </div>
+        props.data.length > 0 && (
+          <Combobox
+            aria-label="Filter by role"
+            placeholder="All roles"
+            class="w-36"
+            options={roleFilterOptions}
+            value={roleFilter()}
+            onChange={(value) => setRoleFilter(value ?? "")}
+          />
+        )
       }
       sortFields={[
         {

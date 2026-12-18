@@ -3,6 +3,7 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { toast } from "@trieoh/ui-solid";
 import { onSettled } from "solid-js";
 import { takeDestination } from "@/features/auth/returnTo";
+import { appQueryClient } from "@/shared/lib/query-client";
 
 export const Route = createFileRoute("/auth/$provider/callback")({
   component: CallbackPage,
@@ -22,6 +23,7 @@ function CallbackPage() {
       try {
         const result = await auth.completeProviderLogin(provider, code, state);
         if (result.success) {
+          appQueryClient.clear();
           await navigate({ href: destination ?? "/admin", replace: true });
           return;
         }

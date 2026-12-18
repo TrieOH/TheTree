@@ -13,12 +13,17 @@ interface StorageEnv {
     run(
       model: string,
       input: {
-        prompt: string;
-        image: number[];
+        messages: {
+          role: "user";
+          content: (
+            | { type: "text"; text: string }
+            | { type: "image_url"; image_url: { url: string } }
+          )[];
+        }[];
         max_tokens: number;
         temperature: number;
       },
-    ): Promise<{ description?: string }>;
+    ): Promise<{ response?: string }>;
   };
 }
 
@@ -87,10 +92,14 @@ async function upload(request: Request, env: StorageEnv) {
   return Effect.runPromise(
     storePhoto(bytes, env).pipe(
       Effect.catchTags({
-        ModerationUnavailable: () =>
-          Effect.succeed(new Response(null, { status: 503 })),
-        StorageUnavailable: () =>
-          Effect.succeed(new Response(null, { status: 502 })),
+        ModerationUnavailable: ({ cause }) => {
+          console.error("[storage/image/preprocess] Moderation unavailable:", cause);
+          return Effect.succeed(new Response(null, { status: 503 }));
+        },
+        StorageUnavailable: ({ cause }) => {
+          console.error("[storage/image/preprocess] Storage unavailable:", cause);
+          return Effect.succeed(new Response(null, { status: 502 }));
+        },
       }),
     ),
   );
@@ -103,20 +112,47 @@ class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
   cause: unknown;
 }> {}
 
+function toBase64(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes);
+  let binary = "";
+  for (let i = 0; i < view.length; i += 0x8000) {
+    binary += String.fromCharCode(...view.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 function storePhoto(bytes: ArrayBuffer, env: StorageEnv) {
   return Effect.gen(function* () {
     const moderation = yield* Effect.tryPromise({
       try: () =>
         env.AI.run(env.STORAGE_IMAGE_MODERATION_MODEL, {
-          prompt: env.STORAGE_IMAGE_MODERATION_PROMPT,
-          image: Array.from(new Uint8Array(bytes)),
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: env.STORAGE_IMAGE_MODERATION_PROMPT },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:image/webp;base64,${toBase64(bytes)}`,
+                  },
+                },
+              ],
+            },
+          ],
           max_tokens: 5,
-          temperature: 0,
+          temperature: 0.0,
         }),
       catch: (cause) => new ModerationUnavailable({ cause }),
     });
-    if (!/^safe[.!]?$/i.test(moderation.description?.trim() ?? ""))
-      return Response.json({ approved: false });
+    const verdict = String(moderation.response ?? "")
+      .trim()
+      .toLowerCase();
+    if (!verdict.startsWith("safe") && !verdict.startsWith("unsafe"))
+      return yield* Effect.fail(
+        new ModerationUnavailable({ cause: `Invalid moderation response: ${verdict}` }),
+      );
+    if (!verdict.startsWith("safe")) return Response.json({ approved: false });
 
     const key = yield* Effect.tryPromise({
       try: async () => {
@@ -127,7 +163,12 @@ function storePhoto(bytes: ArrayBuffer, env: StorageEnv) {
         ).join("");
         const key = `avatars/${hash}.webp`;
         const uploaded = await storage(env, key, bytes);
-        if (!uploaded.ok) throw new Error("Could not store photo");
+        if (!uploaded.ok) {
+          const detail = await uploaded.text().catch(() => "");
+          throw new Error(
+            `Could not store photo (${uploaded.status})${detail ? `: ${detail}` : ""}`,
+          );
+        }
         return key;
       },
       catch: (cause) => new StorageUnavailable({ cause }),

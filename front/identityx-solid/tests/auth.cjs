@@ -15,11 +15,20 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     viewport: { width: 320, height: 720 },
   });
   const errors = [];
+  page.on("console", (msg) => {
+    if (
+      msg.text().includes("EFFECT_RELAY_TEAR") &&
+      msg.text().includes("ProjectLayout")
+    )
+      errors.push("ProjectLayout effect relay");
+  });
+  const created = {};
   const authRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const apiHosts = new Set();
   let uploadedPhoto;
-  const photoPath = "/storage/avatars/12345678-1234-1234-1234-123456789abc.webp";
+  const photoPath =
+    "/storage/avatars/12345678-1234-1234-1234-123456789abc.webp";
   const organizations = [];
   const projects = [
     {
@@ -30,11 +39,21 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       created_at: "2026-09-01",
     },
   ];
+  projects.push(
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: "sample" + i,
+      name: "Workspace " + i,
+      brand_slug: "workspace-" + i,
+      created_at: "2026-08-01",
+    })),
+  );
+  const secondProject = Promise.withResolvers();
   let profile = {
     actor_id: "demo",
     handle: "demo",
     profile: { locale: "pt-BR" },
   };
+  let failOnce = true;
   await page.route("**/*", async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host === origin && pathname === "/storage/image/preprocess") {
@@ -58,14 +77,88 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       return route.fulfill({ json: profile });
     }
     if (/^\/(auth|projects|organizations)\b/.test(pathname)) apiHosts.add(host);
+    if (pathname === "/organizations/org/projects")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "team",
+              name: "Team project",
+              brand_slug: "team",
+              created_at: "2026-09-01",
+            },
+          ],
+        },
+      });
+    if (pathname === "/projects/team/actors")
+      return route.fulfill({ json: { items: [] } });
+    if (pathname === "/projects/team/members")
+      return route.fulfill({ json: { items: [] } });
     if (
-      pathname === "/organizations" ||
-      pathname === "/organizations/org/projects" ||
-      pathname === "/projects"
+      pathname.startsWith("/projects/prj/") &&
+      route.request().method() === "POST"
     ) {
+      const kind = pathname.split("/").pop();
+      created[kind] = route.request().postDataJSON();
+      return route.fulfill({
+        status: 201,
+        json:
+          kind === "api_keys"
+            ? { raw_key: "one-time-test-value" }
+            : { id: "created" },
+      });
+    }
+    if (pathname === "/projects/other/actors") {
+      await secondProject.promise;
+      return route.fulfill({ json: { items: [] } });
+    }
+    if (pathname === "/projects/other/profile-schema")
+      return route.fulfill({ status: 404, json: { title: "Not Found" } });
+    if (pathname === "/projects/other/api_keys")
+      return route.fulfill({ status: 403, json: { title: "Forbidden" } });
+    if (pathname === "/projects/prj/actors")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "b1",
+              metadata: { name: "Leo Martins" },
+              type: "human",
+              auth_method: "github_auth",
+              created_at: "2026-09-01",
+            },
+            {
+              id: "s2",
+              metadata: { name: "billing-worker" },
+              type: "service",
+              auth_method: "api_key",
+              created_at: "2026-08-31",
+            },
+            {
+              id: "a3",
+              metadata: { name: "Ana Kim" },
+              type: "human",
+              auth_method: "google_auth",
+              created_at: "2026-08-03",
+            },
+            {
+              id: "s4",
+              metadata: { name: "deploy-bot" },
+              type: "service",
+              auth_method: "api_key",
+              created_at: "2026-07-04",
+            },
+          ],
+        },
+      });
+    if (pathname === "/organizations" || pathname === "/projects") {
       const items = pathname === "/organizations" ? organizations : projects;
       if (!route.request().headers().authorization)
         return route.fulfill({ status: 401 });
+      if (pathname === "/projects" && failOnce) {
+        failOnce = false;
+        return route.fulfill({ status: 500, json: { title: "Unavailable" } });
+      }
       if (route.request().method() === "POST") {
         const item = {
           id: items === projects ? "prj" : "org",
@@ -80,6 +173,51 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     if (pathname === "/organizations/org/members")
       return route.fulfill({
         json: { items: [{ actor_id: "org-member", role: "admin" }] },
+      });
+    if (pathname === "/projects/prj/api_keys")
+      return route.fulfill({
+        json: {
+          items: [
+            { name: "Integration key", display_prefix: "demo" },
+            ...Array.from({ length: 10 }, (_, i) => ({
+              name: "Test key " + i,
+              display_prefix: "prefix" + i,
+            })),
+          ],
+        },
+      });
+    if (pathname === "/projects/prj/oauth-providers")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              provider: "github",
+              callback_url: "https://example.org/callback",
+              enabled: true,
+            },
+          ],
+        },
+      });
+    if (pathname === "/projects/prj/profile-schema")
+      return route.fulfill({
+        json: { version: 3, active: true, schema: { type: "object" } },
+      });
+    if (pathname === "/projects/prj/email-templates")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              kind: "verify",
+              subject: "Verify email",
+              source: "default",
+              body: "Hello",
+            },
+          ],
+        },
+      });
+    if (pathname === "/projects/prj/members")
+      return route.fulfill({
+        json: { items: [{ actor_id: "demo-member", role: "owner" }] },
       });
     if (pathname.startsWith("/auth/")) authRequests.push(pathname);
     if (pathname === "/auth/oauth-providers")
@@ -110,6 +248,23 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   });
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  const clickCreateRow = async (name) => {
+    const button = page
+      .locator("main table tbody tr:first-child td[colspan]")
+      .getByRole("button", { name, exact: true });
+    assert.equal(
+      await button.evaluate(
+        (el) => el.offsetWidth >= el.closest("table").offsetWidth - 2,
+      ),
+      true,
+    );
+    const heights = await button.evaluate((el) => {
+      const row = el.closest("tr");
+      return [row.offsetHeight, row.nextElementSibling?.offsetHeight];
+    });
+    if (heights[1]) assert.equal(heights[0], heights[1]);
+    await button.click();
+  };
   const visible = (text) => page.getByText(text).first().waitFor();
   const email = page.locator("input[name=email]");
   await page.goto("/");
@@ -211,7 +366,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await page.goto("/admin");
   await visible("No organizations yet");
   assert.equal(await page.getByRole("searchbox").count(), 0);
-  const header = await page.locator("header").first().elementHandle();
+  let header = await page.locator("header").first().elementHandle();
   await click("Account menu");
   await click("Edit profile");
   await page.locator("input[name=display_name]").fill("Demo User");
@@ -255,18 +410,47 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     );
     await page.locator("input[name=slug]").fill(slug);
     await click("Create " + kind);
-    if (kind === "organization")
-      await page.getByRole("link", { name: new RegExp(name) }).click();
-    else await visible(name);
+    if (kind === "project")
+      await page.getByRole("searchbox", { name: "Search projects" }).fill(name);
+    await page.getByRole("link", { name: new RegExp(name) }).click();
   }
   await create("organization", "Test Studio", "studio");
   const projectsTab = page.getByRole("tab", { name: /^Projects/ });
   const membersTab = page.getByRole("tab", { name: /^Members/ });
   await projectsTab.waitFor();
   assert.equal(await projectsTab.getAttribute("aria-selected"), "true");
+  await page.getByRole("link", { name: "Team project" }).click();
+  async function emptyTableGap(name) {
+    const table = page.getByRole("table", { name, exact: true });
+    await table.waitFor();
+    assert.equal(await table.locator("tbody tr").count(), 1);
+    assert.equal(await table.getByRole("status").count(), 0);
+    return table.evaluate((el) =>
+      Math.round(
+        el.getBoundingClientRect().top -
+          el.closest("section").querySelector("h1").getBoundingClientRect()
+            .bottom,
+      ),
+    );
+  }
+  const actorGap = await emptyTableGap("Actors");
+  await clickCreateRow("New actor");
+  await click("Cancel");
+  await click("Open navigation");
+  await page.getByRole("link", { name: "Members", exact: true }).click();
+  assert.equal(await emptyTableGap("Members"), actorGap);
+  assert.equal(new URL(page.url()).searchParams.get("org"), "org");
+  assert.equal(await header.evaluate((el) => el.isConnected), true);
+  await page.reload();
+  header = await page.locator("header").first().elementHandle();
+  assert.equal(await emptyTableGap("Members"), actorGap);
+  await click("Open navigation");
+  await page.getByRole("link", { name: "Organization projects" }).click();
   await membersTab.click();
   await visible("org-member");
-  const memberSearch = page.getByRole("searchbox", { name: "Search organization members" });
+  const memberSearch = page.getByRole("searchbox", {
+    name: "Search organization members",
+  });
   await page.getByLabel("Filter by role").click();
   await page.getByRole("option", { name: "Owner" }).click();
   await visible("No members match your filters.");
@@ -284,14 +468,273 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   assert.match(await memberRole.innerText(), /Admin/);
   await page.keyboard.press("Escape");
   await projectsTab.click();
-  const search = page.getByRole("searchbox", { name: "Search organization projects" });
-  await search.fill("missing");
-  await visible("No projects match your filters.");
-  await click("Clear search");
-  await visible("Second app");
   await click("Toggle color theme");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await click("Open navigation");
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page
+    .getByRole("searchbox", { name: "Search projects", exact: true })
+    .waitFor();
   await create("project", "Test App", "testapp");
+  await visible("Leo Martins");
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  await clickCreateRow("New actor");
+  await page
+    .getByRole("dialog")
+    .locator("input[name=email]")
+    .fill("service@example.org");
+  await click("Create actor");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.deepEqual(created.actors, {
+    email: "service@example.org",
+    type: "service",
+    auth_method: "api_key",
+  });
+  await click("Filter by actor type");
+  await page.getByRole("option", { name: "Service", exact: true }).click();
+  await visible("billing-worker");
+  const actorSearch = page.getByRole("searchbox", { name: "Search actors" });
+  await actorSearch.fill("Leo");
+  await visible("No results");
+  await actorSearch.fill("");
+  await visible("billing-worker");
+  await page.getByText("Leo Martins").waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 320, height: 635 });
+  await click("Open navigation");
+  const drawer = page.getByRole("dialog");
+  assert.equal(
+    await drawer
+      .getByRole("navigation", { name: "Project navigation" })
+      .locator('a[aria-current="page"]')
+      .innerText(),
+    "Actors",
+  );
+  await drawer.getByRole("link", { name: "All projects" }).waitFor();
+  assert.equal(
+    await drawer.evaluate((element) => {
+      const sidebar = element.querySelector("aside");
+      return (
+        element.scrollHeight <= element.clientHeight &&
+        sidebar.scrollHeight <= sidebar.clientHeight &&
+        sidebar.scrollWidth <= sidebar.clientWidth
+      );
+    }),
+    true,
+  );
+  await page.getByRole("link", { name: "Members", exact: true }).click();
+  await visible("demo-member");
+  await clickCreateRow("Add member");
+  await page
+    .getByRole("dialog")
+    .locator("input[name=actor_email]")
+    .fill("member@example.org");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Add member" })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.deepEqual(created.members, {
+    actor_email: "member@example.org",
+    role: "member",
+  });
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  await click("Open navigation");
+  assert.equal(
+    await drawer
+      .getByRole("navigation", { name: "Project navigation" })
+      .locator('a[aria-current="page"]')
+      .innerText(),
+    "Members",
+  );
+  // The project layout already loaded the directory. Show cached results immediately.
+  const directory = Promise.withResolvers();
+  await page.route(
+    "**/projects",
+    async (route) => {
+      await directory.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.getByRole("link", { name: "All projects", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search projects" });
+  await search.waitFor();
+  directory.resolve();
+  const radius = (locator) =>
+    locator.evaluate((el) => getComputedStyle(el).borderRadius);
+  assert.equal(await radius(search), "8px");
+  assert.equal(await radius(page.getByRole("button", { name: "Sort" })), "8px");
+  assert.equal(await radius(page.locator("main article").first()), "8px");
+  assert.equal(
+    await radius(
+      page.getByRole("button", { name: "New project", exact: true }),
+    ),
+    "8px",
+  );
+  await click("Next page");
+  await visible("Workspace 3");
+  assert.equal(await page.getByRole("link", { name: /Test App/ }).count(), 0);
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  await search.fill("missing");
+  await visible("No projects match your filters.");
+  await visible("No results");
+  const newProject = page.getByRole("button", {
+    name: "New project",
+    exact: true,
+  });
+  assert.equal(await newProject.count(), 1);
+  await click("Clear search");
+  await visible("Test App");
+  assert.equal(
+    await newProject.evaluate(
+      (button) => button.parentElement.firstElementChild === button,
+    ),
+    true,
+  );
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
+  await search.fill("studio.example.org");
+  await page
+    .getByRole("link", { name: "Test App" })
+    .waitFor({ state: "detached" });
+  await visible("Second app");
+  await search.fill("");
+  await click("Sort");
+  const sortOptions = page.getByRole("dialog", { name: "Sort options" });
+  await sortOptions.getByRole("button", { name: "Created" }).click();
+  await sortOptions
+    .getByRole("button", { name: "Newest first", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  const cards = page.locator("main article");
+  await cards.first().getByRole("link", { name: "Test App" }).waitFor();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.copiedId = text;
+        },
+      },
+    }),
+  );
+  await cards.first().getByRole("button", { name: "Copy project ID" }).click();
+  await cards.first().getByRole("button", { name: "Copied" }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedId), "prj");
+  assert.equal(new URL(page.url()).pathname, "/admin/projects");
+  await newProject.click();
+  await page
+    .getByRole("dialog")
+    .getByText("Create a standalone project for your app.")
+    .waitFor();
+  await click("Cancel");
+  await search.fill("testapp");
+  await visible("Test App");
+  await page.setViewportSize({ width: 1225, height: 680 });
+  await page.getByRole("link", { name: "Organizations", exact: true }).click();
+  await visible("Test Studio");
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.getByRole("link", { name: /Test App/ }).click();
+  await visible("Leo Martins");
+  assert.equal(await page.locator('a[href="/#faq"]').count(), 0);
+  await click("Switch project, Test App");
+  await page.getByRole("dialog", { name: "Switch project" }).waitFor();
+  await page.keyboard.press("Escape");
+
+  // The old table stays in place until the new request resolves.
+  await page.evaluate(() => {
+    window.blankFrames = 0;
+    function sample() {
+      if (!document.querySelector("main table tbody tr td:not([colspan])"))
+        window.blankFrames++;
+      window.frame = requestAnimationFrame(sample);
+    }
+    sample();
+  });
+  const delayed = Promise.withResolvers();
+  await page.route(
+    "**/projects/prj/api_keys",
+    async (route) => {
+      await delayed.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  const keysRequested = page.waitForRequest("**/projects/prj/api_keys");
+  await page.getByRole("link", { name: "API keys", exact: true }).click();
+  await keysRequested;
+  assert.equal(await page.getByText("Leo Martins").isVisible(), true);
+  delayed.resolve();
+  await visible("Integration key");
+  await clickCreateRow("New API key");
+  await page.getByRole("dialog").locator("input[name=name]").fill("Build");
+  await page.getByRole("dialog").locator("input[name=env]").fill("sandbox");
+  await click("Create API key");
+  await visible("one-time-test-value");
+  assert.deepEqual(created.api_keys, { name: "Build", env: "sandbox" });
+  await click("Done");
+  await page.getByText("one-time-test-value").waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(() => {
+      cancelAnimationFrame(window.frame);
+      return window.blankFrames;
+    }),
+    0,
+  );
+  await clickCreateRow("New API key");
+  const keyForm = page.getByRole("dialog");
+  const fieldHeights = await keyForm
+    .locator('input[name], button[aria-label="Key subject"]')
+    .evaluateAll((fields) => fields.map((field) => field.offsetHeight));
+  assert.deepEqual(fieldHeights, [52, 52, 52, 52]);
+  await keyForm.locator("input[name=name]").fill("Temporary");
+  await keyForm.locator("input[name=env]").fill("sandbox");
+  const expires = keyForm.locator("input[name=expires_at]");
+  await expires.fill("2000-01-01T12:00");
+  await click("Create API key");
+  await visible("Choose a future expiration date and time.");
+  const future = "2099-06-01T14:30";
+  await expires.fill(future);
+  await click("Create API key");
+  await visible("one-time-test-value");
+  assert.equal(
+    created.api_keys.expires_at,
+    await page.evaluate((value) => new Date(value).toISOString(), future),
+  );
+  await click("Done");
+  await keyForm.waitFor({ state: "hidden" });
+  await click("Next page");
+  await visible("Test key 9");
+  assert.equal(await page.getByText("Integration key").count(), 0);
+  await page
+    .getByRole("searchbox", { name: "Search api keys" })
+    .fill("Integration");
+  await visible("Integration key");
+  for (const [label, text] of [
+    ["OAuth", "https://example.org/callback"],
+    ["Profiles", "Schema v3"],
+    ["Emails", "Verify email"],
+    ["Actors", "Leo Martins"],
+  ]) {
+    await page.getByRole("link", { name: label, exact: true }).click();
+    await visible(text);
+    assert.equal(
+      await page.locator("main table tbody td[colspan]").count(),
+      label === "Actors" ? 1 : 0,
+    );
+  }
+  await click("Switch project, Test App");
+  await page.getByRole("link", { name: /Second app/ }).click();
+  // Once the new project is active, never display records from the previous one.
+  await page
+    .getByRole("button", { name: "Switch project, Second app" })
+    .waitFor();
+  assert.equal(await page.getByText("Leo Martins").count(), 0);
+  secondProject.resolve();
+  await emptyTableGap("Actors");
+  await page.getByRole("link", { name: "Profiles", exact: true }).click();
+  await visible("No profile schema");
+  await page.getByRole("link", { name: "API keys", exact: true }).click();
+  await visible("Only project owners and admins can view API keys.");
   await click("Account menu");
   assert.equal(await header.evaluate((el) => el.isConnected), true);
   await visible("Demo User");
