@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/database"
-	"lib/fielderr"
-	"lib/telemetry"
 	"log/slog"
 	"time"
 	"univents/errs"
@@ -15,6 +12,10 @@ import (
 	"univents/internal/notify"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/fielderr"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // reservationDuration is how long an unpaid reservation is held: 10:01 (the
@@ -22,13 +23,7 @@ import (
 // job's delay share this one value.
 const reservationDuration = 10*time.Minute + time.Second
 
-// Payment method vocabulary from the checkout request (mirrors the spec).
-const (
-	paymentPix        = "pix"
-	paymentCreditCard = "credit_card"
-	paymentDebitCard  = "debit_card"
-	currencyBRL       = "BRL"
-)
+const currencyBRL = "BRL"
 
 // ── Domain input ──────────────────────────────────────────────────────────
 
@@ -36,7 +31,7 @@ const (
 // Prices are never trusted from the client — the server recomputes them
 // from the DB inside the transaction.
 type CheckoutInput struct {
-	PaymentMethod   string
+	PaymentMethod   models.CheckoutPaymentMethod
 	CardToken       *string
 	PaymentMethodID *string
 	IssuerID        *string // MP issuing bank id from the front's card tokenization; optional, cards only

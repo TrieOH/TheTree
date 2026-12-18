@@ -8,9 +8,10 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	idx "sdk/identityx"
 	"univents/models"
 	"univents/ports"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // TestListByUser_ClaimsGiftAndEmitsDeferredBadge pins the profile-badges gift

@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"lib/testdb"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	purchases "univents/internal/features/purchases"
 	"univents/internal/sqlc"

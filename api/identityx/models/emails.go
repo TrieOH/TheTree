@@ -15,6 +15,19 @@ const (
 	TosEmailTemplateKind    EmailTemplateKind = "tos"
 )
 
+// Valid reports whether e is one of EmailTemplateKind's values: request validation
+// refuses any other before the operation runs.
+func (e EmailTemplateKind) Valid() bool {
+	switch e {
+	case VerifyEmailTemplateKind, ResetEmailTemplateKind, TosEmailTemplateKind:
+		return true
+	}
+	return false
+}
+
+// Values are EmailTemplateKind's values, in the spec's order.
+func (EmailTemplateKind) Values() []string { return []string{"verify", "reset", "tos"} }
+
 // AllEmailTemplateKinds is the set of template kinds a project can
 // override. The effective template for a project is its override (if any)
 // or the baked-in default.

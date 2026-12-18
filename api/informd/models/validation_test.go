@@ -4,7 +4,7 @@ import (
 	"testing"
 	"uuid"
 
-	"lib/validator"
+	"github.com/TrieOH/ts/kit/validator"
 
 	"github.com/stretchr/testify/require"
 )

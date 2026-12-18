@@ -11,7 +11,7 @@ import (
 	"time"
 	"uuid"
 
-	libauthz "lib/authz"
+	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {
@@ -118,4 +118,36 @@ func (o *Operations) ListActors(ctx context.Context, projectID uuid.UUID) ([]mod
 	}
 
 	return o.Actors.List(ctx, projectID)
+}
+
+// BatchGetActors reads up to 200 project-scoped actors in a single query.
+// Actors outside the project or missing are simply omitted.
+func (o *Operations) BatchGetActors(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = o.requireActorReadAccess(ctx, ident, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(actorIDs) == 0 {
+		return []models.Actor{}, nil
+	}
+	seen := make(map[uuid.UUID]struct{}, len(actorIDs))
+	unique := make([]uuid.UUID, 0, len(actorIDs))
+	for _, id := range actorIDs {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+		if len(unique) == 200 {
+			break
+		}
+	}
+
+	return o.Actors.ListByIDs(ctx, projectID, unique)
 }

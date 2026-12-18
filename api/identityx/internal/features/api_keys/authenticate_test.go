@@ -12,7 +12,8 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/apikeys"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/ovechkin-dm/mockio/mock"
 )
@@ -165,5 +166,40 @@ func TestAuthenticateUnknownActorRejected(t *testing.T) {
 	_, err := o.ops.Authenticate(context.Background(), raw)
 	if !errors.Is(err, errs.ErrInvalidAPIKey) {
 		t.Fatalf("want forbidden, got %v", err)
+	}
+}
+
+func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
+	secret := []byte("test-hmac-secret")
+	raw, apiKey, _ := mintedKey(t, secret, nil)
+	o := newAuthTestOps(t, secret)
+	dbErr := errors.New("column project_id does not exist")
+	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).
+		ThenReturn(nil, dbErr)
+
+	_, err := o.ops.Authenticate(context.Background(), raw)
+	if !errors.Is(err, dbErr) {
+		t.Fatalf("want db error %v, got %v", dbErr, err)
+	}
+	if errors.Is(err, errs.ErrInvalidAPIKey) {
+		t.Fatalf("db error must not be masked as ErrInvalidAPIKey")
+	}
+}
+
+func TestAuthenticateActorDBErrorPropagates(t *testing.T) {
+	secret := []byte("test-hmac-secret")
+	raw, apiKey, _ := mintedKey(t, secret, nil)
+	o := newAuthTestOps(t, secret)
+	dbErr := errors.New("connection refused")
+	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
+	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
+		ThenReturn(nil, dbErr)
+
+	_, err := o.ops.Authenticate(context.Background(), raw)
+	if !errors.Is(err, dbErr) {
+		t.Fatalf("want db error %v, got %v", dbErr, err)
+	}
+	if errors.Is(err, errs.ErrInvalidAPIKey) {
+		t.Fatalf("db error must not be masked as ErrInvalidAPIKey")
 	}
 }

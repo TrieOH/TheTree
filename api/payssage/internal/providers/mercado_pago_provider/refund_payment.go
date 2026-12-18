@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"lib/telemetry"
 	"log/slog"
 	"math"
 	"payssage/errs"
 	"payssage/models"
 	"strconv"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Refund fully reverses an approved MercadoPago payment (full refund only —

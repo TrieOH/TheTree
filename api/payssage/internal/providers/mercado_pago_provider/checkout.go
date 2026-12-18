@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"lib/telemetry"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, providerCheckoutData json.RawMessage) error {

@@ -6,9 +6,10 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
-	"lib/database"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {
@@ -64,6 +65,14 @@ func (repo *Repo) GetProjectServiceAccount(ctx context.Context, id uuid.UUID) (*
 
 func (repo *Repo) List(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
 	sqlcActors, err := repo.db(ctx).ListActorsFromProject(ctx, &projectID)
+	return database.Many(sqlcActors, err, repo.dbe, mapActor)
+}
+
+func (repo *Repo) ListByIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
+	sqlcActors, err := repo.db(ctx).ListActorsByIDsFromProject(ctx, sqlc.ListActorsByIDsFromProjectParams{
+		ProjectID: &projectID,
+		ActorIds:  actorIDs,
+	})
 	return database.Many(sqlcActors, err, repo.dbe, mapActor)
 }
 

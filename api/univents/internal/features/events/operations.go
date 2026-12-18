@@ -5,18 +5,20 @@ package events
 import (
 	"context"
 	"errors"
-	"lib/database"
-	"lib/httpcache"
 	"lib/objectstorage"
-	"lib/telemetry"
 	"log/slog"
-	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/telemetry"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {

@@ -9,7 +9,8 @@ import (
 	"IdentityX/internal/domains"
 	"IdentityX/models"
 	"IdentityX/ports"
-	"lib/telemetry"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // DomainGracePeriod is how long a verified domain may keep failing its

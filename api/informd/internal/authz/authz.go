@@ -6,9 +6,11 @@ import (
 	"uuid"
 
 	"Informd/ports"
-	libauthz "lib/authz"
-	"lib/database"
-	idx "sdk/identityx"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Service struct {

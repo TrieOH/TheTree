@@ -41,6 +41,7 @@ type PurchaseRepo interface {
 	// correlation key), and the pix QR.
 	AttachIntent(ctx context.Context, id uuid.UUID, sellerID, intentID uuid.UUID, qrCode, qrCodeBase64 *string) (*models.Purchase, error)
 	ListItemsByPurchase(ctx context.Context, purchaseID uuid.UUID) ([]models.PurchaseItem, error)
+	ListItemsByPurchases(ctx context.Context, purchaseIDs []uuid.UUID) (map[uuid.UUID][]models.PurchaseItem, error)
 
 	// Availability returns the stock position of every purchasable item in
 	// an edition (available = base - reserved; nil base = unlimited). Used

@@ -3,6 +3,13 @@ SELECT *
 FROM actor_profiles
 WHERE actor_id = @actor_id;
 
+-- name: GetProjectActorProfilesByIDs :many
+SELECT ap.*
+FROM actor_profiles ap
+JOIN actors a ON a.id = ap.actor_id
+WHERE a.project_id = @project_id
+  AND ap.actor_id = ANY(@actor_ids::uuid[]);
+
 -- name: GetActorProfileByHandle :one
 SELECT *
 FROM actor_profiles

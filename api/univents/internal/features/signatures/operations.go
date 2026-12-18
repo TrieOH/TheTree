@@ -6,8 +6,6 @@ import (
 	"context"
 	"fmt"
 	"lib/crypto"
-	"lib/email"
-	"lib/telemetry"
 	"time"
 	"univents/assets"
 	"univents/errs"
@@ -15,6 +13,9 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/golang-jwt/jwt/v5"
 )

@@ -6,7 +6,12 @@ set dotenv-filename := "tools.versions"
 
 # Every recipe is `just <command> [target]`, e.g. `just test identityx`.
 
-services := "identityx informd payssage univents"
+# Every folder of api/ with an api-spec.yml is a backend (ADR-0025), so a new
+# one needs no edits here.
+services := `for spec in api/*/api-spec.yml; do basename "$(dirname "$spec")"; done | xargs`
+
+# The ts CLI: the pinned release, or the local checkout a go.work.dev uses.
+ts_run := if env("GOWORK", "") =~ 'go\.work\.dev$' { "go run github.com/TrieOH/ts/cmd/ts" } else { "go run github.com/TrieOH/ts/cmd/ts@v" + env("TS_VERSION") }
 
 default:
     @just --list
@@ -30,26 +35,32 @@ ps:
 run SVC:
     #!/usr/bin/env bash
     set -euo pipefail
-    case "{{SVC}}" in
-      identityx) deps="" ;;
-      informd)   deps="identityx" ;;
-      payssage)  deps="identityx" ;;
-      univents)  deps="identityx payssage" ;;
+    case " {{services}} " in
+      *" {{SVC}} "*) ;;
       *) echo "unknown service: {{SVC}} (use one of: {{services}})" >&2; exit 2 ;;
     esac
+    # A backend with the auth part calls IdentityX; univents also calls Payssage.
+    deps=""
+    if [ "{{SVC}}" != identityx ] && grep -q '^  securitySchemes:' "api/{{SVC}}/api-spec.yml"; then deps="identityx"; fi
+    if [ "{{SVC}}" = univents ]; then deps="$deps payssage"; fi
     for svc in $deps {{SVC}}; do just db "$svc"; done
     for svc in $deps; do docker compose up --build --remove-orphans --detach "$svc"; done
     docker compose up --build --remove-orphans "{{SVC}}"
 
-# Start one backend's database (and IdentityX's pooler), then migrate it.
+# Start one backend's database (compose's <svc>-db, and <svc>-pooler when
+# there is one), then migrate it. A backend without the db part (no db/) has
+# nothing to start.
 db SVC:
     #!/usr/bin/env bash
     set -euo pipefail
-    case "{{SVC}}" in
-      identityx) containers="identityx-db identityx-pooler" ;;
-      informd|payssage|univents) containers="{{SVC}}-db" ;;
+    case " {{services}} " in
+      *" {{SVC}} "*) ;;
       *) echo "unknown service: {{SVC}} (use one of: {{services}})" >&2; exit 2 ;;
     esac
+    [ -d "api/{{SVC}}/db" ] || exit 0
+    grep -q "^  {{SVC}}-db:" compose.yml || { echo "compose.yml has no {{SVC}}-db service" >&2; exit 2; }
+    containers="{{SVC}}-db"
+    if grep -q "^  {{SVC}}-pooler:" compose.yml; then containers="$containers {{SVC}}-pooler"; fi
     docker compose up --detach --wait $containers
     just migrate "{{SVC}}" up
 
@@ -58,19 +69,20 @@ db SVC:
 # api/<svc>/.env (<PREFIX>_POSTGRES_*). The host and port are, in order:
 # <PREFIX>_DB_HOST/PORT (point the helper at another database, e.g. an
 # isolated test one), <PREFIX>_POSTGRES_DIRECT_HOST/PORT, then the local
-# compose database.
+# compose database (the host port compose.yml maps for <svc>-db). The
+# prefix is the one .example.env uses for <PREFIX>_POSTGRES_USER.
 #
 # Migrate one backend outside the API process: up | status.
 migrate SVC ACTION="up":
     #!/usr/bin/env bash
     set -euo pipefail
-    case "{{SVC}}" in
-      identityx) prefix=IDX;      local_port=5432 ;;
-      univents)  prefix=UNIVENTS; local_port=5433 ;;
-      payssage)  prefix=PAYSSAGE; local_port=5434 ;;
-      informd)   prefix=INFORMD;  local_port=5435 ;;
+    case " {{services}} " in
+      *" {{SVC}} "*) ;;
       *) echo "unknown service: {{SVC}} (use one of: {{services}})" >&2; exit 2 ;;
     esac
+    prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
+    [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
+    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /"[0-9]+:5432"/) { print substr($0, RSTART + 1, RLENGTH - 7); exit }' compose.yml)
     case "{{ACTION}}" in
       up|status) ;;
       *) echo "unsupported goose action: {{ACTION}} (use up or status)" >&2; exit 2 ;;
@@ -81,6 +93,7 @@ migrate SVC ACTION="up":
     var() { local name="${prefix}_$1"; printf '%s' "${!name:-}"; }
     db_host="$(var DB_HOST)"; db_host="${db_host:-$(var POSTGRES_DIRECT_HOST)}"; db_host="${db_host:-localhost}"
     db_port="$(var DB_PORT)"; db_port="${db_port:-$(var POSTGRES_DIRECT_PORT)}"; db_port="${db_port:-$local_port}"
+    [ -n "$db_port" ] || { echo "no port for {{SVC}}'s database: map one for {{SVC}}-db in compose.yml, or set ${prefix}_DB_PORT" >&2; exit 2; }
     db_name="$(var DB_NAME)"; db_name="${db_name:-$(var POSTGRES_DB)}"
     export PGPASSWORD="$(var POSTGRES_PASSWORD)"
     dsn="host=$db_host port=$db_port user=$(var POSTGRES_USER) dbname=$db_name sslmode=$(var POSTGRES_SSLMODE) channel_binding=$(var POSTGRES_CHANNEL_BINDING)"
@@ -88,25 +101,24 @@ migrate SVC ACTION="up":
 
 # ── Code generation ───────────────────────────────────────────────────────
 
-# sqlc for all four backends at once (one root sqlc.yaml), then per backend
-# tools/go/generate.sh: the bundled spec, the problems package, the
-# oapi-codegen bindings (internal/openapi) and the Worker's route list
-# (cloudflare/src/routes.ts, committed: each API's deploy job has no Go);
-# then the orval TS clients (see gen-ts).
+# `ts gen` per backend (ADR-0025): sqlc, the bundled spec, the problems
+# package, the oapi-codegen bindings (internal/openapi) and the Worker's
+# route list (cloudflare/src/routes.ts, committed: each API's deploy job has
+# no Go); then the orval TS clients (see gen-ts) and the Workers' env types.
 #
 # Generate code for the given backends (default: all).
 gen +SERVICES=services:
     #!/usr/bin/env bash
     set -euo pipefail
-    sqlc generate
+    dirs=()
     for svc in {{SERVICES}}; do
       case " {{services}} " in
         *" $svc "*) ;;
         *) echo "unknown service: $svc (use any of: {{services}})" >&2; exit 2 ;;
       esac
-      echo "==> $svc"
-      tools/go/generate.sh "api/$svc"
+      dirs+=("api/$svc")
     done
+    {{ts_run}} gen "${dirs[@]}"
     just gen-ts
     just gen-cf
 
@@ -119,9 +131,9 @@ gen +SERVICES=services:
 gen-ts:
     #!/usr/bin/env bash
     set -euo pipefail
-    for svc in {{services}}; do
-      (cd "api/$svc" && go run tools/problemgen api-spec.yml api-spec.gen.yml internal/problems/problems.gen.go)
-    done
+    dirs=()
+    for svc in {{services}}; do dirs+=("api/$svc"); done
+    {{ts_run}} gen --spec-only "${dirs[@]}"
     pnpm orval
 
 # Built only from each wrangler.jsonc (vars, bindings, `secrets.required`) and
@@ -162,6 +174,16 @@ test-all TARGET="":
     export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$(tools/test-db.sh)}"
     gotestsum --format testdox --format-hide-empty-pkg -- -count=1 $pkgs
 
+# Run the ts CLI (github.com/TrieOH/ts) at TS_VERSION, in the folder you call
+# it from: `just ts add feature labels` inside api/informd, `just ts gen
+# api/informd` at the root. Arguments pass through as given, spaces included.
+# With GOWORK pointing at a go.work.dev that uses a local ts checkout, it
+# runs that checkout instead (docs/backend/libraries.mdx).
+[no-cd]
+[positional-arguments]
+ts *ARGS:
+    {{ts_run}} "$@"
+
 # Start (or reuse) the shared test database and print its URL. Export it as
 # TEST_DATABASE_URL to run integration tests with plain `go test`; `down`
 # removes it.
@@ -181,12 +203,14 @@ _go-pkgs TARGET="":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{TARGET}}" in
-      identityx|informd|payssage|univents) echo "./api/{{TARGET}}/..." ;;
+      "") pkgs=""
+          for svc in {{services}}; do pkgs="$pkgs ./api/$svc/..."; done
+          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/..." ;;
       lib) echo "./lib/go/..." ;;
       sdk) echo "./sdk/go/IdentityX/... ./sdk/go/Payssage/..." ;;
       tools) echo "./tools/go/..." ;;
-      "")  echo "./api/identityx/... ./api/informd/... ./api/payssage/... ./api/univents/... ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/..." ;;
-      *)   echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools)" >&2; exit 2 ;;
+      *)  if [ -f "api/{{TARGET}}/api-spec.yml" ]; then echo "./api/{{TARGET}}/..."; exit 0; fi
+          echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools)" >&2; exit 2 ;;
     esac
 
 # ── End-to-end tests (Robot Framework, e2e/) ──────────────────────────────

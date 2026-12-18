@@ -163,14 +163,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-        - name: member_email
-          in: path
-          required: true
-          description: Email address of the member to fetch.
-          schema:
-            x-go-type: string
-            type: string
-            format: email
+        - $ref: '#/components/parameters/MemberEmail'
       x-problems: [insufficient-role, not-found]
       responses:
         '200':
@@ -181,6 +174,16 @@ paths:
                 $ref: '#/components/schemas/OrganizationMember'
 
 components:
+  parameters:
+    MemberEmail:
+      name: member_email
+      in: path
+      required: true
+      description: Email address of the member to fetch.
+      schema:
+        x-go-type: string
+        type: string
+        format: email
   schemas:
     Organization:
       x-go-type: models.Organization

@@ -28,17 +28,19 @@ type operations struct {
 	tos            *tos.Operations
 }
 
-func newServer(ops operations) *server {
-	return &server{
-		actorsHandlers:         actors.NewHandlers(ops.actors),
-		apiKeysHandlers:        api_keys.NewHandlers(ops.apiKeys),
-		authnHandlers:          authn.NewHandlers(ops.authn),
-		emailTemplatesHandlers: email_templates.NewHandlers(ops.emailTemplates),
-		oauthProvidersHandlers: oauth_providers.NewHandlers(ops.oauthProviders),
-		organizationsHandlers:  organizations.NewHandlers(ops.organizations),
-		profileSchemasHandlers: profile_schemas.NewHandlers(ops.profileSchemas),
-		profilesHandlers:       profiles.NewHandlers(ops.profiles),
-		projectsHandlers:       projects.NewHandlers(ops.projects),
-		tosHandlers:            tos.NewHandlers(ops.tos),
-	}
+// serverFrom builds the server from ops; a nil field gives handlers that
+// the app tests never reach.
+func serverFrom(ops operations) *server {
+	return newServer(
+		actors.NewHandlers(ops.actors),
+		api_keys.NewHandlers(ops.apiKeys),
+		authn.NewHandlers(ops.authn),
+		email_templates.NewHandlers(ops.emailTemplates),
+		oauth_providers.NewHandlers(ops.oauthProviders),
+		organizations.NewHandlers(ops.organizations),
+		profile_schemas.NewHandlers(ops.profileSchemas),
+		profiles.NewHandlers(ops.profiles),
+		projects.NewHandlers(ops.projects),
+		tos.NewHandlers(ops.tos),
+	)
 }

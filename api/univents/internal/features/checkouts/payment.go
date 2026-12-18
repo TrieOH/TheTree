@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/telemetry"
 	"log/slog"
 	payssage "sdk/payssage"
 	"univents/errs"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // attachIntent stores the intent on the purchase in a second, short
@@ -57,9 +58,9 @@ func (o *Operations) buildIntentRequest(purchase *models.Purchase, in CheckoutIn
 		},
 	}
 	switch in.PaymentMethod {
-	case paymentPix:
-		providerData["payment_method_id"] = paymentPix
-	case paymentCreditCard, paymentDebitCard:
+	case models.CheckoutPaymentMethodPix:
+		providerData["payment_method_id"] = string(models.CheckoutPaymentMethodPix)
+	case models.CheckoutPaymentMethodCreditCard, models.CheckoutPaymentMethodDebitCard:
 		installments := 1
 		if in.Installments != nil {
 			installments = *in.Installments

@@ -1,140 +1,98 @@
-# TheTree / TrieOH — Project Summary
+# TheTree / TrieOH — Agent Guide
 
-> Last updated 2026-09-10. Hand-curated; update as the project evolves.
+> Last updated 2026-12-15. Hand-curated; update as the project evolves.
 
-TheTree is the monorepo for **TrieOH**, a SaaS platform built as a suite of domain-specific Go microservices behind a single Caddy API gateway, with React front-ends deployed to Cloudflare Workers. It is a hybrid Go / TypeScript monorepo orchestrated via Docker Compose with self-hosted infrastructure for observability, source control, email, and object storage.
+TheTree is the monorepo for **TrieOH**, holding four Go backends, their web apps (React and SolidJS 2.x), shared libraries/SDKs, and the release pipeline. Production backends run on **Cloudflare Containers** behind Workers (`api/<svc>/cloudflare/`); front-ends deploy to **Cloudflare Workers** or **Cloudflare Pages**. Local dev runs via Docker Compose (`compose.yml`) and `just`.
 
-## ⛔️ AGENTS: NEVER push tags
+## Releases & Tags
 
-**Pushing a tag deploys to production.** Tags (`<artifact>/v<semver>`, including `-hotfix.N`) trigger `deploy.yml`, which runs the release pipeline and ships to prod — fully automated, no further human step.
+**Pushing a tag deploys to production.** Tags trigger `.github/workflows/deploy.yml`, which runs the full release gate and ships directly to prod (branch pushes to `main` run zero CI):
 
-- Agents must **never** run `git tag` or `git push <tag>` / `git push --tags` / `git push origin <tag>`. No exceptions, including hotfixes, "just to test", or user requests phrased loosely.
-- Preparing a release is fine: get commits onto `main`, pick the version, and hand the human the exact commands — **the human runs the tag push.**
-- Branch pushes to `main` are safe (zero CI); tag pushes are prod deploys.
+- `<backend>/v1.2.3` — Go backend → GHCR → Cloudflare Container
+- `<app>-ui/v1.2.3` — Web app → Cloudflare Worker
+- `pages/<dir>/v1.2.3` — Static site → Cloudflare Pages
+- `<sdk>-sdk-ts/v1.2.3` — TS SDK checks (npm publish is manual)
+- `...-hotfix.N` — Express lane (compile + unit tests only; follow up with a normal release)
+
+Guidelines for agents:
+- Create and push release tags **only when explicitly asked** by the user — never tag speculatively or as part of unrelated work.
+- Push tags **one at a time** (`git push origin <tag>`): pushing multiple tags in a single `git push` command prevents GitHub Actions from triggering `push` workflows.
+- Rollbacks use `wrangler versions deploy --version-id <previous>` from `api/<svc>/cloudflare` or `front/<app>`.
 
 ## Repository Layout
 
-| Directory | Language         | Purpose                                                                             |
-|-----------|------------------|-------------------------------------------------------------------------------------|
-| `api/`    | Go               | Four backend microservices (IdentityX, Payssage, Informd, Univents)                 |
-| `front/`  | TypeScript/React | Four front-end SPAs targeting Cloudflare Workers                                    |
-| `lib/go/` | Go               | Shared Go library (authz, crypto, database, telemetry, OAuth, utils)                |
-| `lib/ts/` | TypeScript       | orval-generated TS clients (types + TanStack Query hooks)                            |
-| `sdk/go/` | Go               | Public SDKs for IdentityX and Payssage                                              |
-| `sdk/ts/` | TypeScript       | Public TypeScript SDKs for IdentityX and Payssage                                   |
+| Directory | Language | Purpose |
+| --- | --- | --- |
+| `api/` | Go | Four backends (`identityx`, `payssage`, `informd`, `univents`) + shared `problems.yml` |
+| `front/` | TypeScript | Web apps (React + TanStack Start and SolidJS 2.x + TanStack Solid Router), dev portal, shared UI packages |
+| `lib/go/` | Go | Shared Go packages (`apikeys`, `crypto`, `jsonschema`, `oauth`, `objectstorage`) |
+| `lib/ts/` | TypeScript | Shared TS packages (orval-generated API clients, UI kits, front-core) |
+| `sdk/go/`, `sdk/ts/` | Go / TS | Public SDKs for IdentityX and Payssage |
+| `docs/` | Markdown | ADRs (`docs/adr/`), onboarding/backend docs, agent conventions (`docs/agents/`) |
+| `e2e/` | Robot Framework | End-to-end API and browser test suites |
+| `tools/` | Go / JS / Shell | Repo scripts (`check-package-boundaries.mjs`, `test-db.sh`) and internal Go tooling |
 
-## Backend Services (Go 1.27)
+## Backends (Go 1.27 + `github.com/TrieOH/ts`)
 
-All services follow a consistent internal structure:
+All four backends are built on the external `github.com/TrieOH/ts` kit (`ts/kit/backend`, `ts/kit/httpserver`) and scaffolded/generated via `just ts` (pinned in `tools.versions`).
+
+Consistent layout per `api/<svc>/`:
 - `cmd/` — entry point
-- `internal/app/` — bootstrap, routing, config, dependency injection
-- `internal/features/` — domain logic organized per feature
-- `internal/database/` — sqlc-generated queries + goose migrations
-- `internal/platform/` — infrastructure adapters (SpiceDB, Redis, etc.)
-- `internal/shared/` — cross-cutting helpers
-- `models/` — domain types (TS bindings generated by orval from `api-spec.yml`)
+- `api-spec.yml`, `problems.yml` — OpenAPI root spec and RFC 9457 problem declarations
+- `db/` — goose migrations + sqlc queries
+- `errs/`, `models/`, `ports/` — named domain errors, domain types, adapter interfaces
+- `internal/features/<name>/` — vertical feature slices (`spec.yml`, `handlers.go`, `repo.go`, `operations.go`)
+- `internal/` — `app`, `authz`, `cachetags`, `config`, `jobs`, `openapi`, `problems`, `sqlc`, `testrepos`
+- `cloudflare/` — Worker gateway, `wrangler.jsonc` (public `vars` + `secrets.required`), and committed `src/routes.ts`
 
-### 1. IdentityX — Auth & Identity Platform
-- Actors: human, service, and machine identity types
-- Auth methods: password, API key, Google OAuth, GitHub OAuth
-- Organizations with role-based membership (member/admin/owner)
-- JWT issuance, JWKS endpoint, token introspection, refresh
-- Crypto key management, token blacklisting
-- Background jobs: `lib/jobs` (in-process locally, Cloudflare Queue when deployed); rate-limiting: chi/httprate
-- Runs on Cloudflare Containers behind a Worker (`api/identityx/cloudflare`, ADR-0011)
+Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal/problems`, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, or SQL queries.
 
-### 2. Payssage — Payment Orchestration
-- Workspaces with API keys and webhooks
-- Payment intents (MercadoPago SDK integration)
-- OAuth marketplace connections
-- Background jobs: `lib/jobs` — webhook delivery, redrive sweep, dead-letter give-up (ADR-0012)
-- Runs on Cloudflare Containers behind a Worker (`api/payssage/cloudflare`, ADR-0011)
+### The Four Backends
+- **IdentityX** (`api/identityx`) — Auth & identity: actors (person/service/machine), organizations, projects, profiles & profile schemas, API keys, OAuth providers, JWT/JWKS, signing keys, action tokens, background jobs.
+- **Payssage** (`api/payssage`) — Payment orchestration: wallets, collectors, sellers (MercadoPago OAuth), intents, tenant webhook endpoints & deliveries (with redrive/dead-letter jobs).
+- **Informd** (`api/informd`) — Forms & responses: multi-tenant namespaces, step/field form definitions, API keys. No background jobs.
+- **Univents** (`api/univents`) — Events: events → editions → programs, check-in, tickets/products/purchases (via Payssage), donations, badges, certificates, signature requests, object storage, background jobs (expiry, gift emails, certificates).
 
-### 3. Informd — Forms & Notifications
-- Multi-tenant namespace isolation
-- Form definitions with step-based workflows
-- API key management per namespace
-- No background jobs
-- Runs on Cloudflare Containers behind a Worker (`api/informd/cloudflare`, ADR-0011)
+## Front-End Apps
 
-### 4. Univents — Event Management
-- Events → Editions → Activities hierarchy
-- Checkpoint tracking (attendance)
-- Product and ticket management with purchase flow
-- Payment integration via Payssage SDK
-- Authorization via SpiceDB with granular permissions
-- File upload via RustFS (MinIO SDK)
-- Background jobs: `lib/jobs` with delayed enqueue — purchase expiry, gift email, certificates (ADR-0013); WebSocket + SSE realtime (off on Cloudflare for now)
-- Runs on Cloudflare Containers behind a Worker (`api/univents/cloudflare`, ADR-0011)
+The monorepo has both **React 19 + TanStack Start** apps and **SolidJS 2.x + TanStack Solid Router** apps (all styled with Tailwind CSS v4 and deployed to Cloudflare):
 
-## Front-End Apps (TypeScript + React 19)
+- **React apps**: `front/identityx` (:3001), `front/univents` (legacy, :3002), `front/payssage` (:3003), `front/informd` (:3004)
+- **SolidJS 2.x apps & packages**: `front/portal` (dev portal), `front/univents-solid`, `front/identityx-solid`, `front/trieoh`, `front/trieoh-components`, `front/trieoh-style-guide`
 
-All front-ends use **TanStack Start** (Router + Query), styled with **Tailwind CSS v4**, and deployed to **Cloudflare Workers** via Wrangler. Shared dependencies: `@trieoh/identityx-sdk-ts` for auth, `lucide-react` icons, `motion` animations, `sonner` toasts, `posthog-js` analytics.
+Important front-end rules:
+- **SolidJS 2.x apps**: Read `front/portal/AGENTS.md` or `front/univents-solid/AGENTS.md` before editing Solid code — Solid is not React and ships versioned diagnostic skills in `node_modules`.
+- **Package boundaries**: TS package names encode their framework (`-react`, `-solid`, or no suffix for framework-agnostic). `pnpm check:boundaries` fails on cross-framework imports.
 
-| App               | Dev Port | Notes                                                         |
-|-------------------|----------|---------------------------------------------------------------|
-| `front/identityx` | 3000     | BIOME formatter/linter; Radix UI primitives                   |
-| `front/payssage`  | 3002     | React Hook Form; Base UI components                           |
-| `front/univents`  | 3001     | Leaflet maps; React Day Picker; MercadoPago SDK; Vaul drawers |
-| `front/informd`   | 3004     | React Hook Form; Base UI; React Compiler (experimental)       |
+## Go 1.27 Language Features in Use
 
-## Infrastructure (Docker Compose)
+The Go workspace runs Go 1.27 (pinned in `tools.versions`). Do not flag these as errors:
+- **`new(EXPR)`** — `new("logout")` returns a `*string` initialized to `"logout"`.
+- **Promoted fields in composite literals** — embedded struct fields can be set directly in a composite literal (enforced by golangci-lint's `modernize` / `embedlit`).
 
-Production backends run on **Cloudflare Containers**: `deploy.yml` pushes the GHCR image (by digest) to Cloudflare's registry and `wrangler deploy`s it from `api/<svc>/cloudflare/`. This repo is source + CI + **the deploy trigger** — release tags here drive the whole pipeline (see the ⛔️ rule at the top: agents never push tags). Dev orchestration stays in `compose.yml`.
+## Everyday Commands
 
-- Prod backends (identityx, univents, payssage, informd): `api/<svc>/cloudflare/wrangler.jsonc`: config in its `vars`, credentials as Worker secrets (`wrangler secret put`, listed under `secrets.required`)
-- Infra stacks (caddy, mox, observability): run from `~/infra/<name>/` on the server — not part of this repo
+Run `just` with no arguments to list all recipes. Key commands:
+- `just setup` — install pinned Go/security tools from `tools.versions`
+- `just up` / `just down` — start/stop databases (migrated) and the Compose stack
+- `just run <svc>` — run one backend in Compose along with backends it depends on
+- `just db <svc>` / `just migrate <svc> [up|status]` — start/migrate a backend's DB
+- `just gen [svcs]` — run `ts gen`, `just gen-ts` (orval clients), and `just gen-cf` (Wrangler types)
+- `just ts <args...>` — run the pinned `TrieOH/ts` CLI in the current directory
+- `just test [target]` / `just test-all [target]` — Go unit tests (`-short`) / full integration tests (target: backend name, `lib`, `sdk`, `tools`, or empty for all)
+- `just lint [target]` — `golangci-lint`
+- `just e2e [target]` — Robot Framework e2e suites (`all`, `api`, `ui`, or path under `e2e/suites`)
+- `pnpm -F <pkg> <script>` / `pnpm -r tsc` / `pnpm check:boundaries` — front-end workspace scripts
 
-## Shared Go Library (`lib/go/`)
+## Commits & Hooks
 
-- **authz** — SpiceDB client wrapper
-- **crypto** — Cryptographic utilities
-- **database** — pgx pool, sqlc tx runner, goose migrations, OTel tracing
-- **oauth** — OAuth provider abstractions
-- **telemetry** — OpenTelemetry setup (traces, metrics)
-- **validator** — Input validation
-- **utils** — General-purpose utilities
-- **xslices** — Generic slice utilities
-- **jobs** — background-work seam: in-process or Cloudflare Queues
+Local git hooks in `.husky/` are the primary gate (since pushes to `main` run no CI). Never bypass them with `--no-verify`:
+- Commit format: `<type>(<scope>): <summary>` where `<scope>` is the closest directory covering all changed files (the hook tells you the expected scope).
+- Branch format: `<scope>/<action>/<name>` (e.g. `payssage/feat/invoices`).
+- Pre-commit runs gitleaks secret scanning plus lint and tests for changed areas.
 
-## Key Technology Choices
+## Domain Docs, Issues & Skills
 
-- **Go 1.27**, TypeScript 5.7, React 19
-- **sqlc** — type-safe SQL code generation from raw SQL
-- **orval** — TS client + TanStack Query hooks generated from `api-spec.yml`
-- **SpiceDB / Authzed** — fine-grained authorization (Zanzibar-style)
-- **pgx/v5** — PostgreSQL driver
-- **Caddy** — reverse proxy with TLS, Cloudflare origin certs
-- **OpenTelemetry** — traces, metrics and logs pushed over OTLP to Grafana Cloud
-- **lib/jobs** — background jobs on Cloudflare Queues when deployed, in-process locally (ADR-0011)
-- **`just`** — command runner
-
-## Go 1.27 language features in use
-
-The whole Go workspace is on Go 1.27 (`go 1.27.x` in `go.work` and every `go.mod`; the version lives in `tools.versions`). Code uses post-1.22 language features that may look like errors — do not flag them:
-
-- **`new(EXPR)`** — the `new` builtin accepts a value expression and returns a pointer to it: `new("logout")` is a `*string` initialized to `"logout"` (equivalent to `s := "logout"; &s`). Used for pointer-to-literal fields, e.g. `Reason: new("logout")` in IdentityX's blacklist entries.
-- **Promoted fields in composite literals** — a struct literal can set an embedded struct's fields directly: `models.ActionTokenClaims{Subject: ..., Purpose: ...}` sets `RegisteredClaims.Subject` without spelling out `RegisteredClaims: jwt.RegisteredClaims{...}`. golangci-lint's `modernize` (embedlit) rewrites the nested form to this one.
-
-## Development Workflow
-
-- `just dev` — boot observability stack + all four API services + all front-ends
-- `just api <svc>` — start specific backend services in Docker
-- `just front <svc>` — run specific front-ends via `pnpm dev`
-- `just generate` — regenerate OpenAPI bindings + orval TS clients
-- `just test <svc>` — run Go tests per service
-- `pnpm -F <pkg> <script>` — run workspace scripts for a specific front-end package
-
-## Agent skills
-
-### Issue tracker
-
-Issues live as GitHub issues on TrieOH/TheTree; access via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default five-label vocabulary, already created on the tracker: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context — `CONTEXT.md` + `docs/adr/` at the repo root, created lazily. See `docs/agents/domain.md`.
+- **Domain glossary & ADRs**: Read `CONTEXT.md` (canonical vocabulary) and relevant `docs/adr/ADR-*.md` before designing or naming things. See `docs/agents/domain.md`.
+- **Issue tracker**: Issues live in **Linear**, team **TrieOH** (key `TRI`), synced to GitHub. Use the Linear MCP tools. See `docs/agents/issue-tracker.md`.
+- **Triage labels**: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix` — see `docs/agents/triage-labels.md`.

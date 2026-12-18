@@ -11,7 +11,8 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/crypto"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/ovechkin-dm/mockio/mock"

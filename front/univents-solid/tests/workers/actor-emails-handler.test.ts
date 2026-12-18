@@ -32,18 +32,22 @@ describe("handleActorEmailsRequest", () => {
 
   it("fetches actor emails and profile picture from IdentityX and caches results", async () => {
     const globalFetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes("actor-1/profile")) {
+      if (url.includes("/profiles:batch")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ actor_id: "actor-1", pfp_url: "https://example.com/alice.jpg" }),
+            JSON.stringify({
+              items: [{ actor_id: "actor-1", pfp_url: "https://example.com/alice.jpg" }],
+            }),
             { status: 200 },
           ),
         );
       }
-      if (url.includes("actor-1")) {
+      if (url.includes("/actors:batch")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ id: "actor-1", email: "alice@example.com" }),
+            JSON.stringify({
+              items: [{ id: "actor-1", email: "alice@example.com" }],
+            }),
             { status: 200 },
           ),
         );

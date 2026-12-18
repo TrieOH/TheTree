@@ -1,69 +1,113 @@
 # Libraries
 
 - **Order:** 8
-- **Summary:** Every package in lib/go, what it's for, and which ones a backend uses directly.
+- **Summary:** The ts kit, the packages left in lib/go, and how to change either.
 
-`lib/go` is one Go module, named `lib`, shared by all four backends through `go.work`. A package is imported as `lib/<package>`, like `lib/database`. Before you write a helper, check whether it's already here.
+Go code shared between backends lives in three places:
 
-The SDKs in `sdk/go` (`sdk/identityx`, `sdk/payssage`) are separate. They are the clients one service uses to call another.
+- **The ts kit**, the Go module in the `kit/` folder of [github.com/TrieOH/ts](https://github.com/TrieOH/ts), next to the `ts` CLI. Every backend runs on it. Its packages are imported as `github.com/TrieOH/ts/kit/<package>`, like `github.com/TrieOH/ts/kit/database`.
+- **`lib/go`**, a Go module in this repo, named `lib`, for the packages only some backends use. Its packages are imported as `lib/<package>`, like `lib/crypto`. `go.work` is how the backends find it.
+- **The SDKs in `sdk/go`**, the clients one service uses to call another.
+
+On these pages, `ts/kit/backend/backend.go` names the file `kit/backend/backend.go` in the ts repo. Before you write a helper, check whether the kit or `lib/go` already has it.
+
+## Which version a backend uses
+
+- The kit: the `github.com/TrieOH/ts/kit` line in each backend's `go.mod`.
+- The `ts` CLI: `TS_VERSION` in `tools.versions`. `just ts`, `just gen`, CI and the Dockerfiles all run that version.
+
+Renovate, the bot that keeps dependencies current, opens a pull request when either one has a new release.
 
 ## The kit
 
-These packages boot and serve every backend. You'll rarely change them, but you'll read them often.
+These packages boot and serve every backend. [From main to the first request](/docs/backend/boot-walkthrough) walks through them.
 
 | Package | What it does |
 | --- | --- |
-| `lib/backend` | `backend.App`, `backend.Run`, `Module` and `Deps`. The whole process lifecycle. See [From main to the first request](/docs/backend/boot-walkthrough). |
-| `lib/backend/postgres` | Module: the pool and the transaction runner, plus the constraint registry |
-| `lib/backend/identityx` | Module: the IdentityX SDK client and the request authenticators built on it |
-| `lib/backend/email` | Module: the SMTP client |
-| `lib/backend/jobs` | Module: the jobs carrier, picked from `JOBS_URL` |
-| `lib/httpserver` | The router frame, the middleware stack, the strict middleware, the auth chains from the spec, and `WriteError` |
-| `lib/config` | The env blocks backends share (`Server`, `Postgres`, `IdentityX`, `CORS`, `Jobs`, `SMTP`) and `Load` |
-| `lib/openapispec` | Reads operations, security and extensions from a bundled spec |
-| `lib/errx` | `Exit`: log and stop the process. Only for `main`. |
+| `kit/backend` | `backend.App`, `backend.Run`, `Module` and `Deps`. The whole process lifecycle. |
+| `kit/backend/postgres` | Module: the pool and the transaction runner, plus the constraint registry |
+| `kit/backend/identityx` | Module: the IdentityX SDK client, its env block, and the request authenticators built on it |
+| `kit/backend/email` | Module: the SMTP client |
+| `kit/backend/jobs` | Module: the jobs carrier, picked from `JOBS_URL` |
+| `kit/httpserver` | The router frame, the middleware stack, the strict middleware, the auth chains from the spec, and `WriteError` |
+| `kit/config` | The env blocks backends share (`Server`, `Postgres`, `CORS`, `Jobs`, `SMTP`) and `Load` |
+| `kit/openapispec` | Reads operations, security and extensions from a bundled spec |
+| `kit/errx` | `Exit`: log and stop the process. Only for `main`. |
 
-## Used in feature code
+## Kit packages for feature code
 
 | Package | Reach for it when |
 | --- | --- |
-| `lib/database` | Every repo: `One`, `Many`, `BatchExec`, `Queries(ctx, q)`, `NewErrorHandler`, `TxRunner`. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
-| `lib/validator` | Validating a domain value in an operation (`validator.Validate`). Its errors are answered as the shared `validation` problem. |
-| `lib/fielderr` | Pointing an error at the request fields that caused it |
-| `lib/jobs` | Declaring, registering and enqueueing background jobs. `jobs/inprocess` and `jobs/httpjobs` are the carriers. |
-| `lib/httpcache` | `Tag` and `Purge` for responses cached at the edge (`x-cache: shared`) |
-| `lib/telemetry` | `Log()` and `StartSpan`, for the rare span worth adding by hand |
-| `lib/xslices` | `MapSlice`, for mapping rows to models and inputs to rows |
-| `lib/authz` | The role checks backends share. Each backend's access checks are built on it. |
+| `kit/database` | Every repo: `One`, `Many`, `BatchExec`, `Queries(ctx, q)`, `NewErrorHandler`, `TxRunner`. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
+| `kit/validator` | Validating a domain value in an operation (`validator.Validate`). Its errors are answered as the shared `validation` problem. |
+| `kit/fielderr` | Pointing an error at the request fields that caused it |
+| `kit/jobs` | Declaring, registering and enqueueing background jobs. `jobs/inprocess` and `jobs/httpjobs` are the carriers. |
+| `kit/httpcache` | `Tag` and `Purge` for responses cached at the edge (`x-cache: shared`) |
+| `kit/telemetry` | `Log()` and `StartSpan`, for the rare span worth adding by hand |
+| `kit/xslices` | `MapSlice`, for mapping rows to models and inputs to rows |
+| `kit/authz` | The role checks backends share. Each backend's access checks are built on it. |
+| `kit/email` | Building and sending messages, with header injection checks |
 
-## Used by some backends
+## Kit packages for builds and tests
+
+| Package | What it does |
+| --- | --- |
+| `kit/edgeroutes` | Writes and checks the route list the API's Worker uses before waking the container |
+| `kit/testdb` | A disposable Postgres in a container for database tests, with the backend's migrations applied |
+
+## lib/go
 
 | Package | Used by | What it does |
 | --- | --- | --- |
 | `lib/crypto` | IdentityX, Univents | HMAC, Argon2, key handling and sealing secrets |
 | `lib/apikeys` | IdentityX | Hashing and checking API keys |
 | `lib/oauth` | IdentityX | OAuth provider definitions and their credentials |
-| `lib/email` | IdentityX, Univents | Building and sending messages, with header injection checks |
 | `lib/jsonschema` | IdentityX, Payssage | Validating a JSON document against a JSON Schema |
 | `lib/objectstorage` | Univents | A thin S3-compatible client (R2) |
 
-## Build and test helpers
-
-| Package | What it does |
-| --- | --- |
-| `lib/edgeroutes` | Writes and checks the route list the API's Worker uses before waking the container |
-| `lib/testdb` | A disposable Postgres in a container for database tests, with the backend's migrations applied |
-
 ## The generators
 
-Not in `lib/go`, but they're part of the same kit. They live in `tools/go` and run through `just gen`:
+The generators are part of the `ts` CLI and run as one command, `ts gen`, through `just gen`:
 
-| Tool | What it writes |
+| Generator | What it writes |
 | --- | --- |
-| `tools/go/problemgen` | The bundled spec, the problems package, the named errors and the Worker's route list |
-| `tools/go/gluegen` | The handlers that only translate a request into an `Operations` call (`-compare` shows which hand-written ones it reproduces, `-prune` deletes them) |
-| `tools/go/strictmount` | `Mount` and the `server` type that embeds every feature's handlers |
+| sqlc | The query code in `internal/sqlc`, from the backend's `sqlc.yaml` (when it has `db/`) |
+| `problemgen` | The bundled spec, the problems package, the named errors and the Worker's route list |
+| oapi-codegen | The types and the strict server in `internal/openapi` |
+| `gluegen` | The handlers that only translate a request into an `Operations` call |
+| `strictmount` | `Mount` and the `server` type that embeds every feature's handlers |
 
-## Changing a library
+## Changing lib/go
 
-A change in `lib/go` reaches all four backends at once. Before you open the pull request, run `just test-all` and `just lint` with no target, so every backend is covered. Only TrieOH's own services use the SDKs and libraries, so breaking changes are fine if the four backends are updated in the same change.
+A change in `lib/go` reaches every backend that uses the package. Before you open the pull request, run `just test-all` (needs Docker) and `just lint` without a target argument, so every backend is covered. Only TrieOH's own services use these packages, so breaking changes are fine when the backends are updated in the same change.
+
+## Changing the kit or the CLI
+
+The kit and the CLI change in the ts repo, with their own pull request there.
+
+### Try a change on TheTree
+
+To build TheTree's backends against your ts checkout before the change is released:
+
+1. Clone ts next to TheTree, into a folder named `ts`, so both folders sit side by side.
+2. In TheTree, copy `go.work` to `go.work.dev`. Git ignores `go.work.dev`. Add your checkout to its `use` block:
+
+   ```
+   use (
+   	./api/identityx
+   	// ...the other lines from go.work...
+   	../ts
+   	../ts/kit
+   )
+   ```
+
+3. Run `export GOWORK=$PWD/go.work.dev`. Go now builds against your checkout, and `just ts` and `just gen` run your checkout's CLI.
+
+### Release a change
+
+After the ts pull request is merged and the new version is tagged:
+
+1. Run `unset GOWORK`, so TheTree builds against releases again.
+2. In each backend folder, run `go get github.com/TrieOH/ts/kit@vX.Y.Z`, then `go mod tidy`.
+3. Set `TS_VERSION=X.Y.Z` in `tools.versions` (no leading `v`).
+4. Run `just gen` and `just test-all`, then open the pull request in TheTree.

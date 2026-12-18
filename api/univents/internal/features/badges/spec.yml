@@ -8,10 +8,11 @@ paths:
       operationId: listBadgeTemplates
       summary: List an edition's badge templates
       description: |
-        Lists the badge templates of the edition. Requires an owner,
-        admin, or staff role on the event.
-      security:
-        - bearerAuth: []
+        Lists the badge templates of the edition (including design data).
+        Public and edge-cached so clients can fetch designs once and reuse
+        them across emissions and print payloads.
+      security: []
+      x-cache: shared
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: []
@@ -67,10 +68,11 @@ paths:
       operationId: getBadgeTemplate
       summary: Get a badge template
       description: |
-        Fetches a single badge template. Requires an owner, admin, or
-        staff role on the event.
-      security:
-        - bearerAuth: []
+        Fetches a single badge template (including design data). Public
+        and edge-cached so clients can fetch designs separately from
+        emissions.
+      security: []
+      x-cache: shared
       parameters:
         - name: template_id
           in: path

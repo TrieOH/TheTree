@@ -58,8 +58,8 @@ func TestPrintByEdition_ActiveOnly(t *testing.T) {
 	if items[0].TemplateID == nil || *items[0].TemplateID != tpl.ID {
 		t.Errorf("want derived template, got %v", items[0].TemplateID)
 	}
-	if string(items[0].DesignData) != `{"bg":"#fff"}` {
-		t.Errorf("want design data in payload, got %s", items[0].DesignData)
+	if len(items[0].DesignData) != 0 {
+		t.Errorf("design_data should be omitted from print payload (fetched via templates), got %s", items[0].DesignData)
 	}
 	if items[0].ActionURL == "" || items[0].EditionName != "Ed" || items[0].EventName != "Ev" {
 		t.Errorf("want resolved variables, got %+v", items[0])
@@ -101,8 +101,7 @@ func TestPrintByEdition_FiltersByEmissionIDs(t *testing.T) {
 	if len(items) != 1 || items[0].EmissionID != secondID {
 		t.Fatalf("want only emission %s, got %+v", secondID, items)
 	}
-	// No template matched: placeholder design for the renderer.
-	if string(items[0].DesignData) != "{}" {
-		t.Errorf("want placeholder design {}, got %s", items[0].DesignData)
+	if items[0].TemplateID != nil || len(items[0].DesignData) != 0 {
+		t.Errorf("want nil template and omitted design_data when unmatched, got template=%v design=%s", items[0].TemplateID, items[0].DesignData)
 	}
 }

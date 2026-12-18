@@ -12,9 +12,10 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"IdentityX/ports"
-	libauthz "lib/authz"
-	"lib/database"
 	"lib/oauth"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/ovechkin-dm/mockio/mock"
 	"resty.dev/v3"

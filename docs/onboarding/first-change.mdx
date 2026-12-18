@@ -1,61 +1,78 @@
 # Your first change
 
 - **Order:** 5
-- **Summary:** Add an endpoint to an API, from the spec to a pull request.
+- **Summary:** Add an endpoint to an API, from `ts add route` to a pull request.
 
-This page walks through one change: letting an admin rename an IdentityX project with `PATCH /projects/{project_id}`. Every endpoint in every API is added the same way, so once you've done this, you can do the rest.
+This page walks through one change: letting an admin rename an IdentityX project with `PATCH /projects/{project_id}`. At the end you have the route, its 403 and 404 answers, its tests, and a pull request. Every endpoint in every API is added with these same steps.
 
-Keep `api/identityx/internal/features/projects/` open as you go. The files there are the best examples of each step.
+Before you start, finish [Local setup](/docs/onboarding/local-setup): it installs `just`, the command runner that reads the repo's `justfile`. `just ts` runs `ts`, the repo's own CLI, which writes the code you'd otherwise copy by hand. `just ts help` lists its commands.
+
+Keep `api/identityx/internal/features/projects/` open while you work. The files there are the best examples of each step. Every command below runs inside the API's folder:
+
+```sh
+cd api/identityx
+```
 
 <Steps>
 
-### Describe the route in the spec
+### Describe the request body
 
-Routes start in the spec, not in Go. Add the path to the feature's `spec.yml`:
+The API's routes and types are described in OpenAPI files: `api-spec.yml` for the whole API, and one `spec.yml` per feature. `ts` generates the Go code from them. Add the body's schema to the feature's `spec.yml`, under `components.schemas`:
 
 ```yaml
-# internal/features/projects/spec.yml
+# internal/features/projects/spec.yml, under components.schemas
+    RenameProjectRequest:
+      type: object
+      description: Request body for renaming a project.
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 3
+```
+
+### Add the route
+
+```sh
+just ts add route projects PATCH /projects/{project_id} --op renameProject \
+  --body RenameProjectRequest --response Project
+```
+
+`ts` asks about the rest, with your flags filled in. Press Enter to accept each answer, then confirm the list of files it will change. The command then does four things:
+
+1. It adds the operation to `internal/features/projects/spec.yml`. `project_id` uses the API's `ProjectID` parameter, and `Project` comes from `api-spec.yml`.
+2. It writes a stub method, `RenameProject`, at the end of `operations.go`. The stub answers 501.
+3. It runs `ts gen`, which generates the Go types and writes the handler in `handlers.gen.go`. Files ending in `.gen.go` are generated: `ts gen` rewrites them, so edit the others.
+4. The API still builds, so you can run it right away.
+
+The stub looks like this:
+
+```go
+// RenameProject is a stub written by ts add route: it answers 501 until you write it.
+func (o *Operations) RenameProject(ctx context.Context, projectId uuid.UUID, body openapi.RenameProjectRequest) (*models.Project, error) { //nolint:revive // a stub until written
+	return nil, fmt.Errorf("operations.RenameProject: %w", httpserver.ErrNotImplemented)
+}
+```
+
+### Finish the route in spec.yml
+
+Open the new path in `spec.yml` and add two lines by hand:
+
+```yaml
   /projects/{project_id}:
     patch:
       tags: [projects]
       operationId: renameProject
       x-scope: platform-only
       summary: Rename a project
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, minLength: 1 }
+      # ...
       x-problems: [insufficient-role, not-found]
-      responses:
-        '200':
-          description: The renamed project
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
 ```
 
-That's all the spec needs: `just gen` adds every feature's paths to the bundled spec, so `api-spec.yml` stays as it is.
+- `x-scope: platform-only` keeps the route for the platform's own users, like the other project routes.
+- `x-problems` lists, by slug, the problems your operation's code can return. A problem is a typed error answer, described in [Errors](/docs/backend/errors). The API answers auth, scope and bad-body problems before your code runs, so they stay off this list. The problems every API shares are in `api/problems.yml`.
 
-`x-problems` lists the problems the handler can answer, by slug. The ones answered before it runs (auth, the scope, a bad body, a 500) come from the spec and aren't listed. The shared problems live in `api/problems.yml`.
-
-### Generate the code
-
-```sh
-just gen identityx
-```
-
-This turns the spec into Go types and a server interface in `internal/openapi/`. The build now fails, because nothing implements `RenameProject` yet. That's expected: the compiler is your to-do list from here.
+Routes require a signed-in caller by default: `api-spec.yml` sets `security` for the whole API, and a route with `security: []` is public.
 
 ### Add the query
 
@@ -70,43 +87,102 @@ WHERE id = @id
 RETURNING *;
 ```
 
-Run `just gen identityx` again, then add a method to the repo in `repo.go` that calls `RenameProject` and maps the row with `mapProject`. Add the same method to the `ProjectRepo` interface in `ports/project.go`, so the operations can call it.
+Run `just ts gen`, and `RenameProject` exists in `internal/sqlc`.
 
-If you need a new column, add a migration in `db/migrations/` and run `just migrate identityx`.
+### Add the repo method
+
+The repo is the only code that calls the queries. Add a method to `internal/features/projects/repo.go`:
+
+```go
+func (repo *Repo) Rename(ctx context.Context, id uuid.UUID, name string) (*models.Project, error) {
+	row, err := repo.db(ctx).RenameProject(ctx, sqlc.RenameProjectParams{ID: id, Name: name})
+	return database.One(row, err, repo.dbe, mapProject)
+}
+```
+
+The operations reach the repo through an interface, the port. Add the same method to `ProjectRepo` in `api/identityx/ports/project.go`.
+
+Some tests use their own fake `ProjectRepo`. Run `go vet ./...`: it lists each fake that is now missing the method. Add it there too.
 
 ### Write the logic
 
-The operations live in the feature's `operations.go`, next to its `repo.go` and `handlers.go`:
+Replace the stub in `operations.go`:
 
 ```go
-// operations.go
-func (o *Operations) Rename(ctx context.Context, projectID uuid.UUID, name string) (*models.Project, error) {
-	if err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin); err != nil {
+// RenameProject renames a project. Only its admins may.
+func (o *Operations) RenameProject(ctx context.Context, projectID uuid.UUID, name string) (*models.Project, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
 		return nil, err
 	}
 	return o.Projects.Rename(ctx, projectID, name)
 }
 ```
 
-The access check comes first. It answers 404 when the project doesn't exist and 403 when the caller isn't an admin, so the operation doesn't have to.
+The operation checks access first. `CheckProject` returns the 404 when the project doesn't exist and the 403 when the caller isn't an admin.
 
-Return named errors, like `errs.ErrProjectNotFound`. A new error is one entry in the feature's `spec.yml` (or the API's `problems.yml`): its problem names the Go error and the detail a client reads, and `just gen` generates both the error and its mapping.
+The stub took the whole body. This version takes only `name string`, and that works too: `ts gen` matches each parameter to a request field by name (`projectID` to `project_id`, `name` to the body's `name`). Delete the stub's `//nolint:revive` comment together with the stub.
 
-```yaml
-# internal/features/projects/spec.yml, under components.schemas
-    ProjectNameTaken:
-      x-problem:
-        slug: project-name-taken
-        status: 409
-        title: Project Name Taken
-        description: "Another project already has this name."
-        error: ErrProjectNameTaken
-        detail: "another project in this organization already has this name; pick another"
+Run `just ts gen` again. The handler it writes only translates HTTP to the operation and back:
+
+```go
+// handlers.gen.go (generated)
+func (h *Handlers) RenameProject(ctx context.Context, req openapi.RenameProjectRequestObject) (openapi.RenameProjectResponseObject, error) {
+	res, err := h.ops.RenameProject(ctx, req.ProjectId, req.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.RenameProject200JSONResponse(*res), nil
+}
 ```
 
-Add its slug to the route's `x-problems`. If you forget, `just gen` fails and names the route and the slug: it checks every list against what the handler can return.
+If `ts gen` can't match an operation, it names it and the reason. Then write that handler yourself in `handlers.go`: a hand-written handler always wins over the generated one.
 
-An error that carries data is declared the same way. Give the problem its members, name the error with an `Error` suffix, and write the detail as a template that names members in braces. `just gen` generates a struct with one field per member:
+### Test it
+
+Unit tests sit next to the code they test and mock the repos with mockio. `internal/features/authn/register_tos_test.go` is a good one to copy from. Tests that need a real database go in files ending in `_integration_test.go`.
+
+```sh
+just test identityx       # unit tests
+just test-all identityx   # with the integration tests, needs Docker
+just lint identityx
+```
+
+Then run the API with `just run identityx`. Sign up on `localhost:3000`, confirm the email in Mailpit ([Local setup](/docs/onboarding/local-setup) shows where), and call the route.
+
+### Open a pull request
+
+```sh
+git switch -c identityx/feat/rename-project
+git add api/identityx
+git commit -m "feat(identityx): rename projects"
+git push -u origin identityx/feat/rename-project
+```
+
+`git add` picks up the new files too. The hooks check the commit and the branch name at each step. [How we ship](/docs/onboarding/shipping) explains the format.
+
+</Steps>
+
+## Adding an error
+
+Return named errors, like `errs.ErrProjectNotFound`. Say renaming should also fail when the new name is taken. That is a new error, made with one command:
+
+```sh
+just ts add problem project-name-taken --feature projects --status 409 \
+  --detail "another project in this organization already has this name; pick another"
+```
+
+It adds the problem to the feature's `spec.yml`. Run `just ts gen`, and `errs.ErrProjectNameTaken` and its mapping to a 409 exist. Return it from the operation when the name is taken, and add `project-name-taken` to the route's `x-problems`. If you forget the slug, `just ts gen` fails and names the route and the slug, because it checks each list against what the operation can return.
+
+### Errors that carry data
+
+You can skip this section on your first change. An error that carries data is declared in `spec.yml` by hand:
+
+- Declare its members as the schema's properties.
+- Name the error with an `Error` suffix.
+- Write the detail as a template that names the members in braces.
+
+`ts gen` generates a struct with one field per member:
 
 ```yaml
     IntentStatus:
@@ -124,49 +200,13 @@ An error that carries data is declared the same way. Give the problem its member
         intent_status: { type: string }
 ```
 
-The operation returns `&errs.IntentStatusError{Action: "refunded", IntentStatus: "pending"}`. A member with `format: uuid` becomes a `uuid.UUID` field. Write an error by hand in `errs/`, mapped in the API's `Problem` switch in `internal/app/errmap`, only when the spec can't express it: one error that answers several problems, or a detail that depends on something other than the members.
+The operation returns `&errs.IntentStatusError{Action: "refunded", IntentStatus: "pending"}`. A member with `format: uuid` becomes a `uuid.UUID` field.
 
-### Connect the handler
+Write an error by hand only when the spec can't express it. Put it in `errs/` and map it in the API's `Problem` switch in `internal/app/errmap`. That covers two cases:
 
-The handler only translates HTTP to the operation and back:
-
-```go
-// handlers.go
-func (h *Handlers) RenameProject(ctx context.Context, req openapi.RenameProjectRequestObject) (openapi.RenameProjectResponseObject, error) {
-	project, err := h.ops.Rename(ctx, req.ProjectId, req.Body.Name)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.RenameProject200JSONResponse(*project), nil
-}
-```
-
-The build passes again.
-
-### Test it
-
-Unit tests sit next to the code they test and mock the repos with mockio. `internal/features/authn/register_tos_test.go` is a good one to copy from. Tests that need a real database end in `_integration_test.go`.
-
-```sh
-just test identityx       # unit tests
-just test-all identityx   # with the integration tests
-just lint identityx
-```
-
-Then try it for real: `just run identityx`, sign in on `localhost:3000`, and call the route.
-
-### Open a pull request
-
-```sh
-git switch -c identityx/feat/rename-project
-git commit -am "feat(identityx): rename projects"
-git push -u origin identityx/feat/rename-project
-```
-
-The hooks check the commit and the branch name as you go. [How we ship](/docs/onboarding/shipping) explains the format.
-
-</Steps>
+- one error that answers several problems
+- a detail that depends on something other than the members
 
 ## The same steps in the other APIs
 
-Payssage, Informd and Univents have the same layout, so this page works for them too. Swap `identityx` for the API's name in the commands.
+Payssage, Informd and Univents have the same layout, so this page works for them too. Run the commands inside the API's folder, and use its name in place of `identityx`. A whole new feature starts with `just ts add feature`, described in [Adding a feature](/docs/backend/adding-a-feature).

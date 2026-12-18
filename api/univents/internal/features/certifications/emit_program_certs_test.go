@@ -6,10 +6,11 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	"lib/database"
 	"univents/internal/features/certifications/jobs"
 	"univents/models"
 	"univents/ports"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 func TestEmitCertsForProgram_EnqueuesGrantJob(t *testing.T) {

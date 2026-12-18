@@ -12,10 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"lib/database"
-	"lib/httpcache"
 	"lib/jsonschema"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {
@@ -374,6 +375,41 @@ func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID u
 	}
 	httpcache.Tag(ctx, cachetags.Profile(actorID), cachetags.Profiles(&projectID))
 	return profile, nil
+}
+
+// BatchGetProjectProfiles reads up to 200 project-scoped actor profiles in a
+// single query, migrating each on demand against the project's active schema.
+func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
+	if len(actorIDs) == 0 {
+		return []models.ActorProfile{}, nil
+	}
+	seen := make(map[uuid.UUID]struct{}, len(actorIDs))
+	unique := make([]uuid.UUID, 0, len(actorIDs))
+	for _, id := range actorIDs {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+		if len(unique) == 200 {
+			break
+		}
+	}
+
+	profiles, err := o.Profiles.ListByActorIDs(ctx, projectID, unique)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]models.ActorProfile, 0, len(profiles))
+	for i := range profiles {
+		migrated, err := o.migrateOnDemand(ctx, &profiles[i], &projectID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *migrated)
+	}
+	return out, nil
 }
 
 // UpsertProjectProfile writes a project actor's profile and purges its

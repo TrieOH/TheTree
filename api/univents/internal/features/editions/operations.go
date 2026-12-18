@@ -4,8 +4,6 @@ package editions
 
 import (
 	"context"
-	"lib/httpcache"
-	"lib/telemetry"
 	"log/slog"
 	"univents/errs"
 	"univents/internal/authz"
@@ -13,6 +11,9 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {

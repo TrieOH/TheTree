@@ -6,12 +6,13 @@ import (
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/config"
 	"IdentityX/internal/problems"
-	"lib/backend"
-	"lib/backend/email"
-	"lib/backend/jobs"
-	"lib/backend/postgres"
-	libconfig "lib/config"
-	"lib/errx"
+
+	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/email"
+	"github.com/TrieOH/ts/kit/backend/jobs"
+	"github.com/TrieOH/ts/kit/backend/postgres"
+	libconfig "github.com/TrieOH/ts/kit/config"
+	"github.com/TrieOH/ts/kit/errx"
 )
 
 func main() {

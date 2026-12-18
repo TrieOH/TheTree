@@ -10,8 +10,9 @@ import (
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/setup"
-	"lib/httpserver"
-	"lib/openapispec"
+
+	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/openapispec"
 
 	"github.com/go-chi/chi/v5"
 )

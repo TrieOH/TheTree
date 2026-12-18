@@ -5,18 +5,21 @@ package badges
 import (
 	"context"
 	"encoding/json"
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"log/slog"
 	"sort"
 	"strings"
 	"time"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/internal/features/badges/jobs"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/httpcache"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Jobs is the background-work surface: the badge email is enqueued inside
@@ -120,7 +123,12 @@ func (o *Operations) CreateTemplate(ctx context.Context, input models.CreateBadg
 		DesignData:   input.DesignData,
 	}
 
-	return o.Repo.Create(ctx, template)
+	created, err := o.Repo.Create(ctx, template)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionBadges(input.EditionID))
+	return created, nil
 }
 
 // validateTemplateScope keeps template scopes canonical: origin is either nil
@@ -156,7 +164,12 @@ func (o *Operations) DeleteBadgeTemplate(ctx context.Context, templateID uuid.UU
 		return err
 	}
 
-	return o.Repo.Delete(ctx, templateID)
+	err = o.Repo.Delete(ctx, templateID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.BadgeTemplate(templateID), cachetags.EditionBadges(template.EditionID))
+	return nil
 }
 
 // badgeEmailDelay holds the badge email back long enough for the caller's tx
@@ -212,7 +225,12 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 }
 
 func (o *Operations) GetBadgeTemplate(ctx context.Context, templateID uuid.UUID) (*models.BadgeTemplate, error) {
-	return o.Repo.GetByID(ctx, templateID)
+	tpl, err := o.Repo.GetByID(ctx, templateID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.BadgeTemplate(tpl.ID), cachetags.EditionBadges(tpl.EditionID))
+	return tpl, nil
 }
 
 // ListEditionBadgeEmissions returns all emissions of an edition for the owner/admin to
@@ -341,7 +359,12 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 }
 
 func (o *Operations) ListBadgeTemplates(ctx context.Context, editionID uuid.UUID) ([]models.BadgeTemplate, error) {
-	return o.Repo.ListByEdition(ctx, editionID)
+	tpls, err := o.Repo.ListByEdition(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EditionBadges(editionID))
+	return tpls, nil
 }
 
 // PrintByEdition returns the print payload for the edition's active emissions,
@@ -394,9 +417,6 @@ func (o *Operations) PrintByEdition(ctx context.Context, editionID uuid.UUID, em
 			name := t.Name
 			item.TemplateID = &id
 			item.TemplateName = &name
-			item.DesignData = t.DesignData
-		} else {
-			item.DesignData = json.RawMessage(`{}`)
 		}
 		items = append(items, item)
 	}
@@ -578,7 +598,12 @@ func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateBadg
 	// ticket_type_id is intentionally immutable: a template's target is set at
 	// creation and changed by delete + create, keeping holder↔template mapping
 	// consistent (designs are derived at read time anyway).
-	return o.Repo.Update(ctx, template.ID, name, designData)
+	updated, err := o.Repo.Update(ctx, template.ID, name, designData)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.BadgeTemplate(template.ID), cachetags.EditionBadges(template.EditionID))
+	return updated, nil
 }
 
 // CreateBadgeTemplate is the createBadgeTemplate route: it encodes the design

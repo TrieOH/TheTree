@@ -13,8 +13,9 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
-	"lib/jobs"
-	"lib/testdb"
+
+	"github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

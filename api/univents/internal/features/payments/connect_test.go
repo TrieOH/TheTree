@@ -7,8 +7,9 @@ import (
 
 	"github.com/ovechkin-dm/mockio/mock"
 
-	idx "sdk/identityx"
 	payssage "sdk/payssage"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 
 	"net/http"
 	"univents/internal/authz"

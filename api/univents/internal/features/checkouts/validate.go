@@ -4,19 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"lib/fielderr"
 	"strings"
 	"univents/errs"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/fielderr"
 )
 
 func (o *Operations) validatePayment(in CheckoutInput) error {
 	switch in.PaymentMethod {
-	case paymentPix:
+	case models.CheckoutPaymentMethodPix:
 		return nil
-	case paymentCreditCard, paymentDebitCard:
+	case models.CheckoutPaymentMethodCreditCard, models.CheckoutPaymentMethodDebitCard:
 		if in.CardToken == nil || *in.CardToken == "" {
 			return fielderr.On(errs.ErrCardTokenRequired, "card_token", "required")
 		}

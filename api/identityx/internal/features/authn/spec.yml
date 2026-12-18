@@ -241,12 +241,7 @@ paths:
         about to expire or has expired.
       security: []
       parameters:
-        - name: Refresh-Token
-          in: header
-          required: true
-          description: The refresh token to exchange.
-          schema:
-            type: string
+        - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
       x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted]
       responses:
         '200':
@@ -298,14 +293,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  keys:
-                    type: array
-                    description: Public keys used to verify tokens.
-                    items:
-                      type: object
-                      additionalProperties: true
+                $ref: '#/components/schemas/JWKS'
               example:
                 keys:
                   - kty: OKP
@@ -507,3 +495,12 @@ components:
         description: "Setup already complete."
         error: ErrSetupComplete
         detail: "IdentityX is already set up, so setup can't run again; sign in with an existing platform admin instead"
+    JWKS:
+      type: object
+      properties:
+        keys:
+          type: array
+          description: Public keys used to verify tokens.
+          items:
+            type: object
+            additionalProperties: true

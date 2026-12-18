@@ -6,11 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"lib/database"
-	"lib/httpcache"
-	"lib/telemetry"
 	"log/slog"
-	idx "sdk/identityx"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
@@ -18,6 +14,12 @@ import (
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/telemetry"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // Notifier is the LISTEN/NOTIFY publish surface for the store's stock

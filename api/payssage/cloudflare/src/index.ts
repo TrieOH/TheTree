@@ -1,4 +1,3 @@
-import { getRandom } from "@cloudflare/containers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway } from "@trieoh/container-budget/edge";
 import {
@@ -20,7 +19,8 @@ export { ContainerProxy } from "@cloudflare/containers";
 // How many container instances share the traffic. Payssage keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const INSTANCES = 1;
+const DO_NAME = "enam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 // Queue names, as in wrangler.jsonc. Retries, backoff and the give-up of a
 // dead webhook.deliver are the container's (internal/jobs); the dead-letter
@@ -93,7 +93,7 @@ export class PayssageContainer extends BudgetedContainer<Env> {
 }
 
 async function instance(env: Env) {
-	return getRandom(env.PAYSSAGE, INSTANCES);
+	return env.PAYSSAGE.get(env.PAYSSAGE.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
 }
 
 export default {

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { fetchCachedActorProfile } from "@/features/profile/api/cache";
+import { fetchCachedActorProfilesBatch } from "@/features/profile/api/cache";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { useNavigate } from "@tanstack/solid-router";
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
@@ -13,7 +13,6 @@ import ShieldCheckIcon from "~icons/lucide/shield-check";
 import UserIcon from "~icons/lucide/user";
 
 import { useQuery } from "@trieoh/front-core-solid";
-import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import type { SortState } from "@trieoh/ui-solid";
 import { EmptyState, PaginatedContainer, cn } from "@trieoh/ui-solid";
 import { asUniventsProfile, profileDisplayName } from "@/features/profile/model/profile-data";
@@ -51,7 +50,6 @@ export interface CertificationListProps {
 }
 
 export function CertificationList(props: CertificationListProps): JSX.Element {
-  const { auth } = useAuth();
   const navigate = useNavigate();
   const [filter, setFilter] = createSignal("");
   const [sort, setSort] = createSignal<SortState<CertificationI>>({
@@ -113,20 +111,11 @@ export function CertificationList(props: CertificationListProps): JSX.Element {
     (currentIds) => {
       if (!currentIds || currentIds.length === 0) return;
       void (async () => {
+        const profiles = await fetchCachedActorProfilesBatch(appQueryClient, currentIds);
         const result: Record<string, string> = {};
-        await Promise.all(
-          currentIds.map(async (id) => {
-            try {
-              const data = await fetchCachedActorProfile(appQueryClient, id, (actorId) => auth.getActorProfile(actorId));
-              if (data) {
-                const p = asUniventsProfile(data.profile ?? {});
-                result[id] = profileDisplayName(p);
-              }
-            } catch {
-              // ignore
-            }
-          }),
-        );
+        for (const [id, data] of Object.entries(profiles)) {
+          result[id] = profileDisplayName(asUniventsProfile(data.profile ?? {}));
+        }
         setUserDisplayNames((prev) => ({ ...prev, ...result }));
       })();
     },
@@ -402,7 +391,6 @@ export function CertificationList(props: CertificationListProps): JSX.Element {
 export function CertificationEmissionErrorsList(props: {
   editionId: string;
 }): JSX.Element {
-  const { auth } = useAuth();
   const [filter, setFilter] = createSignal("");
   const [sort, setSort] = createSignal<SortState<CertificationEmissionErrorI>>({
     field: "created_at",
@@ -432,20 +420,11 @@ export function CertificationEmissionErrorsList(props: {
     (currentIds) => {
       if (!currentIds || currentIds.length === 0) return;
       void (async () => {
+        const profiles = await fetchCachedActorProfilesBatch(appQueryClient, currentIds);
         const result: Record<string, string> = {};
-        await Promise.all(
-          currentIds.map(async (id) => {
-            try {
-              const data = await fetchCachedActorProfile(appQueryClient, id, (actorId) => auth.getActorProfile(actorId));
-              if (data) {
-                const p = asUniventsProfile(data.profile ?? {});
-                result[id] = profileDisplayName(p);
-              }
-            } catch {
-              // ignore
-            }
-          }),
-        );
+        for (const [id, data] of Object.entries(profiles)) {
+          result[id] = profileDisplayName(asUniventsProfile(data.profile ?? {}));
+        }
         setUserDisplayNames((prev) => ({ ...prev, ...result }));
       })();
     },

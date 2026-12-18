@@ -1,4 +1,3 @@
-import { getRandom } from "@cloudflare/containers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
 import {
@@ -18,7 +17,8 @@ export { ContainerProxy } from "@cloudflare/containers";
 // How many container instances share the traffic. Univents keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const INSTANCES = 1;
+const DO_NAME = "enam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 // Reads, with Workers Caching in front (ADR-0020).
 export class Cached extends CachedEntrypoint<Env> {
@@ -51,7 +51,7 @@ export class UniventsContainer extends BudgetedContainer<Env> {
 }
 
 async function instance(env: Env) {
-	return getRandom(env.UNIVENTS, INSTANCES);
+	return env.UNIVENTS.get(env.UNIVENTS.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
 }
 
 export default {

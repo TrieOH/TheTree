@@ -13,8 +13,9 @@ import (
 	"IdentityX/ports"
 	"context"
 	"errors"
-	"lib/database"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -33,10 +34,6 @@ func (o *Operations) authorizeAdmin(ctx context.Context, projectID uuid.UUID) er
 	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 }
 
-func validKind(kind models.EmailTemplateKind) bool {
-	return kind == models.VerifyEmailTemplateKind || kind == models.ResetEmailTemplateKind || kind == models.TosEmailTemplateKind
-}
-
 func invalidKindErr() error {
 	return errs.ErrInvalidTemplateKind
 }
@@ -48,7 +45,7 @@ func (o *Operations) GetEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	if !validKind(kind) {
+	if !kind.Valid() {
 		return nil, invalidKindErr()
 	}
 
@@ -122,7 +119,7 @@ func (o *Operations) PutEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	if !validKind(kind) {
+	if !kind.Valid() {
 		return nil, invalidKindErr()
 	}
 
@@ -162,7 +159,7 @@ func (o *Operations) DeleteEmailTemplate(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return err
 	}
-	if !validKind(kind) {
+	if !kind.Valid() {
 		return invalidKindErr()
 	}
 

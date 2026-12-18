@@ -8,7 +8,8 @@ import (
 	"uuid"
 
 	"IdentityX/models"
-	"lib/database"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 var errAbortRegistration = errors.New("abort registration")

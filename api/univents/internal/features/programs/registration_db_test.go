@@ -8,9 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"lib/database"
-	"lib/testdb"
 	"net/http"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"univents/internal/authz"
 	programs "univents/internal/features/programs"

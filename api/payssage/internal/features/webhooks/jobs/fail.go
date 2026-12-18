@@ -6,11 +6,12 @@ import (
 	"log/slog"
 	"uuid"
 
-	"lib/database"
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"payssage/models"
 	"payssage/ports"
+
+	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // FailWebhookDeliveryArgs records the give-up of a webhook.deliver job

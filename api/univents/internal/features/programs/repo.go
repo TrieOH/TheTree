@@ -3,12 +3,13 @@ package programs
 import (
 	"context"
 	"errors"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/sqlc"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/jackc/pgx/v5"
 )

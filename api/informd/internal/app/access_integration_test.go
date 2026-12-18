@@ -14,10 +14,12 @@ import (
 	"Informd/internal/features/steps"
 	"Informd/internal/sqlc"
 	"Informd/models"
-	libauthz "lib/authz"
-	"lib/database"
-	"lib/testdb"
-	idx "sdk/identityx"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 
 	"github.com/stretchr/testify/require"
 )

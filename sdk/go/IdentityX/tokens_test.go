@@ -97,8 +97,7 @@ func TestVerifyAccessTokenRefusesAnotherProjectsAudience(t *testing.T) {
 	token := v.sign(t, &AccessClaims{RegisteredClaims: reg, Sub: AccessSub{ID: uuid.New(), Type: "human"}})
 
 	_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
-	var audErr *InvalidAudienceError
-	if !errors.As(err, &audErr) {
+	if _, ok := errors.AsType[*InvalidAudienceError](err); !ok {
 		t.Fatalf("err = %v, want InvalidAudienceError", err)
 	}
 }
@@ -111,8 +110,7 @@ func TestVerifyAccessTokenChecksPinnedDomain(t *testing.T) {
 	for name, domain := range map[string]*string{"missing": nil, "different": &other} {
 		token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: uuid.New(), Type: "human", Domain: domain}})
 		_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
-		var domErr *InvalidDomainError
-		if !errors.As(err, &domErr) {
+		if _, ok := errors.AsType[*InvalidDomainError](err); !ok {
 			t.Fatalf("%s: err = %v, want InvalidDomainError", name, err)
 		}
 	}

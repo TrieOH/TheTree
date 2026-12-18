@@ -4,11 +4,13 @@ import (
 	"context"
 	"uuid"
 
-	libjobs "lib/jobs"
-	idx "sdk/identityx"
 	"univents/internal/authz"
 	certifications "univents/internal/features/certifications"
 	"univents/ports"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // ownerCtx returns a context with an authenticated identity for feature tests

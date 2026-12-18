@@ -6,8 +6,9 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
-	"lib/database"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {
@@ -55,6 +56,14 @@ func (r *Repo) Get(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile
 // the platform scope (actors with no project).
 func (r *Repo) ListOutdated(ctx context.Context, projectID *uuid.UUID) ([]models.ActorProfile, error) {
 	results, err := r.db(ctx).ListOutdatedProfiles(ctx, projectID)
+	return database.Many(results, err, r.dbe, mapActorProfile)
+}
+
+func (r *Repo) ListByActorIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
+	results, err := r.db(ctx).GetProjectActorProfilesByIDs(ctx, sqlc.GetProjectActorProfilesByIDsParams{
+		ProjectID: &projectID,
+		ActorIds:  actorIDs,
+	})
 	return database.Many(results, err, r.dbe, mapActorProfile)
 }
 

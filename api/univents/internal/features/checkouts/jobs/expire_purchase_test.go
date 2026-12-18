@@ -7,8 +7,8 @@ import (
 	"time"
 	"uuid"
 
-	"lib/database"
-	"lib/testdb"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"univents/internal/features/checkouts/jobs"
 	"univents/internal/sqlc"

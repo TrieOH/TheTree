@@ -3,12 +3,13 @@ package purchases
 import (
 	"context"
 	"errors"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/sqlc"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -186,6 +187,22 @@ func (repo *Repo) ListItemsByPurchase(ctx context.Context, purchaseID uuid.UUID)
 	out := make([]models.PurchaseItem, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, mapPurchaseItem(row))
+	}
+	return out, nil
+}
+
+func (repo *Repo) ListItemsByPurchases(ctx context.Context, purchaseIDs []uuid.UUID) (map[uuid.UUID][]models.PurchaseItem, error) {
+	out := make(map[uuid.UUID][]models.PurchaseItem, len(purchaseIDs))
+	if len(purchaseIDs) == 0 {
+		return out, nil
+	}
+	rows, err := repo.db(ctx).ListPurchaseItemsByPurchases(ctx, purchaseIDs)
+	if err != nil {
+		return nil, repo.dbe(err)
+	}
+	for _, row := range rows {
+		item := mapPurchaseItem(row)
+		out[item.PurchaseID] = append(out[item.PurchaseID], item)
 	}
 	return out, nil
 }

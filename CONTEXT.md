@@ -132,10 +132,10 @@ A Go error for something a caller did wrong, like `errs.ErrProjectNotFound`. Cod
 An error as the caller sees it: an RFC 9457 JSON object, declared in the spec.
 
 **Backend kit**:
-`lib/go/backend`, the code every backend starts from: the process from boot to shutdown. Shared pieces like Postgres or email are modules, and each backend wires the rest itself.
+`ts/kit/backend`, the code every backend starts from: the process from boot to shutdown. Shared pieces like Postgres or email are modules, and each backend wires the rest itself.
 
 **Harness**:
-`lib/go/httpserver`, the HTTP layer the kit serves: middleware, telemetry, `/health`, the auth chains derived from the spec, and the problem writer.
+`ts/kit/httpserver`, the HTTP layer the kit serves: middleware, telemetry, `/health`, the auth chains derived from the spec, and the problem writer.
 
 **Job carrier**:
 What moves background work. Locally it runs in the same process. On Cloudflare it goes through a queue and comes back to the container at `/_jobs`.
@@ -155,7 +155,7 @@ The concrete thing behind an interface, like the MercadoPago provider or a SQL r
 ## Releases
 
 **Release tag**:
-A tag like `payssage/v0.7.11` or `univents-ui/v0.10.6`. Pushing one runs every check, then deploys to production. Only people push tags. Agents never do. If a release is asked for, an agent gets everything ready and leaves the tag to a person.
+A tag like `payssage/v0.7.11` or `univents-ui/v0.10.6`. Pushing one runs every check, then deploys to production. Agents only push tags when explicitly asked to release.
 
 **Hotfix tag**:
 A release tag ending in `-hotfix.N`. It skips everything but the build and unit tests, for real emergencies only. The next normal release runs the full checks.

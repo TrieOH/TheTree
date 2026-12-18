@@ -7,7 +7,7 @@ import (
 
 	"payssage/errs"
 
-	"lib/telemetry"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // mpErrorCause mirrors a single entry in MercadoPago's error response "cause" array.

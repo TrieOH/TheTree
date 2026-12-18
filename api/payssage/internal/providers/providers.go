@@ -3,9 +3,10 @@ package providers
 import (
 	"context"
 
-	"lib/telemetry"
 	"payssage/errs"
 	"payssage/ports"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"go.opentelemetry.io/otel/attribute"
 )

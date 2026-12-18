@@ -13,6 +13,7 @@ package oauth_providers
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -24,12 +25,14 @@ import (
 	"errors"
 	"fmt"
 	"lib/crypto"
-	"lib/database"
 	"lib/oauth"
-	"lib/telemetry"
 	"log/slog"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/telemetry"
 
 	"golang.org/x/oauth2"
 	"resty.dev/v3"
@@ -229,6 +232,7 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 	if err != nil {
 		return nil, err
 	}
+	httpcache.Purge(ctx, cachetags.OAuthProviders(&payload.ProjectID))
 	return created, nil
 }
 
@@ -241,7 +245,12 @@ func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uu
 	if err != nil {
 		return err
 	}
-	return o.Providers.Delete(ctx, oauthProviderID)
+	err = o.Providers.Delete(ctx, oauthProviderID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	return nil
 }
 
 // providerOrder keeps discovery output deterministic. The registry is a map;
@@ -263,6 +272,7 @@ func (o *Operations) GetOAuthProviders(ctx context.Context, projectID *uuid.UUID
 	for _, p := range providers {
 		items = append(items, models.OAuthProviderDiscoveryItem{Provider: p})
 	}
+	httpcache.Tag(ctx, cachetags.OAuthProviders(projectID))
 	return items, nil
 }
 
@@ -373,6 +383,7 @@ func (o *Operations) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 	if err != nil {
 		return nil, err
 	}
+	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
 	return row, nil
 }
 
@@ -410,6 +421,7 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 		}
 	}
 
+	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
 	return row, nil
 }
 

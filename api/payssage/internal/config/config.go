@@ -1,15 +1,17 @@
 package config
 
 import (
-	libconfig "lib/config"
+	"github.com/TrieOH/ts/kit/backend/identityx"
+	libconfig "github.com/TrieOH/ts/kit/config"
 )
 
 type Config struct {
 	MercadoPagoConfig
 
 	libconfig.Server
-	libconfig.IdentityX
 	libconfig.CORS
+
+	IdentityX identityx.Config
 
 	Postgres libconfig.Postgres `envPrefix:"PAYSSAGE_"`
 	Jobs     libconfig.Jobs

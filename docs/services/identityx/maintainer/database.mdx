@@ -108,6 +108,6 @@ A repo reads its connection with `database.Queries(ctx, ...)`, which uses the tr
 
 ## Tests
 
-Tests whose names end in `RealDB` start a Postgres in Docker with the migrations applied, through `lib/go/testdb`. `go test -short` skips them, and that is what the commit hook runs. Run them with `go test -run RealDB ./...` in `api/identityx`.
+Tests whose names end in `RealDB` start a Postgres in Docker with the migrations applied, through `ts/kit/testdb`. `go test -short` skips them, and that is what the commit hook runs. Run them with `go test -run RealDB ./...` in `api/identityx`.
 
 `TestConstraintErrorsAreMapped` in `internal/app/errmap/problems_test.go` checks that every constraint in `Constraints()` answers a problem: `409` for a name starting with `uniq_`, and `400` for the rest.

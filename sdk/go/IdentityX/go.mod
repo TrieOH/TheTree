@@ -1,4 +1,4 @@
-module sdk/identityx
+module github.com/TrieOH/TheTree/sdk/go/IdentityX
 
 go 1.27.5
 

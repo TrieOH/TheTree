@@ -6,9 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	libjobs "lib/jobs"
-	"lib/telemetry"
 	"payssage/ports"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // RedriveWebhookDeliveriesArgs re-enqueues deliveries whose enqueue was

@@ -3,6 +3,11 @@ SELECT *
 FROM registrations
 WHERE id = @id;
 
+-- name: ListRegistrationsByIDs :many
+SELECT *
+FROM registrations
+WHERE id = ANY(@ids::uuid[]);
+
 -- name: CreateRegistration :one
 INSERT INTO registrations (edition_id, ticket_type_id, purchaser_id, attendee_user_id, attendee_email, attendee_name, status, status_reason, payssage_intent_id)
 VALUES (@edition_id, @ticket_type_id, @purchaser_id, @attendee_user_id, @attendee_email, @attendee_name, @status, @status_reason, @payssage_intent_id)

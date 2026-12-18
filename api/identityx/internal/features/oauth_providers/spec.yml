@@ -38,13 +38,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [url]
-                properties:
-                  url:
-                    type: string
-                    format: uri
-                    description: URL to redirect the user to.
+                $ref: '#/components/schemas/OAuthConnectURL'
 
   /auth/{provider}/callback:
     get:
@@ -104,6 +98,7 @@ paths:
         (env-configured). The frontend login modal renders one button per
         returned provider.
       security: []
+      x-cache: shared
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
       x-problems: [not-found]
@@ -507,6 +502,14 @@ components:
       required: [provider]
       properties:
         provider: { type: string, description: "The provider's name." }
+    OAuthConnectURL:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: URL to redirect the user to.
 
   parameters:
     OAuthProviderID:

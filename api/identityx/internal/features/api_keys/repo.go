@@ -6,8 +6,9 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
-	"lib/database"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {

@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/ovechkin-dm/mockio/mock"
 
-	"lib/database"
-	"lib/email"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/email"
 
 	"univents/models"
 	"univents/ports"

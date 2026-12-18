@@ -3,13 +3,14 @@ package checkouts
 import (
 	"context"
 	"errors"
-	"lib/database"
-	"lib/fielderr"
 	"sort"
 	"time"
 	"univents/errs"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/fielderr"
 )
 
 // reserve is the checkout transaction: locks the item rows in a
@@ -64,7 +65,7 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			Status:        models.PurchaseStatusPending,
 			TotalCents:    total,
 			Currency:      currencyBRL,
-			PaymentMethod: &in.PaymentMethod,
+			PaymentMethod: new(string(in.PaymentMethod)),
 			ExpiresAt:     expiresAt,
 		}
 		// Payer identity for refunds (refund plan B3): who the provider will

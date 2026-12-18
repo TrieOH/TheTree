@@ -141,6 +141,6 @@ type BadgePrintItem struct {
 	TicketName   *string             `json:"ticket_name"`
 	TemplateID   *uuid.UUID          `json:"template_id"`
 	TemplateName *string             `json:"template_name"`
-	DesignData   json.RawMessage     `json:"design_data"`
+	DesignData   json.RawMessage     `json:"design_data,omitempty"`
 	ActionURL    string              `json:"action_url"`
 }

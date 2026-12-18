@@ -88,8 +88,6 @@ Every hotfix should be followed soon by a normal release.
 
 To roll back, run `wrangler versions deploy --version-id <previous>` from `api/<api>/cloudflare` or `front/<app>`.
 
-Tags are for people only. Agents never push them.
-
 ## More docs
 
 - [`CONTEXT.md`](CONTEXT.md): what the domain words mean

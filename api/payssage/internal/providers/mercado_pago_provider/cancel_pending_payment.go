@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"lib/telemetry"
 	"log/slog"
 	"payssage/errs"
 	"payssage/models"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Intent) error {

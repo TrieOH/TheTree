@@ -2,12 +2,13 @@ package registrations
 
 import (
 	"context"
-	"lib/database"
 	"univents/errs"
 	"univents/internal/sqlc"
 	"univents/models"
 	"univents/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Repo struct {
@@ -26,6 +27,22 @@ func NewRepo(q *sqlc.Queries) *Repo {
 
 // db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
+
+func (repo *Repo) ListByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]models.Registration, error) {
+	out := make(map[uuid.UUID]models.Registration, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := repo.db(ctx).ListRegistrationsByIDs(ctx, ids)
+	if err != nil {
+		return nil, repo.dbe(err)
+	}
+	for _, row := range rows {
+		reg := mapRegistration(row)
+		out[reg.ID] = reg
+	}
+	return out, nil
+}
 
 func mapRegistration(src sqlc.Registration) models.Registration {
 	return models.Registration{

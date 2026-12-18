@@ -5,13 +5,15 @@ package orgs
 import (
 	"context"
 	"errors"
-	"lib/database"
 	"payssage/errs"
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
-	idx "sdk/identityx"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {

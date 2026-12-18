@@ -205,11 +205,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                reason:
-                  type: [ string, "null" ]
-                  description: Why the request was cancelled.
+              $ref: '#/components/schemas/CancelSignatureRequestBody'
       x-problems: [insufficient-role, not-found, signature-request-handled, signature-request-not-pending]
       responses:
         '204':
@@ -238,13 +234,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [image_url]
-              properties:
-                image_url:
-                  type: string
-                  format: uri
-                  description: URL of the uploaded signature image.
+              $ref: '#/components/schemas/FulfillSignatureRequestBody'
             example:
               image_url: https://cdn.trieoh.com/signatures/jane.png
       x-problems: [invalid-signature-token, token-request-edition-mismatch, not-found, signature-request-completed, signature-request-not-pending]
@@ -278,11 +268,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                reason:
-                  type: [ string, "null" ]
-                  description: Why the request was denied.
+              $ref: '#/components/schemas/DenySignatureRequestBody'
             example:
               reason: Signature image no longer available
       x-problems: [invalid-signature-token, token-request-edition-mismatch, not-found, signature-request-handled, signature-request-not-pending]
@@ -515,3 +501,23 @@ components:
         description: "Signature request not found or already completed."
         error: ErrSignatureRequestCompleted
         detail: "there is no open signature request with this id: it doesn't exist, or it was already completed"
+    CancelSignatureRequestBody:
+      type: object
+      properties:
+        reason:
+          type: [ string, "null" ]
+          description: Why the request was cancelled.
+    FulfillSignatureRequestBody:
+      type: object
+      required: [image_url]
+      properties:
+        image_url:
+          type: string
+          format: uri
+          description: URL of the uploaded signature image.
+    DenySignatureRequestBody:
+      type: object
+      properties:
+        reason:
+          type: [ string, "null" ]
+          description: Why the request was denied.

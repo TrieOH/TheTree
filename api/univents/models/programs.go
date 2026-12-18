@@ -47,6 +47,24 @@ const (
 	ProgramParticipationStatusCancelled  ProgramParticipationStatus = "cancelled"
 )
 
+// Valid reports whether p is one of ProgramParticipationStatus's values: request validation
+// refuses any other before the operation runs.
+func (p ProgramParticipationStatus) Valid() bool {
+	switch p {
+	case ProgramParticipationStatusRegistered,
+		ProgramParticipationStatusAttended,
+		ProgramParticipationStatusNoShow,
+		ProgramParticipationStatusCancelled:
+		return true
+	}
+	return false
+}
+
+// Values are ProgramParticipationStatus's values, in the spec's order.
+func (ProgramParticipationStatus) Values() []string {
+	return []string{"registered", "attended", "no_show", "cancelled"}
+}
+
 type ProgramParticipation struct {
 	ID             uuid.UUID                  `json:"id"`
 	EditionID      uuid.UUID                  `json:"edition_id"`

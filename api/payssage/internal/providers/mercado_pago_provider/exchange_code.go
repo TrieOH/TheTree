@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"payssage/models"
 
-	"lib/telemetry"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // tokenRequestBody is the MP token-exchange body. The redirect URI is
