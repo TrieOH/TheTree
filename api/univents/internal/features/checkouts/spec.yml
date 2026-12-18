@@ -236,6 +236,9 @@ paths:
 components:
   schemas:
     CheckoutPaymentMethod:
+      x-go-type: models.CheckoutPaymentMethod
+      x-go-type-import:
+        path: univents/models
       type: string
       description: How the buyer intends to pay. `pix` has no tokenization; `credit_card`/`debit_card` carry a MercadoPago card token from the front's SDK tokenization.
       enum: [pix, credit_card, debit_card]

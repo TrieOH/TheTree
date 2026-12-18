@@ -115,6 +115,9 @@ paths:
 components:
   schemas:
     EmailTemplateKind:
+      x-go-type: models.EmailTemplateKind
+      x-go-type-import:
+        path: IdentityX/models
       type: string
       enum: [verify, reset, tos]
       description: The kind of auth email. `verify`, `reset`, and the ToS-change notice `tos`.

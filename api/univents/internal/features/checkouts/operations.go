@@ -493,7 +493,7 @@ func (o *Operations) CreateEditionCheckout(ctx context.Context, editionID uuid.U
 }
 
 func toCheckoutInput(body *models.CreateCheckoutRequest) CheckoutInput {
-	paymentMethod := ""
+	var paymentMethod models.CheckoutPaymentMethod
 	if body.PaymentMethod != nil {
 		paymentMethod = *body.PaymentMethod
 	}
