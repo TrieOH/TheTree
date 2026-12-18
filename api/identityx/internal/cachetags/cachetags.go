@@ -23,3 +23,12 @@ func Profiles(projectID *uuid.UUID) string {
 	}
 	return "profiles:" + projectID.String()
 }
+
+// OAuthProviders is the public OAuth provider discovery list for a scope:
+// a project's, or the platform's when projectID is nil.
+func OAuthProviders(projectID *uuid.UUID) string {
+	if projectID == nil {
+		return "oauth-providers:platform"
+	}
+	return "oauth-providers:" + projectID.String()
+}

@@ -62,7 +62,6 @@ export const Route = createFileRoute(
   loader: ({ params }) => warmQueries(appQueryClient, [
     badgeTemplatesQueryOptions(params.editionId),
     badgeEmissionsQueryOptions(params.editionId),
-    badgePrintQueryOptions(params.editionId),
     allAdminEditionsQueryOptions(params.eventId),
     allTicketsQueryOptions(params.editionId),
   ]),
@@ -165,7 +164,6 @@ function AdminEditionBadgesRoute(): JSX.Element {
   // Queries
   const templatesQuery = useQuery(() => badgeTemplatesQueryOptions(editionId()));
   const emissionsQuery = useQuery(() => badgeEmissionsQueryOptions(editionId()));
-  const printQuery = useQuery(() => badgePrintQueryOptions(editionId()));
   const editionsQuery = useQuery(() => allAdminEditionsQueryOptions(eventId()));
   const ticketsQuery = useQuery(() => allTicketsQueryOptions(editionId()));
 
@@ -193,12 +191,39 @@ function AdminEditionBadgesRoute(): JSX.Element {
   const [dateDialogOpen, setDateDialogOpen] = createSignal(false);
   const [qrDialogOpen, setQrDialogOpen] = createSignal(false);
 
+  // Lazily fetch the large /badges/print payload only when emissions are viewed or printing is triggered.
+  const shouldLoadPrint = createMemo(
+    () => activeSection() === "emissions" || isPrinting() || dateDialogOpen() || qrDialogOpen(),
+  );
+  const printQuery = useQuery(() => ({
+    ...badgePrintQueryOptions(editionId()),
+    enabled: Boolean(editionId()) && shouldLoadPrint(),
+  }));
+
   let printRootRef: HTMLDivElement | undefined;
 
   // Data helpers
   const templates = createMemo(() => (templatesQuery().data ?? []) as BadgeTemplate[]);
+  const templatesById = createMemo(() => {
+    const map = new Map<string, BadgeTemplate>();
+    for (const t of templates()) {
+      map.set(t.id, t);
+    }
+    return map;
+  });
   const emissions = createMemo(() => (emissionsQuery().data ?? []) as BadgeEditionEmission[]);
-  const printItems = createMemo(() => (printQuery().data ?? []) as BadgePrintItem[]);
+  const printItems = createMemo(() => {
+    const raw = (printQuery().data ?? []) as BadgePrintItem[];
+    const byId = templatesById();
+    return raw.map((item) => {
+      if (item.design_data) return item;
+      const tpl = item.template_id ? byId.get(item.template_id) : undefined;
+      return {
+        ...item,
+        design_data: tpl?.design_data ?? ({} as BadgePrintItem["design_data"]),
+      };
+    });
+  });
   const editions = createMemo(() => (editionsQuery().data ?? []) as EditionI[]);
   const tickets = createMemo(() => (ticketsQuery().data ?? []) as TicketType[]);
 

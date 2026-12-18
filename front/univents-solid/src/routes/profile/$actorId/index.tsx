@@ -6,6 +6,7 @@ import { ProfileView } from "@/features/profile/ui/ProfileView";
 import {
   cacheProfile,
   loadProfile as fetchProfile,
+  prefetchAllProfileTabs,
   prefetchProfileTab,
 } from "@/features/profile/api";
 import {
@@ -90,11 +91,15 @@ function RouteComponent() {
       });
     }
 
-    setOwnProfilePath(
-      response.data?.actor_id && response.data.actor_id === viewerActorId()
-        ? `/profile/${handle ?? identifier}`
-        : null,
-    );
+    const isOwn = Boolean(response.data?.actor_id && response.data.actor_id === viewerActorId());
+    setOwnProfilePath(isOwn ? `/profile/${handle ?? identifier}` : null);
+
+    if (response.data?.actor_id) {
+      void prefetchAllProfileTabs(appQueryClient, {
+        actorId: response.data.actor_id,
+        isOwn,
+      });
+    }
 
     return response;
   };

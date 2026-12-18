@@ -37,3 +37,23 @@ export async function prefetchProfileTab(
     await prefetchQuery(client, myPurchasesQueryOptions());
   }
 }
+
+/**
+ * Proactively warm every profile tab once the profile's actor_id is known so
+ * switching between Badges, Certificados, and Compras renders instantly.
+ */
+export function prefetchAllProfileTabs(
+  client: QueryClient,
+  options: { actorId: string; isOwn: boolean },
+) {
+  const tasks: Promise<unknown>[] = [
+    prefetchQuery(client, userBadgesQueryOptions(options.actorId)),
+  ];
+  if (options.isOwn) {
+    tasks.push(
+      prefetchQuery(client, myCertificationsQueryOptions()),
+      prefetchQuery(client, myPurchasesQueryOptions()),
+    );
+  }
+  return Promise.allSettled(tasks);
+}

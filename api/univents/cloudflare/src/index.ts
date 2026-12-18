@@ -17,8 +17,8 @@ export { ContainerProxy } from "@cloudflare/containers";
 // How many container instances share the traffic. Univents keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const DO_NAME = "sam-0";
-const DO_LOCATION_HINT: DurableObjectLocationHint = "sam";
+const DO_NAME = "enam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 // Reads, with Workers Caching in front (ADR-0020).
 export class Cached extends CachedEntrypoint<Env> {

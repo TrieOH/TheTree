@@ -19,8 +19,8 @@ export { ContainerProxy } from "@cloudflare/containers";
 // How many container instances share the traffic. Payssage keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const DO_NAME = "sam-0";
-const DO_LOCATION_HINT: DurableObjectLocationHint = "sam";
+const DO_NAME = "enam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
 // Queue names, as in wrangler.jsonc. Retries, backoff and the give-up of a
 // dead webhook.deliver are the container's (internal/jobs); the dead-letter

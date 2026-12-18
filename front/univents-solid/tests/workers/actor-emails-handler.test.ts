@@ -42,10 +42,12 @@ describe("handleActorEmailsRequest", () => {
           ),
         );
       }
-      if (url.includes("actor-1")) {
+      if (url.includes("/actors:batch")) {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ id: "actor-1", email: "alice@example.com" }),
+            JSON.stringify({
+              items: [{ id: "actor-1", email: "alice@example.com" }],
+            }),
             { status: 200 },
           ),
         );

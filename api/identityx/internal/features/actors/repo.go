@@ -68,6 +68,14 @@ func (repo *Repo) List(ctx context.Context, projectID uuid.UUID) ([]models.Actor
 	return database.Many(sqlcActors, err, repo.dbe, mapActor)
 }
 
+func (repo *Repo) ListByIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
+	sqlcActors, err := repo.db(ctx).ListActorsByIDsFromProject(ctx, sqlc.ListActorsByIDsFromProjectParams{
+		ProjectID: &projectID,
+		ActorIds:  actorIDs,
+	})
+	return database.Many(sqlcActors, err, repo.dbe, mapActor)
+}
+
 func (repo *Repo) LockSetup(ctx context.Context) error {
 	err := repo.db(ctx).LockSetup(ctx)
 	if err != nil {

@@ -64,6 +64,42 @@ paths:
               schema:
                 $ref: '../../../api-spec.yml#/components/schemas/Actor'
 
+  /projects/{project_id}/actors:batch:
+    post:
+      tags: [actors]
+      operationId: batchGetActors
+      summary: Batch-fetch project actors by ID
+      description: |
+        Fetches up to 200 actors from the project in a single request.
+        Actors outside the project or not found are omitted from `items`.
+        The authenticated actor must be a project backend (API key or
+        service/machine actor) or project member. Never public.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchGetActorsRequest'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Matching project actors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '../../../api-spec.yml#/components/schemas/Actor'
+
   /projects/{project_id}/actors/{actor_id}:
     get:
       tags: [actors]
@@ -113,6 +149,17 @@ paths:
               schema:
                 $ref: '../../../api-spec.yml#/components/schemas/Actor'
 components:
+  schemas:
+    BatchGetActorsRequest:
+      type: object
+      description: Request body for batch actor lookups.
+      required: [actor_ids]
+      properties:
+        actor_ids:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
   parameters:
     ActorEmail:
       name: actor_email
