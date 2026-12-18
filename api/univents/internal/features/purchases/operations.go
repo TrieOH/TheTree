@@ -39,14 +39,22 @@ func (o *Operations) ListForUser(ctx context.Context, userID uuid.UUID) ([]Purch
 	if err != nil {
 		return nil, err
 	}
+	if len(list) == 0 {
+		return []PurchaseDetail{}, nil
+	}
+
+	purchaseIDs := make([]uuid.UUID, len(list))
+	for i, purchase := range list {
+		purchaseIDs[i] = purchase.ID
+	}
+	itemsByPurchase, err := o.Purchases.ListItemsByPurchases(ctx, purchaseIDs)
+	if err != nil {
+		return nil, err
+	}
 
 	out := make([]PurchaseDetail, 0, len(list))
 	for _, purchase := range list {
-		items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, PurchaseDetail{Purchase: purchase, Items: items})
+		out = append(out, PurchaseDetail{Purchase: purchase, Items: itemsByPurchase[purchase.ID]})
 	}
 	return out, nil
 }

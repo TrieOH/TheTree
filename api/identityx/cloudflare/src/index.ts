@@ -1,4 +1,3 @@
-import { getRandom } from "@cloudflare/containers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
 import {
@@ -20,7 +19,8 @@ export { ContainerProxy } from "@cloudflare/containers";
 // How many container instances share the traffic. IdentityX keeps no state
 // between requests that matters across instances (the in-memory rate limit
 // is a per-instance backstop), so any instance can serve any request.
-const INSTANCES = 1;
+const DO_NAME = "sam-0";
+const DO_LOCATION_HINT: DurableObjectLocationHint = "sam";
 
 // Public signing keys. Every other API fetches them to verify tokens, so
 // the Worker answers from the edge cache, then from KV (shared by every
@@ -82,7 +82,7 @@ export class IdentityXContainer extends BudgetedContainer<Env> {
 }
 
 async function instance(env: Env) {
-	return getRandom(env.IDENTITYX, INSTANCES);
+	return env.IDENTITYX.get(env.IDENTITYX.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
 }
 
 async function jwks(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

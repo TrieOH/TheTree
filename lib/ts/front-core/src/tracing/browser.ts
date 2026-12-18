@@ -103,7 +103,15 @@ function startPageTrace(pathname = window.location.pathname): void {
   }
 
   pagePath = pathname
-  pageSpan = tracer.startSpan(`page: ${pathname}`, undefined, ROOT_CONTEXT)
+  const normalizedPathname = pathname.replace(
+    /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+    "{id}",
+  )
+  pageSpan = tracer.startSpan(
+    `page: ${normalizedPathname}`,
+    { attributes: { "url.path": pathname } },
+    ROOT_CONTEXT,
+  )
   pageSpanEnded = false
   pageSpan.addEvent("page.loaded")
   setTimeout(() => {

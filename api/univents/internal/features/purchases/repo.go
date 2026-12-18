@@ -191,6 +191,22 @@ func (repo *Repo) ListItemsByPurchase(ctx context.Context, purchaseID uuid.UUID)
 	return out, nil
 }
 
+func (repo *Repo) ListItemsByPurchases(ctx context.Context, purchaseIDs []uuid.UUID) (map[uuid.UUID][]models.PurchaseItem, error) {
+	out := make(map[uuid.UUID][]models.PurchaseItem, len(purchaseIDs))
+	if len(purchaseIDs) == 0 {
+		return out, nil
+	}
+	rows, err := repo.db(ctx).ListPurchaseItemsByPurchases(ctx, purchaseIDs)
+	if err != nil {
+		return nil, repo.dbe(err)
+	}
+	for _, row := range rows {
+		item := mapPurchaseItem(row)
+		out[item.PurchaseID] = append(out[item.PurchaseID], item)
+	}
+	return out, nil
+}
+
 // ListByEdition returns every purchase of an edition, newest first — the
 // organizer orders read (refund plan B3).
 func (repo *Repo) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.Purchase, error) {

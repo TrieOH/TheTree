@@ -381,25 +381,54 @@ func (o *Operations) ListEditionPurchasesAs(ctx context.Context, actorID, editio
 	if err != nil {
 		return nil, err
 	}
+	if len(purchases) == 0 {
+		return []EditionPurchase{}, nil
+	}
+
+	purchaseIDs := make([]uuid.UUID, len(purchases))
+	for i, p := range purchases {
+		purchaseIDs[i] = p.ID
+	}
+	itemsByPurchase, err := o.Purchases.ListItemsByPurchases(ctx, purchaseIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	// Collect all distinct registration IDs across every ticket item so we
+	// resolve attendee names/emails in one batch query instead of N+1.
+	seenReg := make(map[uuid.UUID]struct{})
+	regIDs := make([]uuid.UUID, 0)
+	for _, items := range itemsByPurchase {
+		for _, item := range items {
+			if item.ItemType != models.PurchaseItemTypeTicket || item.RegistrationID == nil {
+				continue
+			}
+			if _, ok := seenReg[*item.RegistrationID]; !ok {
+				seenReg[*item.RegistrationID] = struct{}{}
+				regIDs = append(regIDs, *item.RegistrationID)
+			}
+		}
+	}
+	regsByID, err := o.Registrations.ListByIDs(ctx, regIDs)
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([]EditionPurchase, 0, len(purchases))
 	for _, p := range purchases {
-		ep := EditionPurchase{Purchase: p}
-		ep.Items, err = o.Purchases.ListItemsByPurchase(ctx, p.ID)
-		if err != nil {
-			return nil, err
-		}
-		ep.Attendees, err = o.attendeesFor(ctx, ep.Items)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ep)
+		items := itemsByPurchase[p.ID]
+		out = append(out, EditionPurchase{
+			Purchase:  p,
+			Items:     items,
+			Attendees: attendeesFromMap(items, regsByID),
+		})
 	}
 	return out, nil
 }
 
-// attendeesFor resolves the ticket items' registrations to attendee
+// attendeesFromMap resolves the ticket items' registrations to attendee
 // name/email (deduped — a purchase can have several ticket lines).
-func (o *Operations) attendeesFor(ctx context.Context, items []models.PurchaseItem) ([]PurchaseAttendee, error) {
+func attendeesFromMap(items []models.PurchaseItem, regsByID map[uuid.UUID]models.Registration) []PurchaseAttendee {
 	var out []PurchaseAttendee
 	seen := make(map[uuid.UUID]bool)
 	for _, item := range items {
@@ -410,13 +439,11 @@ func (o *Operations) attendeesFor(ctx context.Context, items []models.PurchaseIt
 			continue
 		}
 		seen[*item.RegistrationID] = true
-		reg, err := o.Registrations.GetByID(ctx, *item.RegistrationID)
-		if err != nil {
-			return nil, err
+		if reg, ok := regsByID[*item.RegistrationID]; ok {
+			out = append(out, PurchaseAttendee{Name: reg.AttendeeName, Email: reg.AttendeeEmail})
 		}
-		out = append(out, PurchaseAttendee{Name: reg.AttendeeName, Email: reg.AttendeeEmail})
 	}
-	return out, nil
+	return out
 }
 
 // RefundPurchaseAs initiates a full refund of an approved purchase (refund

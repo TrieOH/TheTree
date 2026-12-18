@@ -145,6 +145,15 @@ func (f *fakePurchaseRepo) ListItemsByPurchase(_ context.Context, purchaseID uui
 	defer f.mu.Unlock()
 	return append([]models.PurchaseItem(nil), f.items[purchaseID]...), nil
 }
+func (f *fakePurchaseRepo) ListItemsByPurchases(_ context.Context, purchaseIDs []uuid.UUID) (map[uuid.UUID][]models.PurchaseItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[uuid.UUID][]models.PurchaseItem, len(purchaseIDs))
+	for _, id := range purchaseIDs {
+		out[id] = append([]models.PurchaseItem(nil), f.items[id]...)
+	}
+	return out, nil
+}
 func (f *fakePurchaseRepo) Availability(context.Context, uuid.UUID) ([]models.ItemAvailability, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -10,6 +10,7 @@ import (
 // the write side; readers (badges, certifications) consume confirmed rows.
 type RegistrationRepo interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Registration, error)
+	ListByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]models.Registration, error)
 
 	// CountConfirmedByEdition returns the number of confirmed attendees of
 	// an edition — the attendee-count read. Pending reservations and

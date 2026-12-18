@@ -98,6 +98,12 @@ SELECT *
 FROM purchase_items
 WHERE purchase_id = @purchase_id;
 
+-- name: ListPurchaseItemsByPurchases :many
+SELECT *
+FROM purchase_items
+WHERE purchase_id = ANY(@purchase_ids::uuid[])
+ORDER BY purchase_id, id;
+
 -- Availability: available = base - reserved, where "reserved" is the
 -- quantity of purchase_items joined to purchases with status IN
 -- ('pending','approved'). base NULL = unlimited (never sold out). Kept as

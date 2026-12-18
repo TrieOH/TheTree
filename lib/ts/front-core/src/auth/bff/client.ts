@@ -408,7 +408,7 @@ export function createBffProxyFetchers(
     const result = await withSpan(`bff: ${method} ${normalizedPath}`, async () => {
       setActiveSpanAttributes({
         "bff.operation": "apiRequest",
-        "bff.target": "identityx",
+        "bff.target": "api",
         "bff.path": path,
         "bff.method": method,
       });
