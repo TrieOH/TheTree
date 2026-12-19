@@ -335,6 +335,24 @@ components:
         error: ErrAlreadyBlacklisted
         constraints: [uniq_blacklist_target_type_project]
         detail: "this target is already blacklisted here; there's nothing more to block"
+    InvitationAlreadyPending:
+      x-problem:
+        slug: invitation-already-pending
+        status: 409
+        title: Invitation Already Pending
+        description: "A pending invitation already exists for this email."
+        error: ErrInvitationAlreadyPending
+        constraints: [uniq_invitations_pending_org_email, uniq_invitations_pending_project_email]
+        detail: "a pending invitation for this email already exists; resend or revoke it instead of creating another"
+    InvitationTokenConflict:
+      x-problem:
+        slug: invitation-token-conflict
+        status: 409
+        title: Invitation Token Conflict
+        description: "Duplicate invitation token hash."
+        error: ErrInvitationTokenConflict
+        constraints: [uniq_invitations_token_hash]
+        detail: "the generated invitation token collided with an existing one; retry the request"
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into
@@ -355,6 +373,10 @@ x-shared-errors:
     ErrOAuthProviderNotFound: "project oauth provider not found"
     ErrEmailTemplateNotFound: "email template not found"
     ErrTosNotFound: "terms of service not found"
+    ErrNotificationNotFound: "notification not found"
+    ErrInvitationNotFound: "invitation not found"
+  email-not-verified:
+    ErrEmailNotVerified: "you must verify your email address before responding to an invitation"
   validation:
     ErrTermsNotAccepted: "you must accept the terms of service to register"
     ErrInvalidTemplateKind: "email template kind must be one of: verify, reset, tos"
@@ -427,6 +449,21 @@ x-shared-errors:
       detail: "profile schema scope must be one of: actor, organization"
       constraints: [chk_project_profile_schemas_scope, chk_profile_schema_versions_scope]
     ErrHandleReserved: "this handle is reserved; choose a different one"
+    ErrInvalidNotificationCategory:
+      detail: "notification category must be one of: info, action, alert"
+      constraints: [chk_notifications_category]
+    ErrInvalidInvitationTargetKind:
+      detail: "invitation target kind must be one of: organization, project"
+      constraints: [chk_invitations_target_kind]
+    ErrInvalidInvitationTarget:
+      detail: "an invitation must reference either an organization or a project, matching its target_kind"
+      constraints: [chk_invitations_target]
+    ErrInvalidInvitationRole:
+      detail: "invitation role must be one of: member, admin, owner"
+      constraints: [chk_invitations_role]
+    ErrInvalidInvitationStatus:
+      detail: "invitation status must be one of: pending, accepted, declined, expired, revoked"
+      constraints: [chk_invitations_status]
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"
   unauthenticated:

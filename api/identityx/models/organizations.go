@@ -90,12 +90,6 @@ type MyOrganization struct {
 	Role       OrganizationRole  `json:"role"`
 }
 
-type AddOrganizationMemberInput struct {
-	ActorEmail     string           `json:"actor_email"`
-	Role           OrganizationRole `json:"role"`
-	OrganizationID uuid.UUID        `json:"organization_id"`
-}
-
 type RemoveOrganizationMemberInput struct {
 	ActorEmail     string    `json:"actor_email"`
 	OrganizationID uuid.UUID `json:"organization_id"`

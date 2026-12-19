@@ -162,32 +162,6 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/OrganizationMember'
-    post:
-      tags: [organizations]
-      operationId: addOrganizationMember
-      x-scope: platform-only
-      summary: Add an organization member
-      description: |
-        Adds an existing actor (by email) to the organization with the
-        given role. The authenticated actor must be an admin or owner of
-        the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddOrganizationMemberRequest'
-            example:
-              actor_email: user@example.com
-              role: member
-      x-problems: [add-owner-to-org, add-self-to-org, already-org-member, insufficient-role, not-found]
-      responses:
-        '201':
-          description: Member added
     delete:
       tags: [organizations]
       operationId: removeOrganizationMember
@@ -393,22 +367,6 @@ components:
           type: string
           format: date-time
 
-    AddOrganizationMemberRequest:
-      type: object
-      description: Request body for adding an organization member.
-      required: [actor_email, role]
-      properties:
-        actor_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '#/components/schemas/OrganizationRole'
-
     RemoveOrganizationMemberRequest:
       type: object
       description: Request body for removing an organization member.
@@ -420,33 +378,6 @@ components:
           x-go-type: string
           type: string
           format: email
-
-    AddSelfToOrg:
-      x-problem:
-        slug: add-self-to-org
-        status: 400
-        title: Add Self To Org
-        description: "Users can't add themselves to organizations."
-        error: ErrAddSelfToOrg
-        detail: "you can't add yourself to an organization; ask one of its admins or its owner to add you"
-
-    AddOwnerToOrg:
-      x-problem:
-        slug: add-owner-to-org
-        status: 400
-        title: Add Owner To Org
-        description: "Owners can't be added to organizations they own."
-        error: ErrAddOwnerToOrg
-        detail: "the organization's owner is already part of it and can't be added as a member"
-
-    AlreadyOrgMember:
-      x-problem:
-        slug: already-org-member
-        status: 400
-        title: Already Org Member
-        description: "User is already a member of the organization."
-        error: ErrAlreadyOrgMember
-        detail: "that person is already a member of the organization; to change their role, update their membership instead of adding them again"
 
     RemoveSelfFromOrg:
       x-problem:

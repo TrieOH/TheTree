@@ -41,6 +41,9 @@ type Deps struct {
 	// Tos owns the terms documents and the consent ledger; registration
 	// gates on it and pins the acceptance row through it.
 	Tos *tos.Operations
+	// Invitations backfills pending invitation notifications when a platform
+	// actor verifies their email. Optional (nil-safe in unit tests).
+	Invitations ports.InvitationBackfiller
 	// SetupState says whether setup has completed; the setup routes read
 	// it and PostSetup closes it.
 	SetupState *setup.State
@@ -405,7 +408,29 @@ func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailI
 		return err
 	}
 
-	return o.Actors.SetVerifiedAt(ctx, actorID, time.Now())
+	err = o.Actors.SetVerifiedAt(ctx, actorID, time.Now())
+	if err != nil {
+		return err
+	}
+
+	if o.Invitations != nil {
+		actor, aerr := o.Actors.GetByID(ctx, actorID)
+		if aerr != nil {
+			telemetry.Log().ErrorContext(ctx, "failed to load actor for invitation backfill",
+				slog.String("actor_id", actorID.String()),
+				telemetry.Err(aerr),
+			)
+		} else if actor.ProjectID == nil && actor.Email != nil {
+			berr := o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
+			if berr != nil {
+				telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications",
+					slog.String("actor_id", actor.ID.String()),
+					telemetry.Err(berr),
+				)
+			}
+		}
+	}
+	return nil
 }
 
 // PostResendVerification mints and dispatches a fresh verify link. It always

@@ -41,64 +41,6 @@ func validateVisibility(v models.ProfileVisibility) error {
 	return nil
 }
 
-func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	// Granting owner takes an owner; admins grant member and admin.
-	// CheckOrg runs first so non-members and non-existent orgs take the
-	// exact same single-query path and return 404.
-	minRole := models.OrganizationRoleAdmin
-	if payload.Role == models.OrganizationRoleOwner {
-		minRole = models.OrganizationRoleOwner
-	}
-	err = o.Authz.CheckOrg(ctx, payload.OrganizationID, minRole)
-	if err != nil {
-		return err
-	}
-
-	actor, err := o.Actors.GetByEmail(ctx, payload.ActorEmail, nil)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == actor.ID {
-		return errs.ErrAddSelfToOrg
-	}
-
-	org, err := o.Orgs.GetByID(ctx, payload.OrganizationID)
-	if err != nil {
-		return err
-	}
-
-	if actor.ID == org.OwnerID {
-		return errs.ErrAddOwnerToOrg
-	}
-
-	_, err = o.Actors.GetByID(ctx, actor.ID)
-	if err != nil {
-		return err
-	}
-
-	_, err = o.Orgs.GetMember(ctx, actor.ID, org.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return err
-	}
-	if err == nil {
-		return errs.ErrAlreadyOrgMember
-	}
-
-	newMember := models.OrganizationMember{
-		ActorID:        actor.ID,
-		OrganizationID: payload.OrganizationID,
-		Role:           payload.Role,
-	}
-
-	return o.Orgs.AddMember(ctx, newMember)
-}
-
 func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {

@@ -51,6 +51,9 @@ type Deps struct {
 	// Tos owns the terms documents and the consent ledger; connect gates
 	// on it and first-time registrations pin the acceptance row through it.
 	Tos *tos.Operations
+	// Invitations backfills pending invitation notifications when a new
+	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
+	Invitations ports.InvitationBackfiller
 	// Client and meta are the HTTP seam: the token exchange and userinfo
 	// calls go through the injected resty client, and provider metadata
 	// (endpoints, userinfo URL) comes from the injected registry.
@@ -567,6 +570,15 @@ func (o *Operations) registerNewIdentity(
 	})
 	if err != nil {
 		return nil, err
+	}
+	if projectID == nil && o.Invitations != nil && actor.Email != nil {
+		berr := o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
+		if berr != nil {
+			telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications on oauth signup",
+				slog.String("actor_id", actor.ID.String()),
+				telemetry.Err(berr),
+			)
+		}
 	}
 	return actor, nil
 }

@@ -18,12 +18,18 @@ var (
 
 	//go:embed emails/tos.html
 	tosEmailHTML string
+
+	//go:embed emails/org_invite.html
+	orgInviteEmailHTML string
+
+	//go:embed emails/project_invite.html
+	projectInviteEmailHTML string
 )
 
 // Defaults are validated at init: a broken embedded template fails boot,
 // not the first send.
 func init() {
-	for _, src := range []string{verifyEmailHTML, resetEmailHTML, tosEmailHTML} {
+	for _, src := range []string{verifyEmailHTML, resetEmailHTML, tosEmailHTML, orgInviteEmailHTML, projectInviteEmailHTML} {
 		template.Must(template.New("default").Parse(src))
 	}
 }
@@ -36,3 +42,9 @@ func ResetEmailBody() string { return resetEmailHTML }
 
 // TosEmailBody returns the built-in ToS-change notification template source.
 func TosEmailBody() string { return tosEmailHTML }
+
+// OrgInviteEmailBody returns the built-in organization invitation template source.
+func OrgInviteEmailBody() string { return orgInviteEmailHTML }
+
+// ProjectInviteEmailBody returns the built-in project invitation template source.
+func ProjectInviteEmailBody() string { return projectInviteEmailHTML }
