@@ -45,7 +45,7 @@ export function ViewTransition<T>(props: {
       stop();
       if (Object.is(next, untrack(displayed).value)) return;
 
-      if (reduced() || !el || !el.animate) {
+      if (untrack(reduced) || !el || !el.animate) {
         setDisplayed({ value: next });
         return;
       }

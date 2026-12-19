@@ -8,7 +8,7 @@ import {
   slug,
   type Entry,
 } from "./DirectoryCard";
-import { Show, createMemo, createSignal, For } from "solid-js";
+import { Show, createMemo, createSignal, For, untrack } from "solid-js";
 import Building from "~icons/lucide/building-2";
 import Layers from "~icons/lucide/layers";
 import { DirectoryEmptyState } from "./DirectoryEmptyState";
@@ -140,7 +140,12 @@ export function Directory(
             <>
               <NewEntryCard kind={props.kind} onClick={create} />
               <For keyed each={entries}>
-                {(item) => renderEntryCard(item, props.organizationId)}
+                {(item) =>
+                  renderEntryCard(
+                    item,
+                    untrack(() => props.organizationId),
+                  )
+                }
               </For>
             </>
           )}

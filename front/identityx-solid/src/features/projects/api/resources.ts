@@ -1,7 +1,4 @@
-import {
-  getProjectProfileSchema,
-  listEmailTemplates,
-} from "@trieoh/identityx-api";
+import { getProjectProfileSchema } from "@trieoh/identityx-api";
 import { date } from "@/features/admin/shell/Records";
 import { httpStatus } from "@/features/admin/shell/errors";
 
@@ -16,16 +13,6 @@ const resourceLoaders: Record<
   string,
   (id: string, signal: AbortSignal) => Promise<Resource[]>
 > = {
-  emails: async (id, signal) => {
-    const result = await listEmailTemplates(id, { signal });
-    if (result.status !== 200) throw result;
-    return (result.data.items ?? []).map((item) => ({
-      name: item.kind.replaceAll("_", " "),
-      detail: item.subject,
-      status: item.source,
-      content: item.body,
-    }));
-  },
   profiles: async (id, signal) => {
     const result = await getProjectProfileSchema(id, { signal });
     if (result.status !== 200) throw result;

@@ -22,7 +22,7 @@ function AuthPage() {
         : undefined,
     (destination) => {
       if (!destination) return;
-      void navigate({ href: destination, replace: true });
+      queueMicrotask(() => void navigate({ href: destination, replace: true }));
     },
   );
 

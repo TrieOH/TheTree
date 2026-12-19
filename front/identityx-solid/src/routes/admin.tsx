@@ -1,7 +1,12 @@
-import { createFileRoute, Outlet, useLocation } from "@tanstack/solid-router";
+import {
+  createFileRoute,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "@tanstack/solid-router";
 import { AdminShell } from "@/features/admin/shell/AdminShell";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { createEffect, Show } from "solid-js";
+import { createEffect, Show, untrack } from "solid-js";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Dashboard - IdentityX" }] }),
@@ -10,18 +15,23 @@ export const Route = createFileRoute("/admin")({
 
 function Admin() {
   const { isInitializing, isAuthenticated } = useAuth();
-  const navigate = Route.useNavigate();
+  const navigate = useNavigate();
   const location = useLocation();
 
   createEffect(
     () => !isInitializing() && !isAuthenticated(),
     (signedOut) => {
-      if (signedOut)
-        void navigate({
-          to: "/auth",
-          search: { redirect: location().href },
-          replace: true,
-        });
+      if (!signedOut) return;
+      const href = untrack(() => location().href);
+      if (!href.startsWith("/admin")) return;
+      queueMicrotask(
+        () =>
+          void navigate({
+            to: "/auth",
+            search: { redirect: href },
+            replace: true,
+          }),
+      );
     },
   );
   return (
