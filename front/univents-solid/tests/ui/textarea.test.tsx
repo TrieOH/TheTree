@@ -29,6 +29,9 @@ const sizes = (element: HTMLElement) => {
   return {
     borders: px(style.borderTopWidth) + px(style.borderBottomWidth),
     padding: px(style.paddingTop) + px(style.paddingBottom),
+    // jsdom >= 26 computes line-height; older ones left it empty, which made
+    // the component fall back to fontSize * 1.5.
+    line: px(style.lineHeight) || (px(style.fontSize) || 14) * 1.5,
   };
 };
 
@@ -160,9 +163,8 @@ describe("Textarea", () => {
       render(() => <Textarea aria-label="Nota" autosize maxRows={2} />);
       const field = screen.getByLabelText("Nota") as HTMLTextAreaElement;
 
-      // jsdom reports no line height, so a line is the 14px*1.5 fallback.
-      const { borders, padding } = sizes(field);
-      expect(field.style.height).toBe(`${42 + padding + borders}px`);
+      const { borders, padding, line } = sizes(field);
+      expect(field.style.height).toBe(`${line * 2 + padding + borders}px`);
       expect(field.style.overflowY).toBe("auto");
     });
 

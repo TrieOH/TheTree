@@ -230,6 +230,162 @@ paths:
         '204':
           description: Logged out successfully
 
+  /auth/logout-all:
+    post:
+      tags: [authn]
+      operationId: postLogoutAll
+      summary: Log out of all devices
+      description: |
+        Revokes every active session (access and refresh tokens) belonging to
+        the authenticated human actor across all devices. Works for both
+        platform and project-scoped accounts; service and machine actors are
+        refused.
+      security:
+        - bearerAuth: []
+      x-problems: [human-only, not-found, already-blacklisted, validation]
+      responses:
+        '204':
+          description: All sessions revoked
+
+  /auth/change-password:
+    post:
+      tags: [authn]
+      operationId: postChangePassword
+      summary: Change the authenticated user's password
+      description: |
+        Verifies the caller's current password, replaces it with the new
+        password, and revokes all active sessions across all devices. Works
+        for both platform and project-scoped human accounts that already
+        have a password set.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      x-problems: [human-only, no-password-set, invalid-current-password, not-found, already-blacklisted]
+      responses:
+        '204':
+          description: Password changed and all sessions revoked
+
+  /auth/set-password:
+    post:
+      tags: [authn]
+      operationId: postSetPassword
+      summary: Set the first password of an OAuth-only account
+      description: |
+        Sets a password on the caller's human account (platform or
+        project-scoped) when it has none, which is the case for accounts
+        that only signed in with an OAuth provider. Until then every other
+        authenticated route answers 403 password-setup-required. Returns a
+        fresh token pair (with `has_password: true`) and ends the session
+        the request authenticated with; other sessions keep working and
+        pick up the change on their next refresh. An account that already
+        has a password is refused with 409; change it with
+        `POST /auth/change-password` instead.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPasswordRequest'
+            example:
+              password: S3curePassw0rd!
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted]
+      responses:
+        '200':
+          description: Password set; a fresh token pair issued
+          content:
+            application/json:
+              schema:
+                $ref: '../../../api-spec.yml#/components/schemas/UserTokensOutput'
+
+  /auth/change-email:
+    post:
+      tags: [authn]
+      operationId: postChangeEmail
+      summary: Request an email address change
+      description: |
+        Starts a dual-confirmation email change for the authenticated human
+        actor (platform or project-scoped). Sends independent confirmation
+        links to both the current email address and the requested new email
+        address; both links must be confirmed within 24 hours before the
+        account's email is updated. A new request replaces any pending one.
+        Whether the new address already belongs to another account is not
+        revealed here; uniqueness is enforced when the change completes.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeEmailRequest'
+            example:
+              new_email: new@example.com
+      x-problems: [human-only, same-email, invalid-email-change-token, email-change-already-pending, email-change-token-conflict, not-found]
+      responses:
+        '204':
+          description: Confirmation emails queued for both the current and new email addresses
+
+  /auth/change-email:confirm:
+    post:
+      tags: [authn]
+      operationId: postConfirmEmailChange
+      summary: Confirm an email address change token
+      description: |
+        Redeems one of the two confirmation tokens sent by `POST /auth/change-email`.
+        Each token is single-use. Once both the current and new email addresses have been confirmed, the
+        actor's email is updated atomically, marked verified, and all active
+        sessions are revoked.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmEmailChangeRequest'
+      x-problems: [invalid-email-change-token, email-change-already-completed, email-change-already-pending, email-change-expired, email-taken-for-scope, already-blacklisted, not-found]
+      responses:
+        '200':
+          description: Confirmation recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmEmailChangeResponse'
+
+  /auth/deactivate:
+    post:
+      tags: [authn]
+      operationId: postDeactivate
+      summary: Deactivate the authenticated account
+      description: |
+        Schedules the caller's human account (platform or project-scoped) for
+        LGPD deletion with a 30-day grace window. Refuses platform accounts
+        that still own active organizations (409) or omit exact confirmation
+        of their active personal project names (400). Pauses confirmed
+        personal projects, hides the actor's profile, and revokes all active
+        sessions. Signing back in within 30 days automatically reactivates
+        the account and its paused personal projects.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeactivateAccountRequest'
+            example:
+              confirm_project_names: []
+      x-problems: [human-only, actor-owns-active-organizations, project-names-confirmation-mismatch, already-blacklisted, not-found]
+      responses:
+        '204':
+          description: Account deactivated and all sessions revoked
+
   /auth/refresh:
     post:
       tags: [authn]
@@ -259,11 +415,13 @@ paths:
       description: |
         Returns the identity resolved from the current credential — the
         actor (subject) plus the credential type used (JWT token or API
-        key). API keys authenticate with their full raw key.
+        key). API keys authenticate with their full raw key. `has_password`
+        says whether the account still has to set a password; this route
+        stays open while it does.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: []
+      x-problems: [not-found]
       responses:
         '200':
           description: Identity resolved
@@ -405,6 +563,105 @@ components:
           description: New password.
       description: Request body for `POST /auth/reset-password`.
 
+    DeactivateAccountRequest:
+      type: object
+      properties:
+        confirm_project_names:
+          type: array
+          items:
+            type: string
+          description: |
+            Exact names of all active personal projects owned by the caller.
+            Required when the caller owns one or more active personal projects;
+            ignored or empty when the caller owns none.
+      description: Request body for `POST /auth/deactivate`.
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          minLength: 1
+          description: The actor's current password.
+        new_password:
+          x-oapi-codegen-extra-tags:
+            validate: "required,passwd,min=8,max=72"
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: The new password to set.
+      description: Request body for `POST /auth/change-password`.
+
+    SetPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          x-oapi-codegen-extra-tags:
+            validate: "required,passwd,min=8,max=72"
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: The password to set.
+      description: Request body for `POST /auth/set-password`.
+
+    PasswordAlreadySet:
+      x-problem:
+        slug: password-already-set
+        status: 409
+        title: Password Already Set
+        description: "The account already has a password."
+        error: ErrPasswordAlreadySet
+        detail: "this account already has a password; change it with POST /auth/change-password instead"
+
+    ChangeEmailRequest:
+      type: object
+      required: [new_email]
+      properties:
+        new_email:
+          x-oapi-codegen-extra-tags:
+            validate: "required,email,min=3,max=254"
+          x-go-type: string
+          type: string
+          format: email
+          minLength: 3
+          maxLength: 254
+          description: The new email address to change to.
+      description: Request body for `POST /auth/change-email`.
+
+    ConfirmEmailChangeRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          minLength: 1
+          description: Confirmation token from either the old-email or new-email link.
+      description: Request body for `POST /auth/change-email:confirm`.
+
+    ConfirmEmailChangeResponse:
+      x-go-type: models.ConfirmEmailChangeOutput
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [completed, old_confirmed, new_confirmed]
+      properties:
+        completed:
+          type: boolean
+          description: True once both the current and new email addresses have confirmed and the account email has been updated.
+        old_confirmed:
+          type: boolean
+          description: True when the current (old) email address has confirmed the change.
+        new_confirmed:
+          type: boolean
+          description: True when the new email address has confirmed the change.
+      description: Response body for `POST /auth/change-email:confirm`. Mirrors `models.ConfirmEmailChangeOutput`.
+
     Identity:
       x-go-type: models.Identity
       x-go-type-import:
@@ -413,12 +670,19 @@ components:
       description: |
         Identity resolved from the current credential (session JWT or API
         key), returned by `/auth/introspect`. Mirrors `models.Identity`.
-      required: [subject, cred]
+      required: [subject, cred, has_password]
       properties:
         subject:
           $ref: '#/components/schemas/Subject'
         cred:
           $ref: '#/components/schemas/Credential'
+        has_password:
+          type: boolean
+          description: |
+            Whether the actor has a password. False for a human that only
+            signs in with an OAuth provider (other authenticated routes then
+            answer 403 password-setup-required until `POST
+            /auth/set-password`) and for service and machine actors.
 
     Subject:
       x-go-type: models.Subject

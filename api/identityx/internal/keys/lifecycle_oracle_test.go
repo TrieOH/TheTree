@@ -336,11 +336,14 @@ func (b *oracleBlacklist) Append(_ context.Context, e models.BlacklistEntry) (bo
 	return true, nil
 }
 
-func (b *oracleBlacklist) GetByTargetAndType(_ context.Context, target string, t models.BlacklistEntryType) (*models.BlacklistEntry, error) {
-	if t == models.BlacklistEntryTypeToken && b.claimed[target] {
-		return &models.BlacklistEntry{Target: target, Type: t}, nil
+func (b *oracleBlacklist) ListActiveForVerify(_ context.Context, tokenTargets []string, _ string) ([]models.BlacklistEntry, error) {
+	var out []models.BlacklistEntry
+	for _, target := range tokenTargets {
+		if b.claimed[target] {
+			out = append(out, models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken})
+		}
 	}
-	return nil, database.ErrNotFound
+	return out, nil
 }
 
 type oracleActors struct {
@@ -399,7 +402,12 @@ func newKeyHistory(t *rapid.T) *keyHistory {
 	}
 	h.keys = NewManager(h.store, h.projects, Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: okVault},
 		WithClock(now), WithKeyGen(gen), WithTx(oracleTx{s: h.store}),
-		WithOnChange(func(context.Context) { h.announced++ }))
+		WithOnChange(func(context.Context) {
+			h.announced++
+			if h.tok != nil {
+				h.tok.InvalidateKeyCache()
+			}
+		}))
 	// Wired as build.go wires it: Rotate runs in a transaction, so an
 	// on-demand key rotation during a refresh runs inside it.
 	h.store.blacklist = &oracleBlacklist{claimed: map[string]bool{}}
@@ -750,6 +758,9 @@ func (h *keyHistory) revoke(t *rapid.T) {
 	i := rapid.SampledFrom(ids).Draw(t, "revokeKey")
 	h.store.rows[i].Status = models.CryptoKeyStatusRevoked
 	h.revoked[h.store.rows[i].ID] = true
+	// An out-of-band operator revocation bypasses keys.Manager, so the
+	// operator also clears the in-process key cache (or restarts the container).
+	h.tok.InvalidateKeyCache()
 }
 
 // forge signs a fresh token with a key reference that is wrong in one way

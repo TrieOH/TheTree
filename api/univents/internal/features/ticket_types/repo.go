@@ -69,6 +69,14 @@ func (repo *Repo) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.T
 	return database.One(result, err, repo.dbe, mapTicketType)
 }
 
+func (repo *Repo) GetByIDsForUpdate(ctx context.Context, ids []uuid.UUID) ([]models.TicketType, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	results, err := repo.db(ctx).GetTicketTypesByIDsForUpdate(ctx, ids)
+	return database.Many(results, err, repo.dbe, mapTicketType)
+}
+
 func (repo *Repo) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
 	results, err := repo.db(ctx).ListTicketTypesByEdition(ctx, editionID)
 	return database.Many(results, err, repo.dbe, mapTicketType)

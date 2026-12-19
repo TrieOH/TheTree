@@ -46,7 +46,7 @@ func TestCheckout_GiftEmailOnlyUnknownAccount(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{Email: "Friend@Example.com ", Name: "John Doe"}),
@@ -72,8 +72,8 @@ func TestCheckout_GiftEmailOnlyExistingAccount(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("buyer@example.com", buyerID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
@@ -97,8 +97,8 @@ func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
 	buyerID := uuid.New()
 	accountID := uuid.New()
 	wrongID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
-	fs.actors.seed("friend@example.com", accountID)
+	fs.seedActor("buyer@example.com", buyerID)
+	fs.seedActor("friend@example.com", accountID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &wrongID, Email: "friend@example.com", Name: "John Doe"}),
@@ -115,7 +115,7 @@ func TestCheckout_GiftIdWithoutAccountEmail400(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: new(uuid.New()), Email: "nobody@example.com", Name: "John Doe"}),
@@ -131,7 +131,7 @@ func TestCheckout_GiftTwoEmailOnlySameAddress400(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
@@ -150,8 +150,8 @@ func TestCheckout_GiftResolvedAndExplicitSamePerson400(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("buyer@example.com", buyerID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &recipientID, Email: "friend@example.com", Name: "John Doe"}),
@@ -170,7 +170,7 @@ func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	// First gift: email-only reservation (paid path stays pending).
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
@@ -184,7 +184,7 @@ func TestCheckout_GiftEmailOnlyHolderBlocks409(t *testing.T) {
 	// A second purchaser gifting to the same address → 409 (the email-only
 	// slot is held), not a duplicate registration.
 	otherBuyerID := uuid.New()
-	fs.actors.seed("buyer2@example.com", otherBuyerID)
+	fs.seedActor("buyer2@example.com", otherBuyerID)
 	_, err = ops.Checkout(context.Background(), fx.editionID, otherBuyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}),
 	))
@@ -201,9 +201,9 @@ func TestCheckout_FreeTicketGift400(t *testing.T) {
 		r, ops, fs := newOps(t, pixFn)
 		fx := seedStore(t, r)
 		buyerID := uuid.New()
-		fs.actors.seed("buyer@example.com", buyerID)
+		fs.seedActor("buyer@example.com", buyerID)
 		if hasAccount {
-			fs.actors.seed("friend@example.com", uuid.New())
+			fs.seedActor("friend@example.com", uuid.New())
 		}
 		freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
 
@@ -213,7 +213,7 @@ func TestCheckout_FreeTicketGift400(t *testing.T) {
 		if !errors.Is(err, errs.ErrFreeTicketGift) || statusOf(err) != http.StatusBadRequest {
 			t.Fatalf("err = %v (account: %v), want 400 free-ticket-gift", err, hasAccount)
 		}
-		if n := fs.badges.emittedCount(); n != 0 {
+		if n := fs.emittedCount(); n != 0 {
 			t.Fatalf("badge emits = %d, want 0 (nothing created)", n)
 		}
 	}
@@ -226,8 +226,8 @@ func TestCheckout_FreeTicketWithPaidGift(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID, friendID := uuid.New(), uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
-	fs.actors.seed("friend@example.com", friendID)
+	fs.seedActor("buyer@example.com", buyerID)
+	fs.seedActor("friend@example.com", friendID)
 	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
@@ -247,8 +247,8 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 		r, ops, fs := newOps(t, pixFn)
 		fx := seedStore(t, r)
 		googleID, passwordID := uuid.New(), uuid.New()
-		fs.actors.seed("caio@example.com", googleID)
-		fs.actors.seedUnverified("caio@example.com", passwordID) // GetByEmail now answers this one
+		fs.seedActor("caio@example.com", googleID)
+		fs.seedUnverifiedActor("caio@example.com", passwordID) // GetByEmail now answers this one
 
 		ticketID := fx.ticketID
 		if free {
@@ -264,7 +264,7 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 		if reg.AttendeeUserID == nil || *reg.AttendeeUserID != googleID {
 			t.Fatalf("attendee_user_id = %v (free: %v), want the purchaser %s", reg.AttendeeUserID, free, googleID)
 		}
-		if n := len(fs.jobs.giftEmailArgs()); n != 0 {
+		if n := len(fs.giftEmailArgs()); n != 0 {
 			t.Fatalf("gift emails = %d, want 0 (not a gift)", n)
 		}
 	}
@@ -276,7 +276,7 @@ func TestCheckout_OwnEmailWithOtherUserID400(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID, otherID := uuid.New(), uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &otherID, Email: "buyer@example.com", Name: "Jane Doe"}),
@@ -295,8 +295,8 @@ func TestCheckout_GiftToUnverifiedAccountStaysEmailOnly(t *testing.T) {
 		r, ops, fs := newOps(t, pixFn)
 		fx := seedStore(t, r)
 		buyerID, squatterID := uuid.New(), uuid.New()
-		fs.actors.seed("buyer@example.com", buyerID)
-		fs.actors.seedUnverified("friend@example.com", squatterID)
+		fs.seedActor("buyer@example.com", buyerID)
+		fs.seedUnverifiedActor("friend@example.com", squatterID)
 
 		attendee := &checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"}
 		if sendID {
@@ -319,7 +319,7 @@ func TestCheckout_UnverifiedPurchaserKeepsOwnTicket(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seedUnverified("buyer@example.com", buyerID)
+	fs.seedUnverifiedActor("buyer@example.com", buyerID)
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID))))
 	if err != nil {

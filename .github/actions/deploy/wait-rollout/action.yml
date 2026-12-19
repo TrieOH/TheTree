@@ -50,11 +50,16 @@ runs:
           rollout=$(jq -r '.result.active_rollout_id // empty' <<<"$app")
           status=none target= assigned= left=
           if [ -n "$rollout" ]; then
-            r=$(api "applications/$APP/rollouts/$rollout")
-            status=$(jq -r '.result.status' <<<"$r")
-            target=$(jq -r '.result.target_configuration.image' <<<"$r")
-            assigned=$(jq -r '.result.progress.version_distribution.target_version_percentage // empty' <<<"$r")
-            left=$(jq -r '.result.progress.version_distribution.current_version_instances // empty' <<<"$r")
+            # A rollout that finishes between the app read and this one is
+            # gone (404); read the app again on the next pass.
+            if r=$(api "applications/$APP/rollouts/$rollout"); then
+              status=$(jq -r '.result.status' <<<"$r")
+              target=$(jq -r '.result.target_configuration.image' <<<"$r")
+              assigned=$(jq -r '.result.progress.version_distribution.target_version_percentage // empty' <<<"$r")
+              left=$(jq -r '.result.progress.version_distribution.current_version_instances // empty' <<<"$r")
+            else
+              status=unreadable
+            fi
           fi
           echo "[rollout] app image=${image##*:} rollout=${rollout:-none} status=$status target=${target##*:} assigned=${assigned:-?}% old=${left:-?}"
           if [ "${target##*:}" = "$VERSION" ] || [ -z "$rollout" -a "${image##*:}" = "$VERSION" ]; then

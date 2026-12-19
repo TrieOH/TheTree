@@ -14,4 +14,7 @@ type BlacklistRepo interface {
 	Put(ctx context.Context, entry models.BlacklistEntry) error
 	GetByTarget(ctx context.Context, target string) (*models.BlacklistEntry, error)
 	GetByTargetAndType(ctx context.Context, target string, entryType models.BlacklistEntryType) (*models.BlacklistEntry, error)
+	// ListActiveForVerify returns active blacklist entries matching any of
+	// tokenTargets (type "token") or actorTarget (type "actor") in one query.
+	ListActiveForVerify(ctx context.Context, tokenTargets []string, actorTarget string) ([]models.BlacklistEntry, error)
 }

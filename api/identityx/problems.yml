@@ -77,6 +77,87 @@ components:
         description: "Only human actors can authenticate via password."
         error: ErrPasswordOnlyForHumans
         detail: "only human actors sign in with an email and password; service and machine actors authenticate with an API key instead"
+    HumanOnly:
+      x-problem:
+        slug: human-only
+        status: 403
+        title: Human Only
+        description: "Only human actors can perform this operation."
+        error: ErrHumanOnly
+        detail: "this operation is only available to human accounts; service and machine actors cannot use it"
+    PasswordSetupRequired:
+      x-problem:
+        slug: password-setup-required
+        status: 403
+        title: Password Setup Required
+        description: "The account must set a password before using this route."
+        error: ErrPasswordSetupRequired
+        detail: "this account signs in only with an OAuth provider and has no password yet; set one with POST /auth/set-password, then retry"
+    NoPasswordSet:
+      x-problem:
+        slug: no-password-set
+        status: 400
+        title: No Password Set
+        description: "Account does not have a password set."
+        error: ErrNoPasswordSet
+        detail: "this account signs in via an external provider and has no password set; set a password first instead of changing it"
+    InvalidCurrentPassword:
+      x-problem:
+        slug: invalid-current-password
+        status: 400
+        title: Invalid Current Password
+        description: "The current password does not match."
+        error: ErrInvalidCurrentPassword
+        detail: "the current password is wrong; check it and try again"
+    SameEmail:
+      x-problem:
+        slug: same-email
+        status: 400
+        title: Same Email
+        description: "New email address must differ from current email address."
+        error: ErrSameEmail
+        constraints: [chk_email_change_distinct]
+        detail: "the new email address is the same as your current email address; provide a different email"
+    InvalidEmailChangeToken:
+      x-problem:
+        slug: invalid-email-change-token
+        status: 400
+        title: Invalid Email Change Token
+        description: "Invalid email change confirmation token."
+        error: ErrInvalidEmailChangeToken
+        detail: "this email change confirmation link is invalid; check the link or request a new email change"
+    EmailChangeAlreadyCompleted:
+      x-problem:
+        slug: email-change-already-completed
+        status: 409
+        title: Email Change Already Completed
+        description: "Email change request has already been completed."
+        error: ErrEmailChangeAlreadyCompleted
+        detail: "this email change request has already been completed"
+    EmailChangeExpired:
+      x-problem:
+        slug: email-change-expired
+        status: 410
+        title: Email Change Expired
+        description: "Email change request has expired."
+        error: ErrEmailChangeExpired
+        detail: "this email change confirmation link has expired; request a new email change"
+    ActorOwnsActiveOrganizations:
+      x-problem:
+        slug: actor-owns-active-organizations
+        status: 409
+        title: Actor Owns Active Organizations
+        description: "Cannot deactivate account while owning active organizations."
+        error: ErrActorOwnsActiveOrganizations
+        detail: "you own one or more active organizations; transfer ownership or delete them before deactivating your account"
+    ProjectNamesConfirmationMismatch:
+      x-problem:
+        slug: project-names-confirmation-mismatch
+        status: 400
+        title: Project Names Confirmation Mismatch
+        description: "Confirmed project names do not match your active personal projects."
+        error: ErrProjectNamesConfirmationMismatch
+        detail: "confirm_project_names must match the exact names of all your active personal projects before deactivating your account"
     SetupRequired:
       x-problem:
         slug: setup-required
@@ -137,14 +218,6 @@ components:
         detail: "that actor belongs to another project, and the caller may only see actors of its own project"
 
     # membership
-    AddSelfToProject:
-      x-problem:
-        slug: add-self-to-project
-        status: 400
-        title: Add Self To Project
-        description: "Users can't add themselves to projects."
-        error: ErrAddSelfToProject
-        detail: "you can't add yourself to a project; ask one of the project's admins or its owner to add you"
     AlreadyProjectMember:
       x-problem:
         slug: already-project-member
@@ -169,6 +242,22 @@ components:
         description: "User is not a member of the project."
         error: ErrNotProjectMember
         detail: "that actor is not a member of the project, so there is no membership to change or remove"
+    CannotChangeOwnRole:
+      x-problem:
+        slug: cannot-change-own-role
+        status: 400
+        title: Cannot Change Own Role
+        description: "Cannot change your own role."
+        error: ErrCannotChangeOwnRole
+        detail: "you can't change your own role; ask another admin or owner to update it"
+    CannotTransferToSelf:
+      x-problem:
+        slug: cannot-transfer-to-self
+        status: 400
+        title: Cannot Transfer To Self
+        description: "Cannot transfer ownership to yourself."
+        error: ErrCannotTransferToSelf
+        detail: "you are already the owner; choose a different recipient to transfer ownership to"
 
     # email templates, terms of service, profiles
     TemplateRender:
@@ -186,10 +275,10 @@ components:
         slug: email-taken-for-scope
         status: 409
         title: Email Taken For Scope
-        description: "An account with this email already exists for this scope and auth method."
+        description: "An account with this email already exists for this scope."
         error: ErrEmailTakenForScope
-        constraints: [uniq_email_per_scope_per_method]
-        detail: "an account with this email already exists here for this sign-in method; sign in to it instead, or use a different email"
+        constraints: [uniq_human_email_per_scope]
+        detail: "an account with this email already exists here; sign in to it instead (with its password or a linked provider), or use a different email"
     ExternalIdentityTaken:
       x-problem:
         slug: external-identity-taken
@@ -206,7 +295,6 @@ components:
         title: Org Slug Taken
         description: "An organization with this slug already exists."
         error: ErrOrgSlugTaken
-        constraints: [uniq_organizations_slug]
         detail: "another organization already uses this slug, and slugs are unique; choose a different slug"
     DomainTaken:
       x-problem:
@@ -262,7 +350,7 @@ components:
         title: Project Profile Schema Exists
         description: "A profile schema already exists for this project."
         error: ErrProjectProfileSchemaExists
-        constraints: [uniq_project_profile_schema_project_id]
+        constraints: [uniq_project_profile_schema_scope_project]
         detail: "this project already has a profile schema; publish a new version of it instead of creating another"
     ProfileSchemaVersionExists:
       x-problem:
@@ -273,15 +361,6 @@ components:
         error: ErrProfileSchemaVersionExists
         constraints: [uniq_profile_schema_version_per_scope]
         detail: "this profile schema already has a version with this number; publish it under the next version number"
-    PlatformSchemaVersionExists:
-      x-problem:
-        slug: platform-schema-version-exists
-        status: 409
-        title: Platform Schema Version Exists
-        description: "A platform profile schema version already exists."
-        error: ErrPlatformSchemaVersionExists
-        constraints: [uniq_profile_schema_version_platform]
-        detail: "the platform profile schema already has a version with this number; publish it under the next version number"
     HandleTaken:
       x-problem:
         slug: handle-taken
@@ -289,8 +368,26 @@ components:
         title: Handle Taken
         description: "This handle is already in use by another profile."
         error: ErrHandleTaken
-        constraints: [uniq_actor_profiles_handle]
+        constraints: [uniq_profiles_handle]
         detail: "another profile already uses this handle; choose a different one"
+    ActorProfileExists:
+      x-problem:
+        slug: actor-profile-exists
+        status: 409
+        title: Actor Profile Exists
+        description: "This actor already has a profile."
+        error: ErrActorProfileExists
+        constraints: [uniq_profiles_actor_id]
+        detail: "this actor already has a profile; update it instead of creating another"
+    OrganizationProfileExists:
+      x-problem:
+        slug: organization-profile-exists
+        status: 409
+        title: Organization Profile Exists
+        description: "This organization already has a profile."
+        error: ErrOrganizationProfileExists
+        constraints: [uniq_profiles_organization_id]
+        detail: "this organization already has a profile; update it instead of creating another"
     EmailTemplateExists:
       x-problem:
         slug: email-template-exists
@@ -327,6 +424,42 @@ components:
         error: ErrAlreadyBlacklisted
         constraints: [uniq_blacklist_target_type_project]
         detail: "this target is already blacklisted here; there's nothing more to block"
+    InvitationAlreadyPending:
+      x-problem:
+        slug: invitation-already-pending
+        status: 409
+        title: Invitation Already Pending
+        description: "A pending invitation already exists for this email."
+        error: ErrInvitationAlreadyPending
+        constraints: [uniq_invitations_pending_org_email, uniq_invitations_pending_project_email]
+        detail: "a pending invitation for this email already exists; resend or revoke it instead of creating another"
+    InvitationTokenConflict:
+      x-problem:
+        slug: invitation-token-conflict
+        status: 409
+        title: Invitation Token Conflict
+        description: "Duplicate invitation token hash."
+        error: ErrInvitationTokenConflict
+        constraints: [uniq_invitations_token_hash]
+        detail: "the generated invitation token collided with an existing one; retry the request"
+    EmailChangeTokenConflict:
+      x-problem:
+        slug: email-change-token-conflict
+        status: 409
+        title: Email Change Token Conflict
+        description: "Duplicate email change token hash."
+        error: ErrEmailChangeTokenConflict
+        constraints: [uniq_email_change_old_token, uniq_email_change_new_token]
+        detail: "the generated confirmation token collided with an existing one; retry the request"
+    EmailChangeAlreadyPending:
+      x-problem:
+        slug: email-change-already-pending
+        status: 409
+        title: Email Change Already Pending
+        description: "An email change request is already pending for this account."
+        error: ErrEmailChangeAlreadyPending
+        constraints: [uniq_email_change_active_actor]
+        detail: "another email change request is already pending for this account; retry the request"
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into
@@ -347,6 +480,10 @@ x-shared-errors:
     ErrOAuthProviderNotFound: "project oauth provider not found"
     ErrEmailTemplateNotFound: "email template not found"
     ErrTosNotFound: "terms of service not found"
+    ErrNotificationNotFound: "notification not found"
+    ErrInvitationNotFound: "invitation not found"
+  email-not-verified:
+    ErrEmailNotVerified: "you must verify your email address before responding to an invitation"
   validation:
     ErrTermsNotAccepted: "you must accept the terms of service to register"
     ErrInvalidTemplateKind: "email template kind must be one of: verify, reset, tos"
@@ -406,6 +543,40 @@ x-shared-errors:
     ErrInvalidBlacklistType:
       detail: "blacklist entry type must be one of: actor, token, api_key, email, ip"
       constraints: [chk_blacklist_entries_type]
+    ErrInvalidProfileOwner:
+      detail: "a profile must belong to either an actor or an organization, not both"
+      constraints: [chk_profiles_owner]
+    ErrInvalidProfileVisibility:
+      detail: "profile visibility must be one of: public, private"
+      constraints: [chk_profiles_visibility]
+    ErrInvalidHandleFormat:
+      detail: "handle must be 2 to 39 lowercase ASCII letters, digits, hyphens, or underscores, starting and ending with a letter or digit"
+      constraints: [chk_profiles_handle_format]
+    ErrInvalidProfileSchemaScope:
+      detail: "profile schema scope must be one of: actor, organization"
+      constraints: [chk_project_profile_schemas_scope, chk_profile_schema_versions_scope]
+    ErrHandleReserved: "this handle is reserved; choose a different one"
+    ErrInvalidNotificationCategory:
+      detail: "notification category must be one of: info, action, alert"
+      constraints: [chk_notifications_category]
+    ErrInvalidInvitationTargetKind:
+      detail: "invitation target kind must be one of: organization, project"
+      constraints: [chk_invitations_target_kind]
+    ErrInvalidInvitationTarget:
+      detail: "an invitation must reference either an organization or a project, matching its target_kind"
+      constraints: [chk_invitations_target]
+    ErrInvalidInvitationRole:
+      detail: "invitation role must be one of: member, admin, owner"
+      constraints: [chk_invitations_role]
+    ErrInvalidInvitationStatus:
+      detail: "invitation status must be one of: pending, accepted, declined, expired, revoked"
+      constraints: [chk_invitations_status]
+    ErrActiveOrganizationOwnerRequired:
+      detail: "an active organization must have an owner"
+      constraints: [chk_organizations_active_owner]
+    ErrActiveProjectOwnerRequired:
+      detail: "an active project must have an owner"
+      constraints: [chk_projects_active_owner]
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"
   unauthenticated:

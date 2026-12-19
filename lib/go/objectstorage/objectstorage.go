@@ -28,7 +28,8 @@ type Config struct {
 
 // Client wraps an S3-compatible client.
 type Client struct {
-	s3 *s3.Client
+	s3      *s3.Client
+	presign *s3.PresignClient
 }
 
 // New creates a new Client connected to an S3-compatible endpoint.
@@ -62,7 +63,10 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 		o.UsePathStyle = true
 	})
 
-	return &Client{s3: client}, nil
+	return &Client{
+		s3:      client,
+		presign: s3.NewPresignClient(client),
+	}, nil
 }
 
 // RemoveObject deletes an object from a bucket.
@@ -81,9 +85,7 @@ func (c *Client) RemoveObject(ctx context.Context, bucket, key string) error {
 // object via HTTP PUT. The caller is responsible for setting Content-Type
 // and Content-Length headers when using the returned URL.
 func (c *Client) PresignedPutObject(ctx context.Context, bucket, key string, expires time.Duration) (string, error) {
-	presignClient := s3.NewPresignClient(c.s3)
-
-	req, err := presignClient.PresignPutObject(ctx, &s3.PutObjectInput{
+	req, err := c.presign.PresignPutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(bucket),
 		Key:    aws.String(key),
 	}, s3.WithPresignExpires(expires))

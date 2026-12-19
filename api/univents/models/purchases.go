@@ -53,7 +53,6 @@ type Purchase struct {
 	QRCode       *string    `json:"qr_code"`
 	QRCodeBase64 *string    `json:"qr_code_base64"`
 	ExpiresAt    time.Time  `json:"expires_at"`
-	RiverJobID   *int64     `json:"river_job_id"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    *time.Time `json:"updated_at"`
 	DeletedAt    *time.Time `json:"deleted_at"`

@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"net/http"
 
@@ -22,22 +22,13 @@ import (
 	"univents/ports"
 )
 
-type notifyCall struct {
-	channel string
-	payload string
-}
-
-// recordingNotifier captures Notify calls for assertions.
-type recordingNotifier struct {
-	mu    sync.Mutex
-	calls []notifyCall
-}
-
-func (n *recordingNotifier) Notify(_ context.Context, channel, payload string) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.calls = append(n.calls, notifyCall{channel, payload})
-	return nil
+// recordNotify is a Notifier whose captor holds every payload.
+func recordNotify(t *testing.T) (programs.Notifier, matchers.ArgumentCaptor[string]) {
+	t.Helper()
+	notifier := mock.Mock[programs.Notifier](mock.NewMockController(t))
+	notified := mock.Captor[string]()
+	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Any[string](), notified.Capture())).ThenReturn(nil)
+	return notifier, notified
 }
 
 type decodedNotify struct {
@@ -46,13 +37,12 @@ type decodedNotify struct {
 	ItemIDs   []uuid.UUID `json:"item_ids"`
 }
 
-func (n *recordingNotifier) stockPayloads() []decodedNotify {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	out := make([]decodedNotify, 0, len(n.calls))
-	for _, c := range n.calls {
+func stockPayloads(notified matchers.ArgumentCaptor[string]) []decodedNotify {
+	payloads := notified.Values()
+	out := make([]decodedNotify, 0, len(payloads))
+	for _, payload := range payloads {
 		var d decodedNotify
-		err := json.Unmarshal([]byte(c.payload), &d)
+		err := json.Unmarshal([]byte(payload), &d)
 		if err != nil {
 			panic("bad notify payload: " + err.Error())
 		}
@@ -73,23 +63,24 @@ type harness struct {
 	registrations  ports.RegistrationRepo
 	ticketTypes    ports.TicketTypeRepo
 	participations ports.ProgramParticipationRepo
-	notifier       *recordingNotifier
+	notified       matchers.ArgumentCaptor[string]
 	ops            *programs.Operations
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	h := &harness{
-		events:         mock.Mock[ports.EventRepo](),
-		editions:       mock.Mock[ports.EditionRepo](),
-		programs:       mock.Mock[ports.ProgramRepo](),
-		occurrences:    mock.Mock[ports.ProgramOccurrenceRepo](),
-		registrations:  mock.Mock[ports.RegistrationRepo](),
-		ticketTypes:    mock.Mock[ports.TicketTypeRepo](),
-		participations: mock.Mock[ports.ProgramParticipationRepo](),
-		notifier:       &recordingNotifier{},
+		events:         mock.Mock[ports.EventRepo](ctrl),
+		editions:       mock.Mock[ports.EditionRepo](ctrl),
+		programs:       mock.Mock[ports.ProgramRepo](ctrl),
+		occurrences:    mock.Mock[ports.ProgramOccurrenceRepo](ctrl),
+		registrations:  mock.Mock[ports.RegistrationRepo](ctrl),
+		ticketTypes:    mock.Mock[ports.TicketTypeRepo](ctrl),
+		participations: mock.Mock[ports.ProgramParticipationRepo](ctrl),
 	}
+	notifier, notified := recordNotify(t)
+	h.notified = notified
 	h.ops = programs.New(programs.Deps{
 		Events:         h.events,
 		Editions:       h.editions,
@@ -99,7 +90,7 @@ func newHarness(t *testing.T) *harness {
 		TicketTypes:    h.ticketTypes,
 		Participations: h.participations,
 		Authz:          authz.New(h.events),
-		Notifier:       h.notifier,
+		Notifier:       notifier,
 		Tx:             database.NoTx{},
 	})
 	return h
@@ -156,7 +147,7 @@ func TestRegister_HappyPath(t *testing.T) {
 		t.Fatalf("part = %+v, want created row", part)
 	}
 	// Stock delta published for the occurrence.
-	payloads := h.notifier.stockPayloads()
+	payloads := stockPayloads(h.notified)
 	if len(payloads) != 1 || payloads[0].ItemIDs[0] != occ.ID {
 		t.Fatalf("stock payloads = %+v, want one delta for %s", payloads, occ.ID)
 	}
@@ -310,8 +301,8 @@ func TestDeregister_HappyPath(t *testing.T) {
 	if got.Status != models.ProgramParticipationStatusCancelled {
 		t.Fatalf("status = %s, want cancelled", got.Status)
 	}
-	if len(h.notifier.stockPayloads()) != 1 {
-		t.Fatalf("want one stock delta, got %d", len(h.notifier.stockPayloads()))
+	if len(stockPayloads(h.notified)) != 1 {
+		t.Fatalf("want one stock delta, got %d", len(stockPayloads(h.notified)))
 	}
 }
 

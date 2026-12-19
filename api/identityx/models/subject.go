@@ -40,6 +40,20 @@ type Credential struct {
 type Identity struct {
 	Sub  Subject    `json:"subject"`
 	Cred Credential `json:"cred"`
+	// HasPassword is whether the actor has a password: the inverse of the
+	// token's password_setup_required claim for a JWT, from the actor row
+	// for an API key.
+	HasPassword bool `json:"has_password"`
+	// PasswordSetupRequired is the token's password_setup_required claim:
+	// the password-setup gate holds this caller. False unless a JWT says
+	// so, so an identity built elsewhere is never gated by accident.
+	PasswordSetupRequired bool `json:"-"`
+}
+
+// NeedsPasswordSetup reports whether the identity is a human signed in
+// with a token minted while it had no password.
+func (i *Identity) NeedsPasswordSetup() bool {
+	return i.PasswordSetupRequired && i.Cred.Type == TokenCredentialType && i.Sub.Type == HumanActorType
 }
 
 type contextKey string

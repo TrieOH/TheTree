@@ -47,7 +47,6 @@ func mapPurchase(src sqlc.Purchase) models.Purchase {
 		QRCode:           src.QrCode,
 		QRCodeBase64:     src.QrCodeBase64,
 		ExpiresAt:        src.ExpiresAt,
-		RiverJobID:       src.RiverJobID,
 		CreatedAt:        src.CreatedAt,
 		UpdatedAt:        src.UpdatedAt,
 		DeletedAt:        src.DeletedAt,
@@ -131,7 +130,6 @@ func (repo *Repo) CreatePurchase(ctx context.Context, toCreate *models.Purchase)
 		QrCode:           toCreate.QRCode,
 		QrCodeBase64:     toCreate.QRCodeBase64,
 		ExpiresAt:        toCreate.ExpiresAt,
-		RiverJobID:       toCreate.RiverJobID,
 	})
 	return database.One(result, err, repo.dbe, mapPurchase)
 }
@@ -147,6 +145,40 @@ func (repo *Repo) CreatePurchaseItem(ctx context.Context, toCreate *models.Purch
 		ProductPurchaseID: toCreate.ProductPurchaseID,
 	})
 	return database.One(result, err, repo.dbe, mapPurchaseItem)
+}
+
+func (repo *Repo) CreatePurchaseItems(ctx context.Context, purchaseID uuid.UUID, items []models.PurchaseItem) ([]models.PurchaseItem, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	itemTypes := make([]string, len(items))
+	itemIDs := make([]uuid.UUID, len(items))
+	quantities := make([]int, len(items))
+	unitPrices := make([]int64, len(items))
+	regIDs := make([]uuid.UUID, len(items))
+	ppIDs := make([]uuid.UUID, len(items))
+	for i, it := range items {
+		itemTypes[i] = string(it.ItemType)
+		itemIDs[i] = it.ItemID
+		quantities[i] = it.Quantity
+		unitPrices[i] = it.UnitPriceCents
+		if it.RegistrationID != nil {
+			regIDs[i] = *it.RegistrationID
+		}
+		if it.ProductPurchaseID != nil {
+			ppIDs[i] = *it.ProductPurchaseID
+		}
+	}
+	rows, err := repo.db(ctx).CreatePurchaseItems(ctx, sqlc.CreatePurchaseItemsParams{
+		PurchaseID:         purchaseID,
+		ItemTypes:          itemTypes,
+		ItemIds:            itemIDs,
+		Quantities:         quantities,
+		UnitPriceCents:     unitPrices,
+		RegistrationIds:    regIDs,
+		ProductPurchaseIds: ppIDs,
+	})
+	return database.Many(rows, err, repo.dbe, mapPurchaseItem)
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Purchase, error) {
@@ -250,18 +282,6 @@ func (repo *Repo) UpdateStatusIf(ctx context.Context, id uuid.UUID, from, to mod
 		return nil, repo.dbe(err)
 	}
 	return new(mapPurchase(result)), nil
-}
-
-// UpdateRiverJobID links the expiry river job to the purchase (checkout,
-// split 7): the job is enqueued with river.InsertTx inside the checkout tx
-// and this write stores its id so the webhook receiver can cancel it on
-// approve.
-func (repo *Repo) UpdateRiverJobID(ctx context.Context, id uuid.UUID, riverJobID int64) (*models.Purchase, error) {
-	result, err := repo.db(ctx).UpdatePurchaseRiverJob(ctx, sqlc.UpdatePurchaseRiverJobParams{
-		ID:         id,
-		RiverJobID: &riverJobID,
-	})
-	return database.One(result, err, repo.dbe, mapPurchase)
 }
 
 // AttachIntent stores the Payssage intent on the purchase after the intent

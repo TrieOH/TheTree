@@ -56,7 +56,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 	// the intent's, so a retried or repeated refund of the same payment is
 	// answered with the first one instead of being applied twice.
 	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
-		"https://api.mercadopago.com/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
+		p.baseURL+"/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

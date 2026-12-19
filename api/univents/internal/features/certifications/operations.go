@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/cachetags"
 	"univents/internal/features/certifications/jobs"
 	"univents/models"
 	"univents/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/email"
+	"github.com/TrieOH/ts/kit/httpcache"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -70,7 +72,12 @@ func (o *Operations) DeleteCertificationTemplate(ctx context.Context, templateID
 		return err
 	}
 
-	return o.Certs.DeleteTemplate(ctx, templateID)
+	err = o.Certs.DeleteTemplate(ctx, templateID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.CertTemplate(templateID), cachetags.CertTemplateLinks(templateID), cachetags.EditionCertTemplates(template.EditionID))
+	return nil
 }
 
 // EmitCertsForProgram enqueues the cert grant job for a program's
@@ -133,7 +140,12 @@ func (o *Operations) GetCertification(ctx context.Context, certID uuid.UUID) (*m
 }
 
 func (o *Operations) GetCertificationTemplate(ctx context.Context, templateID uuid.UUID) (*models.CertificationTemplate, error) {
-	return o.Certs.GetTemplateByID(ctx, templateID)
+	tpl, err := o.Certs.GetTemplateByID(ctx, templateID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.CertTemplate(tpl.ID), cachetags.EditionCertTemplates(tpl.EditionID))
+	return tpl, nil
 }
 
 func (o *Operations) InvalidateCertification(ctx context.Context, certID uuid.UUID, reason *string) error {
@@ -152,7 +164,12 @@ func (o *Operations) InvalidateCertification(ctx context.Context, certID uuid.UU
 		return err
 	}
 
-	return o.Certs.Invalidate(ctx, certID, reason)
+	err = o.Certs.Invalidate(ctx, certID, reason)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.Certification(certID))
+	return nil
 }
 
 func (o *Operations) LinkCertificationTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
@@ -171,11 +188,26 @@ func (o *Operations) LinkCertificationTemplate(ctx context.Context, templateID, 
 		return err
 	}
 
-	return o.Certs.LinkCertTemplate(ctx, templateID, programID)
+	err = o.Certs.LinkCertTemplate(ctx, templateID, programID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.CertTemplateLinks(templateID))
+	return nil
 }
 
 func (o *Operations) ListCertificationTemplateLinks(ctx context.Context, templateID uuid.UUID) ([]models.CertificationTemplateProgram, error) {
-	return o.Certs.ListCertTemplateLinks(ctx, templateID)
+	links, err := o.Certs.ListCertTemplateLinks(ctx, templateID)
+	if err != nil {
+		return nil, err
+	}
+	tags := make([]string, 0, 2+len(links))
+	tags = append(tags, cachetags.CertTemplateLinks(templateID), cachetags.CertTemplate(templateID))
+	for _, link := range links {
+		tags = append(tags, cachetags.Program(link.ProgramID))
+	}
+	httpcache.Tag(ctx, tags...)
+	return links, nil
 }
 
 func (o *Operations) ListEditionCertifications(ctx context.Context, editionID uuid.UUID) ([]models.Certification, error) {
@@ -211,7 +243,12 @@ func (o *Operations) ListCertificationEmissionErrors(ctx context.Context, editio
 }
 
 func (o *Operations) ListCertificationTemplates(ctx context.Context, editionID uuid.UUID) ([]models.CertificationTemplate, error) {
-	return o.Certs.ListTemplates(ctx, editionID)
+	templates, err := o.Certs.ListTemplates(ctx, editionID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.EditionCertTemplates(editionID))
+	return templates, nil
 }
 
 func (o *Operations) UnlinkCertificationTemplate(ctx context.Context, templateID, programID uuid.UUID) error {
@@ -230,7 +267,12 @@ func (o *Operations) UnlinkCertificationTemplate(ctx context.Context, templateID
 		return err
 	}
 
-	return o.Certs.UnlinkCertTemplate(ctx, templateID, programID)
+	err = o.Certs.UnlinkCertTemplate(ctx, templateID, programID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.CertTemplateLinks(templateID))
+	return nil
 }
 
 func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateCertificationTemplateInput) (*models.CertificationTemplate, error) {
@@ -259,29 +301,40 @@ func (o *Operations) CreateCertificationTemplate(ctx context.Context, req models
 	if err != nil {
 		return nil, errs.ErrInvalidDesignData
 	}
-	return o.CreateTemplate(ctx, models.CreateCertificationTemplateInput{
+	tpl, err := o.CreateTemplate(ctx, models.CreateCertificationTemplateInput{
 		EditionID:   req.EditionID,
 		Kind:        req.Kind,
 		Name:        req.Name,
 		Description: req.Description,
 		DesignData:  design,
 	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.EditionCertTemplates(tpl.EditionID))
+	return tpl, nil
 }
 
 // UpdateCertificationTemplate is the updateCertificationTemplate route: it
-// encodes the design data, then updates the template through UpdateTemplate.
+// encodes the design data, updates the template through UpdateTemplate, and
+// purges its cached reads.
 func (o *Operations) UpdateCertificationTemplate(ctx context.Context, req models.UpdateCertificationTemplateRequest) (*models.CertificationTemplate, error) {
 	design, err := json.Marshal(req.DesignData)
 	if err != nil {
 		return nil, errs.ErrInvalidDesignData
 	}
-	return o.UpdateTemplate(ctx, models.UpdateCertificationTemplateInput{
+	tpl, err := o.UpdateTemplate(ctx, models.UpdateCertificationTemplateInput{
 		TemplateID:  req.TemplateID,
 		Kind:        req.Kind,
 		Name:        req.Name,
 		Description: req.Description,
 		DesignData:  design,
 	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.CertTemplate(tpl.ID), cachetags.EditionCertTemplates(tpl.EditionID))
+	return tpl, nil
 }
 
 // EmitProgramCertifications is the emitProgramCertifications route: it
@@ -311,6 +364,7 @@ func (o *Operations) VerifyCertification(ctx context.Context, hash string) (*mod
 	if err != nil {
 		return nil, err
 	}
+	httpcache.Tag(ctx, cachetags.Certification(cert.ID))
 	return &models.VerifyCertResponse{
 		Valid:      cert.Valid,
 		TemplateID: cert.TemplateID,

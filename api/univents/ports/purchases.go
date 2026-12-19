@@ -15,6 +15,7 @@ type PurchaseRepo interface {
 	// item creation + materialized-row writes in one tx (checkout, split 7).
 	CreatePurchase(ctx context.Context, toCreate *models.Purchase) (*models.Purchase, error)
 	CreatePurchaseItem(ctx context.Context, toCreate *models.PurchaseItem) (*models.PurchaseItem, error)
+	CreatePurchaseItems(ctx context.Context, purchaseID uuid.UUID, items []models.PurchaseItem) ([]models.PurchaseItem, error)
 
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Purchase, error)
 	// GetByIDForOwner is the resume (split 5) read: the authenticated user
@@ -33,9 +34,6 @@ type PurchaseRepo interface {
 	// no-ops: approve pending→approved, late-approve expired→approved,
 	// failure pending→cancelled.
 	UpdateStatusIf(ctx context.Context, id uuid.UUID, from, to models.PurchaseStatus, reason *string) (*models.Purchase, error)
-	// UpdateRiverJobID links the expiry river job to the purchase (checkout,
-	// split 7) so the webhook receiver can cancel it on approve.
-	UpdateRiverJobID(ctx context.Context, id uuid.UUID, riverJobID int64) (*models.Purchase, error)
 	// AttachIntent stores the Payssage intent on the purchase after the
 	// intent was created (checkout, split 7): seller, intent id (the D2
 	// correlation key), and the pix QR.

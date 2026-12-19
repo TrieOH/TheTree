@@ -37,6 +37,7 @@ paths:
     get:
       tags: [certifications]
       operationId: listCertificationTemplates
+      x-cache: shared
       summary: List an edition's certification templates
       description: |
         Lists the certification templates of the edition. Public.
@@ -94,6 +95,7 @@ paths:
     get:
       tags: [certifications]
       operationId: getCertificationTemplate
+      x-cache: shared
       summary: Get a certification template
       description: Fetches a single certification template. Public.
       security: []
@@ -224,6 +226,7 @@ paths:
     get:
       tags: [certifications]
       operationId: listCertificationTemplateLinks
+      x-cache: shared
       summary: List a template's program links
       description: |
         Lists the program links of a certification template. Public.
@@ -254,6 +257,7 @@ paths:
     get:
       tags: [certifications]
       operationId: verifyCertification
+      x-cache: shared
       summary: Verify a certification by hash
       description: |
         Verifies a certification by its public verification hash.

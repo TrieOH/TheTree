@@ -16,34 +16,40 @@ import (
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-type fakeDNS struct {
+// txt is what the DNS answers for the domain's challenge record.
+type txt struct {
 	values []string
 	err    error
 }
 
-func (f fakeDNS) LookupTXT(context.Context, string) ([]string, error) { return f.values, f.err }
+func resolver(ctrl *matchers.MockController, domain string, answer txt) domains.Resolver {
+	dns := mock.Mock[domains.Resolver](ctrl)
+	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
+	return dns
+}
 
 // newDomainOps wires a project with an unverified domain that the caller
 // holds role on.
-func newDomainOps(t *testing.T, role models.ProjectRole, dns fakeDNS) (*Operations, ports.ProjectDomainRepo, context.Context, *models.Project) {
+func newDomainOps(t *testing.T, role models.ProjectRole, dns txt) (*Operations, ports.ProjectDomainRepo, context.Context, *models.Project) {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	caller := uuid.New()
 	project := &models.Project{ID: uuid.New(), Domain: new("payssage.trieoh.com"), DomainToken: new("mine")}
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mock.When(projects.GetRole(mock.AnyContext(), mock.Equal(caller), mock.Equal(project.ID))).ThenReturn(role, nil)
 	mock.When(projects.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
-	domainRepo := mock.Mock[ports.ProjectDomainRepo]()
+	domainRepo := mock.Mock[ports.ProjectDomainRepo](ctrl)
 	mock.When(domainRepo.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
 	ops := New(Deps{
 		Projects: projects,
 		Domains:  domainRepo,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 		Tx:       database.NoTx{},
-		DNS:      dns,
+		DNS:      resolver(ctrl, *project.Domain, dns),
 	})
 	ctx := models.WithIdentity(context.Background(), &models.Identity{
 		Sub: models.Subject{ID: caller, Type: models.HumanActorType},
@@ -52,7 +58,7 @@ func newDomainOps(t *testing.T, role models.ProjectRole, dns fakeDNS) (*Operatio
 }
 
 func TestVerifyDomainNeedsAdmin(t *testing.T) {
-	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleMember, fakeDNS{})
+	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleMember, txt{})
 	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("err = %v; want insufficient role", err)
@@ -60,7 +66,7 @@ func TestVerifyDomainNeedsAdmin(t *testing.T) {
 }
 
 func TestVerifyDomainWithoutRecord(t *testing.T) {
-	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{values: []string{"idx-verify=other"}})
+	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=other"}})
 	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, errs.ErrDomainNotVerified) {
 		t.Fatalf("err = %v; want domain not verified", err)
@@ -68,7 +74,7 @@ func TestVerifyDomainWithoutRecord(t *testing.T) {
 }
 
 func TestVerifyDomainLookupFailure(t *testing.T) {
-	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{err: domains.ErrLookupFailed})
+	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{err: domains.ErrLookupFailed})
 	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, errs.ErrDomainLookupFailed) {
 		t.Fatalf("err = %v; want lookup failed", err)
@@ -76,7 +82,7 @@ func TestVerifyDomainLookupFailure(t *testing.T) {
 }
 
 func TestVerifyDomainUnheld(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{values: []string{"idx-verify=mine"}})
+	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
 	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Equal("payssage.trieoh.com"))).
 		ThenReturn(nil, errs.ErrProjectNotFound)
 	now := time.Now()
@@ -90,7 +96,7 @@ func TestVerifyDomainUnheld(t *testing.T) {
 }
 
 func TestVerifyDomainHeldWhileHolderRecordStays(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{values: []string{"idx-verify=mine", "idx-verify=theirs"}})
+	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine", "idx-verify=theirs"}})
 	holder := &models.Project{ID: uuid.New(), DomainToken: new("theirs")}
 	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Any[string]())).ThenReturn(holder, nil)
 
@@ -102,7 +108,7 @@ func TestVerifyDomainHeldWhileHolderRecordStays(t *testing.T) {
 }
 
 func TestVerifyDomainTakesOverWhenHolderRecordGone(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{values: []string{"idx-verify=mine"}})
+	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
 	holder := &models.Project{ID: uuid.New(), DomainToken: new("theirs")}
 	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Any[string]())).ThenReturn(holder, nil)
 	mock.When(projects.UnverifyDomain(mock.AnyContext(), mock.Equal(holder.ID))).ThenReturn(nil)
@@ -118,7 +124,7 @@ func TestVerifyDomainTakesOverWhenHolderRecordGone(t *testing.T) {
 }
 
 func TestSetSameDomainKeepsToken(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, fakeDNS{})
+	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{})
 	got, err := ops.SetProjectDomain(ctx, project.ID, "https://PAYSSAGE.trieoh.com/")
 	if err != nil || got != project {
 		t.Fatalf("got %v, %v; want the unchanged project", got, err)

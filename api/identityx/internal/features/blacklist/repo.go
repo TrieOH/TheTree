@@ -92,3 +92,11 @@ func (repo *Repo) GetByTargetAndType(ctx context.Context, target string, entryTy
 	})
 	return database.One(sqlcEntry, err, repo.dbe, mapEntry)
 }
+
+func (repo *Repo) ListActiveForVerify(ctx context.Context, tokenTargets []string, actorTarget string) ([]models.BlacklistEntry, error) {
+	targets := make([]string, 0, len(tokenTargets)+1)
+	targets = append(targets, tokenTargets...)
+	targets = append(targets, actorTarget)
+	sqlcEntries, err := repo.db(ctx).ListActiveBlacklistEntriesForVerify(ctx, targets)
+	return database.Many(sqlcEntries, err, repo.dbe, mapEntry)
+}

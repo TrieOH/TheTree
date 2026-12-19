@@ -9,13 +9,14 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/features/checkouts/jobs"
 	"univents/internal/sqlc"
@@ -26,27 +27,14 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// recordingSender fakes the SMTP seam and captures every send.
-type recordingSender struct {
-	mu     sync.Mutex
-	sent   []email.Message
-	failAt int // fail the Nth send (1-based); 0 = never fail
-}
-
-func (s *recordingSender) Send(_ context.Context, msg email.Message) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.failAt > 0 && len(s.sent)+1 == s.failAt {
-		return errors.New("smtp down")
-	}
-	s.sent = append(s.sent, msg)
-	return nil
-}
-
-func (s *recordingSender) messages() []email.Message {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]email.Message{}, s.sent...)
+// newSender mocks the SMTP seam: every send returns err, and the captor
+// holds every message sent.
+func newSender(t *testing.T, err error) (jobs.EmailSender, matchers.ArgumentCaptor[email.Message]) {
+	t.Helper()
+	sender := mock.Mock[jobs.EmailSender](mock.NewMockController(t))
+	sent := mock.Captor[email.Message]()
+	_ = mock.When(sender.Send(mock.AnyContext(), sent.Capture())).ThenReturn(err)
+	return sender, sent
 }
 
 // seedGiftedReg seeds an event → edition → ticket type → confirmed
@@ -101,7 +89,7 @@ func seedGiftedReg(t *testing.T, r *testrepos.Repos, attendeeUserID *uuid.UUID) 
 	return *reg, event.Slug
 }
 
-func newGiftWorker(t *testing.T, r *testrepos.Repos, sender *recordingSender) *jobs.SendGiftEmailWorker {
+func newGiftWorker(t *testing.T, r *testrepos.Repos, sender jobs.EmailSender) *jobs.SendGiftEmailWorker {
 	t.Helper()
 	return jobs.NewSendGiftEmailWorker(r.Registrations, r.Editions, r.Events, r.TicketTypes, sender, "https://events.test")
 }
@@ -116,7 +104,7 @@ func TestSendGiftEmail_SendsToAccountlessRecipient(t *testing.T) {
 	r := testrepos.New(q)
 
 	reg, slug := seedGiftedReg(t, r, nil)
-	sender := &recordingSender{}
+	sender, sent := newSender(t, nil)
 	worker := newGiftWorker(t, r, sender)
 
 	err := worker.Work(context.Background(), jobs.SendGiftEmailArgs{RegistrationID: reg.ID})
@@ -124,7 +112,7 @@ func TestSendGiftEmail_SendsToAccountlessRecipient(t *testing.T) {
 		t.Fatalf("Work: %v", err)
 	}
 
-	msgs := sender.messages()
+	msgs := sent.Values()
 	if len(msgs) != 1 {
 		t.Fatalf("sends = %d, want 1", len(msgs))
 	}
@@ -155,14 +143,14 @@ func TestSendGiftEmail_SkipsClaimedRegistration(t *testing.T) {
 
 	claimedID := uuid.New()
 	reg, _ := seedGiftedReg(t, r, &claimedID)
-	sender := &recordingSender{}
+	sender, sent := newSender(t, nil)
 	worker := newGiftWorker(t, r, sender)
 
 	err := worker.Work(context.Background(), jobs.SendGiftEmailArgs{RegistrationID: reg.ID})
 	if err != nil {
 		t.Fatalf("Work: %v", err)
 	}
-	if n := len(sender.messages()); n != 0 {
+	if n := len(sent.Values()); n != 0 {
 		t.Fatalf("sends = %d, want 0 (recipient already has an account)", n)
 	}
 }
@@ -180,14 +168,14 @@ func TestSendGiftEmail_SkipsUnconfirmedRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("flip to pending: %v", err)
 	}
-	sender := &recordingSender{}
+	sender, sent := newSender(t, nil)
 	worker := newGiftWorker(t, r, sender)
 
 	err = worker.Work(context.Background(), jobs.SendGiftEmailArgs{RegistrationID: reg.ID})
 	if err != nil {
 		t.Fatalf("Work: %v", err)
 	}
-	if n := len(sender.messages()); n != 0 {
+	if n := len(sent.Values()); n != 0 {
 		t.Fatalf("sends = %d, want 0 (not confirmed)", n)
 	}
 }
@@ -200,12 +188,12 @@ func TestSendGiftEmail_RetriesOnSendFailure(t *testing.T) {
 	r := testrepos.New(q)
 
 	reg, _ := seedGiftedReg(t, r, nil)
-	sender := &recordingSender{failAt: 1}
+	sender, _ := newSender(t, errors.New("smtp down"))
 	worker := newGiftWorker(t, r, sender)
 
 	err := worker.Work(context.Background(), jobs.SendGiftEmailArgs{RegistrationID: reg.ID})
 	if err == nil {
-		t.Fatal("Work: err = nil, want the send error (River retries)")
+		t.Fatal("Work: err = nil, want the send error (the job is retried)")
 	}
 }
 

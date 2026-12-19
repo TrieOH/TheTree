@@ -76,3 +76,94 @@ func (repo *Repo) UpdateTokens(ctx context.Context, identity models.ActorExterna
 	})
 	return database.One(row, err, repo.dbe, mapExternalIdentity)
 }
+
+func (repo *Repo) ListByActor(ctx context.Context, actorID uuid.UUID) ([]models.ActorExternalIdentities, error) {
+	rows, err := repo.db(ctx).ListExternalIdentitiesByActor(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, mapExternalIdentity)
+}
+
+func (repo *Repo) DeleteByActorAndProvider(ctx context.Context, actorID uuid.UUID, provider models.OAuthProvider) (bool, error) {
+	n, err := repo.db(ctx).DeleteExternalIdentityByActorAndProvider(ctx, sqlc.DeleteExternalIdentityByActorAndProviderParams{
+		ActorID:  actorID,
+		Provider: string(provider),
+	})
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return n > 0, nil
+}
+
+// EmailChangeRepo persists dual-confirmation email change requests.
+type EmailChangeRepo struct {
+	q   *sqlc.Queries
+	dbe database.ErrorHandler
+}
+
+var _ ports.EmailChangeRepo = (*EmailChangeRepo)(nil)
+
+func NewEmailChangeRepo(q *sqlc.Queries) *EmailChangeRepo {
+	return &EmailChangeRepo{
+		q:   q,
+		dbe: database.NewErrorHandler(errs.ErrInvalidEmailChangeToken),
+	}
+}
+
+func (repo *EmailChangeRepo) db(ctx context.Context) *sqlc.Queries {
+	return database.Queries(ctx, repo.q)
+}
+
+func mapEmailChangeRequest(src sqlc.EmailChangeRequest) models.EmailChangeRequest {
+	return models.EmailChangeRequest{
+		ID:             src.ID,
+		ActorID:        src.ActorID,
+		OldEmail:       src.OldEmail,
+		NewEmail:       src.NewEmail,
+		OldTokenHash:   src.OldTokenHash,
+		NewTokenHash:   src.NewTokenHash,
+		OldConfirmedAt: src.OldConfirmedAt,
+		NewConfirmedAt: src.NewConfirmedAt,
+		ExpiresAt:      src.ExpiresAt,
+		CompletedAt:    src.CompletedAt,
+		CreatedAt:      src.CreatedAt,
+	}
+}
+
+func (repo *EmailChangeRepo) DeleteActiveByActor(ctx context.Context, actorID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).DeleteActiveEmailChangeRequestByActor(ctx, actorID))
+}
+
+func (repo *EmailChangeRepo) Create(ctx context.Context, req models.EmailChangeRequest) (*models.EmailChangeRequest, error) {
+	row, err := repo.db(ctx).CreateEmailChangeRequest(ctx, sqlc.CreateEmailChangeRequestParams{
+		ActorID:      req.ActorID,
+		OldEmail:     req.OldEmail,
+		NewEmail:     req.NewEmail,
+		OldTokenHash: req.OldTokenHash,
+		NewTokenHash: req.NewTokenHash,
+		ExpiresAt:    req.ExpiresAt,
+	})
+	return database.One(row, err, repo.dbe, mapEmailChangeRequest)
+}
+
+func (repo *EmailChangeRepo) GetByTokenHash(ctx context.Context, tokenHash string) (*models.EmailChangeRequest, error) {
+	row, err := repo.db(ctx).GetEmailChangeRequestByTokenHash(ctx, tokenHash)
+	return database.One(row, err, repo.dbe, mapEmailChangeRequest)
+}
+
+func (repo *EmailChangeRepo) ConfirmOld(ctx context.Context, id uuid.UUID) (*models.EmailChangeRequest, error) {
+	row, err := repo.db(ctx).ConfirmEmailChangeOld(ctx, id)
+	return database.One(row, err, repo.dbe, mapEmailChangeRequest)
+}
+
+func (repo *EmailChangeRepo) ConfirmNew(ctx context.Context, id uuid.UUID) (*models.EmailChangeRequest, error) {
+	row, err := repo.db(ctx).ConfirmEmailChangeNew(ctx, id)
+	return database.One(row, err, repo.dbe, mapEmailChangeRequest)
+}
+
+func (repo *EmailChangeRepo) Complete(ctx context.Context, id uuid.UUID) (*models.EmailChangeRequest, error) {
+	row, err := repo.db(ctx).CompleteEmailChangeRequest(ctx, id)
+	return database.One(row, err, repo.dbe, mapEmailChangeRequest)
+}
+
+func (repo *EmailChangeRepo) DeleteExpired(ctx context.Context) error {
+	return repo.dbe(repo.db(ctx).DeleteExpiredEmailChangeRequests(ctx))
+}

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	payssage "sdk/payssage"
 
@@ -44,9 +44,9 @@ func stubAdminEvent(repo ports.EventRepo, event *models.Event) {
 }
 
 func TestConnect_OAuthsOntoPlatformWallet(t *testing.T) {
-	mock.SetUp(t)
-	repo := mock.Mock[ports.EventRepo]()
-	pc := mock.Mock[payments.PayssageClient]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.EventRepo](ctrl)
+	pc := mock.Mock[payments.PayssageClient](ctrl)
 
 	eventID := uuid.New()
 	stubAdminEvent(repo, &models.Event{ID: eventID, Slug: "my-event"})
@@ -80,9 +80,9 @@ func TestConnect_OAuthsOntoPlatformWallet(t *testing.T) {
 }
 
 func TestConnect_ForbiddenForNonAdmin(t *testing.T) {
-	mock.SetUp(t)
-	repo := mock.Mock[ports.EventRepo]()
-	pc := mock.Mock[payments.PayssageClient]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.EventRepo](ctrl)
+	pc := mock.Mock[payments.PayssageClient](ctrl)
 
 	eventID := uuid.New()
 	mock.When(repo.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(&models.Event{ID: eventID}, nil)
@@ -98,9 +98,9 @@ func TestConnect_ForbiddenForNonAdmin(t *testing.T) {
 }
 
 func TestComplete_PersistsSellerAndPublicKey(t *testing.T) {
-	mock.SetUp(t)
-	repo := mock.Mock[ports.EventRepo]()
-	pc := mock.Mock[payments.PayssageClient]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.EventRepo](ctrl)
+	pc := mock.Mock[payments.PayssageClient](ctrl)
 
 	eventID := uuid.New()
 	sellerID := uuid.New()
@@ -136,9 +136,9 @@ func TestComplete_PersistsSellerAndPublicKey(t *testing.T) {
 }
 
 func TestComplete_RejectsSellerNotInWallet(t *testing.T) {
-	mock.SetUp(t)
-	repo := mock.Mock[ports.EventRepo]()
-	pc := mock.Mock[payments.PayssageClient]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.EventRepo](ctrl)
+	pc := mock.Mock[payments.PayssageClient](ctrl)
 
 	eventID := uuid.New()
 	foreignSeller := uuid.New()
@@ -155,9 +155,9 @@ func TestComplete_RejectsSellerNotInWallet(t *testing.T) {
 }
 
 func TestDisconnect_UnlinksSellerAndKey(t *testing.T) {
-	mock.SetUp(t)
-	repo := mock.Mock[ports.EventRepo]()
-	pc := mock.Mock[payments.PayssageClient]()
+	ctrl := mock.NewMockController(t)
+	repo := mock.Mock[ports.EventRepo](ctrl)
+	pc := mock.Mock[payments.PayssageClient](ctrl)
 
 	eventID := uuid.New()
 	stubAdminEvent(repo, &models.Event{ID: eventID})

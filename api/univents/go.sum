@@ -9,8 +9,8 @@ github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRV
 github.com/MintzyG/problematic v1.1.0 h1:QLCjIOoL4unwDFzSfExLAlML88vxv9VHsCCKO0QaIT8=
 github.com/MintzyG/problematic v1.1.0/go.mod h1:k1uy9WZxSNVwb8h6+2Wj4jG9knn2/nHLcgD9WLXVNow=
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
-github.com/TrieOH/ts/kit v0.2.0 h1:BbBdYZMSuFWY293eEBHLuJFQJwDNsyUxKNXNGQdbVBo=
-github.com/TrieOH/ts/kit v0.2.0/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
+github.com/TrieOH/ts/kit v0.2.1 h1:wMAdw7t/+pinLQW5AryMTScpAkT70qoASokO7F96O/g=
+github.com/TrieOH/ts/kit v0.2.1/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
@@ -142,8 +142,8 @@ github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJw
 github.com/opencontainers/image-spec v1.1.1/go.mod h1:qpqAh3Dmcf36wStyyWU+kCeDgrGnAve2nCC8+7h8Q0M=
 github.com/ovechkin-dm/go-dyno v0.5.3 h1:/MrL26kFTxbLj/qPbEtR4piVeFYUqjSamAgWpuzeD/k=
 github.com/ovechkin-dm/go-dyno v0.5.3/go.mod h1:CcJNuo7AbePMoRNpM3i1jC1Rp9kHEMyWozNdWzR+0ys=
-github.com/ovechkin-dm/mockio v1.0.2 h1:AR31nVoWhZeMDe9FnfFfayof/y9ed3HASIVhqVKyl8M=
-github.com/ovechkin-dm/mockio v1.0.2/go.mod h1:TAmLa+rztm8IKxrc44JPAviGEhRzNeIyF9oiFznMcCo=
+github.com/ovechkin-dm/mockio/v2 v2.0.5 h1:YLBgYJ3y9gRkrOn7E3Jg7DNC4uiH3HhXpTP01Op3T4I=
+github.com/ovechkin-dm/mockio/v2 v2.0.5/go.mod h1:NIkz06mKOotiaEiZtLgKOWgOPzgx3+6Pqg+x+6blucM=
 github.com/petermattis/goid v0.0.0-20260725062400-500c67a39b75 h1:VmZ6mKVkxavKEhEy4ZYyV7BwBYBFBP0TwIqmLk84fpU=
 github.com/petermattis/goid v0.0.0-20260725062400-500c67a39b75/go.mod h1:pxMtw7cyUw6B2bRH0ZBANSPg+AoSud1I1iyJHI69jH4=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=

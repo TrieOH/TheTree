@@ -6,6 +6,7 @@ paths:
     get:
       tags: [projects]
       operationId: getProjectTos
+      x-cache: shared
       summary: Get a project's current terms of service
       description: |
         Returns the project's current terms document, or 404 when the

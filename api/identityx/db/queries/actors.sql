@@ -11,15 +11,29 @@ VALUES (
 ) RETURNING *;
 
 -- name: GetActorByEmail :one
+-- A scope holds at most one human per email (uniq_human_email_per_scope),
+-- whatever its sign-in methods. The match is case-insensitive like the
+-- index; a human wins over a service or machine actor sharing the email.
 SELECT *
 FROM actors
-WHERE email = @email
-  AND project_id IS NOT DISTINCT FROM @project_id;
+WHERE LOWER(email) = LOWER(@email::text)
+  AND project_id IS NOT DISTINCT FROM @project_id
+ORDER BY (type = 'human') DESC, created_at
+LIMIT 1;
 
 -- name: GetActorByID :one
 SELECT *
 FROM actors
 WHERE id = @id;
+
+-- name: GetActorByIDForUpdate :one
+-- Locks the actor row until the transaction ends, so checks on its sign-in
+-- methods (password, linked identities) and the change they guard cannot
+-- interleave with another such change.
+SELECT *
+FROM actors
+WHERE id = @id
+FOR UPDATE;
 
 -- name: UpdateActorLastLoginAt :exec
 UPDATE actors
@@ -35,6 +49,32 @@ WHERE id = @actor_id;
 -- name: UpdateActorPasswordHash :exec
 UPDATE actors
 SET password_hash = @password_hash,
+    updated_at = NOW()
+WHERE id = @actor_id;
+
+-- name: SetActorPasswordHashIfUnset :execrows
+-- First password of an account that has none (OAuth-only). Zero rows means
+-- a password is already set, so a concurrent set cannot overwrite it.
+UPDATE actors
+SET password_hash = @password_hash,
+    updated_at = NOW()
+WHERE id = @actor_id
+  AND password_hash IS NULL;
+
+-- name: ClearActorPasswordAndVerify :exec
+-- An OAuth sign-in proved the email of an account registered with a
+-- password nobody verified: the unproven password goes and the account is
+-- verified, so whoever pre-registered the email cannot sign in with it.
+UPDATE actors
+SET password_hash = NULL,
+    verified_at = NOW(),
+    updated_at = NOW()
+WHERE id = @actor_id;
+
+-- name: UpdateActorEmail :exec
+UPDATE actors
+SET email = @email,
+    verified_at = @verified_at,
     updated_at = NOW()
 WHERE id = @actor_id;
 
@@ -85,6 +125,17 @@ WHERE id = (
 )
 RETURNING *;
 
+-- name: ListExternalIdentitiesByActor :many
+SELECT *
+FROM actor_external_identities
+WHERE actor_id = @actor_id
+ORDER BY created_at, provider;
+
+-- name: DeleteExternalIdentityByActorAndProvider :execrows
+DELETE FROM actor_external_identities
+WHERE actor_id = @actor_id
+  AND provider = @provider;
+
 -- name: ListActorsFromProject :many
 SELECT *
 FROM actors
@@ -95,3 +146,72 @@ SELECT *
 FROM actors
 WHERE project_id = @project_id
   AND id = ANY(@actor_ids::uuid[]);
+
+-- name: DeactivateActor :exec
+UPDATE actors
+SET deactivated_at = NOW(),
+    updated_at     = NOW()
+WHERE id = @actor_id
+  AND deactivated_at IS NULL;
+
+-- name: ReactivateActor :exec
+UPDATE actors
+SET deactivated_at = NULL,
+    updated_at     = NOW()
+WHERE id = @actor_id;
+
+-- name: ListDeactivatedActorIDsPastGrace :many
+SELECT id
+FROM actors
+WHERE deactivated_at IS NOT NULL
+  AND deactivated_at <= NOW() - INTERVAL '30 days';
+
+-- name: HardDeleteActorsByIDs :exec
+DELETE FROM actors
+WHERE id = ANY(@actor_ids::uuid[]);
+
+-- name: ListExportExternalIdentitiesByActorID :many
+SELECT provider, email, created_at, updated_at
+FROM actor_external_identities
+WHERE actor_id = @actor_id
+ORDER BY created_at ASC;
+
+-- name: ListExportOrganizationsByActorID :many
+SELECT
+    o.id AS organization_id,
+    o.name,
+    COALESCE(p.handle, '')::text AS slug,
+    om.role,
+    om.joined_at
+FROM org_members om
+INNER JOIN organizations o ON o.id = om.organization_id AND o.deleted_at IS NULL
+LEFT JOIN profiles p ON p.organization_id = o.id
+WHERE om.actor_id = @actor_id
+ORDER BY om.joined_at ASC;
+
+-- name: ListExportProjectsByActorID :many
+SELECT
+    pr.id AS project_id,
+    pr.name,
+    pr.brand_slug,
+    pm.role,
+    pm.joined_at
+FROM project_members pm
+INNER JOIN projects pr
+    ON pr.id = pm.project_id
+   AND pr.deleted_at IS NULL
+   AND pr.deactivated_at IS NULL
+WHERE pm.actor_id = @actor_id
+ORDER BY pm.joined_at ASC;
+
+-- name: ListExportTosAcceptancesByActorID :many
+SELECT project_id, tos_version, accepted_at
+FROM tos_acceptances
+WHERE actor_id = @actor_id
+ORDER BY accepted_at ASC;
+
+-- name: ListExportNotificationsByActorID :many
+SELECT id, kind, category, payload, read_at, created_at
+FROM notifications
+WHERE actor_id = @actor_id
+ORDER BY created_at DESC, id DESC;

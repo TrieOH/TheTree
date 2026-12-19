@@ -20,7 +20,7 @@ import (
 	"univents/ports"
 )
 
-// EmailSender is the send seam. Satisfied by *email.Client; faked in tests.
+// EmailSender is the send seam. Satisfied by *email.Client; mocked in tests.
 type EmailSender interface {
 	SendWithInlineImage(ctx context.Context, msg email.Message, images ...email.InlineImage) error
 }

@@ -16,7 +16,8 @@ import (
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // adminCtx carries an admin identity so authorizeAdmin passes.
@@ -42,19 +43,19 @@ func stubProject(projects ports.ProjectRepo, projectID uuid.UUID) {
 		ThenReturn(&models.Project{ID: projectID, Domain: new("https://acme.com.br")}, nil)
 }
 
-func stubProjectAdmin(projectID uuid.UUID) (*Operations, ports.TosRepo, ports.TosNotifier) {
-	projects := mock.Mock[ports.ProjectRepo]()
+func stubProjectAdmin(ctrl *matchers.MockController, projectID uuid.UUID) (*Operations, ports.TosRepo, ports.TosNotifier) {
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	stubProject(projects, projectID)
 	_ = mock.When(projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Equal(projectID))).
 		ThenReturn(models.ProjectRoleAdmin, nil)
 
-	tosRepo := mock.Mock[ports.TosRepo]()
-	notifier := mock.Mock[ports.TosNotifier]()
+	tosRepo := mock.Mock[ports.TosRepo](ctrl)
+	notifier := mock.Mock[ports.TosNotifier](ctrl)
 	ops := New(Deps{
 		Tos:      tosRepo,
 		Projects: projects,
-		Actors:   mock.Mock[ports.ActorRepo](),
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
+		Actors:   mock.Mock[ports.ActorRepo](ctrl),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 		Notifier: notifier,
 	})
 	return ops, tosRepo, notifier
@@ -72,9 +73,9 @@ func stubNotify(notifier ports.TosNotifier) func() *models.TermsOfService {
 }
 
 func TestCreateIntroducesV1AndNotifies(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	ops, tosRepo, notifier := stubProjectAdmin(projectID)
+	ops, tosRepo, notifier := stubProjectAdmin(ctrl, projectID)
 
 	// v0: the project has no terms yet.
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
@@ -109,9 +110,9 @@ func TestCreateIntroducesV1AndNotifies(t *testing.T) {
 }
 
 func TestCreateRejectsWhenTermsAlreadyExist(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	ops, tosRepo, notifier := stubProjectAdmin(projectID)
+	ops, tosRepo, notifier := stubProjectAdmin(ctrl, projectID)
 
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1}, nil)
@@ -124,9 +125,9 @@ func TestCreateRejectsWhenTermsAlreadyExist(t *testing.T) {
 }
 
 func TestCreateRejectsEmptyContent(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	ops, tosRepo, _ := stubProjectAdmin(projectID)
+	ops, tosRepo, _ := stubProjectAdmin(ctrl, projectID)
 
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(nil, database.ErrNotFound)
@@ -138,9 +139,9 @@ func TestCreateRejectsEmptyContent(t *testing.T) {
 }
 
 func TestUpdateBumpsVersionAndNotifies(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	ops, tosRepo, notifier := stubProjectAdmin(projectID)
+	ops, tosRepo, notifier := stubProjectAdmin(ctrl, projectID)
 
 	var updated *models.TermsOfService
 	_ = mock.When(tosRepo.Update(mock.AnyContext(), mock.Equal(projectID), mock.Any[string](), mock.Any[time.Time]())).
@@ -167,9 +168,9 @@ func TestUpdateBumpsVersionAndNotifies(t *testing.T) {
 }
 
 func TestCurrentTosNilWhenAbsent(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	ops, tosRepo, _ := stubProjectAdmin(projectID)
+	ops, tosRepo, _ := stubProjectAdmin(ctrl, projectID)
 
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(nil, database.ErrNotFound)
@@ -181,17 +182,17 @@ func TestCurrentTosNilWhenAbsent(t *testing.T) {
 }
 
 func TestAcceptRecordsCurrentVersionWithContentHash(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
 	actorID := uuid.New()
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	stubProject(projects, projectID)
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
 		ThenReturn(&models.Actor{ID: actorID, ProjectID: &projectID}, nil)
 
-	tosRepo := mock.Mock[ports.TosRepo]()
+	tosRepo := mock.Mock[ports.TosRepo](ctrl)
 	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2, Content: "termos v2"}
 	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(current, nil)
@@ -206,8 +207,8 @@ func TestAcceptRecordsCurrentVersionWithContentHash(t *testing.T) {
 		Tos:      tosRepo,
 		Projects: projects,
 		Actors:   actors,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
-		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 	})
 
 	out, err := ops.Accept(userCtx(actorID), projectID)
@@ -229,24 +230,24 @@ func TestAcceptRecordsCurrentVersionWithContentHash(t *testing.T) {
 }
 
 func TestAcceptRejectsActorOutsideProject(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
 	actorID := uuid.New()
 	otherProject := uuid.New()
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
 		ThenReturn(&models.Actor{ID: actorID, ProjectID: &otherProject}, nil)
 
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	stubProject(projects, projectID)
 
 	ops := New(Deps{
-		Tos:      mock.Mock[ports.TosRepo](),
+		Tos:      mock.Mock[ports.TosRepo](ctrl),
 		Projects: projects,
 		Actors:   actors,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
-		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 	})
 
 	_, err := ops.Accept(userCtx(actorID), projectID)
@@ -256,19 +257,19 @@ func TestAcceptRejectsActorOutsideProject(t *testing.T) {
 }
 
 func TestUpdateRequiresAdmin(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	stubProject(projects, projectID)
 	_ = mock.When(projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Equal(projectID))).
 		ThenReturn(models.ProjectRoleMember, nil)
 
 	ops := New(Deps{
-		Tos:      mock.Mock[ports.TosRepo](),
+		Tos:      mock.Mock[ports.TosRepo](ctrl),
 		Projects: projects,
-		Actors:   mock.Mock[ports.ActorRepo](),
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
-		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer]()),
+		Actors:   mock.Mock[ports.ActorRepo](ctrl),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 	})
 
 	_, err := ops.PutProjectTos(userCtx(uuid.New()), projectID, "content")
@@ -277,11 +278,11 @@ func TestUpdateRequiresAdmin(t *testing.T) {
 	}
 }
 
-func stubStampOps(t *testing.T, projectID uuid.UUID, current *models.TermsOfService) (*Operations, ports.TosRepo) {
+func stubStampOps(t *testing.T, ctrl *matchers.MockController, projectID uuid.UUID, current *models.TermsOfService) (*Operations, ports.TosRepo) {
 	t.Helper()
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	stubProject(projects, projectID)
-	tosRepo := mock.Mock[ports.TosRepo]()
+	tosRepo := mock.Mock[ports.TosRepo](ctrl)
 	if current != nil {
 		_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
 			ThenReturn(current, nil)
@@ -292,18 +293,18 @@ func stubStampOps(t *testing.T, projectID uuid.UUID, current *models.TermsOfServ
 	return New(Deps{
 		Tos:      tosRepo,
 		Projects: projects,
-		Actors:   mock.Mock[ports.ActorRepo](),
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]()),
-		Notifier: mock.Mock[ports.TosNotifier](),
+		Actors:   mock.Mock[ports.ActorRepo](ctrl),
+		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Notifier: mock.Mock[ports.TosNotifier](ctrl),
 	}), tosRepo
 }
 
 func TestStampUseRecordsContinuedUseAfterEffectiveDate(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
 	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2,
 		Content: "termos v2", EffectiveAt: time.Now().Add(-24 * time.Hour)}
-	ops, tosRepo := stubStampOps(t, projectID, current)
+	ops, tosRepo := stubStampOps(t, ctrl, projectID, current)
 
 	_ = mock.When(tosRepo.LatestAcceptedVersion(mock.AnyContext(), mock.Equal(actorID), mock.Equal(projectID))).
 		ThenReturn(1, nil)
@@ -330,11 +331,11 @@ func TestStampUseRecordsContinuedUseAfterEffectiveDate(t *testing.T) {
 }
 
 func TestStampUseSkipsInsideNoticeWindow(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
 	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2,
 		Content: "termos v2", EffectiveAt: time.Now().Add(29 * 24 * time.Hour)}
-	ops, tosRepo := stubStampOps(t, projectID, current)
+	ops, tosRepo := stubStampOps(t, ctrl, projectID, current)
 
 	err := ops.StampUse(context.Background(), actorID, projectID)
 	if err != nil {
@@ -344,11 +345,11 @@ func TestStampUseSkipsInsideNoticeWindow(t *testing.T) {
 }
 
 func TestStampUseSkipsWhenAlreadyAccepted(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
 	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2,
 		Content: "termos v2", EffectiveAt: time.Now().Add(-24 * time.Hour)}
-	ops, tosRepo := stubStampOps(t, projectID, current)
+	ops, tosRepo := stubStampOps(t, ctrl, projectID, current)
 
 	_ = mock.When(tosRepo.LatestAcceptedVersion(mock.AnyContext(), mock.Equal(actorID), mock.Equal(projectID))).
 		ThenReturn(2, nil)
@@ -361,9 +362,9 @@ func TestStampUseSkipsWhenAlreadyAccepted(t *testing.T) {
 }
 
 func TestStampUseSkipsForProjectWithoutTerms(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
-	ops, tosRepo := stubStampOps(t, projectID, nil)
+	ops, tosRepo := stubStampOps(t, ctrl, projectID, nil)
 
 	err := ops.StampUse(context.Background(), actorID, projectID)
 	if err != nil {

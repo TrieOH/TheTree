@@ -4,17 +4,18 @@ import (
 	"context"
 	"testing"
 	"time"
-	badgejobs "univents/internal/features/badges/jobs"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	badgejobs "univents/internal/features/badges/jobs"
+
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/models"
 	"univents/ports"
 )
 
 func TestEmitForConfirmedRegistration_UpsertsAndEmailsOnce(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
 	userID := uuid.New()
@@ -29,8 +30,8 @@ func TestEmitForConfirmedRegistration_UpsertsAndEmailsOnce(t *testing.T) {
 		Status:         models.RegistrationStatusConfirmed,
 	}
 
-	registrations := mock.Mock[ports.RegistrationRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 
 	mock.When(registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(reg, nil)
 
@@ -45,8 +46,8 @@ func TestEmitForConfirmedRegistration_UpsertsAndEmailsOnce(t *testing.T) {
 			return []any{em, nil}
 		})
 
-	jobs := &fakeJobs{}
-	ops := newOps(t, nil, emissions, registrations, nil, nil, jobs)
+	jobs, enqueued := recordJobs(t)
+	ops := newOps(t, ctrl, nil, emissions, registrations, nil, nil, jobs)
 
 	emission, err := ops.EmitForConfirmedRegistration(context.Background(), regID)
 	if err != nil {
@@ -67,22 +68,22 @@ func TestEmitForConfirmedRegistration_UpsertsAndEmailsOnce(t *testing.T) {
 
 	// The email goes out through the job queue, exactly once.
 	want := badgejobs.SendBadgeEmailArgs{EmissionID: emissionID, RegistrationID: regID}
-	if len(jobs.enqueued) != 1 || jobs.enqueued[0] != want {
-		t.Errorf("want one %+v enqueued, got %+v", want, jobs.enqueued)
+	if len(enqueued.Values()) != 1 || enqueued.Values()[0] != want {
+		t.Errorf("want one %+v enqueued, got %+v", want, enqueued.Values())
 	}
 }
 
 func TestEmitForConfirmedRegistration_PendingIsNoOp(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	regID := uuid.New()
 	reg := &models.Registration{ID: regID, Status: models.RegistrationStatusPending}
 
-	registrations := mock.Mock[ports.RegistrationRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	mock.When(registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(reg, nil)
 
-	ops := newOps(t, nil, emissions, registrations, nil, nil, nil)
+	ops := newOps(t, ctrl, nil, emissions, registrations, nil, nil, nil)
 
 	emission, err := ops.EmitForConfirmedRegistration(context.Background(), regID)
 	if err != nil {
@@ -99,7 +100,7 @@ func TestEmitForConfirmedRegistration_PendingIsNoOp(t *testing.T) {
 // badge to or email it to. Emission resumes once the recipient claims an
 // account (the claim flow re-runs this from a registration that has one).
 func TestEmitForConfirmedRegistration_AccountlessSkips(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	regID := uuid.New()
 	reg := &models.Registration{
@@ -109,15 +110,15 @@ func TestEmitForConfirmedRegistration_AccountlessSkips(t *testing.T) {
 		// AttendeeUserID nil = accountless gifted recipient.
 	}
 
-	registrations := mock.Mock[ports.RegistrationRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	mock.When(registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(reg, nil)
 	// Upsert is stubbed to return a real emission: a non-nil return here
 	// would prove the skip did not happen (emission must stay nil).
 	mock.When(emissions.Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())).
 		ThenReturn(&models.BadgeEmission{ID: uuid.New()}, nil)
 
-	ops := newOps(t, nil, emissions, registrations, nil, nil, nil)
+	ops := newOps(t, ctrl, nil, emissions, registrations, nil, nil, nil)
 
 	emission, err := ops.EmitForConfirmedRegistration(context.Background(), regID)
 	if err != nil {
@@ -129,10 +130,10 @@ func TestEmitForConfirmedRegistration_AccountlessSkips(t *testing.T) {
 }
 
 func TestRevokeForRegistration(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	regID := uuid.New()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 
 	var revokedID uuid.UUID
 	var revokedReason string
@@ -143,7 +144,7 @@ func TestRevokeForRegistration(t *testing.T) {
 			return []any{nil}
 		})
 
-	ops := newOps(t, nil, emissions, nil, nil, nil, nil)
+	ops := newOps(t, ctrl, nil, emissions, nil, nil, nil, nil)
 
 	err := ops.RevokeForRegistration(context.Background(), regID, "cancelled")
 	if err != nil {
@@ -155,7 +156,7 @@ func TestRevokeForRegistration(t *testing.T) {
 }
 
 func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	regID := uuid.New()
 	reg := &models.Registration{
@@ -163,8 +164,8 @@ func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
 		Status: models.RegistrationStatusConfirmed,
 	}
 
-	registrations := mock.Mock[ports.RegistrationRepo]()
-	emissions := mock.Mock[ports.BadgeEmissionRepo]()
+	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
+	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 
 	mock.When(registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(reg, nil)
 
@@ -180,8 +181,8 @@ func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
 			return []any{em, nil}
 		})
 
-	jobs := &fakeJobs{}
-	ops := newOps(t, nil, emissions, registrations, nil, nil, jobs)
+	jobs, enqueued := recordJobs(t)
+	ops := newOps(t, ctrl, nil, emissions, registrations, nil, nil, jobs)
 
 	_, err := ops.EmitForConfirmedRegistration(context.Background(), regID)
 	if err != nil {
@@ -189,7 +190,7 @@ func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
 	}
 
 	// The badge was already emailed once: nothing is enqueued.
-	if len(jobs.enqueued) != 0 {
-		t.Errorf("want no job enqueued, got %+v", jobs.enqueued)
+	if len(enqueued.Values()) != 0 {
+		t.Errorf("want no job enqueued, got %+v", enqueued.Values())
 	}
 }

@@ -48,6 +48,44 @@ func (s *Sender) SendReset(ctx context.Context, actor *models.Actor, project *mo
 	return s.send(ctx, models.ResetEmailTemplateKind, models.PasswordResetActionTokenPurpose, actor, project)
 }
 
+// SendEmailChange enqueues the two dual-confirmation emails (one to the
+// actor's current email and one to newEmail) for an email-change request.
+func (s *Sender) SendEmailChange(ctx context.Context, actor *models.Actor, project *models.Project, newEmail, oldRawToken, newRawToken string) error {
+	if actor.Email == nil {
+		return fmt.Errorf("cannot send email_change email for actor %s: no email address", actor.ID)
+	}
+
+	baseDomain, appName, err := s.resolveBase(ctx, "email_change", project)
+	if err != nil {
+		return err
+	}
+
+	expiryHours := int(models.EmailChangeTTL.Hours())
+	err = s.enqueuer.Enqueue(ctx, SendEmailChangeArgs{
+		Target:      EmailChangeTargetOld,
+		ToEmail:     *actor.Email,
+		OldEmail:    *actor.Email,
+		NewEmail:    newEmail,
+		Token:       oldRawToken,
+		BaseDomain:  baseDomain,
+		AppName:     appName,
+		ExpiryHours: expiryHours,
+	})
+	if err != nil {
+		return err
+	}
+	return s.enqueuer.Enqueue(ctx, SendEmailChangeArgs{
+		Target:      EmailChangeTargetNew,
+		ToEmail:     newEmail,
+		OldEmail:    *actor.Email,
+		NewEmail:    newEmail,
+		Token:       newRawToken,
+		BaseDomain:  baseDomain,
+		AppName:     appName,
+		ExpiryHours: expiryHours,
+	})
+}
+
 func (s *Sender) send(
 	ctx context.Context,
 	kind models.EmailTemplateKind,
@@ -59,7 +97,7 @@ func (s *Sender) send(
 		return fmt.Errorf("cannot send %s email for actor %s: no email address", kind, actor.ID)
 	}
 
-	baseDomain, projectName, err := s.resolveBase(ctx, kind, project)
+	baseDomain, projectName, err := s.resolveBase(ctx, string(kind), project)
 	if err != nil {
 		return err
 	}
@@ -93,7 +131,7 @@ func (s *Sender) jobProjectID(actor *models.Actor, project *models.Project) *uui
 // resolveBase picks the link base: the project's domain for project
 // actors, APP_URL for platform actors. A project without a domain is a
 // misconfigured tenant — fail loudly rather than mail broken links.
-func (s *Sender) resolveBase(_ context.Context, kind models.EmailTemplateKind, project *models.Project) (baseDomain, projectName string, err error) {
+func (s *Sender) resolveBase(_ context.Context, kind string, project *models.Project) (baseDomain, projectName string, err error) {
 	if project == nil {
 		return s.appURL, s.appName, nil
 	}

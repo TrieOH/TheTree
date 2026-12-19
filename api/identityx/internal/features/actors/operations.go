@@ -8,14 +8,18 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"errors"
 	"time"
 	"uuid"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
 	Actors   ports.ActorRepo
+	Export   ports.ActorExportRepo
+	Profiles ports.ProfileRepo
 	Projects ports.ProjectRepo
 	Authz    *authz.Service
 }
@@ -150,4 +154,99 @@ func (o *Operations) BatchGetActors(ctx context.Context, projectID uuid.UUID, ac
 	}
 
 	return o.Actors.ListByIDs(ctx, projectID, unique)
+}
+
+// GetMyDataExport assembles the LGPD personal data export for the
+// authenticated human actor (platform or project-scoped). Sensitive
+// credentials (password hashes, OAuth tokens) are never included.
+func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataExport, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ident.Sub.Type != models.HumanActorType {
+		return nil, errs.ErrHumanOnly
+	}
+
+	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	if actor.Type != models.HumanActorType {
+		return nil, errs.ErrHumanOnly
+	}
+
+	profile, err := o.Profiles.Get(ctx, actor.ID)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			profile = nil
+		} else {
+			return nil, err
+		}
+	}
+
+	extIdentities, err := o.Export.ListExportExternalIdentities(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if extIdentities == nil {
+		extIdentities = []models.ExportedExternalIdentity{}
+	}
+
+	orgs := []models.ExportedOrganizationMembership{}
+	projs := []models.ExportedProjectMembership{}
+	if actor.ProjectID == nil {
+		orgs, err = o.Export.ListExportOrganizations(ctx, actor.ID)
+		if err != nil {
+			return nil, err
+		}
+		if orgs == nil {
+			orgs = []models.ExportedOrganizationMembership{}
+		}
+		projs, err = o.Export.ListExportProjects(ctx, actor.ID)
+		if err != nil {
+			return nil, err
+		}
+		if projs == nil {
+			projs = []models.ExportedProjectMembership{}
+		}
+	}
+
+	tosAcceptances, err := o.Export.ListExportTosAcceptances(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if tosAcceptances == nil {
+		tosAcceptances = []models.ExportedTosAcceptance{}
+	}
+
+	notifs, err := o.Export.ListExportNotifications(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if notifs == nil {
+		notifs = []models.ExportedNotification{}
+	}
+
+	return &models.AccountDataExport{
+		ExportedAt: time.Now().UTC(),
+		Actor: models.ExportedActor{
+			ID:            actor.ID,
+			ProjectID:     actor.ProjectID,
+			Email:         actor.Email,
+			AuthMethod:    actor.AuthMethod,
+			Type:          actor.Type,
+			VerifiedAt:    actor.VerifiedAt,
+			LastLoginAt:   actor.LastLoginAt,
+			CreatedAt:     actor.CreatedAt,
+			UpdatedAt:     actor.UpdatedAt,
+			DeactivatedAt: actor.DeactivatedAt,
+		},
+		Profile:            profile,
+		ExternalIdentities: extIdentities,
+		Organizations:      orgs,
+		Projects:           projs,
+		TosAcceptances:     tosAcceptances,
+		Notifications:      notifs,
+	}, nil
 }

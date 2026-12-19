@@ -350,24 +350,29 @@ func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, item
 // flipCancelled materializes the revert (D4), inside the revert tx:
 // registrations/product_purchases → cancelled.
 func (o *Operations) flipCancelled(ctx context.Context, items []models.PurchaseItem) error {
+	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
-			if item.RegistrationID == nil {
-				continue
-			}
-			_, err := o.Registrations.UpdateStatus(ctx, *item.RegistrationID, models.RegistrationStatusCancelled, nil)
-			if err != nil {
-				return err
+			if item.RegistrationID != nil {
+				regIDs = append(regIDs, *item.RegistrationID)
 			}
 		case models.PurchaseItemTypeProduct:
-			if item.ProductPurchaseID == nil {
-				continue
+			if item.ProductPurchaseID != nil {
+				ppIDs = append(ppIDs, *item.ProductPurchaseID)
 			}
-			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
+		}
+	}
+	if len(regIDs) > 0 {
+		_, err := o.Registrations.UpdateStatusBatch(ctx, regIDs, models.RegistrationStatusCancelled, nil)
+		if err != nil {
+			return err
+		}
+	}
+	if len(ppIDs) > 0 {
+		_, err := o.ProductPurchases.UpdateProductPurchaseStatuses(ctx, ppIDs, models.ProductPurchaseStatusCancelled, nil)
+		if err != nil {
+			return err
 		}
 	}
 	return nil

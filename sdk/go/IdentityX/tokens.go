@@ -1,6 +1,7 @@
 package idx
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -60,11 +61,21 @@ type JWKS struct {
 }
 
 type TokenService struct {
-	client      *Client
+	client *Client
+	// mu protects jwks, decodedKeys, and lastUpdated for brief in-memory reads
+	// and pointer swaps; it is never held across network I/O.
 	mu          sync.RWMutex
 	jwks        *JWKS
+	decodedKeys map[string]decodedJWK
 	lastUpdated time.Time
 	cacheTTL    time.Duration
+	// refreshMu serializes outbound JWKS fetches without blocking readers.
+	refreshMu sync.Mutex
+}
+
+type decodedJWK struct {
+	pub ed25519.PublicKey
+	err error
 }
 
 func (s *TokenService) GetJWKS(ctx context.Context, forceRefresh bool) (*JWKS, error) {
@@ -79,13 +90,18 @@ func (s *TokenService) GetJWKS(ctx context.Context, forceRefresh bool) (*JWKS, e
 		}
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// Serialize outbound refreshes under refreshMu so concurrent readers
+	// verifying tokens with cached keys never stall on network I/O.
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
 
 	if !forceRefresh {
-		// Re-check with write lock (another goroutine may have updated).
-		if s.jwks != nil && time.Since(s.lastUpdated) < s.cacheTTL {
-			return s.jwks, nil
+		s.mu.RLock()
+		cached := s.jwks
+		lastUpdated := s.lastUpdated
+		s.mu.RUnlock()
+		if cached != nil && time.Since(lastUpdated) < s.cacheTTL {
+			return cached, nil
 		}
 	}
 
@@ -95,15 +111,27 @@ func (s *TokenService) GetJWKS(ctx context.Context, forceRefresh bool) (*JWKS, e
 		SetResult(&res)
 	err := s.client.send(req, http.MethodGet, "/.well-known/jwks.json")
 	if err != nil {
-		if s.jwks != nil {
-			return s.jwks, nil // stale cache fallback on network error
+		s.mu.RLock()
+		fallback := s.jwks
+		s.mu.RUnlock()
+		if fallback != nil {
+			return fallback, nil // stale cache fallback on network error
 		}
 		return nil, err
 	}
 
+	decoded := make(map[string]decodedJWK, len(res.Keys))
+	for _, k := range res.Keys {
+		pub, decErr := s.decodeKey(k)
+		decoded[k.Kid] = decodedJWK{pub: pub, err: decErr}
+	}
+
+	s.mu.Lock()
 	s.jwks = &res
+	s.decodedKeys = decoded
 	s.lastUpdated = time.Now()
-	return s.jwks, nil
+	s.mu.Unlock()
+	return &res, nil
 }
 
 // ValidateToken parses and verifies the signature of a raw JWT string,
@@ -120,28 +148,7 @@ func (s *TokenService) ValidateToken(ctx context.Context, tokenStr string) (*jwt
 			return nil, &InvalidTokenError{Cause: errors.New("missing kid header")}
 		}
 
-		jwks, err := s.GetJWKS(ctx, false)
-		if err != nil {
-			return nil, err
-		}
-		for _, key := range jwks.Keys {
-			if key.Kid == kid {
-				return s.decodeKey(key)
-			}
-		}
-
-		// Not in cache — try a forced refresh once.
-		jwks, err = s.GetJWKS(ctx, true)
-		if err != nil {
-			return nil, err
-		}
-		for _, key := range jwks.Keys {
-			if key.Kid == kid {
-				return s.decodeKey(key)
-			}
-		}
-
-		return nil, &KeyNotFoundError{Kid: kid}
+		return s.keyFor(ctx, kid)
 	}
 
 	token, err := jwt.Parse(tokenStr, keyFunc)
@@ -151,7 +158,7 @@ func (s *TokenService) ValidateToken(ctx context.Context, tokenStr string) (*jwt
 	return token, nil
 }
 
-func (s *TokenService) decodeKey(key JWK) (any, error) {
+func (s *TokenService) decodeKey(key JWK) (ed25519.PublicKey, error) {
 	if key.Kty != "OKP" || key.Crv != "Ed25519" {
 		return nil, &UnsupportedKeyError{Kty: key.Kty, Crv: key.Crv}
 	}
@@ -171,32 +178,59 @@ func (s *TokenService) decodeKey(key JWK) (any, error) {
 	return ed25519.PublicKey(pubBytes), nil
 }
 
+// accessVerifyParser is immutable and safe for concurrent use; VerifyAccessToken
+// validates time claims itself via checkClaims so it returns typed errors.
+var accessVerifyParser = jwt.NewParser(
+	jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
+	jwt.WithoutClaimsValidation(),
+)
+
+var accessJTIToken = []byte(`"access_jti"`)
+
+type verifyAccessClaims struct {
+	*AccessClaims
+
+	isRefresh bool
+}
+
+func (v *verifyAccessClaims) UnmarshalJSON(data []byte) error {
+	err := json.Unmarshal(data, v.AccessClaims)
+	if err != nil {
+		return err
+	}
+	if bytes.Contains(data, accessJTIToken) {
+		var probe struct {
+			Sub struct {
+				AccessJTI *string `json:"access_jti"`
+			} `json:"subject"`
+		}
+		err = json.Unmarshal(data, &probe)
+		if err != nil {
+			return err
+		}
+		v.isRefresh = probe.Sub.AccessJTI != nil
+	}
+	return nil
+}
+
 // VerifyAccessToken fully validates a raw access token string: signature,
 // expiry, nbf, issuer, audience and, when pinned, domain. Returns the parsed AccessClaims on success.
 func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (*AccessClaims, error) {
 	claims := &AccessClaims{}
-
-	// Parse unverified first to extract kid so we can fetch the right key
-	// without validating claims we haven't checked yet.
-	parser := jwt.NewParser(jwt.WithoutClaimsValidation())
-	token, _, err := parser.ParseUnverified(tokenStr, claims)
-	if err != nil {
-		return nil, &InvalidTokenError{Cause: err}
-	}
-
-	kid, ok := token.Header["kid"].(string)
-	if !ok || kid == "" {
-		return nil, &InvalidTokenError{Cause: errors.New("missing kid header")}
-	}
+	wrapped := &verifyAccessClaims{AccessClaims: claims}
 
 	keyFunc := func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodEd25519); !ok {
 			return nil, &InvalidTokenError{Cause: fmt.Errorf("unexpected signing method: %T", token.Method)}
 		}
+		kid, ok := token.Header["kid"].(string)
+		if !ok || kid == "" {
+			return nil, &InvalidTokenError{Cause: errors.New("missing kid header")}
+		}
 		return s.keyFor(ctx, kid)
 	}
 
-	token, err = jwt.ParseWithClaims(tokenStr, claims, keyFunc)
+	token, err := accessVerifyParser.ParseWithClaims(tokenStr, wrapped, keyFunc)
 	if err != nil {
 		return nil, &InvalidTokenError{Cause: err}
 	}
@@ -209,42 +243,54 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 		return nil, err
 	}
 
-	err = ensureNotRefresh(parser, tokenStr)
-	if err != nil {
-		return nil, err
+	if wrapped.isRefresh {
+		return nil, &InvalidTokenError{Cause: errors.New("a refresh token is not an access token")}
 	}
 
 	return claims, nil
 }
 
-// keyFor is the public key with id kid, from the cached JWKS or, when the
-// cache doesn't have it, from one forced refresh.
+// keyFor returns the pre-decoded public key for kid from the cached JWKS, or
+// performs one forced refresh on a miss.
 func (s *TokenService) keyFor(ctx context.Context, kid string) (any, error) {
+	if key, ok := s.lookupCachedKey(kid, false); ok {
+		return key.pub, key.err
+	}
 	for _, force := range []bool{false, true} {
-		jwks, err := s.GetJWKS(ctx, force)
+		_, err := s.GetJWKS(ctx, force)
 		if err != nil {
 			return nil, err
 		}
-		for _, key := range jwks.Keys {
-			if key.Kid == kid {
-				return s.decodeKey(key)
-			}
+		if key, ok := s.lookupCachedKey(kid, true); ok {
+			return key.pub, key.err
 		}
 	}
 	return nil, &KeyNotFoundError{Kid: kid}
+}
+
+func (s *TokenService) lookupCachedKey(kid string, allowStale bool) (decodedJWK, bool) {
+	s.mu.RLock()
+	hasJWKS := s.jwks != nil && (allowStale || time.Since(s.lastUpdated) < s.cacheTTL)
+	key, ok := s.decodedKeys[kid]
+	s.mu.RUnlock()
+	if !hasJWKS || !ok {
+		return decodedJWK{}, false
+	}
+	return key, true
 }
 
 // checkClaims checks a verified token's claims: expiry, nbf, issuer,
 // audience and, when pinned, domain.
 func (s *TokenService) checkClaims(claims *AccessClaims) error {
 	// Time validation.
+	// A token without exp never expired: it is malformed, and calling it
+	// expired would tell the client to refresh instead of re-authenticating.
+	if claims.ExpiresAt == nil {
+		return &InvalidTokenError{Cause: errors.New("missing exp claim")}
+	}
 	now := time.Now()
-	if claims.ExpiresAt == nil || now.After(claims.ExpiresAt.Time) {
-		expAt := time.Time{}
-		if claims.ExpiresAt != nil {
-			expAt = claims.ExpiresAt.Time
-		}
-		return &TokenExpiredError{ExpiredAt: expAt}
+	if now.After(claims.ExpiresAt.Time) {
+		return &TokenExpiredError{ExpiredAt: claims.ExpiresAt.Time}
 	}
 	if claims.NotBefore != nil && now.Before(claims.NotBefore.Time) {
 		return &TokenNotYetValidError{ValidAt: claims.NotBefore.Time}
@@ -267,27 +313,6 @@ func (s *TokenService) checkClaims(claims *AccessClaims) error {
 			got = *claims.Sub.Domain
 		}
 		return &InvalidDomainError{Got: got, Expected: s.client.domain}
-	}
-	return nil
-}
-
-// ensureNotRefresh refuses a refresh token: it is signed by the same key and
-// decodes into AccessClaims without error, but only it carries
-// subject.access_jti.
-func ensureNotRefresh(parser *jwt.Parser, tokenStr string) error {
-	probe := &struct {
-		jwt.RegisteredClaims
-
-		Sub struct {
-			AccessJTI *string `json:"access_jti"`
-		} `json:"subject"`
-	}{}
-	_, _, err := parser.ParseUnverified(tokenStr, probe)
-	if err != nil {
-		return &InvalidTokenError{Cause: err}
-	}
-	if probe.Sub.AccessJTI != nil {
-		return &InvalidTokenError{Cause: errors.New("a refresh token is not an access token")}
 	}
 	return nil
 }

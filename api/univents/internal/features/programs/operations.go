@@ -254,15 +254,30 @@ func (o *Operations) Deregister(ctx context.Context, occurrenceID, userID uuid.U
 }
 
 func (o *Operations) GetOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramOccurrence, error) {
-	return o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
+	occ, err := o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Occurrence(occ.ID), cachetags.ProgramOccurrences(occ.ProgramID), cachetags.EditionOccurrences(occ.EditionID))
+	return occ, nil
 }
 
 func (o *Operations) GetProgram(ctx context.Context, programID uuid.UUID) (*models.Program, error) {
-	return o.Programs.GetByID(ctx, programID)
+	program, err := o.Programs.GetByID(ctx, programID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Program(program.ID), cachetags.EditionPrograms(program.EditionID))
+	return program, nil
 }
 
 func (o *Operations) ListProgramOccurrences(ctx context.Context, programID uuid.UUID) ([]models.ProgramOccurrence, error) {
-	return o.Occurrences.ListOccurrencesByProgram(ctx, programID)
+	occurrences, err := o.Occurrences.ListOccurrencesByProgram(ctx, programID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.ProgramOccurrences(programID))
+	return occurrences, nil
 }
 
 func (o *Operations) ListOccurrencesByEdition(ctx context.Context, editionID uuid.UUID) ([]models.ProgramOccurrence, error) {
@@ -574,19 +589,19 @@ func (o *Operations) PatchProgram(ctx context.Context, req models.PatchProgramRe
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EditionPrograms(program.EditionID))
+	httpcache.Purge(ctx, cachetags.Program(program.ID), cachetags.EditionPrograms(program.EditionID))
 	return program, nil
 }
 
 // DeleteProgram is the deleteProgram route: deleteProgram, then a purge of
-// the edition's programs and occurrences.
+// the program, its occurrences, and the edition's lists.
 func (o *Operations) DeleteProgram(ctx context.Context, programID uuid.UUID) (*models.Program, error) {
 	program, err := o.deleteProgram(ctx, programID)
 	if err != nil {
 		return nil, err
 	}
-	// Deleting a program may take its occurrences with it.
-	httpcache.Purge(ctx, cachetags.EditionPrograms(program.EditionID), cachetags.EditionOccurrences(program.EditionID))
+	// Deleting a program may take its occurrences (and cert template links) with it.
+	httpcache.Purge(ctx, cachetags.Program(program.ID), cachetags.ProgramOccurrences(program.ID), cachetags.EditionPrograms(program.EditionID), cachetags.EditionOccurrences(program.EditionID))
 	return program, nil
 }
 
@@ -602,35 +617,35 @@ func (o *Operations) ListEditionPrograms(ctx context.Context, editionID uuid.UUI
 }
 
 // CreateProgramOccurrence is the createProgramOccurrence route:
-// CreateOccurrence, then a purge of the edition's occurrences.
+// CreateOccurrence, then a purge of the program's and edition's occurrences.
 func (o *Operations) CreateProgramOccurrence(ctx context.Context, payload models.CreateProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
 	occurrence, err := o.CreateOccurrence(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EditionOccurrences(occurrence.EditionID))
+	httpcache.Purge(ctx, cachetags.ProgramOccurrences(occurrence.ProgramID), cachetags.EditionOccurrences(occurrence.EditionID))
 	return occurrence, nil
 }
 
 // PatchOccurrence is the patchOccurrence route: patchOccurrence, then a purge
-// of the edition's occurrences.
+// of the occurrence, its program's occurrences, and the edition's occurrences.
 func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
 	occurrence, err := o.patchOccurrence(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EditionOccurrences(occurrence.EditionID))
+	httpcache.Purge(ctx, cachetags.Occurrence(occurrence.ID), cachetags.ProgramOccurrences(occurrence.ProgramID), cachetags.EditionOccurrences(occurrence.EditionID))
 	return occurrence, nil
 }
 
 // DeleteOccurrence is the deleteOccurrence route: deleteOccurrence, then a
-// purge of the edition's occurrences.
+// purge of the occurrence, its program's occurrences, and the edition's occurrences.
 func (o *Operations) DeleteOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramOccurrence, error) {
 	occurrence, err := o.deleteOccurrence(ctx, occurrenceID)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EditionOccurrences(occurrence.EditionID))
+	httpcache.Purge(ctx, cachetags.Occurrence(occurrence.ID), cachetags.ProgramOccurrences(occurrence.ProgramID), cachetags.EditionOccurrences(occurrence.EditionID))
 	return occurrence, nil
 }
 

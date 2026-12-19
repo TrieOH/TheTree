@@ -45,7 +45,7 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 		return nil, errs.ErrInvalidAPIKey
 	}
 
-	apiKey, err := o.APIKeys.GetByPrefix(ctx, key.DisplayPrefix)
+	apiKey, actor, err := o.APIKeys.GetWithActorByPrefix(ctx, key.DisplayPrefix)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
@@ -65,16 +65,6 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 		return nil, errs.ErrAPIKeyExpired
 	}
 
-	actor, err := o.Actors.GetByID(ctx, apiKey.SubjectID)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			telemetry.Log().WarnContext(ctx, "actor lookup failed", slog.String("prefix", key.DisplayPrefix), slog.String("subject_id", apiKey.SubjectID.String()), telemetry.Err(err))
-			return nil, errs.ErrInvalidAPIKey
-		}
-		telemetry.Log().ErrorContext(ctx, "actor lookup error", slog.String("prefix", key.DisplayPrefix), slog.String("subject_id", apiKey.SubjectID.String()), telemetry.Err(err))
-		return nil, err
-	}
-
 	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix))
 	return &models.Identity{
 		Sub: models.Subject{
@@ -89,6 +79,7 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 			Type: models.APIKeyCredentialType,
 			Raw:  rawKey,
 		},
+		HasPassword: actor.PasswordHash != nil,
 	}, nil
 }
 

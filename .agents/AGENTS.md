@@ -1,6 +1,6 @@
 # TheTree / TrieOH — Agent Guide
 
-> Last updated 2026-12-15. Hand-curated; update as the project evolves.
+> Last updated 2026-12-19. Hand-curated; update as the project evolves.
 
 TheTree is the monorepo for **TrieOH**, holding four Go backends, their web apps (React and SolidJS 2.x), shared libraries/SDKs, and the release pipeline. Production backends run on **Cloudflare Containers** behind Workers (`api/<svc>/cloudflare/`); front-ends deploy to **Cloudflare Workers** or **Cloudflare Pages**. Local dev runs via Docker Compose (`compose.yml`) and `just`.
 
@@ -83,6 +83,16 @@ Run `just` with no arguments to list all recipes. Key commands:
 - `just lint [target]` — `golangci-lint`
 - `just e2e [target]` — Robot Framework e2e suites (`all`, `api`, `ui`, or path under `e2e/suites`)
 - `bun run --filter <pkg> <script>` / `bun tsc` / `bun check:boundaries` — front-end workspace scripts (run from the root, so bunfig.toml puts them on Bun)
+
+## Testing
+
+Go tests use Mockio (`github.com/ovechkin-dm/mockio/v2`) for test doubles. Don't hand-write fakes, stubs, spies or in-memory repos for a port, not even a one-method one.
+
+- Unit tests mock every port: `mock.Mock[ports.X](ctrl)`, `mock.When(...).ThenReturn/ThenAnswer`, `mock.Verify`, `mock.Captor`. `api/identityx/internal/features/authn/register_tos_test.go` is a good one to copy.
+- Mockio answers with the first stub that matches. Register specific stubs before catch-alls, or give the catch-all a `mock.CreateMatcher` that skips the seeded values (see `api/univents/internal/features/checkouts/seams_test.go`).
+- Tests that need a real database (`_integration_test.go`, `_db_test.go`) use the real repos via `lib/go/testdb` and `internal/testrepos`, and Mockio for the other seams.
+- Calls to an outside HTTP API go to an `httptest.Server`, never a hand-written `http.RoundTripper` (see `api/payssage/internal/providers/mercado_pago_provider/mp_server_test.go`).
+- Exceptions: the lifecycle oracle tests in IdentityX's `internal/keys` and `internal/tokens` keep their model store on purpose, and the pgx query counters in perf tests aren't test doubles.
 
 ## Commits & Hooks
 

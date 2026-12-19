@@ -13,8 +13,8 @@ type AuthMethod string
 const (
 	PasswordAuthMethod AuthMethod = "password"
 	APIKeyAuthMethod   AuthMethod = "api_key"
-	GoogleAuthMethod   AuthMethod = "google_auth"
-	GithubAuthMethod   AuthMethod = "github_auth"
+	GoogleAuthMethod   AuthMethod = "google"
+	GithubAuthMethod   AuthMethod = "github"
 )
 
 type ActorType string

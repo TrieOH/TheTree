@@ -5,6 +5,8 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
+	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profile_schemas"
@@ -20,6 +22,8 @@ type operations struct {
 	apiKeys        *api_keys.Operations
 	authn          *authn.Operations
 	emailTemplates *email_templates.Operations
+	invitations    *invitations.Operations
+	notifications  *notifications.Operations
 	oauthProviders *oauth_providers.Operations
 	organizations  *organizations.Operations
 	profileSchemas *profile_schemas.Operations
@@ -36,6 +40,8 @@ func serverFrom(ops operations) *server {
 		api_keys.NewHandlers(ops.apiKeys),
 		authn.NewHandlers(ops.authn),
 		email_templates.NewHandlers(ops.emailTemplates),
+		invitations.NewHandlers(ops.invitations),
+		notifications.NewHandlers(ops.notifications),
 		oauth_providers.NewHandlers(ops.oauthProviders),
 		organizations.NewHandlers(ops.organizations),
 		profile_schemas.NewHandlers(ops.profileSchemas),

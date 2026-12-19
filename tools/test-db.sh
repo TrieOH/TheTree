@@ -15,7 +15,7 @@ set -euo pipefail
 
 name=thetree-testdb
 port="${TEST_DB_PORT:-55432}"
-image=postgres:18-alpine
+image=postgres:19-alpine
 
 if [ "${1:-}" = "down" ]; then
 	docker rm -f "$name" >/dev/null 2>&1 || true

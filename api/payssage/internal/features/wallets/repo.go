@@ -75,6 +75,17 @@ func (repo *Repo) GetRole(ctx context.Context, actorID, walletID uuid.UUID) (mod
 	return models.OrganizationRole(role), nil
 }
 
+func (repo *Repo) GetEffectiveRole(ctx context.Context, actorID, walletID uuid.UUID) (models.OrganizationRole, error) {
+	row, err := repo.db(ctx).GetWalletEffectiveRole(ctx, sqlc.GetWalletEffectiveRoleParams{
+		ActorID:  actorID,
+		WalletID: walletID,
+	})
+	if err != nil {
+		return "", repo.dbe(err)
+	}
+	return models.OrganizationRole(row.EffectiveRole), nil
+}
+
 func (repo *Repo) List(ctx context.Context, ownerID uuid.UUID) ([]models.Wallet, error) {
 	sqlcWallets, err := repo.db(ctx).ListWallets(ctx, ownerID)
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)

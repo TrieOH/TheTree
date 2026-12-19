@@ -4,98 +4,21 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
-	"net/http"
 	"strings"
 	"testing"
 	"unicode/utf8"
 	"uuid"
 
-	"payssage/errs"
-	"payssage/internal/config"
 	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
-	"payssage/ports"
-
-	"github.com/TrieOH/ts/kit/database"
-
-	"resty.dev/v3"
 )
-
-// stubRoundTripper serves a canned MercadoPago response and captures the
-// request body so tests can assert what payssage actually sent.
-type stubRoundTripper struct {
-	body string
-	req  chan map[string]any
-	url  chan string
-}
-
-func (s *stubRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		return nil, err
-	}
-	var payload map[string]any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber() // keep "50.00" as json.Number so assertions compare exact strings
-	_ = dec.Decode(&payload)
-	if s.req != nil {
-		s.req <- payload
-	}
-	if s.url != nil {
-		s.url <- r.URL.Path
-	}
-	return &http.Response{
-		StatusCode: http.StatusCreated,
-		Status:     "201 Created",
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(bytes.NewBufferString(s.body)),
-		Request:    r,
-	}, nil
-}
-
-type fakeSellers struct {
-	ports.SellerRepo
-
-	seller *models.Seller
-}
-
-func (f *fakeSellers) GetByID(_ context.Context, _ uuid.UUID) (*models.Seller, error) {
-	if f.seller == nil {
-		return nil, &database.NotFoundError{Named: errs.ErrSellerNotFound}
-	}
-	return f.seller, nil
-}
-
-type fakeWallets struct {
-	ports.WalletRepo
-
-	wallet *models.Wallet
-}
-
-func (f *fakeWallets) GetByID(_ context.Context, _ uuid.UUID) (*models.Wallet, error) {
-	if f.wallet == nil {
-		return nil, &database.NotFoundError{Named: errs.ErrWalletNotFound}
-	}
-	return f.wallet, nil
-}
-
-type fakeIntents struct{ ports.IntentRepo }
-type fakeCollectors struct{ ports.CollectorRepo }
 
 const mpApproved = `{"id": 123456789, "status": "approved", "status_detail": "accredited"}`
 
-func newCheckoutTestProvider(wallet *models.Wallet, seller *models.Seller) (*Provider, *stubRoundTripper) {
-	stub := &stubRoundTripper{body: mpApproved, req: make(chan map[string]any, 1)}
-	p := &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    &fakeSellers{seller: seller},
-		wallets:    &fakeWallets{wallet: wallet},
-		httpClient: resty.New().SetTransport(stub),
-	}
-	return p, stub
+func newCheckoutTestProvider(t *testing.T, wallet *models.Wallet, seller *models.Seller) (*Provider, *mpServer) {
+	t.Helper()
+	mp := newMP(t, created(mpApproved))
+	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller), wallets: walletRepo(t, wallet)}), mp
 }
 
 func testSeller(walletID uuid.UUID) *models.Seller {
@@ -142,7 +65,7 @@ const pixCheckoutData = `{
 // marketplace_fee_bps).
 func TestCheckout_AppliesWalletFee(t *testing.T) {
 	walletID := uuid.New()
-	p, stub := newCheckoutTestProvider(
+	p, mp := newCheckoutTestProvider(t,
 		&models.Wallet{ID: walletID, FeeBps: 500},
 		testSeller(walletID),
 	)
@@ -152,7 +75,7 @@ func TestCheckout_AppliesWalletFee(t *testing.T) {
 		t.Fatalf("Checkout: %v", err)
 	}
 
-	body := <-stub.req
+	body := mp.last(t).body
 	if got := body["application_fee"]; got != json.Number("50.00") {
 		t.Errorf("application_fee = %v, want 50.00 (5%% of R$1000.00)", got)
 	}
@@ -175,7 +98,7 @@ func TestCheckout_WalletFeeWinsOverRequestFee(t *testing.T) {
 	  "marketplace_fee_bps": 100,
 	  "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
 	}`
-	p, stub := newCheckoutTestProvider(
+	p, mp := newCheckoutTestProvider(t,
 		&models.Wallet{ID: walletID, FeeBps: 500},
 		testSeller(walletID),
 	)
@@ -185,7 +108,7 @@ func TestCheckout_WalletFeeWinsOverRequestFee(t *testing.T) {
 		t.Fatalf("Checkout: %v", err)
 	}
 
-	body := <-stub.req
+	body := mp.last(t).body
 	if got := body["application_fee"]; got != json.Number("50.00") {
 		t.Errorf("application_fee = %v, want 50.00 (wallet fee wins over caller's 100bps)", got)
 	}
@@ -202,7 +125,7 @@ func TestCheckout_RequestFeeWhenWalletHasNone(t *testing.T) {
 	  "marketplace_fee_bps": 300,
 	  "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
 	}`
-	p, stub := newCheckoutTestProvider(
+	p, mp := newCheckoutTestProvider(t,
 		&models.Wallet{ID: walletID, FeeBps: 0},
 		testSeller(walletID),
 	)
@@ -212,7 +135,7 @@ func TestCheckout_RequestFeeWhenWalletHasNone(t *testing.T) {
 		t.Fatalf("Checkout: %v", err)
 	}
 
-	body := <-stub.req
+	body := mp.last(t).body
 	if got := body["application_fee"]; got != json.Number("30.00") {
 		t.Errorf("application_fee = %v, want 30.00 (caller's 300bps when wallet has no fee)", got)
 	}
@@ -238,15 +161,10 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
   "money_release_date": "2026-08-19T03:00:00.000-04:00",
   "money_release_status": "released"
 }`
-	stub := &stubRoundTripper{body: body, req: make(chan map[string]any, 1)}
-	p := &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    &fakeSellers{seller: testSeller(walletID)},
-		wallets:    &fakeWallets{wallet: &models.Wallet{ID: walletID, FeeBps: 500}},
-		httpClient: resty.New().SetTransport(stub),
-	}
+	p := newProvider(t, newMP(t, created(body)), deps{
+		sellers: sellerRepo(t, testSeller(walletID)),
+		wallets: walletRepo(t, &models.Wallet{ID: walletID, FeeBps: 500}),
+	})
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	err := p.Checkout(context.Background(), intent, json.RawMessage(pixCheckoutData))
@@ -275,7 +193,7 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
 
 func TestCheckout_PixPinsShape(t *testing.T) {
 	walletID := uuid.New()
-	p, stub := newCheckoutTestProvider(
+	p, mp := newCheckoutTestProvider(t,
 		&models.Wallet{ID: walletID, FeeBps: 500},
 		testSeller(walletID),
 	)
@@ -285,7 +203,7 @@ func TestCheckout_PixPinsShape(t *testing.T) {
 		t.Fatalf("Checkout: %v", err)
 	}
 
-	body := <-stub.req
+	body := mp.last(t).body
 	if got := body["application_fee"]; got != json.Number("50.00") {
 		t.Errorf("application_fee = %v, want 50.00", got)
 	}

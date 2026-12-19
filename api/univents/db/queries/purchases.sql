@@ -1,11 +1,23 @@
 -- name: CreatePurchase :one
-INSERT INTO purchases (edition_id, purchaser_id, status, status_reason, total_cents, currency, payment_method, payssage_seller_id, payssage_intent_id, payer_email, qr_code, qr_code_base64, expires_at, river_job_id)
-VALUES (@edition_id, @purchaser_id, @status, @status_reason, @total_cents, @currency, @payment_method, @payssage_seller_id, @payssage_intent_id, @payer_email, @qr_code, @qr_code_base64, @expires_at, @river_job_id)
+INSERT INTO purchases (edition_id, purchaser_id, status, status_reason, total_cents, currency, payment_method, payssage_seller_id, payssage_intent_id, payer_email, qr_code, qr_code_base64, expires_at)
+VALUES (@edition_id, @purchaser_id, @status, @status_reason, @total_cents, @currency, @payment_method, @payssage_seller_id, @payssage_intent_id, @payer_email, @qr_code, @qr_code_base64, @expires_at)
 RETURNING *;
 
 -- name: CreatePurchaseItem :one
 INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_price_cents, registration_id, product_purchase_id)
 VALUES (@purchase_id, @item_type, @item_id, @quantity, @unit_price_cents, @registration_id, @product_purchase_id)
+RETURNING *;
+
+-- name: CreatePurchaseItems :many
+INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_price_cents, registration_id, product_purchase_id)
+SELECT
+    @purchase_id,
+    unnest(@item_types::text[]),
+    unnest(@item_ids::uuid[]),
+    unnest(@quantities::int[]),
+    unnest(@unit_price_cents::bigint[]),
+    NULLIF(unnest(@registration_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
+    NULLIF(unnest(@product_purchase_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid)
 RETURNING *;
 
 -- name: GetPurchaseByID :one
@@ -63,18 +75,6 @@ SET
     updated_at    = now()
 WHERE id = @id
   AND status = @from_status
-  AND deleted_at IS NULL
-RETURNING *;
-
--- name: UpdatePurchaseRiverJob :one
--- Stores the expiry job's river id on the purchase (checkout, split 7): the
--- job is enqueued with river.InsertTx inside the checkout tx, then this
--- write links it so the webhook receiver can cancel it on approve.
-UPDATE purchases
-SET
-    river_job_id = @river_job_id,
-    updated_at   = now()
-WHERE id = @id
   AND deleted_at IS NULL
 RETURNING *;
 

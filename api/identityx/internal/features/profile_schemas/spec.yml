@@ -6,6 +6,7 @@ paths:
     get:
       tags: [profile_schemas]
       operationId: getPlatformProfileSchema
+      x-cache: shared
       summary: Get the platform-wide profile schema
       description: |
         Fetches the platform-wide JSON Schema used to validate actor
@@ -42,7 +43,7 @@ paths:
                   full_name:
                     type: string
               active: true
-      x-problems: [insufficient-role, not-found, platform-schema-version-exists, profile-schema-version-exists, project-profile-schema-exists]
+      x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:
         '200':
           description: Schema upserted
@@ -55,6 +56,7 @@ paths:
     get:
       tags: [profile_schemas]
       operationId: getProjectProfileSchema
+      x-cache: shared
       summary: Get the project profile schema
       description: |
         Fetches the JSON Schema used to validate actor profiles within
@@ -88,7 +90,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpsertProfileSchemaRequest'
-      x-problems: [insufficient-role, not-found, platform-schema-version-exists, profile-schema-version-exists, project-profile-schema-exists]
+      x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:
         '200':
           description: Schema upserted

@@ -18,12 +18,28 @@ var (
 
 	//go:embed emails/tos.html
 	tosEmailHTML string
+
+	//go:embed emails/org_invite.html
+	orgInviteEmailHTML string
+
+	//go:embed emails/project_invite.html
+	projectInviteEmailHTML string
+
+	//go:embed emails/email_change_old.html
+	emailChangeOldHTML string
+
+	//go:embed emails/email_change_new.html
+	emailChangeNewHTML string
 )
 
 // Defaults are validated at init: a broken embedded template fails boot,
 // not the first send.
 func init() {
-	for _, src := range []string{verifyEmailHTML, resetEmailHTML, tosEmailHTML} {
+	for _, src := range []string{
+		verifyEmailHTML, resetEmailHTML, tosEmailHTML,
+		orgInviteEmailHTML, projectInviteEmailHTML,
+		emailChangeOldHTML, emailChangeNewHTML,
+	} {
 		template.Must(template.New("default").Parse(src))
 	}
 }
@@ -36,3 +52,17 @@ func ResetEmailBody() string { return resetEmailHTML }
 
 // TosEmailBody returns the built-in ToS-change notification template source.
 func TosEmailBody() string { return tosEmailHTML }
+
+// OrgInviteEmailBody returns the built-in organization invitation template source.
+func OrgInviteEmailBody() string { return orgInviteEmailHTML }
+
+// ProjectInviteEmailBody returns the built-in project invitation template source.
+func ProjectInviteEmailBody() string { return projectInviteEmailHTML }
+
+// EmailChangeOldBody returns the built-in template sent to the actor's current
+// email address during a dual-confirmation email change.
+func EmailChangeOldBody() string { return emailChangeOldHTML }
+
+// EmailChangeNewBody returns the built-in template sent to the actor's new
+// email address during a dual-confirmation email change.
+func EmailChangeNewBody() string { return emailChangeNewHTML }

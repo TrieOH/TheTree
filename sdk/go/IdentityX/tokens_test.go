@@ -80,6 +80,55 @@ func TestVerifyAccessTokenAcceptsAccessToken(t *testing.T) {
 	}
 }
 
+// Regression for #221: time claims must come back as their own typed
+// errors. The Backends answer token-expired only for *TokenExpiredError, so
+// an expired token wrapped in *InvalidTokenError (what jwt.ParseWithClaims
+// with claims validation on does) turns every expiry into invalid-token and
+// clients log out instead of refreshing.
+func TestVerifyAccessTokenTimeClaims(t *testing.T) {
+	v := newVerifier(t)
+	sign := func(edit func(*jwt.RegisteredClaims)) string {
+		reg := v.registered()
+		edit(&reg)
+		return v.sign(t, &AccessClaims{RegisteredClaims: reg, Sub: AccessSub{ID: uuid.New(), Type: "human"}})
+	}
+
+	t.Run("expired", func(t *testing.T) {
+		exp := time.Now().Add(-time.Minute).Truncate(time.Second)
+		token := sign(func(r *jwt.RegisteredClaims) { r.ExpiresAt = jwt.NewNumericDate(exp) })
+		_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
+		got, ok := errors.AsType[*TokenExpiredError](err)
+		if !ok {
+			t.Fatalf("err = %T (%v), want *TokenExpiredError", err, err)
+		}
+		if !got.ExpiredAt.Equal(exp) {
+			t.Fatalf("ExpiredAt = %v, want %v", got.ExpiredAt, exp)
+		}
+		if _, ok := errors.AsType[*InvalidTokenError](err); ok {
+			t.Fatal("an expired token must not also be an *InvalidTokenError")
+		}
+	})
+
+	t.Run("not yet valid", func(t *testing.T) {
+		token := sign(func(r *jwt.RegisteredClaims) { r.NotBefore = jwt.NewNumericDate(time.Now().Add(time.Hour)) })
+		_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
+		if _, ok := errors.AsType[*TokenNotYetValidError](err); !ok {
+			t.Fatalf("err = %T (%v), want *TokenNotYetValidError", err, err)
+		}
+	})
+
+	t.Run("missing exp", func(t *testing.T) {
+		token := sign(func(r *jwt.RegisteredClaims) { r.ExpiresAt = nil })
+		_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
+		if _, ok := errors.AsType[*InvalidTokenError](err); !ok {
+			t.Fatalf("err = %T (%v), want *InvalidTokenError", err, err)
+		}
+		if _, ok := errors.AsType[*TokenExpiredError](err); ok {
+			t.Fatal("a token without exp is malformed, not expired")
+		}
+	})
+}
+
 func TestVerifyAccessTokenRejectsRefreshToken(t *testing.T) {
 	v := newVerifier(t)
 	token := v.sign(t, &RefreshClaims{RegisteredClaims: v.registered(), Sub: RefreshSub{ID: uuid.New(), AccessJTI: uuid.New()}})

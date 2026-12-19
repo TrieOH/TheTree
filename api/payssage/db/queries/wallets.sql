@@ -14,6 +14,21 @@ FROM wallets
 WHERE id = @id
   AND owner_id = @actor_id;
 
+-- name: GetWalletEffectiveRole :one
+-- Checks wallet existence and resolves the caller's effective role (direct
+-- owner, or role in the wallet's organization) in a single round trip.
+SELECT
+    w.id,
+    CASE
+        WHEN w.owner_id = @actor_id THEN 'owner'
+        ELSE COALESCE(om.role, '')
+    END::text AS effective_role
+FROM wallets w
+LEFT JOIN org_members om
+       ON om.organization_id = w.organization_id
+      AND om.member_id = @actor_id
+WHERE w.id = @wallet_id;
+
 -- name: ListWallets :many
 SELECT *
 FROM wallets

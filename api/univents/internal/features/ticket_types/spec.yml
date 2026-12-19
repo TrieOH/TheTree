@@ -64,6 +64,7 @@ paths:
     get:
       tags: [ticket_types]
       operationId: getTicketType
+      x-cache: shared
       summary: Get a ticket type
       description: Fetches a single ticket type. Public.
       security: []

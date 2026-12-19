@@ -13,7 +13,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 // adminCtx carries an admin identity so authorizeAdmin passes.
@@ -25,9 +26,9 @@ func adminCtx() context.Context {
 	})
 }
 
-func stubAdminOps(t *testing.T, templates ports.EmailTemplateRepo) *Operations {
+func stubAdminOps(t *testing.T, ctrl *matchers.MockController, templates ports.EmailTemplateRepo) *Operations {
 	t.Helper()
-	projects := mock.Mock[ports.ProjectRepo]()
+	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	_ = mock.When(projects.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenAnswer(func(args []any) []any {
 			return []any{&models.Project{ID: args[1].(uuid.UUID)}, nil}
@@ -35,13 +36,13 @@ func stubAdminOps(t *testing.T, templates ports.EmailTemplateRepo) *Operations {
 	_ = mock.When(projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.ProjectRoleAdmin, nil)
 
-	ops := New(Deps{Templates: templates, Authz: authz.New(mock.Mock[ports.OrganizationRepo](), projects, mock.Mock[ports.PlatformRolesRepo]())})
+	ops := New(Deps{Templates: templates, Authz: authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl))})
 	return ops
 }
 
 func TestUpsertRejectsTemplateWithoutActionURL(t *testing.T) {
-	mock.SetUp(t)
-	ops := stubAdminOps(t, mock.Mock[ports.EmailTemplateRepo]())
+	ctrl := mock.NewMockController(t)
+	ops := stubAdminOps(t, ctrl, mock.Mock[ports.EmailTemplateRepo](ctrl))
 
 	_, err := ops.PutEmailTemplate(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
 		"Verify your email",
@@ -53,8 +54,8 @@ func TestUpsertRejectsTemplateWithoutActionURL(t *testing.T) {
 }
 
 func TestUpsertRejectsBrokenTemplate(t *testing.T) {
-	mock.SetUp(t)
-	ops := stubAdminOps(t, mock.Mock[ports.EmailTemplateRepo]())
+	ctrl := mock.NewMockController(t)
+	ops := stubAdminOps(t, ctrl, mock.Mock[ports.EmailTemplateRepo](ctrl))
 
 	_, err := ops.PutEmailTemplate(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
 		"Verify your email",
@@ -66,9 +67,9 @@ func TestUpsertRejectsBrokenTemplate(t *testing.T) {
 }
 
 func TestUpsertAcceptsValidTemplateAndPersists(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	templates := mock.Mock[ports.EmailTemplateRepo]()
+	templates := mock.Mock[ports.EmailTemplateRepo](ctrl)
 	_ = mock.When(templates.Upsert(mock.AnyContext(), mock.Any[models.EmailTemplate]())).
 		ThenAnswer(func(args []any) []any {
 			in := args[1].(models.EmailTemplate)
@@ -77,7 +78,7 @@ func TestUpsertAcceptsValidTemplateAndPersists(t *testing.T) {
 				Subject: in.Subject, Body: in.Body,
 			}, nil}
 		})
-	ops := stubAdminOps(t, templates)
+	ops := stubAdminOps(t, ctrl, templates)
 
 	out, err := ops.PutEmailTemplate(adminCtx(), projectID, models.VerifyEmailTemplateKind,
 		"Welcome to Acme",
@@ -92,12 +93,12 @@ func TestUpsertAcceptsValidTemplateAndPersists(t *testing.T) {
 }
 
 func TestGetFallsBackToDefault(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	templates := mock.Mock[ports.EmailTemplateRepo]()
+	templates := mock.Mock[ports.EmailTemplateRepo](ctrl)
 	_ = mock.When(templates.GetByProjectAndKind(mock.AnyContext(), mock.Equal(projectID), mock.Equal(models.ResetEmailTemplateKind))).
 		ThenReturn(nil, database.ErrNotFound)
-	ops := stubAdminOps(t, templates)
+	ops := stubAdminOps(t, ctrl, templates)
 
 	out, err := ops.GetEmailTemplate(adminCtx(), projectID, models.ResetEmailTemplateKind)
 	if err != nil {

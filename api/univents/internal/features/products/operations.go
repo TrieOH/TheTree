@@ -101,7 +101,12 @@ func (o *Operations) CreateProductVariant(ctx context.Context, payload models.Cr
 		Stock:       payload.Stock,
 	}
 
-	return o.Products.CreateVariant(ctx, variant)
+	created, err := o.Products.CreateVariant(ctx, variant)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Product(created.ProductID), cachetags.EditionProducts(created.EditionID))
+	return created, nil
 }
 
 // deleteProduct deletes the product and returns it as it was.
@@ -144,19 +149,39 @@ func (o *Operations) DeleteProductVariant(ctx context.Context, variantID uuid.UU
 		return err
 	}
 
-	return o.Products.DeleteVariant(ctx, variantID)
+	err = o.Products.DeleteVariant(ctx, variantID)
+	if err != nil {
+		return err
+	}
+	httpcache.Purge(ctx, cachetags.Variant(existing.ID), cachetags.Product(existing.ProductID), cachetags.EditionProducts(existing.EditionID))
+	return nil
 }
 
 func (o *Operations) GetProduct(ctx context.Context, productID uuid.UUID) (*models.Product, error) {
-	return o.Products.GetProductByID(ctx, productID)
+	product, err := o.Products.GetProductByID(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Product(product.ID), cachetags.EditionProducts(product.EditionID))
+	return product, nil
 }
 
 func (o *Operations) GetProductByVendorCode(ctx context.Context, editionID uuid.UUID, vendorCode string) (*models.Product, error) {
-	return o.Products.GetProductByVendorCode(ctx, editionID, vendorCode)
+	product, err := o.Products.GetProductByVendorCode(ctx, editionID, vendorCode)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Product(product.ID), cachetags.EditionProducts(editionID))
+	return product, nil
 }
 
 func (o *Operations) GetVariantByVendorCode(ctx context.Context, editionID uuid.UUID, vendorCode string) (*models.ProductVariant, error) {
-	return o.Products.GetVariantByVendorCode(ctx, editionID, vendorCode)
+	variant, err := o.Products.GetVariantByVendorCode(ctx, editionID, vendorCode)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Variant(variant.ID), cachetags.Product(variant.ProductID), cachetags.EditionProducts(editionID))
+	return variant, nil
 }
 
 func (o *Operations) ListProductsByEdition(ctx context.Context, editionID uuid.UUID) ([]models.Product, error) {
@@ -164,7 +189,12 @@ func (o *Operations) ListProductsByEdition(ctx context.Context, editionID uuid.U
 }
 
 func (o *Operations) ListProductVariants(ctx context.Context, productID uuid.UUID) ([]models.ProductVariant, error) {
-	return o.Products.ListVariantsByProduct(ctx, productID)
+	variants, err := o.Products.ListVariantsByProduct(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Product(productID))
+	return variants, nil
 }
 
 func (o *Operations) patchProduct(ctx context.Context, payload models.PatchProductInput) (*models.Product, error) {
@@ -245,13 +275,13 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, req models.Create
 }
 
 // DeleteProduct is the deleteProduct route: deleteProduct, then a purge of the
-// edition's products.
+// product and the edition's products.
 func (o *Operations) DeleteProduct(ctx context.Context, productID uuid.UUID) error {
 	product, err := o.deleteProduct(ctx, productID)
 	if err != nil {
 		return err
 	}
-	httpcache.Purge(ctx, cachetags.EditionProducts(product.EditionID))
+	httpcache.Purge(ctx, cachetags.Product(product.ID), cachetags.EditionProducts(product.EditionID))
 	return nil
 }
 
@@ -267,24 +297,24 @@ func (o *Operations) ListEditionProducts(ctx context.Context, editionID uuid.UUI
 }
 
 // PatchProduct is the patchProduct route: patchProduct, then a purge of the
-// edition's products.
+// product and the edition's products.
 func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProductInput) (*models.Product, error) {
 	product, err := o.patchProduct(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EditionProducts(product.EditionID))
+	httpcache.Purge(ctx, cachetags.Product(product.ID), cachetags.EditionProducts(product.EditionID))
 	return product, nil
 }
 
 // PatchProductVariant is the patchProductVariant route: it encodes the gallery
-// URLs, then patches the variant through PatchVariant.
+// URLs, patches the variant through PatchVariant, and purges its cached reads.
 func (o *Operations) PatchProductVariant(ctx context.Context, req models.PatchProductVariantRequest) (*models.ProductVariant, error) {
 	gallery, err := json.Marshal(req.GalleryURLs)
 	if err != nil {
 		return nil, errs.ErrInvalidGalleryURLs
 	}
-	return o.PatchVariant(ctx, models.PatchProductVariantInput{
+	variant, err := o.PatchVariant(ctx, models.PatchProductVariantInput{
 		VariantID:   req.VariantID,
 		VendorCode:  req.VendorCode,
 		Name:        req.Name,
@@ -293,4 +323,9 @@ func (o *Operations) PatchProductVariant(ctx context.Context, req models.PatchPr
 		Stock:       req.Stock,
 		GalleryURLs: gallery,
 	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Variant(variant.ID), cachetags.Product(variant.ProductID), cachetags.EditionProducts(variant.EditionID))
+	return variant, nil
 }

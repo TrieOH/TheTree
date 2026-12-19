@@ -17,7 +17,10 @@ type Repo struct {
 	dbe database.ErrorHandler
 }
 
-var _ ports.ActorRepo = (*Repo)(nil)
+var (
+	_ ports.ActorRepo       = (*Repo)(nil)
+	_ ports.ActorExportRepo = (*Repo)(nil)
+)
 
 func NewRepo(q *sqlc.Queries) *Repo {
 	return &Repo{
@@ -31,23 +34,25 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 
 func mapActor(src sqlc.Actor) models.Actor {
 	return models.Actor{
-		ID:           src.ID,
-		ProjectID:    src.ProjectID,
-		AuthMethod:   models.AuthMethod(src.AuthMethod),
-		VerifiedAt:   src.VerifiedAt,
-		PasswordHash: src.PasswordHash,
-		Email:        src.Email,
-		Type:         models.ActorType(src.Type),
-		Metadata:     src.Metadata,
-		CreatedAt:    src.CreatedAt,
-		UpdatedAt:    src.UpdatedAt,
-		DeletedAt:    src.DeletedAt,
+		ID:            src.ID,
+		ProjectID:     src.ProjectID,
+		AuthMethod:    models.AuthMethod(src.AuthMethod),
+		VerifiedAt:    src.VerifiedAt,
+		PasswordHash:  src.PasswordHash,
+		Email:         src.Email,
+		Type:          models.ActorType(src.Type),
+		Metadata:      src.Metadata,
+		LastLoginAt:   src.LastLoginAt,
+		CreatedAt:     src.CreatedAt,
+		UpdatedAt:     src.UpdatedAt,
+		DeactivatedAt: src.DeactivatedAt,
+		DeletedAt:     src.DeletedAt,
 	}
 }
 
 func (repo *Repo) GetByEmail(ctx context.Context, email string, projectID *uuid.UUID) (*models.Actor, error) {
 	sqlcActor, err := repo.db(ctx).GetActorByEmail(ctx, sqlc.GetActorByEmailParams{
-		Email:     &email,
+		Email:     email,
 		ProjectID: projectID,
 	})
 	return database.One(sqlcActor, err, repo.dbe, mapActor)
@@ -55,6 +60,11 @@ func (repo *Repo) GetByEmail(ctx context.Context, email string, projectID *uuid.
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Actor, error) {
 	sqlcActor, err := repo.db(ctx).GetActorByID(ctx, id)
+	return database.One(sqlcActor, err, repo.dbe, mapActor)
+}
+
+func (repo *Repo) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.Actor, error) {
+	sqlcActor, err := repo.db(ctx).GetActorByIDForUpdate(ctx, id)
 	return database.One(sqlcActor, err, repo.dbe, mapActor)
 }
 
@@ -125,4 +135,101 @@ func (repo *Repo) UpdatePasswordHash(ctx context.Context, actorID uuid.UUID, has
 		PasswordHash: &passwordHash,
 	})
 	return repo.dbe(err)
+}
+
+func (repo *Repo) SetPasswordHashIfUnset(ctx context.Context, actorID uuid.UUID, hash string) (bool, error) {
+	n, err := repo.db(ctx).SetActorPasswordHashIfUnset(ctx, sqlc.SetActorPasswordHashIfUnsetParams{
+		ActorID:      actorID,
+		PasswordHash: &hash,
+	})
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return n > 0, nil
+}
+
+func (repo *Repo) ClearPasswordAndVerify(ctx context.Context, actorID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).ClearActorPasswordAndVerify(ctx, actorID))
+}
+
+func (repo *Repo) UpdateEmail(ctx context.Context, actorID uuid.UUID, email string, verifiedAt time.Time) error {
+	e := email
+	v := verifiedAt
+	err := repo.db(ctx).UpdateActorEmail(ctx, sqlc.UpdateActorEmailParams{
+		ActorID:    actorID,
+		Email:      &e,
+		VerifiedAt: &v,
+	})
+	return repo.dbe(err)
+}
+
+func (repo *Repo) Deactivate(ctx context.Context, actorID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).DeactivateActor(ctx, actorID))
+}
+
+func (repo *Repo) Reactivate(ctx context.Context, actorID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).ReactivateActor(ctx, actorID))
+}
+
+func (repo *Repo) ListExportExternalIdentities(ctx context.Context, actorID uuid.UUID) ([]models.ExportedExternalIdentity, error) {
+	rows, err := repo.db(ctx).ListExportExternalIdentitiesByActorID(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportExternalIdentitiesByActorIDRow) models.ExportedExternalIdentity {
+		return models.ExportedExternalIdentity{
+			Provider:  models.OAuthProvider(r.Provider),
+			Email:     r.Email,
+			CreatedAt: r.CreatedAt,
+			UpdatedAt: r.UpdatedAt,
+		}
+	})
+}
+
+func (repo *Repo) ListExportOrganizations(ctx context.Context, actorID uuid.UUID) ([]models.ExportedOrganizationMembership, error) {
+	rows, err := repo.db(ctx).ListExportOrganizationsByActorID(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportOrganizationsByActorIDRow) models.ExportedOrganizationMembership {
+		return models.ExportedOrganizationMembership{
+			OrganizationID: r.OrganizationID,
+			Name:           r.Name,
+			Slug:           r.Slug,
+			Role:           models.OrganizationRole(r.Role),
+			JoinedAt:       r.JoinedAt,
+		}
+	})
+}
+
+func (repo *Repo) ListExportProjects(ctx context.Context, actorID uuid.UUID) ([]models.ExportedProjectMembership, error) {
+	rows, err := repo.db(ctx).ListExportProjectsByActorID(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportProjectsByActorIDRow) models.ExportedProjectMembership {
+		return models.ExportedProjectMembership{
+			ProjectID: r.ProjectID,
+			Name:      r.Name,
+			BrandSlug: r.BrandSlug,
+			Role:      models.ProjectRole(r.Role),
+			JoinedAt:  r.JoinedAt,
+		}
+	})
+}
+
+func (repo *Repo) ListExportTosAcceptances(ctx context.Context, actorID uuid.UUID) ([]models.ExportedTosAcceptance, error) {
+	rows, err := repo.db(ctx).ListExportTosAcceptancesByActorID(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportTosAcceptancesByActorIDRow) models.ExportedTosAcceptance {
+		return models.ExportedTosAcceptance{
+			ProjectID:  r.ProjectID,
+			TosVersion: r.TosVersion,
+			AcceptedAt: r.AcceptedAt,
+		}
+	})
+}
+
+func (repo *Repo) ListExportNotifications(ctx context.Context, actorID uuid.UUID) ([]models.ExportedNotification, error) {
+	rows, err := repo.db(ctx).ListExportNotificationsByActorID(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportNotificationsByActorIDRow) models.ExportedNotification {
+		return models.ExportedNotification{
+			ID:        r.ID,
+			Kind:      r.Kind,
+			Category:  models.NotificationCategory(r.Category),
+			Payload:   r.Payload,
+			ReadAt:    r.ReadAt,
+			CreatedAt: r.CreatedAt,
+		}
+	})
 }

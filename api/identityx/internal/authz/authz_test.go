@@ -2,7 +2,6 @@ package authz
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 	"uuid"
@@ -13,136 +12,56 @@ import (
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-// ── In-memory fakes (the seam's second adapter) ──────────────────────────
+// ── Repos ─────────────────────────────────────────────────────────────────
 
-type fakeProjects struct {
-	projects map[uuid.UUID]*models.Project
-	roles    map[[2]uuid.UUID]models.ProjectRole // {actorID, projectID}
+// repos holds the Mockio repos a Service reads. Seed the rows a test needs,
+// then call service(): it registers the not-found answers last, because
+// Mockio answers with the first stub that matches.
+type repos struct {
+	projects ports.ProjectRepo
+	orgs     ports.OrganizationRepo
+	platform ports.PlatformRolesRepo
 }
 
-func newFakeProjects() *fakeProjects {
-	return &fakeProjects{projects: map[uuid.UUID]*models.Project{}, roles: map[[2]uuid.UUID]models.ProjectRole{}}
-}
-
-func (f *fakeProjects) add(project *models.Project) *fakeProjects {
-	f.projects[project.ID] = project
-	return f
-}
-
-func (f *fakeProjects) role(actorID, projectID uuid.UUID, r models.ProjectRole) *fakeProjects {
-	f.roles[[2]uuid.UUID{actorID, projectID}] = r
-	return f
-}
-
-func (f *fakeProjects) Create(_ context.Context, _ models.Project) (*models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) GetByID(_ context.Context, id uuid.UUID) (*models.Project, error) {
-	p, ok := f.projects[id]
-	if !ok {
-		return nil, database.ErrNotFound
+func newRepos(t *testing.T) *repos {
+	t.Helper()
+	ctrl := mock.NewMockController(t)
+	return &repos{
+		projects: mock.Mock[ports.ProjectRepo](ctrl),
+		orgs:     mock.Mock[ports.OrganizationRepo](ctrl),
+		platform: mock.Mock[ports.PlatformRolesRepo](ctrl),
 	}
-	return p, nil
-}
-func (f *fakeProjects) ListByOrganization(_ context.Context, _ uuid.UUID) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) ListAll(_ context.Context) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) ListJoined(_ context.Context, _ uuid.UUID) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) ListOwned(_ context.Context, _ uuid.UUID) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) AddMember(_ context.Context, _ models.ProjectMember) error {
-	return errors.New("stub")
-}
-func (f *fakeProjects) RemoveMember(_ context.Context, _, _ uuid.UUID) error {
-	return errors.New("stub")
-}
-func (f *fakeProjects) GetMember(_ context.Context, _, _ uuid.UUID) (*models.ProjectMember, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) GetRole(_ context.Context, actorID, projectID uuid.UUID) (models.ProjectRole, error) {
-	r, ok := f.roles[[2]uuid.UUID{actorID, projectID}]
-	if !ok {
-		return "", database.ErrNotFound
-	}
-	return r, nil
-}
-func (f *fakeProjects) ListMembers(_ context.Context, _ uuid.UUID) ([]models.ProjectMember, error) {
-	return nil, errors.New("stub")
 }
 
-type fakeOrgs struct {
-	roles map[[2]uuid.UUID]models.OrganizationRole // {actorID, orgID}
+func (r *repos) project(p *models.Project) *repos {
+	_ = mock.When(r.projects.GetByID(mock.AnyContext(), mock.Equal(p.ID))).ThenReturn(p, nil)
+	return r
 }
 
-func newFakeOrgs() *fakeOrgs { return &fakeOrgs{roles: map[[2]uuid.UUID]models.OrganizationRole{}} }
-
-func (f *fakeOrgs) role(actorID, orgID uuid.UUID, r models.OrganizationRole) *fakeOrgs {
-	f.roles[[2]uuid.UUID{actorID, orgID}] = r
-	return f
+func (r *repos) projectRole(actorID, projectID uuid.UUID, role models.ProjectRole) *repos {
+	_ = mock.When(r.projects.GetRole(mock.AnyContext(), mock.Equal(actorID), mock.Equal(projectID))).ThenReturn(role, nil)
+	return r
 }
 
-func (f *fakeOrgs) Create(_ context.Context, _ models.Organization) (*models.Organization, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeOrgs) GetByID(_ context.Context, _ uuid.UUID) (*models.Organization, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeOrgs) ListOwned(_ context.Context, _ uuid.UUID) ([]models.Organization, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeOrgs) ListJoined(_ context.Context, _ uuid.UUID) ([]models.Organization, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeOrgs) AddMember(_ context.Context, _ models.OrganizationMember) error {
-	return errors.New("stub")
-}
-func (f *fakeOrgs) RemoveMember(_ context.Context, _, _ uuid.UUID) error {
-	return errors.New("stub")
-}
-func (f *fakeOrgs) GetMember(_ context.Context, _, _ uuid.UUID) (*models.OrganizationMember, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeOrgs) GetRole(_ context.Context, actorID, orgID uuid.UUID) (models.OrganizationRole, error) {
-	r, ok := f.roles[[2]uuid.UUID{actorID, orgID}]
-	if !ok {
-		return "", database.ErrNotFound
-	}
-	return r, nil
-}
-func (f *fakeOrgs) ListMembers(_ context.Context, _ uuid.UUID) ([]models.OrganizationMember, error) {
-	return nil, errors.New("stub")
+func (r *repos) orgRole(actorID, orgID uuid.UUID, role models.OrganizationRole) *repos {
+	_ = mock.When(r.orgs.GetRole(mock.AnyContext(), mock.Equal(actorID), mock.Equal(orgID))).ThenReturn(role, nil)
+	return r
 }
 
-type fakePlatformRoles struct {
-	roles map[uuid.UUID]models.PlatformRole
+func (r *repos) platformRole(actorID uuid.UUID, role models.PlatformRole) *repos {
+	_ = mock.When(r.platform.GetRole(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(role, nil)
+	return r
 }
 
-func newFakePlatformRoles() *fakePlatformRoles {
-	return &fakePlatformRoles{roles: map[uuid.UUID]models.PlatformRole{}}
-}
-
-func (f *fakePlatformRoles) role(actorID uuid.UUID, r models.PlatformRole) *fakePlatformRoles {
-	f.roles[actorID] = r
-	return f
-}
-
-func (f *fakePlatformRoles) Give(_ context.Context, _ uuid.UUID, _ models.PlatformRole, _ *json.RawMessage) (*models.PlatformRoleRelation, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakePlatformRoles) GetRole(_ context.Context, actorID uuid.UUID) (models.PlatformRole, error) {
-	r, ok := f.roles[actorID]
-	if !ok {
-		return "", database.ErrNotFound
-	}
-	return r, nil
+func (r *repos) service() *Service {
+	_ = mock.When(r.projects.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
+	_ = mock.When(r.projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).ThenReturn(models.ProjectRole(""), database.ErrNotFound)
+	_ = mock.When(r.orgs.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).ThenReturn(models.OrganizationRole(""), database.ErrNotFound)
+	_ = mock.When(r.platform.GetRole(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(models.PlatformRole(""), database.ErrNotFound)
+	return New(r.orgs, r.projects, r.platform)
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -154,10 +73,6 @@ var (
 	proj1 = uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 	proj2 = uuid.MustParse("cccccccc-cccc-cccc-cccc-cccccccccccc")
 )
-
-func newService(projects ports.ProjectRepo, orgs ports.OrganizationRepo, platform ports.PlatformRolesRepo) *Service {
-	return New(orgs, projects, platform)
-}
 
 // ctxAs seeds the context identity the auth middleware would have written,
 // so a check under test resolves the caller the way production does.
@@ -174,7 +89,7 @@ func forbidden(err error) bool {
 // ── CheckProject: direct project membership ──────────────────────────────
 
 func TestCheckProjectDirectMemberPasses(t *testing.T) {
-	s := newService(newFakeProjects().add(&models.Project{ID: proj1}).role(user1, proj1, models.ProjectRoleAdmin), newFakeOrgs(), newFakePlatformRoles())
+	s := newRepos(t).project(&models.Project{ID: proj1}).projectRole(user1, proj1, models.ProjectRoleAdmin).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleAdmin)
 	if err != nil {
 		t.Fatalf("expected admin to pass, got %v", err)
@@ -182,7 +97,7 @@ func TestCheckProjectDirectMemberPasses(t *testing.T) {
 }
 
 func TestCheckProjectDirectMemberInsufficientRole(t *testing.T) {
-	s := newService(newFakeProjects().add(&models.Project{ID: proj1}).role(user1, proj1, models.ProjectRoleMember), newFakeOrgs(), newFakePlatformRoles())
+	s := newRepos(t).project(&models.Project{ID: proj1}).projectRole(user1, proj1, models.ProjectRoleMember).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleAdmin)
 	if !forbidden(err) {
 		t.Fatalf("expected forbidden, got %v", err)
@@ -194,11 +109,7 @@ func TestCheckProjectDirectMemberInsufficientRole(t *testing.T) {
 func TestCheckProjectOrgMemberFallsBack(t *testing.T) {
 	// user1 has no project_members row but is an org member — the org role
 	// casts onto the project (member → member).
-	s := newService(
-		newFakeProjects().add(&models.Project{ID: proj1, OrganizationID: &org1}),
-		newFakeOrgs().role(user1, org1, models.OrganizationRoleMember),
-		newFakePlatformRoles(),
-	)
+	s := newRepos(t).project(&models.Project{ID: proj1, OrganizationID: &org1}).orgRole(user1, org1, models.OrganizationRoleMember).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleMember)
 	if err != nil {
 		t.Fatalf("expected org member to fall back, got %v", err)
@@ -208,11 +119,7 @@ func TestCheckProjectOrgMemberFallsBack(t *testing.T) {
 func TestCheckProjectOrgOwnerFallsBackToOwner(t *testing.T) {
 	// the org owner who created the project holds no project_members row —
 	// the original lockout bug; the org owner must be project-owner-equivalent.
-	s := newService(
-		newFakeProjects().add(&models.Project{ID: proj1, OrganizationID: &org1}),
-		newFakeOrgs().role(user1, org1, models.OrganizationRoleOwner),
-		newFakePlatformRoles(),
-	)
+	s := newRepos(t).project(&models.Project{ID: proj1, OrganizationID: &org1}).orgRole(user1, org1, models.OrganizationRoleOwner).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleAdmin)
 	if err != nil {
 		t.Fatalf("expected org owner to pass admin check via fallback, got %v", err)
@@ -221,11 +128,7 @@ func TestCheckProjectOrgOwnerFallsBackToOwner(t *testing.T) {
 
 func TestCheckProjectOrgMemberInsufficientCastRole(t *testing.T) {
 	// org member cast = project member (rank 0) < admin (rank 1) → forbidden.
-	s := newService(
-		newFakeProjects().add(&models.Project{ID: proj1, OrganizationID: &org1}),
-		newFakeOrgs().role(user1, org1, models.OrganizationRoleMember),
-		newFakePlatformRoles(),
-	)
+	s := newRepos(t).project(&models.Project{ID: proj1, OrganizationID: &org1}).orgRole(user1, org1, models.OrganizationRoleMember).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleAdmin)
 	if !forbidden(err) {
 		t.Fatalf("expected forbidden, got %v", err)
@@ -235,11 +138,7 @@ func TestCheckProjectOrgMemberInsufficientCastRole(t *testing.T) {
 func TestCheckProjectDirectRoleBeatsOrgRole(t *testing.T) {
 	// a project_members row wins over the org fallback — both paths grant
 	// member access here, and neither must conflict.
-	s := newService(
-		newFakeProjects().add(&models.Project{ID: proj1, OrganizationID: &org1}).role(user1, proj1, models.ProjectRoleMember),
-		newFakeOrgs().role(user1, org1, models.OrganizationRoleMember),
-		newFakePlatformRoles(),
-	)
+	s := newRepos(t).project(&models.Project{ID: proj1, OrganizationID: &org1}).projectRole(user1, proj1, models.ProjectRoleMember).orgRole(user1, org1, models.OrganizationRoleMember).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleMember)
 	if err != nil {
 		t.Fatalf("expected pass, got %v", err)
@@ -249,11 +148,7 @@ func TestCheckProjectDirectRoleBeatsOrgRole(t *testing.T) {
 // ── CheckProject: non-members and unknown projects ───────────────────────
 
 func TestCheckProjectNonMemberInOrgProjectForbidden(t *testing.T) {
-	s := newService(
-		newFakeProjects().add(&models.Project{ID: proj1, OrganizationID: &org1}),
-		newFakeOrgs(), // user2 has no org role
-		newFakePlatformRoles(),
-	)
+	s := newRepos(t).project(&models.Project{ID: proj1, OrganizationID: &org1}).service() // user2 has no org role
 	err := s.CheckProject(ctxAs(user2), proj1, models.ProjectRoleMember)
 	if !forbidden(err) {
 		t.Fatalf("expected forbidden, got %v", err)
@@ -262,11 +157,7 @@ func TestCheckProjectNonMemberInOrgProjectForbidden(t *testing.T) {
 
 func TestCheckProjectNonMemberOrglessProjectForbidden(t *testing.T) {
 	// a platform-created project has no org — no fallback, pure member check.
-	s := newService(
-		newFakeProjects().add(&models.Project{ID: proj2}), // OrganizationID nil
-		newFakeOrgs(),
-		newFakePlatformRoles(),
-	)
+	s := newRepos(t).project(&models.Project{ID: proj2}).service() // OrganizationID nil
 	err := s.CheckProject(ctxAs(user2), proj2, models.ProjectRoleMember)
 	if !forbidden(err) {
 		t.Fatalf("expected forbidden, got %v", err)
@@ -274,7 +165,7 @@ func TestCheckProjectNonMemberOrglessProjectForbidden(t *testing.T) {
 }
 
 func TestCheckProjectUnknownProjectNotFound(t *testing.T) {
-	s := newService(newFakeProjects(), newFakeOrgs(), newFakePlatformRoles())
+	s := newRepos(t).service()
 	err := s.CheckProject(ctxAs(user1), proj1, models.ProjectRoleMember)
 	if err == nil || !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("expected NotFound, got %v", err)
@@ -284,27 +175,28 @@ func TestCheckProjectUnknownProjectNotFound(t *testing.T) {
 // ── CheckOrg ─────────────────────────────────────────────────────────────
 
 func TestCheckOrgPassesAndRejects(t *testing.T) {
-	s := newService(newFakeProjects(), newFakeOrgs().role(user1, org1, models.OrganizationRoleAdmin), newFakePlatformRoles())
+	s := newRepos(t).
+		orgRole(user1, org1, models.OrganizationRoleAdmin).
+		orgRole(user2, org1, models.OrganizationRoleMember).
+		service()
 	err := s.CheckOrg(ctxAs(user1), org1, models.OrganizationRoleAdmin)
 	if err != nil {
 		t.Fatalf("expected admin to pass, got %v", err)
 	}
-	err = s.CheckOrg(ctxAs(user2), org1, models.OrganizationRoleMember)
+	err = s.CheckOrg(ctxAs(user2), org1, models.OrganizationRoleAdmin)
 	if !forbidden(err) {
-		t.Fatalf("expected forbidden for non-member, got %v", err)
+		t.Fatalf("expected forbidden for insufficient role, got %v", err)
+	}
+	err = s.CheckOrg(ctxAs(uuid.New()), org1, models.OrganizationRoleMember)
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("expected NotFound for non-member, got %v", err)
 	}
 }
 
 // ── CheckPlatform ────────────────────────────────────────────────────────
 
 func TestCheckPlatformTiers(t *testing.T) {
-	s := newService(
-		newFakeProjects(),
-		newFakeOrgs(),
-		newFakePlatformRoles().
-			role(user1, models.PlatformRoleSuperAdmin).
-			role(user2, models.PlatformRoleSupport),
-	)
+	s := newRepos(t).platformRole(user1, models.PlatformRoleSuperAdmin).platformRole(user2, models.PlatformRoleSupport).service()
 	err := s.CheckPlatform(ctxAs(user1), models.PlatformRoleAdmin)
 	if err != nil {
 		t.Fatalf("expected super_admin to pass admin check, got %v", err)
@@ -336,7 +228,7 @@ func ctxScoped(actorID, projectID uuid.UUID) context.Context {
 // boot if it did not, but the registry is the extensibility point and the
 // test pins its shape.
 func TestScopeCheckersRegistry(t *testing.T) {
-	s := newService(newFakeProjects(), newFakeOrgs(), newFakePlatformRoles())
+	s := newRepos(t).service()
 	checkers := s.ScopeCheckers()
 	if len(checkers) != 1 {
 		t.Fatalf("expected exactly the platform-only checker, got %d entries", len(checkers))
@@ -350,7 +242,7 @@ func TestScopeCheckersRegistry(t *testing.T) {
 // behavior: it passes a platform-level identity, rejects a project-scoped
 // one, and rejects an unauthenticated context.
 func TestRequirePlatformClient(t *testing.T) {
-	s := newService(newFakeProjects(), newFakeOrgs(), newFakePlatformRoles())
+	s := newRepos(t).service()
 	checker := s.ScopeCheckers()["platform-only"]
 	if checker == nil {
 		t.Fatal("platform-only checker missing from registry")

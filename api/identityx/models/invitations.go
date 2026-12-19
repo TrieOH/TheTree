@@ -1,0 +1,124 @@
+package models
+
+import (
+	"time"
+	"uuid"
+)
+
+type InvitationTargetKind string
+
+const (
+	InvitationTargetKindOrganization InvitationTargetKind = "organization"
+	InvitationTargetKindProject      InvitationTargetKind = "project"
+)
+
+type InvitationRole string
+
+const (
+	InvitationRoleMember InvitationRole = "member"
+	InvitationRoleAdmin  InvitationRole = "admin"
+	InvitationRoleOwner  InvitationRole = "owner"
+)
+
+type InvitationStatus string
+
+const (
+	InvitationStatusPending  InvitationStatus = "pending"
+	InvitationStatusAccepted InvitationStatus = "accepted"
+	InvitationStatusDeclined InvitationStatus = "declined"
+	InvitationStatusExpired  InvitationStatus = "expired"
+	InvitationStatusRevoked  InvitationStatus = "revoked"
+)
+
+type Invitation struct {
+	ID             uuid.UUID            `json:"id"`
+	TargetKind     InvitationTargetKind `json:"target_kind"`
+	OrganizationID *uuid.UUID           `json:"organization_id"`
+	ProjectID      *uuid.UUID           `json:"project_id"`
+	Email          string               `json:"email"`
+	Role           InvitationRole       `json:"role"`
+	InvitedBy      uuid.UUID            `json:"invited_by"`
+	Status         InvitationStatus     `json:"status"`
+	TokenHash      string               `json:"-"`
+	ExpiresAt      time.Time            `json:"expires_at"`
+	CreatedAt      time.Time            `json:"created_at"`
+	RespondedAt    *time.Time           `json:"responded_at"`
+	AcceptedBy     *uuid.UUID           `json:"accepted_by"`
+}
+
+type InvitationPreview struct {
+	ID            uuid.UUID            `json:"id"`
+	TargetKind    InvitationTargetKind `json:"target_kind"`
+	TargetName    string               `json:"target_name"`
+	TargetPfpURL  *string              `json:"target_pfp_url"`
+	Role          InvitationRole       `json:"role"`
+	InviterHandle *string              `json:"inviter_handle"`
+	InviterPfpURL *string              `json:"inviter_pfp_url"`
+	ExpiresAt     time.Time            `json:"expires_at"`
+}
+
+// PendingInvitationTarget is the enriched view of a pending invitation used
+// when backfilling notifications for a newly verified/registered actor.
+type PendingInvitationTarget struct {
+	ID             uuid.UUID
+	TargetKind     InvitationTargetKind
+	OrganizationID *uuid.UUID
+	ProjectID      *uuid.UUID
+	Email          string
+	Role           InvitationRole
+	InvitedBy      uuid.UUID
+	ExpiresAt      time.Time
+	TargetName     string
+	TargetPfpURL   *string
+}
+
+type ExpiredInvitation struct {
+	ID         uuid.UUID
+	TargetKind InvitationTargetKind
+}
+
+type CreateOrganizationInvitationInput struct {
+	OrganizationID uuid.UUID
+	Email          string
+	Role           InvitationRole
+}
+
+type ListOrganizationInvitationsInput struct {
+	OrganizationID uuid.UUID
+	Status         *InvitationStatus
+}
+
+type RevokeOrganizationInvitationInput struct {
+	OrganizationID uuid.UUID
+	InvitationID   uuid.UUID
+}
+
+type ResendOrganizationInvitationInput struct {
+	OrganizationID uuid.UUID
+	InvitationID   uuid.UUID
+}
+
+type CreateProjectInvitationInput struct {
+	ProjectID uuid.UUID
+	Email     string
+	Role      InvitationRole
+}
+
+type ListProjectInvitationsInput struct {
+	ProjectID uuid.UUID
+	Status    *InvitationStatus
+}
+
+type RevokeProjectInvitationInput struct {
+	ProjectID    uuid.UUID
+	InvitationID uuid.UUID
+}
+
+type ResendProjectInvitationInput struct {
+	ProjectID    uuid.UUID
+	InvitationID uuid.UUID
+}
+
+type AcceptInvitationByTokenInput struct {
+	Token string
+}

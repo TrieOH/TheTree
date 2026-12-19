@@ -38,7 +38,7 @@ func (p *Provider) ExchangeCode(ctx context.Context, code string) (models.Provid
 		SetBody(p.tokenRequestBody(code)).
 		SetResult(&result).
 		SetResultError(&result).
-		Post("https://api.mercadopago.com/oauth/token")
+		Post(p.baseURL + "/oauth/token")
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error executing MP exchange code request", telemetry.Err(err))
 		return models.ProviderCredentialData{}, err

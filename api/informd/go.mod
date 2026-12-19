@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/MintzyG/problematic v1.1.0
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.1.0
-	github.com/TrieOH/ts/kit v0.2.0
+	github.com/TrieOH/ts/kit v0.2.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oapi-codegen/runtime v1.10.0

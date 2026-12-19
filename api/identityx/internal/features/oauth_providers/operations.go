@@ -27,6 +27,7 @@ import (
 	"lib/crypto"
 	"lib/oauth"
 	"log/slog"
+	"strings"
 	"time"
 	"uuid"
 
@@ -51,6 +52,9 @@ type Deps struct {
 	// Tos owns the terms documents and the consent ledger; connect gates
 	// on it and first-time registrations pin the acceptance row through it.
 	Tos *tos.Operations
+	// Invitations backfills pending invitation notifications when a new
+	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
+	Invitations ports.InvitationBackfiller
 	// Client and meta are the HTTP seam: the token exchange and userinfo
 	// calls go through the injected resty client, and provider metadata
 	// (endpoints, userinfo URL) comes from the injected registry.
@@ -96,7 +100,9 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "failed to delete oauth login state", slog.String("state_id", loginState.ID.String()))
 	}
-	if string(loginState.Provider) != provider {
+	// A link flow's state only finishes at the link callback, bound to the
+	// actor who started it; it never signs anyone in.
+	if string(loginState.Provider) != provider || loginState.LinkActorID != nil {
 		return nil, errs.ErrOAuthStateMismatch
 	}
 	if time.Now().After(loginState.ExpiresAt) {
@@ -111,49 +117,210 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 		return nil, err
 	}
 
-	info, providerToken, err := o.fetchUserInfo(ctx, provider, resolved.Creds, code)
+	fetched, err := o.fetchProviderAccount(ctx, provider, resolved.Creds, code)
 	if err != nil {
 		return nil, err
 	}
-
-	encryptedAccess, err := o.Vault.EncryptPrivateKey([]byte(providerToken.AccessToken))
-	if err != nil {
-		return nil, err
-	}
-	var encryptedRefresh *string
-	if providerToken.RefreshToken != "" {
-		e, err := o.Vault.EncryptPrivateKey([]byte(providerToken.RefreshToken))
-		if err != nil {
-			return nil, err
-		}
-		encryptedRefresh = &e
-	}
-	var tokenExpiresAt *time.Time
-	if !providerToken.Expiry.IsZero() {
-		tokenExpiresAt = &providerToken.Expiry
-	}
+	info := fetched.info
 
 	identity, err := o.External.GetByProviderAndSubject(ctx, provider, info.SubString(), loginState.ProjectID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
-
-	var actor *models.Actor
 	if identity != nil {
-		actor, err = o.updateExistingIdentity(ctx, provider, info, identity, encryptedAccess, encryptedRefresh, tokenExpiresAt, loginState.ProjectID)
-	} else {
-		// A disabled provider allows existing identities to log back in,
-		// but never new sign-ups.
-		if resolved.Disabled {
-			return nil, &errs.ProviderDisabledError{Provider: provider}
+		actor, err := o.updateExistingIdentity(ctx, provider, info, identity, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID)
+		if err != nil {
+			return nil, err
 		}
-		actor, err = o.registerNewIdentity(ctx, provider, info, encryptedAccess, encryptedRefresh, tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
+		return o.Tokens.Mint(ctx, actor)
 	}
+
+	// A disabled provider lets existing identities sign back in, but never
+	// adds a new one: no sign-up, and no link to an existing account.
+	if resolved.Disabled {
+		return nil, &errs.ProviderDisabledError{Provider: provider}
+	}
+	return o.signInNewIdentity(ctx, fetched, loginState)
+}
+
+// signInNewIdentity signs in a provider account no account has linked yet
+// in the state's scope. One human account per email per scope (ADR-0027):
+// an account that already holds the provider's email gets the provider
+// linked instead of a second account being created; otherwise a new
+// account signs up.
+func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAccount, loginState *models.OAuthLoginState) (*models.UserTokensOutput, error) {
+	info := fetched.info
+	existing, err := o.Actors.GetByEmail(ctx, info.Email, loginState.ProjectID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+	if existing != nil && existing.Type == models.HumanActorType {
+		if !fetched.emailVerified {
+			// The provider did not vouch for the address, so it proves
+			// nothing about the account that holds it.
+			return nil, errs.ErrEmailTakenForScope
+		}
+		endedSessions, err := o.linkToExistingAccount(ctx, existing, fetched)
+		if err != nil {
+			return nil, err
+		}
+		if endedSessions {
+			return o.Tokens.MintAfterSessionEnd(ctx, existing)
+		}
+		return o.Tokens.Mint(ctx, existing)
+	}
+
+	actor, err := o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
 	if err != nil {
 		return nil, err
 	}
-
 	return o.Tokens.Mint(ctx, actor)
+}
+
+// providerAccount is what a code exchange learned about the provider
+// account: its userinfo, whether the provider vouches for its email, and
+// its provider tokens sealed for storage.
+type providerAccount struct {
+	provider         string
+	info             *oauth.UserInfo
+	emailVerified    bool
+	encryptedAccess  string
+	encryptedRefresh *string
+	tokenExpiresAt   *time.Time
+}
+
+// identityRow is the external identity row for the account, linked to
+// actorID.
+func (p *providerAccount) identityRow(actorID uuid.UUID) models.ActorExternalIdentities {
+	return models.ActorExternalIdentities{
+		ActorID:               actorID,
+		Provider:              models.OAuthProvider(p.provider),
+		Subject:               p.info.SubString(),
+		Email:                 &p.info.Email,
+		EncryptedAccessToken:  &p.encryptedAccess,
+		EncryptedRefreshToken: p.encryptedRefresh,
+		TokenExpiresAt:        p.tokenExpiresAt,
+	}
+}
+
+// fetchProviderAccount exchanges the code, reads the userinfo and seals the
+// provider tokens.
+func (o *Operations) fetchProviderAccount(ctx context.Context, provider string, creds oauth.Credentials, code string) (*providerAccount, error) {
+	info, providerToken, verified, err := o.fetchUserInfo(ctx, provider, creds, code)
+	if err != nil {
+		return nil, err
+	}
+	out := &providerAccount{provider: provider, info: info, emailVerified: verified}
+	out.encryptedAccess, err = o.Vault.EncryptPrivateKey([]byte(providerToken.AccessToken))
+	if err != nil {
+		return nil, err
+	}
+	if providerToken.RefreshToken != "" {
+		e, err := o.Vault.EncryptPrivateKey([]byte(providerToken.RefreshToken))
+		if err != nil {
+			return nil, err
+		}
+		out.encryptedRefresh = &e
+	}
+	if !providerToken.Expiry.IsZero() {
+		out.tokenExpiresAt = &providerToken.Expiry
+	}
+	return out, nil
+}
+
+// linkToExistingAccount attaches a first-seen provider account to the
+// human account that already holds its email, so the caller signs in to
+// it. It keeps the deactivation rules of a sign-in: past the 30-day grace
+// window it is refused like a wrong password, within it the account and its
+// paused personal projects come back.
+//
+// An account whose email was never verified was registered with a password
+// nobody proved: anyone could have pre-registered the address. The provider
+// just proved it, so the unproven password is removed, the account marked
+// verified, and every session it had ends (endedSessions true): the owner
+// then sets a fresh password through the password-setup gate. A verified
+// account keeps its password and sessions.
+func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Actor, account *providerAccount) (endedSessions bool, err error) {
+	if actor.DeactivatedAt != nil && time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+		return false, errs.ErrInvalidCredentials
+	}
+	reactivate := actor.DeactivatedAt != nil
+	unverified := actor.VerifiedAt == nil
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if reactivate {
+			err := o.Actors.Reactivate(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
+			if actor.ProjectID == nil {
+				err = o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if unverified {
+			err := o.Actors.ClearPasswordAndVerify(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
+			err = o.Tokens.EndSessions(ctx, actor, "oauth_email_proven")
+			if err != nil {
+				return err
+			}
+		}
+		_, err := o.External.Create(ctx, account.identityRow(actor.ID))
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+
+	if reactivate {
+		actor.DeactivatedAt = nil
+		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	}
+	if unverified {
+		actor.PasswordHash = nil
+		actor.VerifiedAt = new(time.Now())
+		// Verification is what backfills a platform actor's pending
+		// invitations (as verify-email and an OAuth sign-up do).
+		o.backfillInvitations(ctx, actor)
+	}
+	o.stampTosUse(ctx, actor)
+	return unverified, nil
+}
+
+// backfillInvitations delivers the pending invitation notifications of a
+// platform actor that just proved its email. Never blocks the sign-in.
+func (o *Operations) backfillInvitations(ctx context.Context, actor *models.Actor) {
+	if actor.ProjectID != nil || o.Invitations == nil || actor.Email == nil {
+		return
+	}
+	err := o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications on oauth sign-in",
+			slog.String("actor_id", actor.ID.String()),
+			telemetry.Err(err),
+		)
+	}
+}
+
+// stampTosUse records the continued-use consent of a project actor signing
+// in (no-op before a version's effective date or when already accepted).
+// Never blocks the sign-in.
+func (o *Operations) stampTosUse(ctx context.Context, actor *models.Actor) {
+	if actor.ProjectID == nil {
+		return
+	}
+	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
+			slog.String("actor_id", actor.ID.String()),
+			slog.String("project_id", actor.ProjectID.String()),
+			telemetry.Err(err),
+		)
+	}
 }
 
 // Connect starts an OAuth login: it resolves the scope's provider
@@ -201,7 +368,7 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		return "", err
 	}
 
-	state, err := o.createLoginState(ctx, provider, projectID, tosVersion)
+	state, err := o.createLoginState(ctx, provider, projectID, tosVersion, nil)
 	if err != nil {
 		return "", err
 	}
@@ -431,17 +598,20 @@ const oauthStateTTL = 10 * time.Minute
 
 // createLoginState records the connect attempt and returns the opaque state
 // token the provider will hand back on the callback. Deleted there.
-func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, tosVersion *int) (string, error) {
+// linkActorID binds a link flow to the actor who started it (nil for a
+// sign-in).
+func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, tosVersion *int, linkActorID *uuid.UUID) (string, error) {
 	token, err := newStateToken()
 	if err != nil {
 		return "", err
 	}
 	_, err = o.LoginStates.CreateState(ctx, models.OAuthLoginState{
-		State:      token,
-		Provider:   models.OAuthProvider(provider),
-		ProjectID:  projectID,
-		TosVersion: tosVersion,
-		ExpiresAt:  time.Now().Add(oauthStateTTL),
+		State:       token,
+		Provider:    models.OAuthProvider(provider),
+		ProjectID:   projectID,
+		TosVersion:  tosVersion,
+		LinkActorID: linkActorID,
+		ExpiresAt:   time.Now().Add(oauthStateTTL),
 	})
 	if err != nil {
 		return "", err
@@ -472,34 +642,64 @@ func (o *Operations) updateExistingIdentity(
 	tokenExpiresAt *time.Time,
 	projectID *uuid.UUID,
 ) (*models.Actor, error) {
-	_, err := o.External.UpdateTokens(ctx, models.ActorExternalIdentities{
+	actor, err := o.Actors.GetByID(ctx, identity.ActorID)
+	if err != nil {
+		return nil, err
+	}
+	tokenUpdate := models.ActorExternalIdentities{
 		Provider:              models.OAuthProvider(provider),
 		Subject:               info.SubString(),
 		EncryptedAccessToken:  &encryptedAccess,
 		EncryptedRefreshToken: encryptedRefresh,
 		TokenExpiresAt:        tokenExpiresAt,
-	}, projectID)
-	if err != nil {
-		return nil, err
 	}
-	actor, err := o.Actors.GetByID(ctx, identity.ActorID)
-	if err != nil {
-		return nil, err
+	if actor.DeactivatedAt != nil {
+		err = o.reactivateOAuthActor(ctx, actor, tokenUpdate, projectID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		_, err = o.External.UpdateTokens(ctx, tokenUpdate, projectID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	// An existing identity signing in is continued use: after a version's
 	// effective date the first login records the ledger row (no-op inside
 	// the notice window or when already accepted). Never blocks the login.
-	if actor.ProjectID != nil {
-		err = o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
-				slog.String("actor_id", actor.ID.String()),
-				slog.String("project_id", actor.ProjectID.String()),
-				telemetry.Err(err),
-			)
-		}
-	}
+	o.stampTosUse(ctx, actor)
 	return actor, nil
+}
+
+func (o *Operations) reactivateOAuthActor(
+	ctx context.Context,
+	actor *models.Actor,
+	tokenUpdate models.ActorExternalIdentities,
+	projectID *uuid.UUID,
+) error {
+	if time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+		return errs.ErrInvalidCredentials
+	}
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Actors.Reactivate(ctx, actor.ID)
+		if err != nil {
+			return err
+		}
+		if actor.ProjectID == nil {
+			err = o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
+		}
+		_, err = o.External.UpdateTokens(ctx, tokenUpdate, projectID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	actor.DeactivatedAt = nil
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	return nil
 }
 
 // registerNewIdentity creates the actor and its external identity for a
@@ -568,6 +768,7 @@ func (o *Operations) registerNewIdentity(
 	if err != nil {
 		return nil, err
 	}
+	o.backfillInvitations(ctx, actor)
 	return actor, nil
 }
 
@@ -575,10 +776,15 @@ func (o *Operations) registerNewIdentity(
 // credentials and resolves the provider's userinfo. The code exchange and
 // the userinfo call both go through the injected client, so tests point it
 // at a local server instead of touching the network.
-func (o *Operations) fetchUserInfo(ctx context.Context, provider string, creds oauth.Credentials, code string) (*oauth.UserInfo, *oauth2.Token, error) {
+//
+// verified says whether the provider vouches for the email. Google says so
+// in verified_email (an absent field counts as verified); GitHub only
+// shows a verified address as the public email, and the fallback below
+// takes only the verified primary one.
+func (o *Operations) fetchUserInfo(ctx context.Context, provider string, creds oauth.Credentials, code string) (info *oauth.UserInfo, token *oauth2.Token, verified bool, err error) {
 	p, ok := o.Meta[provider]
 	if !ok {
-		return nil, nil, &errs.UnsupportedProviderError{Provider: provider}
+		return nil, nil, false, &errs.UnsupportedProviderError{Provider: provider}
 	}
 
 	cfg := p.Config(creds)
@@ -586,44 +792,52 @@ func (o *Operations) fetchUserInfo(ctx context.Context, provider string, creds o
 	providerToken, err := cfg.Exchange(exchangeCtx, code)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "oauth code exchange failed", telemetry.Err(err))
-		return nil, nil, errs.ErrOAuthCodeExchange
+		return nil, nil, false, errs.ErrOAuthCodeExchange
 	}
 	if providerToken == nil {
-		return nil, nil, errs.ErrOAuthEmptyToken
+		return nil, nil, false, errs.ErrOAuthEmptyToken
 	}
 
 	resp, err := o.Client.R().SetContext(ctx).
 		SetHeader("Authorization", "Bearer "+providerToken.AccessToken).
 		Get(p.Userinfo)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if resp.IsStatusFailure() {
-		return nil, nil, errs.ErrOAuthUserinfo
+		return nil, nil, false, errs.ErrOAuthUserinfo
 	}
 
-	var info oauth.UserInfo
-	err = json.Unmarshal(resp.Bytes(), &info)
-	if err != nil {
-		return nil, nil, err
+	var parsed struct {
+		oauth.UserInfo
+
+		VerifiedEmail *bool `json:"verified_email"`
 	}
+	err = json.Unmarshal(resp.Bytes(), &parsed)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	info = &parsed.UserInfo
+	verified = parsed.VerifiedEmail == nil || *parsed.VerifiedEmail
 
 	if info.SubString() == "" {
-		return nil, nil, errs.ErrOAuthIncompleteUserinfo
+		return nil, nil, false, errs.ErrOAuthIncompleteUserinfo
 	}
 
 	if info.Email == "" && provider == "github" {
 		info.Email, err = o.fetchGitHubEmail(ctx, providerToken.AccessToken)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
+		verified = true
 	}
 
 	if info.Email == "" {
-		return nil, nil, errs.ErrOAuthIncompleteUserinfo
+		return nil, nil, false, errs.ErrOAuthIncompleteUserinfo
 	}
+	info.Email = strings.TrimSpace(strings.ToLower(info.Email))
 
-	return &info, providerToken, nil
+	return info, providerToken, verified, nil
 }
 
 // fetchGitHubEmail resolves a GitHub user's verified primary email. GitHub

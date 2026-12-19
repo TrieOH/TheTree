@@ -134,6 +134,14 @@ func (repo *Repo) GetVariantByIDForUpdate(ctx context.Context, id uuid.UUID) (*m
 	return database.One(result, err, repo.dbe, mapVariant)
 }
 
+func (repo *Repo) GetVariantsByIDsForUpdate(ctx context.Context, ids []uuid.UUID) ([]models.ProductVariant, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	results, err := repo.db(ctx).GetProductVariantsByIDsForUpdate(ctx, ids)
+	return database.Many(results, err, repo.dbe, mapVariant)
+}
+
 func (repo *Repo) GetVariantByVendorCode(ctx context.Context, editionID uuid.UUID, vendorCode string) (*models.ProductVariant, error) {
 	result, err := repo.db(ctx).GetProductVariantByVendorCode(ctx, sqlc.GetProductVariantByVendorCodeParams{
 		EditionID:  editionID,
@@ -190,6 +198,27 @@ func (repo *Repo) CreateProductPurchase(ctx context.Context, toCreate *models.Pr
 	return database.One(result, err, repo.dbe, mapProductPurchase)
 }
 
+func (repo *Repo) CreateProductPurchases(ctx context.Context, editionID, purchaserID uuid.UUID, registrationID *uuid.UUID, status models.ProductPurchaseStatus, items []models.ProductPurchase) ([]models.ProductPurchase, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	variantIDs := make([]uuid.UUID, len(items))
+	quantities := make([]int, len(items))
+	for i, it := range items {
+		variantIDs[i] = it.VariantID
+		quantities[i] = it.Quantity
+	}
+	rows, err := repo.db(ctx).CreateProductPurchases(ctx, sqlc.CreateProductPurchasesParams{
+		EditionID:      editionID,
+		VariantIds:     variantIDs,
+		PurchaserID:    purchaserID,
+		RegistrationID: registrationID,
+		Quantities:     quantities,
+		Status:         string(status),
+	})
+	return database.Many(rows, err, repo.dbe, mapProductPurchase)
+}
+
 // UpdateProductPurchaseStatus flips a product purchase (pending→confirmed/
 // cancelled/expired) — the webhook receiver (split 4) and the expiry worker
 // (split 7) write side.
@@ -200,6 +229,18 @@ func (repo *Repo) UpdateProductPurchaseStatus(ctx context.Context, id uuid.UUID,
 		StatusReason: reason,
 	})
 	return database.One(result, err, repo.dbe, mapProductPurchase)
+}
+
+func (repo *Repo) UpdateProductPurchaseStatuses(ctx context.Context, ids []uuid.UUID, status models.ProductPurchaseStatus, reason *string) ([]models.ProductPurchase, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := repo.db(ctx).UpdateProductPurchaseStatuses(ctx, sqlc.UpdateProductPurchaseStatusesParams{
+		Ids:          ids,
+		Status:       string(status),
+		StatusReason: reason,
+	})
+	return database.Many(rows, err, repo.dbe, mapProductPurchase)
 }
 
 // GetProductPurchaseByID reads one product purchase (expiry-worker tests and
