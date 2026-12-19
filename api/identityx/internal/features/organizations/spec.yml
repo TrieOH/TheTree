@@ -104,6 +104,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Organization'
+    delete:
+      tags: [organizations]
+      operationId: deleteOrganization
+      x-scope: platform-only
+      summary: Delete an organization
+      description: |
+        Permanently soft-deletes an organization. Requires the organization's
+        primary owner. All projects belonging to the organization must be
+        deleted or transferred out first (`409 org-has-active-projects`).
+        Releases the organization's handle immediately and revokes pending
+        invitations.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending]
+      responses:
+        '204':
+          description: Organization deleted
+
+  /organizations/{organization_id}:leave:
+    post:
+      tags: [organizations]
+      operationId: leaveOrganization
+      x-scope: platform-only
+      summary: Leave an organization
+      description: |
+        Removes the authenticated actor from the organization. The primary
+        owner cannot leave and must transfer ownership first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      x-problems: [owner-cannot-leave-org, insufficient-role, not-found]
+      responses:
+        '204':
+          description: Left organization
+
+  /organizations/{organization_id}:transfer-ownership:
+    post:
+      tags: [organizations]
+      operationId: transferOrganizationOwnership
+      x-scope: platform-only
+      summary: Transfer organization ownership
+      description: |
+        Transfers primary ownership of the organization (and all of its
+        active projects) to another existing member. Requires the
+        organization's primary owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOrganizationOwnershipRequest'
+      x-problems: [cannot-transfer-to-self, not-org-member, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Ownership transferred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
 
   /organizations/{organization_id}/profile:
     put:
@@ -187,6 +253,37 @@ paths:
       responses:
         '204':
           description: Member removed
+
+  /organizations/{organization_id}/members/{actor_id}:
+    patch:
+      tags: [organizations]
+      operationId: updateOrganizationMemberRole
+      x-scope: platform-only
+      summary: Update an organization member's role
+      description: |
+        Changes an existing organization member's role. Requires admin or
+        owner; promoting to `owner` or changing an existing `owner`'s role
+        requires an owner. Cannot change your own role or demote the primary
+        organization owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationMemberRoleRequest'
+      x-problems: [cannot-change-own-role, cannot-demote-org-owner, not-org-member, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Updated organization member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMember'
 
 components:
   schemas:
@@ -366,6 +463,36 @@ components:
         joined_at:
           type: string
           format: date-time
+        email:
+          type: [ string, "null" ]
+          format: email
+          description: Member's email address, if any.
+        handle:
+          type: [ string, "null" ]
+          description: Member's profile handle, if set.
+        pfp_url:
+          type: [ string, "null" ]
+          description: Member's profile picture URL, if set.
+
+    UpdateOrganizationMemberRoleRequest:
+      type: object
+      description: Request body for updating an organization member's role.
+      required: [role]
+      properties:
+        role:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=member admin owner"
+          $ref: '#/components/schemas/OrganizationRole'
+
+    TransferOrganizationOwnershipRequest:
+      type: object
+      description: Request body for transferring organization ownership.
+      required: [new_owner_id]
+      properties:
+        new_owner_id:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
     RemoveOrganizationMemberRequest:
       type: object
@@ -405,6 +532,33 @@ components:
         description: "User is not a member of the organization."
         error: ErrNotOrgMember
         detail: "that person is not a member of the organization, so there is no membership to change or remove"
+
+    CannotDemoteOrgOwner:
+      x-problem:
+        slug: cannot-demote-org-owner
+        status: 400
+        title: Cannot Demote Org Owner
+        description: "Cannot demote the primary owner of the organization."
+        error: ErrCannotDemoteOrgOwner
+        detail: "the organization's primary owner can't be demoted; transfer ownership first"
+
+    OwnerCannotLeaveOrg:
+      x-problem:
+        slug: owner-cannot-leave-org
+        status: 400
+        title: Owner Cannot Leave Org
+        description: "The organization's primary owner cannot leave."
+        error: ErrOwnerCannotLeaveOrg
+        detail: "you are the organization's primary owner; transfer ownership before leaving"
+
+    OrgHasActiveProjects:
+      x-problem:
+        slug: org-has-active-projects
+        status: 409
+        title: Organization Has Active Projects
+        description: "Organization still has active projects."
+        error: ErrOrgHasActiveProjects
+        detail: "delete or transfer all active projects in this organization before deleting it"
 
   parameters:
     OrganizationID:

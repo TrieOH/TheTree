@@ -18,10 +18,15 @@ type ProjectRepo interface {
 	ListJoined(ctx context.Context, userID uuid.UUID) ([]models.Project, error)
 	ListOwned(ctx context.Context, userID uuid.UUID) ([]models.Project, error)
 	AddMember(ctx context.Context, toCreate models.ProjectMember) error
+	UpsertMemberRole(ctx context.Context, toUpsert models.ProjectMember) error
+	UpdateMemberRole(ctx context.Context, actorID, projectID uuid.UUID, role models.ProjectRole) (*models.ProjectMember, error)
 	RemoveMember(ctx context.Context, actorID, projectID uuid.UUID) error
+	RemoveMembersInOrganization(ctx context.Context, projectID, orgID uuid.UUID) error
 	GetMember(ctx context.Context, actorID, projectID uuid.UUID) (*models.ProjectMember, error)
 	GetRole(ctx context.Context, actorID, projectID uuid.UUID) (models.ProjectRole, error)
 	ListMembers(ctx context.Context, projectID uuid.UUID) ([]models.ProjectMember, error)
+	Transfer(ctx context.Context, projectID uuid.UUID, organizationID *uuid.UUID, ownerID uuid.UUID) (*models.Project, error)
+	SoftDelete(ctx context.Context, projectID uuid.UUID) error
 }
 
 // ProjectDomainRepo is the domain-verification side of a project: the

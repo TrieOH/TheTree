@@ -161,6 +161,22 @@ components:
         description: "User is not a member of the project."
         error: ErrNotProjectMember
         detail: "that actor is not a member of the project, so there is no membership to change or remove"
+    CannotChangeOwnRole:
+      x-problem:
+        slug: cannot-change-own-role
+        status: 400
+        title: Cannot Change Own Role
+        description: "Cannot change your own role."
+        error: ErrCannotChangeOwnRole
+        detail: "you can't change your own role; ask another admin or owner to update it"
+    CannotTransferToSelf:
+      x-problem:
+        slug: cannot-transfer-to-self
+        status: 400
+        title: Cannot Transfer To Self
+        description: "Cannot transfer ownership to yourself."
+        error: ErrCannotTransferToSelf
+        detail: "you are already the owner; choose a different recipient to transfer ownership to"
 
     # email templates, terms of service, profiles
     TemplateRender:

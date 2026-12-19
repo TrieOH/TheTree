@@ -134,13 +134,15 @@ func TestProjectAdminCantRemoveOrgMember(t *testing.T) {
 func TestOrgProjectMembersIncludeTheOrg(t *testing.T) {
 	f := newOrgProject(t, models.OrganizationRoleMember, "", "")
 	outsider, both, orgOnly := uuid.New(), uuid.New(), uuid.New()
+	orgEmail, orgHandle, orgPfp := "org@example.com", "org-owner", "https://cdn.example.com/org.png"
+	directEmail, directHandle := "direct@example.com", "direct-admin"
 	mock.When(f.projects.ListMembers(mock.AnyContext(), mock.Equal(f.project.ID))).ThenReturn([]models.ProjectMember{
-		{ProjectID: f.project.ID, ActorID: outsider, Role: models.ProjectRoleAdmin},
+		{ProjectID: f.project.ID, ActorID: outsider, Role: models.ProjectRoleAdmin, Email: &directEmail, Handle: &directHandle},
 		{ProjectID: f.project.ID, ActorID: both, Role: models.ProjectRoleMember},
 	}, nil)
 	mock.When(f.orgs.ListMembers(mock.AnyContext(), mock.Equal(*f.project.OrganizationID))).ThenReturn([]models.OrganizationMember{
 		{ActorID: both, Role: models.OrganizationRoleAdmin},
-		{ActorID: orgOnly, Role: models.OrganizationRoleOwner},
+		{ActorID: orgOnly, Role: models.OrganizationRoleOwner, Email: &orgEmail, Handle: &orgHandle, PfpURL: &orgPfp},
 	}, nil)
 
 	members, err := f.ops.ListProjectMembers(f.ctx, f.project.ID)
@@ -154,13 +156,122 @@ func TestOrgProjectMembersIncludeTheOrg(t *testing.T) {
 	if len(members) != 3 {
 		t.Fatalf("got %d members, want 3: %+v", len(members), members)
 	}
-	if m := got[outsider]; m.Inherited || m.Role != models.ProjectRoleAdmin {
-		t.Fatalf("outsider = %+v, want a direct admin", m)
+	if m := got[outsider]; m.Inherited || m.Role != models.ProjectRoleAdmin || m.Email == nil || *m.Email != directEmail || m.Handle == nil || *m.Handle != directHandle {
+		t.Fatalf("outsider = %+v, want a direct admin with email/handle", m)
 	}
 	if m := got[both]; m.Inherited || m.Role != models.ProjectRoleMember {
 		t.Fatalf("direct row = %+v, want it to win over the org role", m)
 	}
-	if m := got[orgOnly]; !m.Inherited || m.Role != models.ProjectRoleOwner {
-		t.Fatalf("org owner = %+v, want an inherited owner", m)
+	if m := got[orgOnly]; !m.Inherited || m.Role != models.ProjectRoleOwner || m.Email == nil || *m.Email != orgEmail || m.Handle == nil || *m.Handle != orgHandle || m.PfpURL == nil || *m.PfpURL != orgPfp {
+		t.Fatalf("org owner = %+v, want an inherited owner with email/handle/pfp", m)
 	}
+}
+
+func TestUpdateProjectMemberRoleAndLeaveGuards(t *testing.T) {
+	t.Run("cannot change own role", func(t *testing.T) {
+		ops, _, ctx, project, _ := newMemberOps(t, models.ProjectRoleAdmin)
+		ident, _ := models.RequireIdentity(ctx)
+		_, err := ops.UpdateProjectMemberRole(ctx, models.UpdateProjectMemberRoleInput{
+			ProjectID: project.ID, ActorID: ident.Sub.ID, Role: models.ProjectRoleMember,
+		})
+		if !errors.Is(err, errs.ErrCannotChangeOwnRole) {
+			t.Fatalf("want ErrCannotChangeOwnRole, got %v", err)
+		}
+	})
+
+	t.Run("cannot demote primary project owner", func(t *testing.T) {
+		ops, _, ctx, project, _ := newMemberOps(t, models.ProjectRoleOwner)
+		_, err := ops.UpdateProjectMemberRole(ctx, models.UpdateProjectMemberRoleInput{
+			ProjectID: project.ID, ActorID: project.OwnerID, Role: models.ProjectRoleAdmin,
+		})
+		if !errors.Is(err, errs.ErrCannotDemoteProjectOwner) {
+			t.Fatalf("want ErrCannotDemoteProjectOwner, got %v", err)
+		}
+	})
+
+	t.Run("admin cannot promote to owner", func(t *testing.T) {
+		ops, projects, ctx, project, target := newMemberOps(t, models.ProjectRoleAdmin)
+		mock.When(projects.GetMember(mock.AnyContext(), mock.Equal(target.ID), mock.Equal(project.ID))).
+			ThenReturn(&models.ProjectMember{ActorID: target.ID, Role: models.ProjectRoleMember}, nil)
+		_, err := ops.UpdateProjectMemberRole(ctx, models.UpdateProjectMemberRoleInput{
+			ProjectID: project.ID, ActorID: target.ID, Role: models.ProjectRoleOwner,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("non-direct member returns not-project-member", func(t *testing.T) {
+		f := newOrgProject(t, models.OrganizationRoleOwner, "", models.OrganizationRoleMember)
+		_, err := f.ops.UpdateProjectMemberRole(f.ctx, models.UpdateProjectMemberRoleInput{
+			ProjectID: f.project.ID, ActorID: f.target.ID, Role: models.ProjectRoleAdmin,
+		})
+		if !errors.Is(err, errs.ErrNotProjectMember) {
+			t.Fatalf("want ErrNotProjectMember, got %v", err)
+		}
+	})
+
+	t.Run("primary owner cannot leave project", func(t *testing.T) {
+		ops, _, ctx, project, _ := newMemberOps(t, models.ProjectRoleOwner)
+		ident, _ := models.RequireIdentity(ctx)
+		project.OwnerID = ident.Sub.ID
+		err := ops.LeaveProject(ctx, project.ID)
+		if !errors.Is(err, errs.ErrOwnerCannotLeaveProject) {
+			t.Fatalf("want ErrOwnerCannotLeaveProject, got %v", err)
+		}
+	})
+
+	t.Run("inherited-only org member cannot leave project", func(t *testing.T) {
+		f := newOrgProject(t, models.OrganizationRoleMember, "", "")
+		ident, _ := models.RequireIdentity(f.ctx)
+		mock.When(f.projects.GetMember(mock.AnyContext(), mock.Equal(ident.Sub.ID), mock.Equal(f.project.ID))).
+			ThenReturn(nil, database.ErrNotFound)
+		err := f.ops.LeaveProject(f.ctx, f.project.ID)
+		if !errors.Is(err, errs.ErrNotDirectProjectMember) {
+			t.Fatalf("want ErrNotDirectProjectMember, got %v", err)
+		}
+	})
+}
+
+func TestTransferAndDeleteProjectGuards(t *testing.T) {
+	t.Run("both or neither transfer targets rejected", func(t *testing.T) {
+		ops, _, ctx, project, target := newMemberOps(t, models.ProjectRoleOwner)
+		orgID := uuid.New()
+		_, err := ops.TransferProject(ctx, models.TransferProjectInput{ProjectID: project.ID})
+		if !errors.Is(err, errs.ErrInvalidTransferTarget) {
+			t.Fatalf("neither: want ErrInvalidTransferTarget, got %v", err)
+		}
+		_, err = ops.TransferProject(ctx, models.TransferProjectInput{
+			ProjectID: project.ID, TargetOrganizationID: &orgID, TargetActorID: &target.ID,
+		})
+		if !errors.Is(err, errs.ErrInvalidTransferTarget) {
+			t.Fatalf("both: want ErrInvalidTransferTarget, got %v", err)
+		}
+	})
+
+	t.Run("non-primary owner cannot transfer or delete project", func(t *testing.T) {
+		ops, _, ctx, project, target := newMemberOps(t, models.ProjectRoleOwner)
+		_, err := ops.TransferProject(ctx, models.TransferProjectInput{
+			ProjectID: project.ID, TargetActorID: &target.ID,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("transfer: want ErrInsufficientRole, got %v", err)
+		}
+		err = ops.DeleteProject(ctx, project.ID)
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("delete: want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("personal project transfer to self rejected", func(t *testing.T) {
+		ops, _, ctx, project, _ := newMemberOps(t, models.ProjectRoleOwner)
+		ident, _ := models.RequireIdentity(ctx)
+		project.OwnerID = ident.Sub.ID
+		_, err := ops.TransferProject(ctx, models.TransferProjectInput{
+			ProjectID: project.ID, TargetActorID: &ident.Sub.ID,
+		})
+		if !errors.Is(err, errs.ErrCannotTransferToSelf) {
+			t.Fatalf("want ErrCannotTransferToSelf, got %v", err)
+		}
+	})
 }

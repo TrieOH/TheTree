@@ -448,3 +448,13 @@ components:
         joined_at:
           type: string
           format: date-time
+        email:
+          type: [ string, "null" ]
+          format: email
+          description: Member's email address, if any.
+        handle:
+          type: [ string, "null" ]
+          description: Member's profile handle, if set.
+        pfp_url:
+          type: [ string, "null" ]
+          description: Member's profile picture URL, if set.
