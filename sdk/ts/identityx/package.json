@@ -14,8 +14,8 @@
   ],
   "scripts": {
     "clean": "rm -rf dist",
-    "build": "pnpm run clean && pnpm exec tsup && pnpm exec tsc -p tsconfig.types.json",
-    "typecheck": "pnpm exec tsc -p . --noEmit",
+    "build": "bun run clean && tsup && tsc -p tsconfig.types.json",
+    "typecheck": "tsc -p . --noEmit",
     "prepublishOnly": "npm run build",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"

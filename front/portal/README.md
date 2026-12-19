@@ -32,18 +32,18 @@ Everything under `/api` is public and read-only, with open CORS, so a script or 
 Every list takes `type`, `component`, `tag`, `status`, `stage`, `lane`, `since` and `until`, newest first, plus `limit` (default 200, at most 5000) and `format=csv`. Steps and substeps also take `job` and `name` (substeps: `step` for the step's name), metrics take `job`, `source`, `name` and `label.<key>=<value>`. For example:
 
 ```sh
-# how long Setup Node + pnpm took in every front run this week, as CSV
-curl 'https://portal.trieoh.com/api/ci/steps?type=front&name=Setup%20Node%20%2B%20pnpm&since=2026-11-01&format=csv'
+# how long Setup Bun took in every front run this week, as CSV
+curl 'https://portal.trieoh.com/api/ci/steps?type=front&name=Setup%20Bun&since=2026-11-01&format=csv'
 # what inside it took the time
-curl 'https://portal.trieoh.com/api/ci/substeps?type=front&step=Setup%20Node%20%2B%20pnpm'
+curl 'https://portal.trieoh.com/api/ci/substeps?type=front&step=Setup%20Bun'
 ```
 
 ## Develop
 
 ```sh
-pnpm -F portal db:migrate:local   # once, and after adding a migration
-pnpm -F portal dev                # http://localhost:3010
-pnpm -F portal tsc && pnpm -F portal check && pnpm -F portal test
+bun run --filter portal db:migrate:local   # once, and after adding a migration
+bun run --filter portal dev                # http://localhost:3010
+bun run --filter portal tsc && bun run --filter portal check && bun run --filter portal test
 ```
 
 ## Secrets

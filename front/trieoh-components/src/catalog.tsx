@@ -524,7 +524,7 @@ export function createCatalog(options: {
       name: "CopyButton",
       group: "Ações",
       description: "Copia um texto para a área de transferência e confirma com um check.",
-      defaults: { text: "pnpm add @trieoh/ui-solid", size: "md" },
+      defaults: { text: "bun add @trieoh/ui-solid", size: "md" },
       controls: [text("text", "Texto"), select("size", "Tamanho", ["sm", "md"])],
       render: (v) => (
         <div class="flex items-center gap-2 rounded-md border border-border px-3 py-1 font-mono text-xs">

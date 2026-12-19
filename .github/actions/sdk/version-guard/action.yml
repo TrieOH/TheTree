@@ -29,6 +29,6 @@ runs:
           echo "::error::tag version is $VERSION but package.json version is $PKG_VERSION"
           exit 1
         fi
-        if npm view "$PKG_NAME@$PKG_VERSION" version >/dev/null 2>&1; then
+        if bun info "$PKG_NAME@$PKG_VERSION" version >/dev/null 2>&1; then
           echo "::warning::$PKG_NAME@$PKG_VERSION is already on npm"
         fi

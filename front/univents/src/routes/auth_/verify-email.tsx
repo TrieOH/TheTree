@@ -3,7 +3,7 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-react";
 import { AlertCircle, MailWarning, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
+import * as z from "zod";
 import {
   clearAuthReturnTo,
   readAuthReturnTo,

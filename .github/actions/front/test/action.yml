@@ -1,14 +1,14 @@
 name: Front test
-description: The package's `test` script, when it has one. Requires setup/node with the workspace installed.
+description: The package's `test` script, when it has one. Requires setup/bun with the workspace installed.
 inputs:
   package:
-    description: pnpm package name
+    description: workspace package name
     required: true
 runs:
   using: composite
   steps:
     - name: Test
       shell: bash
-      run: pnpm -F "$PACKAGE" run --if-present test
+      run: bun --bun run --if-present --filter "$PACKAGE" test
       env:
         PACKAGE: ${{ inputs.package }}

@@ -57,15 +57,15 @@ jobs:
         with:
           cache-scope: fronts
 
-      - name: Setup Node + pnpm
-        uses: ./.github/actions/setup/node
+      - name: Setup Bun
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
 
       - name: Generate
         uses: ./.github/actions/front/generate
         with:
-          package: ${{ steps.tag.outputs.package }}
+          dir: ${{ steps.tag.outputs.dir }}
 
       # the lockfile lives at the root; the app dir alone has no dep files
       - name: Start Trivy
@@ -73,7 +73,7 @@ jobs:
         uses: ./.github/actions/scan/trivy
         with:
           mode: start
-          paths: ${{ steps.tag.outputs.dir }} pnpm-lock.yaml
+          paths: ${{ steps.tag.outputs.dir }} bun.lock
 
       - name: Lint
         if: steps.tag.outputs.lane == 'full'
@@ -135,9 +135,9 @@ jobs:
           version: ${{ env.VERSION }}
 
       # wrangler only: this front, not the whole workspace
-      - name: Setup Node + pnpm
+      - name: Setup Bun
         if: steps.guard.outputs.superseded != 'true'
-        uses: ./.github/actions/setup/node
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
           filter: ./${{ env.DIR }}

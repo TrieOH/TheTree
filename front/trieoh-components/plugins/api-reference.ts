@@ -1,5 +1,5 @@
 import path from "node:path";
-import { API, SignatureKind, SymbolFlags } from "typescript/unstable/sync";
+import { API, SignatureKind, SymbolFlags } from "typescript/unstable/async";
 import {
   isBinaryExpression,
   isPropertyAccessExpression,
@@ -18,7 +18,7 @@ export function apiReference(): Plugin {
     resolveId(id) {
       if (id === moduleId) return resolvedId;
     },
-    load(id) {
+    async load(id) {
       if (id !== resolvedId) return;
       const entry = path.resolve(
         import.meta.dirname,
@@ -26,12 +26,12 @@ export function apiReference(): Plugin {
       );
       const api = new API();
       try {
-        const snapshot = api.updateSnapshot({
+        const snapshot = await api.updateSnapshot({
           openProjects: [path.resolve(import.meta.dirname, "../tsconfig.json")],
         });
         const project = snapshot.getProjects()[0];
         const { program, checker } = project;
-        const source = program.getSourceFile(entry)!;
+        const source = (await program.getSourceFile(entry))!;
         const reference: Record<
           string,
           {
@@ -42,18 +42,17 @@ export function apiReference(): Plugin {
             description: string;
           }[]
         > = {};
-        for (const file of program.getSourceFileNames()) {
+        for (const file of await program.getSourceFileNames()) {
           if (file.includes("/ui-solid/src/")) this.addWatchFile(file);
         }
-        for (const symbol of checker.getExportsOfModule(
-          checker.getSymbolAtLocation(source)!,
+        for (const symbol of await checker.getExportsOfModule(
+          (await checker.getSymbolAtLocation(source))!,
         )) {
-          const component = checker.getTypeOfSymbolAtLocation(symbol, source);
-          const signature = checker.getSignaturesOfType(
-            component,
-            SignatureKind.Call,
+          const component = await checker.getTypeOfSymbolAtLocation(symbol, source);
+          const signature = (
+            await checker.getSignaturesOfType(component, SignatureKind.Call)
           )[0];
-          const parameter = signature?.getParameters()[0];
+          const parameter = (await signature?.getParameters())?.[0];
           if (!parameter || !/^[A-Z]/.test(symbol.name)) continue;
           const defaults = new Map<string, string>();
           const collectDefaults = (node: Node) => {
@@ -71,37 +70,31 @@ export function apiReference(): Plugin {
             }
             node.forEachChild(collectDefaults);
           };
-          const implementation = signature.declaration?.resolve();
+          const implementation = await signature.declaration?.resolve();
           if (implementation) collectDefaults(implementation);
-          const props = checker.getTypeOfSymbolAtLocation(
+          const props = await checker.getTypeOfSymbolAtLocation(
             parameter,
-            parameter.valueDeclaration!.resolve()!,
+            (await parameter.valueDeclaration!.resolve())!,
           );
-          reference[symbol.name] = checker
-            .getPropertiesOfType(props)
-            .flatMap((prop) => {
-              const declaration =
-                prop.valueDeclaration ?? prop.declarations?.[0];
-              if (!declaration || !declaration.path.includes("/ui-solid/src/"))
-                return [];
-              const type = checker.getTypeOfSymbolAtLocation(
-                prop,
-                declaration.resolve()!,
-              );
-              return [
-                {
-                  name: prop.name,
-                  type: checker.typeToString(type, declaration.resolve()!),
-                  required: !(prop.flags & SymbolFlags.Optional),
-                  defaultValue: defaults.get(prop.name),
-                  description: prop.getDocumentationComment(checker),
-                },
-              ];
+          reference[symbol.name] = [];
+          for (const prop of await checker.getPropertiesOfType(props)) {
+            const declaration = prop.valueDeclaration ?? prop.declarations?.[0];
+            if (!declaration || !declaration.path.includes("/ui-solid/src/"))
+              continue;
+            const node = (await declaration.resolve())!;
+            const type = await checker.getTypeOfSymbolAtLocation(prop, node);
+            reference[symbol.name].push({
+              name: prop.name,
+              type: await checker.typeToString(type, node),
+              required: !(prop.flags & SymbolFlags.Optional),
+              defaultValue: defaults.get(prop.name),
+              description: await prop.getDocumentationComment(checker),
             });
+          }
         }
         return `export default ${JSON.stringify(reference)}`;
       } finally {
-        api.close();
+        await api.close();
       }
     },
     handleHotUpdate(context) {

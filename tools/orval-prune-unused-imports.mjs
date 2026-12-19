@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Orval post-generation hook.
  *
@@ -6,7 +6,7 @@
  * uses (for example `import type { Uuid } from './uuid'` in a params schema that
  * already refers to `ProjectIDQueryParameter`). Those imports fail
  * `noUnusedLocals` in the apps that type-check the generated sources, and
- * hand-editing generated files is not an option because `pnpm orval` rewrites
+ * hand-editing generated files is not an option because `bun run orval` rewrites
  * them.
  *
  * So we prune provably-unused imports from the generated schema files after

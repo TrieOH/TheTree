@@ -12,11 +12,11 @@
 #        ts:<dir>  → package.json scripts run if present:
 #                    check → tsc / typecheck → test
 #                    front/univents-solid is a nested independent workspace;
-#                    `pnpm -C <dir>` works for it identically.
+#                    `bun --cwd <dir>` works for it identically.
 #
 # Workspace-level files fan out by what they can actually break:
 #   go.work / go.work.sum / .golangci.yml → all Go members
-#   pnpm-lock.yaml / pnpm-workspace.yaml / package.json / patches → all
+#   bun.lock / bunfig.toml / package.json / patches → all
 #   root-workspace TS members (univents-solid has its own lockfile — root
 #   lock files don't affect it).
 #   api/<svc>/api-spec.yml, its problems.yml or a feature's spec.yml
@@ -79,7 +79,7 @@ for t in $(cat "$ENGINE_TMP/targets"); do
 done
 
 has_script() {
-    node -e "const s=require('./$1/package.json').scripts||{};process.exit(s.$2?0:1)" 2>/dev/null
+    bun -e "const s=require('./$1/package.json').scripts||{};process.exit(s.$2?0:1)" 2>/dev/null
 }
 
 run_lint() {
@@ -112,12 +112,10 @@ run_ts() {
     rc=0
     for s in check tsc typecheck test; do
         if [ -f "$dir/package.json" ] && has_script "$dir" "$s"; then
-            echo "pnpm -C $dir run $s" >>"$log"
-            # verify-deps-before-run=false: hooks check, they never install —
-            # a stale node_modules must fail loudly, not mutate mid-commit
-            # (also sidesteps front/univents-solid's uninstallable catalog
-            # specs — pre-existing drift, owned by that app's setup)
-            if ! pnpm --config.verify-deps-before-run=false -C "$dir" run "$s" >>"$log" 2>&1; then
+            echo "bun --cwd $dir run $s" >>"$log"
+            # hooks check, they never install: bun run doesn't, so a stale
+            # node_modules fails loudly instead of changing mid-commit
+            if ! bun --bun --cwd "$dir" run "$s" >>"$log" 2>&1; then
                 rc=1
                 break
             fi
@@ -147,7 +145,7 @@ desc() {
     esac
 }
 
-for tool in golangci-lint gotestsum pnpm; do
+for tool in golangci-lint gotestsum bun; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         printf '  ✗ %s not found — install it with:  just setup\n' "$tool"
         exit 1
@@ -177,12 +175,12 @@ if [ -s "$ENGINE_TMP/ts_targets" ]; then
         grep -q '"pages_build_output_dir"' "$d/wrangler.jsonc" && continue
         if [ ! -f "$d/worker-configuration.d.ts" ] || grep -qxF "$d/wrangler.jsonc" "$ENGINE_TMP/staged"; then
             printf '▶ wrangler types — %s\n' "$d"
-            pnpm --config.verify-deps-before-run=false -C "$d" exec wrangler types --strict-vars=false >/dev/null 2>&1 \
+            (cd "$d" && bun --bun x wrangler types --strict-vars=false) >/dev/null 2>&1 \
                 || { printf '  ✗ wrangler types failed in %s\n' "$d"; exit 1; }
         fi
     done
     if [ "$stale" -eq 2 ]; then
-        if ! pnpm --config.verify-deps-before-run=false orval >"$ENGINE_TMP/orval.log" 2>&1; then
+        if ! bun --bun run orval >"$ENGINE_TMP/orval.log" 2>&1; then
             cat "$ENGINE_TMP/orval.log"
             printf '  ✗ orval failed\n'
             exit 1

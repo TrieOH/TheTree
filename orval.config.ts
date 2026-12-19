@@ -34,7 +34,7 @@ export default defineConfig(
         // Drops type imports the generator emits but never uses — see the
         // script for why it is needed.
         hooks: {
-          afterAllFilesWrite: ["node tools/orval-prune-unused-imports.mjs"],
+          afterAllFilesWrite: ["bun tools/orval-prune-unused-imports.mjs"],
         },
       },
     ]),

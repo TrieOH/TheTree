@@ -5,7 +5,7 @@ import type {
   ProjectMember,
 } from "@trieoh/identityx-api/schemas";
 import { ProjectRole } from "@trieoh/identityx-api/schemas";
-import { z } from "zod";
+import * as z from "zod";
 
 export const projectCreateSchema = z.object({
   name: z.string().min(3, "Project name must be at least 3 characters long"),

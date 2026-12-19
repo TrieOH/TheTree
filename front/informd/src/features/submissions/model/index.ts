@@ -3,7 +3,7 @@ import type {
   SubmitAnswer,
   SubmitRequest,
 } from "@trieoh/informd-api/schemas";
-import { z } from "zod";
+import * as z from "zod";
 import type { FieldI, FieldSelectConfigI } from "#/features/fields/model";
 import type { FormI } from "#/features/forms/model";
 import type { StepI } from "#/features/steps/model";

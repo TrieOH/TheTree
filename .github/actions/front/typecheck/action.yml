@@ -1,14 +1,14 @@
 name: Front typecheck
-description: The package's `tsc` script. Requires setup/node with the workspace installed.
+description: The package's `tsc` script. Requires setup/bun with the workspace installed.
 inputs:
   package:
-    description: pnpm package name
+    description: workspace package name
     required: true
 runs:
   using: composite
   steps:
     - name: Typecheck
       shell: bash
-      run: pnpm -F "$PACKAGE" tsc
+      run: bun --bun run --filter "$PACKAGE" tsc
       env:
         PACKAGE: ${{ inputs.package }}

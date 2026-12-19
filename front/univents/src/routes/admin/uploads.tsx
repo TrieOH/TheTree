@@ -7,7 +7,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { useMemo } from "react";
-import { z } from "zod";
+import * as z from "zod";
 import { useUploadQueue } from "@/features/upload-queue";
 import { UploadTaskCard } from "@/features/upload-queue/ui/upload-task-card";
 import { Badge } from "@/shared/ui/shadcn/badge";

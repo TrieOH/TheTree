@@ -37,8 +37,8 @@ Each copy is kept per `project_id`, and the rest of the query string is dropped.
 To delete the KV copies by hand, from `api/identityx/cloudflare`:
 
 ```sh
-pnpm wrangler kv key list --binding BUDGET --prefix jwks: --remote
-pnpm wrangler kv key delete --binding BUDGET "jwks:?project_id=<id>" --remote
+bun x wrangler kv key list --binding BUDGET --prefix jwks: --remote
+bun x wrangler kv key delete --binding BUDGET "jwks:?project_id=<id>" --remote
 ```
 
 The edge copy expires on its own within 5 minutes.

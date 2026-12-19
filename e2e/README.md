@@ -38,7 +38,7 @@ just e2e-run identityx/ui --slow
 just e2e-down
 ```
 
-Needs Docker, Go (for goose), pnpm (root `pnpm install` done) and
+Needs Docker, Go (for goose), Bun (root `bun install` done) and
 [uv](https://docs.astral.sh/uv/). `just init` (from `e2e/`, or
 `just e2e/init` from the root) installs the Robot deps, Playwright and
 Chromium into `e2e/.venv`; `e2e-run` runs it too, so it's only needed to set
