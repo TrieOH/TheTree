@@ -43,7 +43,7 @@ paths:
                   full_name:
                     type: string
               active: true
-      x-problems: [insufficient-role, not-found, platform-schema-version-exists, profile-schema-version-exists, project-profile-schema-exists]
+      x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:
         '200':
           description: Schema upserted
@@ -90,7 +90,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpsertProfileSchemaRequest'
-      x-problems: [insufficient-role, not-found, platform-schema-version-exists, profile-schema-version-exists, project-profile-schema-exists]
+      x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:
         '200':
           description: Schema upserted

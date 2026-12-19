@@ -2,8 +2,16 @@
 SELECT * FROM projects;
 
 -- name: CreateProject :one
-INSERT INTO projects (organization_id, owner_id, brand_slug, name, domain, domain_token, metadata)
-VALUES (@organization_id, @owner_id, @brand_slug, @name, @domain, @domain_token, @metadata)
+INSERT INTO projects (organization_id, owner_id, brand_slug, name, domain, domain_token, logo_url, metadata)
+VALUES (@organization_id, @owner_id, @brand_slug, @name, @domain, @domain_token, @logo_url, @metadata)
+RETURNING *;
+
+-- name: UpdateProject :one
+UPDATE projects
+SET name     = COALESCE(sqlc.narg('name'), name),
+    logo_url = COALESCE(sqlc.narg('logo_url'), logo_url)
+WHERE id = @id
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: GetProjectByID :one

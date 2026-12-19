@@ -10,6 +10,7 @@ import (
 type ProjectRepo interface {
 	Create(ctx context.Context, project models.Project) (*models.Project, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Project, error)
+	Update(ctx context.Context, in models.UpdateProjectInput) (*models.Project, error)
 	// ListAll returns every project, platform or tenant — the Key-lifecycle
 	// module's EnsureAll crosses it to provision every scope.
 	ListAll(ctx context.Context) ([]models.Project, error)

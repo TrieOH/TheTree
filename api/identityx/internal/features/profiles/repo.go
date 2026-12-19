@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/jackc/pgx/v5"
 )
 
 type Repo struct {
@@ -45,11 +46,103 @@ func mapActorProfile(src sqlc.Profile) models.ActorProfile {
 	}
 }
 
-// GetByHandle returns the profile whose handle matches. Handles are unique
-// when present, so at most one profile can match.
-func (r *Repo) GetByHandle(ctx context.Context, handle string) (*models.ActorProfile, error) {
-	result, err := r.db(ctx).GetActorProfileByHandle(ctx, &handle)
-	return database.One(result, err, r.dbe, mapActorProfile)
+func mapOrgProfile(src sqlc.Profile) models.OrganizationProfile {
+	var orgID uuid.UUID
+	if src.OrganizationID != nil {
+		orgID = *src.OrganizationID
+	}
+	return models.OrganizationProfile{
+		OrganizationID: orgID,
+		Handle:         src.Handle,
+		PfpURL:         src.PfpUrl,
+		Visibility:     models.ProfileVisibility(src.Visibility),
+		Profile:        src.Profile,
+		SchemaVersion:  src.SchemaVersion,
+		Outdated:       src.Outdated,
+		UpdatedAt:      src.UpdatedAt,
+	}
+}
+
+func mapHandleProfile(src sqlc.GetProfileByHandleRow) models.HandleProfile {
+	kind := models.ProfileKindActor
+	if src.OrganizationID != nil {
+		kind = models.ProfileKindOrganization
+	}
+	return models.HandleProfile{
+		Kind:           kind,
+		ActorID:        src.ActorID,
+		OrganizationID: src.OrganizationID,
+		Name:           src.OrganizationName,
+		Handle:         src.Handle,
+		PfpURL:         src.PfpUrl,
+		Visibility:     models.ProfileVisibility(src.Visibility),
+		Profile:        src.Profile,
+		SchemaVersion:  src.SchemaVersion,
+		Outdated:       src.Outdated,
+		UpdatedAt:      src.UpdatedAt,
+	}
+}
+
+// GetByHandle resolves a profile by handle across actors and organizations,
+// applying the optional organization filter and caller visibility check in
+// a single SQL statement.
+func (r *Repo) GetByHandle(ctx context.Context, handle string, organization *bool, callerID *uuid.UUID) (*models.HandleProfile, error) {
+	result, err := r.db(ctx).GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{
+		Handle:       &handle,
+		Organization: organization,
+		CallerID:     callerID,
+	})
+	return database.One(result, err, r.dbe, mapHandleProfile)
+}
+
+func (r *Repo) ListPublicOrgProjectsByHandle(ctx context.Context, handle string, callerID *uuid.UUID) (*models.PublicOrgProjects, error) {
+	rows, err := r.db(ctx).ListPublicOrgProjectsByHandle(ctx, sqlc.ListPublicOrgProjectsByHandleParams{
+		Handle:   &handle,
+		CallerID: callerID,
+	})
+	if err != nil {
+		return nil, r.dbe(err)
+	}
+	if len(rows) == 0 {
+		return nil, r.dbe(pgx.ErrNoRows)
+	}
+	out := &models.PublicOrgProjects{
+		OrganizationID: rows[0].OrganizationID,
+		Visibility:     models.ProfileVisibility(rows[0].OrganizationVisibility),
+		Items:          make([]models.PublicProject, 0, len(rows)),
+	}
+	for _, row := range rows {
+		if row.ProjectID == nil {
+			continue
+		}
+		var name, brandSlug string
+		if row.ProjectName != nil {
+			name = *row.ProjectName
+		}
+		if row.ProjectBrandSlug != nil {
+			brandSlug = *row.ProjectBrandSlug
+		}
+		var createdAt = row.ProjectCreatedAt
+		if createdAt == nil {
+			continue
+		}
+		out.Items = append(out.Items, models.PublicProject{
+			ID:        *row.ProjectID,
+			Name:      name,
+			BrandSlug: brandSlug,
+			LogoURL:   row.ProjectLogoUrl,
+			CreatedAt: *createdAt,
+		})
+	}
+	return out, nil
+}
+
+func (r *Repo) HandleExists(ctx context.Context, handle string) (bool, error) {
+	exists, err := r.db(ctx).HandleExists(ctx, &handle)
+	if err != nil {
+		return false, r.dbe(err)
+	}
+	return exists, nil
 }
 
 func (r *Repo) Get(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile, error) {
@@ -94,4 +187,34 @@ func (r *Repo) Upsert(ctx context.Context, profile models.ActorProfile) (*models
 		Outdated:      profile.Outdated,
 	})
 	return database.One(result, err, r.dbe, mapActorProfile)
+}
+
+func (r *Repo) GetOrgProfile(ctx context.Context, orgID uuid.UUID) (*models.OrganizationProfile, error) {
+	result, err := r.db(ctx).GetOrganizationProfile(ctx, &orgID)
+	return database.One(result, err, r.dbe, mapOrgProfile)
+}
+
+func (r *Repo) UpdateOrgProfile(ctx context.Context, profile models.OrganizationProfile) (*models.OrganizationProfile, error) {
+	result, err := r.db(ctx).UpdateOrganizationProfile(ctx, sqlc.UpdateOrganizationProfileParams{
+		OrganizationID: &profile.OrganizationID,
+		Profile:        profile.Profile,
+		SchemaVersion:  profile.SchemaVersion,
+		Outdated:       profile.Outdated,
+		PfpUrl:         profile.PfpURL,
+	})
+	return database.One(result, err, r.dbe, mapOrgProfile)
+}
+
+func (r *Repo) SetOrgMigrationState(ctx context.Context, orgID uuid.UUID, schemaVersion int, outdated bool) (*models.OrganizationProfile, error) {
+	result, err := r.db(ctx).SetOrganizationProfileMigrationState(ctx, sqlc.SetOrganizationProfileMigrationStateParams{
+		OrganizationID: &orgID,
+		SchemaVersion:  schemaVersion,
+		Outdated:       outdated,
+	})
+	return database.One(result, err, r.dbe, mapOrgProfile)
+}
+
+func (r *Repo) ListOrgProfilesBehindVersion(ctx context.Context, version int) ([]models.OrganizationProfile, error) {
+	results, err := r.db(ctx).ListOrgProfilesBehindVersion(ctx, version)
+	return database.Many(results, err, r.dbe, mapOrgProfile)
 }

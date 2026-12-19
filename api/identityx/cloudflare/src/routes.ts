@@ -8,6 +8,7 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"auth",
 	"docs",
 	"health",
+	"me",
 	"oauth-providers",
 	"organizations",
 	"problems",

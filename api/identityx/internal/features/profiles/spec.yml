@@ -113,19 +113,75 @@ paths:
       x-cache: shared
       summary: Get a profile by handle
       description: |
-        Fetches the profile with the given handle. Handles are unique when
-        present, so at most one profile matches. Public read.
+        Fetches the actor or organization profile with the given handle.
+        Handles are unique across actors and organizations. Pass
+        `organization=true` to match only organizations or `organization=false`
+        to match only actors. Private organizations are only returned to
+        authenticated members and are not edge-cached.
       security: []
       parameters:
         - $ref: '#/components/parameters/ProfileHandle'
+        - $ref: '#/components/parameters/OrganizationFilterQuery'
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
         '200':
-          description: Actor profile
+          description: Resolved actor or organization profile
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ActorProfile'
+                $ref: '#/components/schemas/HandleProfile'
+
+  /profiles/by-handle/{handle}/projects:
+    get:
+      tags: [profiles]
+      operationId: listPublicOrgProjects
+      x-cache: shared
+      summary: List an organization's public projects by handle
+      description: |
+        Lists the non-deleted projects of an organization resolved by its
+        handle, returning public project fields only. Private organizations
+        are only visible to authenticated members (non-members receive 404)
+        and are not edge-cached.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ProfileHandle'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: Public projects of the organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicProject'
+
+  /profiles/handles/{handle}:available:
+    get:
+      tags: [profiles]
+      operationId: checkHandleAvailability
+      summary: Check handle availability
+      description: |
+        Reports whether a handle is valid, not reserved, and not currently
+        claimed by any actor or organization profile. Invalid or reserved
+        handles return `available: false` without leaking private owners.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProfileHandle'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: Handle availability
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandleAvailability'
 
   /profiles/outdated:
     get:
@@ -256,6 +312,76 @@ components:
           type: string
           format: date-time
 
+    HandleProfile:
+      x-go-type: models.HandleProfile
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: A resolved actor or organization profile returned by handle lookup. Mirrors `models.HandleProfile`.
+      required: [kind, visibility, profile, schema_version, outdated, updated_at]
+      properties:
+        kind:
+          type: string
+          enum: [actor, organization]
+          description: Whether this profile belongs to an actor or an organization.
+        actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Set when `kind` is `actor`.
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Set when `kind` is `organization`.
+        name:
+          type: [ string, "null" ]
+          description: Organization display name. Set when `kind` is `organization`.
+        handle:
+          type: [ string, "null" ]
+        pfp_url:
+          type: [ string, "null" ]
+        visibility:
+          type: string
+          enum: [public, private]
+        profile:
+          type: object
+          additionalProperties: true
+        schema_version:
+          type: integer
+        outdated:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+
+    PublicProject:
+      x-go-type: models.PublicProject
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: Public summary of a project belonging to an organization. Mirrors `models.PublicProject`.
+      required: [id, name, brand_slug, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+        brand_slug:
+          type: string
+        logo_url:
+          type: [ string, "null" ]
+        created_at:
+          type: string
+          format: date-time
+
+    HandleAvailability:
+      x-go-type: models.HandleAvailability
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: Result of a handle availability check. Mirrors `models.HandleAvailability`.
+      required: [available]
+      properties:
+        available:
+          type: boolean
+
     BatchGetProfilesRequest:
       type: object
       description: Request body for batch profile lookups.
@@ -315,3 +441,12 @@ components:
       description: Unique profile handle.
       schema:
         type: string
+    OrganizationFilterQuery:
+      name: organization
+      in: query
+      required: false
+      description: >
+        When `true`, only match organization profiles. When `false`, only match
+        actor profiles. Omit to match either.
+      schema:
+        type: boolean

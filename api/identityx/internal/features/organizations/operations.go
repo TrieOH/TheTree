@@ -5,21 +5,26 @@ package organizations
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/handles"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
 	"errors"
+	"lib/jsonschema"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
 type Deps struct {
-	Actors ports.ActorRepo
-	Orgs   ports.OrganizationRepo
-	Authz  *authz.Service
+	Actors   ports.ActorRepo
+	Orgs     ports.OrganizationRepo
+	Profiles ports.ProfileRepo
+	Schemas  ports.ProfileSchemaRepo
+	Authz    *authz.Service
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
@@ -28,6 +33,13 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+func validateVisibility(v models.ProfileVisibility) error {
+	if v != models.ProfileVisibilityPublic && v != models.ProfileVisibilityPrivate {
+		return errs.ErrInvalidProfileVisibility
+	}
+	return nil
+}
 
 func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
 	ident, err := models.RequireIdentity(ctx)
@@ -93,7 +105,22 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 		return nil, err
 	}
 
-	org := &models.Organization{OwnerID: ident.Sub.ID, Name: in.Name, Slug: in.Slug, Visibility: models.ProfileVisibilityPrivate}
+	vis := models.ProfileVisibilityPrivate
+	if in.Visibility != nil {
+		err = validateVisibility(*in.Visibility)
+		if err != nil {
+			return nil, err
+		}
+		vis = *in.Visibility
+	}
+
+	org := &models.Organization{
+		OwnerID:    ident.Sub.ID,
+		Name:       in.Name,
+		Slug:       in.Slug,
+		PfpURL:     in.PfpURL,
+		Visibility: vis,
+	}
 	err = validator.Validate(org)
 	if err != nil {
 		return nil, err
@@ -124,6 +151,90 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 	return created, err
 }
 
+func (o *Operations) GetOrganization(ctx context.Context, organizationID uuid.UUID) (*models.Organization, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
+	if err != nil {
+		return nil, err
+	}
+	return o.Orgs.GetByID(ctx, organizationID)
+}
+
+func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrganizationInput) (*models.Organization, error) {
+	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	if in.Slug != nil {
+		err = handles.Validate(*in.Slug)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if in.Visibility != nil {
+		err = validateVisibility(*in.Visibility)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	var updated *models.Organization
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.Orgs.Update(ctx, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
+	return updated, nil
+}
+
+func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.UpsertOrganizationProfileInput) (*models.OrganizationProfile, error) {
+	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	schema, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeOrganization, nil)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+
+	version := 1
+	if err == nil && schema != nil && schema.Active {
+		verr := jsonschema.Validate(schema.Schema, in.Profile)
+		if verr != nil {
+			return nil, &errs.ProfileSchemaViolationError{Err: verr}
+		}
+		version = schema.Version
+	}
+
+	updated, err := o.Profiles.UpdateOrgProfile(ctx, models.OrganizationProfile{
+		OrganizationID: in.OrganizationID,
+		PfpURL:         in.PfpURL,
+		Profile:        in.Profile,
+		SchemaVersion:  version,
+		Outdated:       false,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
+	return updated, nil
+}
+
+func (o *Operations) ListMyOrganizations(ctx context.Context) ([]models.MyOrganization, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.Orgs.ListMine(ctx, ident.Sub.ID)
+}
+
 func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) (members []models.OrganizationMember, err error) {
 	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
@@ -136,25 +247,6 @@ func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID
 	}
 
 	return members, nil
-}
-
-func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organization, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	ownOrgs, err := o.Orgs.ListOwned(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	joinedOrgs, err := o.Orgs.ListJoined(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return append(ownOrgs, joinedOrgs...), nil
 }
 
 func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {

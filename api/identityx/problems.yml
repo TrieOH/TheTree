@@ -261,7 +261,7 @@ components:
         title: Project Profile Schema Exists
         description: "A profile schema already exists for this project."
         error: ErrProjectProfileSchemaExists
-        constraints: [uniq_project_profile_schema_project_id]
+        constraints: [uniq_project_profile_schema_scope_project]
         detail: "this project already has a profile schema; publish a new version of it instead of creating another"
     ProfileSchemaVersionExists:
       x-problem:
@@ -272,15 +272,6 @@ components:
         error: ErrProfileSchemaVersionExists
         constraints: [uniq_profile_schema_version_per_scope]
         detail: "this profile schema already has a version with this number; publish it under the next version number"
-    PlatformSchemaVersionExists:
-      x-problem:
-        slug: platform-schema-version-exists
-        status: 409
-        title: Platform Schema Version Exists
-        description: "A platform profile schema version already exists."
-        error: ErrPlatformSchemaVersionExists
-        constraints: [uniq_profile_schema_version_platform]
-        detail: "the platform profile schema already has a version with this number; publish it under the next version number"
     HandleTaken:
       x-problem:
         slug: handle-taken
@@ -432,6 +423,9 @@ x-shared-errors:
     ErrInvalidHandleFormat:
       detail: "handle must be 2 to 39 lowercase ASCII letters, digits, hyphens, or underscores, starting and ending with a letter or digit"
       constraints: [chk_profiles_handle_format]
+    ErrInvalidProfileSchemaScope:
+      detail: "profile schema scope must be one of: actor, organization"
+      constraints: [chk_project_profile_schemas_scope, chk_profile_schema_versions_scope]
     ErrHandleReserved: "this handle is reserved; choose a different one"
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"

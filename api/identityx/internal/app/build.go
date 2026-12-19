@@ -166,7 +166,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				},
 			}),
 			organizations: organizations.New(organizations.Deps{
-				Actors: actorsRepo, Orgs: organizationsRepo, Authz: authzSvc, Tx: d.Tx,
+				Actors: actorsRepo, Orgs: organizationsRepo, Profiles: profilesRepo, Schemas: profileSchemasRepo, Authz: authzSvc, Tx: d.Tx,
 			}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: profileSchemasRepo, Projects: projectsRepo, Authz: authzSvc}),
 			profiles: profiles.New(profiles.Deps{
@@ -179,11 +179,23 @@ func Build(cfg config.Config) backend.BuildFunc {
 			tos: tosOps,
 		}
 
-		chains, err := d.Chains(authPrimitives(tokensMgr, ops.apiKeys, authzSvc))
+		// Sync the embedded organization profile schema on startup and migrate
+		// any organization profiles behind the active version.
+		err = ops.profiles.SyncOrganizationSchema(ctx)
+		if err != nil {
+			return fmt.Errorf("sync organization profile schema: %w", err)
+		}
+
+		auths := authenticators(tokensMgr, ops.apiKeys)
+		chains, err := d.Chains(authPrimitives(auths, authzSvc))
 		if err != nil {
 			return err
 		}
 		err = guardSetup(chains, setupState)
+		if err != nil {
+			return err
+		}
+		err = attachOptionalAuth(chains, auths)
 		if err != nil {
 			return err
 		}

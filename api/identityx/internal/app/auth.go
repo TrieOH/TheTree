@@ -17,8 +17,8 @@ import (
 // instead of listing the kit's identityx module. The scope checkers come
 // from the Access-check module: adding a scope is one spec x-scope line plus
 // one entry in authz.ScopeCheckers.
-func authPrimitives(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations, authzSvc *authz.Service) httpserver.Primitives {
-	p := authenticators(tokensMgr, apiKeys).Primitives()
+func authPrimitives(auths httpserver.Authenticators, authzSvc *authz.Service) httpserver.Primitives {
+	p := auths.Primitives()
 	p.Scopes = authzSvc.ScopeCheckers()
 	return p
 }

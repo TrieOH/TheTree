@@ -31,7 +31,7 @@ func NewRepo(q *sqlc.Queries) *Repo {
 // db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
-func buildOrganization(id, ownerID uuid.UUID, name string, slug *string, visibility string, metadata *json.RawMessage, createdAt time.Time, deletedAt *time.Time) models.Organization {
+func buildOrganization(id, ownerID uuid.UUID, name string, slug, pfpURL *string, visibility string, metadata *json.RawMessage, createdAt time.Time, deletedAt *time.Time) models.Organization {
 	var slugVal string
 	if slug != nil {
 		slugVal = *slug
@@ -41,6 +41,7 @@ func buildOrganization(id, ownerID uuid.UUID, name string, slug *string, visibil
 		OwnerID:    ownerID,
 		Name:       name,
 		Slug:       slugVal,
+		PfpURL:     pfpURL,
 		Visibility: models.ProfileVisibility(visibility),
 		Metadata:   metadata,
 		CreatedAt:  createdAt,
@@ -49,15 +50,22 @@ func buildOrganization(id, ownerID uuid.UUID, name string, slug *string, visibil
 }
 
 func mapGetOrganizationByIDRow(src sqlc.GetOrganizationByIDRow) models.Organization {
-	return buildOrganization(src.ID, src.OwnerID, src.Name, src.Slug, src.Visibility, src.Metadata, src.CreatedAt, src.DeletedAt)
+	return buildOrganization(src.ID, src.OwnerID, src.Name, src.Slug, src.PfpUrl, src.Visibility, src.Metadata, src.CreatedAt, src.DeletedAt)
 }
 
-func mapListOwnedOrganizationsRow(src sqlc.ListOwnedOrganizationsRow) models.Organization {
-	return buildOrganization(src.ID, src.OwnerID, src.Name, src.Slug, src.Visibility, src.Metadata, src.CreatedAt, src.DeletedAt)
-}
-
-func mapListJoinedOrganizationsRow(src sqlc.ListJoinedOrganizationsRow) models.Organization {
-	return buildOrganization(src.ID, src.OwnerID, src.Name, src.Slug, src.Visibility, src.Metadata, src.CreatedAt, src.DeletedAt)
+func mapMyOrganizationRow(src sqlc.ListMyOrganizationsRow) models.MyOrganization {
+	var slugVal string
+	if src.Slug != nil {
+		slugVal = *src.Slug
+	}
+	return models.MyOrganization{
+		ID:         src.ID,
+		Name:       src.Name,
+		Slug:       slugVal,
+		PfpURL:     src.PfpUrl,
+		Visibility: models.ProfileVisibility(src.Visibility),
+		Role:       models.OrganizationRole(src.Role),
+	}
 }
 
 func mapOrganizationMember(src sqlc.OrgMember) models.OrganizationMember {
@@ -68,6 +76,17 @@ func mapOrganizationMember(src sqlc.OrgMember) models.OrganizationMember {
 		Metadata:       src.Metadata,
 		JoinedAt:       src.JoinedAt,
 	}
+}
+
+func mapHandleConflict(err error) error {
+	if errors.Is(err, errs.ErrHandleTaken) {
+		return errs.ErrOrgSlugTaken
+	}
+	var ce *database.ConstraintError
+	if errors.As(err, &ce) && ce.Constraint == "uniq_profiles_handle" {
+		return errs.ErrOrgSlugTaken
+	}
+	return err
 }
 
 func (repo *Repo) AddMember(ctx context.Context, toCreate models.OrganizationMember) error {
@@ -97,27 +116,57 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Organization) (*mo
 	profile, err := q.CreateOrganizationProfile(ctx, sqlc.CreateOrganizationProfileParams{
 		OrganizationID: &sqlcOrg.ID,
 		Handle:         &toCreate.Slug,
+		PfpUrl:         toCreate.PfpURL,
 		Visibility:     string(vis),
 	})
 	if err != nil {
-		err = repo.dbe(err)
-		if errors.Is(err, errs.ErrHandleTaken) {
-			return nil, errs.ErrOrgSlugTaken
-		}
-		var ce *database.ConstraintError
-		if errors.As(err, &ce) && ce.Constraint == "uniq_profiles_handle" {
-			return nil, errs.ErrOrgSlugTaken
-		}
-		return nil, err
+		return nil, mapHandleConflict(repo.dbe(err))
 	}
 
-	org := buildOrganization(sqlcOrg.ID, sqlcOrg.OwnerID, sqlcOrg.Name, profile.Handle, profile.Visibility, sqlcOrg.Metadata, sqlcOrg.CreatedAt, sqlcOrg.DeletedAt)
+	org := buildOrganization(sqlcOrg.ID, sqlcOrg.OwnerID, sqlcOrg.Name, profile.Handle, profile.PfpUrl, profile.Visibility, sqlcOrg.Metadata, sqlcOrg.CreatedAt, sqlcOrg.DeletedAt)
 	return &org, nil
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Organization, error) {
 	sqlcOrg, err := repo.db(ctx).GetOrganizationByID(ctx, id)
 	return database.One(sqlcOrg, err, repo.dbe, mapGetOrganizationByIDRow)
+}
+
+func (repo *Repo) Update(ctx context.Context, in models.UpdateOrganizationInput) (*models.Organization, error) {
+	q := repo.db(ctx)
+	if in.Name != nil {
+		err := q.UpdateOrganizationName(ctx, sqlc.UpdateOrganizationNameParams{
+			ID:   in.OrganizationID,
+			Name: in.Name,
+		})
+		if err != nil {
+			return nil, repo.dbe(err)
+		}
+	}
+
+	if in.Slug != nil || in.Visibility != nil || in.PfpURL != nil {
+		var vis *string
+		if in.Visibility != nil {
+			s := string(*in.Visibility)
+			vis = &s
+		}
+		err := q.UpdateOrganizationProfileMeta(ctx, sqlc.UpdateOrganizationProfileMetaParams{
+			OrganizationID: &in.OrganizationID,
+			Handle:         in.Slug,
+			Visibility:     vis,
+			PfpUrl:         in.PfpURL,
+		})
+		if err != nil {
+			return nil, mapHandleConflict(repo.dbe(err))
+		}
+	}
+
+	return repo.GetByID(ctx, in.OrganizationID)
+}
+
+func (repo *Repo) ListMine(ctx context.Context, actorID uuid.UUID) ([]models.MyOrganization, error) {
+	rows, err := repo.db(ctx).ListMyOrganizations(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, mapMyOrganizationRow)
 }
 
 func (repo *Repo) GetMember(ctx context.Context, actorID, orgID uuid.UUID) (*models.OrganizationMember, error) {
@@ -136,19 +185,9 @@ func (repo *Repo) GetRole(ctx context.Context, actorID, orgID uuid.UUID) (models
 	return member.Role, nil
 }
 
-func (repo *Repo) ListJoined(ctx context.Context, userID uuid.UUID) ([]models.Organization, error) {
-	sqlcOrgs, err := repo.db(ctx).ListJoinedOrganizations(ctx, userID)
-	return database.Many(sqlcOrgs, err, repo.dbe, mapListJoinedOrganizationsRow)
-}
-
 func (repo *Repo) ListMembers(ctx context.Context, orgID uuid.UUID) ([]models.OrganizationMember, error) {
 	sqlcMembers, err := repo.db(ctx).ListOrganizationMembers(ctx, orgID)
 	return database.Many(sqlcMembers, err, repo.dbe, mapOrganizationMember)
-}
-
-func (repo *Repo) ListOwned(ctx context.Context, userID uuid.UUID) ([]models.Organization, error) {
-	sqlcOrgs, err := repo.db(ctx).ListOwnedOrganizations(ctx, userID)
-	return database.Many(sqlcOrgs, err, repo.dbe, mapListOwnedOrganizationsRow)
 }
 
 func (repo *Repo) RemoveMember(ctx context.Context, actorID, orgID uuid.UUID) error {

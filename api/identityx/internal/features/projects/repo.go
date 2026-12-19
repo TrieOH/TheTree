@@ -39,6 +39,7 @@ func mapProject(src sqlc.Project) models.Project {
 		OrganizationID:      src.OrganizationID,
 		OwnerID:             src.OwnerID,
 		Name:                src.Name,
+		LogoURL:             src.LogoUrl,
 		Domain:              src.Domain,
 		BrandSlug:           src.BrandSlug,
 		DomainVerifiedAt:    src.DomainVerifiedAt,
@@ -85,6 +86,7 @@ func (repo *Repo) Create(ctx context.Context, project models.Project) (*models.P
 		OrganizationID: project.OrganizationID,
 		OwnerID:        project.OwnerID,
 		Name:           project.Name,
+		LogoUrl:        project.LogoURL,
 		Domain:         project.Domain,
 		DomainToken:    project.DomainToken,
 		BrandSlug:      project.BrandSlug,
@@ -96,6 +98,15 @@ func (repo *Repo) Create(ctx context.Context, project models.Project) (*models.P
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Project, error) {
 	sqlcProject, err := repo.db(ctx).GetProjectByID(ctx, id)
 	return database.One(sqlcProject, err, repo.dbe, mapProject)
+}
+
+func (repo *Repo) Update(ctx context.Context, in models.UpdateProjectInput) (*models.Project, error) {
+	row, err := repo.db(ctx).UpdateProject(ctx, sqlc.UpdateProjectParams{
+		ID:      in.ProjectID,
+		Name:    in.Name,
+		LogoUrl: in.LogoURL,
+	})
+	return database.One(row, err, repo.dbe, mapProject)
 }
 
 func (repo *Repo) GetMember(ctx context.Context, actorID, projectID uuid.UUID) (*models.ProjectMember, error) {

@@ -46,6 +46,35 @@ const (
 	ProfileVisibilityPrivate ProfileVisibility = "private"
 )
 
+// ProfileKind distinguishes actor profiles from organization profiles in
+// unified handle resolution responses.
+type ProfileKind string
+
+const (
+	ProfileKindActor        ProfileKind = "actor"
+	ProfileKindOrganization ProfileKind = "organization"
+)
+
+// HandleProfile is the unified response returned by GET /profiles/by-handle/{handle}.
+type HandleProfile struct {
+	Kind           ProfileKind       `json:"kind"`
+	ActorID        *uuid.UUID        `json:"actor_id,omitempty"`
+	OrganizationID *uuid.UUID        `json:"organization_id,omitempty"`
+	Name           *string           `json:"name,omitempty"`
+	Handle         *string           `json:"handle"`
+	PfpURL         *string           `json:"pfp_url"`
+	Visibility     ProfileVisibility `json:"visibility"`
+	Profile        json.RawMessage   `json:"profile"`
+	SchemaVersion  int               `json:"schema_version"`
+	Outdated       bool              `json:"outdated"`
+	UpdatedAt      time.Time         `json:"updated_at"`
+}
+
+// HandleAvailability is the response returned by GET /profiles/handles/{handle}:available.
+type HandleAvailability struct {
+	Available bool `json:"available"`
+}
+
 // ActorProfile is a single profile document per actor. SchemaVersion points
 // at the profile schema version the document was validated against;
 // Outdated flags documents that no longer validate against the active

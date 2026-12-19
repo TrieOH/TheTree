@@ -2,16 +2,15 @@
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
 # everything into api-spec.gen.yml.
 paths:
-  /organizations:
+  /me/organizations:
     get:
       tags: [organizations]
-      operationId: listOrganizations
+      operationId: listMyOrganizations
       x-scope: platform-only
-      summary: List your organizations
+      summary: List organizations the caller belongs to
       description: |
-        Lists the organizations the authenticated platform-level actor
-        belongs to. Requires a JWT or API key bound to a platform-level
-        (non-project-scoped) actor.
+        Lists every non-deleted organization the authenticated platform-level
+        actor owns or belongs to, along with their role.
       security:
         - bearerAuth: []
       x-problems: []
@@ -27,7 +26,9 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Organization'
+                      $ref: '#/components/schemas/MyOrganization'
+
+  /organizations:
     post:
       tags: [organizations]
       operationId: createOrganization
@@ -47,7 +48,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [not-found, org-slug-taken, actor-profile-exists, organization-profile-exists]
+      x-problems: [not-found, org-slug-taken, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
         '201':
           description: Organization created
@@ -55,6 +56,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Organization'
+
+  /organizations/{organization_id}:
+    get:
+      tags: [organizations]
+      operationId: getOrganization
+      x-scope: platform-only
+      summary: Get an organization
+      description: |
+        Fetches an organization by ID. Requires a platform-level actor that
+        is a member of the organization (non-members receive 404).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+    patch:
+      tags: [organizations]
+      operationId: updateOrganization
+      x-scope: platform-only
+      summary: Update an organization
+      description: |
+        Updates an organization's name, slug, visibility, or profile picture
+        URL. Requires an admin or owner of the organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationRequest'
+      x-problems: [insufficient-role, not-found, org-slug-taken, handle-taken]
+      responses:
+        '200':
+          description: Updated organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+
+  /organizations/{organization_id}/profile:
+    put:
+      tags: [organizations]
+      operationId: upsertOrganizationProfile
+      x-scope: platform-only
+      summary: Upsert an organization's profile
+      description: |
+        Sets (or replaces) the organization's profile JSONB document,
+        validated against the active organization profile schema, and
+        optionally updates its profile picture URL. Requires an admin or
+        owner of the organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertOrganizationProfileRequest'
+      x-problems: [profile-schema-violation, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Organization profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationProfile'
 
   /organizations/{organization_id}/members:
     get:
@@ -143,7 +222,7 @@ components:
         path: IdentityX/models
       type: object
       description: A top-level tenant. Mirrors `models.Organization`.
-      required: [id, owner_id, name, slug, created_at]
+      required: [id, owner_id, name, slug, visibility, created_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -156,6 +235,9 @@ components:
         slug:
           type: string
           minLength: 2
+        pfp_url:
+          type: [ string, "null" ]
+          description: Organization profile picture URL.
         visibility:
           type: string
           enum: [public, private]
@@ -168,6 +250,56 @@ components:
           format: date-time
         deleted_at:
           type: [ string, "null" ]
+          format: date-time
+
+    MyOrganization:
+      x-go-type: models.MyOrganization
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: Summary of an organization the caller belongs to. Mirrors `models.MyOrganization`.
+      required: [id, name, slug, visibility, role]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+        slug:
+          type: string
+        pfp_url:
+          type: [ string, "null" ]
+        visibility:
+          type: string
+          enum: [public, private]
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+
+    OrganizationProfile:
+      x-go-type: models.OrganizationProfile
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: An organization's profile payload. Mirrors `models.OrganizationProfile`.
+      required: [organization_id, visibility, profile, schema_version, outdated, updated_at]
+      properties:
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        handle:
+          type: [ string, "null" ]
+        pfp_url:
+          type: [ string, "null" ]
+        visibility:
+          type: string
+          enum: [public, private]
+        profile:
+          type: object
+          additionalProperties: true
+        schema_version:
+          type: integer
+        outdated:
+          type: boolean
+        updated_at:
+          type: string
           format: date-time
 
     CreateOrganizationRequest:
@@ -185,6 +317,53 @@ components:
             validate: "required,min=2"
           type: string
           minLength: 2
+        pfp_url:
+          type: [ string, "null" ]
+          description: Optional profile picture URL.
+        visibility:
+          x-go-type: '*models.ProfileVisibility'
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: IdentityX/models
+          type: string
+          enum: [public, private]
+          description: Optional initial visibility (defaults to `private`).
+
+    UpdateOrganizationRequest:
+      type: object
+      description: Request body for updating organization metadata.
+      properties:
+        name:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=3"
+          type: [ string, "null" ]
+          minLength: 3
+        slug:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=2"
+          type: [ string, "null" ]
+          minLength: 2
+        visibility:
+          x-go-type: '*models.ProfileVisibility'
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: IdentityX/models
+          type: string
+          enum: [public, private]
+        pfp_url:
+          type: [ string, "null" ]
+
+    UpsertOrganizationProfileRequest:
+      type: object
+      description: Request body for updating an organization's profile document.
+      required: [profile]
+      properties:
+        pfp_url:
+          type: [ string, "null" ]
+        profile:
+          type: object
+          additionalProperties: true
+          x-go-type: 'json.RawMessage'
 
     OrganizationRole:
       x-go-type: models.OrganizationRole
