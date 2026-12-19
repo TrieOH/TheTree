@@ -11,6 +11,18 @@ _Avoid_: user, account (except for a project user, below)
 **Organization**:
 The top-level tenant. Its members are a member, an admin or an owner.
 
+**Organization visibility**:
+Whether an organization is `private` (default) or `public`. Private organizations are invisible to non-members (any org-scoped route answers 404); public organizations expose their profile by handle.
+
+**Organization profile**:
+An organization's entry in the unified `profiles` table, owning its unique handle (formerly slug) and visibility alongside actor profiles.
+
+**Invitation**:
+An offer for an actor to join an organization with a given role. Membership is granted only when the invited actor accepts, not by direct add.
+
+**Notification**:
+An in-app message delivered to an actor for events like an organization invitation.
+
 **Project**:
 A workspace inside an organization. API keys and profiles belong to a project.
 
@@ -24,7 +36,7 @@ An actor with a role in the project: member, admin or owner. Someone with a role
 A role on IdentityX itself: support, admin or super admin. It's not a role in any organization or project.
 
 **Access check**:
-The one place an API asks "may this caller do this?". An unknown resource answers 404 and a missing role answers 403.
+The one place an API asks "may this caller do this?". An unknown resource answers 404 and a missing role answers 403 — except for organizations, where non-members receive 404 so a private organization is indistinguishable from a non-existent one.
 
 **Scope**:
 A limit on which kind of caller may use a route, set with `x-scope` in the spec. Today there's one: `platform-only`, for callers that aren't in a project.

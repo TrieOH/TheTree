@@ -20,10 +20,15 @@ const seedIdentityXIndexSQL = `
 		RETURNING id
 	),
 	orgs AS (
-		INSERT INTO organizations (id, owner_id, name, slug)
-		SELECT uuidv7(), o.id, 'Org ' || n, 'org-' || o.id || '-' || n
+		INSERT INTO organizations (id, owner_id, name)
+		SELECT uuidv7(), o.id, 'Org ' || n
 		FROM owners o, generate_series(1, 10) n
 		RETURNING id, owner_id
+	),
+	org_profiles AS (
+		INSERT INTO profiles (organization_id, handle, visibility, profile)
+		SELECT id, 'o-' || substr(md5(id::text), 1, 12), 'private', '{}'::jsonb
+		FROM orgs
 	),
 	projs AS (
 		INSERT INTO projects (id, organization_id, owner_id, name, brand_slug)
@@ -37,8 +42,8 @@ const seedIdentityXIndexSQL = `
 		FROM (SELECT id FROM projs LIMIT 100) p, generate_series(1, 100) n
 		RETURNING id
 	)
-	INSERT INTO actor_profiles (actor_id, handle, profile)
-	SELECT id, 'h-' || substr(md5(id::text), 1, 12), '{}'::jsonb
+	INSERT INTO profiles (actor_id, handle, visibility, profile)
+	SELECT id, 'h-' || substr(md5(id::text), 1, 12), 'public', '{}'::jsonb
 	FROM pactors;
 `
 
@@ -121,5 +126,5 @@ func TestMeasureIdentityXIndexPerf(t *testing.T) {
 	benchQuery("list_actors_by_project", "SELECT id, email FROM actors WHERE project_id = $1", targetProjectID)
 	benchQuery("list_orgs_by_owner", "SELECT id, name FROM organizations WHERE owner_id = $1", targetOwnerID)
 	benchQuery("list_projects_by_owner", "SELECT id, name FROM projects WHERE owner_id = $1", targetOwnerID)
-	benchQuery("list_profiles_by_project", "SELECT ap.actor_id, ap.handle FROM actor_profiles ap JOIN actors a ON a.id = ap.actor_id WHERE a.project_id = $1", targetProjectID)
+	benchQuery("list_profiles_by_project", "SELECT p.actor_id, p.handle FROM profiles p JOIN actors a ON a.id = p.actor_id WHERE a.project_id = $1", targetProjectID)
 }

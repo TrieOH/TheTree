@@ -6,6 +6,7 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
+	"IdentityX/internal/handles"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
@@ -137,6 +138,18 @@ func validateAndStamp(schema *models.ProjectProfileSchema, profile json.RawMessa
 	return schema.Version, nil
 }
 
+// defaultVisibility preserves an existing visibility or falls back to private
+// for platform actors and public for project actors.
+func defaultVisibility(vis models.ProfileVisibility, projectID *uuid.UUID) models.ProfileVisibility {
+	if vis != "" {
+		return vis
+	}
+	if projectID == nil {
+		return models.ProfileVisibilityPrivate
+	}
+	return models.ProfileVisibilityPublic
+}
+
 // migrateOnDemand moves a profile to the active schema version when the
 // read path finds it behind. Documents that already validate bump the
 // version pointer. Documents that only carry fields the new schema forbids
@@ -176,6 +189,7 @@ func (o *Operations) migrateOnDemand(ctx context.Context, profile *models.ActorP
 				ActorID:       profile.ActorID,
 				Handle:        profile.Handle,
 				PfpURL:        profile.PfpURL,
+				Visibility:    defaultVisibility(profile.Visibility, projectID),
 				Profile:       pruned,
 				SchemaVersion: schema.Version,
 				Outdated:      false,
@@ -296,6 +310,13 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 		return nil, errs.ErrNotProfileOwner
 	}
 
+	if payload.Handle != nil {
+		err = handles.Validate(*payload.Handle)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	schema, err := o.loadActiveSchema(ctx, nil)
 	if err != nil {
 		if !errors.Is(err, errNoActiveSchema) {
@@ -313,6 +334,7 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 		ActorID:       payload.ActorID,
 		Handle:        payload.Handle,
 		PfpURL:        payload.PfpURL,
+		Visibility:    models.ProfileVisibilityPrivate,
 		Profile:       payload.Profile,
 		SchemaVersion: version,
 		Outdated:      false,
@@ -343,6 +365,13 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 		return nil, err
 	}
 
+	if payload.Handle != nil {
+		err = handles.Validate(*payload.Handle)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	schema, err := o.loadActiveSchema(ctx, &projectID)
 	if err != nil {
 		if !errors.Is(err, errNoActiveSchema) {
@@ -360,6 +389,7 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 		ActorID:       payload.ActorID,
 		Handle:        payload.Handle,
 		PfpURL:        payload.PfpURL,
+		Visibility:    models.ProfileVisibilityPublic,
 		Profile:       payload.Profile,
 		SchemaVersion: version,
 		Outdated:      false,

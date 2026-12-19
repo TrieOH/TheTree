@@ -5,6 +5,7 @@ package organizations
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/handles"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
@@ -34,6 +35,18 @@ func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.A
 		return err
 	}
 
+	// Granting owner takes an owner; admins grant member and admin.
+	// CheckOrg runs first so non-members and non-existent orgs take the
+	// exact same single-query path and return 404.
+	minRole := models.OrganizationRoleAdmin
+	if payload.Role == models.OrganizationRoleOwner {
+		minRole = models.OrganizationRoleOwner
+	}
+	err = o.Authz.CheckOrg(ctx, payload.OrganizationID, minRole)
+	if err != nil {
+		return err
+	}
+
 	actor, err := o.Actors.GetByEmail(ctx, payload.ActorEmail, nil)
 	if err != nil {
 		return err
@@ -50,16 +63,6 @@ func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.A
 
 	if actor.ID == org.OwnerID {
 		return errs.ErrAddOwnerToOrg
-	}
-
-	// Granting owner takes an owner; admins grant member and admin.
-	minRole := models.OrganizationRoleAdmin
-	if payload.Role == models.OrganizationRoleOwner {
-		minRole = models.OrganizationRoleOwner
-	}
-	err = o.Authz.CheckOrg(ctx, payload.OrganizationID, minRole)
-	if err != nil {
-		return err
 	}
 
 	_, err = o.Actors.GetByID(ctx, actor.ID)
@@ -90,8 +93,12 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 		return nil, err
 	}
 
-	org := &models.Organization{OwnerID: ident.Sub.ID, Name: in.Name, Slug: in.Slug}
+	org := &models.Organization{OwnerID: ident.Sub.ID, Name: in.Name, Slug: in.Slug, Visibility: models.ProfileVisibilityPrivate}
 	err = validator.Validate(org)
+	if err != nil {
+		return nil, err
+	}
+	err = handles.Validate(org.Slug)
 	if err != nil {
 		return nil, err
 	}
@@ -156,6 +163,13 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 		return err
 	}
 
+	// CheckOrg runs first so non-members and non-existent orgs take the
+	// exact same single-query path and return 404.
+	err = o.Authz.CheckOrg(ctx, payload.OrganizationID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return err
+	}
+
 	actor, err := o.Actors.GetByEmail(ctx, payload.ActorEmail, nil)
 	if err != nil {
 		return err
@@ -171,11 +185,6 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 	}
 	if actor.ID == org.OwnerID {
 		return errs.ErrRemoveOrgOwner
-	}
-
-	err = o.Authz.CheckOrg(ctx, payload.OrganizationID, models.OrganizationRoleAdmin)
-	if err != nil {
-		return err
 	}
 
 	member, err := o.Orgs.GetMember(ctx, actor.ID, org.ID)
