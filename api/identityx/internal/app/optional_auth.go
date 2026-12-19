@@ -12,10 +12,17 @@ import (
 	"github.com/TrieOH/ts/kit/openapispec"
 )
 
-// optionalAuthOperations are public GET routes that accept optional caller
-// authentication (to allow org members to view their private org) and may
-// suppress shared edge caching on private member views.
-var optionalAuthOperations = []string{"getProfileByHandle", "listPublicOrgProjects"}
+// optionalAuthOperations are public routes that accept optional caller
+// authentication (Bearer JWT or X-API-Key) to authorize private profile reads
+// and suppress shared edge caching on private views.
+var optionalAuthOperations = []string{
+	"getProfileByHandle",
+	"listPublicOrgProjects",
+	"getPlatformProfile",
+	"getProjectProfile",
+	"batchGetProjectProfiles",
+	"batchGetPlatformProfiles",
+}
 
 // attachOptionalAuth appends optional authentication and private-cache override
 // support to the public handle-resolution routes.

@@ -31,19 +31,34 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
+func callerFromContext(ctx context.Context) models.ProfileCaller {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return models.ProfileCaller{}
+	}
+	id := ident.Sub.ID
+	typ := ident.Sub.Type
+	return models.ProfileCaller{
+		ID:        &id,
+		ProjectID: ident.Sub.ProjectID,
+		Type:      &typ,
+	}
+}
+
+func validateVisibility(v models.ProfileVisibility) error {
+	if v != models.ProfileVisibilityPublic && v != models.ProfileVisibilityPrivate {
+		return errs.ErrInvalidProfileVisibility
+	}
+	return nil
+}
+
 // GetProfileByHandle resolves a profile by handle across actors and
 // organizations. When organization is nil, whichever kind owns the handle is
 // returned; when true, only organizations match; when false, only actors match.
-// Private organizations are only visible to authenticated members (non-members
-// receive 404) and are never edge-cached.
+// Private profiles are only visible to authorized callers (others receive 404)
+// and are never edge-cached.
 func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, organization *bool) (*models.HandleProfile, error) {
-	var callerID *uuid.UUID
-	ident, err := models.RequireIdentity(ctx)
-	if err == nil {
-		callerID = &ident.Sub.ID
-	}
-
-	hp, err := o.Profiles.GetByHandle(ctx, handle, organization, callerID)
+	hp, err := o.Profiles.GetByHandle(ctx, handle, organization, callerFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -76,11 +91,6 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, orga
 	}
 
 	// Actor profile: migrate against the actor's scope (project or platform).
-	actor, err := o.Actors.GetByID(ctx, *hp.ActorID)
-	if err != nil {
-		return nil, err
-	}
-
 	migrated, err := o.migrateOnDemand(ctx, &models.ActorProfile{
 		ActorID:       *hp.ActorID,
 		Handle:        hp.Handle,
@@ -90,7 +100,7 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, orga
 		SchemaVersion: hp.SchemaVersion,
 		Outdated:      hp.Outdated,
 		UpdatedAt:     hp.UpdatedAt,
-	}, actor.ProjectID)
+	}, hp.ActorProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +109,11 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, orga
 	hp.Outdated = migrated.Outdated
 	hp.UpdatedAt = migrated.UpdatedAt
 
-	httpcache.Tag(ctx, cachetags.Profile(*hp.ActorID), cachetags.ProfilesByHandle)
+	if hp.Visibility == models.ProfileVisibilityPublic {
+		httpcache.Tag(ctx, cachetags.Profile(*hp.ActorID), cachetags.ProfilesByHandle)
+	} else {
+		cachetags.NoStore(ctx)
+	}
 	return hp, nil
 }
 
@@ -139,34 +153,33 @@ func (o *Operations) CheckHandleAvailability(ctx context.Context, handle string)
 	return &models.HandleAvailability{Available: !exists}, nil
 }
 
-// GetPlatformProfile returns a platform-scoped actor's profile (project_id is NULL).
+// GetPlatformProfile returns a platform-scoped actor's profile (project_id is
+// NULL) if visible to the caller. Missing, project-scoped, and unauthorized
+// private profiles all take the same single-query path and return 404.
 func (o *Operations) GetPlatformProfile(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile, error) {
-	// project actors don't exist on the platform route; reading them here
-	// would migrate their profile against the platform schema
-	actor, err := o.Actors.GetByID(ctx, actorID)
-	if err != nil {
-		return nil, err
-	}
-	if actor.ProjectID != nil {
-		return nil, database.ErrNotFound
-	}
-
-	profile, err := o.Profiles.Get(ctx, actorID)
+	profile, err := o.Profiles.GetPlatform(ctx, actorID, callerFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}
 
-	return o.migrateOnDemand(ctx, profile, nil)
+	migrated, err := o.migrateOnDemand(ctx, profile, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if migrated.Visibility == models.ProfileVisibilityPublic {
+		httpcache.Tag(ctx, cachetags.Profile(actorID), cachetags.Profiles(nil))
+	} else {
+		cachetags.NoStore(ctx)
+	}
+	return migrated, nil
 }
 
+// GetProfile returns a project-scoped actor's profile if visible to the caller.
+// Missing, out-of-project, and unauthorized private profiles all take the same
+// single-query path and return 404.
 func (o *Operations) GetProfile(ctx context.Context, actorID, projectID uuid.UUID) (*models.ActorProfile, error) {
-	// public read: the project route serves project-scoped actors only
-	err := requireActorInProject(ctx, o.Actors, actorID, projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	profile, err := o.Profiles.Get(ctx, actorID)
+	profile, err := o.Profiles.GetProject(ctx, projectID, actorID, callerFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -223,18 +236,6 @@ func validateAndStamp(schema *models.ProjectProfileSchema, profile json.RawMessa
 	return schema.Version, nil
 }
 
-// defaultVisibility preserves an existing visibility or falls back to private
-// for platform actors and public for project actors.
-func defaultVisibility(vis models.ProfileVisibility, projectID *uuid.UUID) models.ProfileVisibility {
-	if vis != "" {
-		return vis
-	}
-	if projectID == nil {
-		return models.ProfileVisibilityPrivate
-	}
-	return models.ProfileVisibilityPublic
-}
-
 // migrateOnDemand moves a profile to the active schema version when the
 // read path finds it behind. Documents that already validate bump the
 // version pointer. Documents that only carry fields the new schema forbids
@@ -274,7 +275,7 @@ func (o *Operations) migrateOnDemand(ctx context.Context, profile *models.ActorP
 				ActorID:       profile.ActorID,
 				Handle:        profile.Handle,
 				PfpURL:        profile.PfpURL,
-				Visibility:    defaultVisibility(profile.Visibility, projectID),
+				Visibility:    profile.Visibility,
 				Profile:       pruned,
 				SchemaVersion: schema.Version,
 				Outdated:      false,
@@ -402,6 +403,15 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 		}
 	}
 
+	var vis models.ProfileVisibility
+	if payload.Visibility != nil {
+		err = validateVisibility(*payload.Visibility)
+		if err != nil {
+			return nil, err
+		}
+		vis = *payload.Visibility
+	}
+
 	schema, err := o.loadActiveSchema(ctx, nil)
 	if err != nil {
 		if !errors.Is(err, errNoActiveSchema) {
@@ -419,7 +429,7 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 		ActorID:       payload.ActorID,
 		Handle:        payload.Handle,
 		PfpURL:        payload.PfpURL,
-		Visibility:    models.ProfileVisibilityPrivate,
+		Visibility:    vis,
 		Profile:       payload.Profile,
 		SchemaVersion: version,
 		Outdated:      false,
@@ -427,7 +437,7 @@ func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.U
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID))
+	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID), cachetags.ProfilesByHandle)
 	return out, nil
 }
 
@@ -457,6 +467,15 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 		}
 	}
 
+	var vis models.ProfileVisibility
+	if payload.Visibility != nil {
+		err = validateVisibility(*payload.Visibility)
+		if err != nil {
+			return nil, err
+		}
+		vis = *payload.Visibility
+	}
+
 	schema, err := o.loadActiveSchema(ctx, &projectID)
 	if err != nil {
 		if !errors.Is(err, errNoActiveSchema) {
@@ -474,44 +493,79 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 		ActorID:       payload.ActorID,
 		Handle:        payload.Handle,
 		PfpURL:        payload.PfpURL,
-		Visibility:    models.ProfileVisibilityPublic,
+		Visibility:    vis,
 		Profile:       payload.Profile,
 		SchemaVersion: version,
 		Outdated:      false,
 	})
 }
 
-// GetProjectProfile reads a project actor's profile and tags the response
-// for the edge cache.
+// GetProjectProfile reads a project actor's profile and tags public responses
+// for the edge cache while marking private responses no-store.
 func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID uuid.UUID) (*models.ActorProfile, error) {
 	profile, err := o.GetProfile(ctx, actorID, projectID)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Tag(ctx, cachetags.Profile(actorID), cachetags.Profiles(&projectID))
+	if profile.Visibility == models.ProfileVisibilityPublic {
+		httpcache.Tag(ctx, cachetags.Profile(actorID), cachetags.Profiles(&projectID))
+	} else {
+		cachetags.NoStore(ctx)
+	}
 	return profile, nil
 }
 
-// BatchGetProjectProfiles reads up to 200 project-scoped actor profiles in a
-// single query, migrating each on demand against the project's active schema.
-func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
-	if len(actorIDs) == 0 {
-		return []models.ActorProfile{}, nil
-	}
+func dedupeActorIDs(actorIDs []uuid.UUID, limit int) []uuid.UUID {
 	seen := make(map[uuid.UUID]struct{}, len(actorIDs))
-	unique := make([]uuid.UUID, 0, len(actorIDs))
+	unique := make([]uuid.UUID, 0, min(len(actorIDs), limit))
 	for _, id := range actorIDs {
 		if _, dup := seen[id]; dup {
 			continue
 		}
 		seen[id] = struct{}{}
 		unique = append(unique, id)
-		if len(unique) == 200 {
+		if len(unique) == limit {
 			break
 		}
 	}
+	return unique
+}
 
-	profiles, err := o.Profiles.ListByActorIDs(ctx, projectID, unique)
+// BatchGetPlatformProfiles reads up to 200 platform-scoped actor profiles in a
+// single query, filtering by caller visibility and migrating each on demand
+// against the platform's active schema.
+func (o *Operations) BatchGetPlatformProfiles(ctx context.Context, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
+	if len(actorIDs) == 0 {
+		return []models.ActorProfile{}, nil
+	}
+	unique := dedupeActorIDs(actorIDs, 200)
+
+	profiles, err := o.Profiles.ListPlatformByActorIDs(ctx, unique, callerFromContext(ctx))
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]models.ActorProfile, 0, len(profiles))
+	for i := range profiles {
+		migrated, err := o.migrateOnDemand(ctx, &profiles[i], nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *migrated)
+	}
+	return out, nil
+}
+
+// BatchGetProjectProfiles reads up to 200 project-scoped actor profiles in a
+// single query, filtering by caller visibility and migrating each on demand
+// against the project's active schema.
+func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
+	if len(actorIDs) == 0 {
+		return []models.ActorProfile{}, nil
+	}
+	unique := dedupeActorIDs(actorIDs, 200)
+
+	profiles, err := o.Profiles.ListByActorIDs(ctx, projectID, unique, callerFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +588,7 @@ func (o *Operations) UpsertProjectProfile(ctx context.Context, payload models.Up
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID))
+	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID), cachetags.ProfilesByHandle)
 	return profile, nil
 }
 

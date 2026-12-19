@@ -181,7 +181,7 @@ func newHandleFixture(t *testing.T) *handleFixture {
 
 	actorHandle := "alice-dev"
 	_, err := r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: owner.ID, Handle: &actorHandle, Visibility: models.ProfileVisibilityPrivate,
+		ActorID: owner.ID, Handle: &actorHandle, Visibility: models.ProfileVisibilityPublic,
 		Profile: json.RawMessage(`{}`), SchemaVersion: 1,
 	})
 	if err != nil {

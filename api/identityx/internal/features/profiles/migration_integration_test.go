@@ -87,7 +87,7 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 	t.Logf("step 3: schema updated to v%d (fewer fields)", v2.Version)
 
 	// step 4 — GET the user profile: must auto-migrate the document to v2
-	got, err := ops.GetPlatformProfile(ctx, actorID)
+	got, err := ops.GetPlatformProfile(testIdentityFor(actorID), actorID)
 	if err != nil {
 		t.Fatalf("step 4 GetPlatformProfile: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
 		t.Fatalf("upsert schema v2: %v", err)
 	}
 
-	got, err := ops.GetPlatformProfile(ctx, actorID)
+	got, err := ops.GetPlatformProfile(testIdentityFor(actorID), actorID)
 	if err != nil {
 		t.Fatalf("GetPlatformProfile: %v", err)
 	}
@@ -235,7 +235,7 @@ func TestUpsertProfilePfpUrlRoundTrips(t *testing.T) {
 		t.Fatalf("upserted pfp_url = %v, want %s", upserted.PfpURL, pfp)
 	}
 
-	got, err := ops.GetPlatformProfile(ctx, actor.ID)
+	got, err := ops.GetPlatformProfile(testIdentityFor(actor.ID), actor.ID)
 	if err != nil {
 		t.Fatalf("GetPlatformProfile: %v", err)
 	}
