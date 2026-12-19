@@ -44,6 +44,15 @@ A limit on which kind of caller may use a route, set with `x-scope` in the spec.
 **OAuth provider**:
 A login a project turns on, like Google or GitHub.
 
+**Account**:
+The one human actor a scope (the platform, or one project) holds per email. It can have a password and linked identities at once; its auth method only records how it was first created.
+
+**Linked identity**:
+An OAuth provider account attached to an account, at most one per provider. Signing in with a new provider account whose email already has an account links it there; a signed-in account can also link and unlink providers itself.
+
+**Password setup**:
+The state of an account with no password, like one that only ever signed in with a provider. Until it sets one, every other authenticated route answers 403 password-setup-required.
+
 **Profile**:
 A person's public face in IdentityX: name, picture and socials.
 
