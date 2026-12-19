@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Keeps framework boundaries honest across the workspace.
  *
@@ -44,36 +44,17 @@ function frameworkOf(name) {
 
 /**
  * Expanding one `*` per pattern is enough for the shapes this workspace uses
- * (`front/*`, `lib/ts/*`, `sdk/ts/*`), and avoids a glob dependency. Only the
- * `packages:` block is read — later sections use list syntax too.
+ * (`front/*`, `lib/ts/*`, `sdk/ts/*`), and avoids a glob dependency. The
+ * patterns are the root package.json's `workspaces.packages`.
  */
 function workspaceDirs() {
-  const workspace = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
-  const lines = workspace.split("\n");
-  const start = lines.findIndex((line) => /^packages:\s*$/.test(line));
-  const patterns = [];
-
-  if (start === -1) {
-    fail("pnpm-workspace.yaml has no `packages:` block — cannot find the workspace packages");
-  }
-
-  for (let index = start + 1; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (/^\S/.test(line)) break; // next top-level key
-
-    const entry = line.match(/^\s*-\s*(.+?)\s*$/)?.[1];
-    if (!entry) continue;
-
-    // `- 'front/*'`, `- "front/*"`, `- front/*` and `- front/* # comment`.
-    const pattern = /^['"]/.test(entry)
-      ? entry.slice(1, entry.lastIndexOf(entry[0]))
-      : entry.split(/\s+#/)[0].trim();
-
-    if (pattern && !pattern.startsWith("!")) patterns.push(pattern);
-  }
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaces = manifest.workspaces;
+  const patterns = (Array.isArray(workspaces) ? workspaces : workspaces?.packages ?? [])
+    .filter((pattern) => pattern && !pattern.startsWith("!"));
 
   if (patterns.length === 0) {
-    fail("could not read any workspace pattern from `packages:` — check the syntax");
+    fail("the root package.json has no `workspaces.packages` — cannot find the workspace packages");
   }
 
   const dirs = [];

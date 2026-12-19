@@ -134,7 +134,7 @@ gen-ts:
     dirs=()
     for svc in {{services}}; do dirs+=("api/$svc"); done
     {{ts_run}} gen --spec-only "${dirs[@]}"
-    pnpm orval
+    bun --bun run orval
 
 # Built only from each wrangler.jsonc (vars, bindings, `secrets.required`) and
 # the pinned wrangler, never from a local .env, so every machine gets the same
@@ -150,7 +150,7 @@ gen-cf:
       grep -q '"pages_build_output_dir"' "$cfg" && continue
       dir=$(dirname "$cfg")
       echo "==> $dir"
-      pnpm --config.verify-deps-before-run=false -C "$dir" exec wrangler types --strict-vars=false >/dev/null
+      (cd "$dir" && bun --bun x wrangler types --strict-vars=false) >/dev/null
     done
 
 # ── Checks ────────────────────────────────────────────────────────────────
@@ -259,7 +259,7 @@ e2e-up *FLAGS:
     VITE_PUBLIC_POSTHOG_KEY=phc_e2e \
     AUTH_SESSION_PASSWORD="$(openssl rand -hex 32)" \
     CLOUDFLARE_INCLUDE_PROCESS_ENV=true \
-    setsid nohup pnpm -F identityx exec vite dev --port 13001 --strictPort \
+    setsid nohup bash -c 'cd front/identityx && exec bun --bun x vite dev --port 13001 --strictPort' \
         >e2e/results/identityx-front.log 2>&1 &
     echo $! >e2e/.run/identityx-front.pid
     for _ in $(seq 1 60); do
@@ -376,6 +376,6 @@ goup:
 loc *ARGS:
     cloc --vcs=git --quiet \
         --exclude-dir=docs,.agents,.github,.husky,patches,public,shadcn,stories,testdata \
-        --not-match-f='(\.gen\.ts|pnpm-lock\.yaml|go\.work\.sum)$' \
+        --not-match-f='(\.gen\.ts|bun\.lock|go\.work\.sum)$' \
         --exclude-lang=Markdown,JSON,SVG,Text,diff \
         {{ARGS}}

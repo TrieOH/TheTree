@@ -61,7 +61,7 @@ engine_classify() {
             printf 'infra\tinfra\tinfra\n' ;;
         go.work|go.work.sum|.golangci.yml)
             printf 'root-go\t%s\troot\n' "$f" ;;
-        pnpm-lock.yaml|pnpm-workspace.yaml|package.json|patches/*)
+        bun.lock|bunfig.toml|package.json|patches/*)
             printf 'root-ts\t%s\troot\n' "$f" ;;
         *)
             printf 'root-misc\t%s\troot\n' "$f" ;;

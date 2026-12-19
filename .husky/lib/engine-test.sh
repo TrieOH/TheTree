@@ -52,7 +52,7 @@ echo "$t" | grep -q '^ts:'                   && echo "FAIL broad-go leaked ts"  
 echo "$t" | grep -q '^go:tools/go$'          && echo "ok   broad-go hits tools/go" || { echo "FAIL broad-go tools/go"; fail=1; }
 [ "$(echo "$t" | grep -c '^go:')" -eq 8 ]    && echo "ok   broad-go = 8 go members" || { echo "FAIL broad-go count: $(echo "$t"|grep -c '^go:')"; fail=1; }
 
-t=$(targets_of pnpm-lock.yaml)
+t=$(targets_of bun.lock)
 echo "$t" | grep -q '^ts:front/identityx$'   && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
 echo "$t" | grep -q 'univents-solid'         && { echo "FAIL broad-ts hit univents-solid"; fail=1; } || echo "ok   broad-ts skips univents-solid"
 echo "$t" | grep -q '^go:'                   && { echo "FAIL broad-ts leaked go"; fail=1; } || echo "ok   broad-ts has no go"

@@ -9,9 +9,9 @@
     "dist"
   ],
   "scripts": {
-    "build": "pnpm run clean && pnpm exec tsup && pnpm exec tsc -p tsconfig.types.json",
+    "build": "bun run clean && tsup && tsc -p tsconfig.types.json",
     "clean": "rm -rf dist",
-    "typecheck": "pnpm exec tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit"
   },
   "peerDependencies": {
     "lucide-react": "catalog:",

@@ -36,11 +36,11 @@ const ENDPOINTS = {
   },
   "/api/ci/substeps": {
     description: "One row per action inside a composite step (from the job logs), with the step it ran in.",
-    filters: { ...RUN_FILTERS, job: "checks or publish", step: "the top-level step's name, e.g. Setup Node + pnpm", name: "the action's name, e.g. Toolchain" },
+    filters: { ...RUN_FILTERS, job: "checks or publish", step: "the top-level step's name, e.g. Setup Bun", name: "the action's name, e.g. Toolchain" },
   },
   "/api/ci/metrics": {
     description: "One row per number an action recorded (.github/scripts/metric).",
-    filters: { ...RUN_FILTERS, job: "checks or publish", source: "e.g. setup/node", name: "e.g. pnpm_downloaded", "label.<key>": "a label's value, e.g. label.mode=short" },
+    filters: { ...RUN_FILTERS, job: "checks or publish", source: "e.g. setup/bun", name: "e.g. bun_installed", "label.<key>": "a label's value, e.g. label.mode=short" },
   },
 } as const;
 

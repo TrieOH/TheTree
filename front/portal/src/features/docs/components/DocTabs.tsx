@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { Tabs } from "@trieoh/ui-solid";
 
 /**
- * `<Tabs labels={["pnpm", "just"]}><Tab>…</Tab><Tab>…</Tab></Tabs>`: the
+ * `<Tabs labels={["bun", "just"]}><Tab>…</Tab><Tab>…</Tab></Tabs>`: the
  * labels go on Tabs because MDX hands over children already rendered.
  */
 export function DocTabs(props: { labels: string[]; children?: JSX.Element }) {

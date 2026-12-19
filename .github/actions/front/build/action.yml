@@ -5,11 +5,11 @@ description: >
   .wrangler/deploy/config.json too: the Cloudflare Vite plugin writes it to
   point wrangler at the built dist/<worker>/wrangler.json. Production config
   comes from the front's wrangler.jsonc vars (see
-  @trieoh/front-core/vite/wrangler-vars). Requires setup/node with the
+  @trieoh/front-core/vite/wrangler-vars). Requires setup/bun with the
   workspace installed.
 inputs:
   package:
-    description: pnpm package name
+    description: workspace package name
     required: true
   dir:
     description: the package dir, e.g. front/univents-solid
@@ -24,7 +24,7 @@ runs:
         DIR: ${{ inputs.dir }}
       run: |
         set -euo pipefail
-        pnpm -F "$PACKAGE" build
+        bun --bun run --filter "$PACKAGE" build
         "$GITHUB_WORKSPACE/.github/scripts/metric" front/build dist_bytes "$(du -sb "$DIR/dist" | cut -f1)"
         # what was built; also keeps the artifact rooted at $DIR when
         # .wrangler/deploy doesn't exist (Pages builds)
