@@ -107,9 +107,69 @@ func (o *Operations) GetJWKS(ctx context.Context, projectID *uuid.UUID) (*[]map[
 }
 
 // GetIntrospect answers who the caller is: the identity the request
-// authenticated as.
+// authenticated as, and whether it has a password. has_password comes from
+// the credential for free; only a token minted while the account had no
+// password re-reads the actor, so one set since (on another device) shows.
 func (o *Operations) GetIntrospect(ctx context.Context) (*models.Identity, error) {
-	return models.RequireIdentity(ctx)
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := *ident
+	if out.NeedsPasswordSetup() {
+		actor, err := o.Actors.GetByID(ctx, out.Sub.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.HasPassword = actor.PasswordHash != nil
+		out.PasswordSetupRequired = !out.HasPassword
+	}
+	return &out, nil
+}
+
+// PostSetPassword sets the first password of the authenticated human's
+// account when it has none (OAuth-only), which lifts the password-setup
+// gate. The request's own session ends and a fresh pair, minted without the
+// password_setup_required claim, replaces it; other sessions keep working
+// (the gate re-reads the actor for a flagged token) and lose the claim on
+// their next refresh. An account with a password is refused: that is
+// change-password's job, which proves the current one.
+func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordInput) (*models.UserTokensOutput, error) {
+	actor, err := o.requireHumanCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if actor.PasswordHash != nil {
+		return nil, errs.ErrPasswordAlreadySet
+	}
+	hashed, err := crypto.Hash(in.Password, crypto.Default)
+	if err != nil {
+		return nil, err
+	}
+	accessToken, _ := models.RequireAccessToken(ctx)
+	var out *models.UserTokensOutput
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		set, err := o.Actors.SetPasswordHashIfUnset(ctx, actor.ID, hashed)
+		if err != nil {
+			return err
+		}
+		if !set {
+			return errs.ErrPasswordAlreadySet
+		}
+		if accessToken != "" {
+			err = o.Tokens.Revoke(ctx, accessToken)
+			if err != nil {
+				return err
+			}
+		}
+		actor.PasswordHash = &hashed
+		out, err = o.Tokens.Mint(ctx, actor)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {

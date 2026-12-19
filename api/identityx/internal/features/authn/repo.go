@@ -77,6 +77,22 @@ func (repo *Repo) UpdateTokens(ctx context.Context, identity models.ActorExterna
 	return database.One(row, err, repo.dbe, mapExternalIdentity)
 }
 
+func (repo *Repo) ListByActor(ctx context.Context, actorID uuid.UUID) ([]models.ActorExternalIdentities, error) {
+	rows, err := repo.db(ctx).ListExternalIdentitiesByActor(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, mapExternalIdentity)
+}
+
+func (repo *Repo) DeleteByActorAndProvider(ctx context.Context, actorID uuid.UUID, provider models.OAuthProvider) (bool, error) {
+	n, err := repo.db(ctx).DeleteExternalIdentityByActorAndProvider(ctx, sqlc.DeleteExternalIdentityByActorAndProviderParams{
+		ActorID:  actorID,
+		Provider: string(provider),
+	})
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return n > 0, nil
+}
+
 // EmailChangeRepo persists dual-confirmation email change requests.
 type EmailChangeRepo struct {
 	q   *sqlc.Queries

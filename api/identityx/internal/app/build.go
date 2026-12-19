@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +37,7 @@ import (
 	"lib/oauth"
 
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/go-chi/chi/v5"
@@ -204,17 +206,29 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		err = guardSetup(chains, setupState)
-		if err != nil {
-			return err
-		}
-		err = attachOptionalAuth(chains, auths)
+		err = wrapChains(chains, setupState, actorHasPassword(actorsRepo), auths)
 		if err != nil {
 			return err
 		}
 		openapi.Mount(r, serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// wrapChains adds IdentityX's own middlewares to the spec chains, in order:
+// the setup guard (before authentication), the password-setup gate (after
+// it), and optional authentication on the public profile routes (after the
+// gate, so those stay open to a caller without a password).
+func wrapChains(chains map[string][]func(http.Handler) http.Handler, st *setup.State, hasPassword passwordChecker, auths httpserver.Authenticators) error {
+	err := guardSetup(chains, st)
+	if err != nil {
+		return err
+	}
+	err = gatePasswordSetup(chains, hasPassword)
+	if err != nil {
+		return err
+	}
+	return attachOptionalAuth(chains, auths)
 }
 
 // announceJWKSChange tells whoever caches the JWKS that the keys changed: on

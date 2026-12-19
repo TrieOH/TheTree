@@ -6,13 +6,17 @@ import (
 	"uuid"
 )
 
+// AuthMethod records how an actor was first created. It is informative
+// only (ADR-0027): a human can hold a password and linked OAuth identities
+// at once, and lookups never depend on it. The values match the
+// chk_actors_auth_method constraint.
 type AuthMethod string
 
 const (
 	PasswordAuthMethod AuthMethod = "password"
 	APIKeyAuthMethod   AuthMethod = "api_key"
-	GoogleAuthMethod   AuthMethod = "google_auth"
-	GithubAuthMethod   AuthMethod = "github_auth"
+	GoogleAuthMethod   AuthMethod = "google"
+	GithubAuthMethod   AuthMethod = "github"
 )
 
 type ActorType string
