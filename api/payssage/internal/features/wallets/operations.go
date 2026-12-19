@@ -100,20 +100,21 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 	return wallet, nil
 }
 
-func (o *Operations) ListOrganizationWallets(ctx context.Context, organizationID uuid.UUID) ([]models.Wallet, error) {
-	org, err := o.Orgs.GetByID(ctx, organizationID)
-	if err != nil {
-		return nil, err
-	}
-	_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
-	if err != nil {
-		return nil, err
+// ListWallets lists an organization's wallets when organizationID is set, and
+// otherwise the caller's own.
+func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID) ([]models.Wallet, error) {
+	if organizationID != nil {
+		org, err := o.Orgs.GetByID(ctx, *organizationID)
+		if err != nil {
+			return nil, err
+		}
+		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		return o.Wallets.ListFromOrg(ctx, org.ID)
 	}
 
-	return o.Wallets.ListFromOrg(ctx, org.ID)
-}
-
-func (o *Operations) ListWallets(ctx context.Context) ([]models.Wallet, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err

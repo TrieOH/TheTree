@@ -6,13 +6,17 @@ paths:
     get:
       tags: [collectors]
       operationId: listCollectors
-      summary: List your collectors
+      summary: List collectors
       description: |
-        Lists the collectors (provider accounts that receive funds)
-        owned by the authenticated actor.
+        Lists collectors (provider accounts that receive funds). Without
+        `organization_id`, those owned by the authenticated actor; with
+        it, the organization's, and the actor must belong to the
+        organization.
       security:
         - bearerAuth: []
-      x-problems: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Collectors owned by the actor
@@ -51,33 +55,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Collector'
-
-  /organizations/{organization_id}/collectors:
-    get:
-      tags: [collectors]
-      operationId: listOrganizationCollectors
-      summary: List organization collectors
-      description: |
-        Lists the collectors scoped to an organization. The actor must
-        belong to the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [insufficient-role, not-found]
-      responses:
-        '200':
-          description: Organization collectors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Collector'
 
 components:
   schemas:

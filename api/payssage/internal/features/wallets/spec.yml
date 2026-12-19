@@ -6,12 +6,16 @@ paths:
     get:
       tags: [wallets]
       operationId: listWallets
-      summary: List your wallets
+      summary: List wallets
       description: |
-        Lists the wallets owned by the authenticated actor.
+        Without `organization_id`, lists the wallets owned by the
+        authenticated actor. With it, lists the organization's wallets;
+        the actor must belong to the organization.
       security:
         - bearerAuth: []
-      x-problems: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Wallets owned by the actor
@@ -167,33 +171,6 @@ paths:
       responses:
         '204':
           description: Collector unbound
-
-  /organizations/{organization_id}/wallets:
-    get:
-      tags: [wallets]
-      operationId: listOrganizationWallets
-      summary: List organization wallets
-      description: |
-        Lists the wallets scoped to an organization. The actor must
-        belong to the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [insufficient-role, not-found]
-      responses:
-        '200':
-          description: Organization wallets
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Wallet'
 
 components:
   schemas:
