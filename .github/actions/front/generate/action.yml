@@ -28,4 +28,4 @@ runs:
           go run "github.com/TrieOH/ts/cmd/ts@v${TS_VERSION}" gen --spec-only "api/$svc"
         done
         bun --bun run orval
-        (cd "$DIR" && bun --bun x wrangler types --strict-vars=false)
+        (cd "$DIR" && bun x wrangler types --strict-vars=false)

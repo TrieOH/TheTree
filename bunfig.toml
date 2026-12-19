@@ -17,7 +17,7 @@ minimumReleaseAgeExcludes = [
   "@shikijs/vscode-textmate",
 ]
 
-[run]
-# Run every script and tool on Bun, even where Node is installed: a `node` in
-# a script or shebang is Bun.
-bun = true
+# No `[run] bun = true`: miniflare (wrangler types, wrangler dev, the
+# Cloudflare Vite plugin's dev server) doesn't work on Bun, so scripts follow
+# their shebang and use Node where it's installed. CI and the hooks pass
+# `--bun` explicitly to everything else.

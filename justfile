@@ -150,7 +150,7 @@ gen-cf:
       grep -q '"pages_build_output_dir"' "$cfg" && continue
       dir=$(dirname "$cfg")
       echo "==> $dir"
-      (cd "$dir" && bun --bun x wrangler types --strict-vars=false) >/dev/null
+      (cd "$dir" && bun x wrangler types --strict-vars=false) >/dev/null
     done
 
 # ── Checks ────────────────────────────────────────────────────────────────
