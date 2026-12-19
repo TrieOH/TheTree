@@ -73,8 +73,7 @@ func TestAuthenticateValidKeyShapesIdentity(t *testing.T) {
 	secret := []byte("test-hmac-secret")
 	raw, apiKey, actor := mintedKey(t, secret, nil)
 	o := newAuthTestOps(t, secret)
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
+	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, &actor, nil)
 
 	ident, err := o.ops.Authenticate(context.Background(), raw)
 	if err != nil {
@@ -111,8 +110,8 @@ func TestAuthenticateHmacMismatchRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateAPIKey: %v", err)
 	}
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(parsed.DisplayPrefix))).
-		ThenReturn(&models.APIKey{ID: uuid.New(), SubjectID: actor.ID, DisplayPrefix: parsed.DisplayPrefix, KeyHash: other.Hash}, nil)
+	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(parsed.DisplayPrefix))).
+		ThenReturn(&models.APIKey{ID: uuid.New(), SubjectID: actor.ID, DisplayPrefix: parsed.DisplayPrefix, KeyHash: other.Hash}, &actor, nil)
 
 	_, err = o.ops.Authenticate(context.Background(), raw)
 	if !errors.Is(err, errs.ErrInvalidAPIKey) {
@@ -125,8 +124,7 @@ func TestAuthenticateExpiredKeyRejected(t *testing.T) {
 	expiresAt := time.Now().Add(-time.Minute)
 	raw, apiKey, actor := mintedKey(t, secret, &expiresAt)
 	o := newAuthTestOps(t, secret)
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
+	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, &actor, nil)
 
 	_, err := o.ops.Authenticate(context.Background(), raw)
 	if !errors.Is(err, errs.ErrAPIKeyExpired) {
@@ -137,8 +135,8 @@ func TestAuthenticateExpiredKeyRejected(t *testing.T) {
 func TestAuthenticateUnknownPrefixRejected(t *testing.T) {
 	secret := []byte("test-hmac-secret")
 	o := newAuthTestOps(t, secret)
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Any[string]())).
-		ThenReturn(nil, database.ErrNotFound)
+	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Any[string]())).
+		ThenReturn(nil, nil, database.ErrNotFound)
 
 	_, err := o.ops.Authenticate(context.Background(), "idk-anything")
 	if !errors.Is(err, errs.ErrInvalidAPIKey) {
@@ -155,13 +153,13 @@ func TestAuthenticateInvalidRawKeyRejected(t *testing.T) {
 	}
 }
 
-func TestAuthenticateUnknownActorRejected(t *testing.T) {
+func TestAuthenticateMissingJoinedActorRejected(t *testing.T) {
 	secret := []byte("test-hmac-secret")
 	raw, apiKey, _ := mintedKey(t, secret, nil)
 	o := newAuthTestOps(t, secret)
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn(nil, database.ErrNotFound)
+	// With an INNER JOIN, an API key whose actor is missing yields ErrNotFound.
+	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).
+		ThenReturn(nil, nil, database.ErrNotFound)
 
 	_, err := o.ops.Authenticate(context.Background(), raw)
 	if !errors.Is(err, errs.ErrInvalidAPIKey) {
@@ -174,26 +172,8 @@ func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
 	raw, apiKey, _ := mintedKey(t, secret, nil)
 	o := newAuthTestOps(t, secret)
 	dbErr := errors.New("column project_id does not exist")
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).
-		ThenReturn(nil, dbErr)
-
-	_, err := o.ops.Authenticate(context.Background(), raw)
-	if !errors.Is(err, dbErr) {
-		t.Fatalf("want db error %v, got %v", dbErr, err)
-	}
-	if errors.Is(err, errs.ErrInvalidAPIKey) {
-		t.Fatalf("db error must not be masked as ErrInvalidAPIKey")
-	}
-}
-
-func TestAuthenticateActorDBErrorPropagates(t *testing.T) {
-	secret := []byte("test-hmac-secret")
-	raw, apiKey, _ := mintedKey(t, secret, nil)
-	o := newAuthTestOps(t, secret)
-	dbErr := errors.New("connection refused")
-	mock.When(o.apiKeys.GetByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, nil)
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn(nil, dbErr)
+	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).
+		ThenReturn(nil, nil, dbErr)
 
 	_, err := o.ops.Authenticate(context.Background(), raw)
 	if !errors.Is(err, dbErr) {
