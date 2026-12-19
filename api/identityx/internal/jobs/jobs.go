@@ -16,6 +16,7 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/ports"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/email"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
@@ -23,6 +24,7 @@ import (
 // Deps are what the handlers need.
 type Deps struct {
 	Queries      *sqlc.Queries
+	Tx           database.TxRunner
 	ActionTokens *tokens.ActionTokenManager
 	Keys         *keys.Manager
 	Email        email.Sender
@@ -40,6 +42,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewSendAuthEmailWorker(d.Email, email_templates.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx).Work)
 	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS).Work)
 	libjobs.Register(reg, NewSendTosUpdateWorker(d.Email, actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
 	return reg
@@ -66,6 +69,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: CleanupBlacklistArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupActionTokensArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupInvitationsArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: PurgeDeactivatedActorsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}

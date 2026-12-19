@@ -110,6 +110,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
 			Queries:      q,
+			Tx:           d.Tx,
 			ActionTokens: actionTokens,
 			Keys:         keysMgr,
 			Email:        d.Email,
@@ -151,15 +152,14 @@ func Build(cfg config.Config) backend.BuildFunc {
 			AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
 		ops := operations{
-			actors: actors.New(actors.Deps{Actors: actorsRepo, Projects: projectsRepo, Authz: authzSvc}),
+			actors: actors.New(actors.Deps{Actors: actorsRepo, Export: actorsRepo, Profiles: profilesRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
 				Projects: projectsRepo, Authz: authzSvc,
 			}),
 			authn: authn.New(authn.Deps{
-				Actors: actorsRepo, Projects: projectsRepo, PlatformRoles: platformRolesRepo, Tokens: tokensMgr,
-				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps,
-				SetupState: setupState, Tx: d.Tx,
+				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo,
+				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Tx: d.Tx,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
 			invitations:    invitationsOps,

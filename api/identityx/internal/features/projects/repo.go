@@ -34,11 +34,18 @@ func NewRepo(q *sqlc.Queries) *Repo {
 // db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
+func derefUUID(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil()
+	}
+	return *id
+}
+
 func mapProject(src sqlc.Project) models.Project {
 	return models.Project{
 		ID:                  src.ID,
 		OrganizationID:      src.OrganizationID,
-		OwnerID:             src.OwnerID,
+		OwnerID:             derefUUID(src.OwnerID),
 		Name:                src.Name,
 		LogoURL:             src.LogoUrl,
 		Domain:              src.Domain,
@@ -50,6 +57,7 @@ func mapProject(src sqlc.Project) models.Project {
 		DomainRecord:        domainRecord(src.Domain, src.DomainToken),
 		Metadata:            src.Metadata,
 		CreatedAt:           src.CreatedAt,
+		DeactivatedAt:       src.DeactivatedAt,
 		DeletedAt:           src.DeletedAt,
 	}
 }
@@ -127,9 +135,10 @@ func (repo *Repo) UpdateMemberRole(ctx context.Context, actorID, projectID uuid.
 }
 
 func (repo *Repo) Create(ctx context.Context, project models.Project) (*models.Project, error) {
+	ownerID := project.OwnerID
 	row, err := repo.db(ctx).CreateProject(ctx, sqlc.CreateProjectParams{
 		OrganizationID: project.OrganizationID,
-		OwnerID:        project.OwnerID,
+		OwnerID:        &ownerID,
 		Name:           project.Name,
 		LogoUrl:        project.LogoURL,
 		Domain:         project.Domain,
@@ -200,7 +209,7 @@ func (repo *Repo) ListMembers(ctx context.Context, projectID uuid.UUID) ([]model
 }
 
 func (repo *Repo) ListOwned(ctx context.Context, userID uuid.UUID) ([]models.Project, error) {
-	sqlcProjects, err := repo.db(ctx).ListOwnedProjects(ctx, userID)
+	sqlcProjects, err := repo.db(ctx).ListOwnedProjects(ctx, &userID)
 	return database.Many(sqlcProjects, err, repo.dbe, mapProject)
 }
 
@@ -223,7 +232,7 @@ func (repo *Repo) RemoveMembersInOrganization(ctx context.Context, projectID, or
 func (repo *Repo) Transfer(ctx context.Context, projectID uuid.UUID, organizationID *uuid.UUID, ownerID uuid.UUID) (*models.Project, error) {
 	row, err := repo.db(ctx).TransferProject(ctx, sqlc.TransferProjectParams{
 		OrganizationID: organizationID,
-		OwnerID:        ownerID,
+		OwnerID:        &ownerID,
 		ID:             projectID,
 	})
 	return database.One(row, err, repo.dbe, mapProject)
@@ -237,6 +246,14 @@ func (repo *Repo) SoftDelete(ctx context.Context, projectID uuid.UUID) error {
 	}
 	err = q.RevokePendingProjectInvitations(ctx, &projectID)
 	return repo.dbe(err)
+}
+
+func (repo *Repo) DeactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).DeactivatePersonalProjectsByOwner(ctx, &ownerID))
+}
+
+func (repo *Repo) ReactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).ReactivatePersonalProjectsByOwner(ctx, &ownerID))
 }
 
 func (repo *Repo) SetDomain(ctx context.Context, id uuid.UUID, domain, token *string) (*models.Project, error) {

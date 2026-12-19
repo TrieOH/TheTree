@@ -475,19 +475,27 @@ func (o *Operations) updateExistingIdentity(
 	tokenExpiresAt *time.Time,
 	projectID *uuid.UUID,
 ) (*models.Actor, error) {
-	_, err := o.External.UpdateTokens(ctx, models.ActorExternalIdentities{
+	actor, err := o.Actors.GetByID(ctx, identity.ActorID)
+	if err != nil {
+		return nil, err
+	}
+	tokenUpdate := models.ActorExternalIdentities{
 		Provider:              models.OAuthProvider(provider),
 		Subject:               info.SubString(),
 		EncryptedAccessToken:  &encryptedAccess,
 		EncryptedRefreshToken: encryptedRefresh,
 		TokenExpiresAt:        tokenExpiresAt,
-	}, projectID)
-	if err != nil {
-		return nil, err
 	}
-	actor, err := o.Actors.GetByID(ctx, identity.ActorID)
-	if err != nil {
-		return nil, err
+	if actor.DeactivatedAt != nil {
+		err = o.reactivateOAuthActor(ctx, actor, tokenUpdate, projectID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		_, err = o.External.UpdateTokens(ctx, tokenUpdate, projectID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	// An existing identity signing in is continued use: after a version's
 	// effective date the first login records the ledger row (no-op inside
@@ -503,6 +511,37 @@ func (o *Operations) updateExistingIdentity(
 		}
 	}
 	return actor, nil
+}
+
+func (o *Operations) reactivateOAuthActor(
+	ctx context.Context,
+	actor *models.Actor,
+	tokenUpdate models.ActorExternalIdentities,
+	projectID *uuid.UUID,
+) error {
+	if time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+		return errs.ErrInvalidCredentials
+	}
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Actors.Reactivate(ctx, actor.ID)
+		if err != nil {
+			return err
+		}
+		if actor.ProjectID == nil {
+			err = o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
+		}
+		_, err = o.External.UpdateTokens(ctx, tokenUpdate, projectID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	actor.DeactivatedAt = nil
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	return nil
 }
 
 // registerNewIdentity creates the actor and its external identity for a

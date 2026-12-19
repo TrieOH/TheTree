@@ -10,6 +10,7 @@ JOIN actors a ON a.id = p.actor_id
 WHERE p.actor_id = @actor_id
   AND a.project_id IS NULL
   AND a.deleted_at IS NULL
+  AND a.deactivated_at IS NULL
   AND (
       p.visibility = 'public'
       OR (
@@ -27,7 +28,7 @@ WHERE p.actor_id = @actor_id
               OR EXISTS (
                   SELECT 1
                   FROM projects pr
-                  WHERE pr.deleted_at IS NULL
+                  WHERE pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
                     AND (
                         EXISTS (
                             SELECT 1 FROM project_members pm1
@@ -82,6 +83,7 @@ JOIN actors a ON a.id = p.actor_id
 WHERE p.actor_id = @actor_id
   AND a.project_id = @project_id
   AND a.deleted_at IS NULL
+  AND a.deactivated_at IS NULL
   AND (
       p.visibility = 'public'
       OR (
@@ -96,7 +98,7 @@ WHERE p.actor_id = @actor_id
                   SELECT 1
                   FROM projects pr
                   WHERE pr.id = a.project_id
-                    AND pr.deleted_at IS NULL
+                    AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
                     AND (
                         EXISTS (
                             SELECT 1 FROM project_members pm
@@ -124,6 +126,7 @@ FROM profiles p
 JOIN actors a ON a.id = p.actor_id
 WHERE a.project_id = @project_id
   AND a.deleted_at IS NULL
+  AND a.deactivated_at IS NULL
   AND p.actor_id = ANY(@actor_ids::uuid[])
   AND (
       p.visibility = 'public'
@@ -139,7 +142,7 @@ WHERE a.project_id = @project_id
                   SELECT 1
                   FROM projects pr
                   WHERE pr.id = a.project_id
-                    AND pr.deleted_at IS NULL
+                    AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
                     AND (
                         EXISTS (
                             SELECT 1 FROM project_members pm
@@ -167,6 +170,7 @@ FROM profiles p
 JOIN actors a ON a.id = p.actor_id
 WHERE a.project_id IS NULL
   AND a.deleted_at IS NULL
+  AND a.deactivated_at IS NULL
   AND p.actor_id = ANY(@actor_ids::uuid[])
   AND (
       p.visibility = 'public'
@@ -185,7 +189,7 @@ WHERE a.project_id IS NULL
               OR EXISTS (
                   SELECT 1
                   FROM projects pr
-                  WHERE pr.deleted_at IS NULL
+                  WHERE pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
                     AND (
                         EXISTS (
                             SELECT 1 FROM project_members pm1
@@ -256,6 +260,7 @@ WHERE p.handle = @handle
           sqlc.narg('organization')::boolean IS NOT TRUE
           AND p.actor_id IS NOT NULL
           AND a.deleted_at IS NULL
+          AND a.deactivated_at IS NULL
           AND (
               p.visibility = 'public'
               OR (
@@ -276,7 +281,7 @@ WHERE p.handle = @handle
                               OR EXISTS (
                                   SELECT 1
                                   FROM projects pr
-                                  WHERE pr.deleted_at IS NULL
+                                  WHERE pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
                                     AND (
                                         EXISTS (
                                             SELECT 1 FROM project_members pm1
@@ -333,7 +338,7 @@ WHERE p.handle = @handle
                                   SELECT 1
                                   FROM projects pr
                                   WHERE pr.id = a.project_id
-                                    AND pr.deleted_at IS NULL
+                                    AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
                                     AND (
                                         EXISTS (
                                             SELECT 1 FROM project_members pm
@@ -389,7 +394,7 @@ FROM profiles p
 INNER JOIN organizations o ON o.id = p.organization_id
 LEFT JOIN projects pr
     ON pr.organization_id = o.id
-   AND pr.deleted_at IS NULL
+   AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
 WHERE p.handle = @handle
   AND p.organization_id IS NOT NULL
   AND o.deleted_at IS NULL

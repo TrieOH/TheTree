@@ -19,5 +19,6 @@ type OrganizationRepo interface {
 	ListMembers(ctx context.Context, orgID uuid.UUID) ([]models.OrganizationMember, error)
 	TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.UUID) error
 	HasActiveProjects(ctx context.Context, orgID uuid.UUID) (bool, error)
+	OwnsActiveOrganization(ctx context.Context, actorID uuid.UUID) (bool, error)
 	SoftDelete(ctx context.Context, orgID uuid.UUID) error
 }

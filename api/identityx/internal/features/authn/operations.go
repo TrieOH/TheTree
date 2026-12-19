@@ -4,6 +4,7 @@ package authn
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/tokens"
@@ -18,6 +19,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -28,6 +30,7 @@ import (
 type Deps struct {
 	Actors        ports.ActorRepo
 	Projects      ports.ProjectRepo
+	Orgs          ports.OrganizationRepo
 	PlatformRoles ports.PlatformRolesRepo
 	// Tokens owns the token lifecycle (verify/mint/rotate/revoke); login,
 	// refresh, logout cross it instead of touching keys, blacklist, or
@@ -97,6 +100,26 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 	if err != nil {
 		return nil, errs.ErrInvalidCredentials
 	}
+	if actor.DeactivatedAt != nil {
+		if time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+			return nil, errs.ErrInvalidCredentials
+		}
+		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			err := o.Actors.Reactivate(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
+			if actor.ProjectID == nil {
+				return o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		actor.DeactivatedAt = nil
+		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	}
 	o.rehash(ctx, actor, in.Password)
 	err = o.Actors.UpdateLastLoginAt(ctx, actor.ID)
 	if err != nil {
@@ -152,6 +175,104 @@ func (o *Operations) PostLogout(ctx context.Context) error {
 		return err
 	}
 	return o.Tokens.Revoke(ctx, accessToken)
+}
+
+// PostDeactivate schedules the authenticated human actor for LGPD deletion
+// with a 30-day grace window. Platform actors that still own active
+// organizations are refused; platform actors with active personal projects
+// must confirm their exact names so those projects can be paused together with
+// the account. All active sessions are revoked and the actor's profile cache
+// is purged.
+func (o *Operations) PostDeactivate(ctx context.Context, confirmProjectNames *[]string) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.Type != models.HumanActorType {
+		return errs.ErrHumanOnly
+	}
+
+	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
+	if err != nil {
+		return err
+	}
+	if actor.Type != models.HumanActorType {
+		return errs.ErrHumanOnly
+	}
+
+	ownedProjects, err := o.checkDeactivationPreconditions(ctx, actor, confirmProjectNames)
+	if err != nil {
+		return err
+	}
+
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Actors.Deactivate(ctx, actor.ID)
+		if err != nil {
+			return err
+		}
+		if len(ownedProjects) > 0 {
+			err = o.Projects.DeactivatePersonalByOwner(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
+		}
+		return o.Tokens.EndSessions(ctx, actor, "account_deactivated")
+	})
+	if err != nil {
+		return err
+	}
+
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	return nil
+}
+
+func (o *Operations) checkDeactivationPreconditions(ctx context.Context, actor *models.Actor, confirmProjectNames *[]string) ([]models.Project, error) {
+	if actor.ProjectID != nil {
+		return nil, nil
+	}
+	ownsOrg, err := o.Orgs.OwnsActiveOrganization(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ownsOrg {
+		return nil, errs.ErrActorOwnsActiveOrganizations
+	}
+
+	ownedProjects, err := o.Projects.ListOwned(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ownedProjects) == 0 {
+		return nil, nil
+	}
+	var provided []string
+	if confirmProjectNames != nil {
+		provided = *confirmProjectNames
+	}
+	if !projectNamesMatch(ownedProjects, provided) {
+		return nil, errs.ErrProjectNamesConfirmationMismatch
+	}
+	return ownedProjects, nil
+}
+
+// projectNamesMatch checks that provided contains the exact same multiset of
+// trimmed project names as owned, independent of order.
+func projectNamesMatch(owned []models.Project, provided []string) bool {
+	if len(owned) != len(provided) {
+		return false
+	}
+	counts := make(map[string]int, len(owned))
+	for _, p := range owned {
+		counts[strings.TrimSpace(p.Name)]++
+	}
+	for _, name := range provided {
+		trimmed := strings.TrimSpace(name)
+		counts[trimmed]--
+		if counts[trimmed] < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // PostForgotPassword mints and dispatches a reset link for the actor's email.

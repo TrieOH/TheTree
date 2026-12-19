@@ -27,6 +27,8 @@ type ProjectRepo interface {
 	ListMembers(ctx context.Context, projectID uuid.UUID) ([]models.ProjectMember, error)
 	Transfer(ctx context.Context, projectID uuid.UUID, organizationID *uuid.UUID, ownerID uuid.UUID) (*models.Project, error)
 	SoftDelete(ctx context.Context, projectID uuid.UUID) error
+	DeactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error
+	ReactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error
 }
 
 // ProjectDomainRepo is the domain-verification side of a project: the

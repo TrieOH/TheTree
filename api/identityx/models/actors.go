@@ -23,18 +23,26 @@ const (
 	MachineActorType ActorType = "machine"
 )
 
+// AccountDeactivationGraceWindow is the 30-day period during which a
+// deactivated account (and its paused personal projects) can be reactivated
+// by signing back in. Past this window, login is rejected and the daily LGPD
+// purge job permanently deletes the account.
+const AccountDeactivationGraceWindow = 30 * 24 * time.Hour
+
 type Actor struct {
-	ID           uuid.UUID        `json:"id"`
-	ProjectID    *uuid.UUID       `json:"project_id"`
-	AuthMethod   AuthMethod       `json:"auth_method"`
-	VerifiedAt   *time.Time       `json:"verified_at"`
-	PasswordHash *string          `json:"-"`
-	Email        *string          `json:"email"`
-	Type         ActorType        `json:"type"`
-	Metadata     *json.RawMessage `json:"metadata"`
-	CreatedAt    time.Time        `json:"created_at"`
-	UpdatedAt    time.Time        `json:"updated_at"`
-	DeletedAt    *time.Time       `json:"deleted_at"`
+	ID            uuid.UUID        `json:"id"`
+	ProjectID     *uuid.UUID       `json:"project_id"`
+	AuthMethod    AuthMethod       `json:"auth_method"`
+	VerifiedAt    *time.Time       `json:"verified_at"`
+	PasswordHash  *string          `json:"-"`
+	Email         *string          `json:"email"`
+	Type          ActorType        `json:"type"`
+	Metadata      *json.RawMessage `json:"metadata"`
+	LastLoginAt   *time.Time       `json:"last_login_at,omitempty"`
+	CreatedAt     time.Time        `json:"created_at"`
+	UpdatedAt     time.Time        `json:"updated_at"`
+	DeactivatedAt *time.Time       `json:"deactivated_at,omitempty"`
+	DeletedAt     *time.Time       `json:"deleted_at"`
 }
 
 // ProfileVisibility controls whether a profile is publicly readable or
@@ -124,4 +132,69 @@ type CreateActorInput struct {
 	AuthMethod AuthMethod `json:"auth_method" validate:"required,oneof=password api_key"`
 	Type       ActorType  `json:"type"        validate:"required,oneof=human service machine"`
 	Email      *string    `json:"email"`
+}
+
+// AccountDataExport is the LGPD personal data portability bundle returned by
+// GET /me/export. Sensitive credentials (password hashes, OAuth access/refresh
+// tokens) are never included.
+type AccountDataExport struct {
+	ExportedAt         time.Time                        `json:"exported_at"`
+	Actor              ExportedActor                    `json:"actor"`
+	Profile            *ActorProfile                    `json:"profile"`
+	ExternalIdentities []ExportedExternalIdentity       `json:"external_identities"`
+	Organizations      []ExportedOrganizationMembership `json:"organizations"`
+	Projects           []ExportedProjectMembership      `json:"projects"`
+	TosAcceptances     []ExportedTosAcceptance          `json:"tos_acceptances"`
+	Notifications      []ExportedNotification           `json:"notifications"`
+}
+
+type ExportedActor struct {
+	ID            uuid.UUID  `json:"id"`
+	ProjectID     *uuid.UUID `json:"project_id"`
+	Email         *string    `json:"email"`
+	AuthMethod    AuthMethod `json:"auth_method"`
+	Type          ActorType  `json:"type"`
+	VerifiedAt    *time.Time `json:"verified_at"`
+	LastLoginAt   *time.Time `json:"last_login_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	DeactivatedAt *time.Time `json:"deactivated_at"`
+}
+
+type ExportedExternalIdentity struct {
+	Provider  OAuthProvider `json:"provider"`
+	Email     *string       `json:"email"`
+	CreatedAt time.Time     `json:"created_at"`
+	UpdatedAt time.Time     `json:"updated_at"`
+}
+
+type ExportedOrganizationMembership struct {
+	OrganizationID uuid.UUID        `json:"organization_id"`
+	Name           string           `json:"name"`
+	Slug           string           `json:"slug"`
+	Role           OrganizationRole `json:"role"`
+	JoinedAt       time.Time        `json:"joined_at"`
+}
+
+type ExportedProjectMembership struct {
+	ProjectID uuid.UUID   `json:"project_id"`
+	Name      string      `json:"name"`
+	BrandSlug string      `json:"brand_slug"`
+	Role      ProjectRole `json:"role"`
+	JoinedAt  time.Time   `json:"joined_at"`
+}
+
+type ExportedTosAcceptance struct {
+	ProjectID  uuid.UUID `json:"project_id"`
+	TosVersion int       `json:"tos_version"`
+	AcceptedAt time.Time `json:"accepted_at"`
+}
+
+type ExportedNotification struct {
+	ID        uuid.UUID            `json:"id"`
+	Kind      string               `json:"kind"`
+	Category  NotificationCategory `json:"category"`
+	Payload   json.RawMessage      `json:"payload"`
+	ReadAt    *time.Time           `json:"read_at"`
+	CreatedAt time.Time            `json:"created_at"`
 }

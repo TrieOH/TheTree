@@ -106,7 +106,16 @@ SELECT EXISTS (
     FROM projects
     WHERE organization_id = @organization_id
       AND deleted_at IS NULL
+      AND deactivated_at IS NULL
 ) AS has_active_projects;
+
+-- name: ActorOwnsActiveOrganization :one
+SELECT EXISTS (
+    SELECT 1
+    FROM organizations
+    WHERE owner_id = @actor_id
+      AND deleted_at IS NULL
+) AS owns_active_organization;
 
 -- name: SoftDeleteOrganization :exec
 UPDATE organizations
