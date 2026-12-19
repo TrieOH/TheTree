@@ -149,6 +149,40 @@ func (repo *Repo) CreatePurchaseItem(ctx context.Context, toCreate *models.Purch
 	return database.One(result, err, repo.dbe, mapPurchaseItem)
 }
 
+func (repo *Repo) CreatePurchaseItems(ctx context.Context, purchaseID uuid.UUID, items []models.PurchaseItem) ([]models.PurchaseItem, error) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	itemTypes := make([]string, len(items))
+	itemIDs := make([]uuid.UUID, len(items))
+	quantities := make([]int, len(items))
+	unitPrices := make([]int64, len(items))
+	regIDs := make([]uuid.UUID, len(items))
+	ppIDs := make([]uuid.UUID, len(items))
+	for i, it := range items {
+		itemTypes[i] = string(it.ItemType)
+		itemIDs[i] = it.ItemID
+		quantities[i] = it.Quantity
+		unitPrices[i] = it.UnitPriceCents
+		if it.RegistrationID != nil {
+			regIDs[i] = *it.RegistrationID
+		}
+		if it.ProductPurchaseID != nil {
+			ppIDs[i] = *it.ProductPurchaseID
+		}
+	}
+	rows, err := repo.db(ctx).CreatePurchaseItems(ctx, sqlc.CreatePurchaseItemsParams{
+		PurchaseID:         purchaseID,
+		ItemTypes:          itemTypes,
+		ItemIds:            itemIDs,
+		Quantities:         quantities,
+		UnitPriceCents:     unitPrices,
+		RegistrationIds:    regIDs,
+		ProductPurchaseIds: ppIDs,
+	})
+	return database.Many(rows, err, repo.dbe, mapPurchaseItem)
+}
+
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Purchase, error) {
 	result, err := repo.db(ctx).GetPurchaseByID(ctx, id)
 	return database.One(result, err, repo.dbe, mapPurchase)

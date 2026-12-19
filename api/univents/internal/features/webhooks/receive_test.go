@@ -161,23 +161,34 @@ func stubApprove(h *harness, p *models.Purchase, items []models.PurchaseItem) {
 	mock.When(h.purchases.UpdateStatusIf(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(p.Status), mock.Equal(models.PurchaseStatusApproved), mock.Any[*string]())).
 		ThenReturn(&approved, nil)
 
+	var regIDs, ppIDs []uuid.UUID
+	var regs []models.Registration
+	var pps []models.ProductPurchase
 	for _, item := range items {
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
 			if item.RegistrationID == nil {
 				continue
 			}
-			mock.When(h.registrations.UpdateStatus(mock.AnyContext(), mock.Equal(*item.RegistrationID), mock.Equal(models.RegistrationStatusConfirmed), mock.Any[*string]())).
-				ThenReturn(&models.Registration{ID: *item.RegistrationID, Status: models.RegistrationStatusConfirmed}, nil)
+			regIDs = append(regIDs, *item.RegistrationID)
+			regs = append(regs, models.Registration{ID: *item.RegistrationID, Status: models.RegistrationStatusConfirmed})
 			mock.When(h.badges.EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(*item.RegistrationID))).
 				ThenReturn(&models.BadgeEmission{ID: uuid.New()}, nil)
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
 				continue
 			}
-			mock.When(h.productPurchases.UpdateProductPurchaseStatus(mock.AnyContext(), mock.Equal(*item.ProductPurchaseID), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())).
-				ThenReturn(&models.ProductPurchase{ID: *item.ProductPurchaseID, Status: models.ProductPurchaseStatusConfirmed}, nil)
+			ppIDs = append(ppIDs, *item.ProductPurchaseID)
+			pps = append(pps, models.ProductPurchase{ID: *item.ProductPurchaseID, Status: models.ProductPurchaseStatusConfirmed})
 		}
+	}
+	if len(regIDs) > 0 {
+		mock.When(h.registrations.UpdateStatusBatch(mock.AnyContext(), mock.Equal(regIDs), mock.Equal(models.RegistrationStatusConfirmed), mock.Any[*string]())).
+			ThenReturn(regs, nil)
+	}
+	if len(ppIDs) > 0 {
+		mock.When(h.productPurchases.UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal(ppIDs), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())).
+			ThenReturn(pps, nil)
 	}
 }
 
@@ -224,9 +235,9 @@ func TestReceive_ApproveHappyPath(t *testing.T) {
 	}
 
 	// Materialized flips + badge emit happened.
-	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatus(mock.AnyContext(), mock.Equal(regID), mock.Equal(models.RegistrationStatusConfirmed), mock.Any[*string]())
+	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatusBatch(mock.AnyContext(), mock.Equal([]uuid.UUID{regID}), mock.Equal(models.RegistrationStatusConfirmed), mock.Any[*string]())
 	_, _ = mock.Verify(h.badges, mock.Once()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(regID))
-	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatus(mock.AnyContext(), mock.Equal(ppID), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())
+	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())
 	// Notified: stock deltas + purchase.confirmed.
 	notifies := h.notifier.decoded()
 	if len(notifies) != 2 {
@@ -256,7 +267,7 @@ func TestReceive_DuplicateApprovalIsNoOp(t *testing.T) {
 		t.Fatalf("Receive: %v", err)
 	}
 	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	_, _ = mock.Verify(h.registrations, mock.Never()).UpdateStatus(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.RegistrationStatus](), mock.Any[*string]())
+	_, _ = mock.Verify(h.registrations, mock.Never()).UpdateStatusBatch(mock.AnyContext(), mock.Any[[]uuid.UUID](), mock.Any[models.RegistrationStatus](), mock.Any[*string]())
 	if got := h.notifier.payloads(); len(got) != 0 {
 		t.Fatalf("duplicate delivery published %d notifications", len(got))
 	}
@@ -397,17 +408,17 @@ func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
 	mock.When(h.purchases.ListItemsByPurchase(mock.AnyContext(), mock.Equal(purchaseID))).ThenReturn(items, nil)
 	mock.When(h.purchases.UpdateStatusIf(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusPending), mock.Equal(models.PurchaseStatusRejected), mock.Equal(&reason))).
 		ThenReturn(&rejected, nil)
-	mock.When(h.registrations.UpdateStatus(mock.AnyContext(), mock.Equal(regID), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())).
-		ThenReturn(&models.Registration{ID: regID, Status: models.RegistrationStatusCancelled}, nil)
-	mock.When(h.productPurchases.UpdateProductPurchaseStatus(mock.AnyContext(), mock.Equal(ppID), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())).
-		ThenReturn(&models.ProductPurchase{ID: ppID, Status: models.ProductPurchaseStatusCancelled}, nil)
+	mock.When(h.registrations.UpdateStatusBatch(mock.AnyContext(), mock.Equal([]uuid.UUID{regID}), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())).
+		ThenReturn([]models.Registration{{ID: regID, Status: models.RegistrationStatusCancelled}}, nil)
+	mock.When(h.productPurchases.UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())).
+		ThenReturn([]models.ProductPurchase{{ID: ppID, Status: models.ProductPurchaseStatusCancelled}}, nil)
 
 	err := h.ops.Receive(context.Background(), inputWithReason(intentID, "payment.rejected", reason, []byte(`{}`)))
 	if err != nil {
 		t.Fatalf("Receive: %v", err)
 	}
-	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatus(mock.AnyContext(), mock.Equal(regID), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())
-	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatus(mock.AnyContext(), mock.Equal(ppID), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())
+	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatusBatch(mock.AnyContext(), mock.Equal([]uuid.UUID{regID}), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())
+	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())
 	// No badge emit on failure.
 	_, _ = mock.Verify(h.badges, mock.Never()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Any[uuid.UUID]())
 }

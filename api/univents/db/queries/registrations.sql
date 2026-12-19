@@ -13,6 +13,18 @@ INSERT INTO registrations (edition_id, ticket_type_id, purchaser_id, attendee_us
 VALUES (@edition_id, @ticket_type_id, @purchaser_id, @attendee_user_id, @attendee_email, @attendee_name, @status, @status_reason, @payssage_intent_id)
 RETURNING *;
 
+-- name: CreateRegistrations :many
+INSERT INTO registrations (edition_id, ticket_type_id, purchaser_id, attendee_user_id, attendee_email, attendee_name, status)
+SELECT
+    @edition_id,
+    unnest(@ticket_type_ids::uuid[]),
+    @purchaser_id,
+    NULLIF(unnest(@attendee_user_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
+    unnest(@attendee_emails::text[]),
+    unnest(@attendee_names::text[]),
+    @status
+RETURNING *;
+
 -- name: GetActiveByEditionAndAttendee :one
 -- The attendee's active (pending or confirmed) registration in an edition,
 -- if any — the one-ticket-per-person check (checkout) and the my-ticket
@@ -41,6 +53,23 @@ WHERE edition_id = @edition_id
   AND deleted_at IS NULL
 LIMIT 1;
 
+-- name: ListActiveByEditionAndAttendees :many
+SELECT *
+FROM registrations
+WHERE edition_id = @edition_id
+  AND attendee_user_id = ANY(@attendee_user_ids::uuid[])
+  AND status IN ('pending', 'confirmed')
+  AND deleted_at IS NULL;
+
+-- name: ListActiveByEditionAndAttendeeEmails :many
+SELECT *
+FROM registrations
+WHERE edition_id = @edition_id
+  AND attendee_email = ANY(@attendee_emails::text[])
+  AND attendee_user_id IS NULL
+  AND status IN ('pending', 'confirmed')
+  AND deleted_at IS NULL;
+
 -- name: CountConfirmedByEdition :one
 -- The number of confirmed attendees of an edition — the attendee-count
 -- read (GET /editions/{id}/attendees/count). Only paid registrations
@@ -58,6 +87,15 @@ SET
     status_reason = @status_reason,
     updated_at    = now()
 WHERE id = @id
+RETURNING *;
+
+-- name: UpdateRegistrationStatuses :many
+UPDATE registrations
+SET
+    status        = @status,
+    status_reason = @status_reason,
+    updated_at    = now()
+WHERE id = ANY(@ids::uuid[])
 RETURNING *;
 
 -- name: ClaimRegistrationByEmail :one

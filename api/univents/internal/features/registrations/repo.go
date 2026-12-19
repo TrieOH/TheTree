@@ -129,6 +129,34 @@ func (repo *Repo) Create(ctx context.Context, toCreate *models.Registration) (*m
 	return database.One(result, err, repo.dbe, mapRegistration)
 }
 
+func (repo *Repo) CreateBatch(ctx context.Context, editionID, purchaserID uuid.UUID, status models.RegistrationStatus, toCreate []models.Registration) ([]models.Registration, error) {
+	if len(toCreate) == 0 {
+		return nil, nil
+	}
+	ticketTypeIDs := make([]uuid.UUID, len(toCreate))
+	attendeeUserIDs := make([]uuid.UUID, len(toCreate))
+	attendeeEmails := make([]string, len(toCreate))
+	attendeeNames := make([]string, len(toCreate))
+	for i, r := range toCreate {
+		ticketTypeIDs[i] = r.TicketTypeID
+		if r.AttendeeUserID != nil {
+			attendeeUserIDs[i] = *r.AttendeeUserID
+		}
+		attendeeEmails[i] = r.AttendeeEmail
+		attendeeNames[i] = r.AttendeeName
+	}
+	rows, err := repo.db(ctx).CreateRegistrations(ctx, sqlc.CreateRegistrationsParams{
+		EditionID:       editionID,
+		TicketTypeIds:   ticketTypeIDs,
+		PurchaserID:     purchaserID,
+		AttendeeUserIds: attendeeUserIDs,
+		AttendeeEmails:  attendeeEmails,
+		AttendeeNames:   attendeeNames,
+		Status:          string(status),
+	})
+	return database.Many(rows, err, repo.dbe, mapRegistration)
+}
+
 // UpdateStatus flips a registration (pending→confirmed/cancelled/expired) —
 // the webhook receiver (split 4) and the expiry worker (split 7) write side.
 func (repo *Repo) UpdateStatus(ctx context.Context, id uuid.UUID, status models.RegistrationStatus, reason *string) (*models.Registration, error) {
@@ -138,6 +166,18 @@ func (repo *Repo) UpdateStatus(ctx context.Context, id uuid.UUID, status models.
 		StatusReason: reason,
 	})
 	return database.One(result, err, repo.dbe, mapRegistration)
+}
+
+func (repo *Repo) UpdateStatusBatch(ctx context.Context, ids []uuid.UUID, status models.RegistrationStatus, reason *string) ([]models.Registration, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := repo.db(ctx).UpdateRegistrationStatuses(ctx, sqlc.UpdateRegistrationStatusesParams{
+		Ids:          ids,
+		Status:       string(status),
+		StatusReason: reason,
+	})
+	return database.Many(rows, err, repo.dbe, mapRegistration)
 }
 
 // GetActiveByEditionAndAttendee returns the attendee's active (pending or
@@ -167,6 +207,28 @@ func (repo *Repo) GetActiveByEditionAndAttendeeEmail(ctx context.Context, editio
 		AttendeeEmail: attendeeEmail,
 	})
 	return database.One(row, err, repo.dbe, mapRegistration)
+}
+
+func (repo *Repo) ListActiveByEditionAndAttendees(ctx context.Context, editionID uuid.UUID, attendeeIDs []uuid.UUID) ([]models.Registration, error) {
+	if len(attendeeIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := repo.db(ctx).ListActiveByEditionAndAttendees(ctx, sqlc.ListActiveByEditionAndAttendeesParams{
+		EditionID:       editionID,
+		AttendeeUserIds: attendeeIDs,
+	})
+	return database.Many(rows, err, repo.dbe, mapRegistration)
+}
+
+func (repo *Repo) ListActiveByEditionAndAttendeeEmails(ctx context.Context, editionID uuid.UUID, attendeeEmails []string) ([]models.Registration, error) {
+	if len(attendeeEmails) == 0 {
+		return nil, nil
+	}
+	rows, err := repo.db(ctx).ListActiveByEditionAndAttendeeEmails(ctx, sqlc.ListActiveByEditionAndAttendeeEmailsParams{
+		EditionID:      editionID,
+		AttendeeEmails: attendeeEmails,
+	})
+	return database.Many(rows, err, repo.dbe, mapRegistration)
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Registration, error) {

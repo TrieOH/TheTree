@@ -3,6 +3,17 @@ INSERT INTO product_purchases (edition_id, variant_id, purchaser_id, registratio
 VALUES (@edition_id, @variant_id, @purchaser_id, @registration_id, @quantity, @status, @status_reason, @payssage_intent_id)
 RETURNING *;
 
+-- name: CreateProductPurchases :many
+INSERT INTO product_purchases (edition_id, variant_id, purchaser_id, registration_id, quantity, status)
+SELECT
+    @edition_id,
+    unnest(@variant_ids::uuid[]),
+    @purchaser_id,
+    @registration_id,
+    unnest(@quantities::int[]),
+    @status
+RETURNING *;
+
 -- name: GetProductPurchaseByID :one
 SELECT *
 FROM product_purchases
@@ -15,6 +26,15 @@ SET
     status_reason = @status_reason,
     updated_at    = now()
 WHERE id = @id
+RETURNING *;
+
+-- name: UpdateProductPurchaseStatuses :many
+UPDATE product_purchases
+SET
+    status        = @status,
+    status_reason = @status_reason,
+    updated_at    = now()
+WHERE id = ANY(@ids::uuid[])
 RETURNING *;
 
 -- name: CreateProduct :one
@@ -60,6 +80,16 @@ SELECT *
 FROM product_variants
 WHERE id = @id
   AND deleted_at IS NULL
+FOR UPDATE;
+
+-- name: GetProductVariantsByIDsForUpdate :many
+-- Batch row-lock variant: locks every requested variant in deterministic id
+-- order in a single round trip.
+SELECT *
+FROM product_variants
+WHERE id = ANY(@ids::uuid[])
+  AND deleted_at IS NULL
+ORDER BY id
 FOR UPDATE;
 
 -- name: GetProductVariantByVendorCode :one

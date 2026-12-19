@@ -128,13 +128,55 @@ func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, line
 		return sorted[i].ItemID.String() < sorted[j].ItemID.String()
 	})
 
+	var ticketIDs, variantIDs []uuid.UUID
+	seenTicket := make(map[uuid.UUID]bool)
+	seenVariant := make(map[uuid.UUID]bool)
+	for _, line := range sorted {
+		switch line.ItemType {
+		case models.PurchaseItemTypeTicket:
+			if !seenTicket[line.ItemID] {
+				seenTicket[line.ItemID] = true
+				ticketIDs = append(ticketIDs, line.ItemID)
+			}
+		case models.PurchaseItemTypeProduct:
+			if !seenVariant[line.ItemID] {
+				seenVariant[line.ItemID] = true
+				variantIDs = append(variantIDs, line.ItemID)
+			}
+		default:
+			return nil, fielderr.On(errs.ErrInvalidItemType, "items[].item_type", string(line.ItemType))
+		}
+	}
+
+	ticketsByID := make(map[uuid.UUID]models.TicketType, len(ticketIDs))
+	if len(ticketIDs) > 0 {
+		locked, err := o.TicketTypes.GetByIDsForUpdate(ctx, ticketIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, tt := range locked {
+			ticketsByID[tt.ID] = tt
+		}
+	}
+
+	variantsByID := make(map[uuid.UUID]models.ProductVariant, len(variantIDs))
+	if len(variantIDs) > 0 {
+		locked, err := o.Products.GetVariantsByIDsForUpdate(ctx, variantIDs)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range locked {
+			variantsByID[v.ID] = v
+		}
+	}
+
 	out := make([]pricedLine, 0, len(sorted))
 	for _, line := range sorted {
 		switch line.ItemType {
 		case models.PurchaseItemTypeTicket:
-			tt, err := o.TicketTypes.GetByIDForUpdate(ctx, line.ItemID)
-			if err != nil {
-				return nil, o.mapItemLoadError(err, line)
+			tt, ok := ticketsByID[line.ItemID]
+			if !ok {
+				return nil, o.mapItemLoadError(database.ErrNotFound, line)
 			}
 			if tt.EditionID != editionID {
 				return nil, itemNotInEditionError(line)
@@ -142,17 +184,14 @@ func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, line
 			out = append(out, pricedLine{Line: line, UnitPrice: tt.PriceCents, Base: tt.MaxQuantity, Name: tt.Name})
 
 		case models.PurchaseItemTypeProduct:
-			v, err := o.Products.GetVariantByIDForUpdate(ctx, line.ItemID)
-			if err != nil {
-				return nil, o.mapItemLoadError(err, line)
+			v, ok := variantsByID[line.ItemID]
+			if !ok {
+				return nil, o.mapItemLoadError(database.ErrNotFound, line)
 			}
 			if v.EditionID != editionID {
 				return nil, itemNotInEditionError(line)
 			}
 			out = append(out, pricedLine{Line: line, UnitPrice: v.Price, Base: v.Stock, Name: v.Name})
-
-		default:
-			return nil, fielderr.On(errs.ErrInvalidItemType, "items[].item_type", string(line.ItemType))
 		}
 	}
 	return out, nil
@@ -227,30 +266,61 @@ func (o *Operations) checkAvailability(ctx context.Context, editionID uuid.UUID,
 // create rows directly in their confirmed state (+ badge emit); paid orders
 // create them pending — the webhook receiver flips them on approval.
 func (o *Operations) materialize(ctx context.Context, purchase *models.Purchase, priced []pricedLine, free bool) ([]models.PurchaseItem, error) {
-	items := make([]models.PurchaseItem, 0, len(priced))
-	var firstTicketRegID *uuid.UUID
-
-	// Pass 1: tickets (also seeds firstTicketRegID for the passes below).
+	var ticketLines, productLines []pricedLine
 	for _, pl := range priced {
-		if pl.Line.ItemType != models.PurchaseItemTypeTicket {
-			continue
+		switch pl.Line.ItemType {
+		case models.PurchaseItemTypeTicket:
+			ticketLines = append(ticketLines, pl)
+		case models.PurchaseItemTypeProduct:
+			productLines = append(productLines, pl)
 		}
-		status := models.RegistrationStatusPending
-		if free {
-			status = models.RegistrationStatusConfirmed
-		}
-		reg, err := o.Registrations.Create(ctx, &models.Registration{
-			EditionID:      purchase.EditionID,
+	}
+
+	pendingItems := make([]models.PurchaseItem, 0, len(priced))
+
+	// Pass 1: tickets (also seeds firstTicketRegID for the product pass below).
+	ticketItems, firstTicketRegID, err := o.materializeTickets(ctx, purchase, ticketLines, free)
+	if err != nil {
+		return nil, err
+	}
+	pendingItems = append(pendingItems, ticketItems...)
+
+	// Pass 2: products.
+	productItems, err := o.materializeProducts(ctx, purchase, productLines, firstTicketRegID, free)
+	if err != nil {
+		return nil, err
+	}
+	pendingItems = append(pendingItems, productItems...)
+
+	return o.Purchases.CreatePurchaseItems(ctx, purchase.ID, pendingItems)
+}
+
+func (o *Operations) materializeTickets(ctx context.Context, purchase *models.Purchase, ticketLines []pricedLine, free bool) ([]models.PurchaseItem, *uuid.UUID, error) {
+	if len(ticketLines) == 0 {
+		return nil, nil, nil
+	}
+	status := models.RegistrationStatusPending
+	if free {
+		status = models.RegistrationStatusConfirmed
+	}
+	toCreate := make([]models.Registration, len(ticketLines))
+	for i, pl := range ticketLines {
+		toCreate[i] = models.Registration{
 			TicketTypeID:   pl.Line.ItemID,
-			PurchaserID:    purchase.PurchaserID,
 			AttendeeUserID: pl.Line.Attendee.UserID,
 			AttendeeEmail:  pl.Line.Attendee.Email,
 			AttendeeName:   pl.Line.Attendee.Name,
-			Status:         status,
-		})
-		if err != nil {
-			return nil, err
 		}
+	}
+	regs, err := o.Registrations.CreateBatch(ctx, purchase.EditionID, purchase.PurchaserID, status, toCreate)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	items := make([]models.PurchaseItem, 0, len(regs))
+	var firstTicketRegID *uuid.UUID
+	for i := range regs {
+		reg := &regs[i]
 		if firstTicketRegID == nil {
 			firstTicketRegID = &reg.ID
 		}
@@ -258,59 +328,55 @@ func (o *Operations) materialize(ctx context.Context, purchase *models.Purchase,
 			// A free ticket is confirmed at checkout — emit its badge.
 			_, err := o.Badges.EmitForConfirmedRegistration(ctx, reg.ID)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			// Email-only free gift: schedule the gifted-ticket email in the
 			// same tx (accountless recipients get the claim instructions;
 			// the badge itself is deferred until they claim).
 			o.enqueueGiftEmail(ctx, reg)
 		}
-		item, err := o.Purchases.CreatePurchaseItem(ctx, &models.PurchaseItem{
+		items = append(items, models.PurchaseItem{
 			PurchaseID:     purchase.ID,
 			ItemType:       models.PurchaseItemTypeTicket,
-			ItemID:         pl.Line.ItemID,
+			ItemID:         ticketLines[i].Line.ItemID,
 			Quantity:       1,
-			UnitPriceCents: pl.UnitPrice,
+			UnitPriceCents: ticketLines[i].UnitPrice,
 			RegistrationID: &reg.ID,
 		})
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, *item)
 	}
+	return items, firstTicketRegID, nil
+}
 
-	// Pass 2: products.
-	for _, pl := range priced {
-		if pl.Line.ItemType != models.PurchaseItemTypeProduct {
-			continue
+func (o *Operations) materializeProducts(ctx context.Context, purchase *models.Purchase, productLines []pricedLine, firstTicketRegID *uuid.UUID, free bool) ([]models.PurchaseItem, error) {
+	if len(productLines) == 0 {
+		return nil, nil
+	}
+	status := models.ProductPurchaseStatusPending
+	if free {
+		status = models.ProductPurchaseStatusConfirmed
+	}
+	toCreate := make([]models.ProductPurchase, len(productLines))
+	for i, pl := range productLines {
+		toCreate[i] = models.ProductPurchase{
+			VariantID: pl.Line.ItemID,
+			Quantity:  pl.Line.Quantity,
 		}
-		status := models.ProductPurchaseStatusPending
-		if free {
-			status = models.ProductPurchaseStatusConfirmed
-		}
-		pp, err := o.ProductPurchases.CreateProductPurchase(ctx, &models.ProductPurchase{
-			EditionID:      purchase.EditionID,
-			VariantID:      pl.Line.ItemID,
-			PurchaserID:    purchase.PurchaserID,
-			RegistrationID: firstTicketRegID, // attach to the ticket's registration when present
-			Quantity:       pl.Line.Quantity,
-			Status:         status,
-		})
-		if err != nil {
-			return nil, err
-		}
-		item, err := o.Purchases.CreatePurchaseItem(ctx, &models.PurchaseItem{
+	}
+	pps, err := o.ProductPurchases.CreateProductPurchases(ctx, purchase.EditionID, purchase.PurchaserID, firstTicketRegID, status, toCreate)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]models.PurchaseItem, 0, len(pps))
+	for i := range pps {
+		ppID := pps[i].ID
+		items = append(items, models.PurchaseItem{
 			PurchaseID:        purchase.ID,
 			ItemType:          models.PurchaseItemTypeProduct,
-			ItemID:            pl.Line.ItemID,
-			Quantity:          pl.Line.Quantity,
-			UnitPriceCents:    pl.UnitPrice,
-			ProductPurchaseID: &pp.ID,
+			ItemID:            productLines[i].Line.ItemID,
+			Quantity:          productLines[i].Line.Quantity,
+			UnitPriceCents:    productLines[i].UnitPrice,
+			ProductPurchaseID: &ppID,
 		})
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, *item)
 	}
 	return items, nil
 }
@@ -341,33 +407,36 @@ func (o *Operations) activeRegistrationFor(ctx context.Context, editionID, atten
 // are the backstop that catch two concurrent checkouts racing on the same
 // attendee atomically.
 func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid.UUID, priced []pricedLine) error {
+	var userIDs []uuid.UUID
+	var emails []string
 	for _, pl := range priced {
 		if pl.Line.ItemType != models.PurchaseItemTypeTicket {
 			continue
 		}
 		if pl.Line.Attendee.UserID != nil {
-			existing, err := o.activeRegistrationFor(ctx, editionID, *pl.Line.Attendee.UserID)
-			if err != nil {
-				return err
-			}
-			if existing != nil {
-				return oneTicketPerPersonError("items[].ticket.attendee.user_id", pl.Line.Attendee.UserID.String())
-			}
-			continue
+			userIDs = append(userIDs, *pl.Line.Attendee.UserID)
+		} else {
+			emails = append(emails, pl.Line.Attendee.Email)
 		}
-		// Email-only recipient (no IdentityX account yet): the slot is held
-		// by email — another email-only gift to the same address is blocked
-		// (the partial unique index is the concurrency backstop). Absent
-		// row = holds no ticket, a normal state.
-		existing, err := o.Registrations.GetActiveByEditionAndAttendeeEmail(ctx, editionID, pl.Line.Attendee.Email)
+	}
+
+	if len(userIDs) > 0 {
+		existing, err := o.Registrations.ListActiveByEditionAndAttendees(ctx, editionID, userIDs)
 		if err != nil {
-			if errors.Is(err, database.ErrNotFound) {
-				continue
-			}
 			return err
 		}
-		if existing != nil {
-			return oneTicketPerPersonError("items[].ticket.attendee.email", pl.Line.Attendee.Email)
+		if len(existing) > 0 && existing[0].AttendeeUserID != nil {
+			return oneTicketPerPersonError("items[].ticket.attendee.user_id", existing[0].AttendeeUserID.String())
+		}
+	}
+
+	if len(emails) > 0 {
+		existing, err := o.Registrations.ListActiveByEditionAndAttendeeEmails(ctx, editionID, emails)
+		if err != nil {
+			return err
+		}
+		if len(existing) > 0 {
+			return oneTicketPerPersonError("items[].ticket.attendee.email", existing[0].AttendeeEmail)
 		}
 	}
 	return nil
