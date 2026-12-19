@@ -124,7 +124,7 @@ export function jsonSchemaFromFields(
   const required: string[] = [];
 
   for (const field of fields) {
-    const key = sanitizeFieldKey(field.key);
+    const key = field.key.trim();
     if (!key) continue;
 
     const prop: Record<string, unknown> = {

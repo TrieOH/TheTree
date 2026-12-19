@@ -84,7 +84,9 @@ export function SchemaFieldRow(props: {
           disabled={props.disabled}
           value={props.field.key}
           onInput={(e) =>
-            props.onChange({ key: sanitizeFieldKey(e.currentTarget.value) })
+            props.onChange({
+              key: e.currentTarget.value.replace(/[^a-zA-Z0-9_-]/g, ""),
+            })
           }
         />
         <AccessSelect

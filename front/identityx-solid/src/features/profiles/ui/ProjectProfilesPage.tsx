@@ -1,17 +1,18 @@
 import { upsertProjectProfileSchema } from "@trieoh/identityx-api";
 import type { ProjectProfileSchema } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Badge, Button, cn, CopyButton, toast } from "@trieoh/ui-solid";
+import { Avatar, Badge, Button, cn, CopyButton, toast } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
-import ChevronDown from "~icons/lucide/chevron-down";
 import Code2 from "~icons/lucide/code-2";
 import Plus from "~icons/lucide/plus";
 import Save from "~icons/lucide/save";
 import SlidersHorizontal from "~icons/lucide/sliders-horizontal";
 import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
 import { Panel } from "@/features/admin/shell/Panel";
+import { formatTimestamp } from "@/features/domains/model";
+import { projectActorsQueryOptions } from "@/features/projects/api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { profileKeys } from "../api/query-keys";
 import {
@@ -32,12 +33,29 @@ export function ProjectProfilesPage(props: { projectId: string }) {
   const query = useQuery(() =>
     projectProfileSchemaQueryOptions(props.projectId),
   );
+  const [mode, setMode] = createSignal<"builder" | "json" | "outdated">(
+    "builder",
+  );
   const outdatedQuery = useQuery(() => ({
     ...outdatedProjectProfilesQueryOptions(props.projectId),
     enabled: Boolean(query().data),
   }));
-  const [outdatedOpen, setOutdatedOpen] = createSignal(false);
-  const [mode, setMode] = createSignal<"builder" | "json">("builder");
+  const outdatedCount = () => outdatedQuery().data?.length ?? 0;
+  const actorsQuery = useQuery(() => ({
+    ...projectActorsQueryOptions(props.projectId),
+    enabled: mode() === "outdated" && outdatedCount() > 0,
+  }));
+  const actorById = createMemo(() => {
+    const map = new Map<string, { email?: string | null; name?: string }>();
+    for (const actor of actorsQuery().data ?? []) {
+      const metaName =
+        typeof actor.metadata?.name === "string" && actor.metadata.name.trim()
+          ? actor.metadata.name.trim()
+          : undefined;
+      map.set(actor.id, { email: actor.email, name: metaName });
+    }
+    return map;
+  });
   const [draftFields, setDraftFields] = createSignal<SchemaField[]>();
   const [draftActive, setDraftActive] = createSignal<boolean>();
   const [rawJson, setRawJson] = createSignal<string>();
@@ -85,8 +103,12 @@ export function ProjectProfilesPage(props: { projectId: string }) {
     ]);
   }
 
-  function switchMode(next: "builder" | "json") {
+  function switchMode(next: "builder" | "json" | "outdated") {
     if (next === mode()) return;
+    if (next === "outdated") {
+      setMode("outdated");
+      return;
+    }
     if (next === "json") {
       setRawJson(JSON.stringify(jsonSchemaFromFields(fields()), null, 2));
       setJsonError("");
@@ -193,7 +215,12 @@ export function ProjectProfilesPage(props: { projectId: string }) {
           </p>
         </div>
 
-        <div class="grid w-full grid-cols-2 rounded-lg border border-border bg-card p-1 sm:inline-flex sm:w-auto">
+        <div
+          class={cn(
+            "grid w-full rounded-lg border border-border bg-card p-1 sm:inline-flex sm:w-auto",
+            serverSchema() ? "grid-cols-3" : "grid-cols-2",
+          )}
+        >
           <button
             type="button"
             class={cn(
@@ -220,10 +247,136 @@ export function ProjectProfilesPage(props: { projectId: string }) {
             <Code2 class="size-3.5" aria-hidden="true" />
             JSON
           </button>
+          <Show when={serverSchema()}>
+            <button
+              type="button"
+              class={cn(
+                "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                mode() === "outdated"
+                  ? "bg-accent/15 text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => switchMode("outdated")}
+            >
+              <AlertTriangle
+                class={cn(
+                  "size-3.5",
+                  outdatedCount() > 0 ? "text-warning" : "text-muted-foreground",
+                )}
+                aria-hidden="true"
+              />
+              Outdated
+              <Show when={outdatedCount() > 0}>
+                <span class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                  {outdatedCount()}
+                </span>
+              </Show>
+            </button>
+          </Show>
         </div>
       </div>
 
-      <Panel query={query}>
+      <Show
+        when={mode() !== "outdated"}
+        fallback={
+          <Show when={serverSchema()}>
+            {(schema) => (
+              <div class="overflow-hidden rounded-xl border border-border bg-card">
+                <Show
+                  when={outdatedCount() > 0}
+                  fallback={
+                    <div class="flex flex-col items-center gap-2 p-8 text-center">
+                      <CheckCircle2
+                        class="size-6 text-success"
+                        aria-hidden="true"
+                      />
+                      <p class="text-sm font-medium text-foreground">
+                        All actor profiles are up to date
+                      </p>
+                      <p class="text-xs text-muted-foreground">
+                        No actors are behind schema v{schema().version}.
+                      </p>
+                    </div>
+                  }
+                >
+                  <div class="hidden grid-cols-[minmax(0,1.4fr)_180px_170px_96px] gap-4 border-b border-border bg-background/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+                    <span>Actor</span>
+                    <span>Actor ID</span>
+                    <span>Updated</span>
+                    <span class="text-right">Version</span>
+                  </div>
+                  <div class="divide-y divide-border text-xs">
+                    <For each={outdatedQuery().data ?? []}>
+                      {(profile) => {
+                        const actor = () => actorById().get(profile.actor_id);
+                        const label = () =>
+                          profile.handle?.trim() ||
+                          actor()?.name ||
+                          actor()?.email ||
+                          profile.actor_id;
+                        return (
+                          <div class="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_180px_170px_96px] sm:items-center sm:gap-4 sm:px-5">
+                            <div class="flex min-w-0 items-center justify-between gap-3">
+                              <div class="flex min-w-0 items-center gap-3">
+                                <Avatar
+                                  src={profile.pfp_url ?? undefined}
+                                  name={label()}
+                                  class="size-8 shrink-0 rounded-full border-none bg-accent/15 text-accent"
+                                />
+                                <div class="min-w-0">
+                                  <p class="truncate text-sm font-medium text-foreground">
+                                    {label()}
+                                  </p>
+                                  <Show
+                                    when={
+                                      actor()?.email &&
+                                      actor()?.email !== label()
+                                    }
+                                  >
+                                    <p class="truncate text-xs text-muted-foreground">
+                                      {actor()?.email}
+                                    </p>
+                                  </Show>
+                                </div>
+                              </div>
+                              <Badge variant="warning" class="sm:hidden">
+                                v{profile.schema_version} → v{schema().version}
+                              </Badge>
+                            </div>
+
+                            <div class="flex items-center gap-1 pl-11 font-mono text-[11px] text-muted-foreground sm:pl-0">
+                              <span>
+                                {profile.actor_id.slice(0, 8)}…
+                                {profile.actor_id.slice(-4)}
+                              </span>
+                              <CopyButton
+                                text={profile.actor_id}
+                                label="Copy actor ID"
+                                copiedLabel="Copied"
+                              />
+                            </div>
+
+                            <span class="pl-11 text-[11px] text-muted-foreground sm:pl-0">
+                              {formatTimestamp(profile.updated_at)}
+                            </span>
+
+                            <div class="hidden justify-end sm:flex">
+                              <Badge variant="warning">
+                                v{profile.schema_version} → v{schema().version}
+                              </Badge>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    </For>
+                  </div>
+                </Show>
+              </div>
+            )}
+          </Show>
+        }
+      >
+        <Panel query={query}>
         {() => (
           <div class="overflow-hidden rounded-xl border border-border bg-card">
             <Show
@@ -387,83 +540,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
             </div>
           </div>
         )}
-      </Panel>
-
-      <Show when={serverSchema()}>
-        {(schema) => (
-          <div class="overflow-hidden rounded-xl border border-border bg-card">
-            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
-              <div class="flex items-center gap-2">
-                <Show
-                  when={(outdatedQuery().data?.length ?? 0) > 0}
-                  fallback={
-                    <CheckCircle2
-                      class="size-4 shrink-0 text-success"
-                      aria-hidden="true"
-                    />
-                  }
-                >
-                  <AlertTriangle
-                    class="size-4 shrink-0 text-warning"
-                    aria-hidden="true"
-                  />
-                </Show>
-                <div>
-                  <h2 class="font-heading text-sm font-semibold tracking-tight">
-                    Outdated profiles
-                  </h2>
-                  <p class="text-xs text-muted-foreground">
-                    <Show
-                      when={(outdatedQuery().data?.length ?? 0) > 0}
-                      fallback={`All actor profiles are up to date with v${schema().version}.`}
-                    >
-                      {outdatedQuery().data!.length}{" "}
-                      {outdatedQuery().data!.length === 1 ? "actor" : "actors"}{" "}
-                      on an older schema version.
-                    </Show>
-                  </p>
-                </div>
-              </div>
-              <Show when={(outdatedQuery().data?.length ?? 0) > 0}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setOutdatedOpen((v) => !v)}
-                >
-                  {outdatedOpen() ? "Hide list" : "Show list"}
-                  <ChevronDown
-                    class={`size-3.5 transition-transform ${outdatedOpen() ? "rotate-180" : ""}`}
-                    aria-hidden="true"
-                  />
-                </Button>
-              </Show>
-            </div>
-            <Show
-              when={outdatedOpen() && (outdatedQuery().data?.length ?? 0) > 0}
-            >
-              <div class="divide-y divide-border border-t border-border text-xs">
-                <For each={outdatedQuery().data ?? []}>
-                  {(profile) => (
-                    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <code class="truncate font-mono text-foreground">
-                          {profile.actor_id}
-                        </code>
-                        <CopyButton
-                          text={profile.actor_id}
-                          label="Copy actor ID"
-                          copiedLabel="Copied"
-                        />
-                      </div>
-                      <Badge variant="warning">v{profile.schema_version}</Badge>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-          </div>
-        )}
+        </Panel>
       </Show>
     </section>
   );
