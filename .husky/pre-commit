@@ -175,7 +175,7 @@ if [ -s "$ENGINE_TMP/ts_targets" ]; then
         grep -q '"pages_build_output_dir"' "$d/wrangler.jsonc" && continue
         if [ ! -f "$d/worker-configuration.d.ts" ] || grep -qxF "$d/wrangler.jsonc" "$ENGINE_TMP/staged"; then
             printf '▶ wrangler types — %s\n' "$d"
-            (cd "$d" && bun --bun x wrangler types --strict-vars=false) >/dev/null 2>&1 \
+            (cd "$d" && bun x wrangler types --strict-vars=false) >/dev/null 2>&1 \
                 || { printf '  ✗ wrangler types failed in %s\n' "$d"; exit 1; }
         fi
     done
