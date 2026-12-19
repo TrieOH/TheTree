@@ -147,6 +147,13 @@
       allowedVersions: '<1.169.0',
     },
     {
+      // jsdom 31.3 dropped lib/generated/idl/utils.js, which vitest 5.1 (and
+      // the 5.2 betas) read to get a Blob's bytes ("Vitest cannot read the
+      // bytes of a jsdom Blob"). Lift once vitest handles it.
+      matchPackageNames: ['jsdom'],
+      allowedVersions: '<31.3.0',
+    },
+    {
       // Prod runs on Neon (Postgres 19), which never upgrades major versions in
       // place (requires new projects + migration). Keep dev on the same major,
       // and avoid silently initializing empty PGDATA/<major> subdirs locally.
