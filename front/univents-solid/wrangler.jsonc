@@ -22,7 +22,7 @@
     "STORAGE_IMAGE_ALLOWED_TYPES": "",
     "STORAGE_IMAGE_MAX_SIZE_BYTES": "",
     "STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS": "",
-    "STORAGE_IMAGE_MODERATION_MODEL": "",
+    "STORAGE_IMAGE_MODERATION_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
     "STORAGE_IMAGE_MODERATION_PROMPT": ""
   },
   // Runtime secrets (`wrangler secret put`). Declared so `wrangler types` is

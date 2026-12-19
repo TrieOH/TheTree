@@ -16,7 +16,7 @@ type StorageRuntimeEnv = Omit<Env, StorageOptionalEnvKeys> &
 const DEFAULT_ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const DEFAULT_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 const DEFAULT_EXPIRES_SECONDS = 300;
-const DEFAULT_MODERATION_MODEL = "@cf/llava-hf/llava-1.5-7b-hf";
+const DEFAULT_MODERATION_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 const DEFAULT_MODERATION_PROMPT =
   "Does this image contain any explicit, violent, or inappropriate content? Reply with only 'safe' or 'unsafe'.";
 
@@ -162,9 +162,19 @@ function buildStorageKey(
  * with only 'safe' or 'unsafe'" actually holds. Anything that does not start
  * with "safe" — "unsafe", empty, a refusal — counts as a rejection.
  */
+function toBase64(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes);
+  let binary = "";
+  for (let i = 0; i < view.length; i += 0x8000) {
+    binary += String.fromCharCode(...view.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 export function isSafeModerationOutput(output: unknown): boolean {
-  const description = (output as { description?: unknown } | null)?.description;
-  return String(description ?? "")
+  const result = output as { response?: unknown; description?: unknown } | null;
+  const text = result?.response ?? result?.description;
+  return String(text ?? "")
     .trim()
     .toLowerCase()
     .startsWith("safe");
@@ -177,9 +187,22 @@ export const moderateFileBytesEffect = (
   Effect.tryPromise({
     try: async () => {
       const buffer = await file.arrayBuffer();
+      const mimeType = file.type || "image/webp";
       const response = await env.AI.run(getModerationModel(env), {
-        prompt: getModerationPrompt(env),
-        image: Array.from(new Uint8Array(buffer)),
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: getModerationPrompt(env) },
+              {
+                type: "image_url",
+                image_url: {
+                  url: `data:${mimeType};base64,${toBase64(buffer)}`,
+                },
+              },
+            ],
+          },
+        ],
         max_tokens: 5,
         temperature: 0.0,
       });
