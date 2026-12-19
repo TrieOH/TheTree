@@ -81,8 +81,8 @@ func stubBlacklist(ctrl *matchers.MockController) (ports.BlacklistRepo, matchers
 	bl := mock.Mock[ports.BlacklistRepo](ctrl)
 	captor := mock.Captor[models.BlacklistEntry]()
 	mock.When(bl.Append(mock.AnyContext(), captor.Capture())).ThenReturn(true, nil)
-	mock.When(bl.GetByTargetAndType(mock.AnyContext(), mock.Any[string](), mock.Any[models.BlacklistEntryType]())).
-		ThenReturn(nil, database.ErrNotFound)
+	mock.When(bl.ListActiveForVerify(mock.AnyContext(), mock.Any[[]string](), mock.Any[string]())).
+		ThenReturn([]models.BlacklistEntry(nil), nil)
 	return bl, captor
 }
 

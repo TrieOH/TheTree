@@ -109,6 +109,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,7 +198,7 @@ func (b *oracleBlacklist) Put(_ context.Context, e models.BlacklistEntry) error 
 	return nil
 }
 
-func (b *oracleBlacklist) GetByTargetAndType(_ context.Context, target string, t models.BlacklistEntryType) (*models.BlacklistEntry, error) {
+func (b *oracleBlacklist) ListActiveForVerify(_ context.Context, tokenTargets []string, actorTarget string) ([]models.BlacklistEntry, error) {
 	if b.failRead > 0 {
 		b.failRead--
 		if b.failRead == 0 {
@@ -205,22 +206,23 @@ func (b *oracleBlacklist) GetByTargetAndType(_ context.Context, target string, t
 			return nil, blacklistDBE(b.readErr)
 		}
 	}
-	var found *models.BlacklistEntry
+	var found []models.BlacklistEntry
 	for _, e := range b.entries {
-		if e.Target == target && e.Type == t && (e.ExpiresAt == nil || e.ExpiresAt.After(b.now())) {
-			found = &e
-			break
+		if e.ExpiresAt != nil && !e.ExpiresAt.After(b.now()) {
+			continue
+		}
+		if e.Type == models.BlacklistEntryTypeActor && e.Target == actorTarget {
+			found = append(found, e)
+		} else if e.Type == models.BlacklistEntryTypeToken && slices.Contains(tokenTargets, e.Target) {
+			found = append(found, e)
 		}
 	}
 	// Another request lands right after this read: Verify's answer is
 	// already stale when the caller acts on it.
-	if t == models.BlacklistEntryTypeActor && b.afterActorRead != nil {
+	if b.afterActorRead != nil {
 		race := b.afterActorRead
 		b.afterActorRead = nil
 		race()
-	}
-	if found == nil {
-		return nil, database.ErrNotFound
 	}
 	return found, nil
 }
@@ -671,10 +673,11 @@ func (h *history) readFault(t *rapid.T) {
 		context.DeadlineExceeded,
 		&pgconn.PgError{Code: "57P01", Message: "terminating connection due to administrator command"},
 	}).Draw(t, "readErr")
-	if which := rapid.IntRange(0, 3).Draw(t, "failedRead"); which == 0 {
+	if which := rapid.IntRange(0, 1).Draw(t, "failedRead"); which == 0 {
+		h.d.mgr.InvalidateKeyCache()
 		h.d.keys.failRead, h.d.keys.readErr = true, readErr
 	} else {
-		h.d.bl.failRead, h.d.bl.readErr = which, readErr
+		h.d.bl.failRead, h.d.bl.readErr = 1, readErr
 	}
 	err := h.d.verify(tok, k)
 	fired := h.d.keys.readFired || h.d.bl.readFired

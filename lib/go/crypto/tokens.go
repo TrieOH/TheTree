@@ -32,10 +32,16 @@ func (v *Vault) SignToken(payload []byte, kp *KeyPair) (string, error) {
 }
 
 func VerifyToken(tokenStr string, publicKeyPEM string, claims jwt.Claims) (*jwt.Token, error) {
-	pubKey, err := parseEd25519Public(publicKeyPEM)
+	pubKey, err := ParseEd25519PublicKey(publicKeyPEM)
 	if err != nil {
 		return nil, err
 	}
+	return VerifyTokenWithPublicKey(tokenStr, pubKey, claims)
+}
+
+// VerifyTokenWithPublicKey verifies an Ed25519-signed JWT using an already-parsed
+// public key, avoiding repeated PEM decoding on hot verification paths.
+func VerifyTokenWithPublicKey(tokenStr string, pubKey ed25519.PublicKey, claims jwt.Claims) (*jwt.Token, error) {
 	token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodEd25519); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
@@ -60,10 +66,15 @@ func OpenUnverified(tokenStr string, claims jwt.Claims) (*jwt.Token, error) {
 	return token, nil
 }
 
-func parseEd25519Public(pem string) (ed25519.PublicKey, error) {
+// ParseEd25519PublicKey decodes a PEM-encoded Ed25519 public key.
+func ParseEd25519PublicKey(pem string) (ed25519.PublicKey, error) {
 	pub, err := jwt.ParseEdPublicKeyFromPEM([]byte(pem))
 	if err != nil {
 		return nil, err
 	}
-	return pub.(ed25519.PublicKey), nil
+	key, ok := pub.(ed25519.PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("unexpected public key type: %T", pub)
+	}
+	return key, nil
 }

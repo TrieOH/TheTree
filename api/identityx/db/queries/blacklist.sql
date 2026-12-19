@@ -39,5 +39,13 @@ WHERE target = @target
   AND type = @type
   AND (expires_at IS NULL OR expires_at > NOW());
 
+-- name: ListActiveBlacklistEntriesForVerify :many
+-- Checks token jti(s) and the actor's session-end entry in one index scan on
+-- idx_blacklist_entries_target; the caller matches each row's (type, target).
+SELECT * FROM blacklist_entries
+WHERE target = ANY(@targets::text[])
+  AND type IN ('token', 'actor')
+  AND (expires_at IS NULL OR expires_at > NOW());
+
 -- name: DeleteExpiredBlacklistEntries :exec
 DELETE FROM blacklist_entries WHERE expires_at IS NOT NULL AND expires_at <= NOW();
