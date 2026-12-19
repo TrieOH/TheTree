@@ -5,6 +5,7 @@ package projects
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/keys"
 	"IdentityX/models"
@@ -15,6 +16,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
@@ -133,6 +135,7 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 		OrganizationID: in.OrganizationID,
 		OwnerID:        ownerID,
 		Name:           in.Name,
+		LogoURL:        in.LogoURL,
 		BrandSlug:      in.BrandSlug,
 		Domain:         domain,
 		DomainToken:    token,
@@ -173,7 +176,33 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 	if err != nil {
 		return nil, err
 	}
+	if created.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*created.OrganizationID))
+	}
 	return created, nil
+}
+
+func (o *Operations) GetProject(ctx context.Context, projectID uuid.UUID) (*models.Project, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
+	if err != nil {
+		return nil, err
+	}
+	return o.Projects.GetByID(ctx, projectID)
+}
+
+func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectInput) (*models.Project, error) {
+	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := o.Projects.Update(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if updated.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*updated.OrganizationID))
+	}
+	return updated, nil
 }
 
 // ListProjects lists an organization's projects when organizationID is

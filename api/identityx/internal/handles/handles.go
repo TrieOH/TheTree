@@ -43,3 +43,8 @@ func Validate(handle string) error {
 	}
 	return nil
 }
+
+// IsValid reports whether handle satisfies Validate.
+func IsValid(handle string) bool {
+	return Validate(handle) == nil
+}

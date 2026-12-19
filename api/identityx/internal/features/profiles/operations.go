@@ -31,27 +31,112 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// GetProfileByHandle returns the profile with the given handle. Handles are
-// globally unique when present, so at most one profile can match. Public
-// read, like the other profile get routes.
-func (o *Operations) GetProfileByHandle(ctx context.Context, handle string) (*models.ActorProfile, error) {
-	profile, err := o.Profiles.GetByHandle(ctx, handle)
+// GetProfileByHandle resolves a profile by handle across actors and
+// organizations. When organization is nil, whichever kind owns the handle is
+// returned; when true, only organizations match; when false, only actors match.
+// Private organizations are only visible to authenticated members (non-members
+// receive 404) and are never edge-cached.
+func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, organization *bool) (*models.HandleProfile, error) {
+	var callerID *uuid.UUID
+	ident, err := models.RequireIdentity(ctx)
+	if err == nil {
+		callerID = &ident.Sub.ID
+	}
+
+	hp, err := o.Profiles.GetByHandle(ctx, handle, organization, callerID)
 	if err != nil {
 		return nil, err
 	}
 
-	// migrate against the actor's scope (project or platform)
-	actor, err := o.Actors.GetByID(ctx, profile.ActorID)
+	if hp.Kind == models.ProfileKindOrganization && hp.OrganizationID != nil {
+		migrated, err := o.migrateOrgOnDemand(ctx, &models.OrganizationProfile{
+			OrganizationID: *hp.OrganizationID,
+			Handle:         hp.Handle,
+			PfpURL:         hp.PfpURL,
+			Visibility:     hp.Visibility,
+			Profile:        hp.Profile,
+			SchemaVersion:  hp.SchemaVersion,
+			Outdated:       hp.Outdated,
+			UpdatedAt:      hp.UpdatedAt,
+		})
+		if err != nil {
+			return nil, err
+		}
+		hp.Profile = migrated.Profile
+		hp.SchemaVersion = migrated.SchemaVersion
+		hp.Outdated = migrated.Outdated
+		hp.UpdatedAt = migrated.UpdatedAt
+
+		if hp.Visibility == models.ProfileVisibilityPublic {
+			httpcache.Tag(ctx, cachetags.Org(*hp.OrganizationID), cachetags.ProfilesByHandle)
+		} else {
+			cachetags.NoStore(ctx)
+		}
+		return hp, nil
+	}
+
+	// Actor profile: migrate against the actor's scope (project or platform).
+	actor, err := o.Actors.GetByID(ctx, *hp.ActorID)
 	if err != nil {
 		return nil, err
 	}
 
-	out, err := o.migrateOnDemand(ctx, profile, actor.ProjectID)
+	migrated, err := o.migrateOnDemand(ctx, &models.ActorProfile{
+		ActorID:       *hp.ActorID,
+		Handle:        hp.Handle,
+		PfpURL:        hp.PfpURL,
+		Visibility:    hp.Visibility,
+		Profile:       hp.Profile,
+		SchemaVersion: hp.SchemaVersion,
+		Outdated:      hp.Outdated,
+		UpdatedAt:     hp.UpdatedAt,
+	}, actor.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Tag(ctx, cachetags.Profile(out.ActorID), cachetags.ProfilesByHandle)
-	return out, nil
+	hp.Profile = migrated.Profile
+	hp.SchemaVersion = migrated.SchemaVersion
+	hp.Outdated = migrated.Outdated
+	hp.UpdatedAt = migrated.UpdatedAt
+
+	httpcache.Tag(ctx, cachetags.Profile(*hp.ActorID), cachetags.ProfilesByHandle)
+	return hp, nil
+}
+
+// ListPublicOrgProjects returns the public project DTOs for an organization
+// resolved by handle. Private organizations are only visible to authenticated
+// members (non-members receive 404) and are never edge-cached.
+func (o *Operations) ListPublicOrgProjects(ctx context.Context, handle string) ([]models.PublicProject, error) {
+	var callerID *uuid.UUID
+	ident, err := models.RequireIdentity(ctx)
+	if err == nil {
+		callerID = &ident.Sub.ID
+	}
+
+	res, err := o.Profiles.ListPublicOrgProjectsByHandle(ctx, handle, callerID)
+	if err != nil {
+		return nil, err
+	}
+
+	if res.Visibility == models.ProfileVisibilityPublic {
+		httpcache.Tag(ctx, cachetags.Org(res.OrganizationID), cachetags.ProfilesByHandle)
+	} else {
+		cachetags.NoStore(ctx)
+	}
+	return res.Items, nil
+}
+
+// CheckHandleAvailability reports whether handle is valid, not reserved, and
+// not currently claimed by any profile (public or private).
+func (o *Operations) CheckHandleAvailability(ctx context.Context, handle string) (*models.HandleAvailability, error) {
+	if !handles.IsValid(handle) {
+		return &models.HandleAvailability{Available: false}, nil
+	}
+	exists, err := o.Profiles.HandleExists(ctx, handle)
+	if err != nil {
+		return nil, err
+	}
+	return &models.HandleAvailability{Available: !exists}, nil
 }
 
 // GetPlatformProfile returns a platform-scoped actor's profile (project_id is NULL).
@@ -97,7 +182,7 @@ var errNoActiveSchema = errors.New("no active profile schema")
 // loadActiveSchema returns the active schema for the scope, or
 // errNoActiveSchema when no schema exists or the existing one is inactive.
 func (o *Operations) loadActiveSchema(ctx context.Context, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
-	s, err := o.Schemas.Get(ctx, projectID)
+	s, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeActor, projectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			return nil, errNoActiveSchema

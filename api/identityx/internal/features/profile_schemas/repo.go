@@ -22,11 +22,16 @@ type cachedSchema struct {
 	expiresAt   time.Time
 }
 
+type schemaKey struct {
+	scope     models.ProfileSchemaScope
+	projectID uuid.UUID
+}
+
 type Repo struct {
 	q     *sqlc.Queries
 	dbe   database.ErrorHandler
 	mu    sync.RWMutex
-	cache map[uuid.UUID]cachedSchema
+	cache map[schemaKey]cachedSchema
 }
 
 var _ ports.ProfileSchemaRepo = (*Repo)(nil)
@@ -35,15 +40,23 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	return &Repo{
 		q:     q,
 		dbe:   database.NewErrorHandler(errs.ErrProfileSchemaNotFound),
-		cache: make(map[uuid.UUID]cachedSchema),
+		cache: make(map[schemaKey]cachedSchema),
 	}
 }
 
-func schemaCacheKey(projectID *uuid.UUID) uuid.UUID {
-	if projectID == nil {
-		return uuid.Nil()
+func normalizeScope(scope models.ProfileSchemaScope) models.ProfileSchemaScope {
+	if scope == "" {
+		return models.ProfileSchemaScopeActor
 	}
-	return *projectID
+	return scope
+}
+
+func schemaCacheKey(scope models.ProfileSchemaScope, projectID *uuid.UUID) schemaKey {
+	id := uuid.Nil()
+	if projectID != nil {
+		id = *projectID
+	}
+	return schemaKey{scope: normalizeScope(scope), projectID: id}
 }
 
 // db is the queries handle, on the context's transaction when it carries one.
@@ -51,6 +64,7 @@ func (r *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(c
 
 func mapProfileSchema(src sqlc.ProjectProfileSchema) models.ProjectProfileSchema {
 	return models.ProjectProfileSchema{
+		Scope:     models.ProfileSchemaScope(src.Scope),
 		ProjectID: src.ProjectID,
 		Schema:    src.Schema,
 		Version:   src.Version,
@@ -66,8 +80,9 @@ func mapUpsertedProfileSchema(src sqlc.UpsertProfileSchemaRow) models.ProjectPro
 	return mapProfileSchema(sqlc.ProjectProfileSchema(src))
 }
 
-func (r *Repo) Get(ctx context.Context, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
-	key := schemaCacheKey(projectID)
+func (r *Repo) Get(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
+	scope = normalizeScope(scope)
+	key := schemaCacheKey(scope, projectID)
 	now := time.Now()
 
 	r.mu.RLock()
@@ -81,7 +96,10 @@ func (r *Repo) Get(ctx context.Context, projectID *uuid.UUID) (*models.ProjectPr
 		return &cp, nil
 	}
 
-	result, err := r.db(ctx).GetProfileSchema(ctx, projectID)
+	result, err := r.db(ctx).GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{
+		Scope:     string(scope),
+		ProjectID: projectID,
+	})
 	mapped, err := database.One(result, err, r.dbe, mapProfileSchema)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
@@ -100,7 +118,9 @@ func (r *Repo) Get(ctx context.Context, projectID *uuid.UUID) (*models.ProjectPr
 }
 
 func (r *Repo) Upsert(ctx context.Context, schema models.ProjectProfileSchema) (*models.ProjectProfileSchema, error) {
+	scope := normalizeScope(schema.Scope)
 	result, err := r.db(ctx).UpsertProfileSchema(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     string(scope),
 		ProjectID: schema.ProjectID,
 		Schema:    schema.Schema,
 		Active:    schema.Active,
@@ -109,7 +129,7 @@ func (r *Repo) Upsert(ctx context.Context, schema models.ProjectProfileSchema) (
 	if err != nil {
 		return nil, err
 	}
-	key := schemaCacheKey(schema.ProjectID)
+	key := schemaCacheKey(scope, schema.ProjectID)
 	cp := *mapped
 	r.mu.Lock()
 	r.cache[key] = cachedSchema{schema: &cp, expiresAt: time.Now().Add(schemaCacheTTL)}

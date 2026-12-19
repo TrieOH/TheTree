@@ -12,6 +12,7 @@ type Project struct {
 	OwnerID          uuid.UUID  `json:"owner_id"`
 	BrandSlug        string     `json:"brand_slug"         validate:"required,min=3,max=32"`
 	Name             string     `json:"name"               validate:"required,min=3"`
+	LogoURL          *string    `json:"logo_url"`
 	Domain           *string    `json:"domain"`
 	DomainVerifiedAt *time.Time `json:"domain_verified_at"`
 	// DomainToken is the challenge value behind DomainRecord.
@@ -90,6 +91,27 @@ type CreateProjectInput struct {
 	Name           string
 	Domain         *string
 	BrandSlug      string
+	LogoURL        *string
+}
+
+type UpdateProjectInput struct {
+	ProjectID uuid.UUID
+	Name      *string
+	LogoURL   *string
+}
+
+type PublicProject struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	BrandSlug string    `json:"brand_slug"`
+	LogoURL   *string   `json:"logo_url"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type PublicOrgProjects struct {
+	OrganizationID uuid.UUID
+	Visibility     ProfileVisibility
+	Items          []PublicProject
 }
 
 type AddProjectMemberInput struct {

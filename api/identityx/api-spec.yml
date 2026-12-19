@@ -357,6 +357,9 @@ components:
         name:
           type: string
           minLength: 3
+        logo_url:
+          type: [ string, "null" ]
+          description: Optional project logo URL.
         domain:
           type: [ string, "null" ]
           format: hostname
