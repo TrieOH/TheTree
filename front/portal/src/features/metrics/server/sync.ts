@@ -40,9 +40,11 @@ const hourOf = (date: Date) => new Date(Math.floor(date.getTime() / HOUR) * HOUR
 
 // ── Traffic per API host, hourly ────────────────────────────────────────────
 
+// The API Workers' own edge-cache lookups (cache.match) are logged as
+// requests too, and a miss shows as a 504; only client traffic counts.
 const TRAFFIC = `query($zone: string!, $since: Time!, $until: Time!, $hosts: [string!]) {
   viewer { zones(filter: { zoneTag: $zone }) {
-    httpRequestsAdaptiveGroups(limit: 10000, filter: { datetime_geq: $since, datetime_lt: $until, clientRequestHTTPHost_in: $hosts }) {
+    httpRequestsAdaptiveGroups(limit: 10000, filter: { datetime_geq: $since, datetime_lt: $until, clientRequestHTTPHost_in: $hosts, requestSource_neq: "edgeWorkerCacheAPI" }) {
       count
       dimensions { datetimeHour clientRequestHTTPHost edgeResponseStatus }
     } } } }`;
