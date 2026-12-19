@@ -78,7 +78,8 @@ describe("MultiStepDialog", () => {
     ));
 
     const dialogPanel = screen.getByRole("dialog");
-    expect(dialogPanel).toHaveStyle({ height: "calc(100dvh - 2rem)" });
+    // inline style, not toHaveStyle: jsdom >= 26 resolves calc() to px
+    expect(dialogPanel.style.height).toBe("calc(100dvh - 2rem)");
   });
 
   it("navigates forward and backward through steps", async () => {

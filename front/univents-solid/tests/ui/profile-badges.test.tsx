@@ -207,10 +207,10 @@ describe("ProfileBadges component", () => {
     const badgeLinks = screen.getAllByRole("link", { name: /^Abrir badge / });
     expect(badgeLinks).toHaveLength(2);
     expect(badgeLinks[0]).toHaveTextContent("TrieOH Conf");
-    expect(screen.getAllByText("TrieOH Conf")[0]?.closest("p")).toHaveStyle({
-      fontSize: "9px",
-      lineHeight: "1.25",
-    });
+    // inline style, not toHaveStyle: jsdom >= 26 computes line-height to px
+    const eventName = screen.getAllByText("TrieOH Conf")[0]?.closest("p");
+    expect(eventName?.style.fontSize).toBe("9px");
+    expect(eventName?.style.lineHeight).toBe("1.25");
     expect(badgeLinks[0]).toHaveTextContent("Maria da Silva");
     expect(badgeLinks[0]).toHaveTextContent("VIP");
   });
