@@ -35,9 +35,20 @@ type OAuthLoginState struct {
 	ProjectID *uuid.UUID    `json:"project_id"`
 	// TosVersion is the project's ToS version when the flow started; nil
 	// when there were no terms.
-	TosVersion *int      `json:"tos_version"`
-	CreatedAt  time.Time `json:"created_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
+	TosVersion *int `json:"tos_version"`
+	// LinkActorID is the signed-in actor a link flow binds the provider
+	// account to; nil for a sign-in. The login callback refuses a link
+	// state and the link callback refuses a sign-in state.
+	LinkActorID *uuid.UUID `json:"link_actor_id"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+}
+
+// LinkedIdentity is one OAuth provider linked to the caller's account, as
+// GET /auth/identities lists it. Provider tokens are never exposed.
+type LinkedIdentity struct {
+	Provider  OAuthProvider `json:"provider"`
+	CreatedAt time.Time     `json:"created_at"`
 }
 
 // OAuthProviderDiscoveryItem is one provider a scope accepts logins with,

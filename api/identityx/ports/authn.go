@@ -14,6 +14,11 @@ type ExternalIdentitiesRepo interface {
 	GetByProviderAndSubject(ctx context.Context, provider, subject string, projectID *uuid.UUID) (*models.ActorExternalIdentities, error)
 	Create(ctx context.Context, identity models.ActorExternalIdentities) (*models.ActorExternalIdentities, error)
 	UpdateTokens(ctx context.Context, identity models.ActorExternalIdentities, projectID *uuid.UUID) (*models.ActorExternalIdentities, error)
+	// ListByActor lists the actor's linked identities, oldest first.
+	ListByActor(ctx context.Context, actorID uuid.UUID) ([]models.ActorExternalIdentities, error)
+	// DeleteByActorAndProvider unlinks the actor's identity for the
+	// provider; false when none was linked.
+	DeleteByActorAndProvider(ctx context.Context, actorID uuid.UUID, provider models.OAuthProvider) (bool, error)
 }
 
 // EmailChangeRepo persists dual-confirmation email change requests.

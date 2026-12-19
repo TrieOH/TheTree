@@ -17,6 +17,12 @@ type AccessSub struct {
 	// Domain is the project's verified domain, absent when it has none.
 	Domain   *string          `json:"domain,omitempty"`
 	Metadata *json.RawMessage `json:"metadata"`
+	// PasswordSetupRequired marks a human minted while it had no password
+	// (OAuth-only). The password-setup gate refuses such a token outside its
+	// allowlist, re-reading the actor only then, so a password set since is
+	// honoured at once. Omitted (false) for everyone else, which keeps
+	// tokens and downstream verifiers unchanged.
+	PasswordSetupRequired bool `json:"password_setup_required,omitempty"`
 }
 
 type AccessClaims struct {
@@ -43,6 +49,9 @@ type UserTokensOutput struct {
 	AccessExpiresAt  time.Time `json:"access_expires_at"`
 	RefreshExpiresAt time.Time `json:"refresh_expires_at"`
 	Domain           string    `json:"domain"`
+	// HasPassword is false for an account that has to set a password
+	// before using other authenticated routes.
+	HasPassword bool `json:"has_password"`
 }
 
 type UserTokensResponse struct {

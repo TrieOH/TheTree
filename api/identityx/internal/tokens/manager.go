@@ -300,6 +300,7 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 		AccessExpiresAt:  accessExpiresAt,
 		RefreshExpiresAt: refreshExpiresAt,
 		Domain:           m.cfg.Issuer,
+		HasPassword:      actor.PasswordHash != nil,
 	}, nil
 }
 
@@ -425,6 +426,24 @@ func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason s
 		Reason:           &reason,
 		ExpiresAt:        &expires,
 	})
+}
+
+// MintAfterSessionEnd mints a pair for an actor whose sessions EndSessions
+// just ended. The actor cutoff rejects every token issued in its second
+// (iat holds whole seconds), so it first waits for the next second: the
+// new pair is accepted while every earlier token stays revoked. The wait is
+// under a second and only on the rare paths that end and resume sessions
+// in one request.
+func (m *Manager) MintAfterSessionEnd(ctx context.Context, actor *models.Actor) (*models.UserTokensOutput, error) {
+	wait := time.Until(time.Now().Truncate(time.Second).Add(time.Second))
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+	}
+	return m.Mint(ctx, actor)
 }
 
 // ensureNotRevoked checks token revocation (jti, and access_jti for refresh
@@ -641,6 +660,9 @@ func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uu
 			Type:       actor.Type,
 			VerifiedAt: actor.VerifiedAt,
 			Domain:     domain,
+			// A human with no password is held by the password-setup gate
+			// until it sets one (ADR-0027).
+			PasswordSetupRequired: actor.Type == models.HumanActorType && actor.PasswordHash == nil,
 		},
 		Audience:  m.audience(actor.ProjectID),
 		ExpiresAt: jwt.NewNumericDate(expiresAt),

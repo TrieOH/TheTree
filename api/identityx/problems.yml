@@ -85,6 +85,14 @@ components:
         description: "Only human actors can perform this operation."
         error: ErrHumanOnly
         detail: "this operation is only available to human accounts; service and machine actors cannot use it"
+    PasswordSetupRequired:
+      x-problem:
+        slug: password-setup-required
+        status: 403
+        title: Password Setup Required
+        description: "The account must set a password before using this route."
+        error: ErrPasswordSetupRequired
+        detail: "this account signs in only with an OAuth provider and has no password yet; set one with POST /auth/set-password, then retry"
     NoPasswordSet:
       x-problem:
         slug: no-password-set
@@ -267,10 +275,10 @@ components:
         slug: email-taken-for-scope
         status: 409
         title: Email Taken For Scope
-        description: "An account with this email already exists for this scope and auth method."
+        description: "An account with this email already exists for this scope."
         error: ErrEmailTakenForScope
-        constraints: [uniq_email_per_scope_per_method]
-        detail: "an account with this email already exists here for this sign-in method; sign in to it instead, or use a different email"
+        constraints: [uniq_human_email_per_scope]
+        detail: "an account with this email already exists here; sign in to it instead (with its password or a linked provider), or use a different email"
     ExternalIdentityTaken:
       x-problem:
         slug: external-identity-taken

@@ -79,6 +79,7 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 			Type: models.APIKeyCredentialType,
 			Raw:  rawKey,
 		},
+		HasPassword: actor.PasswordHash != nil,
 	}, nil
 }
 

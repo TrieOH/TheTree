@@ -52,7 +52,7 @@ func mapActor(src sqlc.Actor) models.Actor {
 
 func (repo *Repo) GetByEmail(ctx context.Context, email string, projectID *uuid.UUID) (*models.Actor, error) {
 	sqlcActor, err := repo.db(ctx).GetActorByEmail(ctx, sqlc.GetActorByEmailParams{
-		Email:     &email,
+		Email:     email,
 		ProjectID: projectID,
 	})
 	return database.One(sqlcActor, err, repo.dbe, mapActor)
@@ -60,6 +60,11 @@ func (repo *Repo) GetByEmail(ctx context.Context, email string, projectID *uuid.
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Actor, error) {
 	sqlcActor, err := repo.db(ctx).GetActorByID(ctx, id)
+	return database.One(sqlcActor, err, repo.dbe, mapActor)
+}
+
+func (repo *Repo) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.Actor, error) {
+	sqlcActor, err := repo.db(ctx).GetActorByIDForUpdate(ctx, id)
 	return database.One(sqlcActor, err, repo.dbe, mapActor)
 }
 
@@ -130,6 +135,21 @@ func (repo *Repo) UpdatePasswordHash(ctx context.Context, actorID uuid.UUID, has
 		PasswordHash: &passwordHash,
 	})
 	return repo.dbe(err)
+}
+
+func (repo *Repo) SetPasswordHashIfUnset(ctx context.Context, actorID uuid.UUID, hash string) (bool, error) {
+	n, err := repo.db(ctx).SetActorPasswordHashIfUnset(ctx, sqlc.SetActorPasswordHashIfUnsetParams{
+		ActorID:      actorID,
+		PasswordHash: &hash,
+	})
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return n > 0, nil
+}
+
+func (repo *Repo) ClearPasswordAndVerify(ctx context.Context, actorID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).ClearActorPasswordAndVerify(ctx, actorID))
 }
 
 func (repo *Repo) UpdateEmail(ctx context.Context, actorID uuid.UUID, email string, verifiedAt time.Time) error {

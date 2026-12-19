@@ -119,7 +119,10 @@ x-before-handler:
   all: [setup-required, setup-check-failed]
   except: [getSetup, postSetup]
   schemes:
-    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked]
+    # password-setup-required: the password-setup gate (internal/app), on
+    # every bearer route but the allowlisted ones (set-password, introspect,
+    # logout, logout-all, refresh), which never answer it.
+    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked, password-setup-required]
     apiKeyAuth: [unauthenticated, invalid-api-key, api-key-expired]
   scopes:
     platform-only: [unauthenticated, platform-only]
@@ -245,7 +248,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      required: [access_token, refresh_token, access_expires_at, refresh_expires_at, domain]
+      required: [access_token, refresh_token, access_expires_at, refresh_expires_at, domain, has_password]
       properties:
         access_token:
           type: string
@@ -264,6 +267,13 @@ components:
         domain:
           type: string
           description: Cookie domain the frontend should bind tokens to.
+        has_password:
+          type: boolean
+          description: |
+            Whether the account has a password. False for an account that
+            only signs in with an OAuth provider: every other authenticated
+            route answers 403 password-setup-required until it sets one
+            with `POST /auth/set-password`, so show the password prompt.
       description: Mirrors `models.UserTokensOutput`.
 
     ActorType:

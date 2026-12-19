@@ -54,6 +54,18 @@ paths:
         A first-time sign-up into a project whose terms of service changed
         after `/auth/{provider}/connect` is refused as terms not accepted
         (400), as at connect: show the current terms and connect again.
+
+        One account per email per scope: when no account has linked this
+        provider account yet but a human account with the provider's email
+        exists in the scope, the provider is linked to that account and the
+        caller signs in to it. If that account was registered with a
+        password whose email was never verified, the password is removed
+        and the account marked verified (its other sessions end), so
+        whoever pre-registered the email cannot keep using it; the owner
+        then sets a fresh password. `has_password` in the response says
+        whether a password still has to be set. A state started by
+        `/auth/identities/{provider}/connect` (a link flow) is refused here
+        as a state mismatch.
       security: []
       parameters:
         - name: provider
@@ -77,7 +89,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, tos-already-accepted]
+      x-problems: [invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, tos-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued
@@ -85,6 +97,125 @@ paths:
             application/json:
               schema:
                 $ref: '../../../api-spec.yml#/components/schemas/UserTokensOutput'
+
+  /auth/identities:
+    get:
+      tags: [authn]
+      operationId: listLinkedIdentities
+      summary: List the caller's linked OAuth providers
+      description: |
+        Lists the OAuth providers linked to the caller's human account
+        (platform or project-scoped), oldest first. Provider tokens are
+        never returned.
+      security:
+        - bearerAuth: []
+      x-problems: [human-only, not-found]
+      responses:
+        '200':
+          description: Linked providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LinkedIdentity'
+
+  /auth/identities/{provider}/connect:
+    get:
+      tags: [authn]
+      operationId: getIdentityLinkConnect
+      summary: Start linking an OAuth provider to the caller's account
+      description: |
+        Starts a link flow for the signed-in human: records a one-time
+        state bound to the caller and returns the provider's consent URL,
+        in the caller's own scope (its project's provider, or IdentityX's
+        for a platform account). The provider redirects back with `code`
+        and `state` to the same redirect URI as a sign-in; send them to
+        `POST /auth/identities/{provider}/callback` with the same bearer
+        token, not to the sign-in callback.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          description: Social identity provider
+          schema:
+            $ref: '#/components/schemas/SupportedOAuthProviders'
+      x-problems: [human-only, provider-not-configured, provider-disabled, unsupported-provider, not-found, duplicate-oauth-state]
+      responses:
+        '200':
+          description: Redirect URL for the provider consent screen
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthConnectURL'
+
+  /auth/identities/{provider}/callback:
+    post:
+      tags: [authn]
+      operationId: postIdentityLinkCallback
+      summary: Finish linking an OAuth provider to the caller's account
+      description: |
+        Exchanges the provider's `code` for the provider account and links
+        it to the caller. The `state` must come from
+        `/auth/identities/{provider}/connect` started by this same caller:
+        a sign-in state, or one another account started, is refused as a
+        state mismatch, so a forged redirect cannot link someone else's
+        provider account. A provider account already linked to another
+        account in this scope is refused (409), as is a second account of a
+        provider the caller already linked. Linking the provider account
+        the caller already has is a no-op that refreshes its tokens.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          description: Social identity provider
+          schema:
+            $ref: '#/components/schemas/SupportedOAuthProviders'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkIdentityRequest'
+      x-problems: [human-only, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, provider-disabled, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, identity-linked-to-another-account, provider-already-linked, external-identity-taken, not-found]
+      responses:
+        '201':
+          description: Provider linked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkedIdentity'
+
+  /auth/identities/{provider}:
+    delete:
+      tags: [authn]
+      operationId: unlinkIdentity
+      summary: Unlink an OAuth provider from the caller's account
+      description: |
+        Removes the caller's linked identity for the provider. Refused
+        with 409 when it is the account's last way to sign in (no password
+        and no other linked provider); set a password first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          description: Social identity provider
+          schema:
+            $ref: '#/components/schemas/SupportedOAuthProviders'
+      x-problems: [human-only, last-sign-in-method, not-found]
+      responses:
+        '204':
+          description: Provider unlinked
 
   /auth/oauth-providers:
     get:
@@ -502,6 +633,64 @@ components:
       required: [provider]
       properties:
         provider: { type: string, description: "The provider's name." }
+
+    LinkedIdentity:
+      x-go-type: models.LinkedIdentity
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [provider, created_at]
+      properties:
+        provider:
+          $ref: '#/components/schemas/SupportedOAuthProviders'
+        created_at:
+          type: string
+          format: date-time
+          description: When the provider was linked.
+      description: An OAuth provider linked to the caller's account. Mirrors `models.LinkedIdentity`.
+
+    LinkIdentityRequest:
+      type: object
+      required: [code, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: Authorization code the provider redirected back with.
+        state:
+          type: string
+          minLength: 1
+          description: State the provider redirected back with, issued by `/auth/identities/{provider}/connect`.
+      description: Request body for `POST /auth/identities/{provider}/callback`.
+
+    IdentityLinkedToAnotherAccount:
+      x-problem:
+        slug: identity-linked-to-another-account
+        status: 409
+        title: Identity Linked To Another Account
+        description: "The provider account is linked to another account in this scope."
+        error: ErrIdentityLinkedToAnotherAccount
+        detail: "this provider account already belongs to another account here; sign in with it to use that account, or unlink it there first"
+
+    ProviderAlreadyLinked:
+      x-problem:
+        slug: provider-already-linked
+        status: 409
+        title: Provider Already Linked
+        description: "The account already has an identity linked for this provider."
+        error: ErrProviderAlreadyLinked
+        constraints: [uniq_external_identity_actor_provider]
+        detail: "this account already has an account of this provider linked; unlink it first to link a different one"
+
+    LastSignInMethod:
+      x-problem:
+        slug: last-sign-in-method
+        status: 409
+        title: Last Sign-In Method
+        description: "Unlinking would leave the account with no way to sign in."
+        error: ErrLastSignInMethod
+        detail: "this provider is the account's only way to sign in; set a password with POST /auth/set-password before unlinking it"
+
     OAuthConnectURL:
       type: object
       required: [url]

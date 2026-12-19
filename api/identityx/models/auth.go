@@ -61,6 +61,10 @@ type ChangePasswordInput struct {
 	NewPassword     string
 }
 
+type SetPasswordInput struct {
+	Password string
+}
+
 type ChangeEmailInput struct {
 	NewEmail string
 }

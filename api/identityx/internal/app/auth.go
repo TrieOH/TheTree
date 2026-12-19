@@ -39,6 +39,8 @@ func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) htt
 			Cred: models.Credential{
 				Type: models.TokenCredentialType,
 			},
+			HasPassword:           !claims.Sub.PasswordSetupRequired,
+			PasswordSetupRequired: claims.Sub.PasswordSetupRequired,
 		}
 		return models.WithAccessToken(withCaller(ctx, identity), token), nil
 	}
