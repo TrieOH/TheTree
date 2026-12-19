@@ -132,6 +132,17 @@ func (repo *Repo) UpdatePasswordHash(ctx context.Context, actorID uuid.UUID, has
 	return repo.dbe(err)
 }
 
+func (repo *Repo) UpdateEmail(ctx context.Context, actorID uuid.UUID, email string, verifiedAt time.Time) error {
+	e := email
+	v := verifiedAt
+	err := repo.db(ctx).UpdateActorEmail(ctx, sqlc.UpdateActorEmailParams{
+		ActorID:    actorID,
+		Email:      &e,
+		VerifiedAt: &v,
+	})
+	return repo.dbe(err)
+}
+
 func (repo *Repo) Deactivate(ctx context.Context, actorID uuid.UUID) error {
 	return repo.dbe(repo.db(ctx).DeactivateActor(ctx, actorID))
 }

@@ -38,6 +38,13 @@ SET password_hash = @password_hash,
     updated_at = NOW()
 WHERE id = @actor_id;
 
+-- name: UpdateActorEmail :exec
+UPDATE actors
+SET email = @email,
+    verified_at = @verified_at,
+    updated_at = NOW()
+WHERE id = @actor_id;
+
 -- name: HasAnyActor :one
 SELECT EXISTS (SELECT 1 FROM actors LIMIT 1) AS exists;
 

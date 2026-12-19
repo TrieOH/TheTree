@@ -22,6 +22,7 @@ type ActorRepo interface {
 	UpdateLastLoginAt(ctx context.Context, actorID uuid.UUID) error
 	SetVerifiedAt(ctx context.Context, actorID uuid.UUID, at time.Time) error
 	UpdatePasswordHash(ctx context.Context, actorID uuid.UUID, hash string) error
+	UpdateEmail(ctx context.Context, actorID uuid.UUID, email string, verifiedAt time.Time) error
 	Deactivate(ctx context.Context, actorID uuid.UUID) error
 	Reactivate(ctx context.Context, actorID uuid.UUID) error
 }

@@ -11,7 +11,12 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"lib/crypto"
 	"log/slog"
 	"strings"
@@ -32,6 +37,7 @@ type Deps struct {
 	Projects      ports.ProjectRepo
 	Orgs          ports.OrganizationRepo
 	PlatformRoles ports.PlatformRolesRepo
+	EmailChanges  ports.EmailChangeRepo
 	// Tokens owns the token lifecycle (verify/mint/rotate/revoke); login,
 	// refresh, logout cross it instead of touching keys, blacklist, or
 	// token claims directly.
@@ -53,11 +59,41 @@ type Deps struct {
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
+	// Now overrides time.Now when non-nil (used in tests).
+	Now func() time.Time
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+func (o *Operations) now() time.Time {
+	if o.Now != nil {
+		return o.Now()
+	}
+	return time.Now()
+}
+
+const emailChangeTokenBytes = 32
+
+// GenerateEmailChangeToken mints a cryptographically random 32-byte URL-safe
+// token and its hex-encoded SHA-256 hash. Only the hash is persisted.
+func GenerateEmailChangeToken() (raw, hash string, err error) {
+	buf := make([]byte, emailChangeTokenBytes)
+	_, err = rand.Read(buf)
+	if err != nil {
+		return "", "", fmt.Errorf("generate email change token: %w", err)
+	}
+	raw = base64.RawURLEncoding.EncodeToString(buf)
+	return raw, HashEmailChangeToken(raw), nil
+}
+
+// HashEmailChangeToken returns the hex-encoded SHA-256 digest of a raw
+// email-change confirmation token.
+func HashEmailChangeToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
 
 // GetJWKS publishes the project's public signing keys, the keys of a JWKS
 // document. The tokens module owns key policy: scope validation and the key
@@ -175,6 +211,222 @@ func (o *Operations) PostLogout(ctx context.Context) error {
 		return err
 	}
 	return o.Tokens.Revoke(ctx, accessToken)
+}
+
+// PostLogoutAll revokes every active session (access and refresh tokens)
+// belonging to the authenticated human actor across all devices. Works for
+// both platform and project-scoped actors; service/machine actors are refused.
+func (o *Operations) PostLogoutAll(ctx context.Context) error {
+	actor, err := o.requireHumanCaller(ctx)
+	if err != nil {
+		return err
+	}
+	return o.Tokens.EndSessions(ctx, actor, "logout_all")
+}
+
+// requireHumanCaller loads the authenticated actor and refuses anything but
+// a human, checking both the token claim and the stored actor type.
+func (o *Operations) requireHumanCaller(ctx context.Context) (*models.Actor, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ident.Sub.Type != models.HumanActorType {
+		return nil, errs.ErrHumanOnly
+	}
+	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	if actor.Type != models.HumanActorType {
+		return nil, errs.ErrHumanOnly
+	}
+	return actor, nil
+}
+
+// PostChangePassword verifies the authenticated human actor's current
+// password, replaces it with the new password, and revokes all active
+// sessions in one transaction. Accounts without a password set (OAuth-only)
+// are refused with ErrNoPasswordSet.
+func (o *Operations) PostChangePassword(ctx context.Context, in models.ChangePasswordInput) error {
+	actor, err := o.requireHumanCaller(ctx)
+	if err != nil {
+		return err
+	}
+	if actor.PasswordHash == nil {
+		return errs.ErrNoPasswordSet
+	}
+	err = crypto.Verify(in.CurrentPassword, *actor.PasswordHash)
+	if err != nil {
+		return errs.ErrInvalidCurrentPassword
+	}
+	hashed, err := crypto.Hash(in.NewPassword, crypto.Default)
+	if err != nil {
+		return err
+	}
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Actors.UpdatePasswordHash(ctx, actor.ID, hashed)
+		if err != nil {
+			return err
+		}
+		return o.Tokens.EndSessions(ctx, actor, "password_changed")
+	})
+}
+
+// PostChangeEmail initiates a dual-confirmation email change for the
+// authenticated human actor (platform or project-scoped). Any previous
+// incomplete email change request for the actor is replaced atomically, and
+// two independent confirmation emails are queued — one to the current address
+// and one to the requested new address.
+//
+// Whether newEmail already belongs to another account in scope is not
+// checked here, so the response never reveals it; finalizeEmailChange
+// enforces uniqueness when both sides have confirmed.
+func (o *Operations) PostChangeEmail(ctx context.Context, in models.ChangeEmailInput) error {
+	actor, err := o.requireHumanCaller(ctx)
+	if err != nil {
+		return err
+	}
+	if actor.Email == nil {
+		return errs.ErrHumanEmailRequired
+	}
+
+	oldEmail := strings.TrimSpace(strings.ToLower(*actor.Email))
+	newEmail := strings.TrimSpace(strings.ToLower(in.NewEmail))
+	if newEmail == oldEmail {
+		return errs.ErrSameEmail
+	}
+
+	var project *models.Project
+	if actor.ProjectID != nil {
+		project, err = o.Projects.GetByID(ctx, *actor.ProjectID)
+		if err != nil {
+			return err
+		}
+	}
+
+	oldRawToken, oldTokenHash, err := GenerateEmailChangeToken()
+	if err != nil {
+		return err
+	}
+	newRawToken, newTokenHash, err := GenerateEmailChangeToken()
+	if err != nil {
+		return err
+	}
+	expiresAt := o.now().Add(models.EmailChangeTTL)
+
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.EmailChanges.DeleteActiveByActor(ctx, actor.ID)
+		if err != nil {
+			return err
+		}
+		_, err = o.EmailChanges.Create(ctx, models.EmailChangeRequest{
+			ActorID:      actor.ID,
+			OldEmail:     oldEmail,
+			NewEmail:     newEmail,
+			OldTokenHash: oldTokenHash,
+			NewTokenHash: newTokenHash,
+			ExpiresAt:    expiresAt,
+		})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	return o.EmailSender.SendEmailChange(ctx, actor, project, newEmail, oldRawToken, newRawToken)
+}
+
+// PostConfirmEmailChange redeems one of the two confirmation tokens for a
+// pending email change. Once both the old and new addresses have confirmed,
+// the actor's email is updated atomically, marked verified, and all active
+// sessions are revoked.
+func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.ConfirmEmailChangeInput) (*models.ConfirmEmailChangeOutput, error) {
+	tokenHash := HashEmailChangeToken(in.Token)
+	var out models.ConfirmEmailChangeOutput
+
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		req, err := o.EmailChanges.GetByTokenHash(ctx, tokenHash)
+		if err != nil {
+			if errors.Is(err, database.ErrNotFound) {
+				return errs.ErrInvalidEmailChangeToken
+			}
+			return err
+		}
+		if req.CompletedAt != nil {
+			return errs.ErrEmailChangeAlreadyCompleted
+		}
+		now := o.now()
+		if !req.ExpiresAt.After(now) {
+			return errs.ErrEmailChangeExpired
+		}
+
+		// Each token is single-use: redeeming a side twice is refused.
+		if req.OldTokenHash == tokenHash {
+			if req.OldConfirmedAt != nil {
+				return errs.ErrInvalidEmailChangeToken
+			}
+			req, err = o.EmailChanges.ConfirmOld(ctx, req.ID)
+		} else {
+			if req.NewConfirmedAt != nil {
+				return errs.ErrInvalidEmailChangeToken
+			}
+			req, err = o.EmailChanges.ConfirmNew(ctx, req.ID)
+		}
+		if err != nil {
+			return err
+		}
+
+		if req.OldConfirmedAt != nil && req.NewConfirmedAt != nil {
+			req, err = o.finalizeEmailChange(ctx, req, now)
+			if err != nil {
+				return err
+			}
+		}
+
+		out = models.ConfirmEmailChangeOutput{
+			Completed:    req.CompletedAt != nil,
+			OldConfirmed: req.OldConfirmedAt != nil,
+			NewConfirmed: req.NewConfirmedAt != nil,
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailChangeRequest, now time.Time) (*models.EmailChangeRequest, error) {
+	actor, err := o.Actors.GetByID(ctx, req.ActorID)
+	if err != nil {
+		return nil, err
+	}
+	// A deactivated account, or one whose email moved on since the request
+	// was made, cannot complete a stale change.
+	if actor.DeactivatedAt != nil || actor.Email == nil || !strings.EqualFold(*actor.Email, req.OldEmail) {
+		return nil, errs.ErrInvalidEmailChangeToken
+	}
+	existing, err := o.Actors.GetByEmail(ctx, req.NewEmail, actor.ProjectID)
+	if err == nil && existing.ID != actor.ID {
+		return nil, errs.ErrEmailTakenForScope
+	}
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+	err = o.Actors.UpdateEmail(ctx, actor.ID, req.NewEmail, now)
+	if err != nil {
+		return nil, err
+	}
+	completed, err := o.EmailChanges.Complete(ctx, req.ID)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Tokens.EndSessions(ctx, actor, "email_changed")
+	if err != nil {
+		return nil, err
+	}
+	return completed, nil
 }
 
 // PostDeactivate schedules the authenticated human actor for LGPD deletion
