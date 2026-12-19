@@ -85,6 +85,55 @@ components:
         description: "Only human actors can perform this operation."
         error: ErrHumanOnly
         detail: "this operation is only available to human accounts; service and machine actors cannot use it"
+    NoPasswordSet:
+      x-problem:
+        slug: no-password-set
+        status: 400
+        title: No Password Set
+        description: "Account does not have a password set."
+        error: ErrNoPasswordSet
+        detail: "this account signs in via an external provider and has no password set; set a password first instead of changing it"
+    InvalidCurrentPassword:
+      x-problem:
+        slug: invalid-current-password
+        status: 400
+        title: Invalid Current Password
+        description: "The current password does not match."
+        error: ErrInvalidCurrentPassword
+        detail: "the current password is wrong; check it and try again"
+    SameEmail:
+      x-problem:
+        slug: same-email
+        status: 400
+        title: Same Email
+        description: "New email address must differ from current email address."
+        error: ErrSameEmail
+        constraints: [chk_email_change_distinct]
+        detail: "the new email address is the same as your current email address; provide a different email"
+    InvalidEmailChangeToken:
+      x-problem:
+        slug: invalid-email-change-token
+        status: 400
+        title: Invalid Email Change Token
+        description: "Invalid email change confirmation token."
+        error: ErrInvalidEmailChangeToken
+        detail: "this email change confirmation link is invalid; check the link or request a new email change"
+    EmailChangeAlreadyCompleted:
+      x-problem:
+        slug: email-change-already-completed
+        status: 409
+        title: Email Change Already Completed
+        description: "Email change request has already been completed."
+        error: ErrEmailChangeAlreadyCompleted
+        detail: "this email change request has already been completed"
+    EmailChangeExpired:
+      x-problem:
+        slug: email-change-expired
+        status: 410
+        title: Email Change Expired
+        description: "Email change request has expired."
+        error: ErrEmailChangeExpired
+        detail: "this email change confirmation link has expired; request a new email change"
     ActorOwnsActiveOrganizations:
       x-problem:
         slug: actor-owns-active-organizations
@@ -385,6 +434,24 @@ components:
         error: ErrInvitationTokenConflict
         constraints: [uniq_invitations_token_hash]
         detail: "the generated invitation token collided with an existing one; retry the request"
+    EmailChangeTokenConflict:
+      x-problem:
+        slug: email-change-token-conflict
+        status: 409
+        title: Email Change Token Conflict
+        description: "Duplicate email change token hash."
+        error: ErrEmailChangeTokenConflict
+        constraints: [uniq_email_change_old_token, uniq_email_change_new_token]
+        detail: "the generated confirmation token collided with an existing one; retry the request"
+    EmailChangeAlreadyPending:
+      x-problem:
+        slug: email-change-already-pending
+        status: 409
+        title: Email Change Already Pending
+        description: "An email change request is already pending for this account."
+        error: ErrEmailChangeAlreadyPending
+        constraints: [uniq_email_change_active_actor]
+        detail: "another email change request is already pending for this account; retry the request"
 
 # Named errors answered by a shared problem (api/problems.yml), each
 # with its text as the detail. tools/problemgen generates them into

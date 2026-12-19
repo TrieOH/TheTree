@@ -28,6 +28,7 @@ type Repos struct {
 	Actors             *actors.Repo
 	APIKeys            *api_keys.Repo
 	Authn              *authn.Repo
+	EmailChanges       *authn.EmailChangeRepo
 	ActionTokens       *action_tokens.Repo
 	Blacklist          *blacklist.Repo
 	CryptoKeys         *crypto_keys.Repo
@@ -50,6 +51,7 @@ func New(q *sqlc.Queries) *Repos {
 		Actors:             actors.NewRepo(q),
 		APIKeys:            api_keys.NewRepo(q),
 		Authn:              authnRepo,
+		EmailChanges:       authn.NewEmailChangeRepo(q),
 		ActionTokens:       action_tokens.NewRepo(q),
 		Blacklist:          blacklist.NewRepo(q),
 		CryptoKeys:         crypto_keys.NewRepo(q),
