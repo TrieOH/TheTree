@@ -11,6 +11,7 @@ import {
 import { createSignal, Show } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
+import ChevronDown from "~icons/lucide/chevron-down";
 import RefreshCw from "~icons/lucide/refresh-cw";
 import Save from "~icons/lucide/save";
 import Trash2 from "~icons/lucide/trash-2";
@@ -42,6 +43,7 @@ export function ProjectDomainPage(props: {
   const [saving, setSaving] = createSignal(false);
   const [verifying, setVerifying] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
+  const [recordOpen, setRecordOpen] = createSignal(false);
 
   const currentDomain = () => project()?.domain ?? "";
   const domainValue = () => {
@@ -57,6 +59,8 @@ export function ProjectDomainPage(props: {
   const isVerified = () => Boolean(project()?.domain_verified_at);
   const isFailingRecheck = () =>
     Boolean(project()?.domain_verified_at && project()?.domain_check_failed_at);
+  const showRecordBody = () =>
+    !isVerified() || isFailingRecheck() || recordOpen();
 
   async function saveDomain(e: SubmitEvent) {
     e.preventDefault();
@@ -73,11 +77,9 @@ export function ProjectDomainPage(props: {
       const res = await setProjectDomain(props.projectId, {
         domain: domainValue().trim(),
       });
-      if (res.status !== 200) {
-        toast.error(httpMessage(res) ?? "Failed to update domain.");
-        return;
+      if (res.status === 200) {
+        updateCachedProject(res.data, props.organizationId);
       }
-      updateCachedProject(res.data, props.organizationId);
       setDraft(undefined);
       toast.success("Domain saved. Add the TXT record below to verify it.");
     } catch (err) {
@@ -92,11 +94,9 @@ export function ProjectDomainPage(props: {
     setVerifying(true);
     try {
       const res = await verifyProjectDomain(props.projectId);
-      if (res.status !== 200) {
-        toast.error(httpMessage(res) ?? "Domain verification failed.");
-        return;
+      if (res.status === 200) {
+        updateCachedProject(res.data, props.organizationId);
       }
-      updateCachedProject(res.data, props.organizationId);
       toast.success("Domain verified.");
     } catch (err) {
       toast.error(httpMessage(err) ?? "Domain verification failed.");
@@ -136,8 +136,8 @@ export function ProjectDomainPage(props: {
                 </Show>
               </div>
               <p class="mt-0.5 text-xs text-muted-foreground">
-                Verify a custom hostname for this project using a DNS TXT
-                record.
+                Verified domains are included in JWT tokens minted for this
+                project and re-checked daily.
               </p>
             </div>
           </div>
@@ -147,7 +147,7 @@ export function ProjectDomainPage(props: {
             onSubmit={(e) => void saveDomain(e)}
             class="overflow-hidden rounded-xl border border-border bg-card"
           >
-            <div class="flex flex-col gap-4 p-4 sm:p-5">
+            <div class="flex flex-col gap-3 p-4 sm:p-5">
               <InputLabel
                 label="Hostname"
                 name="project-domain"
@@ -160,8 +160,9 @@ export function ProjectDomainPage(props: {
                 {...accessInput}
               />
               <p class="text-xs text-muted-foreground">
-                Enter a bare hostname (a full URL is automatically stripped to
-                its host). Changing the domain drops any existing verification.
+                Enter a bare hostname (full URLs are automatically stripped to
+                their host). Changing the domain drops any existing
+                verification.
               </p>
 
               <Show when={isFailingRecheck()}>
@@ -207,7 +208,10 @@ export function ProjectDomainPage(props: {
                     disabled={saving()}
                     onClick={() => setRemoving(true)}
                   >
-                    <Trash2 class="size-3.5 text-destructive" aria-hidden="true" />
+                    <Trash2
+                      class="size-3.5 text-destructive"
+                      aria-hidden="true"
+                    />
                     Remove domain
                   </Button>
                 </Show>
@@ -243,69 +247,106 @@ export function ProjectDomainPage(props: {
           <Show when={current().domain ? current().domain_record : undefined}>
             {(record) => (
               <div class="overflow-hidden rounded-xl border border-border bg-card">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
                   <div>
                     <h2 class="font-heading text-sm font-semibold tracking-tight">
                       DNS verification record
                     </h2>
                     <p class="text-xs text-muted-foreground">
-                      Publish this TXT record at your DNS provider, then click
-                      Verify.
+                      {isVerified() && !isFailingRecheck()
+                        ? "Keep this TXT record published for daily re-checks."
+                        : "Publish this TXT record at your DNS provider, then click Verify."}
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant={isVerified() ? "outline" : "default"}
-                    size="sm"
-                    disabled={verifying() || isDirty()}
-                    onClick={() => void verify()}
-                  >
-                    <RefreshCw
-                      class={`size-3.5 ${verifying() ? "animate-spin" : ""}`}
-                      aria-hidden="true"
-                    />
-                    {verifying()
-                      ? "Verifying..."
-                      : isVerified()
-                        ? "Re-verify"
-                        : "Verify domain"}
-                  </Button>
+                  <div class="flex items-center gap-2">
+                    <Show when={isVerified() && !isFailingRecheck()}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setRecordOpen((v) => !v)}
+                      >
+                        {recordOpen() ? "Hide record" : "Show record"}
+                        <ChevronDown
+                          class={`size-3.5 transition-transform ${recordOpen() ? "rotate-180" : ""}`}
+                          aria-hidden="true"
+                        />
+                      </Button>
+                    </Show>
+                    <Button
+                      type="button"
+                      variant={isVerified() ? "outline" : "default"}
+                      size="sm"
+                      disabled={verifying() || isDirty()}
+                      onClick={() => void verify()}
+                    >
+                      <RefreshCw
+                        class={`size-3.5 ${verifying() ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                      {verifying()
+                        ? "Verifying..."
+                        : isVerified()
+                          ? "Re-verify"
+                          : "Verify domain"}
+                    </Button>
+                  </div>
                 </div>
 
-                <div class="divide-y divide-border text-xs">
-                  <div class="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[100px_1fr] sm:items-center sm:px-5">
-                    <span class="font-medium text-muted-foreground">Type</span>
-                    <span class="font-mono font-semibold text-foreground">
-                      {record().type}
-                    </span>
-                  </div>
-                  <div class="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[100px_1fr] sm:items-center sm:px-5">
-                    <span class="font-medium text-muted-foreground">Name</span>
-                    <div class="flex items-center justify-between gap-2">
-                      <code class="break-all font-mono text-foreground">
-                        {record().name}
-                      </code>
-                      <CopyButton
-                        text={record().name}
-                        label="Copy record name"
-                        copiedLabel="Copied"
-                      />
+                <Show when={showRecordBody()}>
+                  <div class="border-t border-border">
+                    {/* Desktop table header */}
+                    <div class="hidden grid-cols-[72px_minmax(0,1fr)_minmax(0,1.2fr)] gap-4 border-b border-border bg-background/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+                      <span>Type</span>
+                      <span>Name</span>
+                      <span>Value</span>
+                    </div>
+
+                    {/* Row */}
+                    <div class="grid grid-cols-1 gap-3 px-4 py-3.5 text-xs sm:grid-cols-[72px_minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center sm:gap-4 sm:px-5">
+                      <div class="flex items-center justify-between sm:block">
+                        <span class="font-medium text-muted-foreground sm:hidden">
+                          Type
+                        </span>
+                        <span class="font-mono font-semibold text-foreground">
+                          {record().type}
+                        </span>
+                      </div>
+
+                      <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+                        <span class="font-medium text-muted-foreground sm:hidden">
+                          Name
+                        </span>
+                        <div class="flex min-w-0 items-center justify-between gap-2 sm:w-full">
+                          <code class="break-all font-mono text-foreground">
+                            {record().name}
+                          </code>
+                          <CopyButton
+                            text={record().name}
+                            label="Copy record name"
+                            copiedLabel="Copied"
+                          />
+                        </div>
+                      </div>
+
+                      <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+                        <span class="font-medium text-muted-foreground sm:hidden">
+                          Value
+                        </span>
+                        <div class="flex min-w-0 items-center justify-between gap-2 sm:w-full">
+                          <code class="break-all font-mono text-foreground">
+                            {record().value}
+                          </code>
+                          <CopyButton
+                            text={record().value}
+                            label="Copy record value"
+                            copiedLabel="Copied"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
-                  <div class="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[100px_1fr] sm:items-center sm:px-5">
-                    <span class="font-medium text-muted-foreground">Value</span>
-                    <div class="flex items-center justify-between gap-2">
-                      <code class="break-all font-mono text-foreground">
-                        {record().value}
-                      </code>
-                      <CopyButton
-                        text={record().value}
-                        label="Copy record value"
-                        copiedLabel="Copied"
-                      />
-                    </div>
-                  </div>
-                </div>
+                </Show>
               </div>
             )}
           </Show>
