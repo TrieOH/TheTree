@@ -17,6 +17,8 @@ import (
 	"IdentityX/internal/features/blacklist"
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
+	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/platform_roles"
@@ -54,6 +56,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 		blacklistRepo := blacklist.NewRepo(q)
 		cryptoKeysRepo := crypto_keys.NewRepo(q)
 		emailTemplatesRepo := email_templates.NewRepo(q)
+		invitationsRepo := invitations.NewRepo(q)
+		notificationsRepo := notifications.NewRepo(q)
 		organizationsRepo := organizations.NewRepo(q)
 		oauthProvidersRepo := oauth_providers.NewRepo(q) // also the login states
 		platformRolesRepo := platform_roles.NewRepo(q)
@@ -141,6 +145,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 		tosOps := tos.New(tos.Deps{
 			Tos: tosRepo, Projects: projectsRepo, Actors: actorsRepo, Authz: authzSvc, Notifier: tosNotifier,
 		})
+		invitationsOps := invitations.New(invitations.Deps{
+			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo,
+			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Jobs: d.Jobs, Tx: d.Tx,
+			AppURL: cfg.AppURL, AppName: cfg.AppName,
+		})
 		ops := operations{
 			actors: actors.New(actors.Deps{Actors: actorsRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
@@ -149,13 +158,17 @@ func Build(cfg config.Config) backend.BuildFunc {
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, PlatformRoles: platformRolesRepo, Tokens: tokensMgr,
-				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, SetupState: setupState, Tx: d.Tx,
+				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps,
+				SetupState: setupState, Tx: d.Tx,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
+			invitations:    invitationsOps,
+			notifications:  notifications.New(notifications.Deps{Notifications: notificationsRepo}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				Providers: oauthProvidersRepo, LoginStates: oauthProvidersRepo, Projects: projectsRepo,
 				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps,
-				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
+				Invitations: invitationsOps,
+				Client:      resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
 				Meta: oauth.NewRegistry(map[string]string{
 					"google": cfg.GoogleRedirectURI,
 					"github": cfg.GithubRedirectURI,

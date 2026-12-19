@@ -62,11 +62,11 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	err = orgOps.AddOrganizationMember(ownerCtx, models.AddOrganizationMemberInput{
-		OrganizationID: created.ID, ActorEmail: "org-member@trieoh.com", Role: models.OrganizationRoleMember,
+	err = r.Organizations.AddMember(ctx, models.OrganizationMember{
+		OrganizationID: created.ID, ActorID: member.ID, Role: models.OrganizationRoleMember,
 	})
 	if err != nil {
-		t.Fatalf("AddOrganizationMember: %v", err)
+		t.Fatalf("AddMember: %v", err)
 	}
 
 	return &orgCRUDFixture{

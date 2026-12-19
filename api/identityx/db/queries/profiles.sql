@@ -61,6 +61,16 @@ WHERE p.actor_id = @actor_id
                         )
                     )
               )
+              OR EXISTS (
+                  SELECT 1
+                  FROM invitations i
+                  JOIN actors ca ON ca.id = sqlc.narg('caller_id')::uuid
+                  WHERE i.invited_by = a.id
+                    AND i.status = 'pending'
+                    AND i.expires_at > NOW()
+                    AND ca.email IS NOT NULL
+                    AND LOWER(i.email) = LOWER(ca.email)
+              )
           )
       )
   );
@@ -209,6 +219,16 @@ WHERE a.project_id IS NULL
                         )
                     )
               )
+              OR EXISTS (
+                  SELECT 1
+                  FROM invitations i
+                  JOIN actors ca ON ca.id = sqlc.narg('caller_id')::uuid
+                  WHERE i.invited_by = a.id
+                    AND i.status = 'pending'
+                    AND i.expires_at > NOW()
+                    AND ca.email IS NOT NULL
+                    AND LOWER(i.email) = LOWER(ca.email)
+              )
           )
       )
   );
@@ -289,6 +309,16 @@ WHERE p.handle = @handle
                                             )
                                         )
                                     )
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM invitations i
+                                  JOIN actors ca ON ca.id = sqlc.narg('caller_id')::uuid
+                                  WHERE i.invited_by = a.id
+                                    AND i.status = 'pending'
+                                    AND i.expires_at > NOW()
+                                    AND ca.email IS NOT NULL
+                                    AND LOWER(i.email) = LOWER(ca.email)
                               )
                           )
                       )

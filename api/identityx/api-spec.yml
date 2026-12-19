@@ -100,6 +100,12 @@ tags:
   - name: profile_schemas
     description: Schema definitions for validating actor profile data
 
+  - name: notifications
+    description: Platform-level in-app notifications for authenticated actors
+
+  - name: invitations
+    description: Organization and project membership invitations
+
 externalDocs:
   description: Full TrieOH documentation
   url: https://docs.trieoh.com

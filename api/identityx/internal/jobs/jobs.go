@@ -9,6 +9,8 @@ import (
 	"IdentityX/internal/domains"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/email_templates"
+	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -36,6 +38,8 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewRotateKeysWorker(d.Keys).Work)
 	libjobs.Register(reg, workJWKSChanged)
 	libjobs.Register(reg, NewSendAuthEmailWorker(d.Email, email_templates.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
+	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS).Work)
 	libjobs.Register(reg, NewSendTosUpdateWorker(d.Email, actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
 	return reg
@@ -61,6 +65,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 	return []libjobs.Periodic{
 		{Job: CleanupBlacklistArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupActionTokensArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: CleanupInvitationsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}

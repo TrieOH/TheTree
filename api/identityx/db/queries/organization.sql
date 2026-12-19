@@ -41,7 +41,8 @@ WHERE actor_id = @actor_id
 
 -- name: AddOrganizationMember :exec
 INSERT INTO org_members (actor_id, organization_id, role, joined_at)
-VALUES (@actor_id, @organization_id, @role, NOW());
+VALUES (@actor_id, @organization_id, @role, NOW())
+ON CONFLICT (organization_id, actor_id) DO NOTHING;
 
 -- name: RemoveOrganizationMember :exec
 DELETE FROM org_members

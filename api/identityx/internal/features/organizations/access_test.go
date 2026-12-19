@@ -70,17 +70,6 @@ func (f *accessFixture) ctx() context.Context {
 	})
 }
 
-func TestOrgAdminCannotGrantOwner(t *testing.T) {
-	f := newAccess(t, models.OrganizationRoleAdmin, "")
-
-	err := f.ops.AddOrganizationMember(f.ctx(), models.AddOrganizationMemberInput{
-		OrganizationID: f.org.ID, ActorEmail: "x@y.z", Role: models.OrganizationRoleOwner,
-	})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("org owner grant: expected insufficient role, got %v", err)
-	}
-}
-
 func TestOrgAdminCannotRemoveAnAdmin(t *testing.T) {
 	f := newAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleAdmin)
 
@@ -95,14 +84,7 @@ func TestOrgAdminCannotRemoveAnAdmin(t *testing.T) {
 func TestOrgMemberInsufficientRoleReturnsForbidden(t *testing.T) {
 	f := newAccess(t, models.OrganizationRoleMember, "")
 
-	err := f.ops.AddOrganizationMember(f.ctx(), models.AddOrganizationMemberInput{
-		OrganizationID: f.org.ID, ActorEmail: "x@y.z", Role: models.OrganizationRoleMember,
-	})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("AddOrganizationMember as member: expected insufficient role (403), got %v", err)
-	}
-
-	err = f.ops.RemoveOrganizationMember(f.ctx(), models.RemoveOrganizationMemberInput{
+	err := f.ops.RemoveOrganizationMember(f.ctx(), models.RemoveOrganizationMemberInput{
 		OrganizationID: f.org.ID, ActorEmail: "x@y.z",
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
@@ -116,12 +98,6 @@ func TestOrgNonMemberReturnsNotFoundConstantQuery(t *testing.T) {
 	_, err := f.ops.ListOrganizationMembers(f.ctx(), f.org.ID)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("ListOrganizationMembers as non-member: expected NotFound (404), got %v", err)
-	}
-	err = f.ops.AddOrganizationMember(f.ctx(), models.AddOrganizationMemberInput{
-		OrganizationID: f.org.ID, ActorEmail: "x@y.z", Role: models.OrganizationRoleMember,
-	})
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("AddOrganizationMember as non-member: expected NotFound (404), got %v", err)
 	}
 	err = f.ops.RemoveOrganizationMember(f.ctx(), models.RemoveOrganizationMemberInput{
 		OrganizationID: f.org.ID, ActorEmail: "x@y.z",
@@ -142,12 +118,6 @@ func TestNonExistentOrgReturnsNotFound(t *testing.T) {
 	_, err := f.ops.ListOrganizationMembers(f.ctx(), unknownOrg)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("ListOrganizationMembers on unknown org: expected NotFound (404), got %v", err)
-	}
-	err = f.ops.AddOrganizationMember(f.ctx(), models.AddOrganizationMemberInput{
-		OrganizationID: unknownOrg, ActorEmail: "x@y.z", Role: models.OrganizationRoleMember,
-	})
-	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("AddOrganizationMember on unknown org: expected NotFound (404), got %v", err)
 	}
 	err = f.ops.RemoveOrganizationMember(f.ctx(), models.RemoveOrganizationMemberInput{
 		OrganizationID: unknownOrg, ActorEmail: "x@y.z",
