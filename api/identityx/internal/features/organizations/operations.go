@@ -17,6 +17,8 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {
@@ -238,4 +240,165 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 	}
 
 	return o.Orgs.RemoveMember(ctx, actor.ID, payload.OrganizationID)
+}
+
+func validateOrgRole(role models.OrganizationRole) error {
+	switch role {
+	case models.OrganizationRoleMember, models.OrganizationRoleAdmin, models.OrganizationRoleOwner:
+		return nil
+	default:
+		return errs.ErrInvalidOrgRole
+	}
+}
+
+func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, in models.UpdateOrganizationMemberRoleInput) (*models.OrganizationMember, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	err = validateOrgRole(in.Role)
+	if err != nil {
+		return nil, err
+	}
+
+	if ident.Sub.ID == in.ActorID {
+		return nil, errs.ErrCannotChangeOwnRole
+	}
+
+	org, err := o.Orgs.GetByID(ctx, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	if in.ActorID == org.OwnerID {
+		return nil, errs.ErrCannotDemoteOrgOwner
+	}
+
+	member, err := o.Orgs.GetMember(ctx, in.ActorID, in.OrganizationID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, errs.ErrNotOrgMember
+	}
+
+	if in.Role == models.OrganizationRoleOwner || member.Role == models.OrganizationRoleOwner {
+		err = o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleOwner)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return o.Orgs.UpdateMemberRole(ctx, in.ActorID, in.OrganizationID, in.Role)
+}
+
+func (o *Operations) LeaveOrganization(ctx context.Context, organizationID uuid.UUID) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
+	if err != nil {
+		return err
+	}
+
+	org, err := o.Orgs.GetByID(ctx, organizationID)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.ID == org.OwnerID {
+		return errs.ErrOwnerCannotLeaveOrg
+	}
+
+	return o.Orgs.RemoveMember(ctx, ident.Sub.ID, organizationID)
+}
+
+func (o *Operations) TransferOrganizationOwnership(ctx context.Context, in models.TransferOrganizationOwnershipInput) (*models.Organization, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleOwner)
+	if err != nil {
+		return nil, err
+	}
+
+	org, err := o.Orgs.GetByID(ctx, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	if ident.Sub.ID != org.OwnerID {
+		return nil, libauthz.ErrInsufficientRole
+	}
+	if in.NewOwnerID == ident.Sub.ID {
+		return nil, errs.ErrCannotTransferToSelf
+	}
+
+	_, err = o.Orgs.GetMember(ctx, in.NewOwnerID, in.OrganizationID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, errs.ErrNotOrgMember
+	}
+
+	var updated *models.Organization
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Orgs.TransferOwnership(ctx, in.OrganizationID, in.NewOwnerID)
+		if err != nil {
+			return err
+		}
+		updated, err = o.Orgs.GetByID(ctx, in.OrganizationID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID))
+	return updated, nil
+}
+
+func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid.UUID) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleOwner)
+	if err != nil {
+		return err
+	}
+
+	org, err := o.Orgs.GetByID(ctx, organizationID)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.ID != org.OwnerID {
+		return libauthz.ErrInsufficientRole
+	}
+
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		hasActive, err := o.Orgs.HasActiveProjects(ctx, organizationID)
+		if err != nil {
+			return err
+		}
+		if hasActive {
+			return errs.ErrOrgHasActiveProjects
+		}
+		return o.Orgs.SoftDelete(ctx, organizationID)
+	})
+	if err != nil {
+		return err
+	}
+
+	httpcache.Purge(ctx, cachetags.Org(organizationID), cachetags.ProfilesByHandle)
+	return nil
 }

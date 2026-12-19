@@ -78,6 +78,27 @@ func mapOrganizationMember(src sqlc.OrgMember) models.OrganizationMember {
 	}
 }
 
+func mapEnrichedOrganizationMember(orgID, actorID uuid.UUID, role string, metadata *json.RawMessage, joinedAt time.Time, email, handle, pfpURL *string) models.OrganizationMember {
+	return models.OrganizationMember{
+		OrganizationID: orgID,
+		ActorID:        actorID,
+		Role:           models.OrganizationRole(role),
+		Metadata:       metadata,
+		JoinedAt:       joinedAt,
+		Email:          email,
+		Handle:         handle,
+		PfpURL:         pfpURL,
+	}
+}
+
+func mapListOrganizationMemberRow(src sqlc.ListOrganizationMembersRow) models.OrganizationMember {
+	return mapEnrichedOrganizationMember(src.OrganizationID, src.ActorID, src.Role, src.Metadata, src.JoinedAt, src.Email, src.Handle, src.PfpUrl)
+}
+
+func mapUpdateOrganizationMemberRoleRow(src sqlc.UpdateOrganizationMemberRoleRow) models.OrganizationMember {
+	return mapEnrichedOrganizationMember(src.OrganizationID, src.ActorID, src.Role, src.Metadata, src.JoinedAt, src.Email, src.Handle, src.PfpUrl)
+}
+
 func mapHandleConflict(err error) error {
 	if errors.Is(err, errs.ErrHandleTaken) {
 		return errs.ErrOrgSlugTaken
@@ -187,7 +208,16 @@ func (repo *Repo) GetRole(ctx context.Context, actorID, orgID uuid.UUID) (models
 
 func (repo *Repo) ListMembers(ctx context.Context, orgID uuid.UUID) ([]models.OrganizationMember, error) {
 	sqlcMembers, err := repo.db(ctx).ListOrganizationMembers(ctx, orgID)
-	return database.Many(sqlcMembers, err, repo.dbe, mapOrganizationMember)
+	return database.Many(sqlcMembers, err, repo.dbe, mapListOrganizationMemberRow)
+}
+
+func (repo *Repo) UpdateMemberRole(ctx context.Context, actorID, orgID uuid.UUID, role models.OrganizationRole) (*models.OrganizationMember, error) {
+	row, err := repo.db(ctx).UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{
+		Role:           string(role),
+		OrganizationID: orgID,
+		ActorID:        actorID,
+	})
+	return database.One(row, err, repo.dbe, mapUpdateOrganizationMemberRoleRow)
 }
 
 func (repo *Repo) RemoveMember(ctx context.Context, actorID, orgID uuid.UUID) error {
@@ -195,5 +225,51 @@ func (repo *Repo) RemoveMember(ctx context.Context, actorID, orgID uuid.UUID) er
 		ActorID:        actorID,
 		OrganizationID: orgID,
 	})
+	return repo.dbe(err)
+}
+
+func (repo *Repo) TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.UUID) error {
+	q := repo.db(ctx)
+	err := q.SetOrganizationOwner(ctx, sqlc.SetOrganizationOwnerParams{
+		OwnerID: newOwnerID,
+		ID:      orgID,
+	})
+	if err != nil {
+		return repo.dbe(err)
+	}
+	err = q.UpsertOrganizationMemberRole(ctx, sqlc.UpsertOrganizationMemberRoleParams{
+		ActorID:        newOwnerID,
+		OrganizationID: orgID,
+		Role:           string(models.OrganizationRoleOwner),
+	})
+	if err != nil {
+		return repo.dbe(err)
+	}
+	err = q.TransferOrganizationProjectsOwner(ctx, sqlc.TransferOrganizationProjectsOwnerParams{
+		OwnerID:        newOwnerID,
+		OrganizationID: &orgID,
+	})
+	return repo.dbe(err)
+}
+
+func (repo *Repo) HasActiveProjects(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	has, err := repo.db(ctx).OrganizationHasActiveProjects(ctx, &orgID)
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return has, nil
+}
+
+func (repo *Repo) SoftDelete(ctx context.Context, orgID uuid.UUID) error {
+	q := repo.db(ctx)
+	err := q.SoftDeleteOrganization(ctx, orgID)
+	if err != nil {
+		return repo.dbe(err)
+	}
+	err = q.ClearOrganizationProfileHandle(ctx, &orgID)
+	if err != nil {
+		return repo.dbe(err)
+	}
+	err = q.RevokePendingOrganizationInvitations(ctx, &orgID)
 	return repo.dbe(err)
 }

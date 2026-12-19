@@ -144,3 +144,148 @@ func TestCreateOrganizationValidatesSlug(t *testing.T) {
 		t.Fatalf("reserved slug: expected ErrHandleReserved, got %v", err)
 	}
 }
+
+func TestUpdateOrganizationMemberRoleHierarchy(t *testing.T) {
+	t.Run("non-member returns 404 without touching org or member", func(t *testing.T) {
+		f := newAccess(t, "", "")
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
+		})
+		if !errors.Is(err, database.ErrNotFound) {
+			t.Fatalf("want NotFound, got %v", err)
+		}
+		_, _ = mock.Verify(f.orgs, mock.Never()).GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())
+	})
+
+	t.Run("member returns 403", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleMember, models.OrganizationRoleMember)
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("cannot change own role", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleAdmin)
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.caller, Role: models.OrganizationRoleMember,
+		})
+		if !errors.Is(err, errs.ErrCannotChangeOwnRole) {
+			t.Fatalf("want ErrCannotChangeOwnRole, got %v", err)
+		}
+	})
+
+	t.Run("cannot demote primary org owner", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleOwner, models.OrganizationRoleOwner)
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.org.OwnerID, Role: models.OrganizationRoleAdmin,
+		})
+		if !errors.Is(err, errs.ErrCannotDemoteOrgOwner) {
+			t.Fatalf("want ErrCannotDemoteOrgOwner, got %v", err)
+		}
+	})
+
+	t.Run("target not a member returns not-org-member", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleAdmin, "")
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
+		})
+		if !errors.Is(err, errs.ErrNotOrgMember) {
+			t.Fatalf("want ErrNotOrgMember, got %v", err)
+		}
+	})
+
+	t.Run("admin cannot promote to owner", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleMember)
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleOwner,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("admin cannot change existing owner role", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleOwner)
+		_, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("admin can promote member to admin", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleAdmin, models.OrganizationRoleMember)
+		want := &models.OrganizationMember{OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin}
+		mock.When(f.orgs.UpdateMemberRole(mock.AnyContext(), mock.Equal(f.target.ID), mock.Equal(f.org.ID), mock.Equal(models.OrganizationRoleAdmin))).
+			ThenReturn(want, nil)
+		got, err := f.ops.UpdateOrganizationMemberRole(f.ctx(), models.UpdateOrganizationMemberRoleInput{
+			OrganizationID: f.org.ID, ActorID: f.target.ID, Role: models.OrganizationRoleAdmin,
+		})
+		if err != nil || got.Role != models.OrganizationRoleAdmin {
+			t.Fatalf("got (%+v, %v), want admin", got, err)
+		}
+	})
+}
+
+func TestLeaveTransferAndDeleteOrganizationGuards(t *testing.T) {
+	t.Run("leave as non-member returns 404", func(t *testing.T) {
+		f := newAccess(t, "", "")
+		err := f.ops.LeaveOrganization(f.ctx(), f.org.ID)
+		if !errors.Is(err, database.ErrNotFound) {
+			t.Fatalf("want NotFound, got %v", err)
+		}
+	})
+
+	t.Run("leave as primary owner refused", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleOwner, "")
+		f.org.OwnerID = f.caller
+		err := f.ops.LeaveOrganization(f.ctx(), f.org.ID)
+		if !errors.Is(err, errs.ErrOwnerCannotLeaveOrg) {
+			t.Fatalf("want ErrOwnerCannotLeaveOrg, got %v", err)
+		}
+	})
+
+	t.Run("transfer by secondary owner refused", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleOwner, models.OrganizationRoleMember)
+		_, err := f.ops.TransferOrganizationOwnership(f.ctx(), models.TransferOrganizationOwnershipInput{
+			OrganizationID: f.org.ID, NewOwnerID: f.target.ID,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("transfer to self refused", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleOwner, "")
+		f.org.OwnerID = f.caller
+		_, err := f.ops.TransferOrganizationOwnership(f.ctx(), models.TransferOrganizationOwnershipInput{
+			OrganizationID: f.org.ID, NewOwnerID: f.caller,
+		})
+		if !errors.Is(err, errs.ErrCannotTransferToSelf) {
+			t.Fatalf("want ErrCannotTransferToSelf, got %v", err)
+		}
+	})
+
+	t.Run("transfer to non-member refused", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleOwner, "")
+		f.org.OwnerID = f.caller
+		_, err := f.ops.TransferOrganizationOwnership(f.ctx(), models.TransferOrganizationOwnershipInput{
+			OrganizationID: f.org.ID, NewOwnerID: f.target.ID,
+		})
+		if !errors.Is(err, errs.ErrNotOrgMember) {
+			t.Fatalf("want ErrNotOrgMember, got %v", err)
+		}
+	})
+
+	t.Run("delete by secondary owner refused", func(t *testing.T) {
+		f := newAccess(t, models.OrganizationRoleOwner, "")
+		err := f.ops.DeleteOrganization(f.ctx(), f.org.ID)
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+}

@@ -485,11 +485,12 @@ WHERE organization_id = @organization_id
 RETURNING *;
 
 -- name: ListOrgProfilesBehindVersion :many
-SELECT *
-FROM profiles
-WHERE organization_id IS NOT NULL
-  AND schema_version < @schema_version
-ORDER BY updated_at ASC;
+SELECT p.*
+FROM profiles p
+INNER JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
+WHERE p.organization_id IS NOT NULL
+  AND p.schema_version < @schema_version
+ORDER BY p.updated_at ASC;
 
 -- name: GetProfileSchema :one
 SELECT *

@@ -47,6 +47,9 @@ type OrganizationMember struct {
 	Role           OrganizationRole `json:"role"`
 	Metadata       *json.RawMessage `json:"metadata"`
 	JoinedAt       time.Time        `json:"joined_at"`
+	Email          *string          `json:"email"`
+	Handle         *string          `json:"handle"`
+	PfpURL         *string          `json:"pfp_url"`
 }
 
 type CreateOrganizationInput struct {
@@ -93,4 +96,15 @@ type MyOrganization struct {
 type RemoveOrganizationMemberInput struct {
 	ActorEmail     string    `json:"actor_email"`
 	OrganizationID uuid.UUID `json:"organization_id"`
+}
+
+type UpdateOrganizationMemberRoleInput struct {
+	OrganizationID uuid.UUID        `json:"organization_id"`
+	ActorID        uuid.UUID        `json:"actor_id"`
+	Role           OrganizationRole `json:"role"`
+}
+
+type TransferOrganizationOwnershipInput struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	NewOwnerID     uuid.UUID `json:"new_owner_id"`
 }

@@ -113,6 +113,77 @@ paths:
             application/json:
               schema:
                 $ref: '../../../api-spec.yml#/components/schemas/Project'
+    delete:
+      tags: [projects]
+      operationId: deleteProject
+      x-scope: platform-only
+      summary: Delete a project
+      description: |
+        Permanently soft-deletes a project. Requires the project's primary
+        owner. Revokes pending project invitations and releases any verified
+        domain.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found, domain-taken, invitation-already-pending]
+      responses:
+        '204':
+          description: Project deleted
+
+  /projects/{project_id}:leave:
+    post:
+      tags: [projects]
+      operationId: leaveProject
+      x-scope: platform-only
+      summary: Leave a project
+      description: |
+        Removes the authenticated actor's direct project membership. The
+        primary owner cannot leave, and members who only inherit access
+        through the project's organization must leave the organization
+        instead.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [owner-cannot-leave-project, not-direct-project-member, insufficient-role, not-found]
+      responses:
+        '204':
+          description: Left project
+
+  /projects/{project_id}:transfer:
+    post:
+      tags: [projects]
+      operationId: transferProject
+      x-scope: platform-only
+      summary: Transfer a project
+      description: |
+        Transfers a project between a personal account and an organization
+        (personal→org, org→org, org→personal, or personal→personal). Exactly
+        one of `target_organization_id` or `target_actor_id` must be
+        provided. Requires the project's primary owner (and admin+ in the
+        target organization when moving into an organization).
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferProjectRequest'
+      x-problems: [invalid-transfer-target, cannot-transfer-to-self, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Project transferred
+          content:
+            application/json:
+              schema:
+                $ref: '../../../api-spec.yml#/components/schemas/Project'
 
   /projects/{project_id}/members:
     get:
@@ -171,6 +242,38 @@ paths:
       responses:
         '204':
           description: Project member removed
+
+  /projects/{project_id}/members/{actor_id}:
+    patch:
+      tags: [projects]
+      operationId: updateProjectMemberRole
+      x-scope: platform-only
+      summary: Update a project member's role
+      description: |
+        Changes a direct project member's role. Requires admin or owner;
+        promoting to `owner` or changing an existing `owner`'s role requires
+        an owner. Cannot change your own role or demote the primary project
+        owner.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectMemberRoleRequest'
+      x-problems: [cannot-change-own-role, cannot-demote-project-owner, not-project-member, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Updated project member
+          content:
+            application/json:
+              schema:
+                $ref: '../../../api-spec.yml#/components/schemas/ProjectMember'
 
   /projects/{project_id}/domain:
     put:
@@ -306,6 +409,25 @@ components:
           type: string
           format: email
 
+    UpdateProjectMemberRoleRequest:
+      type: object
+      description: Request body for updating a project member's role.
+      required: [role]
+      properties:
+        role:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=member admin owner"
+          $ref: '../../../api-spec.yml#/components/schemas/ProjectRole'
+
+    TransferProjectRequest:
+      type: object
+      description: Request body for transferring a project. Provide exactly one of `target_organization_id` or `target_actor_id`.
+      properties:
+        target_organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        target_actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+
     SetProjectDomainRequest:
       type: object
       description: Request body for setting a project's domain.
@@ -371,6 +493,42 @@ components:
         description: "Cannot remove organization member from project."
         error: ErrRemoveOrgMemberFromProject
         detail: "this person is a member of the project through its organization; remove them from the organization instead"
+
+    CannotDemoteProjectOwner:
+      x-problem:
+        slug: cannot-demote-project-owner
+        status: 400
+        title: Cannot Demote Project Owner
+        description: "Cannot demote the primary owner of the project."
+        error: ErrCannotDemoteProjectOwner
+        detail: "the project's primary owner can't be demoted; transfer ownership first"
+
+    OwnerCannotLeaveProject:
+      x-problem:
+        slug: owner-cannot-leave-project
+        status: 400
+        title: Owner Cannot Leave Project
+        description: "The project's primary owner cannot leave."
+        error: ErrOwnerCannotLeaveProject
+        detail: "you are the project's primary owner; transfer the project before leaving"
+
+    NotDirectProjectMember:
+      x-problem:
+        slug: not-direct-project-member
+        status: 400
+        title: Not Direct Project Member
+        description: "Caller only has inherited organization membership in this project."
+        error: ErrNotDirectProjectMember
+        detail: "your access to this project comes from its organization; leave the organization instead"
+
+    InvalidTransferTarget:
+      x-problem:
+        slug: invalid-transfer-target
+        status: 400
+        title: Invalid Transfer Target
+        description: "Invalid project transfer target."
+        error: ErrInvalidTransferTarget
+        detail: "provide exactly one valid target_organization_id or target_actor_id (a platform human actor, or a different organization)"
 
   parameters:
     OrganizationIDQuery:

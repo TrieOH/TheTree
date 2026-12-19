@@ -70,7 +70,10 @@ type ProjectMember struct {
 	Metadata  json.RawMessage `json:"metadata"`
 	JoinedAt  time.Time       `json:"joined_at"`
 	// Inherited marks a role that comes from the project's organization.
-	Inherited bool `json:"inherited"`
+	Inherited bool    `json:"inherited"`
+	Email     *string `json:"email"`
+	Handle    *string `json:"handle"`
+	PfpURL    *string `json:"pfp_url"`
 }
 
 type ProjectOAuthProviders struct {
@@ -117,4 +120,16 @@ type PublicOrgProjects struct {
 type RemoveProjectMemberInput struct {
 	ActorEmail string    `json:"actor_email"`
 	ProjectID  uuid.UUID `json:"project_id"`
+}
+
+type UpdateProjectMemberRoleInput struct {
+	ProjectID uuid.UUID   `json:"project_id"`
+	ActorID   uuid.UUID   `json:"actor_id"`
+	Role      ProjectRole `json:"role"`
+}
+
+type TransferProjectInput struct {
+	ProjectID            uuid.UUID  `json:"project_id"`
+	TargetOrganizationID *uuid.UUID `json:"target_organization_id"`
+	TargetActorID        *uuid.UUID `json:"target_actor_id"`
 }

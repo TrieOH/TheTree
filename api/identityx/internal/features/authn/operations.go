@@ -76,6 +76,13 @@ func (o *Operations) GetIntrospect(ctx context.Context) (*models.Identity, error
 func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
+	if in.ProjectID != nil {
+		_, err = o.Projects.GetByID(ctx, *in.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	actor, err := o.Actors.GetByEmail(ctx, in.Email, in.ProjectID)
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, errs.ErrInvalidCredentials
