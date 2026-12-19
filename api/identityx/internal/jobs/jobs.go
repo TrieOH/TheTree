@@ -8,6 +8,7 @@ import (
 
 	"IdentityX/internal/domains"
 	"IdentityX/internal/features/actors"
+	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/notifications"
@@ -36,10 +37,11 @@ type Deps struct {
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
 	libjobs.Register(reg, NewCleanupBlacklistWorker(d.Queries).Work)
-	libjobs.Register(reg, NewCleanupActionTokensWorker(d.ActionTokens).Work)
+	libjobs.Register(reg, NewCleanupActionTokensWorker(d.ActionTokens, authn.NewEmailChangeRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewRotateKeysWorker(d.Keys).Work)
 	libjobs.Register(reg, workJWKSChanged)
 	libjobs.Register(reg, NewSendAuthEmailWorker(d.Email, email_templates.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewSendEmailChangeWorker(d.Email).Work)
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx).Work)

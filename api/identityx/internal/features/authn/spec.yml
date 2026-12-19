@@ -230,6 +230,100 @@ paths:
         '204':
           description: Logged out successfully
 
+  /auth/logout-all:
+    post:
+      tags: [authn]
+      operationId: postLogoutAll
+      summary: Log out of all devices
+      description: |
+        Revokes every active session (access and refresh tokens) belonging to
+        the authenticated human actor across all devices. Works for both
+        platform and project-scoped accounts; service and machine actors are
+        refused.
+      security:
+        - bearerAuth: []
+      x-problems: [human-only, not-found, already-blacklisted, validation]
+      responses:
+        '204':
+          description: All sessions revoked
+
+  /auth/change-password:
+    post:
+      tags: [authn]
+      operationId: postChangePassword
+      summary: Change the authenticated user's password
+      description: |
+        Verifies the caller's current password, replaces it with the new
+        password, and revokes all active sessions across all devices. Works
+        for both platform and project-scoped human accounts that already
+        have a password set.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      x-problems: [human-only, no-password-set, invalid-current-password, not-found, already-blacklisted]
+      responses:
+        '204':
+          description: Password changed and all sessions revoked
+
+  /auth/change-email:
+    post:
+      tags: [authn]
+      operationId: postChangeEmail
+      summary: Request an email address change
+      description: |
+        Starts a dual-confirmation email change for the authenticated human
+        actor (platform or project-scoped). Sends independent confirmation
+        links to both the current email address and the requested new email
+        address; both links must be confirmed within 24 hours before the
+        account's email is updated. A new request replaces any pending one.
+        Whether the new address already belongs to another account is not
+        revealed here; uniqueness is enforced when the change completes.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeEmailRequest'
+            example:
+              new_email: new@example.com
+      x-problems: [human-only, same-email, invalid-email-change-token, email-change-already-pending, email-change-token-conflict, not-found]
+      responses:
+        '204':
+          description: Confirmation emails queued for both the current and new email addresses
+
+  /auth/change-email:confirm:
+    post:
+      tags: [authn]
+      operationId: postConfirmEmailChange
+      summary: Confirm an email address change token
+      description: |
+        Redeems one of the two confirmation tokens sent by `POST /auth/change-email`.
+        Each token is single-use. Once both the current and new email addresses have been confirmed, the
+        actor's email is updated atomically, marked verified, and all active
+        sessions are revoked.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmEmailChangeRequest'
+      x-problems: [invalid-email-change-token, email-change-already-completed, email-change-already-pending, email-change-expired, email-taken-for-scope, already-blacklisted, not-found]
+      responses:
+        '200':
+          description: Confirmation recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmEmailChangeResponse'
+
   /auth/deactivate:
     post:
       tags: [authn]
@@ -445,6 +539,70 @@ components:
             Required when the caller owns one or more active personal projects;
             ignored or empty when the caller owns none.
       description: Request body for `POST /auth/deactivate`.
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          minLength: 1
+          description: The actor's current password.
+        new_password:
+          x-oapi-codegen-extra-tags:
+            validate: "required,passwd,min=8,max=72"
+          type: string
+          minLength: 8
+          maxLength: 72
+          description: The new password to set.
+      description: Request body for `POST /auth/change-password`.
+
+    ChangeEmailRequest:
+      type: object
+      required: [new_email]
+      properties:
+        new_email:
+          x-oapi-codegen-extra-tags:
+            validate: "required,email,min=3,max=254"
+          x-go-type: string
+          type: string
+          format: email
+          minLength: 3
+          maxLength: 254
+          description: The new email address to change to.
+      description: Request body for `POST /auth/change-email`.
+
+    ConfirmEmailChangeRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          minLength: 1
+          description: Confirmation token from either the old-email or new-email link.
+      description: Request body for `POST /auth/change-email:confirm`.
+
+    ConfirmEmailChangeResponse:
+      x-go-type: models.ConfirmEmailChangeOutput
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [completed, old_confirmed, new_confirmed]
+      properties:
+        completed:
+          type: boolean
+          description: True once both the current and new email addresses have confirmed and the account email has been updated.
+        old_confirmed:
+          type: boolean
+          description: True when the current (old) email address has confirmed the change.
+        new_confirmed:
+          type: boolean
+          description: True when the new email address has confirmed the change.
+      description: Response body for `POST /auth/change-email:confirm`. Mirrors `models.ConfirmEmailChangeOutput`.
 
     Identity:
       x-go-type: models.Identity

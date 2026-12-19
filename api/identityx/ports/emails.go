@@ -23,10 +23,10 @@ type ActionTokenRepo interface {
 	DeleteExpired(ctx context.Context) error
 }
 
-// EmailSender dispatches verify/reset emails for an actor. SendVerify /
-// SendReset mint the single-use action token, persist it, and enqueue the
-// asynchronous email job. project is nil for platform-level actors.
+// EmailSender dispatches auth emails for an actor: verify, reset, and
+// dual-confirmation email change. project is nil for platform-level actors.
 type EmailSender interface {
 	SendVerify(ctx context.Context, actor *models.Actor, project *models.Project) error
 	SendReset(ctx context.Context, actor *models.Actor, project *models.Project) error
+	SendEmailChange(ctx context.Context, actor *models.Actor, project *models.Project, newEmail, oldRawToken, newRawToken string) error
 }
