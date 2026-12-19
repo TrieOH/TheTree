@@ -3,17 +3,12 @@ import { createSignal, Show } from "solid-js";
 import { Members } from "@/features/admin/shell/Members";
 import { Panel } from "@/features/admin/shell/Panel";
 import { AddMemberDialog } from "@/features/organizations/ui/AddMemberDialog";
-import { projectKeys, projectMembersQueryOptions } from "../api";
 import { appQueryClient } from "@/shared/lib/query-client";
+import { projectKeys, projectMembersQueryOptions } from "../api";
 
-export function ProjectMembersPage(props: {
-  projectId: string;
-  organizationId?: string;
-}) {
+export function ProjectMembersPage(props: { projectId: string }) {
   const [creating, setCreating] = createSignal(false);
-  const query = useQuery(() =>
-    projectMembersQueryOptions(props.projectId, props.organizationId),
-  );
+  const query = useQuery(() => projectMembersQueryOptions(props.projectId));
 
   return (
     <>
@@ -21,7 +16,6 @@ export function ProjectMembersPage(props: {
         {(items) => (
           <Members
             projectId={props.projectId}
-            organizationId={props.organizationId}
             onAdd={() => setCreating(true)}
             data={items()}
           />
@@ -31,7 +25,6 @@ export function ProjectMembersPage(props: {
         {(projectId) => (
           <AddMemberDialog
             projectId={projectId}
-            organizationId={props.organizationId}
             close={() => setCreating(false)}
             added={() => {
               setCreating(false);

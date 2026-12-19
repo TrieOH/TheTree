@@ -82,8 +82,11 @@ export function Members(props: {
   const { auth } = useAuth();
   const [roleFilter, setRoleFilter] = createSignal("");
   const [removing, setRemoving] = createSignal<MemberItem>();
+  const isInherited = (item: MemberItem) =>
+    "inherited" in item && Boolean(item.inherited);
   const canRemove = (item: MemberItem) =>
     Boolean(props.projectId || props.organizationId) &&
+    !isInherited(item) &&
     item.actor_id !== currentActorId() &&
     item.role.toLowerCase() !== "owner";
 
@@ -186,14 +189,21 @@ export function Members(props: {
   };
 
   const roleCell = (item: MemberItem) => (
-    <Badge
-      variant={roleVariant(item.role)}
-      shape="soft"
-      class="gap-1.5 capitalize"
-    >
-      <RoleIcon role={item.role} />
-      {item.role}
-    </Badge>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <Badge
+        variant={roleVariant(item.role)}
+        shape="soft"
+        class="gap-1.5 capitalize"
+      >
+        <RoleIcon role={item.role} />
+        {item.role}
+      </Badge>
+      <Show when={isInherited(item)}>
+        <Badge variant="secondary" shape="soft">
+          Inherited
+        </Badge>
+      </Show>
+    </div>
   );
 
   return (

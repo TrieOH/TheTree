@@ -1,7 +1,7 @@
 import {
   listOrganizationMembers,
-  listOrganizationProjects,
   listOrganizations,
+  listProjects,
 } from "@trieoh/identityx-api";
 import type {
   Organization,
@@ -32,7 +32,10 @@ export function organizationProjectsQueryOptions(organizationId: string) {
   return {
     queryKey: organizationKeys.projects(organizationId),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Project[]> => {
-      const result = await listOrganizationProjects(organizationId, { signal });
+      const result = await listProjects(
+        { organization_id: organizationId },
+        { signal },
+      );
       if (result.status !== 200)
         throw new Error("Could not load organization projects.");
       return result.data.items;

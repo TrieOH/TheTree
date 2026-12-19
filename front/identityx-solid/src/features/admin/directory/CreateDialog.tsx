@@ -1,8 +1,4 @@
-import {
-  createOrganization,
-  createProject,
-  createOrganizationProject,
-} from "@trieoh/identityx-api";
+import { createOrganization, createProject } from "@trieoh/identityx-api";
 import type { Organization, Project } from "@trieoh/identityx-api/schemas";
 import { organizationKeys } from "@/features/organizations/api/query-keys";
 import { projectKeys } from "@/features/projects/api/query-keys";
@@ -64,9 +60,12 @@ export function CreateDialog(
           brand_slug: identifier,
           ...(domain().trim() ? { domain: domain().trim() } : {}),
         };
-        const result = props.organizationId
-          ? await createOrganizationProject(props.organizationId, body)
-          : await createProject(body);
+        const result = await createProject({
+          ...body,
+          ...(props.organizationId
+            ? { organization_id: props.organizationId }
+            : {}),
+        });
         if (result.status === 201 && result.data) {
           const created = result.data;
           appQueryClient.setQueryData<Project[]>(projectKeys.lists(), (prev) =>

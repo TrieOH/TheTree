@@ -1,6 +1,5 @@
 import {
   removeOrganizationMember,
-  removeOrganizationProjectMember,
   removeProjectMember,
 } from "@trieoh/identityx-api";
 import type {
@@ -41,15 +40,7 @@ export function RemoveMemberDialog(props: {
     try {
       const body = { actor_email: targetEmail };
       if (props.projectId) {
-        if (props.organizationId) {
-          await removeOrganizationProjectMember(
-            props.organizationId,
-            props.projectId,
-            body,
-          );
-        } else {
-          await removeProjectMember(props.projectId, body);
-        }
+        await removeProjectMember(props.projectId, body);
         appQueryClient.setQueryData<ProjectMember[]>(
           projectKeys.members(props.projectId),
           (prev) => prev?.filter((item) => item.actor_id !== actorId) ?? [],
