@@ -113,6 +113,65 @@ WHERE id = @id
   AND expires_at > NOW()
 RETURNING *;
 
+-- name: ListProjectInvitations :many
+SELECT
+    id,
+    target_kind,
+    organization_id,
+    project_id,
+    email,
+    role,
+    invited_by,
+    (CASE WHEN status = 'pending' AND expires_at <= NOW() THEN 'expired' ELSE status END)::text AS status,
+    token_hash,
+    expires_at,
+    created_at,
+    responded_at,
+    accepted_by
+FROM invitations
+WHERE project_id = @project_id
+  AND (
+      sqlc.narg('status')::text IS NULL
+      OR (CASE WHEN status = 'pending' AND expires_at <= NOW() THEN 'expired' ELSE status END) = sqlc.narg('status')::text
+  )
+ORDER BY created_at DESC, id DESC;
+
+-- name: CountActivePendingProjectInvitations :one
+SELECT COUNT(*)::int
+FROM invitations
+WHERE project_id = @project_id
+  AND status = 'pending'
+  AND expires_at > NOW();
+
+-- name: ExpireStaleProjectEmailInvitations :many
+UPDATE invitations
+SET status = 'expired'
+WHERE project_id = @project_id
+  AND LOWER(email) = LOWER(@email)
+  AND status = 'pending'
+  AND expires_at <= NOW()
+RETURNING id;
+
+-- name: RevokeProjectInvitation :one
+UPDATE invitations
+SET status       = 'revoked',
+    responded_at = NOW()
+WHERE id = @id
+  AND project_id = @project_id
+  AND status = 'pending'
+  AND expires_at > NOW()
+RETURNING *;
+
+-- name: ResendProjectInvitation :one
+UPDATE invitations
+SET token_hash = @token_hash,
+    expires_at = @expires_at
+WHERE id = @id
+  AND project_id = @project_id
+  AND status = 'pending'
+  AND expires_at > NOW()
+RETURNING *;
+
 -- name: AcceptInvitation :one
 UPDATE invitations
 SET status       = 'accepted',

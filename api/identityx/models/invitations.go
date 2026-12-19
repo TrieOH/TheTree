@@ -98,6 +98,27 @@ type ResendOrganizationInvitationInput struct {
 	InvitationID   uuid.UUID
 }
 
+type CreateProjectInvitationInput struct {
+	ProjectID uuid.UUID
+	Email     string
+	Role      InvitationRole
+}
+
+type ListProjectInvitationsInput struct {
+	ProjectID uuid.UUID
+	Status    *InvitationStatus
+}
+
+type RevokeProjectInvitationInput struct {
+	ProjectID    uuid.UUID
+	InvitationID uuid.UUID
+}
+
+type ResendProjectInvitationInput struct {
+	ProjectID    uuid.UUID
+	InvitationID uuid.UUID
+}
+
 type AcceptInvitationByTokenInput struct {
 	Token string
 }

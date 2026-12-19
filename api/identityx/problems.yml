@@ -137,14 +137,6 @@ components:
         detail: "that actor belongs to another project, and the caller may only see actors of its own project"
 
     # membership
-    AddSelfToProject:
-      x-problem:
-        slug: add-self-to-project
-        status: 400
-        title: Add Self To Project
-        description: "Users can't add themselves to projects."
-        error: ErrAddSelfToProject
-        detail: "you can't add yourself to a project; ask one of the project's admins or its owner to add you"
     AlreadyProjectMember:
       x-problem:
         slug: already-project-member

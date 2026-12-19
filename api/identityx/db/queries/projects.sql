@@ -43,7 +43,7 @@ WHERE pm.actor_id = @actor_id
 -- name: AddProjectMember :exec
 INSERT INTO project_members (project_id, actor_id, role, metadata, joined_at)
 VALUES (@project_id, @actor_id, @role, @metadata, NOW())
-RETURNING *;
+ON CONFLICT (project_id, actor_id) DO NOTHING;
 
 -- name: RemoveProjectMember :exec
 DELETE FROM project_members

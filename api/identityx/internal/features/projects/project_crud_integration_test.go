@@ -2,6 +2,7 @@ package projects_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -70,13 +71,14 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 		t.Fatalf("expected logo_url %q, got %v", logo1, created.LogoURL)
 	}
 
-	err = ops.AddProjectMember(ownerCtx, models.AddProjectMemberInput{
-		ProjectID:  created.ID,
-		ActorEmail: memberEmail,
-		Role:       models.ProjectRoleMember,
+	err = r.Projects.AddMember(ctx, models.ProjectMember{
+		ProjectID: created.ID,
+		ActorID:   member.ID,
+		Role:      models.ProjectRoleMember,
+		Metadata:  json.RawMessage("{}"),
 	})
 	if err != nil {
-		t.Fatalf("AddProjectMember: %v", err)
+		t.Fatalf("AddMember: %v", err)
 	}
 
 	// Member can GetProject, cannot UpdateProject.

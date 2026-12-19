@@ -144,34 +144,6 @@ paths:
                     type: array
                     items:
                       $ref: '../../../api-spec.yml#/components/schemas/ProjectMember'
-    post:
-      tags: [projects]
-      operationId: addProjectMember
-      x-scope: platform-only
-      summary: Add a project member
-      description: |
-        Adds an existing actor (by email) to the project with the given
-        role. The authenticated actor must be an admin or owner of the
-        project, directly or through its organization. Members of the
-        project's organization are already members and can't be added.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddProjectMemberRequest'
-            example:
-              actor_email: user@example.com
-              role: member
-      x-problems: [add-owner-to-project, add-self-to-project, already-project-member, org-member-already-in-project, insufficient-role, not-found]
-      responses:
-        '201':
-          description: Project member added
     delete:
       tags: [projects]
       operationId: removeProjectMember
@@ -322,22 +294,6 @@ components:
         logo_url:
           type: [ string, "null" ]
 
-    AddProjectMemberRequest:
-      type: object
-      description: Request body for adding a project member.
-      required: [actor_email, role]
-      properties:
-        actor_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '../../../api-spec.yml#/components/schemas/ProjectRole'
-
     RemoveProjectMemberRequest:
       type: object
       description: Request body for removing a project member.
@@ -398,15 +354,6 @@ components:
         error: ErrDomainLookupFailed
         detail: "the DNS lookup for the challenge record didn't get an answer; retry in a moment"
 
-    AddOwnerToProject:
-      x-problem:
-        slug: add-owner-to-project
-        status: 400
-        title: Add Owner To Project
-        description: "Owners can't be added to projects they own."
-        error: ErrAddOwnerToProject
-        detail: "the project's owner is already part of it and can't be added as a member"
-
     RemoveProjectOwner:
       x-problem:
         slug: remove-project-owner
@@ -415,15 +362,6 @@ components:
         description: "Cannot remove the owner of the project."
         error: ErrRemoveProjectOwner
         detail: "the project's owner can't be removed; transfer ownership first"
-
-    OrgMemberAlreadyInProject:
-      x-problem:
-        slug: org-member-already-in-project
-        status: 400
-        title: Org Member Already In Project
-        description: "Organization member is already a member of the project."
-        error: ErrOrgMemberAlreadyInProject
-        detail: "this person is already a member of the project through its organization; change their organization role instead"
 
     RemoveOrgMemberFromProject:
       x-problem:

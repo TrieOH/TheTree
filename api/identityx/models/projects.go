@@ -114,12 +114,6 @@ type PublicOrgProjects struct {
 	Items          []PublicProject
 }
 
-type AddProjectMemberInput struct {
-	ActorEmail string      `json:"actor_email"`
-	Role       ProjectRole `json:"role"`
-	ProjectID  uuid.UUID   `json:"project_id"`
-}
-
 type RemoveProjectMemberInput struct {
 	ActorEmail string    `json:"actor_email"`
 	ProjectID  uuid.UUID `json:"project_id"`

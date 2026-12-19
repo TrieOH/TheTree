@@ -42,19 +42,6 @@ func newMemberOps(t *testing.T, callerRole models.ProjectRole) (*Operations, por
 	return ops, projects, ctx, project, target
 }
 
-func TestProjectAdminCannotGrantOwner(t *testing.T) {
-	ops, projects, ctx, project, target := newMemberOps(t, models.ProjectRoleAdmin)
-	mock.When(projects.GetMember(mock.AnyContext(), mock.Equal(target.ID), mock.Equal(project.ID))).
-		ThenReturn(nil, database.ErrNotFound)
-
-	err := ops.AddProjectMember(ctx, models.AddProjectMemberInput{
-		ProjectID: project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleOwner,
-	})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("expected insufficient role, got %v", err)
-	}
-}
-
 func TestProjectAdminCannotRemoveAnAdmin(t *testing.T) {
 	ops, projects, ctx, project, target := newMemberOps(t, models.ProjectRoleAdmin)
 	mock.When(projects.GetMember(mock.AnyContext(), mock.Equal(target.ID), mock.Equal(project.ID))).
@@ -131,20 +118,6 @@ func newOrgProject(t *testing.T, callerOrgRole models.OrganizationRole, callerPr
 	return f
 }
 
-// An org member already has their org role on the project, so a row for
-// them can't be added: it would override that role, like an org admin
-// demoting another admin to member on one project.
-func TestOrgMemberCantBeAddedToOrgProject(t *testing.T) {
-	f := newOrgProject(t, models.OrganizationRoleAdmin, "", models.OrganizationRoleAdmin)
-
-	err := f.ops.AddProjectMember(f.ctx, models.AddProjectMemberInput{
-		ProjectID: f.project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleMember,
-	})
-	if !errors.Is(err, errs.ErrOrgMemberAlreadyInProject) {
-		t.Fatalf("expected org member already in project, got %v", err)
-	}
-}
-
 // A project admin added directly manages the project's own members, but an
 // org member's membership is the org's.
 func TestProjectAdminCantRemoveOrgMember(t *testing.T) {
@@ -153,41 +126,6 @@ func TestProjectAdminCantRemoveOrgMember(t *testing.T) {
 	err := f.ops.RemoveProjectMember(f.ctx, models.RemoveProjectMemberInput{ProjectID: f.project.ID, ActorEmail: "x@y.z"})
 	if !errors.Is(err, errs.ErrRemoveOrgMemberFromProject) {
 		t.Fatalf("expected remove org member from project, got %v", err)
-	}
-}
-
-// Org admins and project admins added directly can both add outsiders to an
-// org project.
-func TestAdminsAddOutsiderToOrgProject(t *testing.T) {
-	for name, roles := range map[string]struct {
-		org     models.OrganizationRole
-		project models.ProjectRole
-	}{
-		"org admin":     {org: models.OrganizationRoleAdmin},
-		"project admin": {project: models.ProjectRoleAdmin},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newOrgProject(t, roles.org, roles.project, "")
-
-			err := f.ops.AddProjectMember(f.ctx, models.AddProjectMemberInput{
-				ProjectID: f.project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleMember,
-			})
-			if err != nil {
-				t.Fatalf("add outsider: %v", err)
-			}
-			_ = mock.Verify(f.projects, mock.Once()).AddMember(mock.AnyContext(), mock.Any[models.ProjectMember]())
-		})
-	}
-}
-
-func TestOrgAdminCannotGrantProjectOwner(t *testing.T) {
-	f := newOrgProject(t, models.OrganizationRoleAdmin, "", "")
-
-	err := f.ops.AddProjectMember(f.ctx, models.AddProjectMemberInput{
-		ProjectID: f.project.ID, ActorEmail: "x@y.z", Role: models.ProjectRoleOwner,
-	})
-	if !errors.Is(err, libauthz.ErrInsufficientRole) {
-		t.Fatalf("expected insufficient role, got %v", err)
 	}
 }
 
