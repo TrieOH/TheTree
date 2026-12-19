@@ -283,13 +283,14 @@ func (s *TokenService) lookupCachedKey(kid string, allowStale bool) (decodedJWK,
 // audience and, when pinned, domain.
 func (s *TokenService) checkClaims(claims *AccessClaims) error {
 	// Time validation.
+	// A token without exp never expired: it is malformed, and calling it
+	// expired would tell the client to refresh instead of re-authenticating.
+	if claims.ExpiresAt == nil {
+		return &InvalidTokenError{Cause: errors.New("missing exp claim")}
+	}
 	now := time.Now()
-	if claims.ExpiresAt == nil || now.After(claims.ExpiresAt.Time) {
-		expAt := time.Time{}
-		if claims.ExpiresAt != nil {
-			expAt = claims.ExpiresAt.Time
-		}
-		return &TokenExpiredError{ExpiredAt: expAt}
+	if now.After(claims.ExpiresAt.Time) {
+		return &TokenExpiredError{ExpiredAt: claims.ExpiresAt.Time}
 	}
 	if claims.NotBefore != nil && now.Before(claims.NotBefore.Time) {
 		return &TokenNotYetValidError{ValidAt: claims.NotBefore.Time}
