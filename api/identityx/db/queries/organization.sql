@@ -1,23 +1,30 @@
 -- name: CreateOrganization :one
-INSERT INTO organizations (owner_id, name, slug, metadata)
-VALUES (@owner_id, @name, @slug, @metadata)
+INSERT INTO organizations (owner_id, name, metadata)
+VALUES (@owner_id, @name, @metadata)
 RETURNING *;
 
 -- name: GetOrganizationByID :one
-SELECT *
-FROM organizations
-WHERE id = @id;
+SELECT o.id, o.owner_id, o.name, o.metadata, o.created_at, o.deleted_at,
+       p.handle AS slug, p.visibility
+FROM organizations o
+INNER JOIN profiles p ON p.organization_id = o.id
+WHERE o.id = @id;
 
 -- name: ListOwnedOrganizations :many
-SELECT *
-FROM organizations
-WHERE owner_id = @owner_id;
+SELECT o.id, o.owner_id, o.name, o.metadata, o.created_at, o.deleted_at,
+       p.handle AS slug, p.visibility
+FROM organizations o
+INNER JOIN profiles p ON p.organization_id = o.id
+WHERE o.owner_id = @owner_id;
 
 -- name: ListJoinedOrganizations :many
-SELECT o.*
+SELECT o.id, o.owner_id, o.name, o.metadata, o.created_at, o.deleted_at,
+       p.handle AS slug, p.visibility
 FROM org_members om
 INNER JOIN organizations o
    ON om.organization_id = o.id
+INNER JOIN profiles p
+   ON p.organization_id = o.id
 WHERE om.actor_id = @actor_id
   AND o.owner_id != @actor_id;
 

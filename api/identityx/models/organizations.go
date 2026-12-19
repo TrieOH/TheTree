@@ -7,13 +7,14 @@ import (
 )
 
 type Organization struct {
-	ID        uuid.UUID        `json:"id"`
-	OwnerID   uuid.UUID        `json:"owner_id"   validate:"required"`
-	Name      string           `json:"name"       validate:"required,min=3"`
-	Slug      string           `json:"slug"       validate:"required,min=2"`
-	Metadata  *json.RawMessage `json:"metadata"`
-	CreatedAt time.Time        `json:"created_at"`
-	DeletedAt *time.Time       `json:"deleted_at"`
+	ID         uuid.UUID         `json:"id"`
+	OwnerID    uuid.UUID         `json:"owner_id"   validate:"required"`
+	Name       string            `json:"name"       validate:"required,min=3"`
+	Slug       string            `json:"slug"       validate:"required,min=2"`
+	Visibility ProfileVisibility `json:"visibility"`
+	Metadata   *json.RawMessage  `json:"metadata"`
+	CreatedAt  time.Time         `json:"created_at"`
+	DeletedAt  *time.Time        `json:"deleted_at"`
 }
 
 type OrganizationRole string

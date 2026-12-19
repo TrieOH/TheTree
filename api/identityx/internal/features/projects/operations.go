@@ -113,11 +113,11 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 	// owner, and takes an admin of it to create.
 	ownerID := ident.Sub.ID
 	if in.OrganizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *in.OrganizationID)
+		err = o.Authz.CheckOrg(ctx, *in.OrganizationID, models.OrganizationRoleAdmin)
 		if err != nil {
 			return nil, err
 		}
-		err = o.Authz.CheckOrg(ctx, org.ID, models.OrganizationRoleAdmin)
+		org, err := o.Orgs.GetByID(ctx, *in.OrganizationID)
 		if err != nil {
 			return nil, err
 		}

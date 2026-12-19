@@ -1,34 +1,36 @@
 -- name: GetActorProfile :one
 SELECT *
-FROM actor_profiles
+FROM profiles
 WHERE actor_id = @actor_id;
 
 -- name: GetProjectActorProfilesByIDs :many
-SELECT ap.*
-FROM actor_profiles ap
-JOIN actors a ON a.id = ap.actor_id
+SELECT p.*
+FROM profiles p
+JOIN actors a ON a.id = p.actor_id
 WHERE a.project_id = @project_id
-  AND ap.actor_id = ANY(@actor_ids::uuid[]);
+  AND p.actor_id = ANY(@actor_ids::uuid[]);
 
 -- name: GetActorProfileByHandle :one
 SELECT *
-FROM actor_profiles
-WHERE handle = @handle;
+FROM profiles
+WHERE handle = @handle
+  AND actor_id IS NOT NULL;
 
 -- name: UpsertActorProfile :one
-INSERT INTO actor_profiles (actor_id, profile, schema_version, outdated, handle, pfp_url, updated_at)
-VALUES (@actor_id, @profile, @schema_version, @outdated, @handle, @pfp_url, NOW())
-ON CONFLICT (actor_id) DO UPDATE SET
+INSERT INTO profiles (actor_id, profile, schema_version, outdated, handle, pfp_url, visibility, updated_at)
+VALUES (@actor_id, @profile, @schema_version, @outdated, @handle, @pfp_url, @visibility, NOW())
+ON CONFLICT (actor_id) WHERE actor_id IS NOT NULL DO UPDATE SET
     profile        = EXCLUDED.profile,
     schema_version = EXCLUDED.schema_version,
     outdated       = EXCLUDED.outdated,
     handle         = EXCLUDED.handle,
     pfp_url        = EXCLUDED.pfp_url,
+    visibility     = EXCLUDED.visibility,
     updated_at     = NOW()
 RETURNING *;
 
 -- name: SetActorProfileMigrationState :one
-UPDATE actor_profiles
+UPDATE profiles
 SET schema_version = @schema_version,
     outdated       = @outdated,
     updated_at     = NOW()
@@ -38,11 +40,16 @@ RETURNING *;
 -- name: ListOutdatedProfiles :many
 -- Outdated profiles for the scope; @project_id NULL means the platform
 -- scope (actors with no project).
-SELECT ap.*
-FROM actor_profiles ap
-JOIN actors a ON a.id = ap.actor_id
-WHERE ap.outdated = true AND a.project_id IS NOT DISTINCT FROM @project_id
-ORDER BY ap.updated_at DESC;
+SELECT p.*
+FROM profiles p
+JOIN actors a ON a.id = p.actor_id
+WHERE p.outdated = true AND a.project_id IS NOT DISTINCT FROM @project_id
+ORDER BY p.updated_at DESC;
+
+-- name: CreateOrganizationProfile :one
+INSERT INTO profiles (organization_id, handle, visibility, profile, schema_version, outdated)
+VALUES (@organization_id, @handle, @visibility, '{}'::jsonb, 1, false)
+RETURNING *;
 
 -- name: GetProfileSchema :one
 SELECT *

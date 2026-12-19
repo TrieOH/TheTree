@@ -28,11 +28,16 @@ func NewRepo(q *sqlc.Queries) *Repo {
 // db is the queries handle, on the context's transaction when it carries one.
 func (r *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, r.q) }
 
-func mapActorProfile(src sqlc.ActorProfile) models.ActorProfile {
+func mapActorProfile(src sqlc.Profile) models.ActorProfile {
+	var actorID uuid.UUID
+	if src.ActorID != nil {
+		actorID = *src.ActorID
+	}
 	return models.ActorProfile{
-		ActorID:       src.ActorID,
+		ActorID:       actorID,
 		Handle:        src.Handle,
 		PfpURL:        src.PfpUrl,
+		Visibility:    models.ProfileVisibility(src.Visibility),
 		Profile:       src.Profile,
 		SchemaVersion: src.SchemaVersion,
 		Outdated:      src.Outdated,
@@ -48,7 +53,7 @@ func (r *Repo) GetByHandle(ctx context.Context, handle string) (*models.ActorPro
 }
 
 func (r *Repo) Get(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile, error) {
-	result, err := r.db(ctx).GetActorProfile(ctx, actorID)
+	result, err := r.db(ctx).GetActorProfile(ctx, &actorID)
 	return database.One(result, err, r.dbe, mapActorProfile)
 }
 
@@ -71,7 +76,7 @@ func (r *Repo) ListByActorIDs(ctx context.Context, projectID uuid.UUID, actorIDs
 // outdated flag without touching the profile document itself.
 func (r *Repo) SetMigrationState(ctx context.Context, actorID uuid.UUID, schemaVersion int, outdated bool) (*models.ActorProfile, error) {
 	result, err := r.db(ctx).SetActorProfileMigrationState(ctx, sqlc.SetActorProfileMigrationStateParams{
-		ActorID:       actorID,
+		ActorID:       &actorID,
 		SchemaVersion: schemaVersion,
 		Outdated:      outdated,
 	})
@@ -80,9 +85,10 @@ func (r *Repo) SetMigrationState(ctx context.Context, actorID uuid.UUID, schemaV
 
 func (r *Repo) Upsert(ctx context.Context, profile models.ActorProfile) (*models.ActorProfile, error) {
 	result, err := r.db(ctx).UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
-		ActorID:       profile.ActorID,
+		ActorID:       &profile.ActorID,
 		Handle:        profile.Handle,
 		PfpUrl:        profile.PfpURL,
+		Visibility:    string(profile.Visibility),
 		Profile:       profile.Profile,
 		SchemaVersion: profile.SchemaVersion,
 		Outdated:      profile.Outdated,

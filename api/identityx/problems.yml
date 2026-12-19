@@ -206,7 +206,6 @@ components:
         title: Org Slug Taken
         description: "An organization with this slug already exists."
         error: ErrOrgSlugTaken
-        constraints: [uniq_organizations_slug]
         detail: "another organization already uses this slug, and slugs are unique; choose a different slug"
     DomainTaken:
       x-problem:
@@ -289,8 +288,26 @@ components:
         title: Handle Taken
         description: "This handle is already in use by another profile."
         error: ErrHandleTaken
-        constraints: [uniq_actor_profiles_handle]
+        constraints: [uniq_profiles_handle]
         detail: "another profile already uses this handle; choose a different one"
+    ActorProfileExists:
+      x-problem:
+        slug: actor-profile-exists
+        status: 409
+        title: Actor Profile Exists
+        description: "This actor already has a profile."
+        error: ErrActorProfileExists
+        constraints: [uniq_profiles_actor_id]
+        detail: "this actor already has a profile; update it instead of creating another"
+    OrganizationProfileExists:
+      x-problem:
+        slug: organization-profile-exists
+        status: 409
+        title: Organization Profile Exists
+        description: "This organization already has a profile."
+        error: ErrOrganizationProfileExists
+        constraints: [uniq_profiles_organization_id]
+        detail: "this organization already has a profile; update it instead of creating another"
     EmailTemplateExists:
       x-problem:
         slug: email-template-exists
@@ -406,6 +423,16 @@ x-shared-errors:
     ErrInvalidBlacklistType:
       detail: "blacklist entry type must be one of: actor, token, api_key, email, ip"
       constraints: [chk_blacklist_entries_type]
+    ErrInvalidProfileOwner:
+      detail: "a profile must belong to either an actor or an organization, not both"
+      constraints: [chk_profiles_owner]
+    ErrInvalidProfileVisibility:
+      detail: "profile visibility must be one of: public, private"
+      constraints: [chk_profiles_visibility]
+    ErrInvalidHandleFormat:
+      detail: "handle must be 2 to 39 lowercase ASCII letters, digits, hyphens, or underscores, starting and ending with a letter or digit"
+      constraints: [chk_profiles_handle_format]
+    ErrHandleReserved: "this handle is reserved; choose a different one"
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"
   unauthenticated:

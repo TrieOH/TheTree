@@ -175,14 +175,21 @@ func TestCheckProjectUnknownProjectNotFound(t *testing.T) {
 // ── CheckOrg ─────────────────────────────────────────────────────────────
 
 func TestCheckOrgPassesAndRejects(t *testing.T) {
-	s := newRepos(t).orgRole(user1, org1, models.OrganizationRoleAdmin).service()
+	s := newRepos(t).
+		orgRole(user1, org1, models.OrganizationRoleAdmin).
+		orgRole(user2, org1, models.OrganizationRoleMember).
+		service()
 	err := s.CheckOrg(ctxAs(user1), org1, models.OrganizationRoleAdmin)
 	if err != nil {
 		t.Fatalf("expected admin to pass, got %v", err)
 	}
-	err = s.CheckOrg(ctxAs(user2), org1, models.OrganizationRoleMember)
+	err = s.CheckOrg(ctxAs(user2), org1, models.OrganizationRoleAdmin)
 	if !forbidden(err) {
-		t.Fatalf("expected forbidden for non-member, got %v", err)
+		t.Fatalf("expected forbidden for insufficient role, got %v", err)
+	}
+	err = s.CheckOrg(ctxAs(uuid.New()), org1, models.OrganizationRoleMember)
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("expected NotFound for non-member, got %v", err)
 	}
 }
 

@@ -108,7 +108,9 @@ func (s *Service) CheckProject(ctx context.Context, projectID uuid.UUID, minRole
 }
 
 // CheckOrg gates an organization-scoped operation; the caller is resolved
-// from the context identity.
+// from the context identity. A missing membership row returns NotFound (404)
+// rather than Forbidden (403), taking the exact same single-query path as a
+// non-existent organization so callers cannot probe private org existence.
 func (s *Service) CheckOrg(ctx context.Context, orgID uuid.UUID, minRole models.OrganizationRole) error {
 	userID, err := callerID(ctx)
 	if err != nil {
@@ -117,7 +119,7 @@ func (s *Service) CheckOrg(ctx context.Context, orgID uuid.UUID, minRole models.
 
 	role, err := s.orgs.GetRole(ctx, userID, orgID)
 	if err != nil {
-		return libauthz.DenyIfNotFound(err)
+		return err
 	}
 	return libauthz.AtLeast(role, minRole)
 }
