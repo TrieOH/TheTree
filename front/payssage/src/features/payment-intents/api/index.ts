@@ -35,7 +35,7 @@ export const listAllByOrgIntentsQueryOptions = (organizationId: string) =>
     queryKey: ["intents", organizationId],
     queryFn: async () => {
       const response = await authFetcher.get<unknown>(
-        `/organizations/${organizationId}/intents`,
+        `/intents?organization_id=${encodeURIComponent(organizationId)}`,
       );
       if (!response.success) throw response;
       return itemsOf<Intent>(response.data);

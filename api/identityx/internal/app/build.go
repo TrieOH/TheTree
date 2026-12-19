@@ -157,14 +157,15 @@ func Build(cfg config.Config) backend.BuildFunc {
 				},
 			}),
 			organizations: organizations.New(organizations.Deps{
-				Projects: projectsRepo, Actors: actorsRepo, Orgs: organizationsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx,
+				Actors: actorsRepo, Orgs: organizationsRepo, Authz: authzSvc, Tx: d.Tx,
 			}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: profileSchemasRepo, Projects: projectsRepo, Authz: authzSvc}),
 			profiles: profiles.New(profiles.Deps{
 				Profiles: profilesRepo, Schemas: profileSchemasRepo, Actors: actorsRepo, Authz: authzSvc,
 			}),
 			projects: projects.New(projects.Deps{
-				Projects: projectsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx, Domains: projectsRepo, DNS: dns,
+				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx,
+				Domains: projectsRepo, DNS: dns,
 			}),
 			tos: tosOps,
 		}

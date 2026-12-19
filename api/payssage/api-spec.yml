@@ -208,6 +208,13 @@ components:
       description: IdentityX access API key resolving to a service actor (server-to-server calls)
 
   parameters:
+    OrganizationIDQuery:
+      name: organization_id
+      in: query
+      required: false
+      description: Organization to list for. Omit for your own.
+      schema:
+        $ref: '#/components/schemas/UUID'
     OrganizationID:
       name: organization_id
       in: path

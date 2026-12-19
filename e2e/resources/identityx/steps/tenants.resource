@@ -144,8 +144,7 @@ The project is listed
     List Should Contain Value    ${ids}    ${PROJECT}[id]
 
 They are listed as the project's owner
-    ${response}=    IDX List Organization Project Members
-    ...    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${PROJECT}[id]
+    ${response}=    IDX List Project Members    ${TOKENS}[access_token]    ${PROJECT}[id]
     Response Status Should Be    200    ${response}
     ${me}=    Subject Behind Token    ${TOKENS}[access_token]
     ${members}=    Items Of    ${response}

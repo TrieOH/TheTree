@@ -120,7 +120,13 @@ func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.F
 	return o.Forms.Close(ctx, formID)
 }
 
-func (o *Operations) CreateForm(ctx context.Context, title string) (*models.Form, error) {
+// CreateForm creates a draft form of the caller's own, or one inside the
+// namespace when namespaceID is set.
+func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID *uuid.UUID) (*models.Form, error) {
+	if namespaceID != nil {
+		return o.createNamespaceForm(ctx, title, *namespaceID)
+	}
+
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -152,6 +158,35 @@ func (o *Operations) CreateForm(ctx context.Context, title string) (*models.Form
 	}
 
 	return created, nil
+}
+
+// createNamespaceForm creates a draft form inside a namespace. The
+// namespace's owner owns it, and its members reach it through their
+// namespace role, so it gets no member rows.
+func (o *Operations) createNamespaceForm(ctx context.Context, title string, namespaceID uuid.UUID) (*models.Form, error) {
+	namespace, err := o.Namespaces.GetByID(ctx, namespaceID)
+	if err != nil {
+		return nil, err
+	}
+
+	ident, err := o.Authz.Namespace(ctx, namespace.ID, models.NamespaceMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	form := &models.Form{
+		NamespaceID: &namespace.ID,
+		OwnerID:     namespace.OwnerID,
+		CreatedBy:   ident.Sub.ID,
+		Title:       title,
+		Status:      models.FormStatusDraft,
+	}
+	err = validator.Validate(form)
+	if err != nil {
+		return nil, err
+	}
+
+	return o.Forms.Create(ctx, *form)
 }
 
 func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.FormAnswerable, error) {
@@ -327,7 +362,17 @@ func (o *Operations) ListFormMembers(ctx context.Context, formID uuid.UUID) ([]m
 	return members, nil
 }
 
-func (o *Operations) ListMyForms(ctx context.Context) (forms []models.Form, err error) {
+// ListMyForms lists a namespace's forms when namespaceID is set, and
+// otherwise the caller's own; archived forms are left out.
+func (o *Operations) ListMyForms(ctx context.Context, namespaceID *uuid.UUID) (forms []models.Form, err error) {
+	if namespaceID != nil {
+		_, err = o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		return o.Forms.ListFromNamespace(ctx, *namespaceID)
+	}
+
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -341,7 +386,17 @@ func (o *Operations) ListMyForms(ctx context.Context) (forms []models.Form, err 
 	return forms, nil
 }
 
-func (o *Operations) ListMyArchivedForms(ctx context.Context) (forms []models.Form, err error) {
+// ListMyArchivedForms lists a namespace's archived forms when namespaceID
+// is set, and otherwise the caller's own.
+func (o *Operations) ListMyArchivedForms(ctx context.Context, namespaceID *uuid.UUID) (forms []models.Form, err error) {
+	if namespaceID != nil {
+		_, err = o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		return o.Forms.ListFromNamespaceArchived(ctx, *namespaceID)
+	}
+
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err

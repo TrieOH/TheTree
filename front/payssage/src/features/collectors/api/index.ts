@@ -8,7 +8,7 @@ export const collectorsQueryOptions = (organizationId?: string | null) =>
     queryKey: ["collectors", organizationId ?? "personal"],
     queryFn: async () => {
       const path = organizationId
-        ? `/organizations/${organizationId}/collectors`
+        ? `/collectors?organization_id=${encodeURIComponent(organizationId)}`
         : "/collectors";
       const response = await authFetcher.get<unknown>(path);
       if (!response.success) throw response;

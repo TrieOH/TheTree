@@ -87,7 +87,9 @@ export const unbindCollectorFromWalletFn = createClientOnlyFn(
 export const getWalletsFn = createClientOnlyFn(async (orgId?: string) => {
   return itemsOf<WalletI>(
     await tanstackQueryFetcher<unknown>(
-      orgId ? `/organizations/${orgId}/wallets` : "/wallets",
+      orgId
+        ? `/wallets?organization_id=${encodeURIComponent(orgId)}`
+        : "/wallets",
     ),
   );
 });

@@ -31,6 +31,8 @@ export function MemberCard({ data, onRemove }: PropsI) {
   const role = roleConfig[data.role] ?? roleConfig[ProjectRole.member];
   const RoleIcon = role.icon;
   const isOwner = data.role === ProjectRole.owner;
+  // An inherited role is the organization's: it's managed there.
+  const canRemove = !isOwner && !data.inherited;
 
   return (
     <div
@@ -63,12 +65,13 @@ export function MemberCard({ data, onRemove }: PropsI) {
           </span>
         </div>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Joined {timeAgo(data.joined_at)}
+          {data.inherited ? "Via the organization · " : ""}Joined{" "}
+          {timeAgo(data.joined_at)}
         </p>
       </div>
 
       {/* Remove button */}
-      {!isOwner && (
+      {canRemove && (
         <button
           type="button"
           className={cn(

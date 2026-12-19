@@ -6,13 +6,17 @@ paths:
     get:
       tags: [forms]
       operationId: listMyForms
-      summary: List your forms
+      summary: List forms
       description: |
-        Lists the forms the authenticated actor owns (excluding
-        archived). Accepts JWT or API key.
+        Lists forms, excluding archived ones. Without `namespace_id`,
+        the forms the authenticated actor owns; with it, the namespace's
+        forms, and the actor must be a member of the namespace. Accepts
+        JWT or API key.
       security:
         - bearerAuth: []
-      x-problems: []
+      parameters:
+        - $ref: '#/components/parameters/NamespaceIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Forms owned by the actor
@@ -31,8 +35,10 @@ paths:
       operationId: createForm
       summary: Create a form
       description: |
-        Creates a draft form owned by the authenticated actor. New forms
-        are standalone (no namespace) until moved into one.
+        Creates a draft form owned by the authenticated actor. With
+        `namespace_id`, creates it inside that namespace instead: the
+        namespace's owner owns it, and the actor must be an admin of the
+        namespace.
       security:
         - bearerAuth: []
       requestBody:
@@ -43,7 +49,7 @@ paths:
               $ref: '../../../api-spec.yml#/components/schemas/CreateFormRequest'
             example:
               title: Registration Form
-      x-problems: [not-found, form-name-taken]
+      x-problems: [insufficient-role, not-found, form-name-taken]
       responses:
         '201':
           description: Form created
@@ -56,12 +62,16 @@ paths:
     get:
       tags: [forms]
       operationId: listMyArchivedForms
-      summary: List your archived forms
+      summary: List archived forms
       description: |
-        Lists the archived forms owned by the authenticated actor.
+        Without `namespace_id`, lists the archived forms owned by the
+        authenticated actor; with it, the namespace's archived forms,
+        and the actor must be a member of the namespace.
       security:
         - bearerAuth: []
-      x-problems: []
+      parameters:
+        - $ref: '#/components/parameters/NamespaceIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Archived forms owned by the actor
@@ -600,3 +610,12 @@ components:
         count:
           type: integer
           description: Number of responses.
+
+  parameters:
+    NamespaceIDQuery:
+      name: namespace_id
+      in: query
+      required: false
+      description: Namespace to scope the forms to. Omit for your own.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'

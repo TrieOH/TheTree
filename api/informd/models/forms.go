@@ -65,22 +65,9 @@ type AddFormMemberInput struct {
 	Role   FormMemberRole `json:"role"`
 }
 
-type AddNamespaceFormMemberInput struct {
-	UserID      uuid.UUID      `json:"user_id"`
-	NamespaceID uuid.UUID      `json:"namespace_id"`
-	FormID      uuid.UUID      `json:"form_id"`
-	Role        FormMemberRole `json:"role"`
-}
-
 type RemoveFormMemberInput struct {
 	UserID uuid.UUID `json:"user_id"`
 	FormID uuid.UUID `json:"form_id"`
-}
-
-type RemoveNamespaceFormMemberInput struct {
-	UserID      uuid.UUID `json:"user_id"`
-	NamespaceID uuid.UUID `json:"namespace_id"`
-	FormID      uuid.UUID `json:"form_id"`
 }
 
 type FullForm struct {
