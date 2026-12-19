@@ -2,7 +2,6 @@ package keys
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 	"uuid"
@@ -11,7 +10,7 @@ import (
 	"IdentityX/ports"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const (
@@ -24,198 +23,32 @@ func testConfig() Config {
 	return Config{KeyLifetime: testKeyLifetime, RefreshTTL: testRefreshTTL, RotateInterval: testRotateInterval}
 }
 
-// ── fakes ────────────────────────────────────────────────────────────────
-
-type fakeKey struct {
-	id        uuid.UUID
-	scope     *uuid.UUID
-	typ       models.CryptoKeyType
-	status    models.CryptoKeyStatus
-	expiresAt *time.Time
-	rotatedAt *time.Time
-}
-
-type fakeKeys struct {
-	keys []fakeKey
-	// retireGives overrides Retire's faithful answer — used to simulate a
-	// concurrent worker that already retired the key.
-	retireGives *bool
-	// perScopeReads counts the per-scope calls (GetActive, SweepRetiring),
-	// which EnsureAll must not make.
-	perScopeReads int
-}
-
-func sameScope(a, b *uuid.UUID) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
-}
-
-func (f *fakeKeys) find(id uuid.UUID) *fakeKey {
-	for i := range f.keys {
-		if f.keys[i].id == id {
-			return &f.keys[i]
-		}
-	}
-	return nil
-}
-
-func (f *fakeKeys) toModel(k *fakeKey) *models.CryptoKey {
-	return &models.CryptoKey{
-		ID:                  k.id,
-		ProjectID:           k.scope,
-		Type:                k.typ,
-		Status:              k.status,
-		PublicKey:           "pub",
-		EncryptedPrivateKey: "enc",
-		Algorithm:           "test",
-		ExpiresAt:           k.expiresAt,
-		RotatedAt:           k.rotatedAt,
-	}
-}
-
-func (f *fakeKeys) GetActive(_ context.Context, typ models.CryptoKeyType, scope *uuid.UUID) (*models.CryptoKey, error) {
-	f.perScopeReads++
-	for i := range f.keys {
-		k := &f.keys[i]
-		if k.typ == typ && k.status == models.CryptoKeyStatusActive && sameScope(k.scope, scope) {
-			return f.toModel(k), nil
-		}
-	}
-	return nil, database.ErrNotFound
-}
-
-func (f *fakeKeys) GetByID(_ context.Context, id uuid.UUID) (*models.CryptoKey, error) {
-	if k := f.find(id); k != nil {
-		return f.toModel(k), nil
-	}
-	return nil, database.ErrNotFound
-}
-
-func (f *fakeKeys) GetActiveSigningKeys(_ context.Context, _ *uuid.UUID) ([]models.ActiveSigningKey, error) {
-	return nil, nil
-}
-
-func (f *fakeKeys) Create(_ context.Context, scope *uuid.UUID, _ *crypto.KeyPair, typ string, expiresAt *time.Time) (*models.CryptoKey, error) {
-	k := fakeKey{
-		id: uuid.New(), scope: scope, typ: models.CryptoKeyType(typ),
-		status: models.CryptoKeyStatusActive, expiresAt: expiresAt,
-	}
-	f.keys = append(f.keys, k)
-	return f.toModel(&f.keys[len(f.keys)-1]), nil
-}
-
-func (f *fakeKeys) Retire(_ context.Context, id uuid.UUID, rotatedAt time.Time) (bool, error) {
-	if f.retireGives != nil {
-		return *f.retireGives, nil
-	}
-	k := f.find(id)
-	if k == nil || k.status != models.CryptoKeyStatusActive {
-		return false, nil
-	}
-	k.status = models.CryptoKeyStatusRetiring
-	k.rotatedAt = &rotatedAt
-	return true, nil
-}
-
-func (f *fakeKeys) SweepRetiring(_ context.Context, scope *uuid.UUID, before time.Time) (int64, error) {
-	f.perScopeReads++
-	var n int64
-	for i := range f.keys {
-		k := &f.keys[i]
-		if k.status != models.CryptoKeyStatusRetiring || k.rotatedAt == nil || !sameScope(k.scope, scope) {
-			continue
-		}
-		if k.rotatedAt.Before(before) {
-			k.status = models.CryptoKeyStatusRetired
-			n++
-		}
-	}
-	return n, nil
-}
-
-func (f *fakeKeys) ListActive(_ context.Context) ([]models.CryptoKey, error) {
-	var out []models.CryptoKey
-	for i := range f.keys {
-		if f.keys[i].status == models.CryptoKeyStatusActive {
-			out = append(out, *f.toModel(&f.keys[i]))
-		}
-	}
-	return out, nil
-}
-
-func (f *fakeKeys) SweepAllRetiring(_ context.Context, before time.Time) (int64, error) {
-	var n int64
-	for i := range f.keys {
-		k := &f.keys[i]
-		if k.status == models.CryptoKeyStatusRetiring && k.rotatedAt != nil && k.rotatedAt.Before(before) {
-			k.status = models.CryptoKeyStatusRetired
-			n++
-		}
-	}
-	return n, nil
-}
-
-type fakeProjects struct {
-	projects []models.Project
-}
-
-func (f *fakeProjects) ListAll(_ context.Context) ([]models.Project, error) { return f.projects, nil }
-func (f *fakeProjects) Create(_ context.Context, _ models.Project) (*models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) GetByID(_ context.Context, _ uuid.UUID) (*models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) ListByOrganization(_ context.Context, _ uuid.UUID) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) ListJoined(_ context.Context, _ uuid.UUID) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) ListOwned(_ context.Context, _ uuid.UUID) ([]models.Project, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) AddMember(_ context.Context, _ models.ProjectMember) error {
-	return errors.New("stub")
-}
-func (f *fakeProjects) RemoveMember(_ context.Context, _, _ uuid.UUID) error {
-	return errors.New("stub")
-}
-func (f *fakeProjects) GetMember(_ context.Context, _, _ uuid.UUID) (*models.ProjectMember, error) {
-	return nil, errors.New("stub")
-}
-func (f *fakeProjects) GetRole(_ context.Context, _, _ uuid.UUID) (models.ProjectRole, error) {
-	return "", errors.New("stub")
-}
-func (f *fakeProjects) ListMembers(_ context.Context, _ uuid.UUID) ([]models.ProjectMember, error) {
-	return nil, errors.New("stub")
-}
-
-var _ ports.CryptoKeysRepo = (*fakeKeys)(nil)
-var _ ports.ProjectRepo = (*fakeProjects)(nil)
-
 // ── fixture ──────────────────────────────────────────────────────────────
 
 type fixture struct {
-	mgr  *Manager
-	keys *fakeKeys
-	now  time.Time
-	ctx  context.Context
+	mgr      *Manager
+	keys     ports.CryptoKeysRepo
+	projects ports.ProjectRepo
+	now      time.Time
+	ctx      context.Context
 	// changes counts the OnChange notifications.
 	changes int
 }
 
-func newFixture(t *testing.T, projects []models.Project) *fixture {
+// newFixture wires a Manager over Mockio repos. Unstubbed calls answer
+// with zero values: no active key, nothing swept, and Retire reporting
+// false (another worker already retired the key).
+func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	ctrl := mock.NewMockController(t)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	f := &fixture{
-		keys: &fakeKeys{},
-		now:  now,
-		ctx:  context.Background(),
+		keys:     mock.Mock[ports.CryptoKeysRepo](ctrl),
+		projects: mock.Mock[ports.ProjectRepo](ctrl),
+		now:      now,
+		ctx:      context.Background(),
 	}
-	f.mgr = NewManager(f.keys, &fakeProjects{projects: projects}, testConfig(),
+	f.mgr = NewManager(f.keys, f.projects, testConfig(),
 		WithClock(func() time.Time { return now }),
 		WithKeyGen(func(models.CryptoKeyType) (*crypto.KeyPair, error) {
 			return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
@@ -241,291 +74,246 @@ func (f *fixture) mustEnsureAll(t *testing.T) {
 	}
 }
 
-func (f *fixture) seed(t *testing.T, scope *uuid.UUID, expiresAt *time.Time) {
+// active makes GetActive return a key of the type in the scope, expiring
+// at expiresAt (nil for a legacy key with no expiry).
+func (f *fixture) active(scope *uuid.UUID, typ models.CryptoKeyType, expiresAt *time.Time) *models.CryptoKey {
+	k := key(scope, typ, expiresAt)
+	_ = mock.When(f.keys.GetActive(mock.AnyContext(), mock.Equal(typ), mock.Equal(scope))).ThenReturn(k, nil)
+	return k
+}
+
+// retire makes Retire on the key report rotated.
+func (f *fixture) retire(k *models.CryptoKey, rotated bool) {
+	_ = mock.When(f.keys.Retire(mock.AnyContext(), mock.Equal(k.ID), mock.Equal(f.now))).ThenReturn(rotated, nil)
+}
+
+// healthy is a fresh active key of every type in each scope, as ListActive
+// returns them.
+func (f *fixture) healthy(scopes ...*uuid.UUID) []models.CryptoKey {
+	far := f.now.Add(testKeyLifetime)
+	out := make([]models.CryptoKey, 0, len(keyTypes)*len(scopes))
+	for _, scope := range scopes {
+		for _, typ := range keyTypes {
+			out = append(out, *key(scope, typ, &far))
+		}
+	}
+	return out
+}
+
+func (f *fixture) verifyCreated(t *testing.T, times int, scope *uuid.UUID, typ models.CryptoKeyType) {
 	t.Helper()
-	_, err := f.keys.Create(f.ctx, scope, nil, "signing", expiresAt)
-	if err != nil {
-		t.Fatalf("seed: %v", err)
+	expires := f.now.Add(testKeyLifetime)
+	_, _ = mock.Verify(f.keys, mock.Times(times)).
+		Create(mock.AnyContext(), mock.Equal(scope), mock.Any[*crypto.KeyPair](), mock.Equal(string(typ)), mock.Equal(&expires))
+}
+
+func key(scope *uuid.UUID, typ models.CryptoKeyType, expiresAt *time.Time) *models.CryptoKey {
+	return &models.CryptoKey{
+		ID: uuid.New(), ProjectID: scope, Type: typ, Status: models.CryptoKeyStatusActive,
+		PublicKey: "pub", EncryptedPrivateKey: "enc", Algorithm: "test", ExpiresAt: expiresAt,
 	}
 }
 
-func (f *fixture) active(scope *uuid.UUID, typ models.CryptoKeyType) *fakeKey {
-	for i := range f.keys.keys {
-		k := &f.keys.keys[i]
-		if k.typ == typ && k.status == models.CryptoKeyStatusActive && sameScope(k.scope, scope) {
-			return k
-		}
+func projectsWith(ids ...uuid.UUID) []models.Project {
+	out := make([]models.Project, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, models.Project{ID: id})
 	}
-	return nil
-}
-
-func (f *fixture) count(scope *uuid.UUID, typ models.CryptoKeyType) int {
-	n := 0
-	for _, k := range f.keys.keys {
-		if k.typ == typ && sameScope(k.scope, scope) {
-			n++
-		}
-	}
-	return n
-}
-
-func (f *fixture) expires(scope *uuid.UUID, typ models.CryptoKeyType) time.Time {
-	k := f.active(scope, typ)
-	if k == nil || k.expiresAt == nil {
-		return time.Time{}
-	}
-	return *k.expiresAt
+	return out
 }
 
 // ── Ensure: creation ─────────────────────────────────────────────────────
 
 func TestEnsureCreatesBothTypesWhenMissing(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	scope := new(uuid.New())
 
 	f.mustEnsure(t, scope)
 
-	for _, typ := range []models.CryptoKeyType{models.SigningCryptoKeyType, models.EncryptionCryptoKeyType} {
-		k := f.active(scope, typ)
-		if k == nil {
-			t.Fatalf("no active %s key after Ensure", typ)
-		}
-		if k.expiresAt == nil || !k.expiresAt.Equal(f.now.Add(testKeyLifetime)) {
-			t.Fatalf("%s key expires %v, want %v", typ, k.expiresAt, f.now.Add(testKeyLifetime))
-		}
+	for _, typ := range keyTypes {
+		f.verifyCreated(t, 1, scope, typ)
 	}
 }
 
 func TestEnsureCreatesPlatformKeysWhenMissing(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 
 	f.mustEnsure(t, nil)
 
-	if f.active(nil, models.SigningCryptoKeyType) == nil {
-		t.Fatal("no platform signing key after Ensure")
-	}
+	f.verifyCreated(t, 1, nil, models.SigningCryptoKeyType)
 }
 
 func TestEnsureIsIdempotent(t *testing.T) {
-	f := newFixture(t, nil)
+	// a scope whose keys are healthy is left alone: no writes, no notify
+	f := newFixture(t)
 	scope := new(uuid.New())
-
-	f.mustEnsure(t, scope)
-	f.mustEnsure(t, scope)
-
-	if n := f.count(scope, models.SigningCryptoKeyType); n != 1 {
-		t.Fatalf("signing key count = %d after two Ensures, want 1", n)
+	far := f.now.Add(testKeyLifetime)
+	for _, typ := range keyTypes {
+		f.active(scope, typ, &far)
 	}
-	if n := f.count(scope, models.EncryptionCryptoKeyType); n != 1 {
-		t.Fatalf("encryption key count = %d after two Ensures, want 1", n)
+
+	f.mustEnsure(t, scope)
+
+	_, _ = mock.Verify(f.keys, mock.Never()).Create(mock.AnyContext(), mock.Any[*uuid.UUID](), mock.Any[*crypto.KeyPair](), mock.Any[string](), mock.Any[*time.Time]())
+	_, _ = mock.Verify(f.keys, mock.Never()).Retire(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[time.Time]())
+	if f.changes != 0 {
+		t.Fatalf("changes = %d, want 0", f.changes)
 	}
 }
 
 // ── Ensure: rotation ─────────────────────────────────────────────────────
 
 func TestEnsureRotatesExpiredKey(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	scope := new(uuid.New())
 	expired := f.now.Add(-time.Hour)
-	f.seed(t, scope, &expired)
-	old := f.active(scope, models.SigningCryptoKeyType)
+	old := f.active(scope, models.SigningCryptoKeyType, &expired)
+	f.retire(old, true)
 
 	f.mustEnsure(t, scope)
 
-	if old.status != models.CryptoKeyStatusRetiring || old.rotatedAt == nil || !old.rotatedAt.Equal(f.now) {
-		t.Fatalf("old key status=%s rotated_at=%v, want retiring at %v", old.status, old.rotatedAt, f.now)
-	}
-	cur := f.active(scope, models.SigningCryptoKeyType)
-	if cur == nil || cur.id == old.id {
-		t.Fatal("no fresh active key after rotation")
-	}
-	if !f.expires(scope, models.SigningCryptoKeyType).Equal(f.now.Add(testKeyLifetime)) {
-		t.Fatalf("fresh key expires %v, want %v", f.expires(scope, models.SigningCryptoKeyType), f.now.Add(testKeyLifetime))
-	}
+	_, _ = mock.Verify(f.keys, mock.Once()).Retire(mock.AnyContext(), mock.Equal(old.ID), mock.Equal(f.now))
+	f.verifyCreated(t, 1, scope, models.SigningCryptoKeyType)
 }
 
-func TestEnsureRotatesLegacyNilExpiryOnce(t *testing.T) {
-	f := newFixture(t, nil)
+func TestEnsureRotatesLegacyNilExpiry(t *testing.T) {
+	// a legacy key with no expiry is rotated, and its replacement gets a
+	// real lifetime, so it is never rotated again for that reason
+	f := newFixture(t)
 	scope := new(uuid.New())
-	f.seed(t, scope, nil)
+	old := f.active(scope, models.SigningCryptoKeyType, nil)
+	f.retire(old, true)
 
 	f.mustEnsure(t, scope)
 
-	if n := f.count(scope, models.SigningCryptoKeyType); n != 2 {
-		t.Fatalf("key count = %d after first Ensure, want 2 (retiring + active)", n)
-	}
-
-	// second Ensure: the new key has a real lifetime, so nothing rotates again
-	f.mustEnsure(t, scope)
-
-	if n := f.count(scope, models.SigningCryptoKeyType); n != 2 {
-		t.Fatalf("key count = %d after second Ensure, want 2 (rotation once)", n)
-	}
+	_, _ = mock.Verify(f.keys, mock.Once()).Retire(mock.AnyContext(), mock.Equal(old.ID), mock.Equal(f.now))
+	f.verifyCreated(t, 1, scope, models.SigningCryptoKeyType)
 }
 
 func TestEnsureDoesNotRotateFreshKey(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	scope := new(uuid.New())
 	far := f.now.Add(testKeyLifetime)
-	f.seed(t, scope, &far)
-	before := f.active(scope, models.SigningCryptoKeyType)
+	f.active(scope, models.SigningCryptoKeyType, &far)
 
 	f.mustEnsure(t, scope)
 
-	if got := f.active(scope, models.SigningCryptoKeyType); got == nil || got.id != before.id {
-		t.Fatal("fresh key was rotated when it had a full lifetime left")
-	}
+	_, _ = mock.Verify(f.keys, mock.Never()).Retire(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[time.Time]())
+	f.verifyCreated(t, 0, scope, models.SigningCryptoKeyType)
 }
 
 func TestEnsureRotatesWhenRemainingWithinInterval(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	scope := new(uuid.New())
 	soon := f.now.Add(testRotateInterval - time.Minute)
-	f.seed(t, scope, &soon)
-	before := f.active(scope, models.SigningCryptoKeyType)
+	old := f.active(scope, models.SigningCryptoKeyType, &soon)
+	f.retire(old, true)
 
 	f.mustEnsure(t, scope)
 
-	if got := f.active(scope, models.SigningCryptoKeyType); got == nil || got.id == before.id {
-		t.Fatal("key inside the lead window was not rotated")
-	}
+	f.verifyCreated(t, 1, scope, models.SigningCryptoKeyType)
 }
 
 // ── Ensure: sweep ────────────────────────────────────────────────────────
 
 func TestEnsureSweepsRetiringAfterGrace(t *testing.T) {
-	f := newFixture(t, nil)
+	// the sweep cutoff is one RefreshTTL ago: keys rotated before it have no
+	// valid token left (the repo applies the cutoff; the oracle test runs it)
+	f := newFixture(t)
 	scope := new(uuid.New())
-	oldRotated := f.now.Add(-testRefreshTTL - time.Minute)
-	f.keys.keys = append(f.keys.keys, fakeKey{
-		id: uuid.New(), scope: scope, typ: models.SigningCryptoKeyType,
-		status: models.CryptoKeyStatusRetiring, rotatedAt: &oldRotated,
-	})
-	freshRotated := f.now.Add(-testRefreshTTL + time.Minute)
-	f.keys.keys = append(f.keys.keys, fakeKey{
-		id: uuid.New(), scope: scope, typ: models.EncryptionCryptoKeyType,
-		status: models.CryptoKeyStatusRetiring, rotatedAt: &freshRotated,
-	})
 
 	f.mustEnsure(t, scope)
 
-	oldKey := f.keys.find(f.keys.keys[0].id)
-	if oldKey.status != models.CryptoKeyStatusRetired {
-		t.Fatalf("old retiring key status = %s, want retired", oldKey.status)
-	}
-	freshKey := f.keys.find(f.keys.keys[1].id)
-	if freshKey.status != models.CryptoKeyStatusRetiring {
-		t.Fatalf("fresh retiring key status = %s, want still retiring (inside grace)", freshKey.status)
-	}
+	_, _ = mock.Verify(f.keys, mock.Once()).SweepRetiring(mock.AnyContext(), mock.Equal(scope), mock.Equal(f.now.Add(-testRefreshTTL)))
 }
 
 // ── Ensure: concurrency ──────────────────────────────────────────────────
 
 func TestEnsureSkipsCreationWhenRetireLostRace(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	scope := new(uuid.New())
 	expired := f.now.Add(-time.Hour)
-	f.seed(t, scope, &expired)
+	old := f.active(scope, models.SigningCryptoKeyType, &expired)
 	// a concurrent worker already retired the active key: Retire reports
 	// false, so Ensure must not create a replacement (the other worker did)
-	no := false
-	f.keys.retireGives = &no
+	f.retire(old, false)
 
 	f.mustEnsure(t, scope)
 
-	if n := f.count(scope, models.SigningCryptoKeyType); n != 1 {
-		t.Fatalf("key count = %d after lost race, want 1 (no double-create)", n)
-	}
+	f.verifyCreated(t, 0, scope, models.SigningCryptoKeyType)
 }
 
 // ── EnsureAll ────────────────────────────────────────────────────────────
 
 func TestEnsureAllCoversPlatformAndEveryProject(t *testing.T) {
-	pid1 := new(uuid.New())
-	pid2 := new(uuid.New())
-	f := newFixture(t, []models.Project{{ID: *pid1}, {ID: *pid2}})
+	pid1, pid2 := uuid.New(), uuid.New()
+	f := newFixture(t)
+	_ = mock.When(f.projects.ListAll(mock.AnyContext())).ThenReturn(projectsWith(pid1, pid2), nil)
 
 	f.mustEnsureAll(t)
 
-	if f.active(nil, models.SigningCryptoKeyType) == nil {
-		t.Fatal("platform scope has no signing key")
-	}
-	for _, pid := range []uuid.UUID{*pid1, *pid2} {
-		if f.active(&pid, models.SigningCryptoKeyType) == nil {
-			t.Fatalf("project %s has no signing key", pid)
-		}
-		if f.active(&pid, models.EncryptionCryptoKeyType) == nil {
-			t.Fatalf("project %s has no encryption key", pid)
+	for _, scope := range []*uuid.UUID{nil, &pid1, &pid2} {
+		for _, typ := range keyTypes {
+			f.verifyCreated(t, 1, scope, typ)
 		}
 	}
 }
 
 func TestEnsureAllMakesNoPerScopeCalls(t *testing.T) {
-	projects := make([]models.Project, 0, 20)
+	ids := make([]uuid.UUID, 0, 20)
 	for range 20 {
-		projects = append(projects, models.Project{ID: uuid.New()})
+		ids = append(ids, uuid.New())
 	}
-	f := newFixture(t, projects)
-	f.mustEnsureAll(t)
-	f.keys.perScopeReads = 0
+	f := newFixture(t)
+	_ = mock.When(f.projects.ListAll(mock.AnyContext())).ThenReturn(projectsWith(ids...), nil)
 
 	f.mustEnsureAll(t)
 
-	if f.keys.perScopeReads != 0 {
-		t.Fatalf("EnsureAll made %d per-scope calls, want 0", f.keys.perScopeReads)
-	}
+	_, _ = mock.Verify(f.keys, mock.Never()).GetActive(mock.AnyContext(), mock.Any[models.CryptoKeyType](), mock.Any[*uuid.UUID]())
+	_, _ = mock.Verify(f.keys, mock.Never()).SweepRetiring(mock.AnyContext(), mock.Any[*uuid.UUID](), mock.Any[time.Time]())
 }
 
 func TestEnsureAllSweepsEveryScope(t *testing.T) {
-	pid := new(uuid.New())
-	f := newFixture(t, []models.Project{{ID: *pid}})
-	f.mustEnsureAll(t)
-
-	// A retiring key in each scope, rotated before the grace period began.
-	rotated := f.now.Add(-testRefreshTTL - time.Minute)
-	for _, scope := range []*uuid.UUID{nil, pid} {
-		f.keys.keys = append(f.keys.keys, fakeKey{
-			id: uuid.New(), scope: scope, typ: models.SigningCryptoKeyType,
-			status: models.CryptoKeyStatusRetiring, rotatedAt: &rotated,
-		})
-	}
+	f := newFixture(t)
+	_ = mock.When(f.projects.ListAll(mock.AnyContext())).ThenReturn(projectsWith(uuid.New()), nil)
 
 	f.mustEnsureAll(t)
 
-	for _, k := range f.keys.keys {
-		if k.status == models.CryptoKeyStatusRetiring {
-			t.Fatalf("key %s still retiring after EnsureAll", k.id)
-		}
-	}
+	_, _ = mock.Verify(f.keys, mock.Once()).SweepAllRetiring(mock.AnyContext(), mock.Equal(f.now.Add(-testRefreshTTL)))
 }
 
 func TestEnsureAllNotifiesOnlyWhenKeysChange(t *testing.T) {
-	f := newFixture(t, []models.Project{{ID: uuid.New()}})
-
-	f.mustEnsureAll(t)
-	if f.changes != 1 {
-		t.Fatalf("changes = %d after provisioning, want 1", f.changes)
+	pid := uuid.New()
+	cases := []struct {
+		name    string
+		active  bool
+		swept   int64
+		changes int
+	}{
+		{"provisioning", false, 0, 1},
+		{"nothing to do", true, 0, 0},
+		{"a sweep alone", true, 1, 1}, // a sweep changes the published keys too
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			_ = mock.When(f.projects.ListAll(mock.AnyContext())).ThenReturn(projectsWith(pid), nil)
+			if tc.active {
+				_ = mock.When(f.keys.ListActive(mock.AnyContext())).ThenReturn(f.healthy(nil, &pid), nil)
+			}
+			_ = mock.When(f.keys.SweepAllRetiring(mock.AnyContext(), mock.Any[time.Time]())).ThenReturn(tc.swept, nil)
 
-	f.mustEnsureAll(t)
-	if f.changes != 1 {
-		t.Fatalf("changes = %d after a pass with nothing to do, want 1", f.changes)
-	}
+			f.mustEnsureAll(t)
 
-	// A sweep alone changes the published keys too.
-	rotated := f.now.Add(-testRefreshTTL - time.Minute)
-	f.keys.keys = append(f.keys.keys, fakeKey{
-		id: uuid.New(), typ: models.SigningCryptoKeyType,
-		status: models.CryptoKeyStatusRetiring, rotatedAt: &rotated,
-	})
-	f.mustEnsureAll(t)
-	if f.changes != 2 {
-		t.Fatalf("changes = %d after a sweep, want 2", f.changes)
+			if f.changes != tc.changes {
+				t.Fatalf("changes = %d, want %d", f.changes, tc.changes)
+			}
+		})
 	}
 }
 
 func TestEnsureNotifiesWhenItCreates(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t)
 
 	f.mustEnsure(t, new(uuid.New()))
 

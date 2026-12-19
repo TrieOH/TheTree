@@ -9,19 +9,9 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"lib/crypto"
+
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
-
-// sealedKeys answers GetActive with one key sealed by a given vault; every
-// other method is left to the embedded nil interface.
-type sealedKeys struct {
-	ports.CryptoKeysRepo
-
-	key models.CryptoKey
-}
-
-func (s sealedKeys) GetActive(context.Context, models.CryptoKeyType, *uuid.UUID) (*models.CryptoKey, error) {
-	return &s.key, nil
-}
 
 func newVault(t *testing.T, hex string) *crypto.Vault {
 	t.Helper()
@@ -32,13 +22,17 @@ func newVault(t *testing.T, hex string) *crypto.Vault {
 	return v
 }
 
-func sealedWith(t *testing.T, v *crypto.Vault) sealedKeys {
+// sealedWith is a keys repo whose platform signing key is sealed by v.
+func sealedWith(t *testing.T, v *crypto.Vault) ports.CryptoKeysRepo {
 	t.Helper()
 	kp, err := v.GenerateKeyPair(string(models.SigningCryptoKeyType))
 	if err != nil {
 		t.Fatalf("GenerateKeyPair: %v", err)
 	}
-	return sealedKeys{key: models.CryptoKey{EncryptedPrivateKey: kp.EncryptedPrivate}}
+	keys := mock.Mock[ports.CryptoKeysRepo](mock.NewMockController(t))
+	_ = mock.When(keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Equal[*uuid.UUID](nil))).
+		ThenReturn(&models.CryptoKey{EncryptedPrivateKey: kp.EncryptedPrivate}, nil)
+	return keys
 }
 
 func TestCheckMasterKeyOpensKeysSealedWithIt(t *testing.T) {
