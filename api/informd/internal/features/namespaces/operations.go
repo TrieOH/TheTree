@@ -36,65 +36,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) CreateNamespaceForm(ctx context.Context, title string, namespaceID uuid.UUID) (*models.Form, error) {
-	namespace, err := o.Namespaces.GetByID(ctx, namespaceID)
-	if err != nil {
-		return nil, err
-	}
-
-	ident, err := o.Authz.Namespace(ctx, namespace.ID, models.NamespaceMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	form := &models.Form{
-		NamespaceID: &namespaceID,
-		OwnerID:     namespace.OwnerID,
-		CreatedBy:   ident.Sub.ID,
-		Title:       title,
-		Status:      models.FormStatusDraft,
-	}
-	err = validator.Validate(form)
-	if err != nil {
-		return nil, err
-	}
-
-	created, err := o.Forms.Create(ctx, *form)
-	if err != nil {
-		return nil, err
-	}
-
-	return created, nil
-}
-
-func (o *Operations) ListNamespaceArchivedForms(ctx context.Context, namespaceID uuid.UUID) (forms []models.Form, err error) {
-	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	forms, err = o.Forms.ListFromNamespaceArchived(ctx, namespaceID)
-	if err != nil {
-		return nil, err
-	}
-
-	return forms, nil
-}
-
-func (o *Operations) ListNamespaceForms(ctx context.Context, namespaceID uuid.UUID) (forms []models.Form, err error) {
-	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	forms, err = o.Forms.ListFromNamespace(ctx, namespaceID)
-	if err != nil {
-		return nil, err
-	}
-
-	return forms, nil
-}
-
 func (o *Operations) ListNamespaceMembers(ctx context.Context, namespaceID uuid.UUID) (members []models.NamespaceMember, err error) {
 	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
 	if err != nil {

@@ -107,10 +107,7 @@ export const allNamespacesMembersQueryOptions = (namespace_id: string) => {
  */
 export const createFormOnNamespaceFn = createClientOnlyFn(
   (namespace_id: string, formData: FormCreateI) => {
-    return authFetcher.post<FormI>(
-      `/namespaces/${namespace_id}/forms`,
-      formData,
-    );
+    return authFetcher.post<FormI>("/forms", { ...formData, namespace_id });
   },
 );
 
@@ -122,7 +119,9 @@ export const createFormOnNamespaceFn = createClientOnlyFn(
 export const getAllNamespacesFormsFn = createClientOnlyFn(
   async (namespace_id: string) => {
     return itemsOf<FormI>(
-      await tanstackQueryFetcher<unknown>(`/namespaces/${namespace_id}/forms`),
+      await tanstackQueryFetcher<unknown>(
+        `/forms?namespace_id=${encodeURIComponent(namespace_id)}`,
+      ),
     );
   },
 );
@@ -136,7 +135,7 @@ export const getAllNamespacesArchivedFormsFn = createClientOnlyFn(
   async (namespace_id: string) => {
     return itemsOf<FormI>(
       await tanstackQueryFetcher<unknown>(
-        `/namespaces/${namespace_id}/forms/archived`,
+        `/forms/archived?namespace_id=${encodeURIComponent(namespace_id)}`,
       ),
     );
   },

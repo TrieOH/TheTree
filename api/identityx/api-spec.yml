@@ -422,7 +422,7 @@ components:
         path: IdentityX/models
       type: object
       description: Membership of an actor in a project. Mirrors `models.ProjectMember`.
-      required: [project_id, actor_id, role, metadata, joined_at]
+      required: [project_id, actor_id, role, metadata, joined_at, inherited]
       properties:
         project_id:
           $ref: '#/components/schemas/UUID'
@@ -430,6 +430,9 @@ components:
           $ref: '#/components/schemas/UUID'
         role:
           $ref: '#/components/schemas/ProjectRole'
+        inherited:
+          type: boolean
+          description: True when the role comes from the project's organization, not a membership in the project itself.
         metadata:
           type: object
           additionalProperties: true

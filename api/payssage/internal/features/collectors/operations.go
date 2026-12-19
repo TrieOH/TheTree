@@ -49,21 +49,21 @@ func (o *Operations) GetCollector(ctx context.Context, collectorID uuid.UUID) (*
 	return collector, nil
 }
 
-func (o *Operations) ListOrganizationCollectors(ctx context.Context, organizationID uuid.UUID) ([]models.Collector, error) {
-	org, err := o.Orgs.GetByID(ctx, organizationID)
-	if err != nil {
-		return nil, err
+// ListCollectors lists an organization's collectors when organizationID is set,
+// and otherwise the caller's own.
+func (o *Operations) ListCollectors(ctx context.Context, organizationID *uuid.UUID) ([]models.Collector, error) {
+	if organizationID != nil {
+		org, err := o.Orgs.GetByID(ctx, *organizationID)
+		if err != nil {
+			return nil, err
+		}
+		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		return o.Collectors.ListByOrg(ctx, org.ID)
 	}
 
-	_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Collectors.ListByOrg(ctx, org.ID)
-}
-
-func (o *Operations) ListCollectors(ctx context.Context) ([]models.Collector, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err

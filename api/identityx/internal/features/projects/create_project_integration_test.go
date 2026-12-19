@@ -1,4 +1,4 @@
-package organizations_test
+package projects_test
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"uuid"
 
 	"IdentityX/internal/authz"
-	"IdentityX/internal/features/organizations"
+	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testrepos"
@@ -19,11 +19,11 @@ import (
 	"github.com/TrieOH/ts/kit/testdb"
 )
 
-// TestCreateProjectProvisionsKeysRealDB pins the org-project gap fix
-// against a real Postgres (testcontainers): an org-created project must
-// ship with signing and encryption keys in the same transaction, instead
-// of being token-broken until the next boot's catch-up.
-func TestCreateProjectProvisionsKeysRealDB(t *testing.T) {
+// TestCreateOrgProjectRealDB pins org project creation against a real
+// Postgres (testcontainers): the project ships with signing and encryption
+// keys in the same transaction, belongs to the org's owner, and gets no
+// member rows, since org members reach it through their org role.
+func TestCreateOrgProjectRealDB(t *testing.T) {
 	pool := testdb.Postgres(t, "../../../db/migrations")
 	tx := database.NewPGXTxRunner(pool)
 
@@ -39,10 +39,10 @@ func TestCreateProjectProvisionsKeysRealDB(t *testing.T) {
 	}, keys.WithKeyGen(func(models.CryptoKeyType) (*crypto.KeyPair, error) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
-	ops := organizations.New(organizations.Deps{
+	ops := projects.New(projects.Deps{
 		Projects: r.Projects,
-		Actors:   r.Actors,
 		Orgs:     r.Organizations,
+		Actors:   r.Actors,
 		Keys:     keysMgr,
 		Authz:    authzSvc,
 		Tx:       tx,
@@ -80,8 +80,8 @@ func TestCreateProjectProvisionsKeysRealDB(t *testing.T) {
 	})
 
 	slug := randLettersSlug()
-	created, err := ops.CreateOrganizationProject(identCtx, models.CreateOrgProjectInput{
-		OrganizationID: org.ID,
+	created, err := ops.CreateProject(identCtx, models.CreateProjectInput{
+		OrganizationID: &org.ID,
 		Name:           "Proj",
 		BrandSlug:      slug,
 	})
@@ -97,6 +97,29 @@ func TestCreateProjectProvisionsKeysRealDB(t *testing.T) {
 		if key.ExpiresAt == nil {
 			t.Fatalf("%s key has no expiry — the Key-lifecycle module must stamp a lifetime", typ)
 		}
+	}
+
+	if created.OrganizationID == nil || *created.OrganizationID != org.ID {
+		t.Fatalf("project not in the org: %v", created.OrganizationID)
+	}
+	if created.OwnerID != org.OwnerID {
+		t.Fatalf("project owner = %s, want the org owner %s", created.OwnerID, org.OwnerID)
+	}
+	rows, err := r.Projects.ListMembers(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("list member rows: %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("org project got %d member rows, want none", len(rows))
+	}
+
+	listed, err := ops.ListProjects(identCtx, &org.ID)
+	if err != nil || len(listed) != 1 || listed[0].ID != created.ID {
+		t.Fatalf("ListProjects(org) = %v, %v; want the new project", listed, err)
+	}
+	own, err := ops.ListProjects(identCtx, nil)
+	if err != nil || len(own) != 0 {
+		t.Fatalf("ListProjects(nil) = %v, %v; want no personal projects", own, err)
 	}
 }
 

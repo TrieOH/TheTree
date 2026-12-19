@@ -68,6 +68,8 @@ type ProjectMember struct {
 	Role      ProjectRole     `json:"role"`
 	Metadata  json.RawMessage `json:"metadata"`
 	JoinedAt  time.Time       `json:"joined_at"`
+	// Inherited marks a role that comes from the project's organization.
+	Inherited bool `json:"inherited"`
 }
 
 type ProjectOAuthProviders struct {

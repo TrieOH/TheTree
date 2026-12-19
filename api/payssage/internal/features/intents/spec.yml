@@ -6,12 +6,17 @@ paths:
     get:
       tags: [intents]
       operationId: listIntentsByProfile
-      summary: List your payment intents
+      summary: List payment intents
       description: |
-        Lists the payment intents created by the authenticated actor.
+        Without `organization_id`, lists the payment intents created by
+        the authenticated actor. With it, lists the intents raised
+        against the organization's wallets; the actor must belong to the
+        organization.
       security:
         - bearerAuth: []
-      x-problems: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Intents created by the actor
@@ -164,33 +169,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Intent'
-
-  /organizations/{organization_id}/intents:
-    get:
-      tags: [intents]
-      operationId: listOrganizationIntents
-      summary: List organization payment intents
-      description: |
-        Lists the payment intents raised against wallets scoped to the
-        organization. The actor must belong to the organization.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [insufficient-role, not-found]
-      responses:
-        '200':
-          description: Organization intents
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Intent'
 
   /testmode/intents/create:
     post:
