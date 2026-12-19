@@ -47,7 +47,6 @@ func mapPurchase(src sqlc.Purchase) models.Purchase {
 		QRCode:           src.QrCode,
 		QRCodeBase64:     src.QrCodeBase64,
 		ExpiresAt:        src.ExpiresAt,
-		RiverJobID:       src.RiverJobID,
 		CreatedAt:        src.CreatedAt,
 		UpdatedAt:        src.UpdatedAt,
 		DeletedAt:        src.DeletedAt,
@@ -131,7 +130,6 @@ func (repo *Repo) CreatePurchase(ctx context.Context, toCreate *models.Purchase)
 		QrCode:           toCreate.QRCode,
 		QrCodeBase64:     toCreate.QRCodeBase64,
 		ExpiresAt:        toCreate.ExpiresAt,
-		RiverJobID:       toCreate.RiverJobID,
 	})
 	return database.One(result, err, repo.dbe, mapPurchase)
 }
@@ -284,18 +282,6 @@ func (repo *Repo) UpdateStatusIf(ctx context.Context, id uuid.UUID, from, to mod
 		return nil, repo.dbe(err)
 	}
 	return new(mapPurchase(result)), nil
-}
-
-// UpdateRiverJobID links the expiry river job to the purchase (checkout,
-// split 7): the job is enqueued with river.InsertTx inside the checkout tx
-// and this write stores its id so the webhook receiver can cancel it on
-// approve.
-func (repo *Repo) UpdateRiverJobID(ctx context.Context, id uuid.UUID, riverJobID int64) (*models.Purchase, error) {
-	result, err := repo.db(ctx).UpdatePurchaseRiverJob(ctx, sqlc.UpdatePurchaseRiverJobParams{
-		ID:         id,
-		RiverJobID: &riverJobID,
-	})
-	return database.One(result, err, repo.dbe, mapPurchase)
 }
 
 // AttachIntent stores the Payssage intent on the purchase after the intent

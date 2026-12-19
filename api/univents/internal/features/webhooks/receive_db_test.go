@@ -129,7 +129,6 @@ func seedPendingPurchase(t *testing.T, r *testrepos.Repos, fx dbFixture, runner 
 	ctx := context.Background()
 	purchaserID := uuid.New()
 	intentID := uuid.New()
-	jobID := int64(99) // a legacy river expiry job id; nothing reads it now
 	var seed pendingPurchaseSeed
 	seed.intentID = intentID
 
@@ -142,7 +141,6 @@ func seedPendingPurchase(t *testing.T, r *testrepos.Repos, fx dbFixture, runner 
 			Currency:         "BRL",
 			ExpiresAt:        time.Now().Add(10 * time.Minute),
 			PayssageIntentID: &intentID,
-			RiverJobID:       &jobID,
 		})
 		if err != nil {
 			return err

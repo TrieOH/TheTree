@@ -73,7 +73,6 @@ func seedExpiring(t *testing.T, r *testrepos.Repos, status models.PurchaseStatus
 		t.Fatalf("seed variant: %v", err)
 	}
 	purchaserID := uuid.New()
-	jobID := int64(1)
 	purchase, err := r.Purchases.CreatePurchase(ctx, &models.Purchase{
 		EditionID:   edition.ID,
 		PurchaserID: purchaserID,
@@ -81,7 +80,6 @@ func seedExpiring(t *testing.T, r *testrepos.Repos, status models.PurchaseStatus
 		TotalCents:  6000,
 		Currency:    "BRL",
 		ExpiresAt:   time.Now().Add(10 * time.Minute),
-		RiverJobID:  &jobID,
 	})
 	if err != nil {
 		t.Fatalf("seed purchase: %v", err)
