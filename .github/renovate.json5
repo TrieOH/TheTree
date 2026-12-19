@@ -147,6 +147,15 @@
       allowedVersions: '<1.169.0',
     },
     {
+      // Prod runs on Neon (Postgres 19), which never upgrades major versions in
+      // place (requires new projects + migration). Keep dev on the same major,
+      // and avoid silently initializing empty PGDATA/<major> subdirs locally.
+      matchManagers: ['docker-compose'],
+      matchDepNames: ['postgres'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
       matchManagers: ['github-actions'],
       groupName: 'github actions',
     },
