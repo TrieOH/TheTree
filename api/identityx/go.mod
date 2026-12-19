@@ -11,7 +11,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/ovechkin-dm/mockio/v2 v2.0.5
-	golang.org/x/net v0.64.0
+	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	pgregory.net/rapid v1.3.0
 	resty.dev/v3 v3.0.0-rc.4
