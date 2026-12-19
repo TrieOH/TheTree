@@ -85,11 +85,14 @@ function stubApis(options: { coldStarts?: "ok" | "missing"; grafana?: "ok" | "do
               { count: 10, dimensions: { datetimeHour: "2026-11-04T17:00:00Z", clientRequestHTTPHost: "api.payssage.trieoh.com", edgeResponseStatus: 502 } },
               { count: 20, dimensions: { datetimeHour: "2026-11-04T16:00:00Z", clientRequestHTTPHost: "api.identityx.trieoh.com", edgeResponseStatus: 200 } },
               { count: 1, dimensions: { datetimeHour: "2026-11-04T16:00:00Z", clientRequestHTTPHost: "api.identityx.trieoh.com", edgeResponseStatus: 504 } },
+              // A Worker's own cache lookup that missed: not client traffic.
+              { count: 8, cacheLookup: true, dimensions: { datetimeHour: "2026-11-04T16:00:00Z", clientRequestHTTPHost: "api.identityx.trieoh.com", edgeResponseStatus: 504 } },
             ]
           : [];
+        const clientOnly = query.includes('requestSource_neq: "edgeWorkerCacheAPI"');
         // Like the real API, only the hours inside the queried window.
         const inWindow = groups.filter(
-          (g) => g.dimensions.datetimeHour >= variables.since.replace(".000Z", "Z") && g.dimensions.datetimeHour < variables.until,
+          (g) => !(clientOnly && "cacheLookup" in g) && g.dimensions.datetimeHour >= variables.since.replace(".000Z", "Z") && g.dimensions.datetimeHour < variables.until,
         );
         return Response.json({ data: { viewer: { zones: [{ httpRequestsAdaptiveGroups: inWindow }] } } });
       }
