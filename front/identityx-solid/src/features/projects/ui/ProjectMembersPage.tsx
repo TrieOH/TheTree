@@ -18,7 +18,14 @@ export function ProjectMembersPage(props: {
   return (
     <>
       <Panel query={query}>
-        {(items) => <Members onAdd={() => setCreating(true)} data={items()} />}
+        {(items) => (
+          <Members
+            projectId={props.projectId}
+            organizationId={props.organizationId}
+            onAdd={() => setCreating(true)}
+            data={items()}
+          />
+        )}
       </Panel>
       <Show keyed when={creating() && props.projectId}>
         {(projectId) => (

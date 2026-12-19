@@ -243,6 +243,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                           >
                             <Members
                               organization
+                              organizationId={props.organizationId}
                               data={membersQuery().data ?? []}
                               hideHeading
                               onAdd={() => setAddingMember(true)}

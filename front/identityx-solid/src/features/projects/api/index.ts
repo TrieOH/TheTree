@@ -9,7 +9,7 @@ import type {
   Project,
   ProjectMember,
 } from "@trieoh/identityx-api/schemas";
-import { loadResources, type Resource } from "../ui/Resources";
+import { loadResources, type Resource } from "./resources";
 import { projectKeys } from "./query-keys";
 
 import { organizationProjectsQueryOptions } from "@/features/organizations/api";

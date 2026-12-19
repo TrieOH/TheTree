@@ -7,6 +7,7 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
   Avatar,
   Badge,
+  Button,
   Card,
   Combobox,
   CopyButton,
@@ -23,6 +24,8 @@ import Users from "~icons/lucide/users";
 import Crown from "~icons/lucide/crown";
 import Shield from "~icons/lucide/shield";
 import User from "~icons/lucide/user";
+import Trash2 from "~icons/lucide/trash-2";
+import { RemoveMemberDialog } from "./RemoveMemberDialog";
 import {
   actorProfilesQueryOptions,
   profileDisplayName,
@@ -70,12 +73,19 @@ function RoleIcon(props: { role: string }) {
 
 export function Members(props: {
   organization?: boolean;
+  organizationId?: string;
+  projectId?: string;
   data: MemberItem[];
   hideHeading?: boolean;
   onAdd?: () => void;
 }) {
   const { auth } = useAuth();
   const [roleFilter, setRoleFilter] = createSignal("");
+  const [removing, setRemoving] = createSignal<MemberItem>();
+  const canRemove = (item: MemberItem) =>
+    Boolean(props.projectId || props.organizationId) &&
+    item.actor_id !== currentActorId() &&
+    item.role.toLowerCase() !== "owner";
 
   const currentActorId = () => auth.profile()?.id;
 
@@ -187,6 +197,7 @@ export function Members(props: {
   );
 
   return (
+    <>
     <Records<MemberItem>
       title={props.organization ? "Organization members" : "Members"}
       hideHeading={props.hideHeading}
@@ -228,7 +239,20 @@ export function Members(props: {
                   </div>
                   <div class={directoryCardFooter + " flex-wrap"}>
                     {roleCell(item)}
-                    <span>Joined {date(item.joined_at)}</span>
+                    <div class="flex items-center gap-2">
+                      <span>Joined {date(item.joined_at)}</span>
+                      <Show when={canRemove(item)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label="Remove member"
+                          class="text-destructive hover:text-destructive"
+                          onClick={() => setRemoving(item)}
+                        >
+                          <Trash2 class="size-4" aria-hidden="true" />
+                        </Button>
+                      </Show>
+                    </div>
                   </div>
                 </Card>
               ),
@@ -288,7 +312,37 @@ export function Members(props: {
           class: "text-muted-foreground",
           cell: (item) => date(item.joined_at),
         },
+        {
+          id: "actions",
+          header: "",
+          class: "w-px whitespace-nowrap text-right",
+          cell: (item) => (
+            <Show when={canRemove(item)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="Remove member"
+                class="text-destructive hover:text-destructive"
+                onClick={() => setRemoving(item)}
+              >
+                <Trash2 class="size-4" aria-hidden="true" />
+              </Button>
+            </Show>
+          ),
+        },
       ]}
     />
+    <Show keyed when={removing()}>
+      {(member) => (
+        <RemoveMemberDialog
+          member={member}
+          label={nameOf(member) ?? member.actor_id.slice(0, 8) + "…"}
+          projectId={props.projectId}
+          organizationId={props.organizationId}
+          close={() => setRemoving(undefined)}
+        />
+      )}
+    </Show>
+    </>
   );
 }
