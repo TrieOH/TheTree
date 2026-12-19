@@ -1,22 +1,24 @@
 import { context, propagation, ROOT_CONTEXT, SpanStatusCode, trace, type Context, type Span } from "@opentelemetry/api"
 import { resourceFromAttributes } from "@opentelemetry/resources"
 import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions"
+import { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } from "@opentelemetry/core"
 import {
   BatchSpanProcessor,
+  StackContextManager,
+  TracerProvider,
   type ReadableSpan,
   type SpanExporter,
   type SpanProcessor,
-} from "@opentelemetry/sdk-trace-base"
-import { StackContextManager, WebTracerProvider } from "@opentelemetry/sdk-trace-web"
+} from "@opentelemetry/sdk-trace"
 import { FetchInstrumentation } from "@opentelemetry/instrumentation-fetch"
 import { registerInstrumentations } from "@opentelemetry/instrumentation"
-import { JsonTraceSerializer } from "@opentelemetry/otlp-transformer/build/src/trace/json/trace"
+import { JsonTraceSerializer } from "@opentelemetry/otlp-transformer"
 
 import { TRACES_INGEST_PATH } from "./constants"
 
 const tracer = trace.getTracer("trieoh-front")
 
-let provider: WebTracerProvider | undefined
+let provider: TracerProvider | undefined
 let pageSpan: Span | undefined
 let pagePath: string | undefined
 let pageSpanEnded = false
@@ -214,17 +216,26 @@ export function initBrowserTracing(
     `${window.location.origin}${TRACES_INGEST_PATH}`,
   )
 
-  const processor = new BatchSpanProcessor(exporter, {
+  const processor = new BatchSpanProcessor({
+    exporter,
     maxExportBatchSize: 30,
     scheduledDelayMillis: 5000,
   })
 
-  provider = new WebTracerProvider({
+  provider = new TracerProvider({
     resource: browserTracingResource(serviceName),
     spanProcessors: [new ComponentSpanProcessor(processor)],
   })
 
-  provider.register({ contextManager: new PageContextManager() })
+  // sdk-trace 3.x has no WebTracerProvider.register(): wire what it did by hand
+  // (context manager, W3C trace-context + baggage propagation, global provider).
+  context.setGlobalContextManager(new PageContextManager().enable())
+  propagation.setGlobalPropagator(
+    new CompositePropagator({
+      propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+    }),
+  )
+  trace.setGlobalTracerProvider(provider)
 
   initSessionTrace()
   startPageTrace()
