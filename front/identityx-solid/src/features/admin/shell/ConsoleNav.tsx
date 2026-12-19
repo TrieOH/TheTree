@@ -139,68 +139,49 @@ export function ConsoleNav(
       footer={
         <Show when={props.project}>
           {(project) => (
-            <div class="px-1 pb-2">
-              <div
-                class={cn(
-                  "text-xs text-muted-foreground",
-                  props.drawer
-                    ? "mb-2 border-t border-border px-2 pt-2"
-                    : "mt-2 mb-3 rounded-lg border border-border bg-background/60 px-3 py-2.5",
-                )}
-              >
-                <div class="flex items-center justify-between">
-                  <span class="shrink-0">Project ID</span>
-                  <Show when={props.drawer}>
-                    <span
-                      class="mx-2 truncate font-mono text-foreground"
-                      title={project().id}
-                    >
-                      {project().id.length > 15
-                        ? project().id.slice(0, 8) +
-                          "…" +
-                          project().id.slice(-4)
-                        : project().id}
-                    </span>
-                  </Show>
-                  <CopyButton
-                    text={project().id}
-                    label="Copy project ID"
-                    copiedLabel="Copied"
-                  />
-                </div>
-                <Show when={!props.drawer}>
-                  <p
-                    class="break-all font-mono text-[11px] leading-relaxed text-foreground"
-                    title={project().id}
-                  >
-                    {project().id}
-                  </p>
-                </Show>
-                <Show when={project().domain}>
-                  <div
-                    class={
-                      props.drawer
-                        ? "mt-1 flex items-center justify-between gap-2"
-                        : ""
+            <div class="border-t border-border/70 px-3 py-2 text-[11px] text-muted-foreground">
+              <div class="flex items-center justify-between gap-2">
+                <span class="shrink-0">ID</span>
+                <span
+                  class="min-w-0 truncate font-mono text-foreground/80"
+                  title={project().id}
+                >
+                  {project().id.length > 15
+                    ? `${project().id.slice(0, 8)}…${project().id.slice(-4)}`
+                    : project().id}
+                </span>
+                <CopyButton
+                  text={project().id}
+                  label="Copy project ID"
+                  copiedLabel="Copied"
+                />
+              </div>
+              <Show when={project().domain}>
+                <div class="mt-1 flex items-center justify-between gap-2">
+                  <span class="min-w-0 truncate" title={project().domain ?? ""}>
+                    {project().domain}
+                  </span>
+                  <span
+                    class="inline-flex shrink-0 items-center gap-1 text-[10px]"
+                    title={
+                      project().domain_verified_at
+                        ? "Domain verified"
+                        : "Domain unverified"
                     }
                   >
-                    <p
-                      class={
-                        props.drawer
-                          ? "truncate"
-                          : "mt-3 truncate border-t border-border pt-3"
-                      }
-                    >
-                      {project().domain}
-                    </p>
-                    <p class={props.drawer ? "shrink-0" : "mt-1"}>
-                      {project().domain_verified_at
-                        ? "Verified"
-                        : "Unverified"}
-                    </p>
-                  </div>
-                </Show>
-              </div>
+                    <span
+                      class={cn(
+                        "size-1.5 rounded-full",
+                        project().domain_verified_at
+                          ? "bg-success"
+                          : "bg-warning",
+                      )}
+                      aria-hidden="true"
+                    />
+                    {project().domain_verified_at ? "Verified" : "Unverified"}
+                  </span>
+                </div>
+              </Show>
             </div>
           )}
         </Show>
