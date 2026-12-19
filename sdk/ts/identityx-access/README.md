@@ -5,7 +5,7 @@ TypeScript SDK focused on IdentityX API keys and project actors.
 ## Install
 
 ```bash
-pnpm add @trieoh/identityx-access-sdk-ts
+bun add @trieoh/identityx-access-sdk-ts
 ```
 
 ## Usage

@@ -2,7 +2,7 @@
 # metric SOURCE NAME VALUE [label=value ...]
 #
 # Records one number about the current step, e.g.
-#   metric setup/node pnpm_downloaded 1129
+#   metric setup/bun bun_installed 1129
 #   metric go/test tests_failed 0 mode=short
 # Lines go to $RUNNER_TEMP/ci-metrics.jsonl; the job's metrics/flush step
 # uploads them and release/report ships them to the portal (D1 ci_metrics),

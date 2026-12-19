@@ -115,8 +115,8 @@ jobs:
         with:
           cache-scope: fronts
 
-      - name: Setup Node + pnpm
-        uses: ./.github/actions/setup/node
+      - name: Setup Bun
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
 
@@ -124,7 +124,7 @@ jobs:
         if: matrix.worker
         uses: ./.github/actions/front/generate
         with:
-          package: ${{ matrix.package }}
+          dir: ${{ matrix.dir }}
 
       - name: Lint
         uses: ./.github/actions/front/check
@@ -158,22 +158,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Node + pnpm
-        uses: ./.github/actions/setup/node
+      - name: Setup Bun
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
 
       - name: Build SDKs and libs
-        run: pnpm -r --filter './sdk/ts/*' --filter './lib/ts/*' --if-present run build
+        run: bun --bun run --if-present --filter './sdk/ts/*' --filter './lib/ts/*' build
 
       - name: Test SDKs and libs
-        run: pnpm -r --filter './sdk/ts/*' --filter './lib/ts/*' --if-present run test
+        run: bun --bun run --if-present --filter './sdk/ts/*' --filter './lib/ts/*' test
 
       # the Workers in front of each backend's container
       - name: Typecheck container Workers
         run: |
           set -euo pipefail
           for svc in identityx informd payssage univents; do
-            pnpm -F "$svc-cloudflare" exec wrangler types
-            pnpm -F "$svc-cloudflare" tsc
+            (cd "api/$svc/cloudflare" && bun --bun x wrangler types)
+            bun --bun run --filter "$svc-cloudflare" tsc
           done

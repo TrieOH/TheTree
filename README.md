@@ -25,11 +25,11 @@ docs/         ADRs, onboarding docs, plans
 e2e/          End-to-end tests
 ```
 
-A TypeScript package's name says which framework it may use: `-react`, `-solid`, or no suffix for neither. `pnpm check:boundaries` fails when one imports across that line. The [repo tour](https://portal.trieoh.com/docs/onboarding/repo-tour) has the rest.
+A TypeScript package's name says which framework it may use: `-react`, `-solid`, or no suffix for neither. `bun check:boundaries` fails when one imports across that line. The [repo tour](https://portal.trieoh.com/docs/onboarding/repo-tour) has the rest.
 
 ## Running it
 
-You need Go, Node, pnpm, Docker and `just`. `just setup` installs the other tools, at the versions in `tools.versions`.
+You need Go, Bun, Docker and `just`. `just setup` installs the other tools, at the versions in `tools.versions`.
 
 ```sh
 cp .example.env .env
@@ -37,10 +37,10 @@ for api in identityx univents payssage informd; do
   cp api/$api/.example.env api/$api/.env
 done
 
-pnpm install    # packages and git hooks
+bun install     # packages and git hooks
 just gen        # generated code
 just up         # databases, the four APIs, file storage, Mailpit
-pnpm univents dev
+bun univents dev
 ```
 
 The env files need a few values filled in first. [Local setup](https://portal.trieoh.com/docs/onboarding/local-setup) lists them, along with the ports.
@@ -53,12 +53,12 @@ The env files need a few values filled in first. [Local setup](https://portal.tr
 | --- | --- |
 | Start or stop everything | `just up` / `just down` |
 | Run one API (and the ones it calls) | `just run <api>` |
-| Run one app | `pnpm <app> dev` |
+| Run one app | `bun <app> dev` |
 | Migrate a database | `just migrate <api>` |
 | Rebuild generated code | `just gen` |
 | Go tests | `just test <api>` |
 | Go lint | `just lint <api>` |
-| Typecheck the apps | `pnpm -r tsc` |
+| Typecheck the apps | `bun tsc` |
 
 Generated code (sqlc, oapi-codegen, the TS clients, Workers types) is never committed. Run `just gen` after you change a spec or a query.
 

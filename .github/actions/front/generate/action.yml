@@ -3,10 +3,10 @@ description: >
   The gitignored generated code a front needs: the bundled specs
   (`ts gen --spec-only`), the orval TS clients in lib/ts/<svc>/client (`just
   gen-ts`) and worker-configuration.d.ts (`just gen-cf`). Requires setup/go
-  and setup/node with the workspace installed.
+  and setup/bun with the workspace installed.
 inputs:
-  package:
-    description: the front's pnpm package name, e.g. portal
+  dir:
+    description: the front's package dir, e.g. front/portal
     required: true
 runs:
   using: composite
@@ -14,7 +14,7 @@ runs:
     - name: Generate
       shell: bash
       env:
-        PACKAGE: ${{ inputs.package }}
+        DIR: ${{ inputs.dir }}
       run: |
         set -euo pipefail
         # Every folder of api/ with an api-spec.yml is a backend (ADR-0025).
@@ -27,5 +27,5 @@ runs:
           export SPEC_VERSION
           go run "github.com/TrieOH/ts/cmd/ts@v${TS_VERSION}" gen --spec-only "api/$svc"
         done
-        pnpm orval
-        pnpm -F "$PACKAGE" exec wrangler types --strict-vars=false
+        bun --bun run orval
+        (cd "$DIR" && bun --bun x wrangler types --strict-vars=false)

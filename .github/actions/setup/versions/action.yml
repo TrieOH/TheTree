@@ -1,7 +1,7 @@
 name: Load tool versions
 description: >
   tools.versions → GITHUB_ENV, so later steps read the pins (GO_VERSION,
-  NODE_VERSION, SQLC_VERSION, ...). Every setup/* action calls it; loading
+  SQLC_VERSION, ...). Every setup/* action calls it; loading
   twice in one job is a no-op.
 runs:
   using: composite

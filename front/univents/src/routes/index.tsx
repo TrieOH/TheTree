@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { z } from "zod";
+import * as z from "zod";
 import { useHomeEasterEgg } from "@/features/home-easter-egg/use-home-easter-egg";
 import { cn } from "@/shared/lib/utils";
 import { Logo } from "@/shared/ui/logo";

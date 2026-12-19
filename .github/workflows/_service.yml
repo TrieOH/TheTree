@@ -166,9 +166,9 @@ jobs:
       # Background work, so it overlaps the build and the smoke test: the
       # Worker package's install (wrangler and what the Worker bundles) and
       # the smoke test's Postgres image.
-      - name: Setup Node + pnpm
+      - name: Setup Bun
         if: steps.guard.outputs.superseded != 'true'
-        uses: ./.github/actions/setup/node
+        uses: ./.github/actions/setup/bun
         with:
           install: background
           filter: ./api/${{ env.SERVICE }}/cloudflare

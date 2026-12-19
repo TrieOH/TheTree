@@ -4,7 +4,7 @@
 //
 //   git fetch --tags
 //   node scripts/backfill-github.mjs > /tmp/backfill.sql
-//   pnpm exec wrangler d1 execute portal --remote --file /tmp/backfill.sql
+//   bun x wrangler d1 execute portal --remote --file /tmp/backfill.sql
 //
 // Needs `gh` logged in. Every statement only inserts what's missing, so a
 // rerun or a race with the live webhook never overwrites newer data. Past

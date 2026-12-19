@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ModernVerifyEmail } from "@trieoh/identityx-sdk-ts-react";
-import { z } from "zod";
+import * as z from "zod";
 import { AuthActionPage } from "@/features/auth/ui/auth-action-page";
 
 export const Route = createFileRoute("/auth/verify-email")({

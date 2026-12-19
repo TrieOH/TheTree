@@ -1,0 +1,23 @@
+[install]
+# Refuse anything published less than a day ago. Renovate waits as long
+# (.github/renovate.json5), so it never proposes a version this would block.
+minimumReleaseAge = 86400
+# shiki ships its packages together and the docs track it closely. Bun lists
+# no glob form for this, so every @shikijs package is named.
+minimumReleaseAgeExcludes = [
+  "shiki",
+  "@shikijs/core",
+  "@shikijs/engine-javascript",
+  "@shikijs/engine-oniguruma",
+  "@shikijs/langs",
+  "@shikijs/primitive",
+  "@shikijs/rehype",
+  "@shikijs/themes",
+  "@shikijs/types",
+  "@shikijs/vscode-textmate",
+]
+
+[run]
+# Run every script and tool on Bun, even where Node is installed: a `node` in
+# a script or shebang is Bun.
+bun = true

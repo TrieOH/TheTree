@@ -19,8 +19,8 @@
   semanticCommitScope: 'root',
   commitBody: null,
 
-  // pnpm refuses anything younger than 1 day (minimumReleaseAge: 1440 in
-  // pnpm-workspace.yaml). Wait at least as long, and don't even open the PR
+  // Bun refuses anything younger than 1 day (minimumReleaseAge in
+  // bunfig.toml). Wait at least as long, and don't even open the PR
   // until it's old enough, or the lockfile update fails.
   minimumReleaseAge: '1 day',
   internalChecksFilter: 'strict',
@@ -73,7 +73,7 @@
       extractVersion: '^v(?<version>.+)$',
     },
     {
-      // Same exclusions as pnpm's minimumReleaseAgeExclude.
+      // Same exclusions as bunfig.toml's minimumReleaseAgeExcludes.
       matchPackageNames: ['@trieoh/**', 'shiki', '@shikijs/**'],
       minimumReleaseAge: null,
     },
@@ -96,13 +96,13 @@
       groupName: 'go modules',
     },
     {
-      matchManagers: ['npm'],
-      groupName: 'pnpm',
+      matchManagers: ['bun'],
+      groupName: 'bun',
     },
     {
       // On 0.x a minor bump may break the API: each one gets its own PR,
       // after a tick in the Dependency Dashboard, like majors.
-      matchManagers: ['npm'],
+      matchManagers: ['bun'],
       matchCurrentVersion: '/^[~^]?0\\./',
       matchUpdateTypes: ['minor'],
       groupName: null,
@@ -110,7 +110,7 @@
     },
     {
       // Released together; bumping one alone breaks the others.
-      matchManagers: ['npm'],
+      matchManagers: ['bun'],
       matchPackageNames: ['@opentelemetry/**'],
       matchCurrentVersion: '/^[~^]?0\\./',
       matchUpdateTypes: ['minor'],
@@ -118,25 +118,25 @@
     },
     {
       // One PR per npm major, so each can be fixed and merged on its own.
-      matchManagers: ['npm'],
+      matchManagers: ['bun'],
       matchUpdateTypes: ['major'],
       groupName: null,
     },
     {
-      matchManagers: ['npm'],
+      matchManagers: ['bun'],
       matchPackageNames: ['@opentelemetry/**'],
       matchUpdateTypes: ['major'],
       groupName: 'opentelemetry (major)',
     },
     {
       // These overrides pin the Solid 1 that TanStack devtools are built on.
-      matchManagers: ['npm'],
+      matchManagers: ['bun'],
       matchDepNames: ['/>solid-js$/'],
       matchUpdateTypes: ['major'],
       enabled: false,
     },
     {
-      // New lint rules come with fixes to the code; keep them out of the pnpm group.
+      // New lint rules come with fixes to the code; keep them out of the bun group.
       matchPackageNames: ['@biomejs/**'],
       groupName: 'biome',
     },

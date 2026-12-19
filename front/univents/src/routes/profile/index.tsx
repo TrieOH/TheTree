@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod";
 import { requireAuth } from "@/features/auths/lib/route-guard";
 
 const profileSearchSchema = z.object({

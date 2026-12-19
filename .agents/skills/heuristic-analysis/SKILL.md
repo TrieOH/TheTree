@@ -71,7 +71,7 @@ All deliverables live **outside** `TheTree` in `~/TrieOHHeuristics/` (git repo `
    docker compose up --build --detach <svc>
    ```
    *(If the service depends on IdentityX or Payssage, bootstrap those first following their sibling skills in `.agents/skills/`.)*
-4. Run `just gen-ts` if OpenAPI specs changed, then start the frontend dev server (`pnpm -F <front-pkg> dev`) as a background daemon and verify both API health and frontend HTTP 200.
+4. Run `just gen-ts` if OpenAPI specs changed, then start the frontend dev server (`bun run --filter <front-pkg> dev`) as a background daemon and verify both API health and frontend HTTP 200.
 
 ### Phase 2 — Explore & Execute Tasks in the T3 Browser
 

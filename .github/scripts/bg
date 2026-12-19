@@ -3,7 +3,7 @@
 # bg wait NAME [NAME...]       wait for each, print its log, fail if it failed
 # bg wait --soft NAME...       same, but a failed task is only a warning
 #
-# For work a job can overlap with its next steps (pnpm install during the
+# For work a job can overlap with its next steps (bun install during the
 # image build, the Cloudflare push during the smoke test). A background task
 # outlives the step that starts it and inherits that step's env. `wait`
 # records how long it blocked (metric bg/waited_seconds), so the portal shows

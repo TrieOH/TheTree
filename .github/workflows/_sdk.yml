@@ -43,8 +43,8 @@ jobs:
         with:
           expect: sdk
 
-      - name: Setup Node + pnpm
-        uses: ./.github/actions/setup/node
+      - name: Setup Bun
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
           filter: ./${{ steps.tag.outputs.dir }}
@@ -54,7 +54,7 @@ jobs:
         uses: ./.github/actions/scan/trivy
         with:
           mode: start
-          paths: ${{ steps.tag.outputs.dir }} pnpm-lock.yaml
+          paths: ${{ steps.tag.outputs.dir }} bun.lock
 
       - name: Version guard
         uses: ./.github/actions/sdk/version-guard
@@ -65,7 +65,7 @@ jobs:
       - name: Build
         env:
           PACKAGE: ${{ steps.tag.outputs.package }}
-        run: pnpm -F "$PACKAGE" build
+        run: bun --bun run --filter "$PACKAGE" build
 
       - name: Trivy
         if: steps.tag.outputs.lane == 'full'

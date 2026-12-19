@@ -10,7 +10,7 @@ export function Installation() {
       <CodeBlock
         filename="Terminal"
         format={false}
-        code={'pnpm add "@trieoh/ui-solid@workspace:*"'}
+        code={'bun add "@trieoh/ui-solid@workspace:*"'}
       />
       <p class="my-3.5 text-xs leading-[1.7] text-muted-foreground">
         Importe a integração com o Tailwind na folha de estilos principal.

@@ -28,7 +28,7 @@ outputs:
     description: the tag's version, e.g. v1.2.3
     value: ${{ steps.tag.outputs.version }}
   package:
-    description: the pnpm package name (empty for services)
+    description: the workspace package name (empty for services)
     value: ${{ steps.tag.outputs.package }}
   dir:
     description: where the artifact lives, e.g. api/identityx, front/univents-solid

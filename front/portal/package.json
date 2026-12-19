@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "serve": "vite preview",
-    "test": "pnpm run \"/^test:(workers|ui)$/\"",
+    "test": "bun run test:workers && bun run test:ui",
     "test:workers": "vitest run --config vitest.workers.config.ts",
     "test:ui": "vitest run --config vite.config.ts --passWithNoTests",
     "test:watch": "vitest --config vite.config.ts --passWithNoTests",
@@ -17,7 +17,7 @@
     "tsc": "tsc --noEmit",
     "db:migrate": "wrangler d1 migrations apply portal --remote",
     "db:migrate:local": "wrangler d1 migrations apply portal --local",
-    "deploy": "pnpm build && wrangler deploy --config wrangler.jsonc",
+    "deploy": "bun run build && wrangler deploy --config wrangler.jsonc",
     "cf-typegen": "wrangler types"
   },
   "devDependencies": {

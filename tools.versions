@@ -1,5 +1,5 @@
 # Single source of truth for every pinned toolchain and tool version
-# (pnpm itself is pinned by package.json's packageManager).
+# (Bun itself is pinned by package.json's packageManager).
 # Read by the justfile (dotenv), the api/<svc>/Dockerfiles (sourced, plus the
 # GO_VERSION build arg) and CI (.github/actions/* load it into GITHUB_ENV).
 # Bare versions, no leading v. Bump here only; keep the go.work/go.mod `go`
@@ -7,8 +7,6 @@
 # The `# renovate:` lines tell Renovate where each pin comes from.
 # renovate: datasource=golang-version depName=go
 GO_VERSION=1.27.5
-# renovate: datasource=node-version depName=node
-NODE_VERSION=26
 # renovate: datasource=github-releases depName=sqlc-dev/sqlc
 SQLC_VERSION=1.31.1
 # renovate: datasource=go depName=github.com/pressly/goose/v3

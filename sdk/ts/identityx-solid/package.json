@@ -19,9 +19,9 @@
     "styles.d.ts"
   ],
   "scripts": {
-    "build": "pnpm run clean && pnpm exec vite build && pnpm exec tsc -p tsconfig.types.json && mkdir -p dist/solid/components && cp src/solid/components/tailwind.css dist/solid/components/tailwind.css",
+    "build": "bun run clean && vite build && tsc -p tsconfig.types.json && mkdir -p dist/solid/components && cp src/solid/components/tailwind.css dist/solid/components/tailwind.css",
     "clean": "rm -rf dist",
-    "typecheck": "pnpm exec tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit"
   },
   "peerDependencies": {
     "@solidjs/web": "catalog:solid",

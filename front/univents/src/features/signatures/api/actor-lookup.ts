@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createIdentityXAccessClient } from "@trieoh/identityx-access-sdk-ts";
-import { z } from "zod";
+import * as z from "zod";
 import { env } from "@/env";
 import { preventResponseCaching } from "@/shared/lib/http-cache";
 

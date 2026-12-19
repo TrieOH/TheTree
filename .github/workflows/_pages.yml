@@ -48,8 +48,8 @@ jobs:
         with:
           expect: pages
 
-      - name: Setup Node + pnpm
-        uses: ./.github/actions/setup/node
+      - name: Setup Bun
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
           filter: ./${{ steps.tag.outputs.dir }}
@@ -59,7 +59,7 @@ jobs:
         uses: ./.github/actions/scan/trivy
         with:
           mode: start
-          paths: ${{ steps.tag.outputs.dir }} pnpm-lock.yaml
+          paths: ${{ steps.tag.outputs.dir }} bun.lock
 
       - name: Lint
         if: steps.tag.outputs.lane == 'full'
@@ -113,9 +113,9 @@ jobs:
           artifact: ${{ env.ARTIFACT }}
           version: ${{ env.VERSION }}
 
-      - name: Setup Node + pnpm
+      - name: Setup Bun
         if: steps.guard.outputs.superseded != 'true'
-        uses: ./.github/actions/setup/node
+        uses: ./.github/actions/setup/bun
         with:
           install: 'true'
           filter: ./${{ env.DIR }}
