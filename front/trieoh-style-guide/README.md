@@ -5,8 +5,8 @@ de `@trieoh/ui-solid`. Inclui paleta com cópia de tokens, tipografia,
 espaçamentos, formas e composição. O tema acompanha o sistema e permite uma
 escolha manual persistida no navegador.
 
-- Desenvolvimento: `pnpm --filter @trieoh/trieoh-style-guide dev` (porta 3006).
-- Build: `pnpm --filter @trieoh/trieoh-style-guide build`.
+- Desenvolvimento: `bun run --filter @trieoh/trieoh-style-guide dev` (porta 3006).
+- Build: `bun run --filter @trieoh/trieoh-style-guide build`.
 - Deploy: tag `pages/trieoh-style-guide/v0.1.0`.
 - Criação inicial: projeto Pages / Direct Upload chamado `trieoh-style-guide`,
   com branch de produção `main`.

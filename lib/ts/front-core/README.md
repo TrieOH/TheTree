@@ -21,4 +21,4 @@ import { withSpan } from "@trieoh/front-core/tracing/browser";
 ```
 
 The name suffix is the framework contract — see *Package boundaries* in the root
-`README.md`, enforced by `pnpm check:boundaries`.
+`README.md`, enforced by `bun check:boundaries`.

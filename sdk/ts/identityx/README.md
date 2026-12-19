@@ -17,7 +17,7 @@ browser app and an app whose tokens never reach the browser.
 ## Installation
 
 ```bash
-pnpm add @trieoh/identityx-sdk-ts
+bun add @trieoh/identityx-sdk-ts
 ```
 
 ## Configuration

@@ -55,8 +55,8 @@ Serves the production build locally.
 
 Runs both suites:
 
-- `pnpm test:ui` — Solid component tests in `tests/ui/` (jsdom).
-- `pnpm test:workers` — Worker/handler tests in `tests/workers/` (real `workerd`
+- `bun run test:ui` — Solid component tests in `tests/ui/` (jsdom).
+- `bun run test:workers` — Worker/handler tests in `tests/workers/` (real `workerd`
   via `@cloudflare/vitest-plugin`, using the bindings from `wrangler.jsonc`).
 
 Worker tests never hit the network: `remoteBindings: false` makes bindings like
@@ -64,6 +64,6 @@ Worker tests never hit the network: `remoteBindings: false` makes bindings like
 
 ## Deployment
 
-Run `pnpm deploy` to build and deploy the Worker and static assets.
+Run `bun run deploy` to build and deploy the Worker and static assets.
 
 ## This project was created with the [Solid CLI](https://github.com/solidjs-community/solid-cli)

@@ -62,7 +62,7 @@ The monorepo has both **React 19 + TanStack Start** apps and **SolidJS 2.x + Tan
 
 Important front-end rules:
 - **SolidJS 2.x apps**: Read `front/portal/AGENTS.md` or `front/univents-solid/AGENTS.md` before editing Solid code — Solid is not React and ships versioned diagnostic skills in `node_modules`.
-- **Package boundaries**: TS package names encode their framework (`-react`, `-solid`, or no suffix for framework-agnostic). `pnpm check:boundaries` fails on cross-framework imports.
+- **Package boundaries**: TS package names encode their framework (`-react`, `-solid`, or no suffix for framework-agnostic). `bun check:boundaries` fails on cross-framework imports.
 
 ## Go 1.27 Language Features in Use
 
@@ -82,7 +82,7 @@ Run `just` with no arguments to list all recipes. Key commands:
 - `just test [target]` / `just test-all [target]` — Go unit tests (`-short`) / full integration tests (target: backend name, `lib`, `sdk`, `tools`, or empty for all)
 - `just lint [target]` — `golangci-lint`
 - `just e2e [target]` — Robot Framework e2e suites (`all`, `api`, `ui`, or path under `e2e/suites`)
-- `pnpm -F <pkg> <script>` / `pnpm -r tsc` / `pnpm check:boundaries` — front-end workspace scripts
+- `bun run --filter <pkg> <script>` / `bun tsc` / `bun check:boundaries` — front-end workspace scripts (run from the root, so bunfig.toml puts them on Bun)
 
 ## Commits & Hooks
 

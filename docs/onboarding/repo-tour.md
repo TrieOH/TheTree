@@ -18,7 +18,7 @@
 
 The `justfile` holds the API commands. Run `just` to list them.
 
-`tools.versions` pins the version of every tool except pnpm, which `package.json` pins.
+`tools.versions` pins the version of every tool except Bun, which `package.json` pins.
 
 ## Inside an API
 
@@ -62,7 +62,7 @@ To find the code for a route, find the route in a feature's `spec.yml`. The hand
 | `trieoh-style-guide` | The design system, at `styles.trieoh.com` | Solid |
 | `trieoh-components` | A catalog of the shared UI components | Solid |
 
-The pnpm package for `front/univents-solid` is named `univents`, so `pnpm univents dev` runs the Solid app.
+The package for `front/univents-solid` is named `univents`, so `bun univents dev` runs the Solid app.
 
 ## Shared TypeScript packages
 
@@ -72,7 +72,7 @@ A package's name says which framework it may use:
 - a `-solid` suffix: Solid only
 - no suffix: neither
 
-`pnpm check:boundaries` fails when a package breaks this rule.
+`bun check:boundaries` fails when a package breaks this rule.
 
 The ones you'll meet first:
 
