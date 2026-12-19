@@ -50,10 +50,12 @@ func NewClient(cfg Config) (*Client, error) {
 		return nil, &ConfigError{Field: "BaseURL", Message: "required"}
 	}
 
-	// otelhttp.NewTransport injects traceparent from the request context, so
-	// calls made under an active span join the caller's distributed trace
-	// instead of starting a fresh root trace on the receiving API.
-	hc := resty.NewWithClient(&http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}).
+	// Clone DefaultTransport with a larger per-host idle pool: Go's default
+	// MaxIdleConnsPerHost is 2, which discards idle keep-alive sockets under
+	// concurrent bursts to IdentityX. otelhttp.NewTransport injects traceparent
+	// from the request context so calls join the caller's distributed trace.
+	transport := newPooledTransport()
+	hc := resty.NewWithClient(&http.Client{Transport: otelhttp.NewTransport(transport)}).
 		SetBaseURL(strings.TrimRight(cfg.BaseURL, "/")).
 		SetTimeout(30*time.Second).
 		SetHeader("Accept", "application/json").
@@ -132,4 +134,16 @@ func MustBootstrap(ctx context.Context, cfg Config) *Client {
 		panic(err)
 	}
 	return client
+}
+
+func newPooledTransport() http.RoundTripper {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	t := base.Clone()
+	t.MaxIdleConns = 128
+	t.MaxIdleConnsPerHost = 64
+	t.IdleConnTimeout = 90 * time.Second
+	return t
 }
