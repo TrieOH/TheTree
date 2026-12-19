@@ -1,5 +1,6 @@
 import {
   listActors,
+  listOrganizationProjectMembers,
   listProjectMembers,
   listProjects,
 } from "@trieoh/identityx-api";
@@ -44,7 +45,10 @@ export function projectActorsQueryOptions(projectId: string) {
   };
 }
 
-export function projectMembersQueryOptions(projectId: string) {
+export function projectMembersQueryOptions(
+  projectId: string,
+  organizationId?: string,
+) {
   return {
     queryKey: projectKeys.members(projectId),
     queryFn: async ({
@@ -52,7 +56,11 @@ export function projectMembersQueryOptions(projectId: string) {
     }: {
       signal: AbortSignal;
     }): Promise<ProjectMember[]> => {
-      const result = await listProjectMembers(projectId, { signal });
+      const result = organizationId
+        ? await listOrganizationProjectMembers(organizationId, projectId, {
+            signal,
+          })
+        : await listProjectMembers(projectId, { signal });
       if (result.status !== 200) throw new Error("Could not load members.");
       return result.data.items;
     },

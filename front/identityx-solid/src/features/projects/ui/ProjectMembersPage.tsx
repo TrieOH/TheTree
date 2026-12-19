@@ -6,9 +6,14 @@ import { AddMemberDialog } from "@/features/organizations/ui/AddMemberDialog";
 import { projectKeys, projectMembersQueryOptions } from "../api";
 import { appQueryClient } from "@/shared/lib/query-client";
 
-export function ProjectMembersPage(props: { projectId: string }) {
+export function ProjectMembersPage(props: {
+  projectId: string;
+  organizationId?: string;
+}) {
   const [creating, setCreating] = createSignal(false);
-  const query = useQuery(() => projectMembersQueryOptions(props.projectId));
+  const query = useQuery(() =>
+    projectMembersQueryOptions(props.projectId, props.organizationId),
+  );
 
   return (
     <>
@@ -19,6 +24,7 @@ export function ProjectMembersPage(props: { projectId: string }) {
         {(projectId) => (
           <AddMemberDialog
             projectId={projectId}
+            organizationId={props.organizationId}
             close={() => setCreating(false)}
             added={() => {
               setCreating(false);

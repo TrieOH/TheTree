@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { projectResourcesQueryOptions } from "@/features/projects/api";
-import { ProjectResourcePage } from "@/features/projects/ui/ProjectResourcePage";
+import { projectOAuthProvidersQueryOptions } from "@/features/oauth/api";
+import { ProjectOAuthPage } from "@/features/oauth/ui/ProjectOAuthPage";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
 
@@ -8,12 +8,12 @@ export const Route = createFileRoute("/admin/projects/$projectID/oauth")({
   loader: ({ params }) =>
     warmQuery(
       appQueryClient,
-      projectResourcesQueryOptions(params.projectID, "oauth"),
+      projectOAuthProvidersQueryOptions(params.projectID),
     ),
   component: RouteComponent,
 });
 
 function RouteComponent() {
   const params = Route.useParams();
-  return <ProjectResourcePage projectId={params().projectID} section="oauth" />;
+  return <ProjectOAuthPage projectId={params().projectID} />;
 }

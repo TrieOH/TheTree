@@ -1,5 +1,9 @@
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
-import { addProjectMember, addOrganizationMember } from "@trieoh/identityx-api";
+import {
+  addOrganizationMember,
+  addOrganizationProjectMember,
+  addProjectMember,
+} from "@trieoh/identityx-api";
 import type { OrganizationRole } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
@@ -18,7 +22,7 @@ export function AddMemberDialog(
         organizationId: string;
         projectId?: never;
       }
-    | { projectId: string; organizationId?: never }
+    | { projectId: string; organizationId?: string }
   ) & {
     close: () => void;
     added: () => void;
@@ -52,9 +56,15 @@ export function AddMemberDialog(
         actor_email: targetEmail,
         role: role(),
       };
-      if (props.projectId !== undefined)
-        await addProjectMember(props.projectId, body);
-      else await addOrganizationMember(props.organizationId, body);
+      if (props.projectId !== undefined) {
+        if (props.organizationId)
+          await addOrganizationProjectMember(
+            props.organizationId,
+            props.projectId,
+            body,
+          );
+        else await addProjectMember(props.projectId, body);
+      } else await addOrganizationMember(props.organizationId, body);
       toast.success(`Member added to ${scope()}.`);
       props.added();
     } catch (err) {

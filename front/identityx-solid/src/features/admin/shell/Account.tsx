@@ -4,7 +4,6 @@ import {
   Avatar,
   Button,
   Dialog,
-  FormError,
   InputLabel,
   Popover,
   toast,
@@ -17,7 +16,8 @@ import {
   onSettled,
   untrack,
 } from "solid-js";
-import { PhotoRejected, uploadPhoto } from "@/features/profiles/api/photo";
+import { ImageRejected, uploadImage } from "@/features/storage/api/upload-image";
+import { createSquareWebpThumbnail } from "@/features/storage/lib/thumbnail";
 import { profileKeys } from "@/features/profiles/api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import LogOut from "~icons/lucide/log-out";
@@ -161,38 +161,6 @@ export function Account() {
   );
 }
 
-async function thumbnail(file: Blob) {
-  const bitmap = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error();
-    const side = Math.min(bitmap.width, bitmap.height);
-    ctx.drawImage(
-      bitmap,
-      (bitmap.width - side) / 2,
-      (bitmap.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      256,
-      256,
-    );
-    return new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) =>
-          blob ? resolve(blob) : reject(new Error("Image encoding failed")),
-        "image/webp",
-        0.84,
-      ),
-    );
-  } finally {
-    bitmap.close();
-  }
-}
-
 function ProfileEditor(props: {
   data: Profile;
   actorId: string;
@@ -217,30 +185,28 @@ function ProfileEditor(props: {
   });
   const [processing, setProcessing] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal("");
   const busy = () => processing() || saving();
   const [dragging, setDragging] = createSignal(false);
   let input!: HTMLInputElement;
   async function choose(file?: File) {
     if (!file || busy()) return;
-    setError("");
     if (
       !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
       file.size > 5 * 1024 * 1024
     ) {
-      setError("Choose a PNG, JPEG or WebP file up to 5 MB.");
+      toast.error("Choose a PNG, JPEG or WebP file up to 5 MB.");
       return;
     }
     setProcessing(true);
     try {
-      const image = await thumbnail(file);
+      const image = await createSquareWebpThumbnail(file);
       if (disposed) return;
       clearPreview();
       pendingPhoto = image;
       preview = URL.createObjectURL(image);
       setPhoto(preview);
     } catch {
-      setError("Could not read this image. Try another photo.");
+      toast.error("Could not read this image. Try another photo.");
     } finally {
       setProcessing(false);
     }
@@ -248,7 +214,6 @@ function ProfileEditor(props: {
   async function save() {
     if (busy()) return;
     setSaving(true);
-    setError("");
     const profile = { ...props.data.profile };
     if (name().trim()) profile.display_name = name().trim();
     else delete profile.display_name;
@@ -259,15 +224,15 @@ function ProfileEditor(props: {
           let image = pendingPhoto;
           if (!image && current?.startsWith("data:image/")) {
             const legacy = await fetch(current);
-            image = await thumbnail(await legacy.blob());
+            image = await createSquareWebpThumbnail(await legacy.blob());
           }
           if (!image) throw new Error("Invalid profile photo");
-          current = await uploadPhoto(image);
+          current = await uploadImage(image);
           setPhoto(current);
           clearPreview();
         } catch (error) {
-          setError(
-            error instanceof PhotoRejected
+          toast.error(
+            error instanceof ImageRejected
               ? "Photo not approved. Choose another image."
               : "Could not upload your photo. Please try again.",
           );
@@ -280,7 +245,7 @@ function ProfileEditor(props: {
         pfp_url: current,
       });
       if (!result.success) {
-        setError(
+        toast.error(
           result.code === 400
             ? "Check your profile details and try again."
             : "Could not save your profile. Please try again.",
@@ -292,7 +257,7 @@ function ProfileEditor(props: {
       props.close();
       toast.success("Profile saved.");
     } catch {
-      setError("Could not save your profile. Please try again.");
+      toast.error("Could not save your profile. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -304,7 +269,6 @@ function ProfileEditor(props: {
       description="Your display name and photo are public on IdentityX."
       class="font-body sm:max-w-115"
       preventClose={saving()}
-      closable={!saving()}
       onOpenChange={(open) => {
         if (!open && !saving()) props.close();
       }}
@@ -338,7 +302,6 @@ function ProfileEditor(props: {
                 onClick={() => {
                   clearPreview();
                   setPhoto("");
-                  setError("");
                 }}
               >
                 <Trash class="size-3.5" aria-hidden="true" />
@@ -416,7 +379,6 @@ function ProfileEditor(props: {
           value={name()}
           onInput={(e) => setName(e.currentTarget.value)}
         />
-        <FormError>{error()}</FormError>
       </form>
     </Dialog>
   );

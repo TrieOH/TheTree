@@ -1,14 +1,21 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { scopedProjectsQueryOptions } from "@/features/projects/api";
 import { ProjectLayout } from "@/features/projects/ui/ProjectLayout";
+import { createSchema, pattern, Schema } from "@/shared/lib/effect-schema";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
 
+const projectSearchSchema = createSchema(
+  Schema.Struct({
+    org: Schema.optional(Schema.String.pipe(pattern(/^[a-zA-Z0-9_-]+$/))),
+  }),
+);
+
 export const Route = createFileRoute("/admin/projects/$projectID")({
-  validateSearch: (search: Record<string, unknown>): { org?: string } =>
-    typeof search.org === "string" && /^[a-zA-Z0-9_-]+$/.test(search.org)
-      ? { org: search.org }
-      : {},
+  validateSearch: (search) => {
+    const parsed = projectSearchSchema.safeParse(search);
+    return parsed.success ? parsed.data : {};
+  },
   loaderDeps: ({ search }) => ({ org: search.org }),
   loader: ({ deps }) =>
     warmQuery(appQueryClient, scopedProjectsQueryOptions(deps.org)),

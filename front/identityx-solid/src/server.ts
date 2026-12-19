@@ -1,4 +1,4 @@
-import { Data, Effect } from "effect";
+import { Data, Effect, Schema } from "effect";
 import { AwsClient } from "aws4fetch";
 
 interface StorageEnv {
@@ -55,6 +55,15 @@ const api =
     ? "http://localhost:8080"
     : "https://api.trieauth.trieoh.com");
 
+const introspectSchema = Schema.decodeUnknownOption(
+  Schema.Struct({
+    subject: Schema.Struct({
+      id: Schema.String,
+      project_id: Schema.NullOr(Schema.String),
+    }),
+  }),
+);
+
 async function upload(request: Request, env: StorageEnv) {
   const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer "))
@@ -64,10 +73,12 @@ async function upload(request: Request, env: StorageEnv) {
     redirect: "manual",
   });
   if (!session.ok) return new Response(null, { status: 401 });
-  const identity = (await session.json()) as {
-    subject?: { id: string; project_id: string | null };
-  };
-  if (!identity.subject?.id || identity.subject.project_id !== null)
+  const identity = introspectSchema(await session.json());
+  if (
+    identity._tag !== "Some" ||
+    !identity.value.subject.id ||
+    identity.value.subject.project_id !== null
+  )
     return new Response(null, { status: 403 });
 
   // A 256px WebP thumbnail plus multipart framing.
@@ -77,8 +88,7 @@ async function upload(request: Request, env: StorageEnv) {
   const file = form?.get("file");
   if (
     form?.get("field") !== "pfpUrl" ||
-    !file ||
-    typeof file === "string" ||
+    !(file instanceof File) ||
     file.type !== "image/webp"
   )
     return new Response(null, { status: 400 });
