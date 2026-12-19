@@ -154,6 +154,14 @@
       allowedVersions: '<31.3.0',
     },
     {
+      // v2 drops wrangler.jsonc for cloudflare.config.ts, and `cf migrate`
+      // (cf 1.2) refuses SolidJS projects and drops vars, required secrets,
+      // nodejs_compat and observability destinations. Stay on v1 until it
+      // migrates cleanly; recheck due 2027-04: Linear TRI-262.
+      matchPackageNames: ['@cloudflare/vite-plugin'],
+      allowedVersions: '<2.0.0',
+    },
+    {
       // Prod runs on Neon (Postgres 19), which never upgrades major versions in
       // place (requires new projects + migration). Keep dev on the same major,
       // and avoid silently initializing empty PGDATA/<major> subdirs locally.
