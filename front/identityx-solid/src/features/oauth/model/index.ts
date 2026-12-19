@@ -1,5 +1,5 @@
 import type { SupportedOAuthProviders } from "@trieoh/identityx-api/schemas";
-import { createSchema, minLength, pattern, Schema } from "@/shared/lib/effect-schema";
+import { createSchema, minLength, pattern, Schema } from "@trieoh/front-core-solid/effect-schema";
 
 export const SUPPORTED_OAUTH_PROVIDERS: readonly {
   value: SupportedOAuthProviders;

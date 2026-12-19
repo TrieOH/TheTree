@@ -5,7 +5,8 @@
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./effect-schema": "./src/lib/effect-schema.ts"
   },
   "dependencies": {
     "@tanstack/query-core": "catalog:"
@@ -15,6 +16,7 @@
     "@trieoh/front-core": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
+    "effect": "catalog:",
     "posthog-js": "catalog:",
     "solid-js": "catalog:solid"
   },
@@ -24,6 +26,7 @@
     "@trieoh/front-core": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
+    "effect": "catalog:",
     "posthog-js": "catalog:",
     "solid-js": "catalog:solid"
   }

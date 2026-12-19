@@ -1,6 +1,6 @@
 import { defaultTokenStore } from "@trieoh/identityx-sdk-ts";
 import { Data, Effect, Schedule } from "effect";
-import { createSchema, Schema } from "@/shared/lib/effect-schema";
+import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
 
 const imageUploadResponseSchema = createSchema(
   Schema.Struct({

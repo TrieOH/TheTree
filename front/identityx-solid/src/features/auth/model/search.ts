@@ -1,4 +1,4 @@
-import { createSchema, Schema } from "@/shared/lib/effect-schema";
+import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
 
 export const authTokenSearchSchema = createSchema(
   Schema.Struct({

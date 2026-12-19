@@ -11,7 +11,7 @@ import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 import Link2 from "~icons/lucide/link-2";
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
 import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
-import { getFieldErrors } from "@/shared/lib/effect-schema";
+import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { oauthKeys } from "../api";
 import {

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import { scopedProjectsQueryOptions } from "@/features/projects/api";
 import { ProjectLayout } from "@/features/projects/ui/ProjectLayout";
-import { createSchema, pattern, Schema } from "@/shared/lib/effect-schema";
+import { createSchema, pattern, Schema } from "@trieoh/front-core-solid/effect-schema";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
 

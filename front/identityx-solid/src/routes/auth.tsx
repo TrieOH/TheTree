@@ -2,7 +2,7 @@ import { ThemeToggle } from "@/features/ThemeToggle";
 import { createFileRoute, Outlet } from "@tanstack/solid-router";
 import { AuthUIProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { safeDestination } from "@/features/auth/returnTo";
-import { createSchema, Schema } from "@/shared/lib/effect-schema";
+import { createSchema, Schema } from "@trieoh/front-core-solid/effect-schema";
 
 const authSearchSchema = createSchema(
   Schema.Struct({
