@@ -28,6 +28,13 @@ func NewRepo(q *sqlc.Queries) *Repo {
 // db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
+func derefUUID(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil()
+	}
+	return *id
+}
+
 func mapAPIKey(src sqlc.ApiKey) models.APIKey {
 	return models.APIKey{
 		ID:            src.ID,
@@ -40,19 +47,20 @@ func mapAPIKey(src sqlc.ApiKey) models.APIKey {
 		ExpiresAt:     src.ExpiresAt,
 		RevokedAt:     src.RevokedAt,
 		LastUsedAt:    src.LastUsedAt,
-		CreatedBy:     src.CreatedBy,
+		CreatedBy:     derefUUID(src.CreatedBy),
 		CreatedAt:     src.CreatedAt,
 	}
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.APIKey) (*models.APIKey, error) {
+	createdBy := toCreate.CreatedBy
 	row, err := repo.db(ctx).CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 		SubjectID:     toCreate.SubjectID,
 		ProjectID:     toCreate.ProjectID,
 		Name:          toCreate.Name,
 		DisplayPrefix: toCreate.DisplayPrefix,
 		KeyHash:       toCreate.KeyHash,
-		CreatedBy:     toCreate.CreatedBy,
+		CreatedBy:     &createdBy,
 		ExpiresAt:     toCreate.ExpiresAt,
 	})
 	return database.One(row, err, repo.dbe, mapAPIKey)
@@ -79,7 +87,7 @@ func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*mod
 		ExpiresAt:     row.ExpiresAt,
 		RevokedAt:     row.RevokedAt,
 		LastUsedAt:    row.LastUsedAt,
-		CreatedBy:     row.CreatedBy,
+		CreatedBy:     derefUUID(row.CreatedBy),
 		CreatedAt:     row.CreatedAt,
 	}
 	actor := &models.Actor{

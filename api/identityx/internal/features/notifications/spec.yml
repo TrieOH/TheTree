@@ -1,0 +1,149 @@
+# The notifications feature's operations and schemas.
+paths:
+  /me/notifications:
+    get:
+      tags: [notifications]
+      operationId: listMyNotifications
+      x-scope: platform-only
+      summary: List notifications for the caller
+      description: |
+        Lists notifications belonging to the authenticated platform-level
+        actor, ordered newest first, alongside the total unread count.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: unread
+          in: query
+          required: false
+          description: When true, return only unread notifications.
+          schema:
+            type: boolean
+        - name: kind
+          in: query
+          required: false
+          description: Filter notifications by kind (e.g. `org_invitation`).
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of notifications to return (default 20, max 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          required: false
+          description: Number of notifications to skip (default 0).
+          schema:
+            type: integer
+            minimum: 0
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: Notifications list and unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+
+  /me/notifications/{notification_id}:read:
+    post:
+      tags: [notifications]
+      operationId: markNotificationRead
+      x-scope: platform-only
+      summary: Mark a notification as read
+      description: |
+        Marks a single notification owned by the authenticated platform-level
+        actor as read. Returns 404 if the notification does not exist or
+        belongs to another actor.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/NotificationID'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+
+  /me/notifications:read-all:
+    post:
+      tags: [notifications]
+      operationId: markAllNotificationsRead
+      x-scope: platform-only
+      summary: Mark all notifications as read
+      description: |
+        Marks every unread notification belonging to the authenticated
+        platform-level actor as read.
+      security:
+        - bearerAuth: []
+      x-problems: []
+      responses:
+        '204':
+          description: All notifications marked as read
+
+components:
+  parameters:
+    NotificationID:
+      name: notification_id
+      in: path
+      required: true
+      description: Notification ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    NotificationCategory:
+      x-go-type: models.NotificationCategory
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [info, action, alert]
+
+    Notification:
+      x-go-type: models.Notification
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: An in-app notification for a platform actor. Mirrors `models.Notification`.
+      required: [id, actor_id, kind, category, payload, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        kind:
+          type: string
+        category:
+          $ref: '#/components/schemas/NotificationCategory'
+        payload:
+          type: object
+          additionalProperties: true
+        reference_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        read_at:
+          type: [ string, "null" ]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    NotificationList:
+      x-go-type: models.NotificationList
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: Paginated notifications list with total unread count. Mirrors `models.NotificationList`.
+      required: [items, unread_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        unread_count:
+          type: integer

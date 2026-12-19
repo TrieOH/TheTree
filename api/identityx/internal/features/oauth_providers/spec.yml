@@ -77,7 +77,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, tos-already-accepted]
+      x-problems: [invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, tos-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued

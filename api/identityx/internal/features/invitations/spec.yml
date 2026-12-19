@@ -1,0 +1,525 @@
+# The invitations feature's operations, schemas, and feature-local problems.
+paths:
+  /organizations/{organization_id}/invitations:
+    post:
+      tags: [invitations]
+      operationId: createOrganizationInvitation
+      x-scope: platform-only
+      summary: Create an organization invitation
+      description: |
+        Invites an email address to join an organization with the specified
+        role. Requires an admin or owner of the organization (owner required
+        to invite as owner). Non-members receive 404. Always dispatches an
+        invitation email; if a platform actor with that email exists, an
+        in-app action notification is also created.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationOrganizationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationInvitationRequest'
+      x-problems: [invite-self, already-org-member, invitation-already-pending, invitation-token-conflict, too-many-pending-invitations, insufficient-role, not-found]
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+    get:
+      tags: [invitations]
+      operationId: listOrganizationInvitations
+      x-scope: platform-only
+      summary: List organization invitations
+      description: |
+        Lists invitations for an organization, optionally filtered by status.
+        Pending invitations whose expiration has passed are reported as
+        `expired`. Requires an admin or owner of the organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationOrganizationID'
+        - name: status
+          in: query
+          required: false
+          description: Optional status filter.
+          schema:
+            x-go-type: '*models.InvitationStatus'
+            x-go-type-skip-optional-pointer: true
+            x-go-type-import:
+              path: IdentityX/models
+            type: string
+            enum: [pending, accepted, declined, expired, revoked]
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Organization invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invitation'
+
+  /organizations/{organization_id}/invitations/{invitation_id}:
+    delete:
+      tags: [invitations]
+      operationId: revokeOrganizationInvitation
+      x-scope: platform-only
+      summary: Revoke an organization invitation
+      description: |
+        Revokes a pending organization invitation and resolves any linked
+        in-app notification. Requires an admin or owner of the organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationOrganizationID'
+        - $ref: '#/components/parameters/InvitationID'
+      x-problems: [invitation-already-pending, invitation-expired, invitation-not-pending, insufficient-role, not-found]
+      responses:
+        '204':
+          description: Invitation revoked
+
+  /organizations/{organization_id}/invitations/{invitation_id}:resend:
+    post:
+      tags: [invitations]
+      operationId: resendOrganizationInvitation
+      x-scope: platform-only
+      summary: Resend an organization invitation
+      description: |
+        Rotates the invitation token, extends its expiration by 7 days, and
+        enqueues a fresh invitation email. Requires an admin or owner of the
+        organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationOrganizationID'
+        - $ref: '#/components/parameters/InvitationID'
+      x-problems: [invitation-token-conflict, invitation-expired, invitation-not-pending, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Invitation resent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+  /projects/{project_id}/invitations:
+    post:
+      tags: [invitations]
+      operationId: createProjectInvitation
+      x-scope: platform-only
+      summary: Create a project invitation
+      description: |
+        Invites an email address to join a project with the specified role.
+        Requires an admin or owner of the project (directly or through its
+        organization; owner required to invite as owner). Always dispatches
+        an invitation email; if a platform actor with that email exists, an
+        in-app action notification is also created.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectInvitationRequest'
+      x-problems: [invite-self, already-project-member, org-member-already-in-project, invitation-already-pending, invitation-token-conflict, too-many-pending-invitations, insufficient-role, not-found]
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+    get:
+      tags: [invitations]
+      operationId: listProjectInvitations
+      x-scope: platform-only
+      summary: List project invitations
+      description: |
+        Lists invitations for a project, optionally filtered by status.
+        Pending invitations whose expiration has passed are reported as
+        `expired`. Requires an admin or owner of the project.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - name: status
+          in: query
+          required: false
+          description: Optional status filter.
+          schema:
+            x-go-type: '*models.InvitationStatus'
+            x-go-type-skip-optional-pointer: true
+            x-go-type-import:
+              path: IdentityX/models
+            type: string
+            enum: [pending, accepted, declined, expired, revoked]
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Project invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invitation'
+
+  /projects/{project_id}/invitations/{invitation_id}:
+    delete:
+      tags: [invitations]
+      operationId: revokeProjectInvitation
+      x-scope: platform-only
+      summary: Revoke a project invitation
+      description: |
+        Revokes a pending project invitation and resolves any linked in-app
+        notification. Requires an admin or owner of the project.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/InvitationID'
+      x-problems: [invitation-already-pending, invitation-expired, invitation-not-pending, insufficient-role, not-found]
+      responses:
+        '204':
+          description: Invitation revoked
+
+  /projects/{project_id}/invitations/{invitation_id}:resend:
+    post:
+      tags: [invitations]
+      operationId: resendProjectInvitation
+      x-scope: platform-only
+      summary: Resend a project invitation
+      description: |
+        Rotates the invitation token, extends its expiration by 7 days, and
+        enqueues a fresh invitation email. Requires an admin or owner of the
+        project.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/InvitationID'
+      x-problems: [invitation-token-conflict, invitation-expired, invitation-not-pending, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Invitation resent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+  /invitations:preview:
+    get:
+      tags: [invitations]
+      operationId: previewInvitation
+      summary: Preview an invitation by token
+      description: |
+        Public endpoint that resolves a pending, non-expired invitation token
+        into a safe preview (target name, avatar, role, inviter handle/avatar,
+        and expiration). Returns 404 if the token is invalid, expired, or no
+        longer pending.
+      security: []
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: Raw invitation token from the invitation email link.
+          schema:
+            type: string
+            minLength: 1
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: Invitation preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+
+  /invitations/{invitation_id}:accept:
+    post:
+      tags: [invitations]
+      operationId: acceptInvitation
+      x-scope: platform-only
+      summary: Accept an invitation
+      description: |
+        Accepts a pending invitation belonging to the authenticated platform
+        actor's verified email address, adds the actor to the target
+        organization or project, resolves the invitee notification, and
+        notifies the inviter in-app.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationID'
+      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
+      responses:
+        '200':
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+  /invitations/{invitation_id}:decline:
+    post:
+      tags: [invitations]
+      operationId: declineInvitation
+      x-scope: platform-only
+      summary: Decline an invitation
+      description: |
+        Declines a pending invitation belonging to the authenticated platform
+        actor's verified email address, resolves the invitee notification, and
+        notifies the inviter in-app.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationID'
+      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
+      responses:
+        '200':
+          description: Invitation declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+  /invitations:accept-token:
+    post:
+      tags: [invitations]
+      operationId: acceptInvitationByToken
+      x-scope: platform-only
+      summary: Accept an invitation by token
+      description: |
+        Resolves an invitation by its raw email token and runs the same
+        verified-email acceptance flow as `POST /invitations/{invitation_id}:accept`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationByTokenRequest'
+      x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
+      responses:
+        '200':
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+components:
+  parameters:
+    InvitationOrganizationID:
+      name: organization_id
+      in: path
+      required: true
+      description: Organization ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    InvitationID:
+      name: invitation_id
+      in: path
+      required: true
+      description: Invitation ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    InvitationTargetKind:
+      x-go-type: models.InvitationTargetKind
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [organization, project]
+
+    InvitationRole:
+      x-go-type: models.InvitationRole
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [member, admin, owner]
+
+    InvitationStatus:
+      x-go-type: models.InvitationStatus
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [pending, accepted, declined, expired, revoked]
+
+    Invitation:
+      x-go-type: models.Invitation
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: A membership invitation for an organization or project. Mirrors `models.Invitation`.
+      required: [id, target_kind, email, role, invited_by, status, expires_at, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        target_kind:
+          $ref: '#/components/schemas/InvitationTargetKind'
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/InvitationRole'
+        invited_by:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        status:
+          $ref: '#/components/schemas/InvitationStatus'
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        responded_at:
+          type: [ string, "null" ]
+          format: date-time
+        accepted_by:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+
+    InvitationPreview:
+      x-go-type: models.InvitationPreview
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: Safe public preview of a pending invitation. Mirrors `models.InvitationPreview`.
+      required: [id, target_kind, target_name, role, expires_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        target_kind:
+          $ref: '#/components/schemas/InvitationTargetKind'
+        target_name:
+          type: string
+        target_pfp_url:
+          type: [ string, "null" ]
+        role:
+          $ref: '#/components/schemas/InvitationRole'
+        inviter_handle:
+          type: [ string, "null" ]
+        inviter_pfp_url:
+          type: [ string, "null" ]
+        expires_at:
+          type: string
+          format: date-time
+
+    CreateOrganizationInvitationRequest:
+      type: object
+      description: Request body for creating an organization invitation.
+      required: [email, role]
+      properties:
+        email:
+          x-oapi-codegen-extra-tags:
+            validate: "required,email"
+          x-go-type: string
+          type: string
+          format: email
+        role:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=member admin owner"
+          $ref: '#/components/schemas/InvitationRole'
+
+    CreateProjectInvitationRequest:
+      type: object
+      description: Request body for creating a project invitation.
+      required: [email, role]
+      properties:
+        email:
+          x-oapi-codegen-extra-tags:
+            validate: "required,email"
+          x-go-type: string
+          type: string
+          format: email
+        role:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=member admin owner"
+          $ref: '#/components/schemas/InvitationRole'
+
+    AcceptInvitationByTokenRequest:
+      type: object
+      description: Request body for accepting an invitation by raw token.
+      required: [token]
+      properties:
+        token:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          minLength: 1
+
+    InviteSelf:
+      x-problem:
+        slug: invite-self
+        status: 400
+        title: Invite Self
+        description: "You cannot invite yourself."
+        error: ErrInviteSelf
+        detail: "you cannot send an invitation to your own email address"
+
+    AlreadyOrgMember:
+      x-problem:
+        slug: already-org-member
+        status: 400
+        title: Already Org Member
+        description: "User is already a member of the organization."
+        error: ErrAlreadyOrgMember
+        detail: "that person is already a member of the organization"
+
+    OrgMemberAlreadyInProject:
+      x-problem:
+        slug: org-member-already-in-project
+        status: 400
+        title: Org Member Already In Project
+        description: "Organization member is already a member of the project."
+        error: ErrOrgMemberAlreadyInProject
+        detail: "this person is already a member of the project through its organization; change their organization role instead"
+
+    TooManyPendingInvitations:
+      x-problem:
+        slug: too-many-pending-invitations
+        status: 429
+        title: Too Many Pending Invitations
+        description: "Pending invitation limit reached."
+        error: ErrTooManyPendingInvitations
+        detail: "this organization or project has reached the maximum number of pending invitations; revoke or wait for existing ones to expire before sending more"
+
+    InvitationExpired:
+      x-problem:
+        slug: invitation-expired
+        status: 410
+        title: Invitation Expired
+        description: "The invitation has expired."
+        error: ErrInvitationExpired
+        detail: "this invitation has expired; ask an admin to send a new invitation"
+
+    InvitationNotPending:
+      x-problem:
+        slug: invitation-not-pending
+        status: 409
+        title: Invitation Not Pending
+        description: "The invitation is no longer pending."
+        error: ErrInvitationNotPending
+        detail: "this invitation has already been accepted, declined, or revoked"

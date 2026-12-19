@@ -116,14 +116,13 @@ func TestGetProfileMigratesWhenNewerSchemaValid(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 	mock.When(profiles.SetMigrationState(mock.AnyContext(), mock.Equal(actorID), mock.Equal(2), mock.Equal(false))).ThenReturn(migrated, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -155,14 +154,13 @@ func TestGetProfileFlagsWhenNewerSchemaInvalid(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 	mock.When(profiles.SetMigrationState(mock.AnyContext(), mock.Equal(actorID), mock.Equal(1), mock.Equal(true))).ThenReturn(flagged, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -189,13 +187,12 @@ func TestGetProfileSkipsMigrationWhenVersionsMatch(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -221,13 +218,12 @@ func TestGetProfileSkipsMigrationWithoutSchema(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(nil, database.ErrNotFound)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(nil, database.ErrNotFound)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -253,15 +249,14 @@ func TestGetProfileSkipsMigrationWhenSchemaInactive(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
 	inactive := schemaOf(&projectID, 2)
 	inactive.Active = false
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(inactive, nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(inactive, nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -288,13 +283,12 @@ func TestGetProfileSkipsWriteWhenAlreadyFlagged(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -325,22 +319,20 @@ func TestGetPlatformProfileMigratesWithPlatformSchema(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetPlatform(mock.AnyContext(), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 	mock.When(profiles.SetMigrationState(mock.AnyContext(), mock.Equal(actorID), mock.Equal(2), mock.Equal(false))).ThenReturn(migrated, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
 	captor := mock.Captor[*uuid.UUID]()
-	mock.When(schemas.Get(mock.AnyContext(), captor.Capture())).ThenReturn(schemaOf(nil, 2), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), captor.Capture())).ThenReturn(schemaOf(nil, 2), nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, Type: models.HumanActorType}, nil)
 
 	got, err := testOps(profiles, schemas, actors, mock.Mock[ports.ProjectRepo](ctrl)).GetPlatformProfile(testIdentity(), actorID)
 	if err != nil {
 		t.Fatalf("GetPlatformProfile: %v", err)
 	}
-	_, _ = mock.Verify(schemas, mock.Once()).Get(mock.AnyContext(), mock.Any[*uuid.UUID]())
+	_, _ = mock.Verify(schemas, mock.Once()).Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Any[*uuid.UUID]())
 	if captor.Values()[0] != nil {
 		t.Fatalf("platform scope must query schema with nil project_id, got %v", captor.Values()[0])
 	}
@@ -363,10 +355,9 @@ func TestGetProfileAllowsSelfReadWithoutMembership(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	// no GetRole stub: a project user has no project_members row, so the
 	// member gate must never be consulted for a self-read
@@ -374,7 +365,7 @@ func TestGetProfileAllowsSelfReadWithoutMembership(t *testing.T) {
 
 	// no schema configured: nothing to migrate
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
 	got, err := testOps(profiles, schemas, actors, projects).
@@ -400,10 +391,9 @@ func TestGetProfileAllowsProjectUserReadingOtherProjectUsers(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(targetID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(targetID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, targetID, projectID)
 
 	// requester is a project user (scoped actor, no membership row): the
 	// member gate must not be consulted for same-project reads
@@ -411,7 +401,7 @@ func TestGetProfileAllowsProjectUserReadingOtherProjectUsers(t *testing.T) {
 
 	// no schema configured: nothing to migrate
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
 	got, err := testOps(profiles, schemas, actors, projects).
@@ -436,17 +426,16 @@ func TestGetProfileAllowsAnonymousPublicRead(t *testing.T) {
 	}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(targetID))).ThenReturn(profile, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(targetID), mock.Any[models.ProfileCaller]())).ThenReturn(profile, nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, targetID, projectID)
 
 	// public read: no identity, no membership consulted
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 
 	// no schema configured: nothing to migrate
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
 	got, err := testOps(profiles, schemas, actors, projects).
@@ -462,42 +451,19 @@ func TestGetProfileAllowsAnonymousPublicRead(t *testing.T) {
 
 // ── project-scope enforcement ─────────────────────────────────────────────
 
-func TestGetProfileDeniesActorFromAnotherProject(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actorID := uuid.New()
-	projectID := uuid.New()
-	otherProject := uuid.New()
-
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, ProjectID: &otherProject, Type: models.HumanActorType}, nil)
-
-	projects := mock.Mock[ports.ProjectRepo](ctrl)
-	mockProjectAdmin(projects)
-
-	_, err := testOps(mock.Mock[ports.ProfileRepo](ctrl), mock.Mock[ports.ProfileSchemaRepo](ctrl), actors, projects).
-		GetProfile(testIdentity(), actorID, projectID)
-	if !errors.Is(err, errs.ErrActorOutsideProject) {
-		t.Fatalf("want forbidden for cross-project actor, got %v", err)
-	}
-}
-
-func TestGetProfileDeniesPlatformActorThroughProjectRoute(t *testing.T) {
+func TestGetProfileReturnsNotFoundForInaccessibleOrCrossProjectActor(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	actorID := uuid.New()
 	projectID := uuid.New()
 
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, ProjectID: nil, Type: models.HumanActorType}, nil)
+	profiles := mock.Mock[ports.ProfileRepo](ctrl)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).
+		ThenReturn(nil, database.ErrNotFound)
 
-	projects := mock.Mock[ports.ProjectRepo](ctrl)
-	mockProjectAdmin(projects)
-
-	_, err := testOps(mock.Mock[ports.ProfileRepo](ctrl), mock.Mock[ports.ProfileSchemaRepo](ctrl), actors, projects).
+	_, err := testOps(profiles, mock.Mock[ports.ProfileSchemaRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl)).
 		GetProfile(testIdentity(), actorID, projectID)
-	if !errors.Is(err, errs.ErrActorOutsideProject) {
-		t.Fatalf("want forbidden for platform actor via project route, got %v", err)
+	if !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("want not-found for cross-project or private actor, got %v", err)
 	}
 }
 
@@ -559,7 +525,7 @@ func TestUpsertProfileAllowsAdminUpdatingOthers(t *testing.T) {
 	mockProjectActor(actors, actorID, projectID)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 2), nil)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -587,7 +553,7 @@ func TestUpsertProfileStampsSchemaVersion(t *testing.T) {
 	mock.When(profiles.Upsert(mock.AnyContext(), captor.Capture())).ThenReturn(nil, nil)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 3), nil)
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenReturn(schemaOf(&projectID, 3), nil)
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	mockProjectActor(actors, actorID, projectID)
@@ -692,7 +658,7 @@ func TestGetProfileAfterSchemaShrinksV1ToV2(t *testing.T) {
 	activeSchema.Schema = json.RawMessage(schemaV1Full)
 
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(&projectID))).ThenAnswer(func(_ []any) []any {
+	mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Equal(&projectID))).ThenAnswer(func(_ []any) []any {
 		return []any{activeSchema, nil}
 	})
 
@@ -731,7 +697,7 @@ func TestGetProfileAfterSchemaShrinksV1ToV2(t *testing.T) {
 		Profile:       json.RawMessage(fullyFilledV1Profile),
 		SchemaVersion: 1,
 	}
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(stored, nil)
+	mock.When(profiles.GetProject(mock.AnyContext(), mock.Equal(projectID), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).ThenReturn(stored, nil)
 
 	got, err := ops.GetProfile(testIdentityFor(actorID), actorID, projectID)
 	if err != nil {
@@ -774,21 +740,12 @@ func TestGetProfileAfterSchemaShrinksV1ToV2(t *testing.T) {
 
 func TestGetPlatformProfileRejectsProjectActor(t *testing.T) {
 	ctrl := mock.NewMockController(t)
-	actorID, projectID := uuid.New(), uuid.New()
-	profile := &models.ActorProfile{
-		ActorID:       actorID,
-		Profile:       json.RawMessage(`{"full_name":"Jane","display_name":"JD"}`),
-		SchemaVersion: 1,
-	}
+	actorID := uuid.New()
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.Get(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(profile, nil)
-	mock.When(profiles.SetMigrationState(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[int](), mock.Any[bool]())).
-		ThenReturn(profile, nil)
+	mock.When(profiles.GetPlatform(mock.AnyContext(), mock.Equal(actorID), mock.Any[models.ProfileCaller]())).
+		ThenReturn(nil, database.ErrNotFound)
 	schemas := mock.Mock[ports.ProfileSchemaRepo](ctrl)
-	// platform schema is at v2; the project actor's profile is at v1
-	mock.When(schemas.Get(mock.AnyContext(), mock.Any[*uuid.UUID]())).ThenReturn(schemaOf(nil, 2), nil)
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mockProjectActor(actors, actorID, projectID)
 
 	_, err := testOps(profiles, schemas, actors, mock.Mock[ports.ProjectRepo](ctrl)).GetPlatformProfile(testIdentity(), actorID)
 	if !errors.Is(err, database.ErrNotFound) {

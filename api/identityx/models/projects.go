@@ -12,6 +12,7 @@ type Project struct {
 	OwnerID          uuid.UUID  `json:"owner_id"`
 	BrandSlug        string     `json:"brand_slug"         validate:"required,min=3,max=32"`
 	Name             string     `json:"name"               validate:"required,min=3"`
+	LogoURL          *string    `json:"logo_url"`
 	Domain           *string    `json:"domain"`
 	DomainVerifiedAt *time.Time `json:"domain_verified_at"`
 	// DomainToken is the challenge value behind DomainRecord.
@@ -21,6 +22,7 @@ type Project struct {
 	DomainRecord        *DomainRecord   `json:"domain_record"`
 	Metadata            json.RawMessage `json:"metadata"`
 	CreatedAt           time.Time       `json:"created_at"`
+	DeactivatedAt       *time.Time      `json:"deactivated_at,omitempty"`
 	DeletedAt           *time.Time      `json:"deleted_at"`
 }
 
@@ -69,7 +71,10 @@ type ProjectMember struct {
 	Metadata  json.RawMessage `json:"metadata"`
 	JoinedAt  time.Time       `json:"joined_at"`
 	// Inherited marks a role that comes from the project's organization.
-	Inherited bool `json:"inherited"`
+	Inherited bool    `json:"inherited"`
+	Email     *string `json:"email"`
+	Handle    *string `json:"handle"`
+	PfpURL    *string `json:"pfp_url"`
 }
 
 type ProjectOAuthProviders struct {
@@ -90,15 +95,42 @@ type CreateProjectInput struct {
 	Name           string
 	Domain         *string
 	BrandSlug      string
+	LogoURL        *string
 }
 
-type AddProjectMemberInput struct {
-	ActorEmail string      `json:"actor_email"`
-	Role       ProjectRole `json:"role"`
-	ProjectID  uuid.UUID   `json:"project_id"`
+type UpdateProjectInput struct {
+	ProjectID uuid.UUID
+	Name      *string
+	LogoURL   *string
+}
+
+type PublicProject struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	BrandSlug string    `json:"brand_slug"`
+	LogoURL   *string   `json:"logo_url"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type PublicOrgProjects struct {
+	OrganizationID uuid.UUID
+	Visibility     ProfileVisibility
+	Items          []PublicProject
 }
 
 type RemoveProjectMemberInput struct {
 	ActorEmail string    `json:"actor_email"`
 	ProjectID  uuid.UUID `json:"project_id"`
+}
+
+type UpdateProjectMemberRoleInput struct {
+	ProjectID uuid.UUID   `json:"project_id"`
+	ActorID   uuid.UUID   `json:"actor_id"`
+	Role      ProjectRole `json:"role"`
+}
+
+type TransferProjectInput struct {
+	ProjectID            uuid.UUID  `json:"project_id"`
+	TargetOrganizationID *uuid.UUID `json:"target_organization_id"`
+	TargetActorID        *uuid.UUID `json:"target_actor_id"`
 }

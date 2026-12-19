@@ -57,8 +57,13 @@ SELECT
     a.updated_at AS actor_updated_at
 FROM api_keys ak
 INNER JOIN actors a ON a.id = ak.subject_id
+LEFT JOIN projects p_ak ON p_ak.id = ak.project_id
+LEFT JOIN projects p_a ON p_a.id = a.project_id
 WHERE ak.display_prefix = @display_prefix
-  AND ak.revoked_at IS NULL;
+  AND ak.revoked_at IS NULL
+  AND a.deactivated_at IS NULL
+  AND (ak.project_id IS NULL OR (p_ak.deleted_at IS NULL AND p_ak.deactivated_at IS NULL))
+  AND (a.project_id IS NULL OR (p_a.deleted_at IS NULL AND p_a.deactivated_at IS NULL));
 
 -- name: SetApiKeyLastUsedAtByPrefix :exec
 UPDATE api_keys

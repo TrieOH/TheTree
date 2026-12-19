@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "website": {
+      "type": "string",
+      "format": "uri"
+    },
+    "location": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "contact_email": {
+      "type": "string",
+      "format": "email"
+    },
+    "socials": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "github": {
+          "type": "string"
+        },
+        "x": {
+          "type": "string"
+        },
+        "linkedin": {
+          "type": "string"
+        },
+        "instagram": {
+          "type": "string"
+        },
+        "youtube": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

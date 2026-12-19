@@ -17,6 +17,8 @@ import (
 	"IdentityX/internal/features/blacklist"
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
+	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/platform_roles"
@@ -54,6 +56,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 		blacklistRepo := blacklist.NewRepo(q)
 		cryptoKeysRepo := crypto_keys.NewRepo(q)
 		emailTemplatesRepo := email_templates.NewRepo(q)
+		invitationsRepo := invitations.NewRepo(q)
+		notificationsRepo := notifications.NewRepo(q)
 		organizationsRepo := organizations.NewRepo(q)
 		oauthProvidersRepo := oauth_providers.NewRepo(q) // also the login states
 		platformRolesRepo := platform_roles.NewRepo(q)
@@ -106,6 +110,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
 			Queries:      q,
+			Tx:           d.Tx,
 			ActionTokens: actionTokens,
 			Keys:         keysMgr,
 			Email:        d.Email,
@@ -141,21 +146,29 @@ func Build(cfg config.Config) backend.BuildFunc {
 		tosOps := tos.New(tos.Deps{
 			Tos: tosRepo, Projects: projectsRepo, Actors: actorsRepo, Authz: authzSvc, Notifier: tosNotifier,
 		})
+		invitationsOps := invitations.New(invitations.Deps{
+			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo, Projects: projectsRepo,
+			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Jobs: d.Jobs, Tx: d.Tx,
+			AppURL: cfg.AppURL, AppName: cfg.AppName,
+		})
 		ops := operations{
-			actors: actors.New(actors.Deps{Actors: actorsRepo, Projects: projectsRepo, Authz: authzSvc}),
+			actors: actors.New(actors.Deps{Actors: actorsRepo, Export: actorsRepo, Profiles: profilesRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
 				Projects: projectsRepo, Authz: authzSvc,
 			}),
 			authn: authn.New(authn.Deps{
-				Actors: actorsRepo, Projects: projectsRepo, PlatformRoles: platformRolesRepo, Tokens: tokensMgr,
-				ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, SetupState: setupState, Tx: d.Tx,
+				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo,
+				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Tx: d.Tx,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
+			invitations:    invitationsOps,
+			notifications:  notifications.New(notifications.Deps{Notifications: notificationsRepo}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				Providers: oauthProvidersRepo, LoginStates: oauthProvidersRepo, Projects: projectsRepo,
 				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps,
-				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
+				Invitations: invitationsOps,
+				Client:      resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
 				Meta: oauth.NewRegistry(map[string]string{
 					"google": cfg.GoogleRedirectURI,
 					"github": cfg.GithubRedirectURI,
@@ -166,7 +179,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				},
 			}),
 			organizations: organizations.New(organizations.Deps{
-				Actors: actorsRepo, Orgs: organizationsRepo, Authz: authzSvc, Tx: d.Tx,
+				Actors: actorsRepo, Orgs: organizationsRepo, Profiles: profilesRepo, Schemas: profileSchemasRepo, Authz: authzSvc, Tx: d.Tx,
 			}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: profileSchemasRepo, Projects: projectsRepo, Authz: authzSvc}),
 			profiles: profiles.New(profiles.Deps{
@@ -179,11 +192,23 @@ func Build(cfg config.Config) backend.BuildFunc {
 			tos: tosOps,
 		}
 
-		chains, err := d.Chains(authPrimitives(tokensMgr, ops.apiKeys, authzSvc))
+		// Sync the embedded organization profile schema on startup and migrate
+		// any organization profiles behind the active version.
+		err = ops.profiles.SyncOrganizationSchema(ctx)
+		if err != nil {
+			return fmt.Errorf("sync organization profile schema: %w", err)
+		}
+
+		auths := authenticators(tokensMgr, ops.apiKeys)
+		chains, err := d.Chains(authPrimitives(auths, authzSvc))
 		if err != nil {
 			return err
 		}
 		err = guardSetup(chains, setupState)
+		if err != nil {
+			return err
+		}
+		err = attachOptionalAuth(chains, auths)
 		if err != nil {
 			return err
 		}

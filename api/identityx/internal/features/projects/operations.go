@@ -5,6 +5,7 @@ package projects
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/keys"
 	"IdentityX/models"
@@ -15,7 +16,10 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {
@@ -40,69 +44,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddProjectMember(ctx context.Context, payload models.AddProjectMemberInput) error {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	actor, err := o.Actors.GetByEmail(ctx, payload.ActorEmail, nil)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == actor.ID {
-		return errs.ErrAddSelfToProject
-	}
-
-	project, err := o.Projects.GetByID(ctx, payload.ProjectID)
-	if err != nil {
-		return err
-	}
-
-	if actor.ID == project.OwnerID {
-		return errs.ErrAddOwnerToProject
-	}
-
-	// Granting owner takes an owner; admins grant member and admin.
-	minRole := models.ProjectRoleAdmin
-	if payload.Role == models.ProjectRoleOwner {
-		minRole = models.ProjectRoleOwner
-	}
-	err = o.Authz.CheckProject(ctx, payload.ProjectID, minRole)
-	if err != nil {
-		return err
-	}
-
-	_, err = o.Actors.GetByID(ctx, actor.ID)
-	if err != nil {
-		return err
-	}
-
-	inOrg, err := o.inProjectOrg(ctx, project, actor.ID)
-	if err != nil {
-		return err
-	}
-	if inOrg {
-		return errs.ErrOrgMemberAlreadyInProject
-	}
-
-	_, err = o.Projects.GetMember(ctx, actor.ID, project.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return err
-	}
-	if err == nil {
-		return errs.ErrAlreadyProjectMember
-	}
-
-	return o.Projects.AddMember(ctx, models.ProjectMember{
-		ProjectID: payload.ProjectID,
-		ActorID:   actor.ID,
-		Role:      payload.Role,
-		Metadata:  json.RawMessage("{}"),
-	})
-}
-
 func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectInput) (*models.Project, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
@@ -113,11 +54,11 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 	// owner, and takes an admin of it to create.
 	ownerID := ident.Sub.ID
 	if in.OrganizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *in.OrganizationID)
+		err = o.Authz.CheckOrg(ctx, *in.OrganizationID, models.OrganizationRoleAdmin)
 		if err != nil {
 			return nil, err
 		}
-		err = o.Authz.CheckOrg(ctx, org.ID, models.OrganizationRoleAdmin)
+		org, err := o.Orgs.GetByID(ctx, *in.OrganizationID)
 		if err != nil {
 			return nil, err
 		}
@@ -133,6 +74,7 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 		OrganizationID: in.OrganizationID,
 		OwnerID:        ownerID,
 		Name:           in.Name,
+		LogoURL:        in.LogoURL,
 		BrandSlug:      in.BrandSlug,
 		Domain:         domain,
 		DomainToken:    token,
@@ -173,7 +115,33 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 	if err != nil {
 		return nil, err
 	}
+	if created.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*created.OrganizationID))
+	}
 	return created, nil
+}
+
+func (o *Operations) GetProject(ctx context.Context, projectID uuid.UUID) (*models.Project, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
+	if err != nil {
+		return nil, err
+	}
+	return o.Projects.GetByID(ctx, projectID)
+}
+
+func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectInput) (*models.Project, error) {
+	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := o.Projects.Update(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if updated.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*updated.OrganizationID))
+	}
+	return updated, nil
 }
 
 // ListProjects lists an organization's projects when organizationID is
@@ -244,6 +212,9 @@ func (o *Operations) ListProjectMembers(ctx context.Context, projectID uuid.UUID
 			Metadata:  json.RawMessage("{}"),
 			JoinedAt:  m.JoinedAt,
 			Inherited: true,
+			Email:     m.Email,
+			Handle:    m.Handle,
+			PfpURL:    m.PfpURL,
 		})
 	}
 
@@ -320,4 +291,242 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, payload models.Rem
 	}
 
 	return o.Projects.RemoveMember(ctx, actor.ID, payload.ProjectID)
+}
+
+func validateProjectRole(role models.ProjectRole) error {
+	switch role {
+	case models.ProjectRoleMember, models.ProjectRoleAdmin, models.ProjectRoleOwner:
+		return nil
+	default:
+		return errs.ErrInvalidProjectRole
+	}
+}
+
+func (o *Operations) UpdateProjectMemberRole(ctx context.Context, in models.UpdateProjectMemberRoleInput) (*models.ProjectMember, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	err = validateProjectRole(in.Role)
+	if err != nil {
+		return nil, err
+	}
+
+	if ident.Sub.ID == in.ActorID {
+		return nil, errs.ErrCannotChangeOwnRole
+	}
+
+	project, err := o.Projects.GetByID(ctx, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if in.ActorID == project.OwnerID {
+		return nil, errs.ErrCannotDemoteProjectOwner
+	}
+
+	member, err := o.Projects.GetMember(ctx, in.ActorID, in.ProjectID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, errs.ErrNotProjectMember
+	}
+
+	if in.Role == models.ProjectRoleOwner || member.Role == models.ProjectRoleOwner {
+		err = o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleOwner)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return o.Projects.UpdateMemberRole(ctx, in.ActorID, in.ProjectID, in.Role)
+}
+
+func (o *Operations) LeaveProject(ctx context.Context, projectID uuid.UUID) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleMember)
+	if err != nil {
+		return err
+	}
+
+	project, err := o.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.ID == project.OwnerID {
+		return errs.ErrOwnerCannotLeaveProject
+	}
+
+	_, err = o.Projects.GetMember(ctx, ident.Sub.ID, projectID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return err
+	}
+	if err != nil {
+		return errs.ErrNotDirectProjectMember
+	}
+
+	return o.Projects.RemoveMember(ctx, ident.Sub.ID, projectID)
+}
+
+func (o *Operations) TransferProject(ctx context.Context, in models.TransferProjectInput) (*models.Project, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	hasTargetOrg := in.TargetOrganizationID != nil
+	hasTargetActor := in.TargetActorID != nil
+	if hasTargetOrg == hasTargetActor {
+		return nil, errs.ErrInvalidTransferTarget
+	}
+
+	err = o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleOwner)
+	if err != nil {
+		return nil, err
+	}
+
+	project, err := o.Projects.GetByID(ctx, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if ident.Sub.ID != project.OwnerID {
+		return nil, libauthz.ErrInsufficientRole
+	}
+	if project.OrganizationID != nil {
+		oldOrg, err := o.Orgs.GetByID(ctx, *project.OrganizationID)
+		if err != nil {
+			return nil, err
+		}
+		if ident.Sub.ID != oldOrg.OwnerID {
+			return nil, libauthz.ErrInsufficientRole
+		}
+	}
+
+	if hasTargetOrg {
+		return o.transferProjectToOrg(ctx, project, *in.TargetOrganizationID)
+	}
+	return o.transferProjectToActor(ctx, project, *in.TargetActorID)
+}
+
+func (o *Operations) transferProjectToOrg(ctx context.Context, project *models.Project, targetOrgID uuid.UUID) (*models.Project, error) {
+	if project.OrganizationID != nil && *project.OrganizationID == targetOrgID {
+		return nil, errs.ErrInvalidTransferTarget
+	}
+
+	err := o.Authz.CheckOrg(ctx, targetOrgID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	targetOrg, err := o.Orgs.GetByID(ctx, targetOrgID)
+	if err != nil {
+		return nil, err
+	}
+
+	var updated *models.Project
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.Projects.Transfer(ctx, project.ID, &targetOrgID, targetOrg.OwnerID)
+		if err != nil {
+			return err
+		}
+		return o.Projects.RemoveMembersInOrganization(ctx, project.ID, targetOrgID)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if project.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*project.OrganizationID))
+	}
+	httpcache.Purge(ctx, cachetags.Org(targetOrgID))
+	return updated, nil
+}
+
+func (o *Operations) transferProjectToActor(ctx context.Context, project *models.Project, targetActorID uuid.UUID) (*models.Project, error) {
+	if project.OrganizationID == nil && project.OwnerID == targetActorID {
+		return nil, errs.ErrCannotTransferToSelf
+	}
+
+	targetActor, err := o.Actors.GetByID(ctx, targetActorID)
+	if err != nil {
+		return nil, err
+	}
+	if targetActor.ProjectID != nil || targetActor.Type != models.HumanActorType || targetActor.DeletedAt != nil {
+		return nil, errs.ErrInvalidTransferTarget
+	}
+
+	var updated *models.Project
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.Projects.Transfer(ctx, project.ID, nil, targetActorID)
+		if err != nil {
+			return err
+		}
+		err = o.Projects.UpsertMemberRole(ctx, models.ProjectMember{
+			ProjectID: project.ID,
+			ActorID:   targetActorID,
+			Role:      models.ProjectRoleOwner,
+			Metadata:  json.RawMessage("{}"),
+		})
+		if err != nil {
+			return err
+		}
+		if project.OrganizationID == nil && project.OwnerID != targetActorID {
+			_, err = o.Projects.UpdateMemberRole(ctx, project.OwnerID, project.ID, models.ProjectRoleAdmin)
+			if err != nil && !errors.Is(err, database.ErrNotFound) {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if project.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*project.OrganizationID))
+	}
+	return updated, nil
+}
+
+func (o *Operations) DeleteProject(ctx context.Context, projectID uuid.UUID) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleOwner)
+	if err != nil {
+		return err
+	}
+
+	project, err := o.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.ID != project.OwnerID {
+		return libauthz.ErrInsufficientRole
+	}
+
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		return o.Projects.SoftDelete(ctx, projectID)
+	})
+	if err != nil {
+		return err
+	}
+
+	if project.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*project.OrganizationID))
+	}
+	return nil
 }

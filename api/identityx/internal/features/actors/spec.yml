@@ -2,6 +2,28 @@
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
 # everything into api-spec.gen.yml.
 paths:
+  /me/export:
+    get:
+      tags: [actors]
+      operationId: getMyDataExport
+      summary: Export personal account data (LGPD)
+      description: |
+        Returns a complete, sanitized JSON bundle of the authenticated human
+        actor's personal data (profile, external identities, organization and
+        project memberships, terms of service acceptances, and notifications).
+        Works for both platform and project-scoped human actors. Never
+        includes password hashes or OAuth tokens.
+      security:
+        - bearerAuth: []
+      x-problems: [human-only, not-found]
+      responses:
+        '200':
+          description: Personal data export bundle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDataExport'
+
   /projects/{project_id}/actors:
     get:
       tags: [actors]
@@ -160,6 +182,173 @@ components:
           maxItems: 200
           items:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+    AccountDataExport:
+      x-go-type: models.AccountDataExport
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: Sanitized LGPD personal data export for the authenticated human actor.
+      required: [exported_at, actor, external_identities, organizations, projects, tos_acceptances, notifications]
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: '#/components/schemas/ExportedActor'
+        profile:
+          oneOf:
+            - $ref: '../profiles/spec.yml#/components/schemas/ActorProfile'
+            - type: 'null'
+        external_identities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedExternalIdentity'
+        organizations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedOrganizationMembership'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedProjectMembership'
+        tos_acceptances:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedTosAcceptance'
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportedNotification'
+
+    ExportedActor:
+      x-go-type: models.ExportedActor
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, auth_method, type, created_at, updated_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        email:
+          x-go-type: string
+          type: [ string, "null" ]
+          format: email
+        auth_method:
+          type: string
+        type:
+          $ref: '../../../api-spec.yml#/components/schemas/ActorType'
+        verified_at:
+          type: [ string, "null" ]
+          format: date-time
+        last_login_at:
+          type: [ string, "null" ]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deactivated_at:
+          type: [ string, "null" ]
+          format: date-time
+
+    ExportedExternalIdentity:
+      x-go-type: models.ExportedExternalIdentity
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [provider, created_at, updated_at]
+      properties:
+        provider:
+          type: string
+        email:
+          type: [ string, "null" ]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ExportedOrganizationMembership:
+      x-go-type: models.ExportedOrganizationMembership
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [organization_id, name, slug, role, joined_at]
+      properties:
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+        slug:
+          type: string
+        role:
+          type: string
+        joined_at:
+          type: string
+          format: date-time
+
+    ExportedProjectMembership:
+      x-go-type: models.ExportedProjectMembership
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [project_id, name, brand_slug, role, joined_at]
+      properties:
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+        brand_slug:
+          type: string
+        role:
+          type: string
+        joined_at:
+          type: string
+          format: date-time
+
+    ExportedTosAcceptance:
+      x-go-type: models.ExportedTosAcceptance
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [project_id, tos_version, accepted_at]
+      properties:
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        tos_version:
+          type: integer
+        accepted_at:
+          type: string
+          format: date-time
+
+    ExportedNotification:
+      x-go-type: models.ExportedNotification
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, kind, category, payload, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        kind:
+          type: string
+        category:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+        read_at:
+          type: [ string, "null" ]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
   parameters:
     ActorEmail:
       name: actor_email

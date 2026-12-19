@@ -26,7 +26,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // GetSchema returns the active profile schema for the scope. Public read:
 // schemas shape public profiles, so anyone may fetch them.
 func (o *Operations) GetSchema(ctx context.Context, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
-	return o.Schemas.Get(ctx, projectID)
+	return o.Schemas.Get(ctx, models.ProfileSchemaScopeActor, projectID)
 }
 
 func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
@@ -38,6 +38,7 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 			return nil, err
 		}
 		return o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
+			Scope:     models.ProfileSchemaScopeActor,
 			ProjectID: nil,
 			Schema:    payload.Schema,
 			Active:    payload.Active,
@@ -50,6 +51,7 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 	}
 
 	return o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: payload.ProjectID,
 		Schema:    payload.Schema,
 		Active:    payload.Active,
