@@ -23,10 +23,12 @@ type Client struct {
 }
 
 func New(cfg Config) *Client {
-	// otelhttp.NewTransport injects traceparent from the request context, so
-	// calls made under an active span join the caller's distributed trace.
+	// Clone DefaultTransport with a larger per-host idle pool: Go's default
+	// MaxIdleConnsPerHost is 2, which discards idle keep-alive sockets under
+	// concurrent bursts to Payssage. otelhttp.NewTransport injects traceparent
+	// from the request context so calls join the caller's distributed trace.
 	return &Client{
-		http: resty.NewWithClient(&http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}).
+		http: resty.NewWithClient(&http.Client{Transport: otelhttp.NewTransport(newPooledTransport())}).
 			SetBaseURL(strings.TrimRight(cfg.BaseURL, "/")).
 			SetTimeout(15*time.Second).
 			SetHeader("Accept", "application/json").
@@ -112,4 +114,16 @@ func IsConflict(err error) bool {
 		return e.StatusCode == http.StatusConflict
 	}
 	return false
+}
+
+func newPooledTransport() http.RoundTripper {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	t := base.Clone()
+	t.MaxIdleConns = 128
+	t.MaxIdleConnsPerHost = 64
+	t.IdleConnTimeout = 90 * time.Second
+	return t
 }
