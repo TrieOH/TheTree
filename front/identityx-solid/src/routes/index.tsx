@@ -72,7 +72,7 @@ function Home() {
           </Link>
         }
       >
-        <Link to="/admin" class={props.class}>
+        <Link to="/admin/projects" class={props.class}>
           {props.children}
         </Link>
       </Show>
