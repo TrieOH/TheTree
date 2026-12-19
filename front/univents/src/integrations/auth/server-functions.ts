@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createTanStackIdentityXBff } from "@trieoh/front-core-react/server";
-import { z } from "zod";
+import * as z from "zod";
 import { env } from "@/env";
 import { preventResponseCaching } from "@/shared/lib/http-cache";
 

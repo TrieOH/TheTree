@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ModernResetPassword } from "@trieoh/identityx-sdk-ts-react";
 import { toast } from "sonner";
-import { z } from "zod";
+import * as z from "zod";
 import { AuthActionPage } from "@/features/auths/ui/auth-action-page";
 
 export const Route = createFileRoute("/auth_/reset-password")({

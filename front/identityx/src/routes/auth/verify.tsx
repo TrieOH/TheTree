@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod";
 
 export const Route = createFileRoute("/auth/verify")({
   validateSearch: (search) =>
