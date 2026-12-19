@@ -1,5 +1,5 @@
 import path from "node:path";
-import { API, SignatureKind, SymbolFlags } from "typescript/unstable/async";
+import { API, SignatureKind, SymbolFlags } from "typescript/async";
 import {
   isBinaryExpression,
   isPropertyAccessExpression,
@@ -7,7 +7,7 @@ import {
   isNumericLiteral,
   SyntaxKind,
   type Node,
-} from "typescript/unstable/ast";
+} from "typescript/ast";
 import type { Plugin } from "vite";
 
 export function apiReference(): Plugin {
@@ -26,7 +26,7 @@ export function apiReference(): Plugin {
       );
       const api = new API();
       try {
-        const snapshot = await api.updateSnapshot({
+        const snapshot = await api.createSnapshot({
           openProjects: [path.resolve(import.meta.dirname, "../tsconfig.json")],
         });
         const project = snapshot.getProjects()[0];
