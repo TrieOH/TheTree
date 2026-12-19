@@ -60,7 +60,7 @@ func TestMyTicket_ReturnsHeldTicket(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	freeTicket := seedFreeTicket(t, r.TicketTypes, fx.editionID)
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID,
@@ -98,7 +98,7 @@ func TestMyTicket_PendingCountsAsHeld(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID,
 		pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID))))
@@ -128,7 +128,7 @@ func TestMyTicket_GiftedTicketCounts(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &recipientID, Email: "friend@example.com", Name: "John Doe"}),
@@ -196,14 +196,14 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
 		&checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"})
 
 	// The recipient created their account under the gifted email after the
 	// gift — the claim matches by the account's own email.
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	// The recipient created their account and loads the edition: my-ticket
 	// claims the gift, emits the deferred badge, and returns the ticket.
@@ -227,7 +227,7 @@ func TestMyTicket_ClaimsGiftByEmail(t *testing.T) {
 	}
 
 	// The claim emitted the deferred badge (the paid checkout emits none).
-	if got := fs.badges.emittedCount(); got != 1 {
+	if got := fs.emittedCount(); got != 1 {
 		t.Fatalf("badge emits = %d, want 1 (claim emit)", got)
 	}
 }
@@ -242,22 +242,22 @@ func TestMyTicket_ClaimIsIdempotent(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
 		&checkouts.Attendee{Email: "friend@example.com", Name: "John Doe"})
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	_, err := ops.MyTicket(context.Background(), fx.editionID, recipientID)
 	if err != nil {
 		t.Fatalf("MyTicket (claim): %v", err)
 	}
-	before := fs.badges.emittedCount()
+	before := fs.emittedCount()
 	_, err = ops.MyTicket(context.Background(), fx.editionID, recipientID)
 	if err != nil {
 		t.Fatalf("MyTicket (repeat): %v", err)
 	}
-	if after := fs.badges.emittedCount(); after != before {
+	if after := fs.emittedCount(); after != before {
 		t.Fatalf("badge emits = %d → %d, want no re-emit on repeat reads", before, after)
 	}
 }
@@ -273,7 +273,7 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	// Paid gift: stays pending (only the webhook confirms).
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
@@ -282,7 +282,7 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gift checkout: %v", err)
 	}
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	ticket, err := ops.MyTicket(context.Background(), fx.editionID, recipientID)
 	if err != nil {
@@ -294,7 +294,7 @@ func TestMyTicket_PendingGiftClaimsWithoutBadge(t *testing.T) {
 	if ticket.Status != models.RegistrationStatusPending {
 		t.Fatalf("status = %s, want pending", ticket.Status)
 	}
-	if got := fs.badges.emittedCount(); got != 0 {
+	if got := fs.emittedCount(); got != 0 {
 		t.Fatalf("badge emits = %d, want 0 (payment not confirmed yet)", got)
 	}
 }
@@ -306,7 +306,7 @@ func TestMyTicket_NoGiftIsNotClaimed(t *testing.T) {
 	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
 	bystanderID := uuid.New()
-	fs.actors.seed("bystander@example.com", bystanderID)
+	fs.seedActor("bystander@example.com", bystanderID)
 
 	ticket, err := ops.MyTicket(context.Background(), fx.editionID, bystanderID)
 	if err != nil {
@@ -315,7 +315,7 @@ func TestMyTicket_NoGiftIsNotClaimed(t *testing.T) {
 	if ticket != nil {
 		t.Fatalf("ticket = %+v, want nil (no gift to claim)", ticket)
 	}
-	if got := fs.badges.emittedCount(); got != 0 {
+	if got := fs.emittedCount(); got != 0 {
 		t.Fatalf("badge emits = %d, want 0", got)
 	}
 }

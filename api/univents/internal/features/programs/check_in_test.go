@@ -8,6 +8,7 @@ import (
 	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"net/http"
+
 	"univents/models"
 )
 
@@ -55,8 +56,8 @@ func TestCheckIn_HappyPath(t *testing.T) {
 		t.Fatalf("registration = %s, want the attendee's edition ticket %s", got.RegistrationID, reg.ID)
 	}
 	// Check-in never publishes a stock delta (availability unchanged).
-	if len(h.notifier.stockPayloads()) != 0 {
-		t.Fatalf("stock payloads = %+v, want none", h.notifier.stockPayloads())
+	if len(stockPayloads(h.notified)) != 0 {
+		t.Fatalf("stock payloads = %+v, want none", stockPayloads(h.notified))
 	}
 }
 

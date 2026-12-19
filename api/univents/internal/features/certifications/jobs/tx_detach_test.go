@@ -18,8 +18,6 @@ import (
 
 // fakeTx satisfies pgx.Tx by embedding the interface — only ever stored in a
 // context to simulate being inside an open transaction, never invoked.
-type fakeTx struct{ pgx.Tx }
-
 // TestEmitCerts_EmailGoroutineMustNotShareTheTx is the regression guard for
 // the pgx "conn busy" bug in the cert-emission goroutine: emitCerts fires
 // sendCertEmail asynchronously with the caller's context. When the emission
@@ -70,7 +68,7 @@ func TestEmitCerts_EmailGoroutineMustNotShareTheTx(t *testing.T) {
 
 	w := NewGrantCertsWorker(certs, editions, events, emailClient, "https://events.test", "test-secret")
 
-	txCtx := context.WithValue(context.Background(), database.TxKeyValue, fakeTx{})
+	txCtx := context.WithValue(context.Background(), database.TxKeyValue, mock.Mock[pgx.Tx](ctrl))
 	errs := w.emitCerts(txCtx, editionID, nil, []models.CertEligibleAttendee{attendee}, nil)
 	if len(errs) != 0 {
 		t.Fatalf("emitCerts returned errors: %v", errs)

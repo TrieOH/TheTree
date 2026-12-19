@@ -3,7 +3,6 @@ package webhooks_test
 import (
 	"context"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -11,6 +10,8 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/features/checkouts/jobs"
 	webhooks "univents/internal/features/webhooks"
@@ -19,60 +20,36 @@ import (
 	"univents/models"
 )
 
-// recordingBadges records EmitForConfirmedRegistration and
-// RevokeForRegistration calls (the real badge machinery needs the full
-// badge_emissions DB; here we assert the calls happened with the right
-// registration ids).
-type recordingBadges struct {
-	mu      sync.Mutex
-	emitted []uuid.UUID
-	revoked []uuid.UUID
+// badgeCalls holds the registration ids the Badges mock got (the real
+// badge machinery needs the full badge_emissions DB; here we assert the
+// calls happened with the right registration ids).
+type badgeCalls struct {
+	emitted matchers.ArgumentCaptor[uuid.UUID]
+	revoked matchers.ArgumentCaptor[uuid.UUID]
 }
 
-func (b *recordingBadges) EmitForConfirmedRegistration(_ context.Context, id uuid.UUID) (*models.BadgeEmission, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.emitted = append(b.emitted, id)
-	return &models.BadgeEmission{ID: uuid.New()}, nil
+func (b badgeCalls) ids() []uuid.UUID        { return b.emitted.Values() }
+func (b badgeCalls) revokedIDs() []uuid.UUID { return b.revoked.Values() }
+
+func recordBadges(t *testing.T) (webhooks.Badges, badgeCalls) {
+	t.Helper()
+	badges := mock.Mock[webhooks.Badges](mock.NewMockController(t))
+	calls := badgeCalls{emitted: mock.Captor[uuid.UUID](), revoked: mock.Captor[uuid.UUID]()}
+	_ = mock.When(badges.EmitForConfirmedRegistration(mock.AnyContext(), calls.emitted.Capture())).ThenAnswer(func([]any) []any {
+		return []any{&models.BadgeEmission{ID: uuid.New()}, nil}
+	})
+	_ = mock.When(badges.RevokeForRegistration(mock.AnyContext(), calls.revoked.Capture(), mock.Any[string]())).ThenReturn(nil)
+	return badges, calls
 }
 
-func (b *recordingBadges) RevokeForRegistration(_ context.Context, id uuid.UUID, _ string) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.revoked = append(b.revoked, id)
-	return nil
-}
-
-func (b *recordingBadges) ids() []uuid.UUID {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]uuid.UUID{}, b.emitted...)
-}
-
-func (b *recordingBadges) revokedIDs() []uuid.UUID {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]uuid.UUID{}, b.revoked...)
-}
-
-// recordingJobs captures EnqueueAfter args (the gifted-ticket email
-// enqueue).
-type recordingJobs struct {
-	mu       sync.Mutex
-	enqueued []libjobs.Job
-}
-
-func (r *recordingJobs) EnqueueAfter(_ context.Context, job libjobs.Job, _ time.Duration) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.enqueued = append(r.enqueued, job)
-	return nil
-}
-
-func (r *recordingJobs) insertedArgs() []libjobs.Job {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]libjobs.Job{}, r.enqueued...)
+// recordJobs is a Jobs whose captor holds every enqueued job (the
+// gifted-ticket email enqueue).
+func recordJobs(t *testing.T) (webhooks.Jobs, matchers.ArgumentCaptor[libjobs.Job]) {
+	t.Helper()
+	jobs := mock.Mock[webhooks.Jobs](mock.NewMockController(t))
+	enqueued := mock.Captor[libjobs.Job]()
+	_ = mock.When(jobs.EnqueueAfter(mock.AnyContext(), enqueued.Capture(), mock.Any[time.Duration]())).ThenReturn(nil)
+	return jobs, enqueued
 }
 
 type dbFixture struct {
@@ -231,18 +208,18 @@ func TestReceiveDB_ApproveEndToEnd(t *testing.T) {
 	fx := seedDBFixture(t, q)
 	seed := seedPendingPurchase(t, r, fx, runner)
 
-	badges := &recordingBadges{}
-	enq := &recordingJobs{}
-	notifier := &recordingNotifier{}
+	badgeMock, badges := recordBadges(t)
+	jobMock, enq := recordJobs(t)
+	notifier, notified := recordNotify(t)
 	ops := webhooks.New(webhooks.Deps{
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Badges:           badges,
+		Badges:           badgeMock,
 		Notifier:         notifier,
-		Jobs:             enq,
+		Jobs:             jobMock,
 		Tx:               runner,
 		Secret:           testSecret,
 	})
@@ -285,13 +262,13 @@ func TestReceiveDB_ApproveEndToEnd(t *testing.T) {
 		t.Fatalf("badge emit = %v, want [%s]", emitted, seed.regID)
 	}
 
-	notifies := notifier.decoded()
+	notifies := decoded(notified)
 	if len(notifies) != 2 {
 		t.Fatalf("notifications = %d, want 2 (stock + purchase)", len(notifies))
 	}
 
 	// Account holders never get the gift email — no gifts.send_email job.
-	if got := enq.insertedArgs(); len(got) != 0 {
+	if got := enq.Values(); len(got) != 0 {
 		t.Fatalf("jobs enqueued = %v, want none (attendee has an account)", got)
 	}
 }
@@ -354,17 +331,17 @@ func TestReceiveDB_ApproveGiftEmailOnly(t *testing.T) {
 		t.Fatalf("seed gift purchase: %v", err)
 	}
 
-	badges := &recordingBadges{}
-	enq := &recordingJobs{}
+	badgeMock, badges := recordBadges(t)
+	jobMock, enq := recordJobs(t)
 	ops := webhooks.New(webhooks.Deps{
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Badges:           badges,
-		Notifier:         &recordingNotifier{},
-		Jobs:             enq,
+		Badges:           badgeMock,
+		Notifier:         mock.Mock[webhooks.Notifier](mock.NewMockController(t)),
+		Jobs:             jobMock,
 		Tx:               runner,
 		Secret:           testSecret,
 	})
@@ -395,7 +372,7 @@ func TestReceiveDB_ApproveGiftEmailOnly(t *testing.T) {
 	}
 
 	// The gift email job is enqueued inside the confirming tx.
-	inserted := enq.insertedArgs()
+	inserted := enq.Values()
 	if len(inserted) != 1 {
 		t.Fatalf("jobs enqueued = %d, want 1 (gifts.send_email)", len(inserted))
 	}
@@ -420,18 +397,18 @@ func TestReceiveDB_DuplicateDeliveryIsNoOp(t *testing.T) {
 	fx := seedDBFixture(t, q)
 	seed := seedPendingPurchase(t, r, fx, runner)
 
-	badges := &recordingBadges{}
-	enq := &recordingJobs{}
-	notifier := &recordingNotifier{}
+	badgeMock, badges := recordBadges(t)
+	jobMock, _ := recordJobs(t)
+	notifier, notified := recordNotify(t)
 	ops := webhooks.New(webhooks.Deps{
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Badges:           badges,
+		Badges:           badgeMock,
 		Notifier:         notifier,
-		Jobs:             enq,
+		Jobs:             jobMock,
 		Tx:               runner,
 		Secret:           testSecret,
 	})
@@ -458,7 +435,7 @@ func TestReceiveDB_DuplicateDeliveryIsNoOp(t *testing.T) {
 	}
 	// The second delivery is a full no-op: no re-notify (the first
 	// delivery already published stock + purchase).
-	if got := notifier.payloads(); len(got) != 2 {
+	if got := notified.Values(); len(got) != 2 {
 		t.Fatalf("notifications = %d, want 2 (first delivery only)", len(got))
 	}
 }
@@ -476,18 +453,18 @@ func TestReceiveDB_RefundEndToEnd(t *testing.T) {
 	fx := seedDBFixture(t, q)
 	seed := seedPendingPurchase(t, r, fx, runner)
 
-	badges := &recordingBadges{}
-	enq := &recordingJobs{}
-	notifier := &recordingNotifier{}
+	badgeMock, badges := recordBadges(t)
+	jobMock, _ := recordJobs(t)
+	notifier, notified := recordNotify(t)
 	ops := webhooks.New(webhooks.Deps{
 		Purchases:        r.Purchases,
 		Registrations:    r.Registrations,
 		ProductPurchases: r.Products,
 		TicketTypes:      r.TicketTypes,
 		Products:         r.Products,
-		Badges:           badges,
+		Badges:           badgeMock,
 		Notifier:         notifier,
-		Jobs:             enq,
+		Jobs:             jobMock,
 		Tx:               runner,
 		Secret:           testSecret,
 	})
@@ -538,10 +515,10 @@ func TestReceiveDB_RefundEndToEnd(t *testing.T) {
 	}
 
 	// Approve published stock + purchase (2); refund publishes stock only (1).
-	if got := notifier.payloads(); len(got) != 3 {
+	if got := notified.Values(); len(got) != 3 {
 		t.Fatalf("notifications = %d, want 3 (approve stock+purchase, refund stock)", len(got))
 	}
-	last := notifier.payloads()[2]
+	last := notified.Values()[2]
 	if !strings.Contains(last, `"kind":"stock"`) {
 		t.Fatalf("refund notification = %s, want stock-only (no purchase event)", last)
 	}

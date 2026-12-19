@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 	"time"
-	badgejobs "univents/internal/features/badges/jobs"
 	"uuid"
+
+	badgejobs "univents/internal/features/badges/jobs"
 
 	"github.com/ovechkin-dm/mockio/v2/mock"
 
@@ -45,7 +46,7 @@ func TestEmitForConfirmedRegistration_UpsertsAndEmailsOnce(t *testing.T) {
 			return []any{em, nil}
 		})
 
-	jobs := &fakeJobs{}
+	jobs, enqueued := recordJobs(t)
 	ops := newOps(t, ctrl, nil, emissions, registrations, nil, nil, jobs)
 
 	emission, err := ops.EmitForConfirmedRegistration(context.Background(), regID)
@@ -67,8 +68,8 @@ func TestEmitForConfirmedRegistration_UpsertsAndEmailsOnce(t *testing.T) {
 
 	// The email goes out through the job queue, exactly once.
 	want := badgejobs.SendBadgeEmailArgs{EmissionID: emissionID, RegistrationID: regID}
-	if len(jobs.enqueued) != 1 || jobs.enqueued[0] != want {
-		t.Errorf("want one %+v enqueued, got %+v", want, jobs.enqueued)
+	if len(enqueued.Values()) != 1 || enqueued.Values()[0] != want {
+		t.Errorf("want one %+v enqueued, got %+v", want, enqueued.Values())
 	}
 }
 
@@ -180,7 +181,7 @@ func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
 			return []any{em, nil}
 		})
 
-	jobs := &fakeJobs{}
+	jobs, enqueued := recordJobs(t)
 	ops := newOps(t, ctrl, nil, emissions, registrations, nil, nil, jobs)
 
 	_, err := ops.EmitForConfirmedRegistration(context.Background(), regID)
@@ -189,7 +190,7 @@ func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
 	}
 
 	// The badge was already emailed once: nothing is enqueued.
-	if len(jobs.enqueued) != 0 {
-		t.Errorf("want no job enqueued, got %+v", jobs.enqueued)
+	if len(enqueued.Values()) != 0 {
+		t.Errorf("want no job enqueued, got %+v", enqueued.Values())
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	payssage "sdk/payssage"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ import (
 // ── token issuance ───────────────────────────────────────────────────────
 
 func TestIssueTokenOwnerOnly(t *testing.T) {
-	ops, tokens, purchases, _ := newOps(t)
+	ops, created, purchases, _ := newOps(t)
 	p := seedPending(purchases)
 
 	raw, expires, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
@@ -35,8 +36,10 @@ func TestIssueTokenOwnerOnly(t *testing.T) {
 		t.Fatalf("expiry = %v, want ~10min from now", expires)
 	}
 	// Only the hash is stored; the raw token must not be.
-	if tokens.tokens[raw] != nil {
-		t.Fatal("raw token stored — only the hash should persist")
+	for _, tok := range created.Values() {
+		if tok.TokenHash == raw {
+			t.Fatal("raw token stored — only the hash should persist")
+		}
 	}
 }
 
@@ -269,7 +272,7 @@ func purchasePayload(purchaseID uuid.UUID, status string) string {
 }
 
 func TestHubFanOutAndCloseOnTerminal(t *testing.T) {
-	ops, _, purchases, notifier := newOps(t)
+	ops, _, purchases, fire := newOps(t)
 	p := seedPending(purchases)
 	ts := newServer(t, ops)
 
@@ -296,7 +299,7 @@ func TestHubFanOutAndCloseOnTerminal(t *testing.T) {
 		t.Fatalf("c2 snapshot: %v", err)
 	}
 
-	notifier.fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+	fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
 
 	for _, c := range []*websocket.Conn{c1, c2} {
 		first, err := readFrame(t, c)
@@ -356,10 +359,7 @@ func TestHubCancelledFrameCarriesReason(t *testing.T) {
 	// The cancelled frame carries the provider's status_detail via GetIntent
 	// — and still goes out when Payssage is unreachable (best-effort).
 	detail := "insufficient_funds"
-	ops, _, purchases, notifier := newOpsWithIntents(t, &fakeIntents{
-		status: "cancelled",
-		detail: &detail,
-	})
+	ops, _, purchases, fire := newOpsWithIntent(t, &payssage.Intent{Status: "cancelled", StatusDetail: &detail}, nil)
 	p := seedPending(purchases)
 	ts := newServer(t, ops)
 
@@ -374,7 +374,7 @@ func TestHubCancelledFrameCarriesReason(t *testing.T) {
 		t.Fatalf("snapshot: %v", err)
 	}
 
-	notifier.fire(purchasePayload(p.ID, string(models.PurchaseStatusCancelled)))
+	fire(purchasePayload(p.ID, string(models.PurchaseStatusCancelled)))
 
 	first, err := readFrame(t, conn)
 	if err != nil {
@@ -405,7 +405,7 @@ func TestHubCancelledFrameCarriesReason(t *testing.T) {
 func TestHubCancelledWithoutIntentDetail(t *testing.T) {
 	// GetIntent failing must not stall the fan-out: the cancelled frame goes
 	// out without the detail.
-	ops, _, purchases, notifier := newOpsWithIntents(t, &fakeIntents{err: errors.New("payssage down")})
+	ops, _, purchases, fire := newOpsWithIntent(t, nil, errors.New("payssage down"))
 	p := seedPending(purchases)
 	ts := newServer(t, ops)
 
@@ -420,7 +420,7 @@ func TestHubCancelledWithoutIntentDetail(t *testing.T) {
 		t.Fatalf("snapshot: %v", err)
 	}
 
-	notifier.fire(purchasePayload(p.ID, string(models.PurchaseStatusCancelled)))
+	fire(purchasePayload(p.ID, string(models.PurchaseStatusCancelled)))
 
 	frames := []frame{}
 	for len(frames) < 2 {
@@ -448,7 +448,7 @@ func TestReconnectRestoresContext(t *testing.T) {
 	// The canonical flow: user opens the socket (pix pending), the payment
 	// confirms while they're away, they reconnect with a fresh token — the
 	// snapshot shows the resolved state without any resume polling.
-	ops, _, purchases, notifier := newOps(t)
+	ops, _, purchases, fire := newOps(t)
 	p := seedPending(purchases)
 	ts := newServer(t, ops)
 
@@ -464,11 +464,8 @@ func TestReconnectRestoresContext(t *testing.T) {
 
 	// Payment confirms while the user is away: the webhook receiver flips
 	// the purchase in the DB first, then notifies — mirror both here.
-	_, err = purchases.UpdateStatus(context.Background(), p.ID, models.PurchaseStatusApproved, nil)
-	if err != nil {
-		t.Fatalf("flip status: %v", err)
-	}
-	notifier.fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+	p.Status = models.PurchaseStatusApproved
+	fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
 	var closeErr websocket.CloseError
 	err = connReadClose(c1, &closeErr)
 	if err != nil {

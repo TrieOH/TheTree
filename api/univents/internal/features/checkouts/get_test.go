@@ -3,7 +3,6 @@ package checkouts_test
 import (
 	"context"
 	"errors"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/authz"
 	checkouts "univents/internal/features/checkouts"
@@ -22,26 +22,33 @@ import (
 	"sdk/payssage"
 )
 
-// intentStub fakes the IntentClient seam: each GetIntent call runs fn with
-// the 1-based attempt number, so tests can simulate transient failures
-// (fail twice, succeed on the third) and persistent failure.
-type intentStub struct {
-	mu    sync.Mutex
-	calls int
-	fn    func(intentID uuid.UUID, attempt int) (*payssage.Intent, error)
+// answer is one GetIntent result.
+type answer struct {
+	intent *payssage.Intent
+	err    error
 }
 
-func (s *intentStub) GetIntent(_ context.Context, intentID uuid.UUID) (*payssage.Intent, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.calls++
-	return s.fn(intentID, s.calls)
+func succeeded() answer {
+	return answer{intent: &payssage.Intent{Status: payssage.IntentStatusSucceeded}}
 }
 
-func (s *intentStub) callCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.calls
+func failed(msg string) answer { return answer{err: errors.New(msg)} }
+
+// intentClient is an IntentClient whose GetIntent gives answers in turn, the
+// last repeating, so tests can simulate transient failures (fail twice,
+// succeed on the third) and persistent failure.
+func intentClient(t *testing.T, answers ...answer) checkouts.IntentClient {
+	t.Helper()
+	intents := mock.Mock[checkouts.IntentClient](mock.NewMockController(t))
+	stub := mock.When(intents.GetIntent(mock.AnyContext(), mock.Any[uuid.UUID]()))
+	for _, a := range answers {
+		stub = stub.ThenReturn(a.intent, a.err)
+	}
+	return intents
+}
+
+func verifyGetIntentCalls(intents checkouts.IntentClient, n int) {
+	_, _ = mock.Verify(intents, mock.Times(n)).GetIntent(mock.AnyContext(), mock.Any[uuid.UUID]())
 }
 
 // seedEdition creates an event + edition the purchases can reference.
@@ -108,12 +115,8 @@ func seedPurchase(t *testing.T, r *testrepos.Repos, editionID, purchaserID uuid.
 	return purchase, items
 }
 
-func alwaysSucceed(_ uuid.UUID, _ int) (*payssage.Intent, error) {
-	return &payssage.Intent{Status: payssage.IntentStatusSucceeded}, nil
-}
-
 // newOps wires the real repos (disposable Postgres with the real
-// migrations) behind a faked IntentClient. The intent retry delay is zeroed
+// migrations) behind a mocked IntentClient. The intent retry delay is zeroed
 // so retry tests stay instant.
 func newResumeOps(t *testing.T, intents checkouts.IntentClient) (*testrepos.Repos, *sqlc.Queries, *checkouts.Operations) {
 	t.Helper()
@@ -142,7 +145,7 @@ func newResumeOps(t *testing.T, intents checkouts.IntentClient) (*testrepos.Repo
 }
 
 func TestGet_OwnerSeesFullState(t *testing.T) {
-	intents := &intentStub{fn: alwaysSucceed}
+	intents := intentClient(t, succeeded())
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
@@ -184,7 +187,7 @@ func TestGet_OwnerSeesFullState(t *testing.T) {
 }
 
 func TestGet_NonOwnerIsNotFound(t *testing.T) {
-	r, q, ops := newResumeOps(t, &intentStub{fn: alwaysSucceed})
+	r, q, ops := newResumeOps(t, intentClient(t, succeeded()))
 	editionID := seedEdition(t, q)
 	purchase, _ := seedPurchase(t, r, editionID, uuid.New(), models.PurchaseStatusPending, new(uuid.UUID))
 
@@ -200,7 +203,7 @@ func TestGet_NonOwnerIsNotFound(t *testing.T) {
 }
 
 func TestGet_UnknownPurchaseIsNotFound(t *testing.T) {
-	_, _, ops := newResumeOps(t, &intentStub{fn: alwaysSucceed})
+	_, _, ops := newResumeOps(t, intentClient(t, succeeded()))
 	_, err := ops.Get(context.Background(), uuid.New(), uuid.New())
 	if err == nil || statusOf(err) != http.StatusNotFound {
 		t.Fatalf("Get: err = %v, want NOT_FOUND", err)
@@ -211,12 +214,11 @@ func TestGet_UnknownPurchaseIsNotFound(t *testing.T) {
 // misses) still surface the intent status on the third attempt, and the
 // intent seam is called exactly 3 times.
 func TestGet_IntentFetchRetry(t *testing.T) {
-	intents := &intentStub{fn: func(_ uuid.UUID, attempt int) (*payssage.Intent, error) {
-		if attempt < 3 {
-			return nil, errors.New("payssage temporarily unavailable")
-		}
-		return &payssage.Intent{Status: payssage.IntentStatusSucceeded}, nil
-	}}
+	intents := intentClient(t,
+		failed("payssage temporarily unavailable"),
+		failed("payssage temporarily unavailable"),
+		succeeded(),
+	)
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
@@ -230,18 +232,14 @@ func TestGet_IntentFetchRetry(t *testing.T) {
 	if resume.IntentStatus == nil || *resume.IntentStatus != string(payssage.IntentStatusSucceeded) {
 		t.Fatalf("intent_status = %v, want succeeded after retries", resume.IntentStatus)
 	}
-	if got := intents.callCount(); got != 3 {
-		t.Fatalf("GetIntent calls = %d, want 3", got)
-	}
+	verifyGetIntentCalls(intents, 3)
 }
 
 // TestGet_IntentFetchDegrades pins the graceful-degrade path: when the
 // intent never resolves, the resume still returns the purchase's own state
 // (source of truth) with a nil intent_status — no error, no 500.
 func TestGet_IntentFetchDegrades(t *testing.T) {
-	intents := &intentStub{fn: func(_ uuid.UUID, _ int) (*payssage.Intent, error) {
-		return nil, errors.New("payssage unreachable")
-	}}
+	intents := intentClient(t, failed("payssage unreachable"))
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
@@ -255,16 +253,14 @@ func TestGet_IntentFetchDegrades(t *testing.T) {
 	if resume.IntentStatus != nil {
 		t.Fatalf("intent_status = %v, want nil (degraded)", resume.IntentStatus)
 	}
-	if got := intents.callCount(); got != 3 {
-		t.Fatalf("GetIntent calls = %d, want 3 (full budget before degrading)", got)
-	}
+	verifyGetIntentCalls(intents, 3)
 }
 
 // TestGet_NoIntentFetchWhenNotPending pins the fetch guard: the intent is
 // only consulted when the purchase is pending — an approved purchase never
 // touches Payssage on resume.
 func TestGet_NoIntentFetchWhenNotPending(t *testing.T) {
-	intents := &intentStub{fn: alwaysSucceed}
+	intents := intentClient(t, succeeded())
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
@@ -278,16 +274,14 @@ func TestGet_NoIntentFetchWhenNotPending(t *testing.T) {
 	if resume.IntentStatus != nil {
 		t.Fatalf("intent_status = %v, want nil (not pending)", resume.IntentStatus)
 	}
-	if got := intents.callCount(); got != 0 {
-		t.Fatalf("GetIntent calls = %d, want 0", got)
-	}
+	verifyGetIntentCalls(intents, 0)
 }
 
 // TestGet_NoIntentFetchWithoutIntent pins the free-order case: a pending
 // purchase without a Payssage intent (total 0, split 7) has nothing to
 // fetch.
 func TestGet_NoIntentFetchWithoutIntent(t *testing.T) {
-	intents := &intentStub{fn: alwaysSucceed}
+	intents := intentClient(t, succeeded())
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
@@ -300,7 +294,5 @@ func TestGet_NoIntentFetchWithoutIntent(t *testing.T) {
 	if resume.IntentStatus != nil {
 		t.Fatalf("intent_status = %v, want nil (no intent)", resume.IntentStatus)
 	}
-	if got := intents.callCount(); got != 0 {
-		t.Fatalf("GetIntent calls = %d, want 0", got)
-	}
+	verifyGetIntentCalls(intents, 0)
 }

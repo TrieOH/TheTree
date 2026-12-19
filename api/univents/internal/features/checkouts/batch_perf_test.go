@@ -54,17 +54,9 @@ func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
 	tx := database.NewPGXTxRunner(pool)
 	r := testrepos.New(q)
 
-	ps := newFakePayssage(func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	fs := newSeams(t, func(_ uuid.UUID, _ payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return pixIntent(), nil
 	})
-	fs := &fakes{
-		badges:   &fakeBadges{},
-		notifier: &fakeNotifier{},
-		jobs:     &fakeJobs{},
-		tokens:   &fakeTokens{},
-		payssage: ps,
-		actors:   newFakeActors(),
-	}
 	ops := checkouts.New(checkouts.Deps{
 		Purchases:        r.Purchases,
 		Editions:         r.Editions,
@@ -77,7 +69,7 @@ func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
 		Notifier:         fs.notifier,
 		Jobs:             fs.jobs,
 		Tx:               tx,
-		Payssage:         ps,
+		Payssage:         fs.payssage,
 		WalletID:         walletID,
 		Tokens:           fs.tokens,
 		Actors:           fs.actors,
@@ -134,7 +126,7 @@ func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
 	for run := range runs {
 		purchaserID := uuid.New()
 		buyerEmail := fmt.Sprintf("buyer-%d@example.com", run)
-		fs.actors.seed(buyerEmail, purchaserID)
+		fs.seedActor(buyerEmail, purchaserID)
 
 		var lines []checkouts.CheckoutLine
 		// 1 self ticket + 4 gift tickets + 5 product variants = 10 items

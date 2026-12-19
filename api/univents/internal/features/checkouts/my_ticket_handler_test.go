@@ -44,11 +44,11 @@ func TestMyTicket_UnverifiedAccountClaimsNothing(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	buyerID, attackerID := uuid.New(), uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	checkoutConfirmedGift(t, r, ops, fx.editionID, fx.ticketID, buyerID,
 		&checkouts.Attendee{Email: "victim@example.com", Name: "Victim"})
-	fs.actors.seedUnverified("victim@example.com", attackerID)
+	fs.seedUnverifiedActor("victim@example.com", attackerID)
 
 	ticket, err := ops.MyTicket(context.Background(), fx.editionID, attackerID)
 	if err != nil {

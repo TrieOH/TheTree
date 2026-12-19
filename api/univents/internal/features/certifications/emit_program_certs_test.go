@@ -30,7 +30,7 @@ func TestEmitCertsForProgram_EnqueuesGrantJob(t *testing.T) {
 	mock.When(authzEvents.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleAdmin, nil)
 
-	enq := &recordingJobs{}
+	enq, inserted := recordJobs(t)
 	ops := newOps(programs, editions, authzEvents, enq)
 
 	err := ops.EmitCertsForProgram(ownerCtx(), programID)
@@ -38,12 +38,12 @@ func TestEmitCertsForProgram_EnqueuesGrantJob(t *testing.T) {
 		t.Fatalf("EmitCertsForProgram: %v", err)
 	}
 
-	if len(enq.inserted) != 1 {
-		t.Fatalf("want 1 inserted job, got %d", len(enq.inserted))
+	if len(inserted.Values()) != 1 {
+		t.Fatalf("want 1 inserted job, got %d", len(inserted.Values()))
 	}
-	args, ok := enq.inserted[0].(jobs.GrantCertsForOccurrenceArgs)
+	args, ok := inserted.Values()[0].(jobs.GrantCertsForOccurrenceArgs)
 	if !ok {
-		t.Fatalf("want GrantCertsForOccurrenceArgs, got %T", enq.inserted[0])
+		t.Fatalf("want GrantCertsForOccurrenceArgs, got %T", inserted.Values()[0])
 	}
 	if args.EditionID != editionID || args.ProgramID != programID {
 		t.Errorf("unexpected job args: %+v", args)
@@ -66,14 +66,14 @@ func TestEmitCertsForProgram_StaffIsForbidden(t *testing.T) {
 	mock.When(authzEvents.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleStaff, nil)
 
-	enq := &recordingJobs{}
+	enq, inserted := recordJobs(t)
 	ops := newOps(programs, editions, authzEvents, enq)
 
 	err := ops.EmitCertsForProgram(ownerCtx(), programID)
 	if err == nil {
 		t.Fatal("want forbidden error, got nil")
 	}
-	if len(enq.inserted) != 0 {
+	if len(inserted.Values()) != 0 {
 		t.Fatal("job must not be enqueued for a non-admin actor")
 	}
 }
@@ -85,14 +85,14 @@ func TestEmitCertsForProgram_UnknownProgram(t *testing.T) {
 	mock.When(programs.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn(nil, database.ErrNotFound)
 
-	enq := &recordingJobs{}
+	enq, inserted := recordJobs(t)
 	ops := newOps(programs, mock.Mock[ports.EditionRepo](ctrl), mock.Mock[ports.EventRepo](ctrl), enq)
 
 	err := ops.EmitCertsForProgram(ownerCtx(), uuid.New())
 	if err == nil {
 		t.Fatal("want not-found error, got nil")
 	}
-	if len(enq.inserted) != 0 {
+	if len(inserted.Values()) != 0 {
 		t.Fatal("job must not be enqueued for an unknown program")
 	}
 }

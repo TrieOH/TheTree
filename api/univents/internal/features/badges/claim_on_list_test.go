@@ -30,9 +30,7 @@ func TestListByUser_ClaimsGiftAndEmitsDeferredBadge(t *testing.T) {
 	regID := uuid.New()
 
 	// The account exists (a profile requires one) with the gift email.
-	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
-		userID: {ID: userID, Email: new("Sophia@Example.com"), VerifiedAt: new(time.Now())},
-	}}
+	actors := actorsWith(t, &idx.Actor{ID: userID, Email: new("Sophia@Example.com"), VerifiedAt: new(time.Now())})
 
 	// Pre-claim state: confirmed gift, no account tied yet.
 	claimed := &models.Registration{
@@ -140,9 +138,7 @@ func TestListByUser_ClaimsPendingGiftWithoutEmitting(t *testing.T) {
 	userID := uuid.New()
 	regID := uuid.New()
 
-	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
-		userID: {ID: userID, Email: new("sophia@example.com"), VerifiedAt: new(time.Now())},
-	}}
+	actors := actorsWith(t, &idx.Actor{ID: userID, Email: new("sophia@example.com"), VerifiedAt: new(time.Now())})
 
 	pending := &models.Registration{
 		ID:             regID,
@@ -190,9 +186,7 @@ func TestListByUser_UnverifiedAccountClaimsNothing(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 
 	userID := uuid.New()
-	actors := &fakeActors{byID: map[uuid.UUID]*idx.Actor{
-		userID: {ID: userID, Email: new("victim@example.com")},
-	}}
+	actors := actorsWith(t, &idx.Actor{ID: userID, Email: new("victim@example.com")})
 	registrations := mock.Mock[ports.RegistrationRepo](ctrl)
 	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
