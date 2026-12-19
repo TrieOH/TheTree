@@ -61,7 +61,12 @@ func (o *Operations) GetEditionBySlug(ctx context.Context, eventSlug, editionSlu
 		return nil, err
 	}
 
-	return o.Editions.GetBySlug(ctx, event.ID, editionSlug)
+	edition, err := o.Editions.GetBySlug(ctx, event.ID, editionSlug)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.Edition(edition.ID), cachetags.Event(event.ID))
+	return edition, nil
 }
 
 func (o *Operations) ListPastEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
@@ -176,23 +181,23 @@ func (o *Operations) ListPublicEditions(ctx context.Context, eventID uuid.UUID) 
 }
 
 // PublishEdition is the publishEdition route: Publish, then a purge of the
-// edition's event's editions.
+// edition and its event's editions.
 func (o *Operations) PublishEdition(ctx context.Context, editionID uuid.UUID) error {
 	eventID, err := o.Publish(ctx, editionID)
 	if err != nil {
 		return err
 	}
-	httpcache.Purge(ctx, cachetags.EventEditions(eventID))
+	httpcache.Purge(ctx, cachetags.Edition(editionID), cachetags.EventEditions(eventID))
 	return nil
 }
 
 // PatchEdition is the patchEdition route: Patch, then a purge of the
-// edition's event's editions.
+// edition and its event's editions.
 func (o *Operations) PatchEdition(ctx context.Context, payload models.PatchEditionInput) (*models.Edition, error) {
 	edition, err := o.Patch(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EventEditions(edition.EventID))
+	httpcache.Purge(ctx, cachetags.Edition(edition.ID), cachetags.EventEditions(edition.EventID))
 	return edition, nil
 }

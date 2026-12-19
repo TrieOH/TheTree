@@ -66,6 +66,7 @@ paths:
     get:
       tags: [products]
       operationId: getProductByVendorCode
+      x-cache: shared
       summary: Get an edition product by vendor code
       description: |
         AIP custom method (`:verb` suffix per AIP-136). Fetches a product
@@ -92,6 +93,7 @@ paths:
     get:
       tags: [products]
       operationId: getVariantByVendorCode
+      x-cache: shared
       summary: Get an edition variant by vendor code
       description: |
         AIP custom method (`:verb` suffix per AIP-136). Fetches a product
@@ -118,6 +120,7 @@ paths:
     get:
       tags: [products]
       operationId: getProduct
+      x-cache: shared
       summary: Get a product
       description: Fetches a single product. Public.
       security: []
@@ -191,6 +194,7 @@ paths:
     get:
       tags: [products]
       operationId: listProductVariants
+      x-cache: shared
       summary: List a product's variants
       description: Lists the variants of a product. Public.
       security: []

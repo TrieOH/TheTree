@@ -6,6 +6,7 @@ paths:
     get:
       tags: [editions]
       operationId: getEditionBySlug
+      x-cache: shared
       summary: Get an edition by event slug and edition slug
       description: |
         AIP custom method (`:verb` suffix per AIP-136). Fetches a single
