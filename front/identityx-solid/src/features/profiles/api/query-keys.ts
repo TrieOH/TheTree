@@ -4,4 +4,6 @@ export const profileKeys = {
   detail: (actorId: string) => [...profileKeys.details(), actorId] as const,
   batch: (actorIds: readonly string[]) =>
     [...profileKeys.all, "batch", ...actorIds] as const,
+  projectSchema: (projectId: string) =>
+    [...profileKeys.all, "project", projectId, "schema"] as const,
 };

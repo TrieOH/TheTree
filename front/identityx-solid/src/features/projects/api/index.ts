@@ -8,7 +8,6 @@ import type {
   Project,
   ProjectMember,
 } from "@trieoh/identityx-api/schemas";
-import { loadResources, type Resource } from "./resources";
 import { projectKeys } from "./query-keys";
 
 import { organizationProjectsQueryOptions } from "@/features/organizations/api";
@@ -56,16 +55,5 @@ export function projectMembersQueryOptions(projectId: string) {
       if (result.status !== 200) throw new Error("Could not load members.");
       return result.data.items;
     },
-  };
-}
-
-export function projectResourcesQueryOptions(
-  projectId: string,
-  section: string,
-) {
-  return {
-    queryKey: projectKeys.resources(projectId, section),
-    queryFn: ({ signal }: { signal: AbortSignal }): Promise<Resource[]> =>
-      loadResources(projectId, section, signal),
   };
 }

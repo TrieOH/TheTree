@@ -186,13 +186,16 @@ export function EmailTemplateEditor(props: {
           <h2 class="font-heading text-sm font-semibold tracking-tight">
             {meta().title}
           </h2>
-          <Badge variant={isCustom() ? "accent" : "secondary"} shape="soft">
+          <Badge
+            variant={isCustom() ? "outline" : "muted"}
+            class={
+              isCustom() ? "border-accent/30 bg-accent/10 text-accent" : undefined
+            }
+          >
             {isCustom() ? "Custom" : "Default"}
           </Badge>
           <Show when={isDirty()}>
-            <Badge variant="warning" shape="soft">
-              Unsaved
-            </Badge>
+            <Badge variant="warning">Unsaved</Badge>
           </Show>
         </div>
 

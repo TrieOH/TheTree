@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { projectResourcesQueryOptions } from "@/features/projects/api";
-import { ProjectResourcePage } from "@/features/projects/ui/ProjectResourcePage";
+import { projectProfileSchemaQueryOptions } from "@/features/profiles/api/schema";
+import { ProjectProfilesPage } from "@/features/profiles/ui/ProjectProfilesPage";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQuery } from "@/shared/lib/route-data";
 
@@ -8,14 +8,12 @@ export const Route = createFileRoute("/admin/projects/$projectID/profiles")({
   loader: ({ params }) =>
     warmQuery(
       appQueryClient,
-      projectResourcesQueryOptions(params.projectID, "profiles"),
+      projectProfileSchemaQueryOptions(params.projectID),
     ),
   component: RouteComponent,
 });
 
 function RouteComponent() {
   const params = Route.useParams();
-  return (
-    <ProjectResourcePage projectId={params().projectID} section="profiles" />
-  );
+  return <ProjectProfilesPage projectId={params().projectID} />;
 }
