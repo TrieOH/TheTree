@@ -6,4 +6,6 @@ export const profileKeys = {
     [...profileKeys.all, "batch", ...actorIds] as const,
   projectSchema: (projectId: string) =>
     [...profileKeys.all, "project", projectId, "schema"] as const,
+  projectOutdated: (projectId: string) =>
+    [...profileKeys.all, "project", projectId, "outdated"] as const,
 };

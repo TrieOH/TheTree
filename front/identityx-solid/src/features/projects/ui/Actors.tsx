@@ -1,4 +1,4 @@
-import type { Actor } from "@trieoh/identityx-api/schemas";
+import type { Actor, ActorProfile } from "@trieoh/identityx-api/schemas";
 import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
 import { createSignal, createMemo } from "solid-js";
 
@@ -24,8 +24,16 @@ const methods = {
   google_auth: "Google",
 } as const;
 
-export function Actors(props: { onCreate?: () => void; items: Actor[] }) {
+export function Actors(props: {
+  onCreate?: () => void;
+  items: Actor[];
+  profiles?: Record<string, ActorProfile>;
+}) {
   const [type, setType] = createSignal("");
+  const displayName = (actor: Actor) =>
+    props.profiles?.[actor.id]?.handle?.trim() || name(actor);
+  const avatarUrl = (actor: Actor) =>
+    props.profiles?.[actor.id]?.pfp_url ?? undefined;
   const items = createMemo(() =>
     type() ? props.items.filter((actor) => actor.type === type()) : props.items,
   );
@@ -85,7 +93,8 @@ export function Actors(props: { onCreate?: () => void; items: Actor[] }) {
             <div class="flex items-center gap-2.5 font-medium">
               {actor.type === "human" ? (
                 <Avatar
-                  name={name(actor)}
+                  src={avatarUrl(actor)}
+                  name={displayName(actor)}
                   class={cn(
                     "size-8 rounded-full border-none",
                     actor.id.charCodeAt(0) % 2
@@ -98,8 +107,8 @@ export function Actors(props: { onCreate?: () => void; items: Actor[] }) {
                   <Box class="size-4" />
                 </span>
               )}
-              <span class="max-w-[24vw] truncate" title={name(actor)}>
-                {name(actor)}
+              <span class="max-w-[24vw] truncate" title={displayName(actor)}>
+                {displayName(actor)}
               </span>
             </div>
           ),

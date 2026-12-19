@@ -4,8 +4,51 @@ import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Building from "~icons/lucide/building-2";
 import Layers from "~icons/lucide/layers";
+import { projectApiKeysQueryOptions } from "@/features/api-keys/api";
+import { projectEmailTemplatesQueryOptions } from "@/features/emails/api";
+import { projectOAuthProvidersQueryOptions } from "@/features/oauth/api";
+import { projectProfileSchemaQueryOptions } from "@/features/profiles/api/schema";
+import {
+  projectActorsQueryOptions,
+  projectMembersQueryOptions,
+} from "@/features/projects/api";
 import { projectItems, projectSections } from "@/features/projects/navigation";
+import { projectTosQueryOptions } from "@/features/tos/api";
+import { appQueryClient } from "@/shared/lib/query-client";
 import type { AdminShellState } from "./AdminShell";
+
+function prefetchProjectSection(projectId: string, sectionId: string) {
+  const noop = () => {};
+  switch (sectionId) {
+    case "actors":
+      void appQueryClient.query(projectActorsQueryOptions(projectId)).catch(noop);
+      break;
+    case "members":
+      void appQueryClient.query(projectMembersQueryOptions(projectId)).catch(noop);
+      break;
+    case "api-keys":
+      void appQueryClient.query(projectApiKeysQueryOptions(projectId)).catch(noop);
+      break;
+    case "oauth":
+      void appQueryClient
+        .query(projectOAuthProvidersQueryOptions(projectId))
+        .catch(noop);
+      break;
+    case "profiles":
+      void appQueryClient
+        .query(projectProfileSchemaQueryOptions(projectId))
+        .catch(noop);
+      break;
+    case "emails":
+      void appQueryClient
+        .query(projectEmailTemplatesQueryOptions(projectId))
+        .catch(noop);
+      break;
+    case "tos":
+      void appQueryClient.query(projectTosQueryOptions(projectId)).catch(noop);
+      break;
+  }
+}
 
 export const workspaceItems = [
   { id: "organizations", label: "Organizations", icon: Building },
@@ -52,11 +95,18 @@ export function ConsoleNav(
                     : ("/admin" as const),
               };
         };
+        const prefetch = () => {
+          if (props.project) {
+            prefetchProjectSection(props.project.id, item().id);
+          }
+        };
         return (
           <Link
             {...target()}
             aria-current={p["aria-current"]}
             onClick={props.onNavigate}
+            onMouseEnter={prefetch}
+            onFocus={prefetch}
             class={cn(
               p.class,
               "mb-1 min-h-11 gap-3 rounded-lg px-4 text-sm font-medium transition-colors [&_svg]:size-4.5 hover:bg-foreground/5",

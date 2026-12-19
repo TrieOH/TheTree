@@ -33,6 +33,7 @@ import { Route as AdminProjectsProjectIDEmailsRouteImport } from './routes/admin
 import { Route as AdminProjectsProjectIDMembersRouteImport } from './routes/admin.projects.$projectID.members'
 import { Route as AdminProjectsProjectIDOauthRouteImport } from './routes/admin.projects.$projectID.oauth'
 import { Route as AdminProjectsProjectIDProfilesRouteImport } from './routes/admin.projects.$projectID.profiles'
+import { Route as AdminProjectsProjectIDTosRouteImport } from './routes/admin.projects.$projectID.tos'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -162,6 +163,12 @@ const AdminProjectsProjectIDProfilesRoute =
     path: '/profiles',
     getParentRoute: () => AdminProjectsProjectIDRoute,
   } as any)
+const AdminProjectsProjectIDTosRoute =
+  AdminProjectsProjectIDTosRouteImport.update({
+    id: '/tos',
+    path: '/tos',
+    getParentRoute: () => AdminProjectsProjectIDRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -187,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/admin/projects/$projectID/members': typeof AdminProjectsProjectIDMembersRoute
   '/admin/projects/$projectID/oauth': typeof AdminProjectsProjectIDOauthRoute
   '/admin/projects/$projectID/profiles': typeof AdminProjectsProjectIDProfilesRoute
+  '/admin/projects/$projectID/tos': typeof AdminProjectsProjectIDTosRoute
   '/admin/projects/$projectID/': typeof AdminProjectsProjectIDIndexRoute
 }
 export interface FileRoutesByTo {
@@ -210,6 +218,7 @@ export interface FileRoutesByTo {
   '/admin/projects/$projectID/members': typeof AdminProjectsProjectIDMembersRoute
   '/admin/projects/$projectID/oauth': typeof AdminProjectsProjectIDOauthRoute
   '/admin/projects/$projectID/profiles': typeof AdminProjectsProjectIDProfilesRoute
+  '/admin/projects/$projectID/tos': typeof AdminProjectsProjectIDTosRoute
   '/admin/projects/$projectID': typeof AdminProjectsProjectIDIndexRoute
 }
 export interface FileRoutesById {
@@ -237,6 +246,7 @@ export interface FileRoutesById {
   '/admin/projects/$projectID/members': typeof AdminProjectsProjectIDMembersRoute
   '/admin/projects/$projectID/oauth': typeof AdminProjectsProjectIDOauthRoute
   '/admin/projects/$projectID/profiles': typeof AdminProjectsProjectIDProfilesRoute
+  '/admin/projects/$projectID/tos': typeof AdminProjectsProjectIDTosRoute
   '/admin/projects/$projectID/': typeof AdminProjectsProjectIDIndexRoute
 }
 export interface FileRouteTypes {
@@ -265,6 +275,7 @@ export interface FileRouteTypes {
     | '/admin/projects/$projectID/members'
     | '/admin/projects/$projectID/oauth'
     | '/admin/projects/$projectID/profiles'
+    | '/admin/projects/$projectID/tos'
     | '/admin/projects/$projectID/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -288,6 +299,7 @@ export interface FileRouteTypes {
     | '/admin/projects/$projectID/members'
     | '/admin/projects/$projectID/oauth'
     | '/admin/projects/$projectID/profiles'
+    | '/admin/projects/$projectID/tos'
     | '/admin/projects/$projectID'
   id:
     | '__root__'
@@ -314,6 +326,7 @@ export interface FileRouteTypes {
     | '/admin/projects/$projectID/members'
     | '/admin/projects/$projectID/oauth'
     | '/admin/projects/$projectID/profiles'
+    | '/admin/projects/$projectID/tos'
     | '/admin/projects/$projectID/'
   fileRoutesById: FileRoutesById
 }
@@ -493,6 +506,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AdminProjectsProjectIDProfilesRouteImport
       parentRoute: typeof AdminProjectsProjectIDRoute
     }
+    '/admin/projects/$projectID/tos': {
+      id: '/admin/projects/$projectID/tos'
+      path: '/tos'
+      fullPath: '/admin/projects/$projectID/tos'
+      preLoaderRoute: typeof AdminProjectsProjectIDTosRouteImport
+      parentRoute: typeof AdminProjectsProjectIDRoute
+    }
   }
 }
 
@@ -504,6 +524,7 @@ interface AdminProjectsProjectIDRouteChildren {
   AdminProjectsProjectIDMembersRoute: typeof AdminProjectsProjectIDMembersRoute
   AdminProjectsProjectIDOauthRoute: typeof AdminProjectsProjectIDOauthRoute
   AdminProjectsProjectIDProfilesRoute: typeof AdminProjectsProjectIDProfilesRoute
+  AdminProjectsProjectIDTosRoute: typeof AdminProjectsProjectIDTosRoute
   AdminProjectsProjectIDIndexRoute: typeof AdminProjectsProjectIDIndexRoute
 }
 
@@ -516,6 +537,7 @@ const AdminProjectsProjectIDRouteChildren: AdminProjectsProjectIDRouteChildren =
     AdminProjectsProjectIDMembersRoute: AdminProjectsProjectIDMembersRoute,
     AdminProjectsProjectIDOauthRoute: AdminProjectsProjectIDOauthRoute,
     AdminProjectsProjectIDProfilesRoute: AdminProjectsProjectIDProfilesRoute,
+    AdminProjectsProjectIDTosRoute: AdminProjectsProjectIDTosRoute,
     AdminProjectsProjectIDIndexRoute: AdminProjectsProjectIDIndexRoute,
   }
 

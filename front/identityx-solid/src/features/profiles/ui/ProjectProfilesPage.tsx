@@ -1,8 +1,11 @@
 import { upsertProjectProfileSchema } from "@trieoh/identityx-api";
 import type { ProjectProfileSchema } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Badge, Button, cn, toast } from "@trieoh/ui-solid";
-import { createSignal, For, Show } from "solid-js";
+import { Badge, Button, cn, CopyButton, toast } from "@trieoh/ui-solid";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import AlertTriangle from "~icons/lucide/alert-triangle";
+import CheckCircle2 from "~icons/lucide/check-circle-2";
+import ChevronDown from "~icons/lucide/chevron-down";
 import Code2 from "~icons/lucide/code-2";
 import Plus from "~icons/lucide/plus";
 import Save from "~icons/lucide/save";
@@ -11,7 +14,10 @@ import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
 import { Panel } from "@/features/admin/shell/Panel";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { profileKeys } from "../api/query-keys";
-import { projectProfileSchemaQueryOptions } from "../api/schema";
+import {
+  outdatedProjectProfilesQueryOptions,
+  projectProfileSchemaQueryOptions,
+} from "../api/schema";
 import {
   createFieldId,
   FIELD_PRESETS,
@@ -26,6 +32,11 @@ export function ProjectProfilesPage(props: { projectId: string }) {
   const query = useQuery(() =>
     projectProfileSchemaQueryOptions(props.projectId),
   );
+  const outdatedQuery = useQuery(() => ({
+    ...outdatedProjectProfilesQueryOptions(props.projectId),
+    enabled: Boolean(query().data),
+  }));
+  const [outdatedOpen, setOutdatedOpen] = createSignal(false);
   const [mode, setMode] = createSignal<"builder" | "json">("builder");
   const [draftFields, setDraftFields] = createSignal<SchemaField[]>();
   const [draftActive, setDraftActive] = createSignal<boolean>();
@@ -34,8 +45,10 @@ export function ProjectProfilesPage(props: { projectId: string }) {
   const [saving, setSaving] = createSignal(false);
 
   const serverSchema = () => query().data ?? null;
-  const fields = () =>
-    draftFields() ?? fieldsFromJsonSchema(serverSchema()?.schema);
+  const serverFields = createMemo(() =>
+    fieldsFromJsonSchema(serverSchema()?.schema),
+  );
+  const fields = () => draftFields() ?? serverFields();
   const active = () => draftActive() ?? serverSchema()?.active ?? true;
   const isDirty = () =>
     draftFields() !== undefined ||
@@ -136,6 +149,9 @@ export function ProjectProfilesPage(props: { projectId: string }) {
           queryKey: profileKeys.projectSchema(props.projectId),
         });
       }
+      void appQueryClient.invalidateQueries({
+        queryKey: profileKeys.projectOutdated(props.projectId),
+      });
       setDraftFields(undefined);
       setDraftActive(undefined);
       setRawJson(undefined);
@@ -372,6 +388,83 @@ export function ProjectProfilesPage(props: { projectId: string }) {
           </div>
         )}
       </Panel>
+
+      <Show when={serverSchema()}>
+        {(schema) => (
+          <div class="overflow-hidden rounded-xl border border-border bg-card">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+              <div class="flex items-center gap-2">
+                <Show
+                  when={(outdatedQuery().data?.length ?? 0) > 0}
+                  fallback={
+                    <CheckCircle2
+                      class="size-4 shrink-0 text-success"
+                      aria-hidden="true"
+                    />
+                  }
+                >
+                  <AlertTriangle
+                    class="size-4 shrink-0 text-warning"
+                    aria-hidden="true"
+                  />
+                </Show>
+                <div>
+                  <h2 class="font-heading text-sm font-semibold tracking-tight">
+                    Outdated profiles
+                  </h2>
+                  <p class="text-xs text-muted-foreground">
+                    <Show
+                      when={(outdatedQuery().data?.length ?? 0) > 0}
+                      fallback={`All actor profiles are up to date with v${schema().version}.`}
+                    >
+                      {outdatedQuery().data!.length}{" "}
+                      {outdatedQuery().data!.length === 1 ? "actor" : "actors"}{" "}
+                      on an older schema version.
+                    </Show>
+                  </p>
+                </div>
+              </div>
+              <Show when={(outdatedQuery().data?.length ?? 0) > 0}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setOutdatedOpen((v) => !v)}
+                >
+                  {outdatedOpen() ? "Hide list" : "Show list"}
+                  <ChevronDown
+                    class={`size-3.5 transition-transform ${outdatedOpen() ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </Button>
+              </Show>
+            </div>
+            <Show
+              when={outdatedOpen() && (outdatedQuery().data?.length ?? 0) > 0}
+            >
+              <div class="divide-y divide-border border-t border-border text-xs">
+                <For each={outdatedQuery().data ?? []}>
+                  {(profile) => (
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5">
+                      <div class="flex min-w-0 items-center gap-2">
+                        <code class="truncate font-mono text-foreground">
+                          {profile.actor_id}
+                        </code>
+                        <CopyButton
+                          text={profile.actor_id}
+                          label="Copy actor ID"
+                          copiedLabel="Copied"
+                        />
+                      </div>
+                      <Badge variant="warning">v{profile.schema_version}</Badge>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
+        )}
+      </Show>
     </section>
   );
 }

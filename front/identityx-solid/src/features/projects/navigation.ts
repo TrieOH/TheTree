@@ -5,6 +5,7 @@ import Chain from "~icons/lucide/link-2";
 import Contact from "~icons/lucide/contact";
 import Mail from "~icons/lucide/mail";
 import Globe from "~icons/lucide/globe";
+import FileText from "~icons/lucide/file-text";
 
 export type ProjectSectionRoute =
   | "/admin/projects/$projectID/actors"
@@ -13,7 +14,8 @@ export type ProjectSectionRoute =
   | "/admin/projects/$projectID/oauth"
   | "/admin/projects/$projectID/profiles"
   | "/admin/projects/$projectID/emails"
-  | "/admin/projects/$projectID/domain";
+  | "/admin/projects/$projectID/domain"
+  | "/admin/projects/$projectID/tos";
 
 export const projectSections: {
   title: string;
@@ -73,6 +75,12 @@ export const projectSections: {
         label: "Domain",
         icon: Globe,
         to: "/admin/projects/$projectID/domain",
+      },
+      {
+        id: "tos",
+        label: "Terms of service",
+        icon: FileText,
+        to: "/admin/projects/$projectID/tos",
       },
     ],
   },
