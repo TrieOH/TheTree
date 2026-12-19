@@ -77,6 +77,30 @@ components:
         description: "Only human actors can authenticate via password."
         error: ErrPasswordOnlyForHumans
         detail: "only human actors sign in with an email and password; service and machine actors authenticate with an API key instead"
+    HumanOnly:
+      x-problem:
+        slug: human-only
+        status: 403
+        title: Human Only
+        description: "Only human actors can perform this operation."
+        error: ErrHumanOnly
+        detail: "this operation is only available to human accounts; service and machine actors cannot use it"
+    ActorOwnsActiveOrganizations:
+      x-problem:
+        slug: actor-owns-active-organizations
+        status: 409
+        title: Actor Owns Active Organizations
+        description: "Cannot deactivate account while owning active organizations."
+        error: ErrActorOwnsActiveOrganizations
+        detail: "you own one or more active organizations; transfer ownership or delete them before deactivating your account"
+    ProjectNamesConfirmationMismatch:
+      x-problem:
+        slug: project-names-confirmation-mismatch
+        status: 400
+        title: Project Names Confirmation Mismatch
+        description: "Confirmed project names do not match your active personal projects."
+        error: ErrProjectNamesConfirmationMismatch
+        detail: "confirm_project_names must match the exact names of all your active personal projects before deactivating your account"
     SetupRequired:
       x-problem:
         slug: setup-required
@@ -472,6 +496,12 @@ x-shared-errors:
     ErrInvalidInvitationStatus:
       detail: "invitation status must be one of: pending, accepted, declined, expired, revoked"
       constraints: [chk_invitations_status]
+    ErrActiveOrganizationOwnerRequired:
+      detail: "an active organization must have an owner"
+      constraints: [chk_organizations_active_owner]
+    ErrActiveProjectOwnerRequired:
+      detail: "an active project must have an owner"
+      constraints: [chk_projects_active_owner]
   token-expired:
     ErrTokenExpired: "the token has expired; refresh it, or sign in again if the refresh token expired too"
   unauthenticated:

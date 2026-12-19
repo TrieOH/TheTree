@@ -44,7 +44,7 @@ SELECT
 FROM invitations i
 LEFT JOIN organizations o ON o.id = i.organization_id AND o.deleted_at IS NULL
 LEFT JOIN profiles op ON op.organization_id = o.id
-LEFT JOIN projects pr ON pr.id = i.project_id AND pr.deleted_at IS NULL
+LEFT JOIN projects pr ON pr.id = i.project_id AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
 LEFT JOIN profiles ip ON ip.actor_id = i.invited_by
 WHERE i.token_hash = @token_hash
   AND i.status = 'pending'
@@ -206,7 +206,7 @@ SELECT
 FROM invitations i
 LEFT JOIN organizations o ON o.id = i.organization_id AND o.deleted_at IS NULL
 LEFT JOIN profiles op ON op.organization_id = o.id
-LEFT JOIN projects pr ON pr.id = i.project_id AND pr.deleted_at IS NULL
+LEFT JOIN projects pr ON pr.id = i.project_id AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
 WHERE LOWER(i.email) = LOWER(@email)
   AND i.status = 'pending'
   AND i.expires_at > NOW()

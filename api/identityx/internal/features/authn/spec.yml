@@ -230,6 +230,34 @@ paths:
         '204':
           description: Logged out successfully
 
+  /auth/deactivate:
+    post:
+      tags: [authn]
+      operationId: postDeactivate
+      summary: Deactivate the authenticated account
+      description: |
+        Schedules the caller's human account (platform or project-scoped) for
+        LGPD deletion with a 30-day grace window. Refuses platform accounts
+        that still own active organizations (409) or omit exact confirmation
+        of their active personal project names (400). Pauses confirmed
+        personal projects, hides the actor's profile, and revokes all active
+        sessions. Signing back in within 30 days automatically reactivates
+        the account and its paused personal projects.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeactivateAccountRequest'
+            example:
+              confirm_project_names: []
+      x-problems: [human-only, actor-owns-active-organizations, project-names-confirmation-mismatch, already-blacklisted, not-found]
+      responses:
+        '204':
+          description: Account deactivated and all sessions revoked
+
   /auth/refresh:
     post:
       tags: [authn]
@@ -404,6 +432,19 @@ components:
           maxLength: 72
           description: New password.
       description: Request body for `POST /auth/reset-password`.
+
+    DeactivateAccountRequest:
+      type: object
+      properties:
+        confirm_project_names:
+          type: array
+          items:
+            type: string
+          description: |
+            Exact names of all active personal projects owned by the caller.
+            Required when the caller owns one or more active personal projects;
+            ignored or empty when the caller owns none.
+      description: Request body for `POST /auth/deactivate`.
 
     Identity:
       x-go-type: models.Identity

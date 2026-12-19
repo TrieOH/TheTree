@@ -22,6 +22,7 @@ type Project struct {
 	DomainRecord        *DomainRecord   `json:"domain_record"`
 	Metadata            json.RawMessage `json:"metadata"`
 	CreatedAt           time.Time       `json:"created_at"`
+	DeactivatedAt       *time.Time      `json:"deactivated_at,omitempty"`
 	DeletedAt           *time.Time      `json:"deleted_at"`
 }
 

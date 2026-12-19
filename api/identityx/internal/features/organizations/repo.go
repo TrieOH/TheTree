@@ -49,8 +49,15 @@ func buildOrganization(id, ownerID uuid.UUID, name string, slug, pfpURL *string,
 	}
 }
 
+func derefUUID(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil()
+	}
+	return *id
+}
+
 func mapGetOrganizationByIDRow(src sqlc.GetOrganizationByIDRow) models.Organization {
-	return buildOrganization(src.ID, src.OwnerID, src.Name, src.Slug, src.PfpUrl, src.Visibility, src.Metadata, src.CreatedAt, src.DeletedAt)
+	return buildOrganization(src.ID, derefUUID(src.OwnerID), src.Name, src.Slug, src.PfpUrl, src.Visibility, src.Metadata, src.CreatedAt, src.DeletedAt)
 }
 
 func mapMyOrganizationRow(src sqlc.ListMyOrganizationsRow) models.MyOrganization {
@@ -121,8 +128,9 @@ func (repo *Repo) AddMember(ctx context.Context, toCreate models.OrganizationMem
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Organization) (*models.Organization, error) {
 	q := repo.db(ctx)
+	ownerID := toCreate.OwnerID
 	sqlcOrg, err := q.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
-		OwnerID:  toCreate.OwnerID,
+		OwnerID:  &ownerID,
 		Name:     toCreate.Name,
 		Metadata: toCreate.Metadata,
 	})
@@ -144,7 +152,7 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Organization) (*mo
 		return nil, mapHandleConflict(repo.dbe(err))
 	}
 
-	org := buildOrganization(sqlcOrg.ID, sqlcOrg.OwnerID, sqlcOrg.Name, profile.Handle, profile.PfpUrl, profile.Visibility, sqlcOrg.Metadata, sqlcOrg.CreatedAt, sqlcOrg.DeletedAt)
+	org := buildOrganization(sqlcOrg.ID, derefUUID(sqlcOrg.OwnerID), sqlcOrg.Name, profile.Handle, profile.PfpUrl, profile.Visibility, sqlcOrg.Metadata, sqlcOrg.CreatedAt, sqlcOrg.DeletedAt)
 	return &org, nil
 }
 
@@ -230,8 +238,9 @@ func (repo *Repo) RemoveMember(ctx context.Context, actorID, orgID uuid.UUID) er
 
 func (repo *Repo) TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.UUID) error {
 	q := repo.db(ctx)
+	ownerID := newOwnerID
 	err := q.SetOrganizationOwner(ctx, sqlc.SetOrganizationOwnerParams{
-		OwnerID: newOwnerID,
+		OwnerID: &ownerID,
 		ID:      orgID,
 	})
 	if err != nil {
@@ -246,7 +255,7 @@ func (repo *Repo) TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.
 		return repo.dbe(err)
 	}
 	err = q.TransferOrganizationProjectsOwner(ctx, sqlc.TransferOrganizationProjectsOwnerParams{
-		OwnerID:        newOwnerID,
+		OwnerID:        &ownerID,
 		OrganizationID: &orgID,
 	})
 	return repo.dbe(err)
@@ -258,6 +267,14 @@ func (repo *Repo) HasActiveProjects(ctx context.Context, orgID uuid.UUID) (bool,
 		return false, repo.dbe(err)
 	}
 	return has, nil
+}
+
+func (repo *Repo) OwnsActiveOrganization(ctx context.Context, actorID uuid.UUID) (bool, error) {
+	owns, err := repo.db(ctx).ActorOwnsActiveOrganization(ctx, &actorID)
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return owns, nil
 }
 
 func (repo *Repo) SoftDelete(ctx context.Context, orgID uuid.UUID) error {
