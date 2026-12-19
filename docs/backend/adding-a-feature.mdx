@@ -79,6 +79,12 @@ The command adds the operation to the feature's `spec.yml`, writes a stub method
 
 A path parameter that `api-spec.yml` already declares (like `ProjectID`) keeps its type. Any other `{x_id}` is taken as a UUID, so `label_id`, a number, needs its `--param`. `just ts help` lists every flag and type.
 
+Each resource has one set of routes, even when it can live inside a parent like an organization or a namespace:
+
+- A route on one resource never names its parent. It's `/wallets/{wallet_id}/fee`, not `/organizations/{organization_id}/wallets/{wallet_id}/fee`. The resource already knows its parent, and the access check walks up to it.
+- Listing or creating takes the parent as an optional input: `GET /projects?organization_id=…` lists an organization's projects, and `organization_id` in the body of `POST /projects` creates one inside it. Without it, the route works on the caller's own.
+- A parent keeps the routes that are about the parent itself, like `/organizations/{organization_id}/members`.
+
 ### Write the operation
 
 The stub looks like this:
