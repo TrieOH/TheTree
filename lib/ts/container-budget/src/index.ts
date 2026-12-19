@@ -85,6 +85,11 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 	// wait on it too but do not count it again.
 	private boot?: { since: number; readyAt?: number };
 
+	// Flushes run one at a time. The KV read and write let other requests in
+	// while they wait, and a burst that all saw the same start would each add
+	// the same time and write the same key at once, which KV refuses (429).
+	private flushes: Promise<void> = Promise.resolve();
+
 	override async fetch(request: Request): Promise<Response> {
 		// Asleep when the request arrived: this request pays for the start,
 		// unless another request already started it.
@@ -92,7 +97,13 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 		const cold = asleep && this.boot === undefined;
 		// Not running with a start on record: it stopped and the library has
 		// not reported it yet. Close that run before starting a new one.
-		await this.flush(asleep);
+		try {
+			await this.flush(asleep);
+		} catch (err) {
+			// The time stays unwritten and goes out with the next flush; the
+			// budget's bookkeeping never fails the request it was counting.
+			console.error(`${this.app} budget flush failed`, err);
+		}
 		if (await this.overBudget()) {
 			return new Response("Paused: this month's compute budget is spent.", {
 				status: 503,
@@ -195,10 +206,18 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 		return this.total.seconds >= LIMIT_GIB_SECONDS;
 	}
 
+	// Queues a flush behind any still running, so each one sees the start the
+	// last one wrote.
+	private flush(stopped: boolean): Promise<void> {
+		const run = this.flushes.then(() => this.flushNow(stopped));
+		this.flushes = run.catch(() => {});
+		return run;
+	}
+
 	// Adds the GiB-seconds since the last write to this app's count. While the
 	// container runs it writes at most once a minute; on stop it writes
 	// whatever is left and forgets the start.
-	private async flush(stopped: boolean): Promise<void> {
+	private async flushNow(stopped: boolean): Promise<void> {
 		const since = await this.ctx.storage.get<number>(STARTED_AT);
 		if (since === undefined) return;
 		const now = Date.now();
