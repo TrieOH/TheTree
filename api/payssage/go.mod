@@ -9,6 +9,7 @@ require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oapi-codegen/runtime v1.10.0
+	github.com/ovechkin-dm/mockio/v2 v2.0.5
 	go.opentelemetry.io/otel v1.48.0
 	resty.dev/v3 v3.0.0-rc.4
 )
@@ -62,6 +63,8 @@ require (
 	github.com/moby/term v0.5.2 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
+	github.com/ovechkin-dm/go-dyno v0.5.3 // indirect
+	github.com/petermattis/goid v0.0.0-20250721140440-ea1c0173183e // indirect
 	github.com/power-devops/perfstat v0.0.0-20260805114148-88456608a4f6 // indirect
 	github.com/pressly/goose/v3 v3.30.2 // indirect
 	github.com/rs/cors v1.11.1 // indirect

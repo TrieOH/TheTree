@@ -1,69 +1,52 @@
 package mercado_pago_provider
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"testing"
 	"time"
 	"uuid"
 
 	"payssage/errs"
-	"payssage/internal/config"
 	"payssage/models"
+	"payssage/ports"
 
-	"resty.dev/v3"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-// mpRouter answers the OAuth token endpoint and the payments endpoint
-// separately and records the bearer token each payment was sent with.
-type mpRouter struct {
-	tokenStatus   int
-	tokenBody     string
-	tokenCalls    int
-	paymentBearer []string
+// credSellers is a seller repo whose GetByID answers with reads in turn
+// (the last repeating) and whose ReplaceCredentials, from the old refresh
+// token, reports swapped. It returns the captor of the credentials saved.
+func credSellers(t *testing.T, swapped bool, reads ...*models.Seller) (ports.SellerRepo, matchers.ArgumentCaptor[[]byte]) {
+	t.Helper()
+	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
+	answers := mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(reads[0].ID)))
+	for _, seller := range reads {
+		answers = answers.ThenReturn(seller, nil)
+	}
+	saved := mock.Captor[[]byte]()
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Equal("OLD_RT"), saved.Capture())).
+		ThenReturn(swapped, nil)
+	return sellers, saved
 }
 
-func (m *mpRouter) RoundTrip(r *http.Request) (*http.Response, error) {
-	status, body := http.StatusCreated, mpApproved
-	if r.URL.Path == "/oauth/token" {
-		m.tokenCalls++
-		status, body = m.tokenStatus, m.tokenBody
-	} else {
-		m.paymentBearer = append(m.paymentBearer, r.Header.Get("Authorization"))
-	}
-	return &http.Response{
-		StatusCode: status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(bytes.NewBufferString(body)),
-		Request:    r,
-	}, nil
+// withCreds is seller holding creds instead.
+func withCreds(seller *models.Seller, creds models.MercadoPagoCredentials) *models.Seller {
+	raw, _ := json.Marshal(creds) //nolint:gosec // test fixture, not a real credential
+	return &models.Seller{ID: seller.ID, WalletID: seller.WalletID, Provider: seller.Provider, Credentials: raw}
 }
 
-// credSellers is a seller repo whose credentials can be replaced, with an
-// optional rival write that lands first (a concurrent refresh).
-type credSellers struct {
-	fakeSellers
-
-	rival []byte
-	saved []byte
-}
-
-func (c *credSellers) ReplaceCredentials(_ context.Context, _ uuid.UUID, oldRefresh string, creds []byte) (bool, error) {
-	if c.rival != nil {
-		c.seller = &models.Seller{ID: c.seller.ID, WalletID: c.seller.WalletID, Provider: c.seller.Provider, Credentials: c.rival}
-		return false, nil
+// bearers are the Authorization headers the payments were sent with.
+func bearers(mp *mpServer) []string {
+	reqs := mp.to("/v1/payments")
+	out := make([]string, 0, len(reqs))
+	for _, r := range reqs {
+		out = append(out, r.header.Get("Authorization"))
 	}
-	stored, _ := parseCreds(c.seller.Credentials)
-	if stored.RefreshToken != oldRefresh {
-		return false, nil
-	}
-	c.saved = creds
-	c.seller = &models.Seller{ID: c.seller.ID, WalletID: c.seller.WalletID, Provider: c.seller.Provider, Credentials: creds}
-	return true, nil
+	return out
 }
 
 var fixedNow = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
@@ -83,15 +66,16 @@ func sellerWith(walletID uuid.UUID, expires *time.Time) *models.Seller {
 	return &models.Seller{ID: uuid.New(), WalletID: walletID, Provider: "mercadopago", Credentials: creds}
 }
 
-func refreshProvider(sellers *credSellers, wallet *models.Wallet, rt *mpRouter) *Provider {
-	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST", MpClientID: "cid", MpClientSecret: "csecret"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    sellers,
-		wallets:    &fakeWallets{wallet: wallet},
-		httpClient: resty.New().SetTransport(rt),
-	}
+func refreshProvider(t *testing.T, sellers ports.SellerRepo, wallet *models.Wallet, mp *mpServer) *Provider {
+	t.Helper()
+	return newProvider(t, mp, deps{sellers: sellers, wallets: walletRepo(t, wallet)})
+}
+
+// tokenMP is a MercadoPago whose OAuth token endpoint gives token and
+// whose payments are approved.
+func tokenMP(t *testing.T, token reply) *mpServer {
+	t.Helper()
+	return newMP(t, created(mpApproved)).on("/oauth/token", token)
 }
 
 func at(d time.Duration) *time.Time { t := fixedNow.Add(d); return &t }
@@ -106,17 +90,21 @@ func checkoutWith(t *testing.T, p *Provider, seller *models.Seller) error {
 func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{seller: sellerWith(wallet.ID, at(2*24*time.Hour))}
-	rt := &mpRouter{tokenStatus: http.StatusOK, tokenBody: refreshed}
+	seller := sellerWith(wallet.ID, at(2*24*time.Hour))
+	sellers, savedCreds := credSellers(t, true, seller)
+	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
-	if len(rt.paymentBearer) != 1 || rt.paymentBearer[0] != "Bearer NEW_AT" {
-		t.Fatalf("the payment must use the refreshed token, got %v", rt.paymentBearer)
+	if got := bearers(mp); len(got) != 1 || got[0] != "Bearer NEW_AT" {
+		t.Fatalf("the payment must use the refreshed token, got %v", got)
 	}
-	saved, _ := parseCreds(sellers.saved)
+	if len(savedCreds.Values()) != 1 {
+		t.Fatalf("want the new pair saved once, got %d saves", len(savedCreds.Values()))
+	}
+	saved, _ := parseCreds(savedCreds.Last())
 	if saved.RefreshToken != "NEW_RT" || saved.PublicKey != "PK" || saved.ExpiresAt == nil || !saved.ExpiresAt.Equal(fixedNow.Add(180*24*time.Hour)) {
 		t.Fatalf("want the new pair saved with its expiry and the public key kept, got %+v", saved)
 	}
@@ -125,49 +113,55 @@ func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 func TestSellerToken_FreshTokenIsUsedAsIs(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{seller: sellerWith(wallet.ID, at(90*24*time.Hour))}
-	rt := &mpRouter{}
+	seller := sellerWith(wallet.ID, at(90*24*time.Hour))
+	sellers, _ := credSellers(t, true, seller)
+	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
-	if rt.tokenCalls != 0 || rt.paymentBearer[0] != "Bearer OLD_AT" {
-		t.Fatalf("a token far from expiry must not be refreshed, got %d refreshes, %v", rt.tokenCalls, rt.paymentBearer)
+	if n, got := len(mp.to("/oauth/token")), bearers(mp); n != 0 || got[0] != "Bearer OLD_AT" {
+		t.Fatalf("a token far from expiry must not be refreshed, got %d refreshes, %v", n, got)
 	}
 }
 
 func TestSellerToken_UnknownExpiryIsRefreshedOnce(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{seller: sellerWith(wallet.ID, nil)}
-	rt := &mpRouter{tokenStatus: http.StatusOK, tokenBody: refreshed}
-	p := refreshProvider(sellers, wallet, rt)
+	seller := sellerWith(wallet.ID, nil)
+	// the second checkout reads the refreshed pair, which has an expiry
+	stored := withCreds(seller, models.MercadoPagoCredentials{
+		PublicKey: "PK", AccessToken: "NEW_AT", RefreshToken: "NEW_RT", ProviderUserID: 7, ExpiresAt: at(180 * 24 * time.Hour),
+	})
+	sellers, _ := credSellers(t, true, seller, stored)
+	mp := tokenMP(t, ok(refreshed))
+	p := refreshProvider(t, sellers, wallet, mp)
 
 	for range 2 {
-		err := checkoutWith(t, p, sellers.seller)
+		err := checkoutWith(t, p, seller)
 		if err != nil {
 			t.Fatalf("Checkout: %v", err)
 		}
 	}
-	if rt.tokenCalls != 1 {
-		t.Fatalf("credentials without an expiry must be refreshed once, then tracked; got %d refreshes", rt.tokenCalls)
+	if n := len(mp.to("/oauth/token")); n != 1 {
+		t.Fatalf("credentials without an expiry must be refreshed once, then tracked; got %d refreshes", n)
 	}
 }
 
 func TestSellerToken_ExpiredAndRefreshFailsAsksToReconnect(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{seller: sellerWith(wallet.ID, at(-time.Hour))}
-	//nolint:gosec // test fixture, not a real credential
-	rt := &mpRouter{tokenStatus: http.StatusBadRequest, tokenBody: `{"error":"invalid_grant","message":"invalid refresh_token"}`}
+	seller := sellerWith(wallet.ID, at(-time.Hour))
+	sellers, _ := credSellers(t, true, seller)
+	mp := tokenMP(t, reply{status: http.StatusBadRequest, body: `{"error":"invalid_grant","message":"invalid refresh_token"}`})
 
-	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
 	var reconnect *errs.SellerReconnectRequiredError
-	if !errors.As(err, &reconnect) || reconnect.SellerID != sellers.seller.ID {
+	if !errors.As(err, &reconnect) || reconnect.SellerID != seller.ID {
 		t.Fatalf("want SellerReconnectRequiredError for the seller, got %v", err)
 	}
-	if len(rt.paymentBearer) != 0 {
+	if len(bearers(mp)) != 0 {
 		t.Fatal("no payment may be attempted with an expired token")
 	}
 }
@@ -175,32 +169,35 @@ func TestSellerToken_ExpiredAndRefreshFailsAsksToReconnect(t *testing.T) {
 func TestSellerToken_StillValidAndRefreshFailsUsesCurrentToken(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	sellers := &credSellers{seller: sellerWith(wallet.ID, at(24*time.Hour))}
-	rt := &mpRouter{tokenStatus: http.StatusInternalServerError, tokenBody: `{"message":"boom"}`}
+	seller := sellerWith(wallet.ID, at(24*time.Hour))
+	sellers, _ := credSellers(t, true, seller)
+	mp := tokenMP(t, reply{status: http.StatusInternalServerError, body: `{"message":"boom"}`})
 
-	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
 	if err != nil {
 		t.Fatalf("a failed refresh must not block a still-valid token: %v", err)
 	}
-	if rt.paymentBearer[0] != "Bearer OLD_AT" {
-		t.Fatalf("want the current token, got %v", rt.paymentBearer)
+	if got := bearers(mp); got[0] != "Bearer OLD_AT" {
+		t.Fatalf("want the current token, got %v", got)
 	}
 }
 
 func TestSellerToken_LosingTheRaceUsesTheWinnersToken(t *testing.T) {
 	frozenClock(t)
 	wallet := &models.Wallet{ID: uuid.New()}
-	//nolint:gosec // test fixture, not a real credential
-	rival, _ := json.Marshal(models.MercadoPagoCredentials{AccessToken: "RIVAL_AT", RefreshToken: "RIVAL_RT", ExpiresAt: at(180 * 24 * time.Hour)})
-	sellers := &credSellers{seller: sellerWith(wallet.ID, at(time.Hour)), rival: rival}
-	rt := &mpRouter{tokenStatus: http.StatusOK, tokenBody: refreshed}
+	seller := sellerWith(wallet.ID, at(time.Hour))
+	// a concurrent refresh saved its pair first: the swap fails, and the
+	// re-read finds the winner's pair
+	rival := withCreds(seller, models.MercadoPagoCredentials{AccessToken: "RIVAL_AT", RefreshToken: "RIVAL_RT", ExpiresAt: at(180 * 24 * time.Hour)})
+	sellers, _ := credSellers(t, false, seller, rival)
+	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(sellers, wallet, rt), sellers.seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
-	if rt.paymentBearer[0] != "Bearer RIVAL_AT" {
-		t.Fatalf("the loser of a refresh race must use the stored winner's token, got %v", rt.paymentBearer)
+	if got := bearers(mp); got[0] != "Bearer RIVAL_AT" {
+		t.Fatalf("the loser of a refresh race must use the stored winner's token, got %v", got)
 	}
 }
 
