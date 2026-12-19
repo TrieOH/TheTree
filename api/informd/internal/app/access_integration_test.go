@@ -59,7 +59,7 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	e := newAccessEnv(t)
 	victim, attacker := as(uuid.New()), as(uuid.New())
 
-	vf, err := e.forms.CreateForm(victim, "victim")
+	vf, err := e.forms.CreateForm(victim, "victim", nil)
 	require.NoError(t, err)
 	vs, err := e.steps.CreateStep(victim, models.CreateFormStepInput{FormID: vf.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestFieldOperationsRejectOtherForms(t *testing.T) {
 	vfield, err := e.fields.Create(victim, input)
 	require.NoError(t, err)
 
-	af, err := e.forms.CreateForm(attacker, "attacker")
+	af, err := e.forms.CreateForm(attacker, "attacker", nil)
 	require.NoError(t, err)
 	as1, err := e.steps.CreateStep(attacker, models.CreateFormStepInput{FormID: af.ID, Title: "step", PositionHint: 1})
 	require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestFormMembers(t *testing.T) {
 	ownerID, adminID, coOwnerID, memberID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	owner, admin := as(ownerID), as(adminID)
 
-	f, err := e.forms.CreateForm(owner, "form")
+	f, err := e.forms.CreateForm(owner, "form", nil)
 	require.NoError(t, err)
 	add := func(ctx context.Context, userID uuid.UUID, role models.FormMemberRole) error {
 		return e.forms.AddFormMember(ctx, models.AddFormMemberInput{FormID: f.ID, UserID: userID, Role: role})
