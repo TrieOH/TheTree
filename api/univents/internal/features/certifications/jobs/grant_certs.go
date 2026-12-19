@@ -179,18 +179,26 @@ func (w *grantCertsDeps) findTemplate(ctx context.Context, editionID uuid.UUID, 
 	kind := models.CertificationTemplateKindEditionAttendance
 	if programID != nil {
 		kind = models.CertificationTemplateKindProgramAttendance
+		var candidateIDs []uuid.UUID
+		byID := make(map[uuid.UUID]models.CertificationTemplate)
 		for _, t := range templates {
 			if t.Kind != kind {
 				continue
 			}
-			programs, err := w.certs.ListCertTemplateLinks(ctx, t.ID)
-			if err != nil {
-				continue
-			}
-			for _, tp := range programs {
-				if tp.ProgramID == *programID {
-					return &t
-				}
+			candidateIDs = append(candidateIDs, t.ID)
+			byID[t.ID] = t
+		}
+		if len(candidateIDs) == 0 {
+			return nil
+		}
+		links, err := w.certs.ListCertTemplateLinksByTemplates(ctx, candidateIDs)
+		if err != nil {
+			return nil
+		}
+		for _, tp := range links {
+			if tp.ProgramID == *programID {
+				tmpl := byID[tp.TemplateID]
+				return &tmpl
 			}
 		}
 		return nil

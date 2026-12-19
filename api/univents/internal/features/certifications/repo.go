@@ -201,6 +201,14 @@ func (repo *Repo) ListCertTemplateLinks(ctx context.Context, templateID uuid.UUI
 	return database.Many(results, err, repo.dbe, mapCertTemplateProgram)
 }
 
+func (repo *Repo) ListCertTemplateLinksByTemplates(ctx context.Context, templateIDs []uuid.UUID) ([]models.CertificationTemplateProgram, error) {
+	if len(templateIDs) == 0 {
+		return nil, nil
+	}
+	results, err := repo.db(ctx).ListCertificationTemplateProgramsByTemplates(ctx, templateIDs)
+	return database.Many(results, err, repo.dbe, mapCertTemplateProgram)
+}
+
 func (repo *Repo) ListDistinctParticipantsByProgram(ctx context.Context, programID uuid.UUID) ([]models.CertEligibleAttendee, error) {
 	results, err := repo.db(ctx).ListDistinctParticipantsByProgram(ctx, programID)
 	return database.Many(results, err, repo.dbe, mapEligibleParticipant)

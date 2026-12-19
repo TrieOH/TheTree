@@ -116,24 +116,29 @@ func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs
 // flipExpired materializes the expiry (D4), inside the expire tx:
 // registrations → expired, product_purchases → expired.
 func (w *ExpirePurchaseWorker) flipExpired(ctx context.Context, items []models.PurchaseItem) error {
+	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
-			if item.RegistrationID == nil {
-				continue
-			}
-			_, err := w.registrations.UpdateStatus(ctx, *item.RegistrationID, models.RegistrationStatusExpired, nil)
-			if err != nil {
-				return err
+			if item.RegistrationID != nil {
+				regIDs = append(regIDs, *item.RegistrationID)
 			}
 		case models.PurchaseItemTypeProduct:
-			if item.ProductPurchaseID == nil {
-				continue
+			if item.ProductPurchaseID != nil {
+				ppIDs = append(ppIDs, *item.ProductPurchaseID)
 			}
-			_, err := w.productPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusExpired, nil)
-			if err != nil {
-				return err
-			}
+		}
+	}
+	if len(regIDs) > 0 {
+		_, err := w.registrations.UpdateStatusBatch(ctx, regIDs, models.RegistrationStatusExpired, nil)
+		if err != nil {
+			return err
+		}
+	}
+	if len(ppIDs) > 0 {
+		_, err := w.productPurchases.UpdateProductPurchaseStatuses(ctx, ppIDs, models.ProductPurchaseStatusExpired, nil)
+		if err != nil {
+			return err
 		}
 	}
 	return nil

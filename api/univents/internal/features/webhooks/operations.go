@@ -213,19 +213,28 @@ func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem)
 		return sorted[i].ItemID.String() < sorted[j].ItemID.String()
 	})
 
-	locked := make(map[uuid.UUID]bool, len(sorted))
+	var ticketIDs, variantIDs []uuid.UUID
+	seen := make(map[uuid.UUID]bool, len(sorted))
 	for _, item := range sorted {
-		if locked[item.ItemID] {
+		if seen[item.ItemID] {
 			continue
 		}
-		locked[item.ItemID] = true
-		var err error
+		seen[item.ItemID] = true
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
-			_, err = o.TicketTypes.GetByIDForUpdate(ctx, item.ItemID)
+			ticketIDs = append(ticketIDs, item.ItemID)
 		case models.PurchaseItemTypeProduct:
-			_, err = o.Products.GetVariantByIDForUpdate(ctx, item.ItemID)
+			variantIDs = append(variantIDs, item.ItemID)
 		}
+	}
+	if len(ticketIDs) > 0 {
+		_, err := o.TicketTypes.GetByIDsForUpdate(ctx, ticketIDs)
+		if err != nil {
+			return err
+		}
+	}
+	if len(variantIDs) > 0 {
+		_, err := o.Products.GetVariantsByIDsForUpdate(ctx, variantIDs)
 		if err != nil {
 			return err
 		}
@@ -242,6 +251,7 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 		return err
 	}
 
+	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
@@ -250,25 +260,35 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
-			reg, err := o.Registrations.UpdateStatus(ctx, *item.RegistrationID, models.RegistrationStatusConfirmed, nil)
-			if err != nil {
-				return err
-			}
-			_, err = o.Badges.EmitForConfirmedRegistration(ctx, *item.RegistrationID)
-			if err != nil {
-				return err
-			}
-			o.enqueueGiftEmail(ctx, reg)
+			regIDs = append(regIDs, *item.RegistrationID)
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
 				telemetry.Log().WarnContext(ctx, "webhook: product item without product_purchase",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
-			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusConfirmed, nil)
+			ppIDs = append(ppIDs, *item.ProductPurchaseID)
+		}
+	}
+
+	if len(regIDs) > 0 {
+		regs, err := o.Registrations.UpdateStatusBatch(ctx, regIDs, models.RegistrationStatusConfirmed, nil)
+		if err != nil {
+			return err
+		}
+		for i := range regs {
+			reg := &regs[i]
+			_, err = o.Badges.EmitForConfirmedRegistration(ctx, reg.ID)
 			if err != nil {
 				return err
 			}
+			o.enqueueGiftEmail(ctx, reg)
+		}
+	}
+	if len(ppIDs) > 0 {
+		_, err := o.ProductPurchases.UpdateProductPurchaseStatuses(ctx, ppIDs, models.ProductPurchaseStatusConfirmed, nil)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -416,6 +436,7 @@ func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchas
 		return err
 	}
 
+	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
@@ -424,20 +445,26 @@ func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchas
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
-			_, err := o.Registrations.UpdateStatus(ctx, *item.RegistrationID, models.RegistrationStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
+			regIDs = append(regIDs, *item.RegistrationID)
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
 				telemetry.Log().WarnContext(ctx, "webhook: product item without product_purchase",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
-			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
+			ppIDs = append(ppIDs, *item.ProductPurchaseID)
+		}
+	}
+	if len(regIDs) > 0 {
+		_, err := o.Registrations.UpdateStatusBatch(ctx, regIDs, models.RegistrationStatusCancelled, nil)
+		if err != nil {
+			return err
+		}
+	}
+	if len(ppIDs) > 0 {
+		_, err := o.ProductPurchases.UpdateProductPurchaseStatuses(ctx, ppIDs, models.ProductPurchaseStatusCancelled, nil)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -584,6 +611,7 @@ func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase
 		return err
 	}
 
+	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {
 		switch item.ItemType {
 		case models.PurchaseItemTypeTicket:
@@ -592,24 +620,32 @@ func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
-			_, err := o.Registrations.UpdateStatus(ctx, *item.RegistrationID, models.RegistrationStatusCancelled, nil)
-			if err != nil {
-				return err
-			}
-			err = o.Badges.RevokeForRegistration(ctx, *item.RegistrationID, "refunded")
-			if err != nil {
-				return err
-			}
+			regIDs = append(regIDs, *item.RegistrationID)
 		case models.PurchaseItemTypeProduct:
 			if item.ProductPurchaseID == nil {
 				telemetry.Log().WarnContext(ctx, "webhook: refunded product item without product_purchase",
 					slog.String("purchase_id", purchase.ID.String()))
 				continue
 			}
-			_, err := o.ProductPurchases.UpdateProductPurchaseStatus(ctx, *item.ProductPurchaseID, models.ProductPurchaseStatusCancelled, nil)
+			ppIDs = append(ppIDs, *item.ProductPurchaseID)
+		}
+	}
+	if len(regIDs) > 0 {
+		_, err := o.Registrations.UpdateStatusBatch(ctx, regIDs, models.RegistrationStatusCancelled, nil)
+		if err != nil {
+			return err
+		}
+		for _, regID := range regIDs {
+			err = o.Badges.RevokeForRegistration(ctx, regID, "refunded")
 			if err != nil {
 				return err
 			}
+		}
+	}
+	if len(ppIDs) > 0 {
+		_, err := o.ProductPurchases.UpdateProductPurchaseStatuses(ctx, ppIDs, models.ProductPurchaseStatusCancelled, nil)
+		if err != nil {
+			return err
 		}
 	}
 

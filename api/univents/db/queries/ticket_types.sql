@@ -19,6 +19,16 @@ WHERE id = @id
   AND deleted_at IS NULL
 FOR UPDATE;
 
+-- name: GetTicketTypesByIDsForUpdate :many
+-- Batch row-lock variant: locks every requested ticket type in deterministic
+-- id order in a single round trip.
+SELECT *
+FROM ticket_types
+WHERE id = ANY(@ids::uuid[])
+  AND deleted_at IS NULL
+ORDER BY id
+FOR UPDATE;
+
 -- name: ListTicketTypesByEdition :many
 SELECT *
 FROM ticket_types

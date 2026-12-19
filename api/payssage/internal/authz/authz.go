@@ -2,7 +2,6 @@ package authz
 
 import (
 	"context"
-	"errors"
 	"uuid"
 
 	"payssage/ports"
@@ -52,29 +51,12 @@ func (s *Service) checkOrg(ctx context.Context, actorID, orgID uuid.UUID, minRol
 }
 
 func (s *Service) checkWallet(ctx context.Context, actorID, walletID uuid.UUID, minRole libauthz.Role) error {
-	wallet, err := s.wallets.GetByID(ctx, walletID)
+	role, err := s.wallets.GetEffectiveRole(ctx, actorID, walletID)
 	if err != nil {
 		return err
 	}
-
-	role, err := s.wallets.GetRole(ctx, actorID, walletID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return err
+	if role == "" {
+		return libauthz.DenyIfNotFound(database.ErrNotFound)
 	}
-	if err == nil && libauthz.AtLeast(role, minRole) == nil {
-		return nil
-	}
-
-	if wallet.OrganizationID == nil {
-		if err != nil {
-			return libauthz.DenyIfNotFound(err)
-		}
-		return libauthz.AtLeast(role, minRole)
-	}
-
-	orgRole, err := s.orgs.GetRole(ctx, actorID, *wallet.OrganizationID)
-	if err != nil {
-		return libauthz.DenyIfNotFound(err)
-	}
-	return libauthz.AtLeast(orgRole, minRole)
+	return libauthz.AtLeast(role, minRole)
 }

@@ -8,6 +8,18 @@ INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_pric
 VALUES (@purchase_id, @item_type, @item_id, @quantity, @unit_price_cents, @registration_id, @product_purchase_id)
 RETURNING *;
 
+-- name: CreatePurchaseItems :many
+INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_price_cents, registration_id, product_purchase_id)
+SELECT
+    @purchase_id,
+    unnest(@item_types::text[]),
+    unnest(@item_ids::uuid[]),
+    unnest(@quantities::int[]),
+    unnest(@unit_price_cents::bigint[]),
+    NULLIF(unnest(@registration_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid),
+    NULLIF(unnest(@product_purchase_ids::uuid[]), '00000000-0000-0000-0000-000000000000'::uuid)
+RETURNING *;
+
 -- name: GetPurchaseByID :one
 SELECT *
 FROM purchases

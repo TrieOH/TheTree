@@ -2,39 +2,38 @@
 package jsonschema
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+const maxCachedSchemas = 512
+
+var (
+	schemaCacheMu sync.RWMutex
+	schemaCache   = make(map[[32]byte]*jsonschema.Schema)
 )
 
 // Validate validates an instance JSON document against a JSON Schema document.
 // Returns nil if valid, or a structured error listing each validation failure.
 // An empty or null schema skips validation (passthrough).
 func Validate(schema, instance json.RawMessage) error {
-	if len(schema) == 0 || string(schema) == "{}" || string(schema) == "null" {
+	if len(schema) == 0 || bytes.Equal(schema, []byte("{}")) || bytes.Equal(schema, []byte("null")) {
 		return nil
 	}
 
-	schemaDoc, err := jsonschema.UnmarshalJSON(strings.NewReader(string(schema)))
+	sch, err := compileCached(schema)
 	if err != nil {
-		return fmt.Errorf("invalid schema json: %w", err)
+		return err
 	}
 
-	c := jsonschema.NewCompiler()
-	err = c.AddResource("schema.json", schemaDoc)
-	if err != nil {
-		return fmt.Errorf("invalid schema: %w", err)
-	}
-
-	sch, err := c.Compile("schema.json")
-	if err != nil {
-		return fmt.Errorf("invalid schema: %w", err)
-	}
-
-	inst, err := jsonschema.UnmarshalJSON(strings.NewReader(string(instance)))
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(instance))
 	if err != nil {
 		return fmt.Errorf("invalid instance json: %w", err)
 	}
@@ -45,6 +44,42 @@ func Validate(schema, instance json.RawMessage) error {
 	}
 
 	return formatValidationError(err)
+}
+
+func compileCached(schema json.RawMessage) (*jsonschema.Schema, error) {
+	key := sha256.Sum256(schema)
+
+	schemaCacheMu.RLock()
+	cached, ok := schemaCache[key]
+	schemaCacheMu.RUnlock()
+	if ok {
+		return cached, nil
+	}
+
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema))
+	if err != nil {
+		return nil, fmt.Errorf("invalid schema json: %w", err)
+	}
+
+	c := jsonschema.NewCompiler()
+	err = c.AddResource("schema.json", schemaDoc)
+	if err != nil {
+		return nil, fmt.Errorf("invalid schema: %w", err)
+	}
+
+	sch, err := c.Compile("schema.json")
+	if err != nil {
+		return nil, fmt.Errorf("invalid schema: %w", err)
+	}
+
+	schemaCacheMu.Lock()
+	if len(schemaCache) >= maxCachedSchemas {
+		clear(schemaCache)
+	}
+	schemaCache[key] = sch
+	schemaCacheMu.Unlock()
+
+	return sch, nil
 }
 
 func formatValidationError(err error) error {

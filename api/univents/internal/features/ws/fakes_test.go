@@ -96,6 +96,9 @@ func (f *fakePurchaseRepo) CreatePurchase(context.Context, *models.Purchase) (*m
 func (f *fakePurchaseRepo) CreatePurchaseItem(context.Context, *models.PurchaseItem) (*models.PurchaseItem, error) {
 	return nil, errUnusedFake
 }
+func (f *fakePurchaseRepo) CreatePurchaseItems(context.Context, uuid.UUID, []models.PurchaseItem) ([]models.PurchaseItem, error) {
+	return nil, errUnusedFake
+}
 func (f *fakePurchaseRepo) GetByID(_ context.Context, id uuid.UUID) (*models.Purchase, error) {
 	p := f.get(id)
 	if p == nil {

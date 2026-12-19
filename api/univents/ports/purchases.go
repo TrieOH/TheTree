@@ -15,6 +15,7 @@ type PurchaseRepo interface {
 	// item creation + materialized-row writes in one tx (checkout, split 7).
 	CreatePurchase(ctx context.Context, toCreate *models.Purchase) (*models.Purchase, error)
 	CreatePurchaseItem(ctx context.Context, toCreate *models.PurchaseItem) (*models.PurchaseItem, error)
+	CreatePurchaseItems(ctx context.Context, purchaseID uuid.UUID, items []models.PurchaseItem) ([]models.PurchaseItem, error)
 
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Purchase, error)
 	// GetByIDForOwner is the resume (split 5) read: the authenticated user

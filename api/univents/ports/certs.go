@@ -14,6 +14,7 @@ type CertificationRepo interface {
 	GetTemplateByID(ctx context.Context, id uuid.UUID) (*models.CertificationTemplate, error)
 	DeleteTemplate(ctx context.Context, id uuid.UUID) error
 	ListCertTemplateLinks(ctx context.Context, templateID uuid.UUID) ([]models.CertificationTemplateProgram, error)
+	ListCertTemplateLinksByTemplates(ctx context.Context, templateIDs []uuid.UUID) ([]models.CertificationTemplateProgram, error)
 
 	Certify(ctx context.Context, input models.CertifyInput) (*models.Certification, error)
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]models.Certification, error)

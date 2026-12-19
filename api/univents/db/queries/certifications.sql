@@ -55,6 +55,11 @@ SELECT *
 FROM certification_template_programs
 WHERE template_id = @template_id;
 
+-- name: ListCertificationTemplateProgramsByTemplates :many
+SELECT *
+FROM certification_template_programs
+WHERE template_id = ANY(@template_ids::uuid[]);
+
 -- name: CreateCertification :one
 INSERT INTO certifications (edition_id, template_id, registration_id, user_id, program_id, verification_hash)
 VALUES (@edition_id, @template_id, @registration_id, @user_id, @program_id, @verification_hash)
