@@ -20,16 +20,18 @@ import (
 )
 
 type unitFixture struct {
-	caller *models.Actor
-	org    *models.Organization
-	invs   ports.InvitationRepo
-	notifs ports.NotificationRepo
-	orgs   ports.OrganizationRepo
-	actors ports.ActorRepo
-	profs  ports.ProfileRepo
-	enq    libjobs.Enqueuer
-	tx     database.TxRunner
-	ops    *Operations
+	caller   *models.Actor
+	org      *models.Organization
+	project  *models.Project
+	invs     ports.InvitationRepo
+	notifs   ports.NotificationRepo
+	orgs     ports.OrganizationRepo
+	projects ports.ProjectRepo
+	actors   ports.ActorRepo
+	profs    ports.ProfileRepo
+	enq      libjobs.Enqueuer
+	tx       database.TxRunner
+	ops      *Operations
 }
 
 func newUnitFixture(t *testing.T, callerRole models.OrganizationRole) *unitFixture {
@@ -38,19 +40,22 @@ func newUnitFixture(t *testing.T, callerRole models.OrganizationRole) *unitFixtu
 	callerEmail := "admin@trieoh.com"
 	now := time.Now()
 	f := &unitFixture{
-		caller: &models.Actor{ID: uuid.New(), Email: &callerEmail, VerifiedAt: &now, Type: models.HumanActorType},
-		org:    &models.Organization{ID: uuid.New(), OwnerID: uuid.New(), Name: "TrieOH"},
-		invs:   mock.Mock[ports.InvitationRepo](ctrl),
-		notifs: mock.Mock[ports.NotificationRepo](ctrl),
-		orgs:   mock.Mock[ports.OrganizationRepo](ctrl),
-		actors: mock.Mock[ports.ActorRepo](ctrl),
-		profs:  mock.Mock[ports.ProfileRepo](ctrl),
-		enq:    mock.Mock[libjobs.Enqueuer](ctrl),
-		tx:     mock.Mock[database.TxRunner](ctrl),
+		caller:   &models.Actor{ID: uuid.New(), Email: &callerEmail, VerifiedAt: &now, Type: models.HumanActorType},
+		org:      &models.Organization{ID: uuid.New(), OwnerID: uuid.New(), Name: "TrieOH"},
+		project:  &models.Project{ID: uuid.New(), OwnerID: uuid.New(), Name: "Core App"},
+		invs:     mock.Mock[ports.InvitationRepo](ctrl),
+		notifs:   mock.Mock[ports.NotificationRepo](ctrl),
+		orgs:     mock.Mock[ports.OrganizationRepo](ctrl),
+		projects: mock.Mock[ports.ProjectRepo](ctrl),
+		actors:   mock.Mock[ports.ActorRepo](ctrl),
+		profs:    mock.Mock[ports.ProfileRepo](ctrl),
+		enq:      mock.Mock[libjobs.Enqueuer](ctrl),
+		tx:       mock.Mock[database.TxRunner](ctrl),
 	}
 
 	mock.When(f.actors.GetByID(mock.AnyContext(), mock.Equal(f.caller.ID))).ThenReturn(f.caller, nil)
 	mock.When(f.orgs.GetByID(mock.AnyContext(), mock.Equal(f.org.ID))).ThenReturn(f.org, nil)
+	mock.When(f.projects.GetByID(mock.AnyContext(), mock.Equal(f.project.ID))).ThenReturn(f.project, nil)
 	mock.When(f.profs.Get(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
 	mock.When(f.enq.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenReturn(nil)
 	mock.When(f.tx.WithinTx(mock.AnyContext(), mock.Any[func(context.Context) error]())).
@@ -74,9 +79,10 @@ func newUnitFixture(t *testing.T, callerRole models.OrganizationRole) *unitFixtu
 		Invitations:   f.invs,
 		Notifications: f.notifs,
 		Orgs:          f.orgs,
+		Projects:      f.projects,
 		Actors:        f.actors,
 		Profiles:      f.profs,
-		Authz:         authz.New(f.orgs, mock.Mock[ports.ProjectRepo](ctrl), mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Authz:         authz.New(f.orgs, f.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 		Jobs:          f.enq,
 		Tx:            f.tx,
 		AppURL:        "https://app.trieoh.com",
@@ -225,6 +231,138 @@ func TestAcceptInvitationValidationGuards(t *testing.T) {
 		_, err := f.ops.AcceptInvitation(f.ctx(), inv.ID)
 		if !errors.Is(err, errs.ErrInvitationNotPending) {
 			t.Fatalf("want ErrInvitationNotPending, got %v", err)
+		}
+	})
+}
+
+func newProjectUnitFixture(t *testing.T, callerProjectRole models.ProjectRole, callerOrgRole models.OrganizationRole, inOrg bool) *unitFixture {
+	t.Helper()
+	f := newUnitFixture(t, callerOrgRole)
+	if inOrg {
+		f.project.OrganizationID = &f.org.ID
+	}
+	if callerProjectRole == "" {
+		mock.When(f.projects.GetRole(mock.AnyContext(), mock.Equal(f.caller.ID), mock.Equal(f.project.ID))).
+			ThenReturn(models.ProjectRole(""), database.ErrNotFound)
+	} else {
+		mock.When(f.projects.GetRole(mock.AnyContext(), mock.Equal(f.caller.ID), mock.Equal(f.project.ID))).
+			ThenReturn(callerProjectRole, nil)
+	}
+	return f
+}
+
+func TestCreateProjectInvitationAuthzAndGuards(t *testing.T) {
+	t.Run("non-member gets 403 before touching actors", func(t *testing.T) {
+		f := newProjectUnitFixture(t, "", "", false)
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "new@trieoh.com", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+		_, _ = mock.Verify(f.actors, mock.Never()).GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())
+	})
+
+	t.Run("member gets 403", func(t *testing.T) {
+		f := newProjectUnitFixture(t, models.ProjectRoleMember, "", false)
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "new@trieoh.com", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("admin cannot invite owner", func(t *testing.T) {
+		f := newProjectUnitFixture(t, models.ProjectRoleAdmin, "", false)
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "new@trieoh.com", Role: models.InvitationRoleOwner,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("org admin cannot invite project owner", func(t *testing.T) {
+		f := newProjectUnitFixture(t, "", models.OrganizationRoleAdmin, true)
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "new@trieoh.com", Role: models.InvitationRoleOwner,
+		})
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("want ErrInsufficientRole, got %v", err)
+		}
+	})
+
+	t.Run("cannot invite self", func(t *testing.T) {
+		f := newProjectUnitFixture(t, models.ProjectRoleAdmin, "", false)
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "  ADMIN@trieoh.com ", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, errs.ErrInviteSelf) {
+			t.Fatalf("want ErrInviteSelf, got %v", err)
+		}
+	})
+
+	t.Run("rejects project owner", func(t *testing.T) {
+		f := newProjectUnitFixture(t, models.ProjectRoleAdmin, "", false)
+		owner := &models.Actor{ID: f.project.OwnerID}
+		mock.When(f.actors.GetByEmail(mock.AnyContext(), mock.Equal("owner@trieoh.com"), mock.Any[*uuid.UUID]())).
+			ThenReturn(owner, nil)
+
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "owner@trieoh.com", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, errs.ErrAlreadyProjectMember) {
+			t.Fatalf("want ErrAlreadyProjectMember, got %v", err)
+		}
+	})
+
+	t.Run("rejects existing direct project member", func(t *testing.T) {
+		f := newProjectUnitFixture(t, models.ProjectRoleAdmin, "", false)
+		existing := &models.Actor{ID: uuid.New()}
+		mock.When(f.actors.GetByEmail(mock.AnyContext(), mock.Equal("member@trieoh.com"), mock.Any[*uuid.UUID]())).
+			ThenReturn(existing, nil)
+		mock.When(f.projects.GetMember(mock.AnyContext(), mock.Equal(existing.ID), mock.Equal(f.project.ID))).
+			ThenReturn(&models.ProjectMember{ActorID: existing.ID, ProjectID: f.project.ID, Role: models.ProjectRoleMember}, nil)
+
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "member@trieoh.com", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, errs.ErrAlreadyProjectMember) {
+			t.Fatalf("want ErrAlreadyProjectMember, got %v", err)
+		}
+	})
+
+	t.Run("rejects org-inherited member", func(t *testing.T) {
+		f := newProjectUnitFixture(t, "", models.OrganizationRoleAdmin, true)
+		orgMember := &models.Actor{ID: uuid.New()}
+		mock.When(f.actors.GetByEmail(mock.AnyContext(), mock.Equal("orgmem@trieoh.com"), mock.Any[*uuid.UUID]())).
+			ThenReturn(orgMember, nil)
+		mock.When(f.projects.GetMember(mock.AnyContext(), mock.Equal(orgMember.ID), mock.Equal(f.project.ID))).
+			ThenReturn(nil, database.ErrNotFound)
+		mock.When(f.orgs.GetMember(mock.AnyContext(), mock.Equal(orgMember.ID), mock.Equal(f.org.ID))).
+			ThenReturn(&models.OrganizationMember{ActorID: orgMember.ID, OrganizationID: f.org.ID, Role: models.OrganizationRoleMember}, nil)
+
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "orgmem@trieoh.com", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, errs.ErrOrgMemberAlreadyInProject) {
+			t.Fatalf("want ErrOrgMemberAlreadyInProject, got %v", err)
+		}
+	})
+
+	t.Run("enforces pending cap", func(t *testing.T) {
+		f := newProjectUnitFixture(t, models.ProjectRoleAdmin, "", false)
+		mock.When(f.actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).
+			ThenReturn(nil, database.ErrNotFound)
+		mock.When(f.invs.CountActivePendingByProject(mock.AnyContext(), mock.Equal(f.project.ID))).
+			ThenReturn(MaxPendingInvitations, nil)
+
+		_, err := f.ops.CreateProjectInvitation(f.ctx(), models.CreateProjectInvitationInput{
+			ProjectID: f.project.ID, Email: "cap@trieoh.com", Role: models.InvitationRoleMember,
+		})
+		if !errors.Is(err, errs.ErrTooManyPendingInvitations) {
+			t.Fatalf("want ErrTooManyPendingInvitations, got %v", err)
 		}
 	})
 }

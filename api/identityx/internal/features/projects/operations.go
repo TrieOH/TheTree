@@ -42,69 +42,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddProjectMember(ctx context.Context, payload models.AddProjectMemberInput) error {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	actor, err := o.Actors.GetByEmail(ctx, payload.ActorEmail, nil)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == actor.ID {
-		return errs.ErrAddSelfToProject
-	}
-
-	project, err := o.Projects.GetByID(ctx, payload.ProjectID)
-	if err != nil {
-		return err
-	}
-
-	if actor.ID == project.OwnerID {
-		return errs.ErrAddOwnerToProject
-	}
-
-	// Granting owner takes an owner; admins grant member and admin.
-	minRole := models.ProjectRoleAdmin
-	if payload.Role == models.ProjectRoleOwner {
-		minRole = models.ProjectRoleOwner
-	}
-	err = o.Authz.CheckProject(ctx, payload.ProjectID, minRole)
-	if err != nil {
-		return err
-	}
-
-	_, err = o.Actors.GetByID(ctx, actor.ID)
-	if err != nil {
-		return err
-	}
-
-	inOrg, err := o.inProjectOrg(ctx, project, actor.ID)
-	if err != nil {
-		return err
-	}
-	if inOrg {
-		return errs.ErrOrgMemberAlreadyInProject
-	}
-
-	_, err = o.Projects.GetMember(ctx, actor.ID, project.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return err
-	}
-	if err == nil {
-		return errs.ErrAlreadyProjectMember
-	}
-
-	return o.Projects.AddMember(ctx, models.ProjectMember{
-		ProjectID: payload.ProjectID,
-		ActorID:   actor.ID,
-		Role:      payload.Role,
-		Metadata:  json.RawMessage("{}"),
-	})
-}
-
 func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectInput) (*models.Project, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {

@@ -146,7 +146,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Tos: tosRepo, Projects: projectsRepo, Actors: actorsRepo, Authz: authzSvc, Notifier: tosNotifier,
 		})
 		invitationsOps := invitations.New(invitations.Deps{
-			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo,
+			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo, Projects: projectsRepo,
 			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Jobs: d.Jobs, Tx: d.Tx,
 			AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})

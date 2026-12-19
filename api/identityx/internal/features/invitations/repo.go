@@ -66,6 +66,24 @@ func mapListOrgInvitationRow(src sqlc.ListOrganizationInvitationsRow) models.Inv
 	}
 }
 
+func mapListProjectInvitationRow(src sqlc.ListProjectInvitationsRow) models.Invitation {
+	return models.Invitation{
+		ID:             src.ID,
+		TargetKind:     models.InvitationTargetKind(src.TargetKind),
+		OrganizationID: src.OrganizationID,
+		ProjectID:      src.ProjectID,
+		Email:          src.Email,
+		Role:           models.InvitationRole(src.Role),
+		InvitedBy:      src.InvitedBy,
+		Status:         models.InvitationStatus(src.Status),
+		TokenHash:      src.TokenHash,
+		ExpiresAt:      src.ExpiresAt,
+		CreatedAt:      src.CreatedAt,
+		RespondedAt:    src.RespondedAt,
+		AcceptedBy:     src.AcceptedBy,
+	}
+}
+
 func mapPreview(src sqlc.GetInvitationPreviewByTokenHashRow) models.InvitationPreview {
 	return models.InvitationPreview{
 		ID:            src.ID,
@@ -92,6 +110,14 @@ func mapPendingTarget(src sqlc.ListPendingInvitationsForEmailRow) models.Pending
 		TargetName:     src.TargetName,
 		TargetPfpURL:   src.TargetPfpUrl,
 	}
+}
+
+func mapTokenHashConflict(err error) error {
+	ce, ok := errors.AsType[*database.ConstraintError](err)
+	if ok && ce.Constraint == "uniq_invitations_token_hash" {
+		return errs.ErrInvitationTokenConflict
+	}
+	return err
 }
 
 func mapInvitationConflict(err error) error {
@@ -183,7 +209,59 @@ func (r *Repo) ResendForOrganization(ctx context.Context, id, organizationID uui
 		ID:             id,
 		OrganizationID: &organizationID,
 	})
+	updated, err := database.One(row, err, r.dbe, mapInvitation)
+	return updated, mapTokenHashConflict(err)
+}
+
+func (r *Repo) ListByProject(ctx context.Context, projectID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
+	var st *string
+	if status != nil {
+		s := string(*status)
+		st = &s
+	}
+	rows, err := r.db(ctx).ListProjectInvitations(ctx, sqlc.ListProjectInvitationsParams{
+		ProjectID: &projectID,
+		Status:    st,
+	})
+	return database.Many(rows, err, r.dbe, mapListProjectInvitationRow)
+}
+
+func (r *Repo) CountActivePendingByProject(ctx context.Context, projectID uuid.UUID) (int, error) {
+	count, err := r.db(ctx).CountActivePendingProjectInvitations(ctx, &projectID)
+	if err != nil {
+		return 0, r.dbe(err)
+	}
+	return count, nil
+}
+
+func (r *Repo) ExpireStaleForProjectEmail(ctx context.Context, projectID uuid.UUID, email string) ([]uuid.UUID, error) {
+	ids, err := r.db(ctx).ExpireStaleProjectEmailInvitations(ctx, sqlc.ExpireStaleProjectEmailInvitationsParams{
+		ProjectID: &projectID,
+		Email:     email,
+	})
+	if err != nil {
+		return nil, r.dbe(err)
+	}
+	return ids, nil
+}
+
+func (r *Repo) RevokeForProject(ctx context.Context, id, projectID uuid.UUID) (*models.Invitation, error) {
+	row, err := r.db(ctx).RevokeProjectInvitation(ctx, sqlc.RevokeProjectInvitationParams{
+		ID:        id,
+		ProjectID: &projectID,
+	})
 	return database.One(row, err, r.dbe, mapInvitation)
+}
+
+func (r *Repo) ResendForProject(ctx context.Context, id, projectID uuid.UUID, tokenHash string, expiresAt time.Time) (*models.Invitation, error) {
+	row, err := r.db(ctx).ResendProjectInvitation(ctx, sqlc.ResendProjectInvitationParams{
+		TokenHash: tokenHash,
+		ExpiresAt: expiresAt,
+		ID:        id,
+		ProjectID: &projectID,
+	})
+	updated, err := database.One(row, err, r.dbe, mapInvitation)
+	return updated, mapTokenHashConflict(err)
 }
 
 func (r *Repo) Accept(ctx context.Context, id, acceptedBy uuid.UUID) (*models.Invitation, error) {

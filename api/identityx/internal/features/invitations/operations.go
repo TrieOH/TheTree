@@ -44,6 +44,7 @@ type Deps struct {
 	Invitations   ports.InvitationRepo
 	Notifications ports.NotificationRepo
 	Orgs          ports.OrganizationRepo
+	Projects      ports.ProjectRepo
 	Actors        ports.ActorRepo
 	Profiles      ports.ProfileRepo
 	Authz         *authz.Service
@@ -253,11 +254,11 @@ func (o *Operations) CreateOrganizationInvitation(ctx context.Context, in models
 		return nil, err
 	}
 
-	o.enqueueInvitationEmail(ctx, org.Name, created.Role, email, rawToken, ident.Sub.ID)
+	o.enqueueInvitationEmail(ctx, models.InvitationTargetKindOrganization, org.Name, created.Role, email, rawToken, ident.Sub.ID)
 	return created, nil
 }
 
-func (o *Operations) enqueueInvitationEmail(ctx context.Context, targetName string, role models.InvitationRole, toEmail, rawToken string, inviterID uuid.UUID) {
+func (o *Operations) enqueueInvitationEmail(ctx context.Context, targetKind models.InvitationTargetKind, targetName string, role models.InvitationRole, toEmail, rawToken string, inviterID uuid.UUID) {
 	if o.Jobs == nil {
 		return
 	}
@@ -269,7 +270,7 @@ func (o *Operations) enqueueInvitationEmail(ctx context.Context, targetName stri
 		}
 	}
 	err := o.Jobs.Enqueue(ctx, emails.SendInvitationEmailArgs{
-		TargetKind:    models.InvitationTargetKindOrganization,
+		TargetKind:    targetKind,
 		TargetName:    targetName,
 		Role:          role,
 		ToEmail:       toEmail,
@@ -377,7 +378,244 @@ func (o *Operations) ResendOrganizationInvitation(ctx context.Context, in models
 		return nil, err
 	}
 
-	o.enqueueInvitationEmail(ctx, org.Name, updated.Role, updated.Email, rawToken, ident.Sub.ID)
+	o.enqueueInvitationEmail(ctx, models.InvitationTargetKindOrganization, org.Name, updated.Role, updated.Email, rawToken, ident.Sub.ID)
+	return updated, nil
+}
+
+func (o *Operations) resolveProjectInvitee(ctx context.Context, project *models.Project, email string) (*models.Actor, bool, error) {
+	invitee, err := o.Actors.GetByEmail(ctx, email, nil)
+	if errors.Is(err, database.ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if invitee.ID == project.OwnerID {
+		return nil, false, errs.ErrAlreadyProjectMember
+	}
+	_, err = o.Projects.GetMember(ctx, invitee.ID, project.ID)
+	if err == nil {
+		return nil, false, errs.ErrAlreadyProjectMember
+	}
+	if !errors.Is(err, database.ErrNotFound) {
+		return nil, false, err
+	}
+	if project.OrganizationID != nil {
+		_, err = o.Orgs.GetMember(ctx, invitee.ID, *project.OrganizationID)
+		if err == nil {
+			return nil, false, errs.ErrOrgMemberAlreadyInProject
+		}
+		if !errors.Is(err, database.ErrNotFound) {
+			return nil, false, err
+		}
+	}
+	return invitee, true, nil
+}
+
+func (o *Operations) createProjectInviteNotification(ctx context.Context, inv *models.Invitation, project *models.Project, inviteeID uuid.UUID) error {
+	payloadBytes, err := json.Marshal(invitationNotificationPayload{
+		InvitationID: inv.ID,
+		TargetKind:   models.InvitationTargetKindProject,
+		TargetID:     project.ID,
+		TargetName:   project.Name,
+		TargetPfpURL: project.LogoURL,
+		Role:         inv.Role,
+		InvitedBy:    inv.InvitedBy,
+		Status:       string(models.InvitationStatusPending),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = o.Notifications.Create(ctx, models.Notification{
+		ActorID:     inviteeID,
+		Kind:        NotificationKindProjectInvitation,
+		Category:    models.NotificationCategoryAction,
+		Payload:     payloadBytes,
+		ReferenceID: &inv.ID,
+	})
+	return err
+}
+
+func (o *Operations) CreateProjectInvitation(ctx context.Context, in models.CreateProjectInvitationInput) (*models.Invitation, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// CheckProject runs FIRST before reading invitee/email data.
+	minRole := models.ProjectRoleAdmin
+	if in.Role == models.InvitationRoleOwner {
+		minRole = models.ProjectRoleOwner
+	}
+	err = o.Authz.CheckProject(ctx, in.ProjectID, minRole)
+	if err != nil {
+		return nil, err
+	}
+
+	email := strings.TrimSpace(strings.ToLower(in.Email))
+	caller, err := o.Actors.GetByID(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	if caller.Email != nil && strings.EqualFold(*caller.Email, email) {
+		return nil, errs.ErrInviteSelf
+	}
+
+	project, err := o.Projects.GetByID(ctx, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+
+	invitee, hasInvitee, err := o.resolveProjectInvitee(ctx, project, email)
+	if err != nil {
+		return nil, err
+	}
+
+	pendingCount, err := o.Invitations.CountActivePendingByProject(ctx, project.ID)
+	if err != nil {
+		return nil, err
+	}
+	if pendingCount >= o.maxPending() {
+		return nil, errs.ErrTooManyPendingInvitations
+	}
+
+	rawToken, tokenHash, err := GenerateToken()
+	if err != nil {
+		return nil, err
+	}
+	expiresAt := o.now().Add(InvitationTTL)
+
+	var created *models.Invitation
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		staleIDs, txErr := o.Invitations.ExpireStaleForProjectEmail(ctx, project.ID, email)
+		if txErr != nil {
+			return txErr
+		}
+		for _, staleID := range staleIDs {
+			txErr = o.Notifications.ResolveByReference(ctx, NotificationKindProjectInvitation, staleID, string(models.InvitationStatusExpired))
+			if txErr != nil {
+				return txErr
+			}
+		}
+
+		created, txErr = o.Invitations.Create(ctx, models.Invitation{
+			TargetKind: models.InvitationTargetKindProject,
+			ProjectID:  &project.ID,
+			Email:      email,
+			Role:       in.Role,
+			InvitedBy:  ident.Sub.ID,
+			Status:     models.InvitationStatusPending,
+			TokenHash:  tokenHash,
+			ExpiresAt:  expiresAt,
+		})
+		if txErr != nil {
+			return txErr
+		}
+
+		if hasInvitee {
+			return o.createProjectInviteNotification(ctx, created, project, invitee.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	o.enqueueInvitationEmail(ctx, models.InvitationTargetKindProject, project.Name, created.Role, email, rawToken, ident.Sub.ID)
+	return created, nil
+}
+
+func (o *Operations) ListProjectInvitations(ctx context.Context, in models.ListProjectInvitationsInput) ([]models.Invitation, error) {
+	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	items, err := o.Invitations.ListByProject(ctx, in.ProjectID, in.Status)
+	if err != nil {
+		return nil, err
+	}
+	if items == nil {
+		items = make([]models.Invitation, 0)
+	}
+	return items, nil
+}
+
+func (o *Operations) RevokeProjectInvitation(ctx context.Context, in models.RevokeProjectInvitationInput) error {
+	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return err
+	}
+
+	inv, err := o.Invitations.GetByID(ctx, in.InvitationID)
+	if err != nil {
+		return err
+	}
+	if inv.ProjectID == nil || *inv.ProjectID != in.ProjectID {
+		return errs.ErrInvitationNotFound
+	}
+	if inv.Status != models.InvitationStatusPending {
+		return errs.ErrInvitationNotPending
+	}
+	if !inv.ExpiresAt.After(o.now()) {
+		return errs.ErrInvitationExpired
+	}
+
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		_, txErr := o.Invitations.RevokeForProject(ctx, inv.ID, in.ProjectID)
+		if txErr != nil {
+			if errors.Is(txErr, database.ErrNotFound) {
+				return errs.ErrInvitationNotPending
+			}
+			return txErr
+		}
+		return o.Notifications.ResolveByReference(ctx, NotificationKindProjectInvitation, inv.ID, string(models.InvitationStatusRevoked))
+	})
+}
+
+func (o *Operations) ResendProjectInvitation(ctx context.Context, in models.ResendProjectInvitationInput) (*models.Invitation, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	inv, err := o.Invitations.GetByID(ctx, in.InvitationID)
+	if err != nil {
+		return nil, err
+	}
+	if inv.ProjectID == nil || *inv.ProjectID != in.ProjectID {
+		return nil, errs.ErrInvitationNotFound
+	}
+	if inv.Status != models.InvitationStatusPending {
+		return nil, errs.ErrInvitationNotPending
+	}
+	if !inv.ExpiresAt.After(o.now()) {
+		return nil, errs.ErrInvitationExpired
+	}
+
+	project, err := o.Projects.GetByID(ctx, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+
+	rawToken, tokenHash, err := GenerateToken()
+	if err != nil {
+		return nil, err
+	}
+	expiresAt := o.now().Add(InvitationTTL)
+
+	updated, err := o.Invitations.ResendForProject(ctx, inv.ID, in.ProjectID, tokenHash, expiresAt)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			return nil, errs.ErrInvitationNotPending
+		}
+		return nil, err
+	}
+
+	o.enqueueInvitationEmail(ctx, models.InvitationTargetKindProject, project.Name, updated.Role, updated.Email, rawToken, ident.Sub.ID)
 	return updated, nil
 }
 
@@ -433,16 +671,58 @@ func (o *Operations) validateInviteeForAction(ctx context.Context, inv *models.I
 	return caller, nil
 }
 
+func (o *Operations) resolveTarget(ctx context.Context, inv *models.Invitation) (targetID uuid.UUID, targetName string, err error) {
+	switch inv.TargetKind {
+	case models.InvitationTargetKindOrganization:
+		if inv.OrganizationID == nil {
+			return uuid.Nil(), "", errs.ErrInvitationNotFound
+		}
+		org, err := o.Orgs.GetByID(ctx, *inv.OrganizationID)
+		if err != nil {
+			return uuid.Nil(), "", err
+		}
+		return org.ID, org.Name, nil
+	case models.InvitationTargetKindProject:
+		if inv.ProjectID == nil {
+			return uuid.Nil(), "", errs.ErrInvitationNotFound
+		}
+		project, err := o.Projects.GetByID(ctx, *inv.ProjectID)
+		if err != nil {
+			return uuid.Nil(), "", err
+		}
+		return project.ID, project.Name, nil
+	default:
+		return uuid.Nil(), "", errs.ErrInvitationNotFound
+	}
+}
+
+func (o *Operations) addTargetMember(ctx context.Context, inv *models.Invitation, actorID uuid.UUID) error {
+	switch inv.TargetKind {
+	case models.InvitationTargetKindOrganization:
+		return o.Orgs.AddMember(ctx, models.OrganizationMember{
+			OrganizationID: *inv.OrganizationID,
+			ActorID:        actorID,
+			Role:           models.OrganizationRole(inv.Role),
+		})
+	case models.InvitationTargetKindProject:
+		return o.Projects.AddMember(ctx, models.ProjectMember{
+			ProjectID: *inv.ProjectID,
+			ActorID:   actorID,
+			Role:      models.ProjectRole(inv.Role),
+			Metadata:  json.RawMessage("{}"),
+		})
+	default:
+		return errs.ErrInvitationNotFound
+	}
+}
+
 func (o *Operations) acceptResolved(ctx context.Context, inv *models.Invitation) (*models.Invitation, error) {
 	caller, err := o.validateInviteeForAction(ctx, inv)
 	if err != nil {
 		return nil, err
 	}
-	if inv.TargetKind != models.InvitationTargetKindOrganization || inv.OrganizationID == nil {
-		return nil, errs.ErrInvitationNotFound
-	}
 
-	org, err := o.Orgs.GetByID(ctx, *inv.OrganizationID)
+	targetID, targetName, err := o.resolveTarget(ctx, inv)
 	if err != nil {
 		return nil, err
 	}
@@ -458,16 +738,12 @@ func (o *Operations) acceptResolved(ctx context.Context, inv *models.Invitation)
 			return txErr
 		}
 
-		txErr = o.Orgs.AddMember(ctx, models.OrganizationMember{
-			OrganizationID: *inv.OrganizationID,
-			ActorID:        caller.ID,
-			Role:           models.OrganizationRole(inv.Role),
-		})
+		txErr = o.addTargetMember(ctx, inv, caller.ID)
 		if txErr != nil {
 			return txErr
 		}
 
-		txErr = o.Notifications.ResolveByReference(ctx, NotificationKindOrgInvitation, inv.ID, string(models.InvitationStatusAccepted))
+		txErr = o.Notifications.ResolveByReference(ctx, notificationKindForTarget(inv.TargetKind), inv.ID, string(models.InvitationStatusAccepted))
 		if txErr != nil {
 			return txErr
 		}
@@ -475,8 +751,8 @@ func (o *Operations) acceptResolved(ctx context.Context, inv *models.Invitation)
 		payloadBytes, mErr := json.Marshal(invitationResponseNotificationPayload{
 			InvitationID: inv.ID,
 			TargetKind:   inv.TargetKind,
-			TargetID:     org.ID,
-			TargetName:   org.Name,
+			TargetID:     targetID,
+			TargetName:   targetName,
 			Email:        inv.Email,
 			Role:         inv.Role,
 			ActorID:      caller.ID,
@@ -508,11 +784,8 @@ func (o *Operations) DeclineInvitation(ctx context.Context, invitationID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	if inv.TargetKind != models.InvitationTargetKindOrganization || inv.OrganizationID == nil {
-		return nil, errs.ErrInvitationNotFound
-	}
 
-	org, err := o.Orgs.GetByID(ctx, *inv.OrganizationID)
+	targetID, targetName, err := o.resolveTarget(ctx, inv)
 	if err != nil {
 		return nil, err
 	}
@@ -528,7 +801,7 @@ func (o *Operations) DeclineInvitation(ctx context.Context, invitationID uuid.UU
 			return txErr
 		}
 
-		txErr = o.Notifications.ResolveByReference(ctx, NotificationKindOrgInvitation, inv.ID, string(models.InvitationStatusDeclined))
+		txErr = o.Notifications.ResolveByReference(ctx, notificationKindForTarget(inv.TargetKind), inv.ID, string(models.InvitationStatusDeclined))
 		if txErr != nil {
 			return txErr
 		}
@@ -536,8 +809,8 @@ func (o *Operations) DeclineInvitation(ctx context.Context, invitationID uuid.UU
 		payloadBytes, mErr := json.Marshal(invitationResponseNotificationPayload{
 			InvitationID: inv.ID,
 			TargetKind:   inv.TargetKind,
-			TargetID:     org.ID,
-			TargetName:   org.Name,
+			TargetID:     targetID,
+			TargetName:   targetName,
 			Email:        inv.Email,
 			Role:         inv.Role,
 			ActorID:      caller.ID,
