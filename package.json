@@ -132,7 +132,7 @@
         "@solidjs/diagnostics": "^2.0.5",
         "@solidjs/testing-library": "^1.0.0-rc.1",
         "@tanstack/solid-router": "2.0.0-rc.12",
-        "eslint-plugin-solid": "~0.17.0"
+        "eslint-plugin-solid": "~0.20.0"
       }
     }
   },
