@@ -11,8 +11,6 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 
-	"github.com/TrieOH/ts/kit/database"
-
 	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
@@ -24,13 +22,15 @@ func newAuthMW(t *testing.T, ctrl *matchers.MockController, key models.CryptoKey
 	mock.When(cryptoKeys.GetByID(mock.AnyContext(), mock.Equal(key.ID))).ThenReturn(&key, nil)
 
 	bl := mock.Mock[ports.BlacklistRepo](ctrl)
-	mock.When(bl.GetByTargetAndType(mock.AnyContext(), mock.Any[string](), mock.Any[models.BlacklistEntryType]())).
+	mock.When(bl.ListActiveForVerify(mock.AnyContext(), mock.Any[[]string](), mock.Any[string]())).
 		ThenAnswer(func(args []any) []any {
-			target := args[1].(string)
-			if blacklisted(target) {
-				return []any{&models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken}, nil}
+			var out []models.BlacklistEntry
+			for _, target := range args[1].([]string) {
+				if blacklisted(target) {
+					out = append(out, models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken})
+				}
 			}
-			return []any{nil, database.ErrNotFound}
+			return []any{out, nil}
 		})
 
 	mw := authenticators(

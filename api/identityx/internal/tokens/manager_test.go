@@ -98,20 +98,20 @@ func newFixture(t *testing.T) *fixture {
 			f.ended[entry.Target] = f.now
 			return []any{nil}
 		})
-	mock.When(bl.GetByTargetAndType(mock.AnyContext(), mock.Any[string](), mock.Any[models.BlacklistEntryType]())).
+	mock.When(bl.ListActiveForVerify(mock.AnyContext(), mock.Any[[]string](), mock.Any[string]())).
 		ThenAnswer(func(args []any) []any {
-			target := args[1].(string)
-			if args[2].(models.BlacklistEntryType) == models.BlacklistEntryTypeActor {
-				cutoff, ok := f.ended[target]
-				if !ok {
-					return []any{nil, database.ErrNotFound}
+			tokenTargets := args[1].([]string)
+			actorTarget := args[2].(string)
+			var out []models.BlacklistEntry
+			for _, target := range tokenTargets {
+				if f.revoked[target] {
+					out = append(out, models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken})
 				}
-				return []any{&models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeActor, CreatedAt: cutoff}, nil}
 			}
-			if f.revoked[target] {
-				return []any{&models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken}, nil}
+			if cutoff, ok := f.ended[actorTarget]; ok {
+				out = append(out, models.BlacklistEntry{Target: actorTarget, Type: models.BlacklistEntryTypeActor, CreatedAt: cutoff})
 			}
-			return []any{nil, database.ErrNotFound}
+			return []any{out, nil}
 		})
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
@@ -144,10 +144,12 @@ func (f *fixture) mint(t *testing.T) *models.UserTokensOutput {
 // stubKey replaces the resolved signing key (e.g. with a revoked one).
 func (f *fixture) stubKey(key *models.CryptoKey) {
 	f.resolvedKey = *key
+	f.mgr.InvalidateKeyCache()
 }
 
 func (f *fixture) stubKeyNotFound() {
 	f.keyNotFound = true
+	f.mgr.InvalidateKeyCache()
 }
 
 // signAccess mints an access token for the fixture actor with the fixture
@@ -629,4 +631,38 @@ func TestEndSessionsKeepsTokensSignedAfter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("want a token minted after the cutoff's second to verify, got %v", err)
 	}
+}
+
+func TestVerifyCachesSigningKeyAndRespectsTTLAndInvalidation(t *testing.T) {
+	f := newFixture(t)
+	pair := f.mint(t)
+
+	// Multiple verifications within the cache TTL hit CryptoKeysRepo.GetByID once.
+	for range 5 {
+		err := f.mgr.Verify(context.Background(), pair.AccessToken, &models.AccessClaims{})
+		if err != nil {
+			t.Fatalf("Verify: %v", err)
+		}
+	}
+	_, _ = mock.Verify(f.keys, mock.Times(1)).GetByID(mock.AnyContext(), mock.Equal(f.key.ID))
+
+	// Advancing past TTL triggers a fresh lookup.
+	f.now = f.now.Add(defaultKeyCacheTTL + time.Second)
+	err := f.mgr.Verify(context.Background(), pair.AccessToken, &models.AccessClaims{})
+	if err != nil {
+		t.Fatalf("Verify after TTL: %v", err)
+	}
+	_, _ = mock.Verify(f.keys, mock.Times(2)).GetByID(mock.AnyContext(), mock.Equal(f.key.ID))
+
+	// Explicit invalidation forces immediate re-read (e.g. after rotation/revocation).
+	revoked := f.key
+	revoked.Status = models.CryptoKeyStatusRevoked
+	f.resolvedKey = revoked
+	f.mgr.InvalidateKeyCache()
+
+	err = f.mgr.Verify(context.Background(), pair.AccessToken, &models.AccessClaims{})
+	if !errors.Is(err, errs.ErrSigningKeyRevoked) {
+		t.Fatalf("want ErrSigningKeyRevoked after invalidation, got %v", err)
+	}
+	_, _ = mock.Verify(f.keys, mock.Times(3)).GetByID(mock.AnyContext(), mock.Equal(f.key.ID))
 }

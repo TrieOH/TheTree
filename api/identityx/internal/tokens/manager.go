@@ -7,10 +7,15 @@
 package tokens
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"sync"
 	"time"
 	"uuid"
 
@@ -60,29 +65,50 @@ func WithTx(tx database.TxRunner) Option {
 	return func(m *Manager) { m.tx = tx }
 }
 
+// defaultKeyCacheTTL matches the edge JWKS cache window: signing keys only
+// change on rotation/retirement (which immediately calls InvalidateKeyCache),
+// and the TTL caps staleness if a key is mutated out-of-band.
+const defaultKeyCacheTTL = 5 * time.Minute
+
+type cachedSigningKey struct {
+	pubKey    ed25519.PublicKey
+	expiresAt time.Time
+}
+
+// WithKeyCacheTTL overrides how long resolved signing keys stay cached in
+// memory. A non-positive duration disables the cache.
+func WithKeyCacheTTL(ttl time.Duration) Option {
+	return func(m *Manager) { m.keyCacheTTL = ttl }
+}
+
 // Manager owns the token lifecycle. Rotation and revocation are
 // fail-closed: if a blacklist append fails, the operation errors instead
 // of reporting success while the old pair stays alive.
 type Manager struct {
-	cryptoKeys ports.CryptoKeysRepo
-	blacklist  ports.BlacklistRepo
-	actors     ports.ActorRepo
-	projects   ports.ProjectRepo
-	cfg        Config
-	now        func() time.Time
-	tx         database.TxRunner
-	keys       KeyEnsurer
+	cryptoKeys  ports.CryptoKeysRepo
+	blacklist   ports.BlacklistRepo
+	actors      ports.ActorRepo
+	projects    ports.ProjectRepo
+	cfg         Config
+	now         func() time.Time
+	tx          database.TxRunner
+	keys        KeyEnsurer
+	keyCacheTTL time.Duration
+	keyCacheMu  sync.RWMutex
+	keyCache    map[uuid.UUID]cachedSigningKey
 }
 
 func NewManager(cryptoKeys ports.CryptoKeysRepo, blacklist ports.BlacklistRepo, actors ports.ActorRepo, projects ports.ProjectRepo, cfg Config, opts ...Option) *Manager {
 	m := &Manager{
-		cryptoKeys: cryptoKeys,
-		blacklist:  blacklist,
-		actors:     actors,
-		projects:   projects,
-		cfg:        cfg,
-		now:        time.Now,
-		tx:         database.NoTx{},
+		cryptoKeys:  cryptoKeys,
+		blacklist:   blacklist,
+		actors:      actors,
+		projects:    projects,
+		cfg:         cfg,
+		now:         time.Now,
+		tx:          database.NoTx{},
+		keyCacheTTL: defaultKeyCacheTTL,
+		keyCache:    make(map[uuid.UUID]cachedSigningKey),
 	}
 	for _, o := range opts {
 		o(m)
@@ -90,57 +116,72 @@ func NewManager(cryptoKeys ports.CryptoKeysRepo, blacklist ports.BlacklistRepo, 
 	return m
 }
 
+// InvalidateKeyCache clears cached signing keys so subsequent verifications
+// re-read key status from the database. Call whenever keys rotate or retire.
+func (m *Manager) InvalidateKeyCache() {
+	m.keyCacheMu.Lock()
+	clear(m.keyCache)
+	m.keyCacheMu.Unlock()
+}
+
+// verifyParser is immutable and safe for concurrent use across Verify calls.
+var verifyParser = jwt.NewParser(
+	jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
+	jwt.WithoutClaimsValidation(),
+)
+
 // Verify opens tokenStr, resolves the signing key by kid (revoked keys are
 // rejected), verifies the signature, and rejects blacklisted tokens and
 // tokens signed before their actor's sessions were ended. The parsed
 // claims are populated into claims.
+//
+// Parsing, expiry check, key resolution, signature verification, and kind
+// validation happen in a single jwt.Parser pass so the JWT payload is only
+// decoded once per request.
 func (m *Manager) Verify(ctx context.Context, tokenStr string, claims jwt.Claims) error {
-	token, err := crypto.OpenUnverified(tokenStr, claims)
+	wrapped := &verifyClaims{Claims: claims}
+	var keyFuncErr error
+
+	token, err := verifyParser.ParseWithClaims(tokenStr, wrapped, func(t *jwt.Token) (any, error) {
+		shapeErr := requireShape(claims)
+		if shapeErr != nil {
+			keyFuncErr = shapeErr
+			return nil, shapeErr
+		}
+
+		// Expiry first: a key is retired one RefreshTTL after rotation, so every
+		// token it signed has expired by then, and "expired" is the answer that
+		// tells the caller what happened. Reading exp before the signature only
+		// picks which refusal a forged token gets; it never accepts one.
+		exp, _ := claims.GetExpirationTime() // requireShape checked it
+		if !m.now().Before(exp.Time) {
+			keyFuncErr = errs.ErrTokenExpired
+			return nil, errs.ErrTokenExpired
+		}
+
+		pubKey, kErr := m.keyForToken(ctx, t)
+		if kErr != nil {
+			keyFuncErr = kErr
+			return nil, kErr
+		}
+		return pubKey, nil
+	})
 	if err != nil {
+		if keyFuncErr != nil {
+			return keyFuncErr
+		}
 		return fmt.Errorf("%w: %w", errs.ErrInvalidToken, err)
 	}
-	err = requireShape(claims)
-	if err != nil {
-		return err
-	}
-
-	// Expiry first: a key is retired one RefreshTTL after rotation, so every
-	// token it signed has expired by then, and "expired" is the answer that
-	// tells the caller what happened. Reading exp before the signature only
-	// picks which refusal a forged token gets; it never accepts one.
-	exp, _ := claims.GetExpirationTime() // requireShape checked it
-	if !m.now().Before(exp.Time) {
-		return errs.ErrTokenExpired
-	}
-
-	key, err := m.keyForToken(ctx, token)
-	if err != nil {
-		return err
-	}
-
-	_, err = crypto.VerifyToken(tokenStr, key.PublicKey, claims)
-	if err != nil {
+	if !token.Valid {
 		return errs.ErrInvalidToken
 	}
 
-	err = ensureKind(tokenStr, claims)
+	err = checkKind(wrapped.isRefresh, claims)
 	if err != nil {
 		return err
 	}
 
-	err = m.ensureNotBlacklisted(ctx, tokenJTI(claims))
-	if err != nil {
-		return err
-	}
-	// A refresh token dies with its session: once a logout revokes the
-	// access token it was minted with, it is refused too.
-	if rc, ok := claims.(*models.RefreshClaims); ok {
-		err = m.ensureNotBlacklisted(ctx, rc.Sub.AccessJTI.String())
-		if err != nil {
-			return err
-		}
-	}
-	return m.ensureSessionsNotEnded(ctx, claims)
+	return m.ensureNotRevoked(ctx, claims)
 }
 
 // requireShape refuses a token missing a claim the lifecycle reads: exp
@@ -162,27 +203,41 @@ func requireShape(claims jwt.Claims) error {
 	return nil
 }
 
-// kindProbe reads the one claim that tells the two token kinds apart: a
-// refresh token always carries subject.access_jti, an access token never
-// does. Both are signed by the same key, so the signature can't tell them
-// apart, and each decodes into the other's claims without error.
-type kindProbe struct {
-	jwt.RegisteredClaims
+// accessJTIToken is the JSON key that distinguishes a refresh token from an
+// access token during single-pass unmarshaling.
+var accessJTIToken = []byte(`"access_jti"`)
 
-	Sub struct {
-		AccessJTI *string `json:"access_jti"`
-	} `json:"subject"`
+// verifyClaims wraps the caller's jwt.Claims so a single jwt.ParseWithClaims
+// pass populates claims and records whether subject.access_jti was present.
+type verifyClaims struct {
+	jwt.Claims
+
+	isRefresh bool
 }
 
-// ensureKind rejects a refresh token presented where an access token is
-// expected, and the other way round. Call it only on a verified token.
-func ensureKind(tokenStr string, claims jwt.Claims) error {
-	probe := &kindProbe{}
-	_, err := crypto.OpenUnverified(tokenStr, probe)
+func (v *verifyClaims) UnmarshalJSON(data []byte) error {
+	err := json.Unmarshal(data, v.Claims)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errs.ErrInvalidToken, err)
+		return err
 	}
-	isRefresh := probe.Sub.AccessJTI != nil
+	if bytes.Contains(data, accessJTIToken) {
+		var probe struct {
+			Sub struct {
+				AccessJTI *string `json:"access_jti"`
+			} `json:"subject"`
+		}
+		err = json.Unmarshal(data, &probe)
+		if err != nil {
+			return err
+		}
+		v.isRefresh = probe.Sub.AccessJTI != nil
+	}
+	return nil
+}
+
+// checkKind rejects a refresh token presented where an access token is
+// expected, and the other way round. Call it only on a verified token.
+func checkKind(isRefresh bool, claims jwt.Claims) error {
 	switch claims.(type) {
 	case *models.AccessClaims:
 		if isRefresh {
@@ -372,22 +427,36 @@ func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason s
 	})
 }
 
-// ensureSessionsNotEnded rejects a token signed before EndSessions ran for
-// its actor. iat holds whole seconds, so the cutoff is rounded up: every
+// ensureNotRevoked checks token revocation (jti, and access_jti for refresh
+// tokens) and actor-wide session cutoffs (EndSessions) in a single database
+// query. iat holds whole seconds, so the actor cutoff is rounded up: every
 // token signed in the cutoff's second is rejected, even a login right after
-// the reset, which must sign in again a second later. Rounding down would
-// let a session minted earlier in that second survive, and rotate forever.
-func (m *Manager) ensureSessionsNotEnded(ctx context.Context, claims jwt.Claims) error {
+// the reset, which must sign in again a second later.
+func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error {
 	actorID, issuedAt := tokenSubject(claims)
-	entry, err := m.blacklist.GetByTargetAndType(ctx, actorID.String(), models.BlacklistEntryTypeActor)
-	if errors.Is(err, database.ErrNotFound) {
-		return nil
+	var tokenTargets []string
+	if rc, ok := claims.(*models.RefreshClaims); ok {
+		tokenTargets = []string{rc.ID, rc.Sub.AccessJTI.String()}
+	} else {
+		tokenTargets = []string{tokenJTI(claims)}
 	}
+
+	actorTarget := actorID.String()
+	entries, err := m.blacklist.ListActiveForVerify(ctx, tokenTargets, actorTarget)
 	if err != nil {
 		return err
 	}
-	if !issuedAt.After(entry.CreatedAt.Truncate(time.Second)) {
-		return errs.ErrTokenRevoked
+	for _, entry := range entries {
+		switch entry.Type {
+		case models.BlacklistEntryTypeToken:
+			if slices.Contains(tokenTargets, entry.Target) {
+				return errs.ErrTokenRevoked
+			}
+		case models.BlacklistEntryTypeActor:
+			if entry.Target == actorTarget && !issuedAt.After(entry.CreatedAt.Truncate(time.Second)) {
+				return errs.ErrTokenRevoked
+			}
+		}
 	}
 	return nil
 }
@@ -451,9 +520,11 @@ func (m *Manager) tokenEntry(claims any, target, reason string) models.Blacklist
 	}
 }
 
-// keyForToken resolves the signing key for an already-opened token,
-// rejecting missing and revoked keys.
-func (m *Manager) keyForToken(ctx context.Context, token *jwt.Token) (*models.CryptoKey, error) {
+// keyForToken resolves the signing public key for an already-opened token,
+// rejecting missing, revoked, and retired keys. Valid keys are cached in
+// memory with their parsed Ed25519 key to avoid per-request DB lookups and
+// PEM decoding.
+func (m *Manager) keyForToken(ctx context.Context, token *jwt.Token) (ed25519.PublicKey, error) {
 	kid, _ := token.Header["kid"].(string) // not a string: "", refused below
 	if kid == "" {
 		return nil, errs.ErrMissingKID
@@ -462,6 +533,17 @@ func (m *Manager) keyForToken(ctx context.Context, token *jwt.Token) (*models.Cr
 	if err != nil {
 		return nil, errs.ErrInvalidKID
 	}
+
+	now := m.now()
+	if m.keyCacheTTL > 0 {
+		m.keyCacheMu.RLock()
+		cached, ok := m.keyCache[keyID]
+		m.keyCacheMu.RUnlock()
+		if ok && now.Before(cached.expiresAt) {
+			return cached.pubKey, nil
+		}
+	}
+
 	key, err := m.cryptoKeys.GetByID(ctx, keyID)
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, errs.ErrOutdatedToken
@@ -479,20 +561,21 @@ func (m *Manager) keyForToken(ctx context.Context, token *jwt.Token) (*models.Cr
 	case "retired":
 		return nil, errs.ErrSigningKeyRetired
 	}
-	return key, nil
-}
 
-// ensureNotBlacklisted rejects tokens revoked at logout or refresh
-// rotation. A missing entry (never revoked) passes.
-func (m *Manager) ensureNotBlacklisted(ctx context.Context, jti string) error {
-	_, err := m.blacklist.GetByTargetAndType(ctx, jti, models.BlacklistEntryTypeToken)
-	if err == nil {
-		return errs.ErrTokenRevoked
+	pubKey, err := crypto.ParseEd25519PublicKey(key.PublicKey)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errs.ErrInvalidToken, err)
 	}
-	if !errors.Is(err, database.ErrNotFound) {
-		return err
+
+	if m.keyCacheTTL > 0 {
+		m.keyCacheMu.Lock()
+		m.keyCache[keyID] = cachedSigningKey{
+			pubKey:    pubKey,
+			expiresAt: now.Add(m.keyCacheTTL),
+		}
+		m.keyCacheMu.Unlock()
 	}
-	return nil
+	return pubKey, nil
 }
 
 // tokenSubject extracts the actor id and iat from the two claim types

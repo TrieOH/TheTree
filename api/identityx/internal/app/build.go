@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"IdentityX/internal/authz"
@@ -83,12 +84,19 @@ func Build(cfg config.Config) backend.BuildFunc {
 		// retirement of every scope's keys: KeyLifetime stamps the expiry,
 		// RefreshTokenLifetime is the retiring grace period,
 		// RotateKeysJobDuration the proactive lead window and job interval.
+		var tokensMgrRef atomic.Pointer[tokens.Manager]
+		announce := announceJWKSChange(d.Jobs)
 		keysMgr := keys.NewManager(cryptoKeysRepo, projectsRepo, keys.Config{
 			KeyLifetime:    cfg.KeyLifetime,
 			RefreshTTL:     cfg.RefreshTokenLifetime,
 			RotateInterval: cfg.RotateKeysJobDuration,
 			Vault:          vault,
-		}, keys.WithOnChange(announceJWKSChange(d.Jobs)), keys.WithTx(d.Tx))
+		}, keys.WithOnChange(func(ctx context.Context) {
+			if tm := tokensMgrRef.Load(); tm != nil {
+				tm.InvalidateKeyCache()
+			}
+			announce(ctx)
+		}), keys.WithTx(d.Tx))
 
 		// Jobs are served before the keys are checked: a key EnsureAll
 		// creates or rotates at boot is announced through a job, and an
@@ -122,6 +130,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
 		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr))
+		tokensMgrRef.Store(tokensMgr)
 
 		// Setup is complete once any actor exists.
 		setupState := setup.NewState(q.HasAnyActor)
