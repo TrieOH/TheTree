@@ -41,6 +41,8 @@
   --color-popover: var(--color-card);
   --color-popover-foreground: var(--color-foreground);
   --color-muted: #272e3a;
+  --color-secondary: var(--color-muted);
+  --color-secondary-foreground: var(--color-foreground);
   --color-ring: var(--color-accent);
   --color-destructive: #ff8585;
   --color-destructive-foreground: #1f0808;

@@ -2,19 +2,27 @@ import { ThemeToggle } from "@/features/ThemeToggle";
 import { createFileRoute, Outlet } from "@tanstack/solid-router";
 import { AuthUIProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { safeDestination } from "@/features/auth/returnTo";
+import { createSchema, Schema } from "@/shared/lib/effect-schema";
+
+const authSearchSchema = createSchema(
+  Schema.Struct({
+    redirect: Schema.optional(Schema.String),
+    view: Schema.optional(Schema.Literals(["signin", "signup"])),
+  }),
+);
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: [{ title: "Sign in - IdentityX" }] }),
-  validateSearch: (search: {
-    redirect?: unknown;
-    view?: unknown;
-  }): { redirect?: string; view?: "signin" | "signup" } => ({
-    redirect: safeDestination(search.redirect),
-    view:
-      search.view === "signup" || search.view === "signin"
-        ? search.view
-        : undefined,
-  }),
+  validateSearch: (
+    search,
+  ): { redirect?: string; view?: "signin" | "signup" } => {
+    const parsed = authSearchSchema.safeParse(search);
+    if (!parsed.success) return {};
+    return {
+      redirect: safeDestination(parsed.data.redirect),
+      view: parsed.data.view,
+    };
+  },
   component: AuthPage,
 });
 

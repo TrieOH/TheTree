@@ -2,7 +2,6 @@ import {
   getProjectProfileSchema,
   listAPIKeys,
   listEmailTemplates,
-  listProjectOAuthProviders,
 } from "@trieoh/identityx-api";
 import { Dialog, Button } from "@trieoh/ui-solid";
 import { createSignal, Show } from "solid-js";
@@ -32,15 +31,6 @@ const resourceLoaders: Record<
         : item.expires_at && Date.parse(item.expires_at) <= Date.now()
           ? "Expired"
           : "Active",
-    }));
-  },
-  oauth: async (id, signal) => {
-    const result = await listProjectOAuthProviders(id, { signal });
-    if (result.status !== 200) throw result;
-    return (result.data.items ?? []).map((item) => ({
-      name: item.provider,
-      detail: item.callback_url || "—",
-      status: item.enabled ? "Enabled" : "Disabled",
     }));
   },
   emails: async (id, signal) => {
@@ -104,7 +94,6 @@ export function Resources(props: {
   const [selected, select] = createSignal<Resource>();
   const labels: Record<string, string> = {
     "api-keys": "Prefix",
-    oauth: "Callback URL",
     emails: "Subject",
     profiles: "Updated",
   };

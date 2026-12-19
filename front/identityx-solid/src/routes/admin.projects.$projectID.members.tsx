@@ -1,4 +1,4 @@
-import { createFileRoute, useSearch } from "@tanstack/solid-router";
+import { createFileRoute } from "@tanstack/solid-router";
 import { projectMembersQueryOptions } from "@/features/projects/api";
 import { ProjectMembersPage } from "@/features/projects/ui/ProjectMembersPage";
 import { appQueryClient } from "@/shared/lib/query-client";
