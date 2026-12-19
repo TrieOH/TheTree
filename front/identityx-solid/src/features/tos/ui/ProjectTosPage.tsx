@@ -2,10 +2,19 @@ import { useQuery } from "@trieoh/front-core-solid";
 import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
 import { postProjectTos, putProjectTos } from "@trieoh/identityx-api";
 import type { ProjectTos } from "@trieoh/identityx-api/schemas";
-import { Badge, Button, cn, Textarea, toast } from "@trieoh/ui-solid";
-import { createSignal, For, Show } from "solid-js";
+import {
+  Avatar,
+  Badge,
+  Button,
+  cn,
+  CopyButton,
+  toast,
+} from "@trieoh/ui-solid";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
+import Eye from "~icons/lucide/eye";
 import FileText from "~icons/lucide/file-text";
+import Pencil from "~icons/lucide/pencil";
 import Save from "~icons/lucide/save";
 import Users from "~icons/lucide/users";
 import { httpMessage } from "@/features/admin/shell/errors";
@@ -17,6 +26,30 @@ import {
   tosKeys,
 } from "../api";
 import { tosSchema } from "../model";
+import { TosEditor } from "./TosEditor";
+
+const TOS_DEFAULT = `<h1>Terms of Service</h1>
+<p>By accessing or using this service, you agree to be bound by these Terms of Service.</p>
+
+<h2>1. Accounts &amp; Security</h2>
+<p>You are responsible for maintaining the confidentiality of your account credentials and for all activity under your account.</p>
+
+<h2>2. Privacy &amp; Data</h2>
+<p>We process personal data in accordance with applicable data protection laws (including LGPD).</p>
+
+<h2>3. Changes to Terms</h2>
+<p>We may update these terms from time to time. Existing users will be notified 30 days before changes take effect.</p>`;
+
+function renderTosPreview(content: string): string {
+  const isHtml = /<[a-z][\s\S]*>/i.test(content);
+  const body = isHtml
+    ? content
+    : content
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+  return `<!doctype html><html><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;line-height:1.65;color:#18181b;margin:0;font-size:14px;${isHtml ? "" : "white-space:pre-wrap;"}">${body}</body></html>`;
+}
 
 export function ProjectTosPage(props: { projectId: string }) {
   const tosQuery = useQuery(() => projectTosQueryOptions(props.projectId));
@@ -26,6 +59,7 @@ export function ProjectTosPage(props: { projectId: string }) {
   }));
 
   const [tab, setTab] = createSignal<"document" | "acceptances">("document");
+  const [viewMode, setViewMode] = createSignal<"edit" | "preview">("edit");
   const [draft, setDraft] = createSignal<{
     projectId: string;
     content: string;
@@ -36,15 +70,18 @@ export function ProjectTosPage(props: { projectId: string }) {
   const serverTos = () => tosQuery().data ?? null;
   const content = () => {
     const d = draft();
-    return d?.projectId === props.projectId
-      ? d.content
-      : (serverTos()?.content ?? "");
+    if (d?.projectId === props.projectId) return d.content;
+    return serverTos()?.content ?? TOS_DEFAULT;
   };
   const setContent = (value: string) => {
     setDraft({ projectId: props.projectId, content: value });
     setContentError(undefined);
   };
-  const isDirty = () => content() !== (serverTos()?.content ?? "");
+  const isDirty = () =>
+    !serverTos()
+      ? Boolean(content().trim())
+      : content() !== serverTos()!.content;
+  const previewHtml = createMemo(() => renderTosPreview(content()));
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -97,6 +134,9 @@ export function ProjectTosPage(props: { projectId: string }) {
               fallback={<Badge variant="muted">Not configured</Badge>}
             >
               {(tos) => <Badge variant="success">v{tos().version}</Badge>}
+            </Show>
+            <Show when={isDirty()}>
+              <Badge variant="warning">Unsaved</Badge>
             </Show>
           </div>
           <p class="mt-0.5 text-xs text-muted-foreground">
@@ -168,79 +208,138 @@ export function ProjectTosPage(props: { projectId: string }) {
             onSubmit={(e) => void save(e)}
             class="overflow-hidden rounded-xl border border-border bg-card"
           >
-            <div class="flex flex-col gap-3 p-4 sm:p-5">
-              <Show when={serverTos()}>
-                {(tos) => (
-                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span class="inline-flex items-center gap-1.5 text-foreground">
-                      <CheckCircle2
-                        class="size-3.5 text-success"
-                        aria-hidden="true"
-                      />
-                      Version {tos().version}
+            {/* Card toolbar */}
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/30 px-4 py-2.5 sm:px-5">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <Show
+                  when={serverTos()}
+                  fallback={
+                    <span class="font-medium text-foreground">
+                      Draft document (plain text or HTML)
                     </span>
-                    <span>
-                      Effective {formatTimestamp(tos().effective_at)}
-                    </span>
-                    <span>Updated {formatTimestamp(tos().updated_at)}</span>
-                  </div>
-                )}
-              </Show>
-
-              <div class="flex flex-col gap-1.5">
-                <label
-                  for="tos-content"
-                  class="text-xs font-medium text-muted-foreground"
+                  }
                 >
-                  Terms document (plain text or HTML)
-                </label>
-                <Textarea
-                  id="tos-content"
-                  rows={14}
-                  disabled={saving()}
-                  placeholder="Enter your project's Terms of Service..."
+                  {(tos) => (
+                    <>
+                      <span class="inline-flex items-center gap-1.5 font-medium text-foreground">
+                        <CheckCircle2
+                          class="size-3.5 text-success"
+                          aria-hidden="true"
+                        />
+                        v{tos().version}
+                      </span>
+                      <span>
+                        Effective {formatTimestamp(tos().effective_at)}
+                      </span>
+                      <span class="hidden sm:inline">
+                        · Updated {formatTimestamp(tos().updated_at)}
+                      </span>
+                    </>
+                  )}
+                </Show>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <div class="inline-flex rounded-md border border-border bg-card p-0.5">
+                  <button
+                    type="button"
+                    class={cn(
+                      "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
+                      viewMode() === "edit"
+                        ? "bg-accent/15 text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setViewMode("edit")}
+                  >
+                    <Pencil class="size-3" aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    class={cn(
+                      "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
+                      viewMode() === "preview"
+                        ? "bg-accent/15 text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setViewMode("preview")}
+                  >
+                    <Eye class="size-3" aria-hidden="true" />
+                    Preview
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Editor and Preview */}
+            <div class="p-4 sm:p-5">
+              <div class={viewMode() === "edit" ? "block" : "hidden"}>
+                <TosEditor
                   value={content()}
-                  onInput={(e) => setContent(e.currentTarget.value)}
-                  class="min-h-75 font-mono text-xs leading-relaxed"
+                  onChange={setContent}
+                  disabled={saving()}
                 />
                 <Show when={contentError()}>
                   {(err) => (
-                    <p class="text-xs text-destructive" role="alert">
+                    <p class="mt-1.5 text-xs text-destructive" role="alert">
                       {err()}
                     </p>
                   )}
                 </Show>
               </div>
-
-              <p class="text-xs text-muted-foreground">
-                Publishing a new version emails existing human users a change
-                notice and takes effect in 30 days.
-              </p>
+              <div class={viewMode() === "preview" ? "block" : "hidden"}>
+                <Show
+                  when={content().trim()}
+                  fallback={
+                    <div class="flex h-[380px] items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
+                      Nothing to preview yet.
+                    </div>
+                  }
+                >
+                  <iframe
+                    title="Terms of service preview"
+                    sandbox=""
+                    srcdoc={previewHtml()}
+                    class="h-[380px] w-full rounded-lg border border-border bg-white"
+                  />
+                </Show>
+              </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/30 px-4 py-3 sm:px-5">
-              <Show when={isDirty()}>
+            {/* Footer */}
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/30 px-4 py-3 sm:px-5">
+              <p class="text-[11px] text-muted-foreground">
+                Publishing emails existing human users a change notice and takes
+                effect in 30 days.
+              </p>
+              <div class="flex shrink-0 items-center gap-2">
+                <Show when={isDirty()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={saving()}
+                    onClick={() => {
+                      setDraft(undefined);
+                      setContentError(undefined);
+                    }}
+                  >
+                    Discard
+                  </Button>
+                </Show>
                 <Button
-                  type="button"
-                  variant="ghost"
+                  type="submit"
                   size="sm"
-                  disabled={saving()}
-                  onClick={() => {
-                    setDraft(undefined);
-                    setContentError(undefined);
-                  }}
+                  disabled={!isDirty() || saving()}
                 >
-                  Discard
+                  <Save class="size-3.5" aria-hidden="true" />
+                  {saving()
+                    ? "Publishing..."
+                    : serverTos()
+                      ? `Publish v${serverTos()!.version + 1}`
+                      : "Publish v1"}
                 </Button>
-              </Show>
-              <Button type="submit" size="sm" disabled={!isDirty() || saving()}>
-                <Save class="size-3.5" aria-hidden="true" />
-                {saving()
-                  ? "Publishing..."
-                  : serverTos()
-                    ? `Publish v${serverTos()!.version + 1}`
-                    : "Publish v1"}
-              </Button>
+              </div>
             </div>
           </form>
         </Show>
@@ -265,35 +364,51 @@ export function ProjectTosPage(props: { projectId: string }) {
               </div>
               <div class="divide-y divide-border text-xs">
                 <For each={acceptancesQuery().data ?? []}>
-                  {(item) => (
-                    <div class="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_80px_130px_160px] sm:items-center sm:gap-4 sm:px-5">
-                      <div class="min-w-0">
-                        <p class="truncate font-medium text-foreground">
-                          {item.actor_email || item.actor_id}
-                        </p>
-                        <p class="truncate font-mono text-[11px] text-muted-foreground">
-                          sha256:{item.content_hash.slice(0, 12)}…
-                        </p>
+                  {(item) => {
+                    const label = item.actor_email || item.actor_id;
+                    return (
+                      <div class="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_80px_130px_160px] sm:items-center sm:gap-4 sm:px-5">
+                        <div class="flex min-w-0 items-center gap-3">
+                          <Avatar
+                            name={label}
+                            class="size-8 shrink-0 rounded-full border-none bg-accent/15 text-accent"
+                          />
+                          <div class="min-w-0">
+                            <p class="truncate text-sm font-medium text-foreground">
+                              {label}
+                            </p>
+                            <div class="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                              <span>sha256:{item.content_hash.slice(0, 12)}…</span>
+                              <CopyButton
+                                text={item.content_hash}
+                                label="Copy content hash"
+                                copiedLabel="Copied"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                        <div class="pl-11 sm:pl-0">
+                          <Badge variant="muted">v{item.tos_version}</Badge>
+                        </div>
+                        <div class="pl-11 sm:pl-0">
+                          <Badge
+                            variant={
+                              item.source === "clickwrap"
+                                ? "success"
+                                : "outline"
+                            }
+                          >
+                            {item.source === "clickwrap"
+                              ? "Clickwrap"
+                              : "Continued use"}
+                          </Badge>
+                        </div>
+                        <span class="pl-11 text-[11px] text-muted-foreground sm:pl-0">
+                          {formatTimestamp(item.accepted_at)}
+                        </span>
                       </div>
-                      <div>
-                        <Badge variant="muted">v{item.tos_version}</Badge>
-                      </div>
-                      <div>
-                        <Badge
-                          variant={
-                            item.source === "clickwrap" ? "success" : "outline"
-                          }
-                        >
-                          {item.source === "clickwrap"
-                            ? "Clickwrap"
-                            : "Continued use"}
-                        </Badge>
-                      </div>
-                      <span class="text-muted-foreground">
-                        {formatTimestamp(item.accepted_at)}
-                      </span>
-                    </div>
-                  )}
+                    );
+                  }}
                 </For>
               </div>
             </Show>
