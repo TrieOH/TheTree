@@ -63,6 +63,39 @@ func (repo *Repo) GetByPrefix(ctx context.Context, prefix string) (*models.APIKe
 	return database.One(row, err, repo.dbe, mapAPIKey)
 }
 
+func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*models.APIKey, *models.Actor, error) {
+	row, err := repo.db(ctx).GetApiKeyWithActorByPrefix(ctx, prefix)
+	if err != nil {
+		return nil, nil, repo.dbe(err)
+	}
+	key := &models.APIKey{
+		ID:            row.ID,
+		SubjectID:     row.SubjectID,
+		ProjectID:     row.ProjectID,
+		Name:          row.Name,
+		DisplayPrefix: row.DisplayPrefix,
+		KeyHash:       row.KeyHash,
+		Metadata:      row.Metadata,
+		ExpiresAt:     row.ExpiresAt,
+		RevokedAt:     row.RevokedAt,
+		LastUsedAt:    row.LastUsedAt,
+		CreatedBy:     row.CreatedBy,
+		CreatedAt:     row.CreatedAt,
+	}
+	actor := &models.Actor{
+		ID:         row.ActorID,
+		ProjectID:  row.ActorProjectID,
+		AuthMethod: models.AuthMethod(row.ActorAuthMethod),
+		VerifiedAt: row.ActorVerifiedAt,
+		Email:      row.ActorEmail,
+		Type:       models.ActorType(row.ActorType),
+		Metadata:   row.ActorMetadata,
+		CreatedAt:  row.ActorCreatedAt,
+		UpdatedAt:  row.ActorUpdatedAt,
+	}
+	return key, actor, nil
+}
+
 func (repo *Repo) ListByProject(ctx context.Context, projectID uuid.UUID) ([]models.APIKey, error) {
 	rows, err := repo.db(ctx).ListProjectApiKeys(ctx, &projectID)
 	return database.Many(rows, err, repo.dbe, mapAPIKey)
