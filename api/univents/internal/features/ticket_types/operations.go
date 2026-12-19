@@ -48,7 +48,12 @@ func (o *Operations) Create(ctx context.Context, payload models.CreateTicketType
 }
 
 func (o *Operations) GetTicketType(ctx context.Context, ticketTypeID uuid.UUID) (*models.TicketType, error) {
-	return o.TicketTypes.GetByID(ctx, ticketTypeID)
+	tt, err := o.TicketTypes.GetByID(ctx, ticketTypeID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.TicketType(tt.ID), cachetags.EditionTicketTypes(tt.EditionID))
+	return tt, nil
 }
 
 func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
@@ -105,12 +110,12 @@ func (o *Operations) ListTicketTypes(ctx context.Context, editionID uuid.UUID) (
 }
 
 // PatchTicketType is the patchTicketType route: Patch, then a purge of the
-// edition's ticket types.
+// ticket type and the edition's ticket types.
 func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTicketTypeInput) (*models.TicketType, error) {
 	ticketType, err := o.Patch(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.EditionTicketTypes(ticketType.EditionID))
+	httpcache.Purge(ctx, cachetags.TicketType(ticketType.ID), cachetags.EditionTicketTypes(ticketType.EditionID))
 	return ticketType, nil
 }

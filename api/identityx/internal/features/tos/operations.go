@@ -13,6 +13,7 @@ package tos
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
@@ -23,6 +24,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 // noticePeriod is how long existing users are given between a ToS
@@ -68,7 +70,12 @@ func (o *Operations) requireActorInProject(ctx context.Context, actorID, project
 // document on signup and notice pages without authenticating. A project
 // without terms (v0) surfaces as not-found.
 func (o *Operations) GetProjectTos(ctx context.Context, projectID uuid.UUID) (*models.TermsOfService, error) {
-	return o.Tos.GetCurrent(ctx, projectID)
+	tos, err := o.Tos.GetCurrent(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.ProjectTos(projectID))
+	return tos, nil
 }
 
 // PostProjectTos introduces a project's first terms (v1). This is the v0 → v1
@@ -109,6 +116,7 @@ func (o *Operations) PostProjectTos(ctx context.Context, projectID uuid.UUID, co
 	if err != nil {
 		return nil, err
 	}
+	httpcache.Purge(ctx, cachetags.ProjectTos(projectID))
 	return tos, nil
 }
 
@@ -135,6 +143,7 @@ func (o *Operations) PutProjectTos(ctx context.Context, projectID uuid.UUID, con
 	if err != nil {
 		return nil, err
 	}
+	httpcache.Purge(ctx, cachetags.ProjectTos(projectID))
 	return tos, nil
 }
 

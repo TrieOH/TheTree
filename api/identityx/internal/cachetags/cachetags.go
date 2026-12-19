@@ -32,3 +32,15 @@ func OAuthProviders(projectID *uuid.UUID) string {
 	}
 	return "oauth-providers:" + projectID.String()
 }
+
+// ProfileSchema is the active profile schema for a scope: a project's, or
+// the platform's when projectID is nil.
+func ProfileSchema(projectID *uuid.UUID) string {
+	if projectID == nil {
+		return "profile-schema:platform"
+	}
+	return "profile-schema:" + projectID.String()
+}
+
+// ProjectTos is a project's current terms of service document.
+func ProjectTos(projectID uuid.UUID) string { return "tos:" + projectID.String() }

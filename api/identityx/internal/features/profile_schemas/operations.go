@@ -58,33 +58,43 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 
 // GetPlatformProfileSchema reads the platform's profile schema.
 func (o *Operations) GetPlatformProfileSchema(ctx context.Context) (*models.ProjectProfileSchema, error) {
-	return o.GetSchema(ctx, nil)
+	schema, err := o.GetSchema(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.ProfileSchema(nil))
+	return schema, nil
 }
 
 // GetProjectProfileSchema reads a project's profile schema.
 func (o *Operations) GetProjectProfileSchema(ctx context.Context, projectID uuid.UUID) (*models.ProjectProfileSchema, error) {
-	return o.GetSchema(ctx, &projectID)
+	schema, err := o.GetSchema(ctx, &projectID)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.ProfileSchema(&projectID))
+	return schema, nil
 }
 
 // UpsertPlatformProfileSchema writes the platform's profile schema and
-// purges the platform profiles' cached reads.
+// purges the platform schema and platform profiles' cached reads.
 func (o *Operations) UpsertPlatformProfileSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
 	payload.ProjectID = nil
 	schema, err := o.UpsertSchema(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.Profiles(nil), cachetags.ProfilesByHandle)
+	httpcache.Purge(ctx, cachetags.ProfileSchema(nil), cachetags.Profiles(nil), cachetags.ProfilesByHandle)
 	return schema, nil
 }
 
 // UpsertProjectProfileSchema writes a project's profile schema and purges
-// that project's cached profile reads.
+// that project's cached schema and profile reads.
 func (o *Operations) UpsertProjectProfileSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
 	schema, err := o.UpsertSchema(ctx, payload)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.Profiles(payload.ProjectID), cachetags.ProfilesByHandle)
+	httpcache.Purge(ctx, cachetags.ProfileSchema(payload.ProjectID), cachetags.Profiles(payload.ProjectID), cachetags.ProfilesByHandle)
 	return schema, nil
 }
