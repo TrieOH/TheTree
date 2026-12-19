@@ -193,7 +193,7 @@ func TestSendGiftEmail_RetriesOnSendFailure(t *testing.T) {
 
 	err := worker.Work(context.Background(), jobs.SendGiftEmailArgs{RegistrationID: reg.ID})
 	if err == nil {
-		t.Fatal("Work: err = nil, want the send error (River retries)")
+		t.Fatal("Work: err = nil, want the send error (the job is retried)")
 	}
 }
 

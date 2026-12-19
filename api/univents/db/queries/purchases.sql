@@ -1,6 +1,6 @@
 -- name: CreatePurchase :one
-INSERT INTO purchases (edition_id, purchaser_id, status, status_reason, total_cents, currency, payment_method, payssage_seller_id, payssage_intent_id, payer_email, qr_code, qr_code_base64, expires_at, river_job_id)
-VALUES (@edition_id, @purchaser_id, @status, @status_reason, @total_cents, @currency, @payment_method, @payssage_seller_id, @payssage_intent_id, @payer_email, @qr_code, @qr_code_base64, @expires_at, @river_job_id)
+INSERT INTO purchases (edition_id, purchaser_id, status, status_reason, total_cents, currency, payment_method, payssage_seller_id, payssage_intent_id, payer_email, qr_code, qr_code_base64, expires_at)
+VALUES (@edition_id, @purchaser_id, @status, @status_reason, @total_cents, @currency, @payment_method, @payssage_seller_id, @payssage_intent_id, @payer_email, @qr_code, @qr_code_base64, @expires_at)
 RETURNING *;
 
 -- name: CreatePurchaseItem :one
@@ -75,18 +75,6 @@ SET
     updated_at    = now()
 WHERE id = @id
   AND status = @from_status
-  AND deleted_at IS NULL
-RETURNING *;
-
--- name: UpdatePurchaseRiverJob :one
--- Stores the expiry job's river id on the purchase (checkout, split 7): the
--- job is enqueued with river.InsertTx inside the checkout tx, then this
--- write links it so the webhook receiver can cancel it on approve.
-UPDATE purchases
-SET
-    river_job_id = @river_job_id,
-    updated_at   = now()
-WHERE id = @id
   AND deleted_at IS NULL
 RETURNING *;
 
