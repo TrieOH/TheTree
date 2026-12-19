@@ -7,14 +7,18 @@ paths:
       tags: [projects]
       operationId: listProjects
       x-scope: platform-only
-      summary: List your projects
+      summary: List projects
       description: |
-        Lists the projects the authenticated actor is a member of.
-        Platform-level actors see all projects they own or belong to.
+        Without `organization_id`, lists the actor's own projects outside
+        any organization and the projects they were added to directly.
+        With it, lists the organization's projects; the actor must be a
+        member of the organization.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationIDQuery'
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Projects the actor belongs to
@@ -35,8 +39,9 @@ paths:
       summary: Create a project
       description: |
         Creates a project owned by the authenticated platform-level
-        actor. Use `/organizations/{organization_id}/projects` to create
-        an organization-scoped project instead.
+        actor. With `organization_id`, creates it inside that
+        organization instead: the organization's owner owns it, and the
+        actor must be an admin or owner of the organization.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -50,7 +55,7 @@ paths:
               name: My Project
               domain: my-project.example.com
               brand_slug: my-project
-      x-problems: [not-found, invalid-domain, domain-taken]
+      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken]
       responses:
         '201':
           description: Project created
@@ -67,7 +72,9 @@ paths:
       summary: List project members
       description: |
         Lists the members of a project. The authenticated actor must be a
-        member of the project.
+        member of the project. For an organization's project, the
+        organization's members are listed too, with their organization
+        role and `inherited` set.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -95,7 +102,8 @@ paths:
       description: |
         Adds an existing actor (by email) to the project with the given
         role. The authenticated actor must be an admin or owner of the
-        project.
+        project, directly or through its organization. Members of the
+        project's organization are already members and can't be added.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -110,7 +118,7 @@ paths:
             example:
               actor_email: user@example.com
               role: member
-      x-problems: [add-owner-to-project, add-self-to-project, already-project-member, insufficient-role, not-found]
+      x-problems: [add-owner-to-project, add-self-to-project, already-project-member, org-member-already-in-project, insufficient-role, not-found]
       responses:
         '201':
           description: Project member added
@@ -121,7 +129,9 @@ paths:
       summary: Remove a project member
       description: |
         Removes an actor (by email) from the project. The authenticated
-        actor must be an admin or owner of the project.
+        actor must be an admin or owner of the project, directly or
+        through its organization. Members of the project's organization
+        can't be removed here; remove them from the organization.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -135,7 +145,7 @@ paths:
               $ref: '#/components/schemas/RemoveProjectMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [not-project-member, remove-project-owner, remove-self-from-project, insufficient-role, not-found]
+      x-problems: [not-project-member, remove-org-member-from-project, remove-project-owner, remove-self-from-project, insufficient-role, not-found]
       responses:
         '204':
           description: Project member removed
@@ -243,6 +253,9 @@ components:
             validate: "required"
           type: string
           description: Unique slug used in branding and URLs.
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Organization to create the project in. Omit for a project of your own.
 
     AddProjectMemberRequest:
       type: object
@@ -337,3 +350,30 @@ components:
         description: "Cannot remove the owner of the project."
         error: ErrRemoveProjectOwner
         detail: "the project's owner can't be removed; transfer ownership first"
+
+    OrgMemberAlreadyInProject:
+      x-problem:
+        slug: org-member-already-in-project
+        status: 400
+        title: Org Member Already In Project
+        description: "Organization member is already a member of the project."
+        error: ErrOrgMemberAlreadyInProject
+        detail: "this person is already a member of the project through its organization; change their organization role instead"
+
+    RemoveOrgMemberFromProject:
+      x-problem:
+        slug: remove-org-member-from-project
+        status: 400
+        title: Remove Org Member From Project
+        description: "Cannot remove organization member from project."
+        error: ErrRemoveOrgMemberFromProject
+        detail: "this person is a member of the project through its organization; remove them from the organization instead"
+
+  parameters:
+    OrganizationIDQuery:
+      name: organization_id
+      in: query
+      required: false
+      description: Organization whose projects to list. Omit for your own projects.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'

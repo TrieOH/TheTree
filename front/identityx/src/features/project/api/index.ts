@@ -2,15 +2,10 @@ import { queryOptions } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
-  addOrganizationProjectMember,
   addProjectMember,
-  createOrganizationProject,
   createProject,
-  listOrganizationProjectMembers,
-  listOrganizationProjects,
   listProjectMembers,
   listProjects,
-  removeOrganizationProjectMember,
   removeProjectMember,
 } from "@trieoh/identityx-api";
 import type {
@@ -27,13 +22,10 @@ import type {
  * @returns A promise that resolves to the API response containing the newly created project.
  */
 export const createProjectFn = createClientOnlyFn(
-  (projectData: ProjectCreateI, orgId?: string) => {
-    if (orgId)
-      return createOrganizationProject(orgId, projectData).then(
-        orvalData<ProjectI>,
-      );
-    return createProject(projectData).then(orvalData<ProjectI>);
-  },
+  (projectData: ProjectCreateI, orgId?: string) =>
+    createProject({ ...projectData, organization_id: orgId }).then(
+      orvalData<ProjectI>,
+    ),
 );
 
 /**
@@ -41,10 +33,11 @@ export const createProjectFn = createClientOnlyFn(
  * @param orgId - The organization ID to filter projects by (optional).
  * @returns A promise that resolves to an array of ProjectI objects.
  */
-export const getProjectsFn = createClientOnlyFn(async (orgId?: string) => {
-  if (orgId) return listOrganizationProjects(orgId).then(orvalItems<ProjectI>);
-  return listProjects().then(orvalItems<ProjectI>);
-});
+export const getProjectsFn = createClientOnlyFn(async (orgId?: string) =>
+  listProjects(orgId ? { organization_id: orgId } : undefined).then(
+    orvalItems<ProjectI>,
+  ),
+);
 
 /**
  * Query options for fetching projects, compatible with React Query's useQuery hook.
@@ -61,75 +54,45 @@ export const allProjectsQueryOptions = (orgId?: string) => {
 // Members
 
 /**
- * Adds a new member to a organization on the server.
+ * Adds a new member to a project on the server.
  * @param project_id - The ID of the project to add the member to.
  * @param memberData - The data for the new member.
- * @param organization_id - The ID of the organization to add the member to (optional).
- * @returns A promise that resolves to the API response containing the newly created member.
+ * @returns A promise that resolves once the member is added.
  */
 export const addMemberToProjectFn = createClientOnlyFn(
-  (
-    project_id: string,
-    memberData: MemberAddToProjectI,
-    organization_id?: string,
-  ) => {
-    if (organization_id)
-      return addOrganizationProjectMember(
-        organization_id,
-        project_id,
-        memberData,
-      ).then(orvalData<void>);
-    return addProjectMember(project_id, memberData).then(orvalData<void>);
-  },
+  (project_id: string, memberData: MemberAddToProjectI) =>
+    addProjectMember(project_id, memberData).then(orvalData<void>),
 );
 
 /**
- * Removes a member from a organization on the server.
+ * Removes a member from a project on the server.
  * @param project_id - The ID of the project to remove the member from.
  * @param actor_email - The email of the user to remove from the project.
- * @param organization_id - The ID of the organization to remove the member from (optional).
- * @returns A promise that resolves to the API response confirming the removal of the member.
+ * @returns A promise that resolves once the member is removed.
  */
 export const removeMemberFromProjectFn = createClientOnlyFn(
-  (project_id: string, actor_email: string, organization_id?: string) => {
-    if (organization_id)
-      return removeOrganizationProjectMember(organization_id, project_id, {
-        actor_email,
-      }).then(orvalData<void>);
-    return removeProjectMember(project_id, { actor_email }).then(
-      orvalData<void>,
-    );
-  },
+  (project_id: string, actor_email: string) =>
+    removeProjectMember(project_id, { actor_email }).then(orvalData<void>),
 );
 
 /**
- * Fetches all project members from the server.
+ * Fetches a project's members from the server. For an organization's
+ * project, the organization's members come back too, marked `inherited`.
  * @param project_id - The ID of the project to fetch members for.
- * @param organization_id - The ID of the organization to fetch members for (optional).
  * @returns A promise that resolves to an array of project members objects.
  */
-export const getAllProjectMembersFn = createClientOnlyFn(
-  (project_id: string, organization_id?: string) => {
-    if (organization_id)
-      return listOrganizationProjectMembers(organization_id, project_id).then(
-        orvalItems<ProjectMemberI>,
-      );
-    return listProjectMembers(project_id).then(orvalItems<ProjectMemberI>);
-  },
+export const getAllProjectMembersFn = createClientOnlyFn((project_id: string) =>
+  listProjectMembers(project_id).then(orvalItems<ProjectMemberI>),
 );
 
 /**
  * Query options for fetching all Project Members, using TanStack Query.
  * @param project_id - The ID of the project to fetch members for.
- * @param organization_id - The ID of the organization to fetch members for (optional).
  * @returns An object containing the query key and query function for fetching all Project Members.
  */
-export const allProjectMembersQueryOptions = (
-  project_id: string,
-  organization_id?: string,
-) => {
+export const allProjectMembersQueryOptions = (project_id: string) => {
   return queryOptions({
     queryKey: ["projects", project_id, "members"],
-    queryFn: () => getAllProjectMembersFn(project_id, organization_id),
+    queryFn: () => getAllProjectMembersFn(project_id),
   });
 };

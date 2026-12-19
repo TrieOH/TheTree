@@ -217,26 +217,20 @@ IDX Remove Organization Member
 IDX List Organization Projects
     [Arguments]    ${access_token}    ${organization_id}
     ${headers}=    Bearer    ${access_token}
-    ${response}=    GET On Session    idx    /organizations/${organization_id}/projects
-    ...    headers=${headers}    expected_status=any
+    &{params}=    Create Dictionary    organization_id=${organization_id}
+    ${response}=    GET On Session    idx    /projects
+    ...    params=${params}    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 IDX Create Organization Project
     [Arguments]    ${access_token}    ${organization_id}    ${name}    ${brand_slug}    ${domain}=${None}
     ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    name=${name}    brand_slug=${brand_slug}
+    &{body}=    Create Dictionary    name=${name}    brand_slug=${brand_slug}    organization_id=${organization_id}
     IF    $domain is not None
         Set To Dictionary    ${body}    domain=${domain}
     END
-    ${response}=    POST On Session    idx    /organizations/${organization_id}/projects
+    ${response}=    POST On Session    idx    /projects
     ...    json=${body}    headers=${headers}    expected_status=any
-    RETURN    ${response}
-
-IDX List Organization Project Members
-    [Arguments]    ${access_token}    ${organization_id}    ${project_id}
-    ${headers}=    Bearer    ${access_token}
-    ${response}=    GET On Session    idx    /organizations/${organization_id}/projects/${project_id}/members
-    ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 # ── projects, members, actors ─────────────────────────────────────────────

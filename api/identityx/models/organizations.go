@@ -62,29 +62,3 @@ type RemoveOrganizationMemberInput struct {
 	ActorEmail     string    `json:"actor_email"`
 	OrganizationID uuid.UUID `json:"organization_id"`
 }
-
-// CreateOrgProjectRequest is the HTTP request body for creating an org-scoped project.
-
-type CreateOrgProjectInput struct {
-	OrganizationID uuid.UUID
-	Name           string
-	Domain         *string
-	BrandSlug      string `json:"brand_slug"`
-}
-
-// AddOrgProjectMemberRequest is the HTTP request body for adding a member to an org-scoped project.
-
-type AddOrgProjectMemberInput struct {
-	ActorEmail     string
-	Role           ProjectRole
-	OrganizationID uuid.UUID
-	ProjectID      uuid.UUID
-}
-
-// RemoveOrgProjectMemberRequest is the HTTP request body for removing a member from an org-scoped project.
-
-type RemoveOrgProjectMemberInput struct {
-	ActorEmail     string
-	OrganizationID uuid.UUID
-	ProjectID      uuid.UUID
-}

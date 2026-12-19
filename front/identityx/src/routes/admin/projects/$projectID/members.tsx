@@ -26,10 +26,9 @@ export const Route = createFileRoute("/admin/projects/$projectID/members")({
 function RouteComponent() {
   const queryClient = useQueryClient();
   const { projectID } = Route.useParams();
-  const { organizationID } = Route.useSearch();
 
   const { data: members = [] } = useQuery(
-    allProjectMembersQueryOptions(projectID, organizationID),
+    allProjectMembersQueryOptions(projectID),
   );
 
   const [filter, setFilter] = useState("");
@@ -49,8 +48,8 @@ function RouteComponent() {
           <h1 className="text-lg font-semibold tracking-tight">Members</h1>
           <p className="text-sm text-muted-foreground">
             {count === 0
-              ? "No members yet in this organization"
-              : `${count} member${count !== 1 ? "s" : ""} in this organization`}
+              ? "No members yet in this project"
+              : `${count} member${count !== 1 ? "s" : ""} in this project`}
           </p>
         </div>
       </div>
@@ -73,11 +72,10 @@ function RouteComponent() {
 
   const { mutate: addMemberToProject, isPending: isCreating } = useMutation({
     mutationFn: (data: MemberAddToProjectI) =>
-      addMemberToProjectFn(projectID, data, organizationID),
+      addMemberToProjectFn(projectID, data),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: allProjectMembersQueryOptions(projectID, organizationID)
-          .queryKey,
+        queryKey: allProjectMembersQueryOptions(projectID).queryKey,
       });
       setIsCreateOpen(false);
       toast.success("Member added successfully");
@@ -88,11 +86,10 @@ function RouteComponent() {
   const { mutate: removeMemberFromProject, isPending: isRemoving } =
     useMutation({
       mutationFn: (email: string) =>
-        removeMemberFromProjectFn(projectID, email, organizationID),
+        removeMemberFromProjectFn(projectID, email),
       onSuccess: () => {
         queryClient.invalidateQueries({
-          queryKey: allProjectMembersQueryOptions(projectID, organizationID)
-            .queryKey,
+          queryKey: allProjectMembersQueryOptions(projectID).queryKey,
         });
         setMemberToRemove(null);
         setConfirmEmail("");

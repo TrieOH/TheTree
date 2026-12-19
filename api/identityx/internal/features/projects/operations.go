@@ -23,8 +23,11 @@ type Deps struct {
 	// seam so every project ships with signing and encryption keys.
 	Keys     *keys.Manager
 	Projects ports.ProjectRepo
-	Actors   ports.ActorRepo
-	Authz    *authz.Service
+	// Orgs answers for a project inside an organization: who owns it,
+	// and who is a member of it through the organization.
+	Orgs   ports.OrganizationRepo
+	Actors ports.ActorRepo
+	Authz  *authz.Service
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
@@ -76,6 +79,14 @@ func (o *Operations) AddProjectMember(ctx context.Context, payload models.AddPro
 		return err
 	}
 
+	inOrg, err := o.inProjectOrg(ctx, project, actor.ID)
+	if err != nil {
+		return err
+	}
+	if inOrg {
+		return errs.ErrOrgMemberAlreadyInProject
+	}
+
 	_, err = o.Projects.GetMember(ctx, actor.ID, project.ID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
@@ -98,18 +109,34 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 		return nil, err
 	}
 
+	// A project inside an organization belongs to the organization's
+	// owner, and takes an admin of it to create.
+	ownerID := ident.Sub.ID
+	if in.OrganizationID != nil {
+		org, err := o.Orgs.GetByID(ctx, *in.OrganizationID)
+		if err != nil {
+			return nil, err
+		}
+		err = o.Authz.CheckOrg(ctx, org.ID, models.OrganizationRoleAdmin)
+		if err != nil {
+			return nil, err
+		}
+		ownerID = org.OwnerID
+	}
+
 	domain, token, err := domains.Register(in.Domain)
 	if err != nil {
 		return nil, err
 	}
 
 	project := &models.Project{
-		OwnerID:     ident.Sub.ID,
-		Name:        in.Name,
-		BrandSlug:   in.BrandSlug,
-		Domain:      domain,
-		DomainToken: token,
-		Metadata:    json.RawMessage("{}"),
+		OrganizationID: in.OrganizationID,
+		OwnerID:        ownerID,
+		Name:           in.Name,
+		BrandSlug:      in.BrandSlug,
+		Domain:         domain,
+		DomainToken:    token,
+		Metadata:       json.RawMessage("{}"),
 	}
 	err = validator.Validate(project)
 	if err != nil {
@@ -124,14 +151,18 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 		}
 
 		// The Key-lifecycle module provisions the project's signing and
-		// encryption keys inside the same tx; an org-created project (the
-		// organizations feature) crosses the same seam, so every project
-		// ships with keys regardless of which path created it.
+		// encryption keys inside the same tx, so every project ships with
+		// keys.
 		err = o.Keys.Ensure(ctx, &created.ID)
 		if err != nil {
 			return err
 		}
 
+		// An organization's members reach its projects through their
+		// organization role, so only a project of one's own gets a row.
+		if created.OrganizationID != nil {
+			return nil
+		}
 		return o.Projects.AddMember(ctx, models.ProjectMember{
 			ProjectID: created.ID,
 			ActorID:   ident.Sub.ID,
@@ -145,7 +176,17 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 	return created, nil
 }
 
-func (o *Operations) ListProjects(ctx context.Context) ([]models.Project, error) {
+// ListProjects lists an organization's projects when organizationID is
+// set, and otherwise the caller's own projects and those they joined.
+func (o *Operations) ListProjects(ctx context.Context, organizationID *uuid.UUID) ([]models.Project, error) {
+	if organizationID != nil {
+		err := o.Authz.CheckOrg(ctx, *organizationID, models.OrganizationRoleMember)
+		if err != nil {
+			return nil, err
+		}
+		return o.Projects.ListByOrganization(ctx, *organizationID)
+	}
+
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -175,7 +216,54 @@ func (o *Operations) ListProjectMembers(ctx context.Context, projectID uuid.UUID
 		return nil, err
 	}
 
+	project, err := o.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project.OrganizationID == nil {
+		return members, nil
+	}
+
+	orgMembers, err := o.Orgs.ListMembers(ctx, *project.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	direct := make(map[uuid.UUID]bool, len(members))
+	for _, m := range members {
+		direct[m.ActorID] = true
+	}
+	for _, m := range orgMembers {
+		// A direct row wins: it's the role the access check uses.
+		if direct[m.ActorID] {
+			continue
+		}
+		members = append(members, models.ProjectMember{
+			ProjectID: projectID,
+			ActorID:   m.ActorID,
+			Role:      models.ProjectRole(m.Role),
+			Metadata:  json.RawMessage("{}"),
+			JoinedAt:  m.JoinedAt,
+			Inherited: true,
+		})
+	}
+
 	return members, nil
+}
+
+// inProjectOrg reports whether the actor is a member of the project's
+// organization, and so already a member of the project through it.
+func (o *Operations) inProjectOrg(ctx context.Context, project *models.Project, actorID uuid.UUID) (bool, error) {
+	if project.OrganizationID == nil {
+		return false, nil
+	}
+	_, err := o.Orgs.GetMember(ctx, actorID, *project.OrganizationID)
+	if errors.Is(err, database.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (o *Operations) RemoveProjectMember(ctx context.Context, payload models.RemoveProjectMemberInput) error {
@@ -211,6 +299,15 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, payload models.Rem
 		return err
 	}
 	if err != nil {
+		// An organization member has no row here to remove: their
+		// membership is the organization's.
+		inOrg, err := o.inProjectOrg(ctx, project, actor.ID)
+		if err != nil {
+			return err
+		}
+		if inOrg {
+			return errs.ErrRemoveOrgMemberFromProject
+		}
 		return errs.ErrNotProjectMember
 	}
 
