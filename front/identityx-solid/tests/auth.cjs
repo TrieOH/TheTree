@@ -77,7 +77,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       return route.fulfill({ json: profile });
     }
     if (/^\/(auth|projects|organizations)\b/.test(pathname)) apiHosts.add(host);
-    if (pathname === "/organizations/org/projects")
+    if (pathname === "/projects" && new URL(route.request().url()).searchParams.get("organization_id") === "org")
       return route.fulfill({
         json: {
           items: [
@@ -470,8 +470,8 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await projectsTab.click();
   await click("Toggle color theme");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
-  await click("Open navigation");
-  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await click("Account menu");
+  await page.locator('nav[aria-label="Switch profile"] a[href="/admin/projects"]').click();
   await page
     .getByRole("searchbox", { name: "Search projects", exact: true })
     .waitFor();
@@ -630,7 +630,11 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await search.fill("testapp");
   await visible("Test App");
   await page.setViewportSize({ width: 1225, height: 680 });
-  await page.getByRole("link", { name: "Organizations", exact: true }).click();
+  await click("Account menu");
+  await page.getByRole("link", { name: "Test Studio" }).click();
+  await projectsTab.waitFor();
+  await click("Account menu");
+  await page.getByRole("link", { name: "Manage organizations" }).click();
   await visible("Test Studio");
   await page.getByRole("link", { name: "Projects", exact: true }).click();
   await page.getByRole("link", { name: /Test App/ }).click();

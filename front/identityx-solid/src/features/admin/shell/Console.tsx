@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/solid-router";
 import type { AdminShellState } from "./AdminShell";
 import { Account } from "./Account";
-import { ConsoleNav, workspaceItems } from "./ConsoleNav";
+import { ConsoleNav } from "./ConsoleNav";
 import { Avatar, Button, Drawer, Popover, cn } from "@trieoh/ui-solid";
 import { createSignal, For, Show, type ParentProps } from "solid-js";
 import Layers from "~icons/lucide/layers";
@@ -31,7 +31,12 @@ export function Console(props: ParentProps<AdminShellState>) {
         </Link>
         <span class="text-muted-foreground">/</span>
         <Link
-          to={props.project ? "/admin/projects" : "/admin"}
+          {...(props.organizationId
+            ? {
+                to: "/admin/$organizationID" as const,
+                params: { organizationID: props.organizationId },
+              }
+            : { to: "/admin/projects" as const })}
           class={cn(
             "hover:text-accent",
             (props.project || props.organization) && "max-sm:hidden",
@@ -95,7 +100,10 @@ export function Console(props: ParentProps<AdminShellState>) {
         </Show>
         <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
           <ThemeToggle label="Toggle color theme" />
-          <Account />
+          <Account
+            organizationId={props.organizationId}
+            organization={props.organization}
+          />
         </div>
       </header>
       <div class="grid md:grid-cols-[clamp(222px,18vw,254px)_minmax(0,1fr)]">
@@ -125,21 +133,21 @@ export function Console(props: ParentProps<AdminShellState>) {
             onClose={() => setMobile(false)}
           >
             <ConsoleNav
-          activeId={props.activeId}
-          project={props.project}
-          projects={props.projects}
-          organization={props.organization}
-          organizationId={props.organizationId}
-          drawer
-          onNavigate={() => setMobile(false)}
-        />
+              activeId={props.activeId}
+              project={props.project}
+              projects={props.projects}
+              organization={props.organization}
+              organizationId={props.organizationId}
+              drawer
+              onNavigate={() => setMobile(false)}
+            />
           </Drawer>
         </Show>
         <main
           id="main-content"
           class={cn(
             "min-w-0 pb-6 sm:pb-8",
-            !workspaceItems.some((item) => item.id === props.activeId) &&
+            props.project &&
               "mx-auto w-full min-w-0 max-w-350 px-4 sm:px-7 xl:px-10 pt-6 sm:pt-8",
           )}
         >

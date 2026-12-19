@@ -18,16 +18,17 @@ export function AdminShell(props: ParentProps) {
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
   const location = useLocation();
-  const organizations = useQuery(() => ({
-    ...organizationsQueryOptions(),
-    enabled: !!params().organizationID,
-  }));
+  const organizations = useQuery(() => organizationsQueryOptions());
   const projects = useQuery(() => ({
     ...scopedProjectsQueryOptions(search().org),
     enabled: !!params().projectID,
   }));
   const state = createMemo<AdminShellState>(() => {
     const { projectID, organizationID } = params();
+    const organizationId = projectID ? search().org : organizationID;
+    const organization = organizations().data?.find(
+      (item) => item.id === organizationId,
+    )?.name;
     if (projectID) {
       const items = projects().data;
       const section = location().pathname.split("/")[4];
@@ -35,17 +36,18 @@ export function AdminShell(props: ParentProps) {
         activeId: section || "actors",
         project: items?.find((item) => item.id === projectID),
         projects: items,
-        organizationId: search().org,
+        organizationId,
+        organization,
       };
     }
     return {
       activeId:
+        organizationId ||
         location().pathname.replace(/\/$/, "") === "/admin/projects"
           ? "projects"
           : "organizations",
-      organization: organizationID
-        ? organizations().data?.find((item) => item.id === organizationID)?.name
-        : undefined,
+      organizationId,
+      organization,
     };
   });
   return <Console {...state()}>{props.children}</Console>;

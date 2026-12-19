@@ -2,7 +2,6 @@ import { Link } from "@tanstack/solid-router";
 import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
-import Building from "~icons/lucide/building-2";
 import Layers from "~icons/lucide/layers";
 import { projectApiKeysQueryOptions } from "@/features/api-keys/api";
 import { projectEmailTemplatesQueryOptions } from "@/features/emails/api";
@@ -21,13 +20,19 @@ function prefetchProjectSection(projectId: string, sectionId: string) {
   const noop = () => {};
   switch (sectionId) {
     case "actors":
-      void appQueryClient.query(projectActorsQueryOptions(projectId)).catch(noop);
+      void appQueryClient
+        .query(projectActorsQueryOptions(projectId))
+        .catch(noop);
       break;
     case "members":
-      void appQueryClient.query(projectMembersQueryOptions(projectId)).catch(noop);
+      void appQueryClient
+        .query(projectMembersQueryOptions(projectId))
+        .catch(noop);
       break;
     case "api-keys":
-      void appQueryClient.query(projectApiKeysQueryOptions(projectId)).catch(noop);
+      void appQueryClient
+        .query(projectApiKeysQueryOptions(projectId))
+        .catch(noop);
       break;
     case "oauth":
       void appQueryClient
@@ -50,10 +55,7 @@ function prefetchProjectSection(projectId: string, sectionId: string) {
   }
 }
 
-export const workspaceItems = [
-  { id: "organizations", label: "Organizations", icon: Building },
-  { id: "projects", label: "Projects", icon: Layers },
-];
+const workspaceItems = [{ id: "projects", label: "Projects", icon: Layers }];
 
 const workspaceSections = [{ title: "Workspace", items: workspaceItems }];
 
@@ -66,9 +68,7 @@ export function ConsoleNav(
   return (
     <Sidebar
       title="Workspace"
-      ariaLabel={
-        props.project ? "Project navigation" : "Workspace navigation"
-      }
+      ariaLabel={props.project ? "Project navigation" : "Workspace navigation"}
       sections={props.project ? projectSections : workspaceSections}
       activeId={props.activeId}
       onCollapsedChange={props.onNavigate}
@@ -88,12 +88,12 @@ export function ConsoleNav(
                 search: { org: props.organizationId },
                 params: { projectID: props.project.id },
               }
-            : {
-                to:
-                  current.id === "projects"
-                    ? ("/admin/projects" as const)
-                    : ("/admin" as const),
-              };
+            : props.organizationId
+              ? {
+                  to: "/admin/$organizationID" as const,
+                  params: { organizationID: props.organizationId },
+                }
+              : { to: "/admin/projects" as const };
         };
         const prefetch = () => {
           if (props.project) {

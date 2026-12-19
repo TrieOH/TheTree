@@ -1,7 +1,13 @@
-import { useNavigate } from "@tanstack/solid-router";
+import { useQuery } from "@trieoh/front-core-solid";
+import { organizationsQueryOptions } from "@/features/organizations/api";
+import Check from "~icons/lucide/check";
+import Search from "~icons/lucide/search";
+import ChevronDown from "~icons/lucide/chevron-down";
+import Building from "~icons/lucide/building-2";
+import { Link, useNavigate } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Avatar, Button, Dialog, Popover, toast } from "@trieoh/ui-solid";
-import { Show, createSignal, onSettled } from "solid-js";
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import LogOut from "~icons/lucide/log-out";
 import User from "~icons/lucide/user-round-pen";
 import { appQueryClient } from "@/shared/lib/query-client";
@@ -11,12 +17,39 @@ import {
   ProfileEditorDialog,
 } from "./ProfileEditorDialog";
 
-export function Account() {
+export function Account(props: {
+  organizationId?: string;
+  organization?: string;
+}) {
+  const organizations = useQuery(() => organizationsQueryOptions());
+  const [filter, setFilter] = createSignal("");
+  const items = () => organizations().data ?? [];
+  const matches = createMemo(() => {
+    const term = normalize(filter().trim().replace(/^@/, ""));
+    const list = items().filter(
+      (org) => !term || normalize(org.name + " " + org.slug).includes(term),
+    );
+    const active = list.findIndex((org) => org.id === props.organizationId);
+    if (active > 0) list.unshift(...list.splice(active, 1));
+    return list;
+  });
   const { auth } = useAuth();
   const navigate = useNavigate();
   const [pending, setPending] = createSignal(false);
   const subject = auth.profile();
   const email = subject?.email || "Account";
+
+  const personalName = () => profileDisplayLabel(profile()) || email;
+  const row =
+    "flex min-h-12 items-center gap-3 rounded-lg px-2.5 hover:bg-foreground/5 aria-current:bg-accent/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
+  const personalAvatar = () => (
+    <Avatar
+      name={personalName()}
+      src={profile()?.pfp_url || undefined}
+      shape="pill"
+      class="size-8 shrink-0 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
+    />
+  );
 
   async function logout() {
     setPending(true);
@@ -55,33 +88,141 @@ export function Account() {
       <Popover
         ariaLabel="Account"
         align="end"
-        width={240}
-        class="p-2 font-body text-sm"
-        trigger={(trigger) => (
-          <button
-            {...trigger}
-            aria-label="Account menu"
-            class="grid size-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-foreground/10 aria-expanded:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Avatar
-              name={profileDisplayLabel(profile()) || email}
-              src={profile()?.pfp_url || undefined}
-              shape="pill"
-              class="size-8 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
-            />
-          </button>
-        )}
+        width={328}
+        onOpenChange={(open) => {
+          if (!open) setFilter("");
+        }}
+        class="max-h-[75dvh] overflow-y-auto p-2 font-body text-sm"
+        trigger={(trigger) => {
+          const orgName = () =>
+            props.organization ||
+            items().find((org) => org.id === props.organizationId)?.name ||
+            "Organization";
+          const label = () =>
+            props.organizationId ? `Org. ${orgName()}` : "Personal";
+          return (
+            <button
+              {...trigger}
+              aria-label="Account menu"
+              title={props.organizationId ? orgName() : personalName()}
+              class="group flex h-10 shrink-0 items-center gap-1.5 rounded-full pl-1.5 pr-2.5 transition-colors hover:bg-foreground/5 aria-expanded:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Show when={props.organizationId} fallback={personalAvatar()}>
+                <OrganizationAvatar name={orgName()} />
+              </Show>
+              <span class="hidden w-24 truncate text-left text-xs font-medium sm:block">
+                {label()}
+              </span>
+              <ChevronDown class="size-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180" />
+            </button>
+          );
+        }}
       >
         {(close) => (
           <>
-            <div class="mx-2 mb-1 border-b border-border px-1 py-2">
-              <Show when={profileDisplayLabel(profile())}>
-                <p class="truncate font-semibold">
-                  {profileDisplayLabel(profile())}
-                </p>
+            <nav
+              aria-label="Switch profile"
+              class="mb-1 border-b border-border pb-1"
+            >
+              <p class="px-3 py-2 text-xs font-semibold text-muted-foreground">
+                Switch profile
+              </p>
+              <Link
+                to="/admin/projects"
+                onClick={close}
+                class={row}
+                aria-current={!props.organizationId ? "true" : undefined}
+                activeOptions={{ exact: true }}
+              >
+                {personalAvatar()}
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-semibold">
+                    {profileDisplayLabel(profile()) || "Personal"}
+                  </span>
+                  <span class="block truncate text-xs text-muted-foreground">
+                    {email}
+                  </span>
+                </span>
+                <Show when={!props.organizationId}>
+                  <Check class="size-4 text-accent" />
+                </Show>
+              </Link>
+              <Show when={items().length}>
+                <div class="mx-2.5 mt-2 flex items-center justify-between border-t border-border pt-3 pb-2 text-xs font-semibold text-muted-foreground">
+                  Organizations
+                  <span class="rounded-md bg-foreground/5 px-1.5 tabular-nums">
+                    {items().length}
+                  </span>
+                </div>
+                <Show when={items().length > 5}>
+                  <label class="mx-1 mb-2 flex items-center gap-2 rounded-lg border border-border bg-foreground/5 px-2.5 focus-within:border-accent">
+                    <Search class="size-4 shrink-0 text-muted-foreground" />
+                    <input
+                      type="search"
+                      aria-label="Search organizations"
+                      placeholder="Search by name or @slug"
+                      class="h-9 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm"
+                      value={filter()}
+                      onInput={(event) => setFilter(event.currentTarget.value)}
+                    />
+                  </label>
+                </Show>
               </Show>
-              <p class="truncate text-muted-foreground">{email}</p>
-            </div>
+              <div class="max-h-[min(15rem,30dvh)] overflow-y-auto overscroll-contain">
+                <Show when={items().length && !matches().length}>
+                  <p
+                    role="status"
+                    class="px-3 py-4 text-center text-muted-foreground"
+                  >
+                    No organizations found
+                  </p>
+                </Show>
+                <Show when={organizations().isPending}>
+                  <p role="status" class="p-3">
+                    Loading organizations…
+                  </p>
+                </Show>
+                <Show when={organizations().isError}>
+                  <p role="alert" class="p-3">
+                    Could not load organizations.
+                  </p>
+                </Show>
+                <For each={matches()}>
+                  {(org) => (
+                    <Link
+                      to="/admin/$organizationID"
+                      params={{ organizationID: org.id }}
+                      onClick={close}
+                      class={row}
+                      aria-current={
+                        props.organizationId === org.id ? "true" : undefined
+                      }
+                    >
+                      <OrganizationAvatar name={org.name} />
+                      <span class="min-w-0 flex-1" title={org.name}>
+                        <span class="block truncate font-medium">
+                          {org.name}
+                        </span>
+                        <span class="block truncate text-xs text-muted-foreground">
+                          @{org.slug}
+                        </span>
+                      </span>
+                      <Show when={props.organizationId === org.id}>
+                        <Check class="size-4 text-accent" />
+                      </Show>
+                    </Link>
+                  )}
+                </For>
+              </div>
+              <Link
+                to="/admin"
+                onClick={close}
+                activeOptions={{ exact: true }}
+                class="flex min-h-10 items-center gap-2 rounded-lg px-3 hover:bg-foreground/5"
+              >
+                <Building class="size-4" /> Manage organizations
+              </Link>
+            </nav>
             <Show when={subject}>
               <Button
                 variant="ghost"
@@ -144,4 +285,18 @@ export function Account() {
       </Show>
     </>
   );
+}
+
+function OrganizationAvatar(props: { name: string }) {
+  return (
+    <Avatar
+      name={props.name}
+      shape="pill"
+      class="size-8 shrink-0 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
+    />
+  );
+}
+
+function normalize(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
