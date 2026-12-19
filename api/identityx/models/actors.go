@@ -55,10 +55,19 @@ const (
 	ProfileKindOrganization ProfileKind = "organization"
 )
 
+// ProfileCaller identifies the authenticated caller for profile visibility
+// checks. A zero-value ProfileCaller (ID == nil) represents an anonymous caller.
+type ProfileCaller struct {
+	ID        *uuid.UUID
+	ProjectID *uuid.UUID
+	Type      *ActorType
+}
+
 // HandleProfile is the unified response returned by GET /profiles/by-handle/{handle}.
 type HandleProfile struct {
 	Kind           ProfileKind       `json:"kind"`
 	ActorID        *uuid.UUID        `json:"actor_id,omitempty"`
+	ActorProjectID *uuid.UUID        `json:"-"`
 	OrganizationID *uuid.UUID        `json:"organization_id,omitempty"`
 	Name           *string           `json:"name,omitempty"`
 	Handle         *string           `json:"handle"`

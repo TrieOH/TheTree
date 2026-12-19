@@ -14,5 +14,6 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"problems",
 	"profile-schema",
 	"profiles",
+	"profiles:batch",
 	"projects",
 ]);

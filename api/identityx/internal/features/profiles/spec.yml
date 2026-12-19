@@ -6,13 +6,15 @@ paths:
     get:
       tags: [profiles]
       operationId: getPlatformProfile
-      x-scope: platform-only
+      x-cache: shared
       summary: Get a platform actor's profile
       description: |
         Fetches the platform-scoped profile (actor with no project) of
-        the given actor. Public read.
-      security:
-        - bearerAuth: []
+        the given actor. Public profiles are readable by anyone and
+        edge-cached; private profiles are only visible to the actor
+        themselves or callers who share an organization or project with
+        them (others receive 404) and are not edge-cached.
+      security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
@@ -63,12 +65,15 @@ paths:
       summary: Get a project actor's profile
       description: |
         Fetches the project-scoped profile of the given actor within the
-        project. Public read.
+        project. Public profiles are readable by anyone and edge-cached;
+        private profiles are only visible to the actor themselves, project
+        members (including organization members), or service actors in the
+        same project (others receive 404) and are not edge-cached.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      x-problems: [actor-outside-project, not-found, handle-taken, actor-profile-exists, organization-profile-exists]
+      x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
         '200':
           description: Actor profile
@@ -182,6 +187,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HandleAvailability'
+
+  /profiles:batch:
+    post:
+      tags: [profiles]
+      operationId: batchGetPlatformProfiles
+      summary: Batch-fetch platform actor profiles
+      description: |
+        Fetches profiles for up to 200 platform-scoped actors in a single
+        request. Private profiles the caller is not authorized to see,
+        missing profiles, and project-scoped actor IDs are omitted from
+        `items`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchGetProfilesRequest'
+      x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
+      responses:
+        '200':
+          description: Matching platform actor profiles
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActorProfile'
 
   /profiles/outdated:
     get:
@@ -411,6 +448,18 @@ components:
           description: >
             Profile picture URL, first-class column. Sending null or omitting
             the field leaves it unchanged.
+        visibility:
+          x-go-type: '*models.ProfileVisibility'
+          x-go-type-skip-optional-pointer: true
+          x-go-type-import:
+            path: IdentityX/models
+          type: string
+          enum: [public, private]
+          description: >
+            Optional profile visibility (`public` or `private`). When omitted
+            on insert, defaults to `private` for platform actors and `public`
+            for project actors. When omitted on update, preserves the existing
+            visibility.
         profile:
           type: object
           description: Profile data to store, validated against the active schema.

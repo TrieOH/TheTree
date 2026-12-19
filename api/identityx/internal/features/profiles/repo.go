@@ -6,10 +6,10 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"fmt"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/jackc/pgx/v5"
 )
 
 type Repo struct {
@@ -71,6 +71,7 @@ func mapHandleProfile(src sqlc.GetProfileByHandleRow) models.HandleProfile {
 	return models.HandleProfile{
 		Kind:           kind,
 		ActorID:        src.ActorID,
+		ActorProjectID: src.ActorProjectID,
 		OrganizationID: src.OrganizationID,
 		Name:           src.OrganizationName,
 		Handle:         src.Handle,
@@ -83,14 +84,24 @@ func mapHandleProfile(src sqlc.GetProfileByHandleRow) models.HandleProfile {
 	}
 }
 
+func callerTypeString(t *models.ActorType) *string {
+	if t == nil {
+		return nil
+	}
+	s := string(*t)
+	return &s
+}
+
 // GetByHandle resolves a profile by handle across actors and organizations,
 // applying the optional organization filter and caller visibility check in
 // a single SQL statement.
-func (r *Repo) GetByHandle(ctx context.Context, handle string, organization *bool, callerID *uuid.UUID) (*models.HandleProfile, error) {
+func (r *Repo) GetByHandle(ctx context.Context, handle string, organization *bool, caller models.ProfileCaller) (*models.HandleProfile, error) {
 	result, err := r.db(ctx).GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{
-		Handle:       &handle,
-		Organization: organization,
-		CallerID:     callerID,
+		Handle:          &handle,
+		Organization:    organization,
+		CallerID:        caller.ID,
+		CallerProjectID: caller.ProjectID,
+		CallerType:      callerTypeString(caller.Type),
 	})
 	return database.One(result, err, r.dbe, mapHandleProfile)
 }
@@ -104,7 +115,7 @@ func (r *Repo) ListPublicOrgProjectsByHandle(ctx context.Context, handle string,
 		return nil, r.dbe(err)
 	}
 	if len(rows) == 0 {
-		return nil, r.dbe(pgx.ErrNoRows)
+		return nil, fmt.Errorf("%w: %w", errs.ErrProfileNotFound, database.ErrNotFound)
 	}
 	out := &models.PublicOrgProjects{
 		OrganizationID: rows[0].OrganizationID,
@@ -150,6 +161,25 @@ func (r *Repo) Get(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile
 	return database.One(result, err, r.dbe, mapActorProfile)
 }
 
+func (r *Repo) GetPlatform(ctx context.Context, actorID uuid.UUID, caller models.ProfileCaller) (*models.ActorProfile, error) {
+	result, err := r.db(ctx).GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{
+		ActorID:  &actorID,
+		CallerID: caller.ID,
+	})
+	return database.One(result, err, r.dbe, mapActorProfile)
+}
+
+func (r *Repo) GetProject(ctx context.Context, projectID, actorID uuid.UUID, caller models.ProfileCaller) (*models.ActorProfile, error) {
+	result, err := r.db(ctx).GetVisibleProjectProfile(ctx, sqlc.GetVisibleProjectProfileParams{
+		ActorID:         &actorID,
+		ProjectID:       &projectID,
+		CallerID:        caller.ID,
+		CallerProjectID: caller.ProjectID,
+		CallerType:      callerTypeString(caller.Type),
+	})
+	return database.One(result, err, r.dbe, mapActorProfile)
+}
+
 // ListOutdated returns profiles flagged as outdated. A nil projectID means
 // the platform scope (actors with no project).
 func (r *Repo) ListOutdated(ctx context.Context, projectID *uuid.UUID) ([]models.ActorProfile, error) {
@@ -157,10 +187,21 @@ func (r *Repo) ListOutdated(ctx context.Context, projectID *uuid.UUID) ([]models
 	return database.Many(results, err, r.dbe, mapActorProfile)
 }
 
-func (r *Repo) ListByActorIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.ActorProfile, error) {
+func (r *Repo) ListByActorIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID, caller models.ProfileCaller) ([]models.ActorProfile, error) {
 	results, err := r.db(ctx).GetProjectActorProfilesByIDs(ctx, sqlc.GetProjectActorProfilesByIDsParams{
-		ProjectID: &projectID,
-		ActorIds:  actorIDs,
+		ProjectID:       &projectID,
+		ActorIds:        actorIDs,
+		CallerID:        caller.ID,
+		CallerProjectID: caller.ProjectID,
+		CallerType:      callerTypeString(caller.Type),
+	})
+	return database.Many(results, err, r.dbe, mapActorProfile)
+}
+
+func (r *Repo) ListPlatformByActorIDs(ctx context.Context, actorIDs []uuid.UUID, caller models.ProfileCaller) ([]models.ActorProfile, error) {
+	results, err := r.db(ctx).GetPlatformActorProfilesByIDs(ctx, sqlc.GetPlatformActorProfilesByIDsParams{
+		ActorIds: actorIDs,
+		CallerID: caller.ID,
 	})
 	return database.Many(results, err, r.dbe, mapActorProfile)
 }
@@ -177,11 +218,16 @@ func (r *Repo) SetMigrationState(ctx context.Context, actorID uuid.UUID, schemaV
 }
 
 func (r *Repo) Upsert(ctx context.Context, profile models.ActorProfile) (*models.ActorProfile, error) {
+	var vis *string
+	if profile.Visibility != "" {
+		s := string(profile.Visibility)
+		vis = &s
+	}
 	result, err := r.db(ctx).UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
 		ActorID:       &profile.ActorID,
 		Handle:        profile.Handle,
 		PfpUrl:        profile.PfpURL,
-		Visibility:    string(profile.Visibility),
+		Visibility:    vis,
 		Profile:       profile.Profile,
 		SchemaVersion: profile.SchemaVersion,
 		Outdated:      profile.Outdated,

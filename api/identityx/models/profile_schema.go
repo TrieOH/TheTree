@@ -40,8 +40,9 @@ type UpsertProfileSchemaInput struct {
 // Handle is optional; when set it must be unique among profiles.
 
 type UpsertProfileInput struct {
-	ActorID uuid.UUID
-	Handle  *string
-	PfpURL  *string
-	Profile json.RawMessage
+	ActorID    uuid.UUID
+	Handle     *string
+	PfpURL     *string
+	Visibility *ProfileVisibility
+	Profile    json.RawMessage
 }
