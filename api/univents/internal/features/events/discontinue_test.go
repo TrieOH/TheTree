@@ -7,7 +7,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/authz"
 	events "univents/internal/features/events"
@@ -18,11 +18,11 @@ import (
 )
 
 func TestDiscontinue_OwnerCanDiscontinueActive(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	eventID := uuid.New()
 	ownerID := uuid.New()
@@ -30,7 +30,7 @@ func TestDiscontinue_OwnerCanDiscontinueActive(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 
@@ -58,11 +58,11 @@ func TestDiscontinue_OwnerCanDiscontinueActive(t *testing.T) {
 }
 
 func TestDiscontinue_AdminCanDiscontinueActive(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	eventID := uuid.New()
 	ownerID := uuid.New()
@@ -71,7 +71,7 @@ func TestDiscontinue_AdminCanDiscontinueActive(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 
@@ -99,11 +99,11 @@ func TestDiscontinue_AdminCanDiscontinueActive(t *testing.T) {
 }
 
 func TestDiscontinue_CannotDiscontinueNonActive(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	eventID := uuid.New()
 	ownerID := uuid.New()
@@ -111,7 +111,7 @@ func TestDiscontinue_CannotDiscontinueNonActive(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 
@@ -136,11 +136,11 @@ func TestDiscontinue_CannotDiscontinueNonActive(t *testing.T) {
 }
 
 func TestDiscontinue_StaffForbidden(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	eventID := uuid.New()
 	ownerID := uuid.New()
@@ -149,7 +149,7 @@ func TestDiscontinue_StaffForbidden(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 
@@ -176,16 +176,16 @@ func TestDiscontinue_StaffForbidden(t *testing.T) {
 }
 
 func TestDiscontinue_NoIdentity(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
-	var txr = mock.Mock[database.TxRunner]()
+	var txr = mock.Mock[database.TxRunner](ctrl)
 
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     txr,
 	})
 

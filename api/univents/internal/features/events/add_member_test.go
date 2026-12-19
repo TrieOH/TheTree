@@ -7,7 +7,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/authz"
 	events "univents/internal/features/events"
@@ -18,9 +18,9 @@ import (
 )
 
 func TestAddMember_StaffForbidden(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
 
 	eventID := uuid.New()
@@ -30,7 +30,7 @@ func TestAddMember_StaffForbidden(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     database.NoTx{},
 	})
 
@@ -57,9 +57,9 @@ func TestAddMember_StaffForbidden(t *testing.T) {
 }
 
 func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
 
 	eventID := uuid.New()
@@ -68,7 +68,7 @@ func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     database.NoTx{},
 	})
 
@@ -101,15 +101,15 @@ func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
 }
 
 func TestAddMember_NoIdentity(t *testing.T) {
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
-	var repo = mock.Mock[ports.EventRepo]()
+	var repo = mock.Mock[ports.EventRepo](ctrl)
 	authzSvc := authz.New(repo)
 
 	cmd := events.New(events.Deps{
 		Events: repo,
 		Authz:  authzSvc,
-		Badges: mock.Mock[ports.BadgeStaffOps](),
+		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     database.NoTx{},
 	})
 

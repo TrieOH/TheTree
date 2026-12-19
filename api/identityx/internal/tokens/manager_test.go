@@ -15,7 +15,7 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/ovechkin-dm/mockio/mock"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const (
@@ -51,7 +51,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	mock.SetUp(t)
+	ctrl := mock.NewMockController(t)
 
 	kp, err := testVault.GenerateKeyPair("signing")
 	if err != nil {
@@ -66,7 +66,7 @@ func newFixture(t *testing.T) *fixture {
 
 	f := &fixture{key: key, resolvedKey: key, kp: kp, actor: actor, revoked: map[string]bool{}, ended: map[string]time.Time{}}
 
-	keys := mock.Mock[ports.CryptoKeysRepo]()
+	keys := mock.Mock[ports.CryptoKeysRepo](ctrl)
 	mock.When(keys.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenAnswer(func(_ []any) []any {
 			if f.keyNotFound {
@@ -77,7 +77,7 @@ func newFixture(t *testing.T) *fixture {
 	mock.When(keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
 		ThenReturn(&key, nil)
 
-	bl := mock.Mock[ports.BlacklistRepo]()
+	bl := mock.Mock[ports.BlacklistRepo](ctrl)
 	mock.When(bl.Append(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).
 		ThenAnswer(func(args []any) []any {
 			f.appendCalls++
@@ -114,10 +114,10 @@ func newFixture(t *testing.T) *fixture {
 			return []any{nil, database.ErrNotFound}
 		})
 
-	actors := mock.Mock[ports.ActorRepo]()
+	actors := mock.Mock[ports.ActorRepo](ctrl)
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
-	f.projects = mock.Mock[ports.ProjectRepo]()
+	f.projects = mock.Mock[ports.ProjectRepo](ctrl)
 	f.now = time.Now().UTC()
 	f.mgr = NewManager(keys, bl, actors, f.projects, Config{
 		Issuer:     testIssuer,
