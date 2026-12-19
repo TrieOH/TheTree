@@ -193,7 +193,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
 
   return (
     <section class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="sticky top-14 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/75 px-4 py-2.5 backdrop-blur-md sm:-mx-7 sm:px-7 xl:-mx-10 xl:px-10">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2">
             <h1 class="font-heading text-xl font-semibold tracking-tight">
