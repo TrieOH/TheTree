@@ -10,4 +10,6 @@ runs:
     - name: Build
       shell: bash
       working-directory: ${{ inputs.dir }}
-      run: go build ./...
+      # -o /dev/null: with a single main package (tools/go/healthcheck), go
+      # build writes the binary into the cwd and fails on the same-named dir.
+      run: go build -o /dev/null ./...

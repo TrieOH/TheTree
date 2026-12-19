@@ -174,6 +174,6 @@ jobs:
         run: |
           set -euo pipefail
           for svc in identityx informd payssage univents; do
-            (cd "api/$svc/cloudflare" && bun --bun x wrangler types)
+            (cd "api/$svc/cloudflare" && bun x wrangler types)
             bun --bun run --filter "$svc-cloudflare" tsc
           done
