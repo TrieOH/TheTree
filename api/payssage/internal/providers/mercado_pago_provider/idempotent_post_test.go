@@ -1,48 +1,15 @@
 package mercado_pago_provider
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"testing"
 	"time"
 	"uuid"
 
-	"payssage/internal/config"
 	"payssage/models"
-
-	"resty.dev/v3"
 )
-
-// scriptedRoundTripper answers each request with the next scripted step
-// (an error or a status and body) and records every idempotency key sent.
-type scriptedRoundTripper struct {
-	steps []scriptStep
-	keys  []string
-}
-
-type scriptStep struct {
-	err    error
-	status int
-	body   string
-}
-
-func (s *scriptedRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
-	s.keys = append(s.keys, r.Header.Get("X-Idempotency-Key"))
-	step := s.steps[min(len(s.keys), len(s.steps))-1]
-	if step.err != nil {
-		return nil, step.err
-	}
-	return &http.Response{
-		StatusCode: step.status,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(bytes.NewBufferString(step.body)),
-		Request:    r,
-	}, nil
-}
 
 func fastRetries(t *testing.T) {
 	t.Helper()
@@ -51,16 +18,22 @@ func fastRetries(t *testing.T) {
 	t.Cleanup(func() { mpRetryBackoff = old })
 }
 
-func scriptedProvider(seller *models.Seller, wallet *models.Wallet, rt *scriptedRoundTripper) *Provider {
-	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    &fakeSellers{seller: seller},
-		wallets:    &fakeWallets{wallet: wallet},
-		httpClient: resty.New().SetTransport(rt),
-	}
+func scriptedProvider(t *testing.T, seller *models.Seller, wallet *models.Wallet, mp *mpServer) *Provider {
+	t.Helper()
+	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller), wallets: walletRepo(t, wallet)})
 }
+
+// keys are the idempotency keys of every attempt, in order.
+func keys(mp *mpServer) []string {
+	reqs := mp.all()
+	out := make([]string, 0, len(reqs))
+	for _, r := range reqs {
+		out = append(out, r.header.Get("X-Idempotency-Key"))
+	}
+	return out
+}
+
+var dropped = reply{drop: true}
 
 // A timed-out payment is retried under the same key, so MercadoPago answers
 // with the payment it already created instead of charging twice.
@@ -69,22 +42,22 @@ func TestCheckout_RetriesUnderTheIntentKey(t *testing.T) {
 	wallet := &models.Wallet{ID: uuid.New()}
 	seller := testSeller(wallet.ID)
 	intent := testIntent(wallet.ID, seller.ID)
-	rt := &scriptedRoundTripper{steps: []scriptStep{
-		{err: context.DeadlineExceeded},
-		{status: http.StatusBadGateway, body: `{"message":"bad gateway"}`},
-		{status: http.StatusCreated, body: mpApproved},
-	}}
+	mp := newMP(t,
+		dropped,
+		reply{status: http.StatusBadGateway, body: `{"message":"bad gateway"}`},
+		created(mpApproved),
+	)
 
-	err := scriptedProvider(seller, wallet, rt).Checkout(context.Background(), intent, json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), intent, json.RawMessage(cardCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
-	if len(rt.keys) != 3 {
-		t.Fatalf("want 3 attempts, got %d", len(rt.keys))
+	if len(keys(mp)) != 3 {
+		t.Fatalf("want 3 attempts, got %d", len(keys(mp)))
 	}
-	for _, k := range rt.keys {
+	for _, k := range keys(mp) {
 		if k != intent.ID.String() {
-			t.Fatalf("every attempt must send the intent's key %s, got %v", intent.ID, rt.keys)
+			t.Fatalf("every attempt must send the intent's key %s, got %v", intent.ID, keys(mp))
 		}
 	}
 	if intent.Status != models.IntentStatusSucceeded {
@@ -97,16 +70,14 @@ func TestCheckout_DoesNotRetryA4xx(t *testing.T) {
 	fastRetries(t)
 	wallet := &models.Wallet{ID: uuid.New()}
 	seller := testSeller(wallet.ID)
-	rt := &scriptedRoundTripper{steps: []scriptStep{
-		{status: http.StatusBadRequest, body: `{"message":"invalid card token","cause":[{"code":"2006"}]}`},
-	}}
+	mp := newMP(t, reply{status: http.StatusBadRequest, body: `{"message":"invalid card token","cause":[{"code":"2006"}]}`})
 
-	err := scriptedProvider(seller, wallet, rt).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
 	if err == nil {
 		t.Fatal("want the 4xx as an error")
 	}
-	if len(rt.keys) != 1 {
-		t.Fatalf("a 4xx must not be retried, got %d attempts", len(rt.keys))
+	if len(keys(mp)) != 1 {
+		t.Fatalf("a 4xx must not be retried, got %d attempts", len(keys(mp)))
 	}
 }
 
@@ -115,14 +86,14 @@ func TestCheckout_StopsAfterTheLastAttempt(t *testing.T) {
 	fastRetries(t)
 	wallet := &models.Wallet{ID: uuid.New()}
 	seller := testSeller(wallet.ID)
-	rt := &scriptedRoundTripper{steps: []scriptStep{{err: errors.New("connection reset")}}}
+	mp := newMP(t, dropped)
 
-	err := scriptedProvider(seller, wallet, rt).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
 	if err == nil {
 		t.Fatal("want an error after the last attempt")
 	}
-	if len(rt.keys) != mpWriteAttempts {
-		t.Fatalf("want %d attempts, got %d", mpWriteAttempts, len(rt.keys))
+	if len(keys(mp)) != mpWriteAttempts {
+		t.Fatalf("want %d attempts, got %d", mpWriteAttempts, len(keys(mp)))
 	}
 }
 
@@ -132,17 +103,14 @@ func TestRefund_SendsTheIntentRefundKey(t *testing.T) {
 	wallet := &models.Wallet{ID: uuid.New()}
 	seller := testSeller(wallet.ID)
 	intent := refundTestIntent(wallet.ID)
-	rt := &scriptedRoundTripper{steps: []scriptStep{
-		{err: context.DeadlineExceeded},
-		{status: http.StatusCreated, body: `{"id": 42, "status": "approved", "amount": 10.5}`},
-	}}
+	mp := newMP(t, dropped, created(`{"id": 42, "status": "approved", "amount": 10.5}`))
 
-	err := scriptedProvider(seller, wallet, rt).Refund(context.Background(), intent)
+	err := scriptedProvider(t, seller, wallet, mp).Refund(context.Background(), intent)
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}
 	want := intent.ID.String() + "-refund"
-	if len(rt.keys) != 2 || rt.keys[0] != want || rt.keys[1] != want {
-		t.Fatalf("want two attempts with key %q, got %v", want, rt.keys)
+	if len(keys(mp)) != 2 || keys(mp)[0] != want || keys(mp)[1] != want {
+		t.Fatalf("want two attempts with key %q, got %v", want, keys(mp))
 	}
 }

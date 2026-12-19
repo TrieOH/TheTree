@@ -147,7 +147,7 @@ func (p *Provider) refreshToken(ctx context.Context, creds models.MercadoPagoCre
 		}).
 		SetResult(&result).
 		SetResultError(&result).
-		Post("https://api.mercadopago.com/oauth/token")
+		Post(p.baseURL + "/oauth/token")
 	if err != nil {
 		return creds, fmt.Errorf("%w: mercadopago token refresh request: %w", errs.ErrProviderRequestFailed, err)
 	}

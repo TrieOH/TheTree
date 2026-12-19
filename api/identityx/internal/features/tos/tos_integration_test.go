@@ -18,19 +18,9 @@ import (
 	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
-
-// fakeEnqueuer captures the notification fan-out without a job carrier.
-type fakeEnqueuer struct {
-	args []emails.SendTosUpdateArgs
-}
-
-func (f *fakeEnqueuer) Enqueue(_ context.Context, job jobs.Job) error {
-	f.args = append(f.args, job.(emails.SendTosUpdateArgs))
-	return nil
-}
-
-var _ emails.Enqueuer = (*fakeEnqueuer)(nil)
 
 // tosFixture is a fully wired tos Operations over a real Postgres, with an
 // owner (project admin) and a plain project user.
@@ -38,12 +28,21 @@ type tosFixture struct {
 	ops       *tos.Operations
 	pool      *pgxpool.Pool
 	repos     *testrepos.Repos
-	enqueuer  *fakeEnqueuer
+	enqueued  matchers.ArgumentCaptor[jobs.Job] // the notification fan-out
 	projectID uuid.UUID
 	userID    uuid.UUID
 	userEmail string
 	ownerCtx  context.Context
 	userCtx   context.Context
+}
+
+// updates are the ToS update notifications enqueued so far.
+func (f *tosFixture) updates() []emails.SendTosUpdateArgs {
+	out := make([]emails.SendTosUpdateArgs, 0, len(f.enqueued.Values()))
+	for _, job := range f.enqueued.Values() {
+		out = append(out, job.(emails.SendTosUpdateArgs))
+	}
+	return out
 }
 
 func setupTosFixture(t *testing.T) *tosFixture {
@@ -53,7 +52,9 @@ func setupTosFixture(t *testing.T) *tosFixture {
 
 	ctx := context.Background()
 	r := testrepos.New(sqlc.New(pool))
-	enqueuer := &fakeEnqueuer{}
+	enqueuer := mock.Mock[emails.Enqueuer](mock.NewMockController(t))
+	enqueued := mock.Captor[jobs.Job]()
+	_ = mock.When(enqueuer.Enqueue(mock.AnyContext(), enqueued.Capture())).ThenReturn(nil)
 
 	email := "tos-owner@trieoh.com"
 	owner, err := r.Actors.Register(ctx, models.Actor{
@@ -121,7 +122,7 @@ func setupTosFixture(t *testing.T) *tosFixture {
 		}),
 		pool:      pool,
 		repos:     r,
-		enqueuer:  enqueuer,
+		enqueued:  enqueued,
 		projectID: project.ID,
 		userID:    user.ID,
 		userEmail: userEmail,
@@ -167,8 +168,8 @@ func (f *tosFixture) introduceV1(t *testing.T) *models.TermsOfService {
 	if until := time.Until(v1.EffectiveAt); until < 29*24*time.Hour || until > 31*24*time.Hour {
 		t.Fatalf("effective date must sit ~30 days out, got %v", until)
 	}
-	if len(f.enqueuer.args) != 1 || f.enqueuer.args[0].TosVersion != 1 || f.enqueuer.args[0].ProjectID != f.projectID {
-		t.Fatalf("v1 introduction must enqueue one notification, got %+v", f.enqueuer.args)
+	if len(f.updates()) != 1 || f.updates()[0].TosVersion != 1 || f.updates()[0].ProjectID != f.projectID {
+		t.Fatalf("v1 introduction must enqueue one notification, got %+v", f.updates())
 	}
 
 	// Creating again conflicts; the admin must go through Update.
@@ -213,8 +214,8 @@ func (f *tosFixture) updateToV2(t *testing.T) *models.TermsOfService {
 	if v2.Version != 2 {
 		t.Fatalf("update must bump to version 2, got %d", v2.Version)
 	}
-	if len(f.enqueuer.args) != 2 || f.enqueuer.args[1].TosVersion != 2 {
-		t.Fatalf("v2 update must enqueue one notification, got %+v", f.enqueuer.args)
+	if len(f.updates()) != 2 || f.updates()[1].TosVersion != 2 {
+		t.Fatalf("v2 update must enqueue one notification, got %+v", f.updates())
 	}
 	return v2
 }

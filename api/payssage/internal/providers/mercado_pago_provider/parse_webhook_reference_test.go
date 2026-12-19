@@ -4,70 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
-	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"payssage/errs"
-	"payssage/internal/config"
 	"payssage/models"
 	"payssage/ports"
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"resty.dev/v3"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
-
-// refIntents knows one intent by ID and none by payment ID, like an intent
-// saved before its charge answered.
-type refIntents struct {
-	ports.IntentRepo
-
-	intent  *models.Intent
-	updated *models.Intent
-}
-
-func (f *refIntents) GetByProviderTransactionID(context.Context, string, string) (*models.Intent, error) {
-	return nil, &database.NotFoundError{Named: errs.ErrIntentNotFound}
-}
-
-func (f *refIntents) GetByID(_ context.Context, id uuid.UUID) (*models.Intent, error) {
-	if f.intent == nil || f.intent.ID != id {
-		return nil, &database.NotFoundError{Named: errs.ErrIntentNotFound}
-	}
-	c := *f.intent
-	return &c, nil
-}
-
-func (f *refIntents) Update(_ context.Context, in models.Intent) (*models.Intent, error) {
-	f.updated = &in
-	return &in, nil
-}
-
-// paymentStub answers every request with one MercadoPago payment.
-type paymentStub struct{ body string }
-
-func (s paymentStub) RoundTrip(r *http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": []string{"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(s.body)),
-		Request:    r,
-	}, nil
-}
-
-type refSellers struct {
-	ports.SellerRepo
-
-	byUser map[string][]models.Seller
-}
-
-func (f *refSellers) ListActiveByProviderUserID(_ context.Context, _, userID string) ([]models.Seller, error) {
-	return f.byUser[userID], nil
-}
 
 func refSeller(id uuid.UUID) models.Seller {
 	expires := time.Now().Add(time.Hour)
@@ -76,15 +25,31 @@ func refSeller(id uuid.UUID) models.Seller {
 	return models.Seller{ID: id, Provider: "mercadopago", ProviderUserID: "555", Credentials: creds}
 }
 
-func newRefProvider(intent *models.Intent, sellers ...models.Seller) (*Provider, *refIntents) {
-	intents := &refIntents{intent: intent}
-	body := `{"id": 987, "status": "approved", "status_detail": "accredited", "external_reference": "` + intent.ID.String() + `"}`
-	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    intents,
-		sellers:    &refSellers{byUser: map[string][]models.Seller{"555": sellers}},
-		httpClient: resty.New().SetTransport(paymentStub{body: body}),
-	}, intents
+// newRefProvider is a Provider whose intents know intent by ID and none by
+// payment ID, like an intent saved before its charge answered, and whose
+// MercadoPago answers with the intent's payment. It returns the captor of
+// the intents it saves.
+func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Seller) (*Provider, matchers.ArgumentCaptor[models.Intent]) {
+	t.Helper()
+	ctrl := mock.NewMockController(t)
+	notFound := &database.NotFoundError{Named: errs.ErrIntentNotFound}
+
+	intents := mock.Mock[ports.IntentRepo](ctrl)
+	_ = mock.When(intents.GetByProviderTransactionID(mock.AnyContext(), mock.Any[string](), mock.Any[string]())).ThenReturn(nil, notFound)
+	stored := *intent
+	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Equal(intent.ID))).ThenReturn(&stored, nil)
+	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, notFound)
+	saved := mock.Captor[models.Intent]()
+	_ = mock.When(intents.Update(mock.AnyContext(), saved.Capture())).ThenAnswer(func(args []any) []any {
+		in := args[1].(models.Intent)
+		return []any{&in, nil}
+	})
+
+	sellerRepo := mock.Mock[ports.SellerRepo](ctrl)
+	_ = mock.When(sellerRepo.ListActiveByProviderUserID(mock.AnyContext(), mock.Any[string](), mock.Equal("555"))).ThenReturn(sellers, nil)
+
+	mp := newMP(t, ok(`{"id": 987, "status": "approved", "status_detail": "accredited", "external_reference": "`+intent.ID.String()+`"}`))
+	return newProvider(t, mp, deps{intents: intents, sellers: sellerRepo}), saved
 }
 
 const refWebhook = `{"type": "payment", "action": "payment.updated", "user_id": 555, "data": {"id": "987"}}`
@@ -92,7 +57,7 @@ const refWebhook = `{"type": "payment", "action": "payment.updated", "user_id": 
 func TestParse_FindsIntentByExternalReference(t *testing.T) {
 	seller := refSeller(uuid.NewV7())
 	intent := &models.Intent{ID: uuid.NewV7(), SellerID: seller.ID, Provider: "mercadopago", Status: models.IntentStatusPending}
-	p, intents := newRefProvider(intent, seller)
+	p, saved := newRefProvider(t, intent, seller)
 
 	res, err := p.Parse(context.Background(), nil, []byte(refWebhook))
 	if err != nil {
@@ -101,8 +66,11 @@ func TestParse_FindsIntentByExternalReference(t *testing.T) {
 	if res.IntentID != intent.ID || res.EventType != "payment.succeeded" {
 		t.Fatalf("got intent %s event %s", res.IntentID, res.EventType)
 	}
+	if len(saved.Values()) != 1 {
+		t.Fatalf("want the intent saved once, got %d saves", len(saved.Values()))
+	}
 	var data models.MercadoPagoIntentData
-	_ = json.Unmarshal(intents.updated.ProviderData, &data)
+	_ = json.Unmarshal(saved.Last().ProviderData, &data)
 	if data.TransactionID != "987" {
 		t.Fatalf("payment ID not saved on the intent: %+v", data)
 	}
@@ -132,12 +100,12 @@ func TestParse_ReferenceFallbackRejects(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			p, intents := newRefProvider(tc.intent, seller)
+			p, saved := newRefProvider(t, tc.intent, seller)
 			_, err := p.Parse(context.Background(), nil, []byte(tc.webhook))
 			if _, ok := errors.AsType[*errs.WebhookIntentNotFoundError](err); !ok {
 				t.Fatalf("want WebhookIntentNotFoundError, got %v", err)
 			}
-			if intents.updated != nil {
+			if len(saved.Values()) != 0 {
 				t.Fatal("intent was updated")
 			}
 		})

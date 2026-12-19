@@ -6,11 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
 
+	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"net/http"
@@ -46,32 +46,13 @@ func inputWithReason(intentID uuid.UUID, eventType, reason string, body []byte) 
 	return in
 }
 
-type notifyCall struct {
-	channel string
-	payload string
-}
-
-// recordingNotifier captures Notify calls for assertions.
-type recordingNotifier struct {
-	mu    sync.Mutex
-	calls []notifyCall
-}
-
-func (n *recordingNotifier) Notify(_ context.Context, channel, payload string) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.calls = append(n.calls, notifyCall{channel, payload})
-	return nil
-}
-
-func (n *recordingNotifier) payloads() []string {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	out := make([]string, 0, len(n.calls))
-	for _, c := range n.calls {
-		out = append(out, c.payload)
-	}
-	return out
+// recordNotify is a Notifier whose captor holds every payload.
+func recordNotify(t *testing.T) (webhooks.Notifier, matchers.ArgumentCaptor[string]) {
+	t.Helper()
+	notifier := mock.Mock[webhooks.Notifier](mock.NewMockController(t))
+	notified := mock.Captor[string]()
+	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Any[string](), notified.Capture())).ThenReturn(nil)
+	return notifier, notified
 }
 
 // decodedNotify mirrors the notifier payload schema (split 6): kind stock or
@@ -84,9 +65,10 @@ type decodedNotify struct {
 	Status     string      `json:"status"`
 }
 
-func (n *recordingNotifier) decoded() []decodedNotify {
-	out := make([]decodedNotify, 0, len(n.payloads()))
-	for _, p := range n.payloads() {
+func decoded(notified matchers.ArgumentCaptor[string]) []decodedNotify {
+	payloads := notified.Values()
+	out := make([]decodedNotify, 0, len(payloads))
+	for _, p := range payloads {
 		var d decodedNotify
 		err := json.Unmarshal([]byte(p), &d)
 		if err != nil {
@@ -118,7 +100,7 @@ type harness struct {
 	products         ports.ProductRepo
 	badges           webhooks.Badges
 	jobs             webhooks.Jobs
-	notifier         *recordingNotifier
+	notified         matchers.ArgumentCaptor[string]
 	ops              *webhooks.Operations
 }
 
@@ -133,8 +115,9 @@ func newHarness(t *testing.T) *harness {
 		products:         mock.Mock[ports.ProductRepo](ctrl),
 		badges:           mock.Mock[webhooks.Badges](ctrl),
 		jobs:             mock.Mock[webhooks.Jobs](ctrl),
-		notifier:         &recordingNotifier{},
 	}
+	notifier, notified := recordNotify(t)
+	h.notified = notified
 	h.ops = webhooks.New(webhooks.Deps{
 		Purchases:        h.purchases,
 		Registrations:    h.registrations,
@@ -142,7 +125,7 @@ func newHarness(t *testing.T) *harness {
 		TicketTypes:      h.ticketTypes,
 		Products:         h.products,
 		Badges:           h.badges,
-		Notifier:         h.notifier,
+		Notifier:         notifier,
 		Jobs:             h.jobs,
 		Tx:               database.NoTx{},
 		Secret:           testSecret,
@@ -239,7 +222,7 @@ func TestReceive_ApproveHappyPath(t *testing.T) {
 	_, _ = mock.Verify(h.badges, mock.Once()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(regID))
 	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())
 	// Notified: stock deltas + purchase.confirmed.
-	notifies := h.notifier.decoded()
+	notifies := decoded(h.notified)
 	if len(notifies) != 2 {
 		t.Fatalf("notifications = %d, want 2 (stock + purchase)", len(notifies))
 	}
@@ -268,7 +251,7 @@ func TestReceive_DuplicateApprovalIsNoOp(t *testing.T) {
 	}
 	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
 	_, _ = mock.Verify(h.registrations, mock.Never()).UpdateStatusBatch(mock.AnyContext(), mock.Any[[]uuid.UUID](), mock.Any[models.RegistrationStatus](), mock.Any[*string]())
-	if got := h.notifier.payloads(); len(got) != 0 {
+	if got := h.notified.Values(); len(got) != 0 {
 		t.Fatalf("duplicate delivery published %d notifications", len(got))
 	}
 }
@@ -376,7 +359,7 @@ func TestReceive_LateApprovalWithoutStockDefersRefund(t *testing.T) {
 	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
 	_, _ = mock.Verify(h.badges, mock.Never()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Any[uuid.UUID]())
 	// Notified with the expired purchase event.
-	notifies := h.notifier.decoded()
+	notifies := decoded(h.notified)
 	statuses := map[string]bool{}
 	for _, n := range notifies {
 		statuses[n.Kind] = true
@@ -444,14 +427,14 @@ func TestReceive_FailedDeliveryLandsFailedWithReason(t *testing.T) {
 	_, _ = mock.Verify(h.purchases, mock.Once()).UpdateStatusIf(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusPending), mock.Equal(models.PurchaseStatusFailed), mock.Equal(&reason))
 	// Notified with the failed purchase event, stock freed.
 	statuses := map[string]bool{}
-	for _, n := range h.notifier.decoded() {
+	for _, n := range decoded(h.notified) {
 		statuses[n.Kind] = true
 		if n.Kind == "purchase" && n.Status != "failed" {
 			t.Fatalf("purchase notify status = %s, want failed", n.Status)
 		}
 	}
 	if !statuses["stock"] || !statuses["purchase"] {
-		t.Fatalf("want stock + purchase notifications, got %v", h.notifier.decoded())
+		t.Fatalf("want stock + purchase notifications, got %v", decoded(h.notified))
 	}
 }
 
@@ -467,7 +450,7 @@ func TestReceive_FailureForNonPendingPurchaseIgnored(t *testing.T) {
 		t.Fatalf("Receive: %v", err)
 	}
 	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	if got := h.notifier.payloads(); len(got) != 0 {
+	if got := h.notified.Values(); len(got) != 0 {
 		t.Fatalf("stale failure published %d notifications", len(got))
 	}
 }
@@ -487,7 +470,7 @@ func TestReceive_RefundedFlipsApproved(t *testing.T) {
 		t.Fatalf("Receive: %v", err)
 	}
 	_, _ = mock.Verify(h.purchases, mock.Once()).UpdateStatusIf(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(models.PurchaseStatusApproved), mock.Equal(models.PurchaseStatusRefunded), mock.Any[*string]())
-	if got := h.notifier.payloads(); len(got) != 1 {
+	if got := h.notified.Values(); len(got) != 1 {
 		t.Fatalf("refunded published %d notifications, want 1 (stock only)", len(got))
 	}
 }
@@ -504,7 +487,7 @@ func TestReceive_RefundedForNonApprovedIgnored(t *testing.T) {
 		t.Fatalf("Receive: %v", err)
 	}
 	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	if got := h.notifier.payloads(); len(got) != 0 {
+	if got := h.notified.Values(); len(got) != 0 {
 		t.Fatalf("refunded published %d notifications", len(got))
 	}
 }
@@ -521,7 +504,7 @@ func TestReceive_PendingEventIsAck(t *testing.T) {
 		t.Fatalf("Receive: %v", err)
 	}
 	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	if got := h.notifier.payloads(); len(got) != 0 {
+	if got := h.notified.Values(); len(got) != 0 {
 		t.Fatalf("pending ack published %d notifications", len(got))
 	}
 }
@@ -537,7 +520,7 @@ func TestReceive_UnhandledEventTypeAcked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Receive: %v", err)
 	}
-	if got := h.notifier.payloads(); len(got) != 0 {
+	if got := h.notified.Values(); len(got) != 0 {
 		t.Fatalf("unknown event published %d notifications", len(got))
 	}
 }

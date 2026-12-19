@@ -21,7 +21,7 @@ import (
 
 // newOps builds a badges Operations with mocked ports. The caller wires the
 // behaviors it cares about; un-mocked methods return zero values. jobs may be
-// nil: a recording fakeJobs is used instead.
+// nil: a Jobs mock that accepts every job is used instead.
 func newOps(
 	t *testing.T, ctrl *matchers.MockController,
 	templates ports.BadgeTemplateRepo,
@@ -32,7 +32,7 @@ func newOps(
 	jobs badges.Jobs,
 ) *badges.Operations {
 	t.Helper()
-	return newOpsWithDeps(t, templates, emissions, registrations, editions, events, &fakeActors{}, jobs, mock.Mock[ports.EventRepo](ctrl))
+	return newOpsWithDeps(t, templates, emissions, registrations, editions, events, actorsWith(t), jobs, mock.Mock[ports.EventRepo](ctrl))
 }
 
 // newOpsWithAuthz is newOps with control over the event repo used by authz
@@ -45,7 +45,7 @@ func newOpsWithAuthz(
 	authzEvents ports.EventRepo,
 ) *badges.Operations {
 	t.Helper()
-	return newOpsWithDeps(t, templates, emissions, nil, editions, nil, &fakeActors{}, nil, authzEvents)
+	return newOpsWithDeps(t, templates, emissions, nil, editions, nil, actorsWith(t), nil, authzEvents)
 }
 
 // newOpsWithDeps is the full constructor: everything newOps provides plus the
@@ -64,7 +64,7 @@ func newOpsWithDeps(
 ) *badges.Operations {
 	t.Helper()
 	if jobs == nil {
-		jobs = &fakeJobs{}
+		jobs = mock.Mock[badges.Jobs](mock.NewMockController(t))
 	}
 	return badges.New(badges.Deps{
 		Repo:          templates,
@@ -79,32 +79,27 @@ func newOpsWithDeps(
 	})
 }
 
-// fakeJobs records every enqueued job.
-type fakeJobs struct{ enqueued []libjobs.Job }
-
-func (f *fakeJobs) EnqueueAfter(_ context.Context, job libjobs.Job, _ time.Duration) error {
-	f.enqueued = append(f.enqueued, job)
-	return nil
+// recordJobs is a Jobs whose captor holds every enqueued job.
+func recordJobs(t *testing.T) (badges.Jobs, matchers.ArgumentCaptor[libjobs.Job]) {
+	t.Helper()
+	jobs := mock.Mock[badges.Jobs](mock.NewMockController(t))
+	enqueued := mock.Captor[libjobs.Job]()
+	_ = mock.When(jobs.EnqueueAfter(mock.AnyContext(), enqueued.Capture(), mock.Any[time.Duration]())).ThenReturn(nil)
+	return jobs, enqueued
 }
 
-// fakeActors is a no-account actor resolver: unknown id/email →
-// ports.ErrActorNotFound, so the claim short-circuits unless seeded.
-// Seed with fakeActors{byID: ...} for claim tests.
-type fakeActors struct {
-	byID map[uuid.UUID]*idx.Actor
-}
-
-func (f *fakeActors) GetByID(_ context.Context, id uuid.UUID) (*idx.Actor, error) {
-	if f.byID != nil {
-		if a, ok := f.byID[id]; ok {
-			return a, nil
-		}
+// actorsWith is an actor resolver knowing only accounts, by id: any other
+// id or email has none (ports.ErrActorNotFound), so the claim
+// short-circuits unless seeded.
+func actorsWith(t *testing.T, accounts ...*idx.Actor) ports.ActorResolver {
+	t.Helper()
+	actors := mock.Mock[ports.ActorResolver](mock.NewMockController(t))
+	for _, a := range accounts {
+		_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(a.ID))).ThenReturn(a, nil)
 	}
-	return nil, ports.ErrActorNotFound
-}
-
-func (f *fakeActors) GetByEmail(_ context.Context, _ string) (*idx.Actor, error) {
-	return nil, ports.ErrActorNotFound
+	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, ports.ErrActorNotFound)
+	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string]())).ThenReturn(nil, ports.ErrActorNotFound)
+	return actors
 }
 
 // ownerCtx returns a context with an authenticated identity for feature tests

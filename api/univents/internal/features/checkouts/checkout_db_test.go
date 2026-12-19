@@ -24,7 +24,7 @@ import (
 	"sdk/payssage"
 )
 
-// walletID is the platform wallet the fake payssage accepts (D6).
+// walletID is the platform wallet the mocked payssage accepts (D6).
 var walletID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 
 // fixture is the minimum storefront graph: event (with payment config) →
@@ -153,20 +153,10 @@ func seedStoreOpts(t *testing.T, r *testrepos.Repos, o storeOpts) fixture {
 	}
 }
 
-// fakes bundles the non-DB seams for assertions.
-type fakes struct {
-	badges   *fakeBadges
-	notifier *fakeNotifier
-	jobs     *fakeJobs
-	tokens   *fakeTokens
-	payssage *fakePayssage
-	actors   *fakeActors
-}
-
 // newOps wires the real repos (disposable Postgres with the real
-// migrations) behind faked external seams: payssage (intent creation),
+// migrations) behind mocked external seams: payssage (intent creation),
 // badges, notifier, jobs, ws tokens, identityx actor resolution.
-func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentRequest) (*payssage.Intent, error)) (*testrepos.Repos, *checkouts.Operations, *fakes) {
+func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentRequest) (*payssage.Intent, error)) (*testrepos.Repos, *checkouts.Operations, *seams) {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../db/migrations")
 	database.UseConstraints(problems.Constraints())
@@ -174,15 +164,7 @@ func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentReques
 	tx := database.NewPGXTxRunner(pool)
 	r := testrepos.New(q)
 
-	ps := newFakePayssage(payssageFn)
-	fs := &fakes{
-		badges:   &fakeBadges{},
-		notifier: &fakeNotifier{},
-		jobs:     &fakeJobs{},
-		tokens:   &fakeTokens{},
-		payssage: ps,
-		actors:   newFakeActors(),
-	}
+	fs := newSeams(t, payssageFn)
 	ops := checkouts.New(checkouts.Deps{
 		Purchases:        r.Purchases,
 		Editions:         r.Editions,
@@ -195,7 +177,7 @@ func newOps(t *testing.T, payssageFn func(uuid.UUID, payssage.CreateIntentReques
 		Notifier:         fs.notifier,
 		Jobs:             fs.jobs,
 		Tx:               tx,
-		Payssage:         ps,
+		Payssage:         fs.payssage,
 		WalletID:         walletID,
 		Tokens:           fs.tokens,
 		Actors:           fs.actors,
@@ -214,7 +196,7 @@ func TestCheckout_HappyPathPix(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	purchaserID := uuid.New()
-	fs.actors.seed("buyer@example.com", purchaserID)
+	fs.seedActor("buyer@example.com", purchaserID)
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
 		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID)), productLine(fx.variantID, 2)))
@@ -229,7 +211,7 @@ func TestCheckout_HappyPathPix(t *testing.T) {
 // intent), materialized pending rows, expiry job + ws token, and the stock
 // notification. Extracted so the happy-path test stays under the cyclomatic
 // budget.
-func assertPixReservation(t *testing.T, r *testrepos.Repos, fs *fakes, purchaserID uuid.UUID, res *checkouts.CheckoutResult) {
+func assertPixReservation(t *testing.T, r *testrepos.Repos, fs *seams, purchaserID uuid.UUID, res *checkouts.CheckoutResult) {
 	t.Helper()
 	assertPixReservationShape(t, r, fs, purchaserID, res)
 	assertPersistedPix(t, r, res)
@@ -251,7 +233,7 @@ func assertPersistedPix(t *testing.T, r *testrepos.Repos, res *checkouts.Checkou
 	}
 }
 
-func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *fakes, purchaserID uuid.UUID, res *checkouts.CheckoutResult) {
+func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *seams, purchaserID uuid.UUID, res *checkouts.CheckoutResult) {
 	t.Helper()
 	if res.Status != models.PurchaseStatusPending {
 		t.Fatalf("status = %s, want pending (never self-approve, D3)", res.Status)
@@ -294,15 +276,15 @@ func assertPixReservationShape(t *testing.T, r *testrepos.Repos, fs *fakes, purc
 	}
 
 	// Expiry job scheduled (10:01) + ws token issued in-tx.
-	if got := fs.jobs.insertCount(); got != 1 {
+	if got := fs.insertCount(); got != 1 {
 		t.Fatalf("jobs enqueued = %d, want 1", got)
 	}
-	if got := fs.tokens.issuedCount(); got != 1 {
+	if got := fs.issuedCount(); got != 1 {
 		t.Fatalf("ws tokens issued = %d, want 1", got)
 	}
 
 	// Notify: the reservation stock delta fired.
-	if got := len(fs.notifier.payloadsCopy()); got != 1 {
+	if got := len(fs.payloadsCopy()); got != 1 {
 		t.Fatalf("notifications = %d, want 1 (stock delta)", got)
 	}
 }
@@ -343,7 +325,7 @@ func TestCheckout_CardStaysPending(t *testing.T) {
 	fx := seedStore(t, r)
 
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 	in := pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID)))
 	in.PaymentMethod = "credit_card"
 	token := "mp-token-1"
@@ -372,7 +354,7 @@ func TestCheckout_FreeOrderConfirmsImmediately(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	purchaserID := uuid.New()
-	fs.actors.seed("buyer@example.com", purchaserID)
+	fs.seedActor("buyer@example.com", purchaserID)
 
 	// A free ticket type: price 0, capacity 1.
 	freeTicket, err := r.TicketTypes.Create(context.Background(), &models.TicketType{
@@ -411,10 +393,10 @@ func TestCheckout_FreeOrderConfirmsImmediately(t *testing.T) {
 		t.Fatalf("registration = %s, want confirmed", reg.Status)
 	}
 
-	if got := fs.badges.emittedCount(); got != 1 {
+	if got := fs.emittedCount(); got != 1 {
 		t.Fatalf("badge emissions = %d, want 1", got)
 	}
-	if got := fs.jobs.insertCount(); got != 0 {
+	if got := fs.insertCount(); got != 0 {
 		t.Fatalf("jobs enqueued = %d, want 0 (no expiry job for free orders)", got)
 	}
 }
@@ -441,7 +423,7 @@ func TestCheckout_UnknownItem400(t *testing.T) {
 	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID,
 		pixInput(ticketLine(uuid.New(), selfAttendee(buyerID))))
 	if err == nil || statusOf(err) != http.StatusBadRequest {
@@ -455,7 +437,7 @@ func TestCheckout_ItemNotInEdition400(t *testing.T) {
 	fx := seedStore(t, r)
 	other := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID,
 		pixInput(ticketLine(other.ticketID, selfAttendee(buyerID))))
@@ -515,7 +497,7 @@ func TestCheckout_ProgramLine400(t *testing.T) {
 	r, ops, fs := newOps(t, nil)
 	fx := seedStore(t, r)
 	purchaserID := uuid.New()
-	fs.actors.seed("buyer@example.com", purchaserID)
+	fs.seedActor("buyer@example.com", purchaserID)
 	_, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
 		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID)), programLine(fx.occurrenceID)))
 	if !errors.Is(err, errs.ErrInvalidItemType) || statusOf(err) != http.StatusBadRequest {
@@ -542,7 +524,7 @@ func TestCheckout_SecondPending409(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	purchaserID := uuid.New()
-	fs.actors.seed("buyer@example.com", purchaserID)
+	fs.seedActor("buyer@example.com", purchaserID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
 		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID))))
@@ -572,7 +554,7 @@ func TestCheckout_IntentFailureReverts(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	purchaserID := uuid.New()
-	fs.actors.seed("buyer@example.com", purchaserID)
+	fs.seedActor("buyer@example.com", purchaserID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, purchaserID,
 		pixInput(ticketLine(fx.ticketID, selfAttendee(purchaserID))))
@@ -613,7 +595,7 @@ func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 	// The attach failure itself is covered by the unit-level revert test;
 	// here we pin that a successful attach never cancels the intent.
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID,
 		pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID))))
 	if err != nil {
@@ -622,7 +604,7 @@ func TestCheckout_AttachFailureCancelsIntent(t *testing.T) {
 	if res.PayssageIntentID == nil {
 		t.Fatal("intent_id missing")
 	}
-	if got := fs.payssage.cancelCount(); got != 0 {
+	if got := fs.cancelCount(); got != 0 {
 		t.Fatalf("CancelIntent calls = %d, want 0 on the happy path", got)
 	}
 }
@@ -660,7 +642,7 @@ func TestCheckout_AlreadyHoldsTicket409(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
+	fs.seedActor("buyer@example.com", buyerID)
 
 	// Free order: approved + confirmed registration for the buyer.
 	freeTicket, err := r.TicketTypes.Create(context.Background(), &models.TicketType{
@@ -707,8 +689,8 @@ func TestCheckout_PendingReservationBlocks409(t *testing.T) {
 	})
 	fx := seedStore(t, r)
 	holderID := uuid.New()
-	fs.actors.seed("buyer@example.com", holderID)
-	fs.actors.seed("holder@example.com", holderID)
+	fs.seedActor("buyer@example.com", holderID)
+	fs.seedActor("holder@example.com", holderID)
 
 	// The holder reserves a paid ticket (pending registration).
 	_, err := ops.Checkout(context.Background(), fx.editionID, holderID,
@@ -737,8 +719,8 @@ func TestCheckout_Gifting_TwoTicketsSameType(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	recipientID := uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
-	fs.actors.seed("friend@example.com", recipientID)
+	fs.seedActor("buyer@example.com", buyerID)
+	fs.seedActor("friend@example.com", recipientID)
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(fx.ticketID, selfAttendee(buyerID)),
@@ -796,8 +778,8 @@ func TestCheckout_SameTicketTypeTwoAttendeesLastUnit(t *testing.T) {
 		t.Fatalf("seed ticket: %v", err)
 	}
 	buyerID, friendID := uuid.New(), uuid.New()
-	fs.actors.seed("buyer@example.com", buyerID)
-	fs.actors.seed("friend@example.com", friendID)
+	fs.seedActor("buyer@example.com", buyerID)
+	fs.seedActor("friend@example.com", friendID)
 
 	_, err = ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
 		ticketLine(lastUnit.ID, selfAttendee(buyerID)),

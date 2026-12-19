@@ -2,6 +2,7 @@ package certifications_test
 
 import (
 	"context"
+	"testing"
 	"uuid"
 
 	"univents/internal/authz"
@@ -9,6 +10,8 @@ import (
 	"univents/ports"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
@@ -21,14 +24,14 @@ func ownerCtx() context.Context {
 	})
 }
 
-// recordingJobs captures Enqueue calls (the emit endpoint's only job use).
-type recordingJobs struct {
-	inserted []libjobs.Job
-}
-
-func (r *recordingJobs) Enqueue(_ context.Context, job libjobs.Job) error {
-	r.inserted = append(r.inserted, job)
-	return nil
+// recordJobs is a Jobs whose captor holds every Enqueue (the emit
+// endpoint's only job use).
+func recordJobs(t *testing.T) (certifications.Jobs, matchers.ArgumentCaptor[libjobs.Job]) {
+	t.Helper()
+	jobs := mock.Mock[certifications.Jobs](mock.NewMockController(t))
+	inserted := mock.Captor[libjobs.Job]()
+	_ = mock.When(jobs.Enqueue(mock.AnyContext(), inserted.Capture())).ThenReturn(nil)
+	return jobs, inserted
 }
 
 // newOps builds a certifications Operations for the emit path: mocked

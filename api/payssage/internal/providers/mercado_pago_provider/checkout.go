@@ -88,7 +88,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 	var mpErr map[string]any
 
 	resp, err := p.postIdempotent(ctx, accessToken, checkoutIdempotencyKey(intent.ID.String()),
-		"https://api.mercadopago.com/v1/payments", body, &mpResp, &mpErr)
+		p.baseURL+"/v1/payments", body, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago create payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

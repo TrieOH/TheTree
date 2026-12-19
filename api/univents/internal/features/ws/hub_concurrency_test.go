@@ -15,7 +15,7 @@ import (
 // the live map, or unregister (map write) during iteration panics / races.
 // Run with -race: a data race here fails the test.
 func TestHubConcurrentNotifyAndDisconnect(t *testing.T) {
-	ops, _, purchases, notifier := newOps(t)
+	ops, _, purchases, fire := newOps(t)
 	p := seedPending(purchases)
 	ts := newServer(t, ops)
 
@@ -52,7 +52,7 @@ func TestHubConcurrentNotifyAndDisconnect(t *testing.T) {
 	// Notifications: each lands in a hub goroutine; between them the
 	// clients above are disconnecting (unregistering) concurrently.
 	for range 60 {
-		notifier.fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+		fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
 		time.Sleep(5 * time.Millisecond)
 	}
 	wg.Wait()
@@ -63,7 +63,7 @@ func TestHubConcurrentNotifyAndDisconnect(t *testing.T) {
 // send queue) while the notify goroutine is iterating — the exact case that
 // used to panic "concurrent map iteration and map write".
 func TestHubSlowClientDroppedWithoutPanic(t *testing.T) {
-	ops, _, purchases, notifier := newOps(t)
+	ops, _, purchases, fire := newOps(t)
 	p := seedPending(purchases)
 	ts := newServer(t, ops)
 
@@ -90,7 +90,7 @@ func TestHubSlowClientDroppedWithoutPanic(t *testing.T) {
 		// 60 rapid notifications: queue fills (buffer 32), drops fire,
 		// clients unregister — must not panic.
 		for range 60 {
-			notifier.fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
+			fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
 		}
 	}()
 

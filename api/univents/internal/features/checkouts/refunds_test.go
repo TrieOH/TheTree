@@ -20,25 +20,17 @@ import (
 )
 
 // newRefundOps builds the checkouts operations for the organizer surface
-// (refund plan B3) with a seeded event/edition and a fake payssage client.
-func newRefundOps(t *testing.T) (*testrepos.Repos, *checkouts.Operations, *fakes, fixture) {
+// (refund plan B3) with a seeded event/edition and a mocked payssage client.
+func newRefundOps(t *testing.T) (*testrepos.Repos, *checkouts.Operations, *seams, fixture) {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../db/migrations")
 	q := sqlc.New(pool)
 	tx := database.NewPGXTxRunner(pool)
 	r := testrepos.New(q)
 
-	ps := newFakePayssage(func(uuid.UUID, payssage.CreateIntentRequest) (*payssage.Intent, error) {
+	fs := newSeams(t, func(uuid.UUID, payssage.CreateIntentRequest) (*payssage.Intent, error) {
 		return &payssage.Intent{Status: payssage.IntentStatusSucceeded}, nil
 	})
-	fs := &fakes{
-		badges:   &fakeBadges{},
-		notifier: &fakeNotifier{},
-		jobs:     &fakeJobs{},
-		tokens:   &fakeTokens{},
-		payssage: ps,
-		actors:   newFakeActors(),
-	}
 	ops := checkouts.New(checkouts.Deps{
 		Purchases:        r.Purchases,
 		Editions:         r.Editions,
@@ -51,7 +43,7 @@ func newRefundOps(t *testing.T) (*testrepos.Repos, *checkouts.Operations, *fakes
 		Notifier:         fs.notifier,
 		Jobs:             fs.jobs,
 		Tx:               tx,
-		Payssage:         ps,
+		Payssage:         fs.payssage,
 		WalletID:         walletID,
 		Tokens:           fs.tokens,
 		Actors:           fs.actors,
@@ -82,8 +74,8 @@ func TestRefundPurchase_OwnerInitiatesRefund(t *testing.T) {
 	if got.Status != models.PurchaseStatusApproved {
 		t.Fatalf("purchase status = %s, want approved (webhook flips)", got.Status)
 	}
-	if fs.payssage.refundCount() != 1 {
-		t.Fatalf("payssage refunds = %d, want 1", fs.payssage.refundCount())
+	if fs.refundCount() != 1 {
+		t.Fatalf("payssage refunds = %d, want 1", fs.refundCount())
 	}
 	dbPurchase, err := r.Purchases.GetByID(context.Background(), purchase.ID)
 	if err != nil {
@@ -123,8 +115,8 @@ func TestRefundPurchase_Guards(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error for non-member")
 		}
-		if fs.payssage.refundCount() != 0 {
-			t.Fatalf("payssage refunds = %d, want 0", fs.payssage.refundCount())
+		if fs.refundCount() != 0 {
+			t.Fatalf("payssage refunds = %d, want 0", fs.refundCount())
 		}
 	})
 }

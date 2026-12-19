@@ -17,7 +17,7 @@ import (
 	"univents/ports"
 )
 
-// EmailSender is the SMTP send seam. Satisfied by *email.Client; faked in
+// EmailSender is the SMTP send seam. Satisfied by *email.Client; mocked in
 // tests.
 type EmailSender interface {
 	Send(ctx context.Context, msg email.Message) error

@@ -20,55 +20,8 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
-
-// ── fakes ────────────────────────────────────────────────────────────────
-
-type fakeAvailability struct {
-	mu    sync.Mutex
-	items []models.ItemAvailability
-}
-
-func (f *fakeAvailability) Availability(context.Context, uuid.UUID) ([]models.ItemAvailability, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]models.ItemAvailability(nil), f.items...), nil
-}
-
-func (f *fakeAvailability) set(items []models.ItemAvailability) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.items = items
-}
-
-type fakeEditions struct{ editionID uuid.UUID }
-
-func (f *fakeEditions) GetByID(_ context.Context, id uuid.UUID) (*models.Edition, error) {
-	if id != f.editionID {
-		return nil, database.ErrNotFound
-	}
-	return &models.Edition{ID: id}, nil
-}
-
-type fakeNotifier struct {
-	mu       sync.Mutex
-	handlers []func(payload string)
-}
-
-func (f *fakeNotifier) Subscribe(_ string, handler func(payload string)) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.handlers = append(f.handlers, handler)
-}
-
-func (f *fakeNotifier) fire(payload string) {
-	f.mu.Lock()
-	handlers := append([]func(string){}, f.handlers...)
-	f.mu.Unlock()
-	for _, h := range handlers {
-		h(payload)
-	}
-}
 
 // ── raw TCP SSE client ───────────────────────────────────────────────────
 
@@ -156,19 +109,49 @@ func (c *sseClient) readEvent(t *testing.T) (event, bool) {
 
 // ── tests ────────────────────────────────────────────────────────────────
 
-func newStore(t *testing.T, editionID uuid.UUID) (*store.Operations, *fakeAvailability, *fakeNotifier) {
+// newStore wires the store over Mockio seams for one known edition. It
+// returns setAvail, which sets what the availability read answers from then
+// on, and fire, which replays a payload to the store the way LISTEN/NOTIFY
+// would.
+func newStore(t *testing.T, editionID uuid.UUID) (*store.Operations, func([]models.ItemAvailability), func(payload string)) {
 	t.Helper()
-	avail := &fakeAvailability{}
-	notifier := &fakeNotifier{}
-	ops := store.New(store.Deps{Avail: avail, Editions: &fakeEditions{editionID: editionID}, Notifier: notifier})
-	return ops, avail, notifier
+	ctrl := mock.NewMockController(t)
+
+	var mu sync.Mutex
+	var current []models.ItemAvailability
+	setAvail := func(items []models.ItemAvailability) {
+		mu.Lock()
+		defer mu.Unlock()
+		current = items
+	}
+	avail := mock.Mock[store.AvailabilityReader](ctrl)
+	_ = mock.When(avail.Availability(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenAnswer(func([]any) []any {
+		mu.Lock()
+		defer mu.Unlock()
+		return []any{append([]models.ItemAvailability(nil), current...), nil}
+	})
+
+	editions := mock.Mock[store.EditionRepo](ctrl)
+	_ = mock.When(editions.GetByID(mock.AnyContext(), mock.Equal(editionID))).ThenReturn(&models.Edition{ID: editionID}, nil)
+	_ = mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
+
+	notifier := mock.Mock[store.Notifier](ctrl)
+	ops := store.New(store.Deps{Avail: avail, Editions: editions, Notifier: notifier})
+	handlers := mock.Captor[func(string)]()
+	mock.Verify(notifier, mock.Once()).Subscribe(mock.Any[string](), handlers.Capture())
+	fire := func(payload string) {
+		for _, h := range handlers.Values() {
+			h(payload)
+		}
+	}
+	return ops, setAvail, fire
 }
 
 func TestStock(t *testing.T) {
 	editionID := uuid.New()
-	ops, avail, _ := newStore(t, editionID)
+	ops, setAvail, _ := newStore(t, editionID)
 	ticketID, variantID := uuid.New(), uuid.New()
-	avail.set([]models.ItemAvailability{
+	setAvail([]models.ItemAvailability{
 		{ItemType: models.PurchaseItemTypeTicket, ItemID: ticketID, BaseQuantity: new(int(10)), ReservedQuantity: 3},
 		{ItemType: models.PurchaseItemTypeProduct, ItemID: variantID, BaseQuantity: nil, ReservedQuantity: 0}, // unlimited
 	})
@@ -208,9 +191,9 @@ func TestStockUnknownEdition(t *testing.T) {
 
 func TestSSESnapshotShape(t *testing.T) {
 	editionID := uuid.New()
-	ops, avail, _ := newStore(t, editionID)
+	ops, setAvail, _ := newStore(t, editionID)
 	ticketID, variantID, occurrenceID := uuid.New(), uuid.New(), uuid.New()
-	avail.set([]models.ItemAvailability{
+	setAvail([]models.ItemAvailability{
 		{ItemType: models.PurchaseItemTypeTicket, ItemID: ticketID, BaseQuantity: new(int(10)), ReservedQuantity: 3},
 		{ItemType: models.PurchaseItemTypeProduct, ItemID: variantID, BaseQuantity: nil, ReservedQuantity: 0}, // unlimited
 		{ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: occurrenceID, BaseQuantity: new(int(5)), ReservedQuantity: 0},
@@ -264,10 +247,10 @@ func TestSSESnapshotShape(t *testing.T) {
 
 func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
 	editionID := uuid.New()
-	ops, avail, notifier := newStore(t, editionID)
+	ops, setAvail, fire := newStore(t, editionID)
 	itemID := uuid.New()
 	// Publisher says nothing about numbers — the relay must re-query.
-	avail.set([]models.ItemAvailability{
+	setAvail([]models.ItemAvailability{
 		{ItemType: models.PurchaseItemTypeTicket, ItemID: itemID, BaseQuantity: new(int(10)), ReservedQuantity: 0},
 	})
 
@@ -283,7 +266,7 @@ func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
 
 	// A purchase reserves 4 units → the relay re-reads and broadcasts the
 	// recomputed number (10-4=6), never a publisher-provided value.
-	avail.set([]models.ItemAvailability{
+	setAvail([]models.ItemAvailability{
 		{ItemType: models.PurchaseItemTypeTicket, ItemID: itemID, BaseQuantity: new(int(10)), ReservedQuantity: 4},
 	})
 	raw, _ := json.Marshal(notify.StockNotification{
@@ -291,7 +274,7 @@ func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
 		EditionID: editionID,
 		ItemIDs:   []uuid.UUID{itemID},
 	})
-	notifier.fire(string(raw))
+	fire(string(raw))
 
 	ev, ok := c.readEvent(t)
 	if !ok {
@@ -339,8 +322,8 @@ func headToMap(head []string) map[string]string {
 // work).
 func TestSSECORSHeaders(t *testing.T) {
 	editionID := uuid.New()
-	ops, avail, _ := newStore(t, editionID)
-	avail.set(nil)
+	ops, setAvail, _ := newStore(t, editionID)
+	setAvail(nil)
 
 	// Simulate rs/cors handleActualRequest with AllowCredentials: true.
 	origin := "http://localhost:3002"
@@ -383,8 +366,8 @@ func TestSSECORSHeaders(t *testing.T) {
 // origin must get no Allow-Origin header (the browser still blocks it).
 func TestSSECORSViaHarnessMiddleware(t *testing.T) {
 	editionID := uuid.New()
-	ops, avail, _ := newStore(t, editionID)
-	avail.set(nil)
+	ops, setAvail, _ := newStore(t, editionID)
+	setAvail(nil)
 
 	cors := httpserver.CORS("http://localhost:3002", "") // CORS_ALLOWED_ORIGINS in .env
 	ts := httptest.NewServer(cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -427,8 +410,8 @@ func TestSSEKeepalive(t *testing.T) {
 	defer store.SetSseKeepaliveInterval(old)
 
 	editionID := uuid.New()
-	ops, avail, _ := newStore(t, editionID)
-	avail.set(nil)
+	ops, setAvail, _ := newStore(t, editionID)
+	setAvail(nil)
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ops.ServeStream(w, r, editionID)

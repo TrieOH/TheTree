@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
 
 	"net/http"
 
@@ -129,9 +130,9 @@ func seedActivity(t *testing.T, r *testrepos.Repos) fixture {
 	return fx
 }
 
-func newOps(t *testing.T, r *testrepos.Repos, pool *pgxpool.Pool) (*programs.Operations, *recordingNotifier) {
+func newOps(t *testing.T, r *testrepos.Repos, pool *pgxpool.Pool) (*programs.Operations, matchers.ArgumentCaptor[string]) {
 	t.Helper()
-	notifier := &recordingNotifier{}
+	notifier, notified := recordNotify(t)
 	ops := programs.New(programs.Deps{
 		Events:         r.Events,
 		Editions:       r.Editions,
@@ -144,17 +145,17 @@ func newOps(t *testing.T, r *testrepos.Repos, pool *pgxpool.Pool) (*programs.Ope
 		Notifier:       notifier,
 		Tx:             database.NewPGXTxRunner(pool),
 	})
-	return ops, notifier
+	return ops, notified
 }
 
 // newDB wires the real repos on a disposable Postgres running the real
 // migrations, and the operations with the real tx runner.
-func newDB(t *testing.T) (*testrepos.Repos, *programs.Operations, *recordingNotifier, *pgxpool.Pool) {
+func newDB(t *testing.T) (*testrepos.Repos, *programs.Operations, matchers.ArgumentCaptor[string], *pgxpool.Pool) {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../db/migrations")
 	r := testrepos.New(sqlc.New(pool))
-	ops, notifier := newOps(t, r, pool)
-	return r, ops, notifier, pool
+	ops, notified := newOps(t, r, pool)
+	return r, ops, notified, pool
 }
 
 // TestActivityRegistration_Lifecycle pins the full self-service loop on the
@@ -163,7 +164,7 @@ func newDB(t *testing.T) (*testrepos.Repos, *programs.Operations, *recordingNoti
 // ledger) → staff marks attendance → the attendee's de-registration is
 // locked (409).
 func TestActivityRegistration_Lifecycle(t *testing.T) {
-	r, ops, notifier, pool := newDB(t)
+	r, ops, notified, pool := newDB(t)
 	fx := seedActivity(t, r)
 
 	partA := mustRegister(t, ops, fx.occurrenceID, fx.attendeeA)
@@ -194,13 +195,13 @@ func TestActivityRegistration_Lifecycle(t *testing.T) {
 	mustDeregister(t, ops, fx.occurrenceID, fx.attendeeA)
 
 	// Every write published a stock delta for the occurrence.
-	for _, p := range notifier.stockPayloads() {
+	for _, p := range stockPayloads(notified) {
 		if p.ItemIDs[0] != fx.occurrenceID {
 			t.Fatalf("stock delta = %+v, want occurrence %s", p, fx.occurrenceID)
 		}
 	}
-	if len(notifier.stockPayloads()) < 4 {
-		t.Fatalf("want ≥4 stock deltas (register×2, deregister×2), got %d", len(notifier.stockPayloads()))
+	if len(stockPayloads(notified)) < 4 {
+		t.Fatalf("want ≥4 stock deltas (register×2, deregister×2), got %d", len(stockPayloads(notified)))
 	}
 }
 
@@ -295,7 +296,7 @@ func seedCheckpoint(t *testing.T, r *testrepos.Repos) fixture {
 // attendee shows up on the staff surface, and no stock delta is published
 // (check-in does not move availability).
 func TestCheckpointCheckIn_Lifecycle(t *testing.T) {
-	r, ops, notifier, pool := newDB(t)
+	r, ops, notified, pool := newDB(t)
 	fx := seedCheckpoint(t, r)
 
 	part, err := ops.CheckIn(context.Background(), fx.checkpointOccurrenceID, fx.attendeeA, fx.staffID)
@@ -330,8 +331,8 @@ func TestCheckpointCheckIn_Lifecycle(t *testing.T) {
 	}
 
 	// No stock delta: check-in never moves availability.
-	if len(notifier.stockPayloads()) != 0 {
-		t.Fatalf("stock payloads = %+v, want none", notifier.stockPayloads())
+	if len(stockPayloads(notified)) != 0 {
+		t.Fatalf("stock payloads = %+v, want none", stockPayloads(notified))
 	}
 }
 

@@ -2,38 +2,20 @@ package jobs_test
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/ovechkin-dm/mockio/v2/matchers"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 
 	"univents/internal/features/checkouts/jobs"
 	"univents/internal/sqlc"
 	"univents/internal/testrepos"
 	"univents/models"
 )
-
-// recordingNotifier records NOTIFY payloads (stock deltas + purchase event).
-type recordingNotifier struct {
-	mu       sync.Mutex
-	payloads []string
-}
-
-func (n *recordingNotifier) Notify(_ context.Context, _ string, payload string) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.payloads = append(n.payloads, payload)
-	return nil
-}
-
-func (n *recordingNotifier) count() int {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return len(n.payloads)
-}
 
 // seedExpiring seeds a pending purchase with one materialized row of each
 // type (the split-7 checkout shape) and returns it with its items.
@@ -142,15 +124,19 @@ func seedExpiring(t *testing.T, r *testrepos.Repos, status models.PurchaseStatus
 	return purchase, items
 }
 
-func newWorker(t *testing.T) (*testrepos.Repos, *jobs.ExpirePurchaseWorker, *recordingNotifier) {
+// newWorker returns the worker and the captor of its NOTIFY payloads (stock
+// deltas + purchase event).
+func newWorker(t *testing.T) (*testrepos.Repos, *jobs.ExpirePurchaseWorker, matchers.ArgumentCaptor[string]) {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../../db/migrations")
 	q := sqlc.New(pool)
 	tx := database.NewPGXTxRunner(pool)
 	r := testrepos.New(q)
-	notifier := &recordingNotifier{}
+	notifier := mock.Mock[jobs.Notifier](mock.NewMockController(t))
+	notified := mock.Captor[string]()
+	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Any[string](), notified.Capture())).ThenReturn(nil)
 	w := jobs.NewExpirePurchaseWorker(r.Purchases, r.Registrations, r.Products, notifier, tx)
-	return r, w, notifier
+	return r, w, notified
 }
 
 func run(t *testing.T, w *jobs.ExpirePurchaseWorker, purchaseID uuid.UUID) error {
@@ -162,7 +148,7 @@ func run(t *testing.T, w *jobs.ExpirePurchaseWorker, purchaseID uuid.UUID) error
 // materialized rows flipped (registrations/product_purchases → expired),
 // stock freed, notifications fired.
 func TestExpire_PendingExpires(t *testing.T) {
-	r, w, notifier := newWorker(t)
+	r, w, notified := newWorker(t)
 	purchase, items := seedExpiring(t, r, models.PurchaseStatusPending)
 
 	err := run(t, w, purchase.ID)
@@ -209,15 +195,15 @@ func TestExpire_PendingExpires(t *testing.T) {
 		}
 	}
 
-	if notifier.count() != 2 {
-		t.Fatalf("notifications = %d, want 2 (stock + purchase.expired)", notifier.count())
+	if len(notified.Values()) != 2 {
+		t.Fatalf("notifications = %d, want 2 (stock + purchase.expired)", len(notified.Values()))
 	}
 }
 
 // TestExpire_ApprovedIsNoOp pins the backstop contract: a purchase already
 // approved (webhook won the race; the job cancel missed) is left alone.
 func TestExpire_ApprovedIsNoOp(t *testing.T) {
-	r, w, notifier := newWorker(t)
+	r, w, notified := newWorker(t)
 	purchase, items := seedExpiring(t, r, models.PurchaseStatusApproved)
 
 	err := run(t, w, purchase.ID)
@@ -239,8 +225,8 @@ func TestExpire_ApprovedIsNoOp(t *testing.T) {
 	if reg.Status != models.RegistrationStatusPending {
 		t.Fatalf("registration = %s, want pending (untouched)", reg.Status)
 	}
-	if notifier.count() != 0 {
-		t.Fatalf("notifications = %d, want 0 for a no-op", notifier.count())
+	if len(notified.Values()) != 0 {
+		t.Fatalf("notifications = %d, want 0 for a no-op", len(notified.Values()))
 	}
 }
 
@@ -273,13 +259,13 @@ func TestExpire_DoubleRunIsIdempotent(t *testing.T) {
 // checkout leaves a job for a purchase that never existed — a no-op, not a
 // retry.
 func TestExpire_MissingPurchaseIsNoOp(t *testing.T) {
-	_, w, notifier := newWorker(t)
+	_, w, notified := newWorker(t)
 
 	err := run(t, w, uuid.New())
 	if err != nil {
 		t.Fatalf("expire missing purchase: %v, want nil", err)
 	}
-	if got := notifier.count(); got != 0 {
+	if got := len(notified.Values()); got != 0 {
 		t.Fatalf("notifications = %d, want 0", got)
 	}
 }

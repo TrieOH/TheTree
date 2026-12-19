@@ -4,15 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 	"uuid"
 
 	"payssage/errs"
-	"payssage/internal/config"
 	"payssage/models"
-
-	"resty.dev/v3"
 )
 
 func refundTestIntent(walletID uuid.UUID) *models.Intent {
@@ -29,19 +27,8 @@ func refundTestIntent(walletID uuid.UUID) *models.Intent {
 // leaves the intent status untouched (the payment.refunded webhook confirms).
 func TestRefund_SendsFullRefund(t *testing.T) {
 	walletID := uuid.New()
-	stub := &stubRoundTripper{
-		body: `{"id": 987654321, "status": "approved", "status_detail": "refunded", "amount": 1000.0}`,
-		req:  make(chan map[string]any, 1),
-		url:  make(chan string, 1),
-	}
-	p := &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    &fakeSellers{seller: testSeller(walletID)},
-		wallets:    &fakeWallets{wallet: &models.Wallet{ID: walletID, FeeBps: 500}},
-		httpClient: resty.New().SetTransport(stub),
-	}
+	mp := newMP(t, created(`{"id": 987654321, "status": "approved", "status_detail": "refunded", "amount": 1000.0}`))
+	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
 
 	intent := refundTestIntent(walletID)
 	err := p.Refund(context.Background(), intent)
@@ -49,10 +36,14 @@ func TestRefund_SendsFullRefund(t *testing.T) {
 		t.Fatalf("Refund: %v", err)
 	}
 
-	if got := <-stub.url; got != "/v1/payments/174515095132/refunds" {
-		t.Errorf("refund URL = %q, want /v1/payments/174515095132/refunds", got)
+	req := mp.last(t)
+	if req.method != http.MethodPost || req.path != "/v1/payments/174515095132/refunds" {
+		t.Errorf("refund = %s %s, want POST /v1/payments/174515095132/refunds", req.method, req.path)
 	}
-	body := <-stub.req
+	if req.header.Get("Authorization") != "Bearer TEST_SELLER_AT" {
+		t.Errorf("refund Authorization = %q, want the seller's token", req.header.Get("Authorization"))
+	}
+	body := req.body
 	if len(body) != 0 {
 		t.Errorf("refund body = %v, want empty (full refund)", body)
 	}
@@ -78,14 +69,8 @@ func TestRefund_SendsFullRefund(t *testing.T) {
 
 func TestRefund_NoTransactionIDConflicts(t *testing.T) {
 	walletID := uuid.New()
-	p := &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    &fakeSellers{seller: testSeller(walletID)},
-		wallets:    &fakeWallets{wallet: &models.Wallet{ID: walletID, FeeBps: 500}},
-		httpClient: resty.New().SetTransport(&stubRoundTripper{body: "{}"}),
-	}
+	mp := newMP(t, created("{}"))
+	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	// Valid provider_data JSON but no transaction id — the real pre-checkout
@@ -95,6 +80,9 @@ func TestRefund_NoTransactionIDConflicts(t *testing.T) {
 	if !errors.Is(err, errs.ErrNoTransactionToRefund) {
 		t.Fatalf("expected conflict for missing transaction id, got %v", err)
 	}
+	if n := len(mp.all()); n != 0 {
+		t.Fatalf("no refund may reach MercadoPago, got %d requests", n)
+	}
 }
 
 func TestRefund_RevokedSellerConflicts(t *testing.T) {
@@ -102,17 +90,14 @@ func TestRefund_RevokedSellerConflicts(t *testing.T) {
 	seller := testSeller(walletID)
 	revokedAt := time.Now()
 	seller.RevokedAt = &revokedAt
-	p := &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN"},
-		intents:    fakeIntents{},
-		collectors: fakeCollectors{},
-		sellers:    &fakeSellers{seller: seller},
-		wallets:    &fakeWallets{wallet: &models.Wallet{ID: walletID, FeeBps: 500}},
-		httpClient: resty.New().SetTransport(&stubRoundTripper{body: "{}"}),
-	}
+	mp := newMP(t, created("{}"))
+	p := newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
 
 	err := p.Refund(context.Background(), refundTestIntent(walletID))
 	if !errors.As(err, new(*errs.SellerRevokedError)) {
 		t.Fatalf("expected conflict for revoked seller, got %v", err)
+	}
+	if n := len(mp.all()); n != 0 {
+		t.Fatalf("no refund may reach MercadoPago, got %d requests", n)
 	}
 }
