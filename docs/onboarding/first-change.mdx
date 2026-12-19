@@ -102,7 +102,7 @@ func (repo *Repo) Rename(ctx context.Context, id uuid.UUID, name string) (*model
 
 The operations reach the repo through an interface, the port. Add the same method to `ProjectRepo` in `api/identityx/ports/project.go`.
 
-Some tests use their own fake `ProjectRepo`. Run `go vet ./...`: it lists each fake that is now missing the method. Add it there too.
+Tests mock the port with Mockio, which builds the mock from the interface, so there's nothing else to update.
 
 ### Write the logic
 
@@ -140,7 +140,7 @@ If `ts gen` can't match an operation, it names it and the reason. Then write tha
 
 ### Test it
 
-Unit tests sit next to the code they test and mock the repos with mockio. `internal/features/authn/register_tos_test.go` is a good one to copy from. Tests that need a real database go in files ending in `_integration_test.go`.
+Unit tests sit next to the code they test and mock the repos with Mockio, never a fake written by hand. `internal/features/authn/register_tos_test.go` is a good one to copy from. Tests that need a real database go in files ending in `_integration_test.go`.
 
 ```sh
 just test identityx       # unit tests
