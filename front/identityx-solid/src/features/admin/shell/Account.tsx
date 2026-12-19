@@ -1,5 +1,9 @@
 import { useQuery } from "@trieoh/front-core-solid";
-import { organizationsQueryOptions } from "@/features/organizations/api";
+import {
+  organizationProjectsQueryOptions,
+  organizationsQueryOptions,
+} from "@/features/organizations/api";
+import { projectsQueryOptions } from "@/features/projects/api";
 import Check from "~icons/lucide/check";
 import Search from "~icons/lucide/search";
 import ChevronDown from "~icons/lucide/chevron-down";
@@ -130,6 +134,12 @@ export function Account(props: {
               <Link
                 to="/admin/projects"
                 onClick={close}
+                onMouseEnter={() =>
+                  void appQueryClient.query(projectsQueryOptions()).catch(() => {})
+                }
+                onFocus={() =>
+                  void appQueryClient.query(projectsQueryOptions()).catch(() => {})
+                }
                 class={row}
                 aria-current={!props.organizationId ? "true" : undefined}
                 activeOptions={{ exact: true }}
@@ -188,30 +198,39 @@ export function Account(props: {
                   </p>
                 </Show>
                 <For each={matches()}>
-                  {(org) => (
-                    <Link
-                      to="/admin/$organizationID"
-                      params={{ organizationID: org.id }}
-                      onClick={close}
-                      class={row}
-                      aria-current={
-                        props.organizationId === org.id ? "true" : undefined
-                      }
-                    >
-                      <OrganizationAvatar name={org.name} />
-                      <span class="min-w-0 flex-1" title={org.name}>
-                        <span class="block truncate font-medium">
-                          {org.name}
+                  {(org) => {
+                    const prefetchOrg = () => {
+                      void appQueryClient
+                        .query(organizationProjectsQueryOptions(org.id))
+                        .catch(() => {});
+                    };
+                    return (
+                      <Link
+                        to="/admin/$organizationID"
+                        params={{ organizationID: org.id }}
+                        onClick={close}
+                        onMouseEnter={prefetchOrg}
+                        onFocus={prefetchOrg}
+                        class={row}
+                        aria-current={
+                          props.organizationId === org.id ? "true" : undefined
+                        }
+                      >
+                        <OrganizationAvatar name={org.name} />
+                        <span class="min-w-0 flex-1" title={org.name}>
+                          <span class="block truncate font-medium">
+                            {org.name}
+                          </span>
+                          <span class="block truncate text-xs text-muted-foreground">
+                            @{org.slug}
+                          </span>
                         </span>
-                        <span class="block truncate text-xs text-muted-foreground">
-                          @{org.slug}
-                        </span>
-                      </span>
-                      <Show when={props.organizationId === org.id}>
-                        <Check class="size-4 text-accent" />
-                      </Show>
-                    </Link>
-                  )}
+                        <Show when={props.organizationId === org.id}>
+                          <Check class="size-4 text-accent" />
+                        </Show>
+                      </Link>
+                    );
+                  }}
                 </For>
               </div>
               <Link

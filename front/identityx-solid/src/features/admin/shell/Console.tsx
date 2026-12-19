@@ -9,7 +9,9 @@ import Menu from "~icons/lucide/menu";
 import ChevronDown from "~icons/lucide/chevron-down";
 import Check from "~icons/lucide/check";
 import { Mark } from "@/features/home/Brand";
+import { projectActorsQueryOptions } from "@/features/projects/api";
 import { ThemeToggle } from "@/features/ThemeToggle";
+import { appQueryClient } from "@/shared/lib/query-client";
 
 export function Console(props: ParentProps<AdminShellState>) {
   const [mobile, setMobile] = createSignal(false);
@@ -75,21 +77,30 @@ export function Console(props: ParentProps<AdminShellState>) {
                     </p>
                     <div class="max-h-64 overflow-auto">
                       <For keyed each={props.projects ?? []}>
-                        {(item) => (
-                          <Link
-                            to="/admin/projects/$projectID"
-                            params={{ projectID: item.id }}
-                            search={{ org: props.organizationId }}
-                            onClick={() => close()}
-                            class="flex items-center gap-2.5 rounded-md px-2.5 py-2 hover:bg-muted"
-                          >
-                            <Avatar size="sm" name={item.name} />
-                            <span class="truncate">{item.name}</span>
-                            <Show when={item.id === project().id}>
-                              <Check class="ml-auto size-4 text-accent" />
-                            </Show>
-                          </Link>
-                        )}
+                        {(item) => {
+                          const prefetchProject = () => {
+                            void appQueryClient
+                              .query(projectActorsQueryOptions(item.id))
+                              .catch(() => {});
+                          };
+                          return (
+                            <Link
+                              to="/admin/projects/$projectID"
+                              params={{ projectID: item.id }}
+                              search={{ org: props.organizationId }}
+                              onClick={() => close()}
+                              onMouseEnter={prefetchProject}
+                              onFocus={prefetchProject}
+                              class="flex items-center gap-2.5 rounded-md px-2.5 py-2 hover:bg-muted"
+                            >
+                              <Avatar size="sm" name={item.name} />
+                              <span class="truncate">{item.name}</span>
+                              <Show when={item.id === project().id}>
+                                <Check class="ml-auto size-4 text-accent" />
+                              </Show>
+                            </Link>
+                          );
+                        }}
                       </For>
                     </div>
                   </>
