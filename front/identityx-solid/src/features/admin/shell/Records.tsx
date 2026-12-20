@@ -114,7 +114,7 @@ export function Records<T>(props: {
             <>
               {props.grid.leading()}
               <For keyed each={rows}>
-                {props.grid.card}
+                {(item) => <>{props.grid!.card(item)}</>}
               </For>
             </>
           ) : (
