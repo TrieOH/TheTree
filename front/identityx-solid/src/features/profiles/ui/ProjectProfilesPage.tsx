@@ -182,8 +182,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
       const status = httpStatus(err);
       toast.error(
         httpMessage(err) ??
-          (status === 403
-            ? "You don’t have permission to update the profile schema."
+          (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to update the profile schema."
             : "Could not save profile schema. Please try again."),
       );
     } finally {

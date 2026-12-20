@@ -26,8 +26,7 @@ export function DeleteOAuthProviderDialog(props: {
       const status = httpStatus(err);
       toast.error(
         httpMessage(err) ??
-          (status === 403
-            ? "You don’t have permission to remove OAuth providers."
+          (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to remove OAuth providers."
             : "Could not remove OAuth provider. Please try again."),
       );
     } finally {

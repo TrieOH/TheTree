@@ -23,6 +23,7 @@ export function projectApiKeysQueryOptions(projectId: string) {
           throw new PanelError(
             "Only project owners and admins can view API keys.",
           );
+        if (status === 404) throw new PanelError("Not found or no access.");
         if (status === 405)
           throw new PanelError(
             "This IdentityX server does not support listing API keys. Update the server and retry.",

@@ -29,8 +29,7 @@ export function ResetEmailTemplateDialog(props: {
       const status = httpStatus(err);
       toast.error(
         httpMessage(err) ??
-          (status === 403
-            ? "You don’t have permission to reset email templates."
+          (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to reset email templates."
             : "Could not reset this template. Please try again."),
       );
     } finally {

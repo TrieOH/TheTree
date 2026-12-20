@@ -166,8 +166,7 @@ export function EmailTemplateEditor(props: {
       const status = httpStatus(err);
       toast.error(
         httpMessage(err) ??
-        (status === 403
-          ? "You don’t have permission to edit email templates."
+        (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to edit email templates."
           : "Could not save this template. Please try again."),
       );
     } finally {

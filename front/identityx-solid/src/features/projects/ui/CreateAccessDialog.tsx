@@ -84,8 +84,7 @@ export function CreateAccessDialog(props: {
       const status = httpStatus(err);
       const message =
         httpMessage(err) ??
-        (status === 403
-          ? "You don’t have permission to do this."
+        (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to do this."
           : status === 409
             ? "This entry already exists."
             : "Could not create this " +

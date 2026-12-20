@@ -95,8 +95,7 @@ export function CreateDialog(
       const status = httpStatus(err);
       const message =
         httpMessage(err) ??
-        (status === 403
-          ? "You don’t have permission to create this " + props.kind + "."
+        (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to create this " + props.kind + "."
           : status === 409
             ? "These details are already in use. Check the slug and domain."
             : status === 400

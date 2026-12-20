@@ -71,8 +71,7 @@ export function AddMemberDialog(
           ? "Resource not found or you no longer have access."
           : status === 409
             ? `Already a member or invitation pending. Check the 50 pending invitation limit.`
-            : status === 403
-              ? "You don’t have permission to invite members."
+            : status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to invite members."
               : "Could not send invitation. Please try again.");
       toast.error(message);
     } finally {

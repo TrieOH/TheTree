@@ -89,8 +89,7 @@ export function OAuthProviderDialog(props: {
         const status = httpStatus(err);
         toast.error(
           httpMessage(err) ??
-            (status === 403
-              ? "You don’t have permission to update OAuth providers."
+            (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to update OAuth providers."
               : "Could not update OAuth provider. Please try again."),
         );
       } finally {
@@ -131,8 +130,7 @@ export function OAuthProviderDialog(props: {
         httpMessage(err) ??
           (status === 409
             ? "This provider is already configured for this project."
-            : status === 403
-              ? "You don’t have permission to configure OAuth providers."
+            : status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to configure OAuth providers."
               : "Could not configure OAuth provider. Please try again."),
       );
     } finally {
