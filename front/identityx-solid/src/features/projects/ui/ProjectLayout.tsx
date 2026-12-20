@@ -1,6 +1,6 @@
 import { Link, Outlet } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Button } from "@trieoh/ui-solid";
+import { Button, Skeleton } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import ArrowLeft from "~icons/lucide/arrow-left";
@@ -85,7 +85,10 @@ export function ProjectLayout(props: {
         </div>
       }
     >
-      <Show when={currentProject()}>
+      <Show
+        when={currentProject()}
+        fallback={<Skeleton class="h-44 w-full rounded-xl" />}
+      >
         <Outlet />
       </Show>
     </Show>

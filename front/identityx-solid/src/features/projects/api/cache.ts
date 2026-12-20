@@ -35,10 +35,20 @@ export function syncProjectCaches(
 export function removeProjectFromCaches(
   queryClient: QueryClient,
   projectId: string,
+  organizationId?: string | null,
 ) {
+  const removeProject = (projects: Project[] | undefined) =>
+    projects?.filter((item) => item.id !== projectId);
+
   queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) });
   queryClient.setQueriesData<Project[]>(
     { queryKey: projectKeys.lists() },
-    (prev) => prev?.filter((item) => item.id !== projectId),
+    removeProject,
   );
+  if (organizationId) {
+    queryClient.setQueryData<Project[]>(
+      organizationKeys.projects(organizationId),
+      removeProject,
+    );
+  }
 }

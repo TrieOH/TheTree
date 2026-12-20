@@ -3,7 +3,8 @@ import type { Project } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, toast } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
 import { httpMessage } from "@/features/admin/shell/errors";
-import { updateCachedProject } from "../model";
+import { syncProjectCaches } from "@/features/projects/api/cache";
+import { appQueryClient } from "@/shared/lib/query-client";
 
 export function RemoveDomainDialog(props: {
   project: Project;
@@ -16,8 +17,10 @@ export function RemoveDomainDialog(props: {
     if (removing()) return;
     setRemoving(true);
     try {
-      await removeProjectDomain(props.project.id);
-      updateCachedProject(
+      const result = await removeProjectDomain(props.project.id);
+      if (result.status !== 204) throw result;
+      syncProjectCaches(
+        appQueryClient,
         {
           ...props.project,
           domain: null,

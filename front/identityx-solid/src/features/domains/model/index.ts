@@ -3,9 +3,6 @@ import {
   minLength,
   Schema,
 } from "@trieoh/front-core-solid/effect-schema";
-import type { Project } from "@trieoh/identityx-api/schemas";
-import { syncProjectCaches } from "@/features/projects/api/cache";
-import { appQueryClient } from "@/shared/lib/query-client";
 
 export const domainSchema = createSchema(
   Schema.Struct({
@@ -14,13 +11,6 @@ export const domainSchema = createSchema(
     ),
   }),
 );
-
-export function updateCachedProject(
-  updated: Project,
-  organizationId?: string,
-) {
-  syncProjectCaches(appQueryClient, updated, organizationId);
-}
 
 export function formatTimestamp(value?: string | null): string | undefined {
   if (!value) return undefined;

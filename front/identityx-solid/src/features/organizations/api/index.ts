@@ -10,7 +10,6 @@ import type {
   OrganizationMember,
   Project,
 } from "@trieoh/identityx-api/schemas";
-import { projectKeys } from "@/features/projects/api/query-keys";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { organizationKeys } from "./query-keys";
 
@@ -67,12 +66,6 @@ export function organizationProjectsQueryOptions(organizationId: string) {
         throw new Error("Could not load organization projects.");
       return result.data.items;
     },
-    initialData: () => {
-      const all = appQueryClient.getQueryData<Project[]>(projectKeys.lists());
-      return all?.filter((p) => p.organization_id === organizationId);
-    },
-    initialDataUpdatedAt: () =>
-      appQueryClient.getQueryState(projectKeys.lists())?.dataUpdatedAt,
   };
 }
 

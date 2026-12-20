@@ -19,23 +19,21 @@ import Save from "~icons/lucide/save";
 import Trash2 from "~icons/lucide/trash-2";
 import { accessInput } from "@/features/admin/shell/AccessFields";
 import { httpMessage } from "@/features/admin/shell/errors";
-import { scopedProjectsQueryOptions } from "@/features/projects/api";
-import {
-  domainSchema,
-  formatTimestamp,
-  updateCachedProject,
-} from "../model";
+import { Panel } from "@/features/admin/shell/Panel";
+import { projectQueryOptions } from "@/features/projects/api";
+import { syncProjectCaches } from "@/features/projects/api/cache";
+import { appQueryClient } from "@/shared/lib/query-client";
+import { domainSchema, formatTimestamp } from "../model";
 import { RemoveDomainDialog } from "./RemoveDomainDialog";
 
 export function ProjectDomainPage(props: {
   projectId: string;
   organizationId?: string;
 }) {
-  const projectsQuery = useQuery(() =>
-    scopedProjectsQueryOptions(props.organizationId),
+  const query = useQuery(() =>
+    projectQueryOptions(props.projectId, props.organizationId),
   );
-  const project = () =>
-    projectsQuery().data?.find((item) => item.id === props.projectId);
+  const project = () => query().data;
 
   const [draft, setDraft] = createSignal<{
     projectId: string;
@@ -80,9 +78,8 @@ export function ProjectDomainPage(props: {
       const res = await setProjectDomain(props.projectId, {
         domain: domainValue().trim(),
       });
-      if (res.status === 200) {
-        updateCachedProject(res.data, props.organizationId);
-      }
+      if (res.status !== 200) throw res;
+      syncProjectCaches(appQueryClient, res.data, props.organizationId);
       setDraft(undefined);
       setEditing(false);
       toast.success("Domain saved. Publish the TXT record below to verify.");
@@ -98,9 +95,8 @@ export function ProjectDomainPage(props: {
     setVerifying(true);
     try {
       const res = await verifyProjectDomain(props.projectId);
-      if (res.status === 200) {
-        updateCachedProject(res.data, props.organizationId);
-      }
+      if (res.status !== 200) throw res;
+      syncProjectCaches(appQueryClient, res.data, props.organizationId);
       toast.success("Domain verified.");
     } catch (err) {
       toast.error(httpMessage(err) ?? "Domain verification failed.");
@@ -110,7 +106,7 @@ export function ProjectDomainPage(props: {
   }
 
   return (
-    <Show when={project()}>
+    <Panel query={query}>
       {(current) => (
         <div class="flex flex-col gap-5">
           {/* Header */}
@@ -417,6 +413,6 @@ export function ProjectDomainPage(props: {
           </Show>
         </div>
       )}
-    </Show>
+    </Panel>
   );
 }
