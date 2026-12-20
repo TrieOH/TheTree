@@ -1,0 +1,27 @@
+import type { CreateStepRequest, Step, UpdateStepRequest } from "@trieoh/informd-api/schemas";
+import { Schema, createSchema, minLength } from "@trieoh/front-core-solid";
+
+const stepTitle = Schema.String.annotate({ message: "Title is required" }).pipe(
+  minLength(3, { message: "Title must be at least 3 characters long" }),
+);
+
+const stepFields = {
+  title: stepTitle,
+  description: Schema.optional(Schema.NullOr(Schema.String)),
+  position_hint: Schema.Number.annotate({ message: "Position hint is required" }),
+};
+
+export const stepCreateSchema = createSchema(Schema.Struct(stepFields));
+
+export type StepCreateI = CreateStepRequest;
+
+export const stepUpdateSchema = createSchema(
+  Schema.Struct({
+    id: Schema.String.annotate({ message: "ID is required" }),
+    ...stepFields,
+  }),
+);
+
+export type StepUpdateI = UpdateStepRequest;
+
+export type StepI = Step;
