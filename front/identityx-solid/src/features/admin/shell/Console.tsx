@@ -29,10 +29,21 @@ export function Console(props: ParentProps<AdminShellState>) {
         >
           <Menu class="size-5" />
         </Button>
-        <Link to="/" aria-label="IdentityX home">
+        <Link
+          to="/"
+          aria-label="IdentityX home"
+          class={cn((props.project || props.organization) && "max-sm:hidden")}
+        >
           <Mark class="w-6" />
         </Link>
-        <span class="text-muted-foreground">/</span>
+        <span
+          class={cn(
+            "text-muted-foreground",
+            (props.project || props.organization) && "max-sm:hidden",
+          )}
+        >
+          /
+        </span>
         <Link
           {...(props.organizationId
             ? {
