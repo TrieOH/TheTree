@@ -3,71 +3,9 @@ import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Layers from "~icons/lucide/layers";
-import { getProject } from "@trieoh/identityx-api";
-import { projectApiKeysQueryOptions } from "@/features/api-keys/api";
-import { projectEmailTemplatesQueryOptions } from "@/features/emails/api";
-import { projectOAuthProvidersQueryOptions } from "@/features/oauth/api";
-import { projectProfileSchemaQueryOptions } from "@/features/profiles/api/schema";
-import {
-  projectActorsQueryOptions,
-  projectKeys,
-  projectMembersQueryOptions,
-} from "@/features/projects/api";
 import { projectItems, projectSections } from "@/features/projects/navigation";
-import { projectTosQueryOptions } from "@/features/tos/api";
-import { appQueryClient } from "@/shared/lib/query-client";
 import type { AdminShellState } from "./AdminShell";
-
-function prefetchProjectSection(projectId: string, sectionId: string) {
-  const noop = () => {};
-  switch (sectionId) {
-    case "actors":
-      void appQueryClient
-        .query(projectActorsQueryOptions(projectId))
-        .catch(noop);
-      break;
-    case "members":
-      void appQueryClient
-        .query(projectMembersQueryOptions(projectId))
-        .catch(noop);
-      break;
-    case "api-keys":
-      void appQueryClient
-        .query(projectApiKeysQueryOptions(projectId))
-        .catch(noop);
-      break;
-    case "oauth":
-      void appQueryClient
-        .query(projectOAuthProvidersQueryOptions(projectId))
-        .catch(noop);
-      break;
-    case "profiles":
-      void appQueryClient
-        .query(projectProfileSchemaQueryOptions(projectId))
-        .catch(noop);
-      break;
-    case "emails":
-      void appQueryClient
-        .query(projectEmailTemplatesQueryOptions(projectId))
-        .catch(noop);
-      break;
-    case "tos":
-      void appQueryClient.query(projectTosQueryOptions(projectId)).catch(noop);
-      break;
-    case "settings":
-      void appQueryClient
-        .query({
-          queryKey: projectKeys.detail(projectId),
-          queryFn: async () => {
-            const r = await getProject(projectId);
-            if (r.status !== 200) throw r;
-            return r.data;
-          },
-        })
-        .catch(noop);
-      break;
-  }
-}
+import { prefetchConsoleSection } from "./prefetch";
 
 const workspaceItems = [{ id: "projects", label: "Projects", icon: Layers }];
 
@@ -99,7 +37,6 @@ export function ConsoleNav(
           return props.project && navItem
             ? {
                 to: navItem.to,
-                search: { org: props.organizationId },
                 params: { projectID: props.project.id },
               }
             : props.organizationId
@@ -109,11 +46,8 @@ export function ConsoleNav(
                 }
               : { to: "/admin/projects" as const };
         };
-        const prefetch = () => {
-          if (props.project) {
-            prefetchProjectSection(props.project.id, item().id);
-          }
-        };
+        const prefetch = () =>
+          prefetchConsoleSection(item().id, props.project?.id);
         return (
           <Link
             {...target()}

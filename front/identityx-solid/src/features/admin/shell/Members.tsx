@@ -369,16 +369,14 @@ export function Members(props: {
     <>
       <Show when={manager()}>
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <Show when={!props.hideHeading} fallback={<div />}>
-            <div>
-              <h1 class="font-heading text-xl font-semibold tracking-tight">
-                {props.organization ? "Organization members" : "Members"}
-              </h1>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                Manage workspace members and pending invitations.
-              </p>
-            </div>
-          </Show>
+          <div>
+            <h1 class="font-heading text-xl font-semibold tracking-tight">
+              {props.organization ? "Organization members" : "Members"}
+            </h1>
+            <p class="mt-0.5 text-xs text-muted-foreground">
+              Manage workspace members and pending invitations.
+            </p>
+          </div>
           <div class="grid w-full grid-cols-2 rounded-lg border border-border bg-card p-1 sm:inline-flex sm:w-auto">
             <button
               type="button"

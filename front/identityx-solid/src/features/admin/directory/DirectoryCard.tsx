@@ -77,7 +77,7 @@ export function NewEntryCard(props: {
   );
 }
 
-export function renderEntryCard(item: Entry, organizationId?: string) {
+export function renderEntryCard(item: Entry, _organizationId?: string) {
   const org = "slug" in item;
   const link = org
     ? {
@@ -87,7 +87,6 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
     : {
         to: "/admin/projects/$projectID" as const,
         params: { projectID: item.id },
-        search: { org: organizationId },
       };
   const pattern = artwork(item.id);
   const domain = org ? null : item.domain;

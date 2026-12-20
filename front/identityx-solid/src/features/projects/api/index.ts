@@ -1,4 +1,5 @@
 import {
+  getProject,
   listActors,
   listProjectMembers,
   listProjects,
@@ -8,6 +9,7 @@ import type {
   Project,
   ProjectMember,
 } from "@trieoh/identityx-api/schemas";
+import { appQueryClient } from "@/shared/lib/query-client";
 import { projectKeys } from "./query-keys";
 
 import { organizationProjectsQueryOptions } from "@/features/organizations/api";
@@ -15,6 +17,24 @@ export { projectKeys };
 
 export function scopedProjectsQueryOptions(org?: string) {
   return org ? organizationProjectsQueryOptions(org) : projectsQueryOptions();
+}
+
+export function projectQueryOptions(projectId: string, org?: string) {
+  const listKey = scopedProjectsQueryOptions(org).queryKey;
+  return {
+    queryKey: projectKeys.detail(projectId),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Project> => {
+      const result = await getProject(projectId, { signal });
+      if (result.status !== 200) throw result;
+      return result.data;
+    },
+    initialData: () =>
+      appQueryClient
+        .getQueryData<Project[]>(listKey)
+        ?.find((item) => item.id === projectId),
+    initialDataUpdatedAt: () =>
+      appQueryClient.getQueryState(listKey)?.dataUpdatedAt,
+  };
 }
 
 export function projectsQueryOptions() {

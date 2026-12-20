@@ -101,7 +101,6 @@ export function Console(props: ParentProps<AdminShellState>) {
                             <Link
                               to="/admin/projects/$projectID"
                               params={{ projectID: item.id }}
-                              search={{ org: props.organizationId }}
                               onClick={() => close()}
                               onMouseEnter={prefetchProject}
                               onFocus={prefetchProject}
