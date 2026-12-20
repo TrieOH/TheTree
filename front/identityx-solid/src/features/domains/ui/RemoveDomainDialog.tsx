@@ -17,8 +17,7 @@ export function RemoveDomainDialog(props: {
     if (removing()) return;
     setRemoving(true);
     try {
-      const result = await removeProjectDomain(props.project.id);
-      if (result.status !== 204) throw result;
+      await removeProjectDomain(props.project.id);
       syncProjectCaches(
         appQueryClient,
         {

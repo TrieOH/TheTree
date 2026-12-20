@@ -118,9 +118,12 @@ export function ProjectSettingsPage(props: { projectId: string }) {
     if (!project || busy()) return;
     setBusy(true);
     try {
-      const result = await deleteProject(project.id);
-      if (result.status !== 204) throw result;
-      removeProjectFromCaches(appQueryClient, project.id, project.organization_id);
+      await deleteProject(project.id);
+      removeProjectFromCaches(
+        appQueryClient,
+        project.id,
+        project.organization_id,
+      );
       toast.success("Project deleted.");
       setConfirmDelete(false);
       await navigate(
