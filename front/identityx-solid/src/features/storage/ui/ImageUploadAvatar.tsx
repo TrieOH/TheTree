@@ -1,45 +1,79 @@
 import { Avatar, Button, cn, toast } from "@trieoh/ui-solid";
-import { createSignal, Show } from "solid-js";
+import { Effect } from "effect";
+import { createSignal, onCleanup, Show } from "solid-js";
 import Camera from "~icons/lucide/camera";
-import Loader2 from "~icons/lucide/loader-2";
 import Trash2 from "~icons/lucide/trash-2";
-import { ImageRejected, uploadImage } from "../api/upload-image";
+import { ImageRejected, uploadImageEffect } from "../api/upload-image";
 import { createSquareWebpThumbnail } from "../lib/thumbnail";
+
+export type PendingImage = File | "" | undefined;
+
+export function resolvePendingImage(
+  pending: PendingImage,
+  currentUrl?: string | null,
+  field = "pfpUrl",
+): Promise<string | undefined> {
+  if (pending === undefined) return Promise.resolve(currentUrl || undefined);
+  if (pending === "") return Promise.resolve("");
+
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const processed = yield* Effect.tryPromise(() =>
+        createSquareWebpThumbnail(pending),
+      );
+      return yield* uploadImageEffect(processed, field);
+    }).pipe(
+      Effect.tapError((err) =>
+        Effect.sync(() => {
+          toast.error(
+            err instanceof ImageRejected
+              ? "This image was rejected by moderation."
+              : "Could not upload image. Please try again.",
+          );
+        }),
+      ),
+    ),
+  );
+}
 
 export function ImageUploadAvatar(props: {
   name: string;
   src?: string | null;
+  pending?: PendingImage;
   label: string;
   hint?: string;
-  field?: string;
   disabled?: boolean;
-  onUploadingChange?: (uploading: boolean) => void;
-  onChange: (nextUrl: string) => void;
+  onChange: (next: PendingImage) => void;
 }) {
-  const [uploading, setUploading] = createSignal(false);
+  const [previewUrl, setPreviewUrl] = createSignal<string>();
   let inputRef: HTMLInputElement | undefined;
 
-  async function handleFile(file?: File) {
-    if (!file || uploading()) return;
-    setUploading(true);
-    props.onUploadingChange?.(true);
-    try {
-      const processed = await createSquareWebpThumbnail(file);
-      const url = await uploadImage(processed, props.field ?? "pfpUrl");
-      props.onChange(url);
-      toast.success("Image uploaded.");
-    } catch (err) {
-      if (err instanceof ImageRejected) {
-        toast.error("This image was rejected by moderation.");
-      } else {
-        toast.error("Could not upload image. Please try again.");
-      }
-    } finally {
-      setUploading(false);
-      props.onUploadingChange?.(false);
-      if (inputRef) inputRef.value = "";
-    }
+  function revokePreview() {
+    const prev = previewUrl();
+    if (prev) URL.revokeObjectURL(prev);
+    setPreviewUrl(undefined);
   }
+
+  onCleanup(revokePreview);
+
+  function handleFile(file?: File) {
+    if (!file) return;
+    revokePreview();
+    setPreviewUrl(URL.createObjectURL(file));
+    props.onChange(file);
+    if (inputRef) inputRef.value = "";
+  }
+
+  function remove() {
+    revokePreview();
+    props.onChange("");
+  }
+
+  const displaySrc = () => {
+    if (props.pending === "") return undefined;
+    if (props.pending instanceof File) return previewUrl();
+    return props.src || undefined;
+  };
 
   return (
     <div class="flex items-center gap-4">
@@ -50,53 +84,46 @@ export function ImageUploadAvatar(props: {
         type="file"
         accept="image/png,image/jpeg,image/webp"
         class="hidden"
-        disabled={props.disabled || uploading()}
-        onChange={(e) => void handleFile(e.currentTarget.files?.[0])}
+        disabled={props.disabled}
+        onChange={(e) => handleFile(e.currentTarget.files?.[0])}
       />
       <button
         type="button"
-        disabled={props.disabled || uploading()}
+        disabled={props.disabled}
         aria-label={`Upload ${props.label.toLowerCase()}`}
         onClick={() => inputRef?.click()}
         class={cn(
           "group relative size-14 shrink-0 overflow-hidden rounded-full border border-border transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-          (props.disabled || uploading()) && "cursor-not-allowed opacity-60",
+          props.disabled && "cursor-not-allowed opacity-60",
         )}
       >
         <Avatar
           size="lg"
           shape="pill"
           name={props.name}
-          src={props.src || undefined}
+          src={displaySrc()}
           class="size-full border-none bg-accent/15 text-accent"
         />
-        <span
-          class={cn(
-            "absolute inset-0 flex items-center justify-center bg-black/50 text-white transition-opacity",
-            uploading() ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-          )}
-        >
-          {uploading() ? (
-            <Loader2 class="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Camera class="size-4" aria-hidden="true" />
-          )}
+        <span class="absolute inset-0 flex items-center justify-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <Camera class="size-4" aria-hidden="true" />
         </span>
       </button>
 
       <div class="min-w-0 flex-1 space-y-1">
         <p class="text-xs font-medium text-foreground">{props.label}</p>
-        <p class="text-xs text-muted-foreground">
-          {props.hint ?? "Click the image to upload PNG, JPG or WebP."}
+        <p class="text-[11px] text-muted-foreground">
+          {props.pending instanceof File
+            ? "Ready to upload when you save changes."
+            : (props.hint ?? "Click the image to select PNG, JPG or WebP.")}
         </p>
-        <Show when={props.src}>
+        <Show when={displaySrc()}>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            disabled={props.disabled || uploading()}
+            disabled={props.disabled}
             class="px-2 text-xs text-destructive hover:text-destructive"
-            onClick={() => props.onChange("")}
+            onClick={remove}
           >
             <Trash2 class="size-3" aria-hidden="true" />
             Remove

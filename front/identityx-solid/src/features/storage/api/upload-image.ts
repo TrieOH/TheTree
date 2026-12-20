@@ -20,7 +20,7 @@ const retrySchedule = Schedule.exponential("150 millis").pipe(
   Schedule.upTo({ times: 2 }),
 );
 
-const uploadImageEffect = (image: Blob, field: string) =>
+export const uploadImageEffect = (image: Blob, field: string) =>
   Effect.gen(function* () {
     const token = defaultTokenStore.getAccessToken();
     if (!token) return yield* Effect.fail(new UploadFailed());

@@ -27,7 +27,11 @@ import {
   value,
 } from "@/features/admin/shell/Settings";
 import { profileKeys } from "@/features/profiles/api";
-import { ImageUploadAvatar } from "@/features/storage/ui/ImageUploadAvatar";
+import {
+  ImageUploadAvatar,
+  type PendingImage,
+  resolvePendingImage,
+} from "@/features/storage/ui/ImageUploadAvatar";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { organizationKeys, organizationsQueryOptions } from "../api";
 
@@ -85,15 +89,13 @@ export function OrganizationSettings(props: { org: Organization }) {
   const navigate = useNavigate();
   const org = () => props.org;
 
-  const [draftPhoto, setDraftPhoto] = createSignal<string>();
-  const [uploadingPhoto, setUploadingPhoto] = createSignal(false);
+  const [draftPhoto, setDraftPhoto] = createSignal<PendingImage>();
   const [draftPublic, setDraftPublic] = createSignal<boolean>();
   const [draftSocials, setDraftSocials] =
     createSignal<Record<string, string>>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
 
-  const photoUrl = () => draftPhoto() ?? org().pfp_url ?? "";
   const isPublic = () => draftPublic() ?? org().visibility === "public";
   const activeSocials = (): Record<string, string> =>
     draftSocials() ?? profile().data?.socials ?? {};
@@ -117,10 +119,11 @@ export function OrganizationSettings(props: { org: Organization }) {
   async function saveOrganization(data: FormData) {
     const slug = value(data, "slug");
     if (slug !== org().slug && !(await checkHandle(slug))) return;
+    const pfpUrl = await resolvePendingImage(draftPhoto(), org().pfp_url);
     const res = await updateOrganization(org().id, {
       slug,
       name: value(data, "name"),
-      pfp_url: photoUrl() || undefined,
+      pfp_url: pfpUrl,
       visibility: isPublic() ? "public" : "private",
     });
     if (res.status === 200) {
@@ -158,7 +161,7 @@ export function OrganizationSettings(props: { org: Organization }) {
     const nextProfile = { ...collect(fields), socials: cleanedSocials };
     await upsertOrganizationProfile(org().id, {
       profile: nextProfile,
-      pfp_url: photoUrl() || org().pfp_url,
+      pfp_url: org().pfp_url,
     });
     appQueryClient.setQueryData(
       ["organizations", "profile", org().slug],
@@ -204,14 +207,13 @@ export function OrganizationSettings(props: { org: Organization }) {
         <SettingsForm
           title="Organization"
           description="Update the organization logo, name, handle, and visibility."
-          disabled={uploadingPhoto()}
           onSave={saveOrganization}
         >
           <ImageUploadAvatar
             name={org().name}
-            src={photoUrl()}
+            src={org().pfp_url}
+            pending={draftPhoto()}
             label="Organization logo"
-            onUploadingChange={setUploadingPhoto}
             onChange={setDraftPhoto}
           />
           <Field name="name" label="Name" required initial={org().name} />

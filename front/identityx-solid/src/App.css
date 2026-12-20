@@ -133,6 +133,24 @@ summary.ix-setting-row::-webkit-details-marker {
   overflow-wrap: anywhere;
 }
 
+/* Soft top/bottom fade on scrollable lists/navs instead of hard clipping. */
+@utility ix-scroll-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 14px,
+    black calc(100% - 14px),
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 14px,
+    black calc(100% - 14px),
+    transparent
+  );
+}
+
 /* Mobile card layout for DataTable records (Members & API keys). */
 @media (max-width: 681px) {
   .ix-compact-records :is(table, tbody) {
