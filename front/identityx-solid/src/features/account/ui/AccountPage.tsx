@@ -2,6 +2,7 @@ import { Link } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Avatar } from "@trieoh/ui-solid";
 import { createSignal, Show } from "solid-js";
+import ArrowLeft from "~icons/lucide/arrow-left";
 import Shield from "~icons/lucide/shield-check";
 import Eye from "~icons/lucide/eye";
 import { PageHeader } from "@/features/admin/shell/PageHeader";
@@ -12,7 +13,7 @@ export function AccountPage(props: { organizationId?: string }) {
   const { isInitializing, isAuthenticated } = useAuth();
   return (
     <main class="ix min-h-svh bg-background font-body text-foreground">
-      <PageHeader workspace organizationId={props.organizationId} />
+      <PageHeader organizationId={props.organizationId} />
       <Show when={!isInitializing()}>
         <Show
           when={isAuthenticated()}
@@ -26,19 +27,31 @@ export function AccountPage(props: { organizationId?: string }) {
             </Link>
           }
         >
-          <Preferences />
+          <Preferences organizationId={props.organizationId} />
         </Show>
       </Show>
     </main>
   );
 }
-function Preferences() {
+function Preferences(props: { organizationId?: string }) {
   const { auth } = useAuth();
   const { query: profile } = useAccountProfile();
   const [privacy, setPrivacy] = createSignal(location.hash === "#privacy");
   return (
     <div class="mx-auto grid max-w-5xl items-start gap-7 px-4 py-7 sm:px-7 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-12">
       <aside class="space-y-5 md:sticky md:top-8">
+        <Link
+          {...(props.organizationId
+            ? {
+                to: "/admin/$organizationID" as const,
+                params: { organizationID: props.organizationId },
+              }
+            : { to: "/admin/projects" as const })}
+          class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft class="size-3.5" aria-hidden="true" />
+          Back to workspace
+        </Link>
         <div class="flex min-w-0 items-center gap-3">
           <Avatar
             src={profile().data?.pfp_url || undefined}
