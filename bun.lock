@@ -610,6 +610,7 @@
         "@tanstack/query-core": "catalog:",
       },
       "devDependencies": {
+        "@solidjs/web": "catalog:solid",
         "@tanstack/query-core": "catalog:",
         "@tanstack/solid-router": "catalog:solid",
         "@trieoh/front-core": "workspace:*",
@@ -620,6 +621,7 @@
         "solid-js": "catalog:solid",
       },
       "peerDependencies": {
+        "@solidjs/web": "catalog:solid",
         "@tanstack/solid-router": "catalog:solid",
         "@trieoh/front-core": "workspace:*",
         "@trieoh/identityx-sdk-ts": "workspace:*",
