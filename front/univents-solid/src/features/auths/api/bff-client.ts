@@ -17,7 +17,18 @@ const rawBffTransport: BffTransport = {
     });
 
     // Failures still carry the envelope (400 malformed input, 500 unexpected).
-    return (await response.json()) as T;
+    const result = (await response.json()) as T & {
+      code?: number;
+      error_id?: string;
+      has_password?: boolean;
+    };
+    if (
+      result.has_password === false ||
+      (result.code === 403 && result.error_id === "password-setup-required")
+    ) {
+      window.dispatchEvent(new Event("identityx:password-required"));
+    }
+    return result;
   },
 };
 

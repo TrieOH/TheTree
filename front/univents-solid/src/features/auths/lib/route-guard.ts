@@ -27,6 +27,7 @@ export function requireAuth({ context, location }: GuardArgs) {
  * profile" (the query resolves to `null`) redirects.
  */
 export async function requireConfiguredProfile({ context, location }: GuardArgs) {
+  if (location.pathname === "/confirm-email-change") return;
   if (context.session?.isAuthenticated !== true) return;
 
   const actorId = context.session.service?.profile()?.id;

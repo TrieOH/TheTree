@@ -9,6 +9,7 @@ import {
   createBffProxyFetchers,
 } from "@trieoh/front-core/auth/bff/client";
 import {
+  AccountGate,
   AuthenticatedPostHogProvider,
   TanStackQueryProvider,
 } from "@trieoh/front-core-solid";
@@ -113,7 +114,9 @@ export default function App() {
               host: import.meta.env.VITE_POSTHOG_HOST,
             }}
           >
-            <RouterHost />
+            <AccountGate locale="pt">
+              <RouterHost />
+            </AccountGate>
           </AuthenticatedPostHogProvider>
         </AuthProvider>
       </ThemeProvider>
