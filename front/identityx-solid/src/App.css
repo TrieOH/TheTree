@@ -101,43 +101,139 @@ html:has(.ix-admin) {
 }
 
 /* The drawer backdrop is outside the sidebar component. */
-:has(> .ix-drawer) { z-index: 110; }
+:has(> .ix-drawer) {
+  z-index: 110;
+}
 
 .ix-setting-tab {
   @apply flex min-h-11 items-center justify-center gap-2.5 rounded-lg px-4 text-sm font-medium text-muted-foreground hover:bg-foreground/5 md:justify-start;
 }
-.ix-setting-tab[aria-pressed=true] {
+
+.ix-setting-tab[aria-pressed="true"] {
   @apply bg-accent/10 text-accent;
 }
+
 .ix-setting-row {
   @apply flex list-none items-center gap-3.5 p-4 text-sm sm:p-5;
 }
-summary.ix-setting-row:hover { @apply bg-foreground/4; }
-summary.ix-setting-row::-webkit-details-marker { display:none; }
-.ix-setting-row > svg { flex-shrink:0; }
-.ix-preferences p { overflow-wrap:anywhere; }
 
+summary.ix-setting-row:hover {
+  @apply bg-foreground/4;
+}
+
+summary.ix-setting-row::-webkit-details-marker {
+  display: none;
+}
+
+.ix-setting-row > svg {
+  @apply shrink-0;
+}
+
+.ix-preferences p {
+  overflow-wrap: anywhere;
+}
+
+/* Mobile card layout for DataTable records (Members & API keys). */
 @media (max-width: 681px) {
-  .ix-compact-records :is(table,tbody) {display:block;width:100%}
-  .ix-compact-records thead { @apply sr-only; }
-  .ix-compact-records tbody tr {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.35rem .6rem;padding:.85rem}
-  .ix-compact-records tbody tr:has(td[colspan]) {display:block;padding:0}
-  .ix-compact-records tbody td {display:block;min-width:0;height:auto;padding:0;white-space:normal}
-  .ix-compact-records tbody td:first-child {grid-column:1/-1}
-  .ix-compact-records tbody td:last-child:not([colspan]) {width:auto;grid-column:3; grid-row:2;justify-self:end}
-  .ix-compact-records tbody td:last-child:not([colspan]) button {min-width:40px;min-height:40px}
-  .ix-compact-records tbody td:last-child:empty {display:none}
-  .ix-compact-records tbody td:first-child > div {min-width:0}
-  .ix-members tbody td:nth-child(3),.ix-keys tbody td:nth-child(4) {font-size:11px}
-  .ix-keys tbody td:nth-child(2) {grid-column:1;grid-row:2;overflow-wrap:anywhere}
-  .ix-keys tbody td:nth-child(2) span {max-width:100%}
-  .ix-keys tbody td:nth-child(2) code {min-width:0}
-  .ix-keys tbody td:nth-child(3) {grid-column:2/4;grid-row:1;justify-self:end}
-  .ix-keys tbody td:first-child:not([colspan]) {grid-column:1}
-  .ix-keys tbody td:first-child span[title] {white-space:normal;overflow-wrap:anywhere}
-  .ix-members tbody td:first-child .ix-member-label {flex-wrap:wrap;row-gap:.2rem}
-  .ix-compact-records tbody td[colspan] {width:100%;justify-self:stretch}
-  .ix-keys tbody td:nth-child(4) {grid-row:3;grid-column:1/-1}
-  .ix-keys tbody td:nth-child(4)::before {content:"Created "}
-  .ix-members tbody td:nth-child(3)::before {content:"Joined "}
+  .ix-compact-records :is(table, tbody) {
+    @apply block w-full;
+  }
+
+  .ix-compact-records thead {
+    @apply sr-only;
+  }
+
+  .ix-compact-records tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+    padding: 0.85rem;
+  }
+
+  .ix-compact-records tbody tr:has(td[colspan]) {
+    @apply block p-0;
+  }
+
+  .ix-compact-records tbody td {
+    @apply block h-auto min-w-0 p-0 whitespace-normal;
+  }
+
+  .ix-compact-records tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .ix-compact-records tbody td:first-child > div {
+    @apply min-w-0;
+  }
+
+  .ix-compact-records tbody td:last-child:not([colspan]) {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    width: auto;
+  }
+
+  .ix-compact-records tbody td:last-child:not([colspan]) button {
+    @apply min-h-10 min-w-10;
+  }
+
+  .ix-compact-records tbody td:last-child:empty {
+    @apply hidden;
+  }
+
+  .ix-compact-records tbody td[colspan] {
+    @apply w-full justify-self-stretch;
+  }
+
+  .ix-members tbody td:first-child .ix-member-label {
+    @apply flex-wrap gap-y-0.5;
+  }
+
+  .ix-members tbody td:nth-child(3),
+  .ix-keys tbody td:nth-child(4) {
+    @apply text-[11px];
+  }
+
+  .ix-members tbody td:nth-child(3)::before {
+    content: "Joined ";
+  }
+
+  .ix-keys tbody td:first-child:not([colspan]) {
+    grid-column: 1;
+  }
+
+  .ix-keys tbody td:first-child span[title] {
+    @apply whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ix-keys tbody td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .ix-keys tbody td:nth-child(2) span {
+    @apply max-w-full;
+  }
+
+  .ix-keys tbody td:nth-child(2) code {
+    @apply min-w-0;
+  }
+
+  .ix-keys tbody td:nth-child(3) {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .ix-keys tbody td:nth-child(4) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .ix-keys tbody td:nth-child(4)::before {
+    content: "Created ";
+  }
 }
