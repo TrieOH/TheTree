@@ -189,6 +189,7 @@ export {
   type DropdownMenuProps,
   type DropdownMenuItem,
 } from "./dropdown-menu";
+export { ContextMenu, type ContextMenuProps } from "./context-menu";
 export { DatePicker, type DatePickerProps } from "./date-picker";
 export {
   DateRangePicker,
