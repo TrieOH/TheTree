@@ -88,7 +88,7 @@ export function Inbox() {
           <Button
             variant="ghost"
             size="sm"
-            class="h-7 px-2 text-xs"
+            class="px-2 text-xs"
             disabled={busy() || count() === 0}
             onClick={() => void run(() => markAllNotificationsRead())}
           >
@@ -175,7 +175,7 @@ export function Inbox() {
                             <Show when={isPendingInvite}>
                               <Button
                                 size="sm"
-                                class="h-7 px-2.5 text-xs"
+                                class="px-2.5 text-xs"
                                 disabled={busy()}
                                 onClick={() =>
                                   void run(async () => {
@@ -198,7 +198,7 @@ export function Inbox() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                class="h-7 px-2.5 text-xs"
+                                class="px-2.5 text-xs"
                                 disabled={busy()}
                                 onClick={() =>
                                   void run(async () => {
@@ -215,7 +215,7 @@ export function Inbox() {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                class="ml-auto h-7 px-2 text-xs text-muted-foreground"
+                                class="ml-auto px-2 text-xs text-muted-foreground"
                                 disabled={busy()}
                                 onClick={() =>
                                   void run(() => markNotificationRead(item.id))
@@ -237,7 +237,7 @@ export function Inbox() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    class="h-7 px-2 text-xs"
+                    class="px-2 text-xs"
                     disabled={offset() === 0}
                     onClick={() => setOffset((n) => Math.max(0, n - 10))}
                   >
@@ -247,7 +247,7 @@ export function Inbox() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    class="h-7 px-2 text-xs"
+                    class="px-2 text-xs"
                     disabled={data().items.length < 10}
                     onClick={() => setOffset((n) => n + 10)}
                   >

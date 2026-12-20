@@ -95,7 +95,7 @@ export function ImageUploadAvatar(props: {
             variant="ghost"
             size="sm"
             disabled={props.disabled || uploading()}
-            class="h-6 px-1.5 text-xs text-destructive hover:text-destructive"
+            class="px-2 text-xs text-destructive hover:text-destructive"
             onClick={() => props.onChange("")}
           >
             <Trash2 class="size-3" aria-hidden="true" />

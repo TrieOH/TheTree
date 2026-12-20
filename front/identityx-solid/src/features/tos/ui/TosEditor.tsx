@@ -200,7 +200,7 @@ export function TosEditor(props: {
           type="button"
           variant="ghost"
           size="sm"
-          class="h-7 px-2 text-xs"
+          class="px-2 text-xs"
           onClick={() => void copyContent()}
         >
           {copied() ? (
