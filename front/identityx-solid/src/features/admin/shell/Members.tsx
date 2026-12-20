@@ -28,6 +28,7 @@ import {
 } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import ChevronDown from "~icons/lucide/chevron-down";
+import Mail from "~icons/lucide/mail";
 import {
   directoryCardLayout,
   directoryCardFooter,
@@ -91,6 +92,7 @@ export function Members(props: {
   onAdd?: () => void;
 }) {
   const { auth } = useAuth();
+  const [tab, setTab] = createSignal<"members" | "invitations">("members");
   const [roleFilter, setRoleFilter] = createSignal("");
   const [removing, setRemoving] = createSignal<MemberItem>();
   const [roleChange, setRoleChange] = createSignal<{
@@ -365,9 +367,67 @@ export function Members(props: {
 
   return (
     <>
-      <Records<MemberItem>
+      <Show when={manager()}>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <Show when={!props.hideHeading} fallback={<div />}>
+            <div>
+              <h1 class="font-heading text-xl font-semibold tracking-tight">
+                {props.organization ? "Organization members" : "Members"}
+              </h1>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                Manage workspace members and pending invitations.
+              </p>
+            </div>
+          </Show>
+          <div class="grid w-full grid-cols-2 rounded-lg border border-border bg-card p-1 sm:inline-flex sm:w-auto">
+            <button
+              type="button"
+              class={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                tab() === "members"
+                  ? "bg-accent/15 text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => setTab("members")}
+            >
+              <Users
+                class={`size-3.5 ${tab() === "members" ? "text-accent" : ""}`}
+                aria-hidden="true"
+              />
+              Members
+              <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                {props.data.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              class={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                tab() === "invitations"
+                  ? "bg-accent/15 text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => setTab("invitations")}
+            >
+              <Mail
+                class={`size-3.5 ${tab() === "invitations" ? "text-accent" : ""}`}
+                aria-hidden="true"
+              />
+              Invitations
+            </button>
+          </div>
+        </div>
+      </Show>
+      <Show
+        when={!manager() || tab() === "members"}
+        fallback={
+          <Invitations
+            projectId={props.projectId}
+            organizationId={props.organizationId}
+          />
+        }
+      >
+        <Records<MemberItem>
         title={props.organization ? "Organization members" : "Members"}
-        hideHeading={props.hideHeading}
+        hideHeading={props.hideHeading || manager()}
         tableClass="ix-compact-records ix-members"
         createAction={
           !props.organization &&
@@ -500,11 +560,6 @@ export function Members(props: {
           },
         ]}
       />
-      <Show when={manager()}>
-        <Invitations
-          projectId={props.projectId}
-          organizationId={props.organizationId}
-        />
       </Show>
       <Show
         when={me() && !isInherited(me()!) && props.ownerId !== currentActorId()}
