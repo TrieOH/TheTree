@@ -218,7 +218,7 @@ export function TosEditor(props: {
             gutterRef = el;
           }}
           aria-hidden="true"
-          class="w-10 shrink-0 select-none overflow-hidden border-r border-border/60 bg-background/40 py-3 pr-2.5 text-right text-[11px] text-muted-foreground/60"
+          class="w-10 shrink-0 select-none overflow-hidden border-r border-border/60 bg-background/40 py-3 pr-2.5 text-right text-xs text-muted-foreground/60"
         >
           {Array.from({ length: lineCount() }, (_, i) => (
             <div>{i + 1}</div>

@@ -193,7 +193,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
 
   return (
     <section class="space-y-4">
-      <div class="sticky top-14 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/75 px-4 py-2.5 backdrop-blur-md sm:-mx-7 sm:px-7 xl:-mx-10 xl:px-10">
+      <div class="sticky top-14 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/95 px-4 py-2.5 sm:-mx-7 sm:px-7 xl:-mx-10 xl:px-10">
         <div class="space-y-0.5">
           <div class="flex items-center gap-2">
             <h1 class="font-heading text-xl font-semibold tracking-tight">
@@ -267,7 +267,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
               />
               Outdated
               <Show when={outdatedCount() > 0}>
-                <span class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning">
+                <span class="rounded bg-warning/15 px-1.5 py-0.5 text-xs font-semibold text-warning">
                   {outdatedCount()}
                 </span>
               </Show>
@@ -299,7 +299,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                     </div>
                   }
                 >
-                  <div class="hidden grid-cols-[minmax(0,1.4fr)_180px_170px_96px] gap-4 border-b border-border bg-background/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+                  <div class="hidden grid-cols-[minmax(0,1.4fr)_180px_170px_96px] gap-4 border-b border-border bg-background/40 px-5 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:grid">
                     <span>Actor</span>
                     <span>Actor ID</span>
                     <span>Updated</span>
@@ -344,7 +344,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                               </Badge>
                             </div>
 
-                            <div class="flex items-center gap-1 pl-11 font-mono text-[11px] text-muted-foreground sm:pl-0">
+                            <div class="flex items-center gap-1 pl-11 font-mono text-xs text-muted-foreground sm:pl-0">
                               <span>
                                 {profile.actor_id.slice(0, 8)}…
                                 {profile.actor_id.slice(-4)}
@@ -356,7 +356,7 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                               />
                             </div>
 
-                            <span class="pl-11 text-[11px] text-muted-foreground sm:pl-0">
+                            <span class="pl-11 text-xs text-muted-foreground sm:pl-0">
                               {formatTimestamp(profile.updated_at)}
                             </span>
 

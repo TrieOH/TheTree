@@ -16,7 +16,7 @@ export function projectProfilesBatchQueryOptions(
 ) {
   const sorted = [...actorIds].sort();
   return {
-    queryKey: [...profileKeys.batch(sorted), projectId] as const,
+    queryKey: profileKeys.projectBatch(projectId, sorted),
     queryFn: async ({
       signal,
     }: {

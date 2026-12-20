@@ -3,7 +3,7 @@ import { Button, Skeleton } from "@trieoh/ui-solid";
 import { Show, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { PanelError } from "./errors";
+import { PanelError, httpStatus } from "./errors";
 
 export function Panel<T>(props: {
   query: Accessor<QueryObserverResult<T, Error>>;
@@ -13,6 +13,7 @@ export function Panel<T>(props: {
   const hasData = () => props.query().data !== undefined;
   const errorMessage = () => {
     const err = props.query().error;
+    if (httpStatus(err) === 404) return "Not found or no access.";
     return err instanceof PanelError
       ? err.message
       : "Could not load this section.";

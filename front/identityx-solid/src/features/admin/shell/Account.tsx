@@ -1,3 +1,4 @@
+import { useAccountProfile } from "@/features/account/api/profile";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
   organizationProjectsQueryOptions,
@@ -8,15 +9,16 @@ import Check from "~icons/lucide/check";
 import Search from "~icons/lucide/search";
 import ChevronDown from "~icons/lucide/chevron-down";
 import Building from "~icons/lucide/building-2";
-import { Link, useNavigate } from "@tanstack/solid-router";
+import { Link } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Avatar, Button, Dialog, Popover, toast } from "@trieoh/ui-solid";
-import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import Globe from "~icons/lucide/globe";
+import Settings from "~icons/lucide/settings";
 import LogOut from "~icons/lucide/log-out";
 import User from "~icons/lucide/user-round-pen";
 import { appQueryClient } from "@/shared/lib/query-client";
 import {
-  type AccountProfile,
   profileDisplayLabel,
   ProfileEditorDialog,
 } from "./ProfileEditorDialog";
@@ -28,17 +30,20 @@ export function Account(props: {
   const organizations = useQuery(() => organizationsQueryOptions());
   const [filter, setFilter] = createSignal("");
   const items = () => organizations().data ?? [];
+  const searchable = createMemo(() =>
+    items().map((org) => ({ org, text: normalize(org.name + " " + org.slug) })),
+  );
   const matches = createMemo(() => {
     const term = normalize(filter().trim().replace(/^@/, ""));
-    const list = items().filter(
-      (org) => !term || normalize(org.name + " " + org.slug).includes(term),
-    );
+    const list = searchable()
+      .filter((entry) => entry.text.includes(term))
+      .map((entry) => entry.org);
     const active = list.findIndex((org) => org.id === props.organizationId);
     if (active > 0) list.unshift(...list.splice(active, 1));
     return list;
   });
   const { auth } = useAuth();
-  const navigate = useNavigate();
+
   const [pending, setPending] = createSignal(false);
   const subject = auth.profile();
   const email = subject?.email || "Account";
@@ -48,7 +53,7 @@ export function Account(props: {
     "flex min-h-12 items-center gap-3 rounded-lg px-2.5 hover:bg-foreground/5 aria-current:bg-accent/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
   const personalAvatar = () => (
     <Avatar
-      name={personalName()}
+      name={personalName().replace(/^@/, "")}
       src={profile()?.pfp_url || undefined}
       shape="pill"
       class="size-8 shrink-0 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
@@ -61,7 +66,7 @@ export function Account(props: {
       const result = await auth.logout();
       if (!result.success) throw new Error();
       appQueryClient.clear();
-      await navigate({ to: "/", replace: true });
+      window.location.replace("/");
     } catch {
       toast.error("Could not sign out. Please try again.");
       setPending(false);
@@ -69,23 +74,9 @@ export function Account(props: {
   }
 
   const [editing, setEditing] = createSignal(false);
-  const [profile, setProfile] = createSignal<AccountProfile>();
-  const [failed, setFailed] = createSignal(false);
-
-  async function load() {
-    if (!subject) return;
-    setFailed(false);
-    try {
-      const result = await auth.getPlatformProfile(subject.id);
-      if (result.success) setProfile(result.data);
-      else if (result.code === 404) setProfile({ profile: {} });
-      else setFailed(true);
-    } catch {
-      setFailed(true);
-    }
-  }
-
-  onSettled(() => void load());
+  const { query, updated } = useAccountProfile();
+  const profile = () => query().data;
+  const load = () => void query().refetch();
 
   return (
     <>
@@ -112,7 +103,13 @@ export function Account(props: {
               class="group flex h-10 shrink-0 items-center gap-1.5 rounded-full pl-1.5 pr-2.5 transition-colors hover:bg-foreground/5 aria-expanded:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Show when={props.organizationId} fallback={personalAvatar()}>
-                <OrganizationAvatar name={orgName()} />
+                <OrganizationAvatar
+                  src={
+                    items().find((org) => org.id === props.organizationId)
+                      ?.pfp_url
+                  }
+                  name={orgName()}
+                />
               </Show>
               <span class="hidden w-24 truncate text-left text-xs font-medium sm:block">
                 {label()}
@@ -135,10 +132,14 @@ export function Account(props: {
                 to="/admin/projects"
                 onClick={close}
                 onMouseEnter={() =>
-                  void appQueryClient.query(projectsQueryOptions()).catch(() => {})
+                  void appQueryClient
+                    .query(projectsQueryOptions())
+                    .catch(() => {})
                 }
                 onFocus={() =>
-                  void appQueryClient.query(projectsQueryOptions()).catch(() => {})
+                  void appQueryClient
+                    .query(projectsQueryOptions())
+                    .catch(() => {})
                 }
                 class={row}
                 aria-current={!props.organizationId ? "true" : undefined}
@@ -216,7 +217,7 @@ export function Account(props: {
                           props.organizationId === org.id ? "true" : undefined
                         }
                       >
-                        <OrganizationAvatar name={org.name} />
+                        <OrganizationAvatar src={org.pfp_url} name={org.name} />
                         <span class="min-w-0 flex-1" title={org.name}>
                           <span class="block truncate font-medium">
                             {org.name}
@@ -237,7 +238,7 @@ export function Account(props: {
                 to="/admin"
                 onClick={close}
                 activeOptions={{ exact: true }}
-                class="flex min-h-10 items-center gap-2 rounded-lg px-3 hover:bg-foreground/5"
+                class="flex min-h-10 items-center gap-2 rounded-lg px-4 font-medium hover:bg-foreground/5"
               >
                 <Building class="size-4" /> Manage organizations
               </Link>
@@ -249,12 +250,35 @@ export function Account(props: {
                 onClick={() => {
                   close();
                   setEditing(true);
-                  if (!profile()) void load();
                 }}
               >
                 <User class="size-4" />
                 Edit profile
               </Button>
+              <Show
+                when={profile()?.visibility === "public" && profile()?.handle}
+              >
+                {(handle) => (
+                  <Link
+                    to="/user/$handle"
+                    params={{ handle: handle() }}
+                    onClick={close}
+                    class="flex min-h-10 items-center gap-2 rounded-lg px-4 font-medium hover:bg-foreground/5"
+                  >
+                    <Globe class="size-4" />
+                    Public profile
+                  </Link>
+                )}
+              </Show>
+              <Link
+                to="/account"
+                search={{ org: props.organizationId }}
+                onClick={close}
+                class="flex min-h-10 items-center gap-2 rounded-lg px-4 font-medium hover:bg-foreground/5"
+              >
+                <Settings class="size-4" />
+                Security & privacy
+              </Link>
             </Show>
             <Button
               variant="ghost"
@@ -280,7 +304,7 @@ export function Account(props: {
                 onOpenChange={(open) => setEditing(open)}
               >
                 <Show
-                  when={failed()}
+                  when={query().isError}
                   fallback={<p role="status">Loading profile…</p>}
                 >
                   <p role="alert" class="mb-3">
@@ -296,7 +320,7 @@ export function Account(props: {
                 data={data}
                 actorId={actor.id}
                 close={() => setEditing(false)}
-                saved={setProfile}
+                saved={updated}
               />
             )}
           </Show>
@@ -306,10 +330,11 @@ export function Account(props: {
   );
 }
 
-function OrganizationAvatar(props: { name: string }) {
+function OrganizationAvatar(props: { name: string; src?: string | null }) {
   return (
     <Avatar
       name={props.name}
+      src={props.src || undefined}
       shape="pill"
       class="size-8 shrink-0 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
     />

@@ -1,5 +1,7 @@
+import { handlePattern } from "@/features/profiles/api/handle";
+import { checkHandle, handleHelp } from "../shell/Settings";
 import { createOrganization, createProject } from "@trieoh/identityx-api";
-import type { Organization, Project } from "@trieoh/identityx-api/schemas";
+import type { MyOrganization, Project } from "@trieoh/identityx-api/schemas";
 import { organizationKeys } from "@/features/organizations/api/query-keys";
 import { projectKeys } from "@/features/projects/api/query-keys";
 import { appQueryClient } from "@/shared/lib/query-client";
@@ -42,9 +44,11 @@ export function CreateDialog(
       ? "Enter at least 3 characters."
       : undefined;
   const slugError = () =>
-    submitted() && slug().trim().length < minSlug()
-      ? "Enter at least " + minSlug() + " characters."
-      : undefined;
+    submitted() && !project() && !handlePattern.test(slug().trim())
+      ? handleHelp
+      : submitted() && slug().trim().length < minSlug()
+        ? "Enter at least " + minSlug() + " characters."
+        : undefined;
 
   async function submit() {
     if (saving()) return;
@@ -81,13 +85,14 @@ export function CreateDialog(
           props.created();
         }
       } else {
+        if (!(await checkHandle(identifier))) return;
         const result = await createOrganization({
           name: title,
           slug: identifier,
         });
         if (result.status === 201 && result.data) {
-          const created = result.data;
-          appQueryClient.setQueryData<Organization[]>(
+          const created = { ...result.data, role: "owner" as const };
+          appQueryClient.setQueryData<MyOrganization[]>(
             organizationKeys.lists(),
             (prev) => (prev ? [...prev, created] : [created]),
           );
@@ -178,7 +183,7 @@ export function CreateDialog(
         <InputLabel
           {...control}
           name="slug"
-          label="Slug"
+          label={project() ? "Slug" : "Handle"}
           required
           autocomplete="off"
           disabled={saving()}

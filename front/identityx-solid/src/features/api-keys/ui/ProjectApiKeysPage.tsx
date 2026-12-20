@@ -28,7 +28,7 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
         {(items) => (
           <Records<APIKey>
             title="API keys"
-            tableClass="max-[681px]:[&_:is(td,th):is(:nth-child(2),:nth-child(4))]:hidden"
+            tableClass="ix-compact-records ix-keys"
             data={items()}
             createAction={{
               label: "New API key",
@@ -59,10 +59,9 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
                 class: "font-medium",
                 cell: (item) => (
                   <div class="min-w-0">
-                    <span class="truncate">{item.name}</span>
-                    <p class="hidden max-[681px]:block truncate font-mono text-xs font-normal text-muted-foreground">
-                      {item.display_prefix}
-                    </p>
+                    <span class="block truncate" title={item.name}>
+                      {item.name}
+                    </span>
                   </div>
                 ),
               },

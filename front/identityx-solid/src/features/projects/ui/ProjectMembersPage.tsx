@@ -1,12 +1,15 @@
+import { useSearch } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import { createSignal, Show } from "solid-js";
 import { Members } from "@/features/admin/shell/Members";
 import { Panel } from "@/features/admin/shell/Panel";
 import { AddMemberDialog } from "@/features/organizations/ui/AddMemberDialog";
-import { appQueryClient } from "@/shared/lib/query-client";
-import { projectKeys, projectMembersQueryOptions } from "../api";
+
+import { scopedProjectsQueryOptions, projectMembersQueryOptions } from "../api";
 
 export function ProjectMembersPage(props: { projectId: string }) {
+  const search = useSearch({ strict: false });
+  const projects = useQuery(() => scopedProjectsQueryOptions(search().org));
   const [creating, setCreating] = createSignal(false);
   const query = useQuery(() => projectMembersQueryOptions(props.projectId));
 
@@ -15,6 +18,9 @@ export function ProjectMembersPage(props: { projectId: string }) {
       <Panel query={query}>
         {(items) => (
           <Members
+            ownerId={
+              projects().data?.find((p) => p.id === props.projectId)?.owner_id
+            }
             projectId={props.projectId}
             onAdd={() => setCreating(true)}
             data={items()}
@@ -28,9 +34,6 @@ export function ProjectMembersPage(props: { projectId: string }) {
             close={() => setCreating(false)}
             added={() => {
               setCreating(false);
-              void appQueryClient.invalidateQueries({
-                queryKey: projectKeys.members(props.projectId),
-              });
             }}
           />
         )}

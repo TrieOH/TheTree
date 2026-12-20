@@ -8,4 +8,12 @@ export const profileKeys = {
     [...profileKeys.all, "project", projectId, "schema"] as const,
   projectOutdated: (projectId: string) =>
     [...profileKeys.all, "project", projectId, "outdated"] as const,
+  projectBatch: (projectId: string, actorIds: readonly string[]) =>
+    [...profileKeys.batch(actorIds), projectId] as const,
+  publicProfiles: (organization: boolean) =>
+    ["public-profile", organization] as const,
+  publicProfile: (organization: boolean, handle: string) =>
+    ["public-profile", organization, handle] as const,
+  publicProjects: (handle: string) => ["public-projects", handle] as const,
+  accessibleProjectIds: () => ["accessible-project-ids"] as const,
 };

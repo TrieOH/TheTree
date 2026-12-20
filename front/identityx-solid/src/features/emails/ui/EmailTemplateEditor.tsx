@@ -337,7 +337,7 @@ export function EmailTemplateEditor(props: {
                     <span class="mx-1 h-4 w-px bg-border" aria-hidden="true" />
                     <button
                       type="button"
-                      class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-card hover:text-accent"
+                      class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-accent"
                       onClick={applyStarterTemplate}
                     >
                       <Sparkles class="size-3" aria-hidden="true" />
@@ -352,7 +352,7 @@ export function EmailTemplateEditor(props: {
                           <button
                             type="button"
                             class={cn(
-                              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors",
+                              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs transition-colors",
                               used()
                                 ? "border-accent/40 bg-accent/10 text-accent"
                                 : "border-border bg-background/60 text-muted-foreground hover:border-accent/60 hover:bg-accent/10 hover:text-accent",
@@ -460,7 +460,7 @@ export function EmailTemplateEditor(props: {
                       {subject() || "(empty)"}
                     </span>
                   </div>
-                  <div class="flex items-center gap-2 truncate text-[11px] text-muted-foreground">
+                  <div class="flex items-center gap-2 truncate text-xs text-muted-foreground">
                     <span class="shrink-0">To:</span>
                     <span class="truncate">user@example.com</span>
                   </div>

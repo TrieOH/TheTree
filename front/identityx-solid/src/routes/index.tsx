@@ -87,7 +87,7 @@ function Home() {
       id="top"
     >
       <header
-        class="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-md"
+        class="sticky top-0 z-30 border-b border-border/80 bg-background/95"
         onKeyDown={(event) => {
           if (open() && event.key === "Escape") {
             setOpen(false);
@@ -165,7 +165,7 @@ function Home() {
           <nav
             id="sections"
             aria-label="On this page"
-            class="border-t border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur-md home-md:hidden"
+            class="border-t border-border bg-card px-4 py-3 shadow-lg home-md:hidden"
           >
             <div class="grid gap-1">
               {["Product", "Quickstart", "SDKs", "FAQ"].map((section) => (

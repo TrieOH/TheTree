@@ -1,3 +1,4 @@
+import Settings from "~icons/lucide/settings";
 import Actors from "~icons/lucide/component";
 import Users from "~icons/lucide/users";
 import Key from "~icons/lucide/key-round";
@@ -15,6 +16,7 @@ export type ProjectSectionRoute =
   | "/admin/projects/$projectID/profiles"
   | "/admin/projects/$projectID/emails"
   | "/admin/projects/$projectID/domain"
+  | "/admin/projects/$projectID/settings"
   | "/admin/projects/$projectID/tos";
 
 export const projectSections: {
@@ -52,6 +54,12 @@ export const projectSections: {
   {
     title: "Configuration",
     items: [
+      {
+        id: "settings",
+        label: "Settings",
+        icon: Settings,
+        to: "/admin/projects/$projectID/settings",
+      },
       {
         id: "oauth",
         label: "OAuth",

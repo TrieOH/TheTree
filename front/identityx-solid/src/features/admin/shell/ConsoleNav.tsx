@@ -3,12 +3,14 @@ import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Layers from "~icons/lucide/layers";
+import { getProject } from "@trieoh/identityx-api";
 import { projectApiKeysQueryOptions } from "@/features/api-keys/api";
 import { projectEmailTemplatesQueryOptions } from "@/features/emails/api";
 import { projectOAuthProvidersQueryOptions } from "@/features/oauth/api";
 import { projectProfileSchemaQueryOptions } from "@/features/profiles/api/schema";
 import {
   projectActorsQueryOptions,
+  projectKeys,
   projectMembersQueryOptions,
 } from "@/features/projects/api";
 import { projectItems, projectSections } from "@/features/projects/navigation";
@@ -52,6 +54,18 @@ function prefetchProjectSection(projectId: string, sectionId: string) {
     case "tos":
       void appQueryClient.query(projectTosQueryOptions(projectId)).catch(noop);
       break;
+    case "settings":
+      void appQueryClient
+        .query({
+          queryKey: projectKeys.detail(projectId),
+          queryFn: async () => {
+            const r = await getProject(projectId);
+            if (r.status !== 200) throw r;
+            return r.data;
+          },
+        })
+        .catch(noop);
+      break;
   }
 }
 
@@ -75,7 +89,7 @@ export function ConsoleNav(
       class={cn(
         "w-full [&>header]:hidden [&_nav]:space-y-4 [&_nav]:px-3 [&_nav]:py-3 [&>div]:pb-0 [&_nav_h2]:mb-2 [&_nav_h2]:font-semibold [&_nav_h2]:tracking-widest [&_nav_h2]:uppercase [&_nav>div+div]:border-t [&_nav>div+div]:border-border [&_nav>div+div]:pt-4",
         props.drawer
-          ? "h-auto flex-1 overflow-y-auto overscroll-contain border-0 bg-transparent [&_nav]:flex-none [&_nav]:overflow-visible [&_footer]:mt-auto [&_footer]:pb-[max(8px,env(safe-area-inset-bottom))]"
+          ? "h-auto flex-1 [&_nav]:space-y-2 [&_nav]:py-0 [&_nav_h2]:mb-1 [&_nav>div+div]:pt-2 [&_nav_a]:min-h-10 overflow-y-auto overscroll-contain border-0 bg-transparent [&_nav]:flex-none [&_nav]:overflow-visible [&_footer]:mt-auto [&_footer]:pb-[max(8px,env(safe-area-inset-bottom))]"
           : "border-border bg-card",
       )}
       renderItem={(item, p) => {
@@ -139,7 +153,7 @@ export function ConsoleNav(
       footer={
         <Show when={props.project}>
           {(project) => (
-            <div class="border-t border-border/70 px-3 py-2 text-[11px] text-muted-foreground">
+            <div class="border-t border-border/70 px-3 py-2 text-xs text-muted-foreground">
               <div class="flex items-center justify-between gap-2">
                 <span class="shrink-0">ID</span>
                 <span
@@ -162,7 +176,7 @@ export function ConsoleNav(
                     {project().domain}
                   </span>
                   <span
-                    class="inline-flex shrink-0 items-center gap-1 text-[10px]"
+                    class="inline-flex shrink-0 items-center gap-1 text-xs"
                     title={
                       project().domain_verified_at
                         ? "Domain verified"

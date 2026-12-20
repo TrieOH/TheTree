@@ -8,4 +8,6 @@ export const organizationKeys = {
     [...organizationKeys.detail(organizationId), "projects"] as const,
   members: (organizationId: string) =>
     [...organizationKeys.detail(organizationId), "members"] as const,
+  profile: (slug: string) =>
+    [...organizationKeys.all, "profile", slug] as const,
 };

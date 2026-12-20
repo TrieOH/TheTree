@@ -1,7 +1,7 @@
+import { artwork } from "@/features/profiles/artwork";
 import { PaginatedContainer } from "@trieoh/ui-solid";
 
 import {
-  artwork,
   Contour,
   NewEntryCard,
   renderEntryCard,
@@ -127,12 +127,14 @@ export function Directory(
               descLabel: "Z to A",
             },
             {
-              key: "created_at",
-              label: "Created",
-              ascLabel: "Oldest first",
-              descLabel: "Newest first",
+              key: "id",
+              label: orgs() ? "Handle" : "Created",
+              ascLabel: orgs() ? "A to Z" : "Oldest first",
+              descLabel: orgs() ? "Z to A" : "Newest first",
               comparator: (a, b) =>
-                Date.parse(a.created_at) - Date.parse(b.created_at),
+                "created_at" in a && "created_at" in b
+                  ? Date.parse(a.created_at) - Date.parse(b.created_at)
+                  : slug(a).localeCompare(slug(b)),
             },
           ]}
           itemLabel={orgs() ? "organizations" : "projects"}

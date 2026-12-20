@@ -1,9 +1,11 @@
+import { invitationKeys } from "@/features/admin/api/query-keys";
+import { appQueryClient } from "@/shared/lib/query-client";
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
 import {
-  addOrganizationMember,
-  addProjectMember,
+  createOrganizationInvitation,
+  createProjectInvitation,
 } from "@trieoh/identityx-api";
-import type { OrganizationRole } from "@trieoh/identityx-api/schemas";
+import type { InvitationRole } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
 import UserPlus from "~icons/lucide/user-plus";
@@ -30,7 +32,7 @@ export function AddMemberDialog(
   const scope = () => (props.projectId ? "project" : "organization");
   const formId = createUniqueId();
   const [email, setEmail] = createSignal("");
-  const [role, setRole] = createSignal<OrganizationRole>("member");
+  const [role, setRole] = createSignal<InvitationRole>("member");
   const [submitted, setSubmitted] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
 
@@ -52,25 +54,26 @@ export function AddMemberDialog(
     setSaving(true);
     try {
       const body = {
-        actor_email: targetEmail,
+        email: targetEmail,
         role: role(),
       };
       if (props.projectId !== undefined)
-        await addProjectMember(props.projectId, body);
-      else await addOrganizationMember(props.organizationId, body);
-      toast.success(`Member added to ${scope()}.`);
+        await createProjectInvitation(props.projectId, body);
+      else await createOrganizationInvitation(props.organizationId, body);
+      toast.success(`Invitation sent for ${scope()}.`);
+      void appQueryClient.invalidateQueries({ queryKey: invitationKeys.all });
       props.added();
     } catch (err) {
       const status = httpStatus(err);
       const message =
         httpMessage(err) ??
         (status === 404
-          ? "No account found with that email."
+          ? "Resource not found or you no longer have access."
           : status === 409
-            ? `This user is already a member of the ${scope()}.`
+            ? `Already a member or invitation pending. Check the 50 pending invitation limit.`
             : status === 403
-              ? "You don’t have permission to add members."
-              : "Could not add this member. Please try again.");
+              ? "You don’t have permission to invite members."
+              : "Could not send invitation. Please try again.");
       toast.error(message);
     } finally {
       setSaving(false);
@@ -86,10 +89,10 @@ export function AddMemberDialog(
           <span class="grid size-9 place-items-center rounded-lg border border-accent/20 bg-accent/10 text-accent">
             <UserPlus class="size-5" />
           </span>
-          Add member
+          Invite by email
         </span>
       }
-      description={`Grant an existing IdentityX user access to this ${scope()}.`}
+      description={`Invite someone to join this ${scope()}.`}
       preventClose={saving()}
       onOpenChange={(open) => {
         if (!open && !saving()) props.close();
@@ -100,7 +103,7 @@ export function AddMemberDialog(
             Cancel
           </Button>
           <Button type="submit" form={formId} disabled={saving()}>
-            {saving() ? "Adding…" : "Add member"}
+            {saving() ? "Sending…" : "Invite by email"}
           </Button>
         </>
       }
@@ -116,7 +119,7 @@ export function AddMemberDialog(
       >
         <InputLabel
           {...accessInput}
-          name="actor_email"
+          name="email"
           type="email"
           label="Email address"
           placeholder="member@company.com"

@@ -1,5 +1,6 @@
 import { Outlet } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
+import { httpStatus } from "@/features/admin/shell/errors";
 import { Button } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 
@@ -21,7 +22,9 @@ export function ProjectLayout(props: {
       when={!projectsQuery().isError || projectsQuery().data}
       fallback={
         <div role="alert">
-          Could not load this project.{" "}
+          {httpStatus(projectsQuery().error) === 404
+            ? "Project not found or no access."
+            : "Could not load this project."}{" "}
           <Button
             variant="outline"
             onClick={() => void projectsQuery().refetch()}
@@ -35,7 +38,7 @@ export function ProjectLayout(props: {
         when={currentProject()}
         fallback={
           <Show when={unavailable()}>
-            <div role="alert">Project unavailable.</div>
+            <div role="alert">Project not found or no access.</div>
           </Show>
         }
       >

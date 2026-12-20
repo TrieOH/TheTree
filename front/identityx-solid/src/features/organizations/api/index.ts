@@ -1,10 +1,10 @@
 import {
   listOrganizationMembers,
-  listOrganizations,
+  listMyOrganizations,
   listProjects,
 } from "@trieoh/identityx-api";
 import type {
-  Organization,
+  MyOrganization,
   OrganizationMember,
   Project,
 } from "@trieoh/identityx-api/schemas";
@@ -19,8 +19,8 @@ export function organizationsQueryOptions() {
       signal,
     }: {
       signal: AbortSignal;
-    }): Promise<Organization[]> => {
-      const result = await listOrganizations({ signal });
+    }): Promise<MyOrganization[]> => {
+      const result = await listMyOrganizations({ signal });
       if (result.status !== 200)
         throw new Error("Could not load organizations.");
       return result.data.items;
@@ -31,7 +31,11 @@ export function organizationsQueryOptions() {
 export function organizationProjectsQueryOptions(organizationId: string) {
   return {
     queryKey: organizationKeys.projects(organizationId),
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Project[]> => {
+    queryFn: async ({
+      signal,
+    }: {
+      signal: AbortSignal;
+    }): Promise<Project[]> => {
       const result = await listProjects(
         { organization_id: organizationId },
         { signal },

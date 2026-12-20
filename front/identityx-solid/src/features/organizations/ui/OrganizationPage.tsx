@@ -8,15 +8,21 @@ import {
   Tabs,
   toast,
 } from "@trieoh/ui-solid";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Calendar from "~icons/lucide/calendar-days";
 import Layers from "~icons/lucide/layers";
+import { OrganizationSettings } from "./OrganizationSettings";
+import Settings from "~icons/lucide/settings";
 import Users from "~icons/lucide/users";
 import { Directory } from "@/features/admin/directory/Directory";
-import { artwork, Contour } from "@/features/admin/directory/DirectoryCard";
+import { artwork } from "@/features/profiles/artwork";
+import { Contour } from "@/features/admin/directory/DirectoryCard";
 import { Members } from "@/features/admin/shell/Members";
 import { date } from "@/features/admin/shell/Records";
+import { getOrganization } from "@trieoh/identityx-api";
+import type { Organization } from "@trieoh/identityx-api/schemas";
+import { httpStatus } from "@/features/admin/shell/errors";
 import {
   actorProfilesQueryOptions,
   profileDisplayName,
@@ -30,14 +36,25 @@ import {
 } from "../api";
 import { AddMemberDialog } from "./AddMemberDialog";
 
-type TabId = "projects" | "members";
+type TabId = "projects" | "members" | "settings";
 
 export function OrganizationPage(props: { organizationId: string }) {
   const [tab, setTab] = createSignal<TabId>("projects");
   const [addingMember, setAddingMember] = createSignal(false);
   const queryClient = useQueryClient();
 
-  const orgsQuery = useQuery(() => organizationsQueryOptions());
+  const orgsQuery = useQuery(() => ({
+    queryKey: organizationKeys.detail(props.organizationId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await getOrganization(props.organizationId, { signal });
+      if (res.status !== 200) throw res;
+      return res.data;
+    },
+    placeholderData: () =>
+      queryClient
+        .getQueryData<Organization[]>(organizationsQueryOptions().queryKey)
+        ?.find((item) => item.id === props.organizationId),
+  }));
   const projectsQuery = useQuery(() =>
     organizationProjectsQueryOptions(props.organizationId),
   );
@@ -45,8 +62,7 @@ export function OrganizationPage(props: { organizationId: string }) {
     organizationMembersQueryOptions(props.organizationId),
   );
 
-  const org = () =>
-    orgsQuery().data?.find((item) => item.id === props.organizationId);
+  const org = () => orgsQuery().data;
 
   const profilesQuery = useQuery(() => {
     const ownerId = org()?.owner_id;
@@ -60,22 +76,23 @@ export function OrganizationPage(props: { organizationId: string }) {
     void queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
   };
 
-  const reloadMembers = () => {
-    void queryClient.invalidateQueries({
-      queryKey: organizationKeys.members(props.organizationId),
-    });
-  };
-
   const isLoading = () =>
     (orgsQuery().isPending && !org()) ||
     (projectsQuery().isPending && projectsQuery().data === undefined);
 
   return (
     <Show
-      when={!orgsQuery().isError || org()}
+      when={
+        httpStatus(orgsQuery().error) !== 404 &&
+        httpStatus(projectsQuery().error) !== 404 &&
+        (!orgsQuery().isError || org())
+      }
       fallback={
         <div role="alert">
-          Could not load this organization.{" "}
+          {httpStatus(orgsQuery().error) === 404 ||
+            httpStatus(projectsQuery().error) === 404
+            ? "Organization not found or no access."
+            : "Could not load this organization."}{" "}
           <Button variant="outline" onClick={() => void orgsQuery().refetch()}>
             Try again
           </Button>
@@ -91,7 +108,7 @@ export function OrganizationPage(props: { organizationId: string }) {
           fallback={<div role="alert">Organization unavailable.</div>}
         >
           {(currentOrg) => {
-            const pattern = () => artwork(currentOrg().id);
+            const pattern = createMemo(() => artwork(currentOrg().id));
             const ownerProfile = () =>
               profilesQuery().data?.[currentOrg().owner_id];
             const ownerName = () => profileDisplayName(ownerProfile());
@@ -117,6 +134,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                     <div class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 sm:flex sm:gap-4">
                       <Avatar
                         name={currentOrg().name}
+                        src={currentOrg().pfp_url || undefined}
                         class="ix-monogram row-span-2 size-12 shrink-0 rounded-xl font-heading text-lg tracking-tight sm:size-14 sm:text-xl"
                       />
                       <div class="contents min-w-0 flex-1 gap-y-1 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-4">
@@ -133,10 +151,14 @@ export function OrganizationPage(props: { organizationId: string }) {
                         </div>
 
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground max-sm:col-span-full max-sm:row-start-3 max-sm:mt-3 max-sm:justify-between max-sm:border-t max-sm:border-border max-sm:pt-3">
-                          <span class="inline-flex items-center gap-1.5">
-                            <Calendar class="size-3.5" aria-hidden="true" />
-                            Created {date(currentOrg().created_at)}
-                          </span>
+                          <Show when={currentOrg().created_at}>
+                            {(created) => (
+                              <span class="inline-flex items-center gap-1.5">
+                                <Calendar class="size-3.5" aria-hidden="true" />
+                                Created {date(created())}
+                              </span>
+                            )}
+                          </Show>
                           <Show when={ownerName()}>
                             {(name) => (
                               <span class="inline-flex items-center gap-1.5">
@@ -157,7 +179,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                             )}
                           </Show>
                         </div>
-                        <div class="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] text-muted-foreground col-start-2 max-sm:row-start-2 sm:row-start-1 sm:row-span-2 sm:self-center sm:rounded-md sm:border sm:border-border sm:bg-card/80 sm:py-1 sm:pr-1 sm:pl-3">
+                        <div class="inline-flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground col-start-2 max-sm:row-start-2 sm:row-start-1 sm:row-span-2 sm:self-center sm:rounded-md sm:border sm:border-border sm:bg-card/80 sm:py-1 sm:pr-1 sm:pl-3">
                           <span
                             class="max-w-36 truncate"
                             title={currentOrg().id}
@@ -165,8 +187,8 @@ export function OrganizationPage(props: { organizationId: string }) {
                             ID{" "}
                             {currentOrg().id.length > 14
                               ? currentOrg().id.slice(0, 8) +
-                                "…" +
-                                currentOrg().id.slice(-4)
+                              "…" +
+                              currentOrg().id.slice(-4)
                               : currentOrg().id}
                           </span>
                           <CopyButton
@@ -212,6 +234,12 @@ export function OrganizationPage(props: { organizationId: string }) {
                       ),
                     },
                     {
+                      id: "settings",
+                      label: "Settings",
+                      icon: Settings,
+                      content: <OrganizationSettings org={currentOrg()} />,
+                    },
+                    {
                       id: "members",
                       label: "Members",
                       icon: Users,
@@ -224,7 +252,11 @@ export function OrganizationPage(props: { organizationId: string }) {
                               role="alert"
                               class="flex items-center gap-3 text-sm"
                             >
-                              <span>Could not load organization members.</span>
+                              <span>
+                                {httpStatus(membersQuery().error) === 404
+                                  ? "Organization not found or no access."
+                                  : "Could not load organization members."}
+                              </span>
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -242,6 +274,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                             }
                           >
                             <Members
+                              ownerId={currentOrg().owner_id}
                               organization
                               organizationId={props.organizationId}
                               data={membersQuery().data ?? []}
@@ -261,7 +294,6 @@ export function OrganizationPage(props: { organizationId: string }) {
                     close={() => setAddingMember(false)}
                     added={() => {
                       setAddingMember(false);
-                      reloadMembers();
                     }}
                   />
                 </Show>

@@ -54,6 +54,8 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     profile: { locale: "pt-BR" },
   };
   let failOnce = true;
+  let needsPassword = false;
+  let setupOpen = false;
   await page.route("**/*", async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host === origin && pathname === "/storage/image/preprocess") {
@@ -77,7 +79,11 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       return route.fulfill({ json: profile });
     }
     if (/^\/(auth|projects|organizations)\b/.test(pathname)) apiHosts.add(host);
-    if (pathname === "/projects" && new URL(route.request().url()).searchParams.get("organization_id") === "org")
+    if (
+      pathname === "/projects" &&
+      new URL(route.request().url()).searchParams.get("organization_id") ===
+        "org"
+    )
       return route.fulfill({
         json: {
           items: [
@@ -151,6 +157,19 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
           ],
         },
       });
+    if (pathname === "/me/organizations")
+      return route.fulfill({ json: { items: organizations } });
+    if (pathname === "/organizations/org")
+      return route.fulfill({ json: organizations[0] });
+    if (pathname === "/me/notifications")
+      return route.fulfill({ json: { items: [], unread_count: 0 } });
+    if (
+      pathname === "/profiles:batch" ||
+      (pathname.endsWith("/invitations") && route.request().method() === "GET")
+    )
+      return route.fulfill({ json: { items: [] } });
+    if (pathname.endsWith(":available"))
+      return route.fulfill({ json: { available: true } });
     if (pathname === "/organizations" || pathname === "/projects") {
       const items = pathname === "/organizations" ? organizations : projects;
       if (!route.request().headers().authorization)
@@ -161,6 +180,9 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       }
       if (route.request().method() === "POST") {
         const item = {
+          owner_id: "demo",
+          role: "owner",
+          visibility: "private",
           id: items === projects ? "prj" : "org",
           created_at: "2026-09-02",
           ...route.request().postDataJSON(),
@@ -172,7 +194,16 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     }
     if (pathname === "/organizations/org/members")
       return route.fulfill({
-        json: { items: [{ actor_id: "org-member", role: "admin" }] },
+        json: {
+          items: [
+            {
+              actor_id: "demo",
+              role: "admin",
+              email: "org-member@example.org",
+              handle: "org-member",
+            },
+          ],
+        },
       });
     if (pathname === "/projects/prj/api_keys")
       return route.fulfill({
@@ -217,14 +248,43 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       });
     if (pathname === "/projects/prj/members")
       return route.fulfill({
-        json: { items: [{ actor_id: "demo-member", role: "owner" }] },
+        json: {
+          items: [
+            {
+              actor_id: "demo",
+              role: "owner",
+              email: "demo-member@example.org",
+              handle: "demo-member",
+            },
+          ],
+        },
       });
+    if (pathname === "/auth/setup" && route.request().method() === "GET")
+      return route.fulfill(
+        setupOpen
+          ? { status: 204 }
+          : { status: 409, json: { title: "Setup complete" } },
+      );
     if (pathname.startsWith("/auth/")) authRequests.push(pathname);
     if (pathname === "/auth/oauth-providers")
       return route.fulfill({
         json: { items: [{ provider: "google" }, { provider: "github" }] },
       });
-    if (pathname === "/auth/login") {
+    if (pathname === "/invitations:preview")
+      return route.fulfill({
+        json: {
+          target_name: "Example Studio",
+          target_kind: "organization",
+          role: "member",
+          expires_at: "2030-01-01",
+        },
+      });
+    if (pathname === "/auth/set-password") needsPassword = false;
+    if (
+      pathname === "/auth/setup" ||
+      pathname === "/auth/login" ||
+      pathname === "/auth/set-password"
+    ) {
       const expires = new Date(Date.now() + 60000).toISOString();
       const claims = Buffer.from(
         JSON.stringify({
@@ -235,6 +295,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       ).toString("base64url");
       return route.fulfill({
         json: {
+          has_password: !needsPassword,
           access_token: `demo.${claims}.demo`,
           refresh_token: "demo",
           access_expires_at: expires,
@@ -262,7 +323,14 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       const row = el.closest("tr");
       return [row.offsetHeight, row.nextElementSibling?.offsetHeight];
     });
-    if (heights[1]) assert.equal(heights[0], heights[1]);
+    if (
+      heights[1] &&
+      (await button.evaluate(
+        (el) => getComputedStyle(el.closest("tr")).display === "table-row",
+      ))
+    )
+      assert.equal(heights[0], heights[1]);
+    else assert.ok(heights[0] >= 44);
     await button.click();
   };
   const visible = (text) => page.getByText(text).first().waitFor();
@@ -347,7 +415,6 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await click("Send reset link");
   await visible("Check your email for a reset link.");
   for (const [path, title] of Object.entries({
-    setup: "Initial setup",
     "verify?token=demo": "Email verified",
     "verify-email": "Invalid or incomplete link",
     "reset-password?token=demo": "Reset password",
@@ -358,6 +425,23 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     await visible(title);
     assert.equal(await page.locator("main").count(), 1);
   }
+  await page.goto("/auth/setup");
+  await page.waitForURL((url) => url.pathname === "/auth");
+  setupOpen = true;
+  await page.goto("/auth?redirect=%2Faccount");
+  await visible("Initial setup");
+  setupOpen = false;
+  assert.equal(new URL(page.url()).searchParams.get("redirect"), "/account");
+  await email.fill("demo@example.org");
+  await page.locator("input[name=password]").fill("example-only");
+  await page.locator("input[name=repeat]").fill("example-only");
+  await click("Create admin account");
+  await page.waitForURL(origin + "/account");
+  await visible("Active sessions");
+  await page.goto("/admin");
+  await click("Account menu");
+  await click("Sign out");
+  await page.waitForURL(origin + "/");
   await page.goto("/auth?redirect=%2F%23faq");
   await email.fill("demo@example.org");
   await page.locator("input[name=password]").fill("example-only");
@@ -441,13 +525,20 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   assert.equal(await emptyTableGap("Members"), actorGap);
   assert.equal(new URL(page.url()).searchParams.get("org"), "org");
   assert.equal(await header.evaluate((el) => el.isConnected), true);
-  await page.reload();
+  const membersUrl = page.url();
+  await click("Account menu");
+  await page.getByRole("link", { name: "Security & privacy" }).click();
+  await visible("Active sessions");
+  await page.getByRole("link", { name: "Workspace", exact: true }).click();
+  await projectsTab.waitFor();
+  assert.equal(new URL(page.url()).pathname, "/admin/org");
+  await page.goto(membersUrl);
   header = await page.locator("header").first().elementHandle();
   assert.equal(await emptyTableGap("Members"), actorGap);
   await click("Open navigation");
   await page.getByRole("link", { name: "Organization projects" }).click();
   await membersTab.click();
-  await visible("org-member");
+  await visible("@org-member");
   const memberSearch = page.getByRole("searchbox", {
     name: "Search organization members",
   });
@@ -456,11 +547,11 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await visible("No members match your filters.");
   await memberSearch.fill("missing");
   await click("Clear filters");
-  await visible("org-member");
+  await visible("@org-member");
   assert.equal(await memberSearch.inputValue(), "");
   await memberSearch.fill("missing");
   await visible("No members match your filters.");
-  await page.getByRole("button", { name: /^Add member/ }).click();
+  await page.getByRole("button", { name: /^Invite by email/ }).click();
   await page.getByRole("dialog").waitFor();
   const memberRole = page.getByLabel("Member role");
   await memberRole.click();
@@ -471,7 +562,9 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await click("Toggle color theme");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   await click("Account menu");
-  await page.locator('nav[aria-label="Switch profile"] a[href="/admin/projects"]').click();
+  await page
+    .locator('nav[aria-label="Switch profile"] a[href="/admin/projects"]')
+    .click();
   await page
     .getByRole("searchbox", { name: "Search projects", exact: true })
     .waitFor();
@@ -522,19 +615,25 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     true,
   );
   await page.getByRole("link", { name: "Members", exact: true }).click();
-  await visible("demo-member");
-  await clickCreateRow("Add member");
+  await visible("@demo-member");
+  assert.equal(
+    await page
+      .locator(".ix-members")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  await clickCreateRow("Invite by email");
   await page
     .getByRole("dialog")
-    .locator("input[name=actor_email]")
+    .locator("input[name=email]")
     .fill("member@example.org");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Add member" })
+    .getByRole("button", { name: "Invite by email" })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  assert.deepEqual(created.members, {
-    actor_email: "member@example.org",
+  assert.deepEqual(created.invitations, {
+    email: "member@example.org",
     role: "member",
   });
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 320);
@@ -669,6 +768,20 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   assert.equal(await page.getByText("Leo Martins").isVisible(), true);
   delayed.resolve();
   await visible("Integration key");
+  await page.setViewportSize({ width: 320, height: 720 });
+  assert.equal(
+    await page
+      .locator(".ix-keys")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Revoke Integration key" })
+      .evaluate((el) => el.getBoundingClientRect().right <= innerWidth),
+    true,
+  );
+  await page.setViewportSize({ width: 1225, height: 680 });
   await clickCreateRow("New API key");
   await page.getByRole("dialog").locator("input[name=name]").fill("Build");
   await page.getByRole("dialog").locator("input[name=env]").fill("sandbox");
@@ -715,7 +828,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await visible("Integration key");
   for (const [label, text] of [
     ["OAuth", "https://example.org/callback"],
-    ["Profiles", "Schema v3"],
+    ["Profiles", "v3 · Active"],
     ["Emails", "Verify email"],
     ["Actors", "Leo Martins"],
   ]) {
@@ -723,7 +836,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     await visible(text);
     assert.equal(
       await page.locator("main table tbody td[colspan]").count(),
-      label === "Actors" ? 1 : 0,
+      label === "Actors" || label === "OAuth" ? 1 : 0,
     );
   }
   await click("Switch project, Test App");
@@ -736,12 +849,12 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   secondProject.resolve();
   await emptyTableGap("Actors");
   await page.getByRole("link", { name: "Profiles", exact: true }).click();
-  await visible("No profile schema");
+  await visible("Not configured");
   await page.getByRole("link", { name: "API keys", exact: true }).click();
   await visible("Only project owners and admins can view API keys.");
   await click("Account menu");
   assert.equal(await header.evaluate((el) => el.isConnected), true);
-  await visible("Demo User");
+  await visible("@demo");
   await click("Edit profile");
   await click("Remove");
   await click("Save changes");
@@ -775,6 +888,25 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await click("Account menu");
   await visible("First profile");
   assert.deepEqual(profile.profile, { display_name: "First profile" });
+  await click("Sign out");
+  await page.waitForURL(origin + "/");
+  needsPassword = true;
+  await page.goto("/invite?token=example");
+  await visible("Join Example Studio");
+  await page.getByRole("link", { name: "Sign in or sign up" }).click();
+  await email.fill("demo@example.org");
+  await page.locator("input[name=password]").fill("example-only");
+  await click("Sign in");
+  await visible("Set your password");
+  await page.locator("input[name=password]").fill("example-new");
+  await page.locator("input[name=repeat]").fill("example-new");
+  await click("Set your password");
+  await visible("Accept invitation");
+  await page.goto("/confirm-email-change?token=example");
+  await click("Confirm email change");
+  await visible("Address confirmed.");
+  assert.ok(authRequests.includes("/auth/change-email:confirm"));
+  assert.ok(authRequests.includes("/auth/set-password"));
   assert.equal(apiHosts.size, 1);
   assert.deepEqual(errors, []);
 });

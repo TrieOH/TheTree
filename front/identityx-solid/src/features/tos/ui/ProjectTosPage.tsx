@@ -45,9 +45,9 @@ function renderTosPreview(content: string): string {
   const body = isHtml
     ? content
     : content
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;");
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
   return `<!doctype html><html><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;line-height:1.65;color:#18181b;margin:0;font-size:14px;${isHtml ? "" : "white-space:pre-wrap;"}">${body}</body></html>`;
 }
 
@@ -174,7 +174,7 @@ export function ProjectTosPage(props: { projectId: string }) {
               Acceptances
               <Show when={acceptancesQuery().data}>
                 {(list) => (
-                  <span class="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  <span class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                     {list().length}
                   </span>
                 )}
@@ -291,7 +291,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                 <Show
                   when={content().trim()}
                   fallback={
-                    <div class="flex h-[380px] items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
+                    <div class="flex h-95 items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
                       Nothing to preview yet.
                     </div>
                   }
@@ -300,7 +300,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                     title="Terms of service preview"
                     sandbox=""
                     srcdoc={previewHtml()}
-                    class="h-[380px] w-full rounded-lg border border-border bg-white"
+                    class="h-95 w-full rounded-lg border border-border bg-white"
                   />
                 </Show>
               </div>
@@ -308,7 +308,7 @@ export function ProjectTosPage(props: { projectId: string }) {
 
             {/* Footer */}
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/30 px-4 py-3 sm:px-5">
-              <p class="text-[11px] text-muted-foreground">
+              <p class="text-xs text-muted-foreground">
                 Publishing emails existing human users a change notice and takes
                 effect in 30 days.
               </p>
@@ -356,7 +356,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                 </div>
               }
             >
-              <div class="hidden grid-cols-[minmax(0,1.4fr)_80px_130px_160px] gap-4 border-b border-border bg-background/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+              <div class="hidden grid-cols-[minmax(0,1.4fr)_80px_130px_160px] gap-4 border-b border-border bg-background/40 px-5 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:grid">
                 <span>Actor</span>
                 <span>Version</span>
                 <span>Source</span>
@@ -377,7 +377,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                             <p class="truncate text-sm font-medium text-foreground">
                               {label}
                             </p>
-                            <div class="flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                            <div class="flex items-center gap-1 font-mono text-xs text-muted-foreground">
                               <span>sha256:{item.content_hash.slice(0, 12)}…</span>
                               <CopyButton
                                 text={item.content_hash}
@@ -403,7 +403,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                               : "Continued use"}
                           </Badge>
                         </div>
-                        <span class="pl-11 text-[11px] text-muted-foreground sm:pl-0">
+                        <span class="pl-11 text-xs text-muted-foreground sm:pl-0">
                           {formatTimestamp(item.accepted_at)}
                         </span>
                       </div>

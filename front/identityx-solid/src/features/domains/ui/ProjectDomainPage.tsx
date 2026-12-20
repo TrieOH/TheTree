@@ -207,7 +207,7 @@ export function ProjectDomainPage(props: {
                     error={domainError()}
                     {...accessInput}
                   />
-                  <p class="px-0.5 text-[11px] text-muted-foreground">
+                  <p class="px-0.5 text-xs text-muted-foreground">
                     {editing()
                       ? "Changing the hostname drops any existing verification."
                       : "Enter a bare hostname (e.g. app.example.com)."}
@@ -346,7 +346,7 @@ export function ProjectDomainPage(props: {
 
                   <Show when={showRecordBody()}>
                     <div class="border-t border-border">
-                      <div class="hidden grid-cols-[64px_minmax(0,1fr)_minmax(0,1.2fr)] gap-4 border-b border-border bg-background/40 px-5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+                      <div class="hidden grid-cols-[64px_minmax(0,1fr)_minmax(0,1.2fr)] gap-4 border-b border-border bg-background/40 px-5 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:grid">
                         <span>Type</span>
                         <span>Name</span>
                         <span>Value</span>
@@ -367,7 +367,7 @@ export function ProjectDomainPage(props: {
                             Name
                           </span>
                           <div class="flex min-w-0 items-center justify-between gap-1.5 sm:w-full">
-                            <code class="break-all font-mono text-[11px] text-foreground">
+                            <code class="break-all font-mono text-xs text-foreground">
                               {record().name}
                             </code>
                             <CopyButton
@@ -383,7 +383,7 @@ export function ProjectDomainPage(props: {
                             Value
                           </span>
                           <div class="flex min-w-0 items-center justify-between gap-1.5 sm:w-full">
-                            <code class="break-all font-mono text-[11px] text-foreground">
+                            <code class="break-all font-mono text-xs text-foreground">
                               {record().value}
                             </code>
                             <CopyButton
@@ -396,7 +396,7 @@ export function ProjectDomainPage(props: {
                       </div>
 
                       <Show when={!isVerified()}>
-                        <p class="border-t border-border/60 bg-background/20 px-4 py-2.5 text-[11px] text-muted-foreground sm:px-5">
+                        <p class="border-t border-border/60 bg-background/20 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
                           DNS changes can take a few minutes to propagate before
                           verification succeeds.
                         </p>

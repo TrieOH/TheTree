@@ -1,3 +1,4 @@
+import { AccountGate } from "@trieoh/front-core-solid";
 import { RouterProvider, createRouter } from "@tanstack/solid-router";
 import { TanStackQueryProvider } from "@trieoh/front-core-solid";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-solid";
@@ -24,7 +25,9 @@ export default function App() {
         }
         waitSession={false}
       >
-        <RouterProvider router={router} />
+        <AccountGate locale="en">
+          <RouterProvider router={router} />
+        </AccountGate>
       </AuthProvider>
     </TanStackQueryProvider>
   );

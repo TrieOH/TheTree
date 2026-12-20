@@ -164,8 +164,10 @@ export function Actors(props: {
                 </button>
               )}
             >
-              <strong>{name(actor)}</strong>
-              <p>{actor.email}</p>
+              <strong>{displayName(actor)}</strong>
+              {actor.email && actor.email !== displayName(actor) && (
+                <p class="text-muted-foreground">{actor.email}</p>
+              )}
               <div class="flex items-center gap-2 font-mono text-xs text-muted-foreground">
                 {actor.id}
                 <CopyButton

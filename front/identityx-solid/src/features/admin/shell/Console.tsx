@@ -1,3 +1,4 @@
+import { Inbox } from "./Inbox";
 import { Link } from "@tanstack/solid-router";
 import type { AdminShellState } from "./AdminShell";
 import { Account } from "./Account";
@@ -40,7 +41,7 @@ export function Console(props: ParentProps<AdminShellState>) {
               }
             : { to: "/admin/projects" as const })}
           class={cn(
-            "hover:text-accent",
+            "min-w-0 truncate hover:text-accent",
             (props.project || props.organization) && "max-sm:hidden",
           )}
         >
@@ -65,7 +66,9 @@ export function Console(props: ParentProps<AdminShellState>) {
                     aria-label={"Switch project, " + project().name}
                   >
                     <Layers class="size-4 shrink-0 text-accent" />
-                    <span class="truncate">{project().name}</span>
+                    <span class="truncate max-[380px]:hidden">
+                      {project().name}
+                    </span>
                     <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
                   </button>
                 )}
@@ -93,7 +96,11 @@ export function Console(props: ParentProps<AdminShellState>) {
                               onFocus={prefetchProject}
                               class="flex items-center gap-2.5 rounded-md px-2.5 py-2 hover:bg-muted"
                             >
-                              <Avatar size="sm" name={item.name} />
+                              <Avatar
+                                size="sm"
+                                name={item.name}
+                                src={item.logo_url || undefined}
+                              />
                               <span class="truncate">{item.name}</span>
                               <Show when={item.id === project().id}>
                                 <Check class="ml-auto size-4 text-accent" />
@@ -110,6 +117,7 @@ export function Console(props: ParentProps<AdminShellState>) {
           </Show>
         </Show>
         <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-3">
+          <Inbox />
           <ThemeToggle label="Toggle color theme" />
           <Account
             organizationId={props.organizationId}

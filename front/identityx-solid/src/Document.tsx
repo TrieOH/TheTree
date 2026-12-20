@@ -1,5 +1,7 @@
 import { HydrationScript } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
+import geist from "./features/home/geist.woff2?url";
+import space from "./features/home/space-grotesk.woff2?url";
 
 export default function Document(props: ParentProps) {
   return (
@@ -21,6 +23,8 @@ export default function Document(props: ParentProps) {
         })();`}</script>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="preload" as="font" type="font/woff2" href={space} crossorigin="anonymous" />
+        <link rel="preload" as="font" type="font/woff2" href={geist} crossorigin="anonymous" />
         <title>IdentityX — Authentication for developers</title>
         <HydrationScript />
       </head>

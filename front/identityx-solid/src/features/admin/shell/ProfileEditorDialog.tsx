@@ -1,5 +1,13 @@
-import { useAuth, type ProfileData } from "@trieoh/identityx-sdk-ts-solid";
-import { Avatar, Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
+import { checkHandle, handleHelp } from "./Settings";
+import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
+import {
+  Avatar,
+  Button,
+  Dialog,
+  InputLabel,
+  Switch,
+  toast,
+} from "@trieoh/ui-solid";
 import {
   Show,
   createSignal,
@@ -9,20 +17,17 @@ import {
 } from "solid-js";
 import Camera from "~icons/lucide/camera";
 import Trash from "~icons/lucide/trash-2";
-import { profileKeys } from "@/features/profiles/api";
-import { ImageRejected, uploadImage } from "@/features/storage/api/upload-image";
+import { profileText } from "@/features/profiles/api/fields";
+import {
+  ImageRejected,
+  uploadImage,
+} from "@/features/storage/api/upload-image";
 import { createSquareWebpThumbnail } from "@/features/storage/lib/thumbnail";
-import { appQueryClient } from "@/shared/lib/query-client";
-
-export type AccountProfile = {
-  profile: ProfileData;
-  handle?: string | null;
-  pfp_url?: string | null;
-};
+import type { AccountProfile } from "@/features/account/api/profile";
 
 export function profileDisplayLabel(data?: AccountProfile) {
-  const name = data?.profile.display_name;
-  return typeof name === "string" ? name : "";
+  if (data?.handle) return "@" + data.handle;
+  return profileText(data?.profile.display_name);
 }
 
 export function ProfileEditorDialog(props: {
@@ -34,7 +39,13 @@ export function ProfileEditorDialog(props: {
   const { auth } = useAuth();
   const formId = createUniqueId();
   const [name, setName] = createSignal(
-    untrack(() => profileDisplayLabel(props.data)),
+    untrack(() => String(props.data.profile.display_name ?? "")),
+  );
+  const [handle, setHandle] = createSignal(
+    untrack(() => props.data.handle ?? ""),
+  );
+  const [visible, setVisible] = createSignal(
+    untrack(() => props.data.visibility === "public"),
   );
   const [photo, setPhoto] = createSignal(untrack(() => props.data.pfp_url));
   let preview: string | undefined;
@@ -89,6 +100,12 @@ export function ProfileEditorDialog(props: {
     if (name().trim()) profile.display_name = name().trim();
     else delete profile.display_name;
     try {
+      if (
+        handle() &&
+        handle() !== props.data.handle &&
+        !(await checkHandle(handle()))
+      )
+        return;
       let current = photo();
       if (pendingPhoto || current?.startsWith("data:")) {
         try {
@@ -112,7 +129,8 @@ export function ProfileEditorDialog(props: {
       }
       const result = await auth.upsertPlatformProfile(props.actorId, {
         profile,
-        handle: props.data.handle,
+        handle: handle() || null,
+        visibility: visible() ? "public" : "private",
         pfp_url: current,
       });
       if (!result.success) {
@@ -124,7 +142,7 @@ export function ProfileEditorDialog(props: {
         return;
       }
       props.saved(result.data);
-      void appQueryClient.invalidateQueries({ queryKey: profileKeys.all });
+
       props.close();
       toast.success("Profile saved.");
     } catch {
@@ -138,7 +156,7 @@ export function ProfileEditorDialog(props: {
     <Dialog
       open
       title="Edit profile"
-      description="Your display name and photo are public on IdentityX."
+      description="Manage your handle, photo and profile visibility."
       class="font-body sm:max-w-115"
       preventClose={saving()}
       onOpenChange={(open) => {
@@ -251,6 +269,33 @@ export function ProfileEditorDialog(props: {
           value={name()}
           onInput={(e) => setName(e.currentTarget.value)}
         />
+        <div class="space-y-1.5">
+          <InputLabel
+            variant="filled"
+            shape="soft"
+            inputClass="border-border focus:border-accent/70"
+            label="Handle"
+            name="handle"
+            value={handle()}
+            onInput={(e) => setHandle(e.currentTarget.value)}
+            disabled={saving()}
+          />
+          <p class="px-0.5 text-xs text-muted-foreground">{handleHelp}</p>
+        </div>
+        <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/40 px-3.5 py-2.5">
+          <div class="space-y-0.5">
+            <p class="text-xs font-medium text-foreground">Public profile</p>
+            <p class="text-xs text-muted-foreground">
+              Allow anyone with your link to view your profile.
+            </p>
+          </div>
+          <Switch
+            aria-label="Public profile"
+            checked={visible()}
+            disabled={saving()}
+            onChange={setVisible}
+          />
+        </div>
       </form>
     </Dialog>
   );

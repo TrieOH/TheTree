@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/solid-router";
 import { ModernAuth, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { buttonVariants, cn, toast } from "@trieoh/ui-solid";
 import ArrowLeft from "~icons/lucide/arrow-left";
-import { createEffect } from "solid-js";
+import { createEffect, onCleanup, onSettled } from "solid-js";
 import { Mark } from "@/features/home/Brand";
 import { AuthBackground } from "@/features/auth/Background";
 import { rememberDestination } from "@/features/auth/returnTo";
@@ -14,11 +14,33 @@ function AuthPage() {
   const search = Route.useSearch();
 
   createEffect(() => search().redirect, rememberDestination);
-  const { isAuthenticated, isInitializing } = useAuth();
+  const { auth, isAuthenticated, isInitializing } = useAuth();
+  let active = true;
+  onCleanup(() => {
+    active = false;
+  });
+  onSettled(() => {
+    if (isAuthenticated()) return;
+    void auth
+      .isSetupDone()
+      .then((result) => {
+        if (active && result.success && !isAuthenticated()) {
+          void navigate({
+            to: "/auth/setup",
+            search: { redirect: search().redirect },
+            replace: true,
+          });
+        }
+      })
+      .catch(() => {
+        /* Keep sign-in available during a status outage. */
+      });
+  });
+
   createEffect(
     () =>
       !isInitializing() && isAuthenticated()
-        ? (search().redirect ?? "/admin")
+        ? (search().redirect ?? "/admin/projects")
         : undefined,
     (destination) => {
       if (!destination) return;

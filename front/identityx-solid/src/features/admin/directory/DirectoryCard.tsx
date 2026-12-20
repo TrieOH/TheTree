@@ -1,5 +1,6 @@
+import { artwork } from "@/features/profiles/artwork";
 import { Link } from "@tanstack/solid-router";
-import type { Organization, Project } from "@trieoh/identityx-api/schemas";
+import type { MyOrganization, Project } from "@trieoh/identityx-api/schemas";
 import { Avatar, Button, Card, CopyButton, toast } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import Arrow from "~icons/lucide/arrow-up-right";
@@ -29,35 +30,9 @@ export function Contour(props: { path: string }) {
   );
 }
 
-export type Entry = Organization | Project;
+export type Entry = MyOrganization | Project;
 export function slug(item: Entry) {
   return "slug" in item ? item.slug : item.brand_slug;
-}
-
-// Stable across filtering, sorting and project renames. Each pattern uses a
-// single compound path, irrespective of the number of contour lines.
-function artworkSeed(id: string) {
-  let seed = 0;
-  for (const letter of id)
-    seed = (Math.imul(seed, 31) + letter.charCodeAt(0)) >>> 0;
-  return seed;
-}
-
-function hueFor(seed: number) {
-  return [257, 172, 302, 28, 207, 340, 85][seed % 7];
-}
-
-export function artwork(id: string) {
-  const seed = artworkSeed(id);
-  const hue = hueFor(seed);
-  const crest = 108 + (seed % 84);
-  const offset = seed % 52;
-  const bend = ((seed >>> 8) % 90) - 45;
-  const d = Array.from({ length: 27 }, (_, i) => {
-    const y = 12 + i * 3.9;
-    return `M0 ${y} C${crest} ${y + offset} ${crest - 20} ${-108 + i * 7 + bend} 320 ${y - 62 + offset - bend}`;
-  }).join("");
-  return { hue, d };
 }
 
 export const directoryCardLayout =
@@ -70,7 +45,7 @@ export function NewEntryCard(props: {
   onClick: () => void;
 }) {
   const member = () => props.kind === "member";
-  const label = () => (member() ? "Add member" : `New ${props.kind}`);
+  const label = () => (member() ? "Invite by email" : `New ${props.kind}`);
   return (
     <Button
       variant="outline"
@@ -106,14 +81,14 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
   const org = "slug" in item;
   const link = org
     ? {
-      to: "/admin/$organizationID" as const,
-      params: { organizationID: item.id },
-    }
+        to: "/admin/$organizationID" as const,
+        params: { organizationID: item.id },
+      }
     : {
-      to: "/admin/projects/$projectID" as const,
-      params: { projectID: item.id },
-      search: { org: organizationId },
-    };
+        to: "/admin/projects/$projectID" as const,
+        params: { projectID: item.id },
+        search: { org: organizationId },
+      };
   const pattern = artwork(item.id);
   const domain = org ? null : item.domain;
   const verified = !org && !!item.domain_verified_at;
@@ -133,6 +108,7 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
         <Contour path={pattern.d} />
         <Avatar
           name={item.name}
+          src={(org ? item.pfp_url : item.logo_url) || undefined}
           class="ix-monogram size-9 shrink-0 rounded-md font-heading text-base tracking-tight"
         />
         <div class="min-w-0 flex-1">
@@ -145,7 +121,7 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
             </h2>
             <Show when={!domain}>
               <span
-                class="truncate font-mono text-[11px] text-muted-foreground"
+                class="truncate font-mono text-xs text-muted-foreground"
                 title={slug(item)}
               >
                 @{slug(item)}
@@ -173,13 +149,15 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
       </Link>
       <div class={directoryCardFooter}>
         <span class="flex items-center gap-2">
-          <Calendar class="size-3.5" aria-hidden="true" />
+          <Show when={!org}>
+            <Calendar class="size-3.5" aria-hidden="true" />
+          </Show>
           <span>
-            <span class="sr-only">Created </span>
-            {date(item.created_at)}
+            <span class="sr-only">{org ? "Role " : "Created "}</span>
+            {org ? item.role : date(item.created_at)}
           </span>
         </span>
-        <div class="flex items-center gap-1 font-mono text-[11px]">
+        <div class="flex items-center gap-1 font-mono text-xs">
           <span title={item.id}>
             {item.id.length > 12
               ? item.id.slice(0, 6) + "…" + item.id.slice(-4)
