@@ -69,13 +69,12 @@ export function ProjectLayout(props: {
           <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
             <Link
               {...backTarget()}
-              class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
             >
               <ArrowLeft class="size-3.5" aria-hidden="true" />
               Back to projects
             </Link>
             <Button
-              size="sm"
               variant="outline"
               onClick={() => void projectQuery().refetch()}
             >

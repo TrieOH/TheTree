@@ -125,7 +125,6 @@ export function SettingsForm(
           }
         >
           <Button
-            size="sm"
             variant={props.danger ? "destructive" : "default"}
             disabled={busy() || props.disabled}
             type="submit"

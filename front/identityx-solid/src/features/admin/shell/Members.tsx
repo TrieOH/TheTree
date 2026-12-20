@@ -52,15 +52,14 @@ const roleFilterOptions = [
   { value: "member", label: "Member" },
 ];
 
+const ROLE_VARIANTS = {
+  owner: "accent",
+  admin: "warning",
+} as const;
+
 function roleVariant(role: string) {
-  switch (role.toLowerCase()) {
-    case "owner":
-      return "accent" as const;
-    case "admin":
-      return "warning" as const;
-    default:
-      return "muted" as const;
-  }
+  const key = role.toLowerCase() as keyof typeof ROLE_VARIANTS;
+  return ROLE_VARIANTS[key] ?? ("muted" as const);
 }
 
 function RoleIcon(props: { role: string }) {
@@ -125,9 +124,10 @@ export function Members(props: {
         location.assign(redirect);
         return;
       }
-      await appQueryClient.invalidateQueries({
-        queryKey: props.projectId ? projectKeys.all : organizationKeys.all,
-      });
+      const membersKey = props.projectId
+        ? projectKeys.members(props.projectId)
+        : organizationKeys.members(props.organizationId ?? "");
+      await appQueryClient.invalidateQueries({ queryKey: membersKey });
       toast.success("Membership updated.");
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not update membership.");

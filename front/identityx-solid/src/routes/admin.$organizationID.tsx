@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import {
-  organizationMembersQueryOptions,
   organizationProjectsQueryOptions,
+  organizationQueryOptions,
   organizationsQueryOptions,
 } from "@/features/organizations/api";
 import { OrganizationPage } from "@/features/organizations/ui/OrganizationPage";
@@ -9,12 +9,13 @@ import { appQueryClient } from "@/shared/lib/query-client";
 import { warmQueries } from "@/shared/lib/route-data";
 
 export const Route = createFileRoute("/admin/$organizationID")({
-  loader: ({ params }) =>
-    warmQueries(appQueryClient, [
+  loader: ({ params }) => {
+    void warmQueries(appQueryClient, [
       organizationsQueryOptions(),
+      organizationQueryOptions(params.organizationID),
       organizationProjectsQueryOptions(params.organizationID),
-      organizationMembersQueryOptions(params.organizationID),
-    ]),
+    ]);
+  },
   component: RouteComponent,
 });
 

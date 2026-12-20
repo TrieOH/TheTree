@@ -1,9 +1,8 @@
 import { handlePattern } from "@/features/profiles/api/handle";
 import { checkHandle, handleHelp } from "../shell/Settings";
 import { createOrganization, createProject } from "@trieoh/identityx-api";
-import type { MyOrganization, Project } from "@trieoh/identityx-api/schemas";
-import { organizationKeys } from "@/features/organizations/api/query-keys";
-import { projectKeys } from "@/features/projects/api/query-keys";
+import { addOrganizationToCaches } from "@/features/organizations/api/cache";
+import { syncProjectCaches } from "@/features/projects/api/cache";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { Show, createSignal, createUniqueId } from "solid-js";
@@ -71,16 +70,7 @@ export function CreateDialog(
             : {}),
         });
         if (result.status === 201 && result.data) {
-          const created = result.data;
-          appQueryClient.setQueryData<Project[]>(projectKeys.lists(), (prev) =>
-            prev ? [...prev, created] : [created],
-          );
-          if (props.organizationId) {
-            appQueryClient.setQueryData<Project[]>(
-              organizationKeys.projects(props.organizationId),
-              (prev) => (prev ? [...prev, created] : [created]),
-            );
-          }
+          syncProjectCaches(appQueryClient, result.data, props.organizationId);
         } else {
           props.created();
         }
@@ -91,11 +81,10 @@ export function CreateDialog(
           slug: identifier,
         });
         if (result.status === 201 && result.data) {
-          const created = { ...result.data, role: "owner" as const };
-          appQueryClient.setQueryData<MyOrganization[]>(
-            organizationKeys.lists(),
-            (prev) => (prev ? [...prev, created] : [created]),
-          );
+          addOrganizationToCaches(appQueryClient, {
+            ...result.data,
+            role: "owner",
+          });
         } else {
           props.created();
         }

@@ -20,8 +20,6 @@ import { artwork } from "@/features/profiles/artwork";
 import { Contour } from "@/features/admin/directory/DirectoryCard";
 import { Members } from "@/features/admin/shell/Members";
 import { date } from "@/features/admin/shell/Records";
-import { getOrganization } from "@trieoh/identityx-api";
-import type { Organization } from "@trieoh/identityx-api/schemas";
 import { httpStatus } from "@/features/admin/shell/errors";
 import {
   actorProfilesQueryOptions,
@@ -32,7 +30,7 @@ import {
   organizationKeys,
   organizationMembersQueryOptions,
   organizationProjectsQueryOptions,
-  organizationsQueryOptions,
+  organizationQueryOptions,
 } from "../api";
 import { AddMemberDialog } from "./AddMemberDialog";
 
@@ -43,18 +41,9 @@ export function OrganizationPage(props: { organizationId: string }) {
   const [addingMember, setAddingMember] = createSignal(false);
   const queryClient = useQueryClient();
 
-  const orgsQuery = useQuery(() => ({
-    queryKey: organizationKeys.detail(props.organizationId),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const res = await getOrganization(props.organizationId, { signal });
-      if (res.status !== 200) throw res;
-      return res.data;
-    },
-    placeholderData: () =>
-      queryClient
-        .getQueryData<Organization[]>(organizationsQueryOptions().queryKey)
-        ?.find((item) => item.id === props.organizationId),
-  }));
+  const orgsQuery = useQuery(() =>
+    organizationQueryOptions(props.organizationId),
+  );
   const projectsQuery = useQuery(() =>
     organizationProjectsQueryOptions(props.organizationId),
   );
@@ -76,9 +65,7 @@ export function OrganizationPage(props: { organizationId: string }) {
     void queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
   };
 
-  const isLoading = () =>
-    (orgsQuery().isPending && !org()) ||
-    (projectsQuery().isPending && projectsQuery().data === undefined);
+  const isLoading = () => orgsQuery().isPending && !org();
 
   return (
     <Show
@@ -225,19 +212,25 @@ export function OrganizationPage(props: { organizationId: string }) {
                       icon: Layers,
                       count: projectsQuery().data?.length,
                       content: (
-                        <Directory
-                          kind="project"
-                          organizationId={props.organizationId}
-                          items={projectsQuery().data ?? []}
-                          reload={reloadProjects}
-                        />
+                        <Show when={tab() === "projects"}>
+                          <Directory
+                            kind="project"
+                            organizationId={props.organizationId}
+                            items={projectsQuery().data ?? []}
+                            reload={reloadProjects}
+                          />
+                        </Show>
                       ),
                     },
                     {
                       id: "settings",
                       label: "Settings",
                       icon: Settings,
-                      content: <OrganizationSettings org={currentOrg()} />,
+                      content: (
+                        <Show when={tab() === "settings"}>
+                          <OrganizationSettings org={currentOrg()} />
+                        </Show>
+                      ),
                     },
                     {
                       id: "members",
@@ -245,42 +238,46 @@ export function OrganizationPage(props: { organizationId: string }) {
                       icon: Users,
                       count: membersQuery().data?.length,
                       content: (
-                        <Show
-                          when={!membersQuery().isError || membersQuery().data}
-                          fallback={
-                            <div
-                              role="alert"
-                              class="flex items-center gap-3 text-sm"
-                            >
-                              <span>
-                                {httpStatus(membersQuery().error) === 404
-                                  ? "Organization not found or no access."
-                                  : "Could not load organization members."}
-                              </span>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => void membersQuery().refetch()}
-                              >
-                                Try again
-                              </Button>
-                            </div>
-                          }
-                        >
+                        <Show when={tab() === "members"}>
                           <Show
-                            when={membersQuery().data !== undefined}
+                            when={
+                              !membersQuery().isError || membersQuery().data
+                            }
                             fallback={
-                              <Skeleton class="h-32 w-full rounded-xl" />
+                              <div
+                                role="alert"
+                                class="flex items-center gap-3 text-sm"
+                              >
+                                <span>
+                                  {httpStatus(membersQuery().error) === 404
+                                    ? "Organization not found or no access."
+                                    : "Could not load organization members."}
+                                </span>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => void membersQuery().refetch()}
+                                >
+                                  Try again
+                                </Button>
+                              </div>
                             }
                           >
-                            <Members
-                              ownerId={currentOrg().owner_id}
-                              organization
-                              organizationId={props.organizationId}
-                              data={membersQuery().data ?? []}
-                              hideHeading
-                              onAdd={() => setAddingMember(true)}
-                            />
+                            <Show
+                              when={membersQuery().data !== undefined}
+                              fallback={
+                                <Skeleton class="h-32 w-full rounded-xl" />
+                              }
+                            >
+                              <Members
+                                ownerId={currentOrg().owner_id}
+                                organization
+                                organizationId={props.organizationId}
+                                data={membersQuery().data ?? []}
+                                hideHeading
+                                onAdd={() => setAddingMember(true)}
+                              />
+                            </Show>
                           </Show>
                         </Show>
                       ),

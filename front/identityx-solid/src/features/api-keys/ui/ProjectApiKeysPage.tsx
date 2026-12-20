@@ -1,6 +1,6 @@
 import type { APIKey } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Badge, Button, CopyButton } from "@trieoh/ui-solid";
+import { Badge, Button, Combobox, CopyButton } from "@trieoh/ui-solid";
 import { createSignal, Show } from "solid-js";
 import Ban from "~icons/lucide/ban";
 import { Panel } from "@/features/admin/shell/Panel";
@@ -9,6 +9,13 @@ import { CreateAccessDialog } from "@/features/projects/ui/CreateAccessDialog";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { apiKeyKeys, projectApiKeysQueryOptions } from "../api";
 import { RevokeApiKeyDialog } from "./RevokeApiKeyDialog";
+
+const statusFilterOptions = [
+  { value: "", label: "All statuses" },
+  { value: "Active", label: "Active" },
+  { value: "Expired", label: "Expired" },
+  { value: "Revoked", label: "Revoked" },
+];
 
 function keyStatus(item: APIKey): "Revoked" | "Expired" | "Active" {
   if (item.revoked_at) return "Revoked";
@@ -21,6 +28,7 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
   const query = useQuery(() => projectApiKeysQueryOptions(props.projectId));
   const [creating, setCreating] = createSignal(false);
   const [revoking, setRevoking] = createSignal<APIKey>();
+  const [statusFilter, setStatusFilter] = createSignal("");
 
   return (
     <>
@@ -29,14 +37,31 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
           <Records<APIKey>
             title="API keys"
             tableClass="ix-compact-records ix-keys"
-            data={items()}
+            data={
+              statusFilter()
+                ? items().filter((item) => keyStatus(item) === statusFilter())
+                : items()
+            }
             createAction={{
               label: "New API key",
               onClick: () => setCreating(true),
             }}
             emptyTitle="No API keys"
             empty="Create an API key for server-to-server authentication."
+            filterKey={statusFilter()}
             filterFields={["name", "display_prefix", keyStatus]}
+            actions={
+              <Show when={items().length > 0 || statusFilter()}>
+                <Combobox
+                  aria-label="Filter by status"
+                  placeholder="All statuses"
+                  class="w-36"
+                  options={statusFilterOptions}
+                  value={statusFilter()}
+                  onChange={(value) => setStatusFilter(value ?? "")}
+                />
+              </Show>
+            }
             sortFields={[
               {
                 key: "name",

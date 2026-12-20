@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { scopedProjectsQueryOptions } from "@/features/projects/api";
+import { projectQueryOptions } from "@/features/projects/api";
 import { ProjectLayout } from "@/features/projects/ui/ProjectLayout";
 import { workspaceSearch } from "@/shared/lib/workspace-search";
 import { appQueryClient } from "@/shared/lib/query-client";
@@ -8,8 +8,8 @@ import { warmQuery } from "@/shared/lib/route-data";
 export const Route = createFileRoute("/admin/projects/$projectID")({
   validateSearch: workspaceSearch,
   loaderDeps: ({ search }) => ({ org: search.org }),
-  loader: ({ deps }) =>
-    warmQuery(appQueryClient, scopedProjectsQueryOptions(deps.org)),
+  loader: ({ params, deps }) =>
+    warmQuery(appQueryClient, projectQueryOptions(params.projectID, deps.org)),
   component: RouteComponent,
 });
 

@@ -23,6 +23,10 @@ import {
   projectQueryOptions,
 } from "@/features/projects/api";
 import {
+  removeProjectFromCaches,
+  syncProjectCaches,
+} from "@/features/projects/api/cache";
+import {
   ImageUploadAvatar,
   type PendingImage,
   resolvePendingImage,
@@ -57,13 +61,9 @@ export function ProjectSettingsPage(props: { projectId: string }) {
       logo_url: logoUrl,
     });
     if (res.status === 200) {
-      appQueryClient.setQueryData(projectKeys.detail(project.id), res.data);
+      syncProjectCaches(appQueryClient, res.data);
     }
     setDraftLogo(undefined);
-    void Promise.all([
-      appQueryClient.invalidateQueries({ queryKey: projectKeys.lists() }),
-      appQueryClient.invalidateQueries({ queryKey: organizationKeys.all }),
-    ]);
     toast.success("Project updated.");
   }
 
@@ -74,17 +74,17 @@ export function ProjectSettingsPage(props: { projectId: string }) {
 
     setBusy(true);
     try {
-      const actor =
-        dest === "personal"
-          ? auth.profile()?.id
-          : dest === "other"
-            ? await resolveTargetActor(targetActor(), members().data)
-            : undefined;
-      if (dest === "other" && !actor) {
-        toast.error(
-          "Could not find a user with that @handle, member email, or actor ID.",
-        );
-        return;
+      let actor: string | undefined;
+      if (dest === "personal") {
+        actor = auth.profile()?.id;
+      } else if (dest === "other") {
+        actor = await resolveTargetActor(targetActor(), members().data);
+        if (!actor) {
+          toast.error(
+            "Could not find a user with that @handle, member email, or actor ID.",
+          );
+          return;
+        }
       }
 
       await transferProject(
@@ -119,10 +119,7 @@ export function ProjectSettingsPage(props: { projectId: string }) {
     setBusy(true);
     try {
       await deleteProject(project.id);
-      await Promise.all([
-        appQueryClient.invalidateQueries({ queryKey: projectKeys.all }),
-        appQueryClient.invalidateQueries({ queryKey: organizationKeys.all }),
-      ]);
+      removeProjectFromCaches(appQueryClient, project.id);
       toast.success("Project deleted.");
       setConfirmDelete(false);
       await navigate(
@@ -238,7 +235,6 @@ export function ProjectSettingsPage(props: { projectId: string }) {
                 <div class="flex items-center justify-end border-t border-border bg-background/30 px-4 py-3 sm:px-5">
                   <Button
                     type="button"
-                    size="sm"
                     variant="outline"
                     disabled={!target() || busy()}
                     onClick={() => setConfirmTransfer(true)}
@@ -262,7 +258,6 @@ export function ProjectSettingsPage(props: { projectId: string }) {
                 <div class="flex items-center justify-end bg-background/30 px-4 py-3 sm:px-5">
                   <Button
                     type="button"
-                    size="sm"
                     variant="destructive"
                     disabled={busy()}
                     onClick={() => setConfirmDelete(true)}

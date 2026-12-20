@@ -5,13 +5,20 @@ import {
   organizationsQueryOptions,
 } from "@/features/organizations/api";
 import { projectsQueryOptions } from "@/features/projects/api";
-import Check from "~icons/lucide/check";
 import Search from "~icons/lucide/search";
 import ChevronDown from "~icons/lucide/chevron-down";
 import Building from "~icons/lucide/building-2";
 import { Link } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
-import { Avatar, Button, Dialog, Popover, toast } from "@trieoh/ui-solid";
+import {
+  Avatar,
+  Badge,
+  Button,
+  cn,
+  Dialog,
+  Popover,
+  toast,
+} from "@trieoh/ui-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import Globe from "~icons/lucide/globe";
 import Settings from "~icons/lucide/settings";
@@ -22,6 +29,16 @@ import {
   profileDisplayLabel,
   ProfileEditorDialog,
 } from "./ProfileEditorDialog";
+
+const ROLE_VARIANTS = {
+  owner: "accent",
+  admin: "warning",
+} as const;
+
+function roleVariant(role?: string) {
+  const key = role?.toLowerCase() as keyof typeof ROLE_VARIANTS;
+  return ROLE_VARIANTS[key] ?? ("muted" as const);
+}
 
 export function Account(props: {
   organizationId?: string;
@@ -50,7 +67,8 @@ export function Account(props: {
 
   const personalName = () => profileDisplayLabel(profile()) || email;
   const row =
-    "flex min-h-12 items-center gap-3 rounded-lg px-2.5 hover:bg-foreground/5 aria-current:bg-accent/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
+    "flex min-h-12 items-center gap-3 rounded-lg px-2.5 transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
+  const activeRow = "bg-accent/12 text-accent hover:bg-accent/15";
   const personalAvatar = () => (
     <Avatar
       name={personalName().replace(/^@/, "")}
@@ -141,7 +159,7 @@ export function Account(props: {
                     .query(projectsQueryOptions())
                     .catch(() => {})
                 }
-                class={row}
+                class={cn(row, !props.organizationId && activeRow)}
                 aria-current={!props.organizationId ? "true" : undefined}
                 activeOptions={{ exact: true }}
               >
@@ -155,7 +173,7 @@ export function Account(props: {
                   </span>
                 </span>
                 <Show when={!props.organizationId}>
-                  <Check class="size-4 text-accent" />
+                  <span class="sr-only">Current workspace</span>
                 </Show>
               </Link>
               <Show when={items().length}>
@@ -212,7 +230,10 @@ export function Account(props: {
                         onClick={close}
                         onMouseEnter={prefetchOrg}
                         onFocus={prefetchOrg}
-                        class={row}
+                        class={cn(
+                          row,
+                          props.organizationId === org.id && activeRow,
+                        )}
                         aria-current={
                           props.organizationId === org.id ? "true" : undefined
                         }
@@ -226,8 +247,16 @@ export function Account(props: {
                             @{org.slug}
                           </span>
                         </span>
-                        <Show when={props.organizationId === org.id}>
-                          <Check class="size-4 text-accent" />
+                        <Show when={org.role}>
+                          {(role) => (
+                            <Badge
+                              variant={roleVariant(role())}
+                              shape="soft"
+                              class="shrink-0 capitalize"
+                            >
+                              {role()}
+                            </Badge>
+                          )}
                         </Show>
                       </Link>
                     );

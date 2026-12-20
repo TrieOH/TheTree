@@ -1,0 +1,44 @@
+import type { QueryClient } from "@trieoh/front-core-solid";
+import type { Project } from "@trieoh/identityx-api/schemas";
+import { organizationKeys } from "@/features/organizations/api/query-keys";
+import { projectKeys } from "./query-keys";
+
+function upsertProject(projects: Project[] | undefined, project: Project) {
+  if (!projects) return projects;
+  const index = projects.findIndex((item) => item.id === project.id);
+  return index < 0
+    ? [...projects, project]
+    : projects.map((item) =>
+        item.id === project.id ? { ...item, ...project } : item,
+      );
+}
+
+export function syncProjectCaches(
+  queryClient: QueryClient,
+  project: Project,
+  organizationId?: string,
+) {
+  queryClient.setQueryData(projectKeys.detail(project.id), project);
+  queryClient.setQueriesData<Project[]>(
+    { queryKey: projectKeys.lists() },
+    (prev) => upsertProject(prev, project),
+  );
+  const orgId = organizationId ?? project.organization_id;
+  if (orgId) {
+    queryClient.setQueryData<Project[]>(
+      organizationKeys.projects(orgId),
+      (prev) => upsertProject(prev, project),
+    );
+  }
+}
+
+export function removeProjectFromCaches(
+  queryClient: QueryClient,
+  projectId: string,
+) {
+  queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) });
+  queryClient.setQueriesData<Project[]>(
+    { queryKey: projectKeys.lists() },
+    (prev) => prev?.filter((item) => item.id !== projectId),
+  );
+}

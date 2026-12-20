@@ -38,11 +38,11 @@ export function DirectoryEmptyState(props: {
         action={
           <div class="flex flex-wrap items-center justify-center gap-2">
             <Show when={props.clear}>
-              <Button size="lg" variant="outline" onClick={props.clear}>
+              <Button variant="outline" onClick={props.clear}>
                 {props.clearLabel ?? "Clear search"}
               </Button>
             </Show>
-            <Button size="lg" onClick={props.create}>
+            <Button onClick={props.create}>
               <Plus class="size-4" />
               {props.actionLabel}
             </Button>

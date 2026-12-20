@@ -4,8 +4,14 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { accessibleProjectsQuery } from "../api/public";
 import { publicProfileQuery, publicProjectsQuery } from "../api/public";
 import { Avatar, Button, toast } from "@trieoh/ui-solid";
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, type Component } from "solid-js";
+import { Dynamic } from "@solidjs/web";
 import Globe from "~icons/lucide/globe";
+import Github from "~icons/lucide/github";
+import Instagram from "~icons/lucide/instagram";
+import Linkedin from "~icons/lucide/linkedin";
+import Twitter from "~icons/lucide/twitter";
+import Youtube from "~icons/lucide/youtube";
 import MapPin from "~icons/lucide/map-pin";
 import Mail from "~icons/lucide/mail";
 import LinkIcon from "~icons/lucide/link";
@@ -14,6 +20,14 @@ import { PageHeader } from "@/features/admin/shell/PageHeader";
 import { artwork } from "../artwork";
 
 import { httpStatus } from "@/features/admin/shell/errors";
+
+const socialLinks: Partial<Record<string, { label: string; icon: Component }>> = {
+  github: { label: "GitHub", icon: Github },
+  x: { label: "X", icon: Twitter },
+  instagram: { label: "Instagram", icon: Instagram },
+  linkedin: { label: "LinkedIn", icon: Linkedin },
+  youtube: { label: "YouTube", icon: Youtube },
+};
 
 async function share() {
   try {
@@ -120,9 +134,14 @@ export function PublicProfile(props: {
                           (props.organization ? "rounded-2xl" : "rounded-full")
                         }
                       />
-                      <Button variant="outline" size="sm" onClick={share}>
-                        <LinkIcon class="size-4" />
-                        Copy link
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="Copy profile link"
+                        title="Copy profile link"
+                        onClick={share}
+                      >
+                        <LinkIcon class="size-4" aria-hidden="true" />
                       </Button>
                     </div>
                     <div class="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -172,17 +191,24 @@ export function PublicProfile(props: {
                     <Show when={record().links.length}>
                       <div class="mt-6 flex flex-wrap gap-2 border-t border-border pt-5">
                         <For each={record().links}>
-                          {({ network, href }) => (
-                            <a
-                              class="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-2 text-sm capitalize hover:bg-foreground/5"
-                              href={href}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {network}
-                              <ArrowUpRight class="size-3.5" />
-                            </a>
-                          )}
+                          {({ network, href }) => {
+                            const social = socialLinks[network];
+                            const label = social?.label ?? network;
+                            return (
+                              <a
+                                class="inline-flex size-9 items-center justify-center rounded-lg border border-border hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-4"
+                                href={href}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={label}
+                                title={label}
+                              >
+                                <span aria-hidden="true">
+                                  <Dynamic component={social?.icon ?? ArrowUpRight} />
+                                </span>
+                              </a>
+                            );
+                          }}
                         </For>
                       </div>
                     </Show>

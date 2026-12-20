@@ -4,7 +4,7 @@ import { Button, Dialog, toast } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
 import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
 import { appQueryClient } from "@/shared/lib/query-client";
-import { oauthKeys } from "../api";
+import { removeOAuthProviderFromCache } from "../api/cache";
 
 export function DeleteOAuthProviderDialog(props: {
   projectId: string;
@@ -19,10 +19,7 @@ export function DeleteOAuthProviderDialog(props: {
     const providerId = props.provider.id;
     try {
       await deleteOAuthProvider(providerId);
-      appQueryClient.setQueryData<OAuthProviderOutput[]>(
-        oauthKeys.project(props.projectId),
-        (prev) => prev?.filter((item) => item.id !== providerId) ?? [],
-      );
+      removeOAuthProviderFromCache(appQueryClient, props.projectId, providerId);
       toast.success("OAuth provider removed.");
       props.close();
     } catch (err) {

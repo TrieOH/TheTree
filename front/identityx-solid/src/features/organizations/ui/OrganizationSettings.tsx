@@ -26,7 +26,6 @@ import {
   SettingsForm,
   value,
 } from "@/features/admin/shell/Settings";
-import { profileKeys } from "@/features/profiles/api";
 import {
   ImageUploadAvatar,
   type PendingImage,
@@ -34,6 +33,11 @@ import {
 } from "@/features/storage/ui/ImageUploadAvatar";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { organizationKeys, organizationsQueryOptions } from "../api";
+import {
+  removeOrganizationFromCaches,
+  syncOrganizationCaches,
+  syncOrganizationProfileCache,
+} from "../api/cache";
 
 const SOCIAL_NETWORKS = [
   {
@@ -113,9 +117,6 @@ export function OrganizationSettings(props: { org: Organization }) {
     },
   }));
 
-  const refresh = () =>
-    appQueryClient.invalidateQueries({ queryKey: organizationKeys.all });
-
   async function saveOrganization(data: FormData) {
     const slug = value(data, "slug");
     if (slug !== org().slug && !(await checkHandle(slug))) return;
@@ -127,22 +128,8 @@ export function OrganizationSettings(props: { org: Organization }) {
       visibility: isPublic() ? "public" : "private",
     });
     if (res.status === 200) {
-      const updated = res.data;
-      appQueryClient.setQueryData<Organization>(
-        organizationKeys.detail(updated.id),
-        updated,
-      );
-      appQueryClient.setQueryData(
-        organizationsQueryOptions().queryKey,
-        (prev: (Organization & { role?: string })[] | undefined) =>
-          prev?.map((item) =>
-            item.id === updated.id ? { ...item, ...updated } : item,
-          ),
-      );
+      syncOrganizationCaches(appQueryClient, res.data);
     }
-    void appQueryClient.invalidateQueries({
-      queryKey: profileKeys.publicProfiles(true),
-    });
     setDraftPhoto(undefined);
     setDraftPublic(undefined);
     toast.success("Organization updated.");
@@ -163,13 +150,7 @@ export function OrganizationSettings(props: { org: Organization }) {
       profile: nextProfile,
       pfp_url: org().pfp_url,
     });
-    appQueryClient.setQueryData(
-      ["organizations", "profile", org().slug],
-      nextProfile,
-    );
-    void appQueryClient.invalidateQueries({
-      queryKey: profileKeys.publicProfile(true, org().slug),
-    });
+    syncOrganizationProfileCache(appQueryClient, org().slug, nextProfile);
     setDraftSocials(undefined);
     toast.success("Profile updated.");
   }
@@ -177,9 +158,10 @@ export function OrganizationSettings(props: { org: Organization }) {
   async function runDelete() {
     if (deleting()) return;
     setDeleting(true);
+    const orgId = org().id;
     try {
-      await deleteOrganization(org().id);
-      await refresh();
+      await deleteOrganization(orgId);
+      removeOrganizationFromCaches(appQueryClient, orgId);
       toast.success("Organization deleted.");
       setConfirmDelete(false);
       await navigate({ to: "/admin", replace: true });

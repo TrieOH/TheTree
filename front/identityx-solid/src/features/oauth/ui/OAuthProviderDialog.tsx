@@ -14,6 +14,7 @@ import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
 import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { oauthKeys } from "../api";
+import { syncOAuthProviderCache } from "../api/cache";
 import {
   createOAuthProviderSchema,
   SUPPORTED_OAUTH_PROVIDERS,
@@ -76,13 +77,7 @@ export function OAuthProviderDialog(props: {
           callback_url: parsed.data.callback_url,
         });
         if (result.status === 200 && result.data) {
-          const updated = result.data;
-          appQueryClient.setQueryData<OAuthProviderOutput[]>(
-            oauthKeys.project(props.projectId),
-            (prev) =>
-              prev?.map((item) => (item.id === updated.id ? updated : item)) ??
-              [updated],
-          );
+          syncOAuthProviderCache(appQueryClient, props.projectId, result.data);
         } else {
           void appQueryClient.invalidateQueries({
             queryKey: oauthKeys.project(props.projectId),
@@ -122,11 +117,7 @@ export function OAuthProviderDialog(props: {
         parsed.data,
       );
       if (result.status === 201 && result.data) {
-        const created = result.data;
-        appQueryClient.setQueryData<OAuthProviderOutput[]>(
-          oauthKeys.project(props.projectId),
-          (prev) => (prev ? [...prev, created] : [created]),
-        );
+        syncOAuthProviderCache(appQueryClient, props.projectId, result.data);
       } else {
         void appQueryClient.invalidateQueries({
           queryKey: oauthKeys.project(props.projectId),

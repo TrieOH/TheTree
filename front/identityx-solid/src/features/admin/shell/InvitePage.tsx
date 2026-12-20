@@ -45,24 +45,32 @@ export function InvitePage() {
     try {
       const result = await acceptInvitationByToken({ token });
       if (result.status !== 200) throw result;
-      const item = result.data;
-      await navigate(
-        item.project_id
-          ? {
-              to: "/admin/projects/$projectID/actors",
-              params: { projectID: item.project_id },
-              replace: true,
-            }
-          : {
-              to: "/admin/$organizationID",
-              params: { organizationID: item.organization_id! },
-              replace: true,
-            },
-      );
+      const { project_id: projectID, organization_id: organizationID } =
+        result.data;
+      if (projectID) {
+        await navigate({
+          to: "/admin/projects/$projectID/actors",
+          params: { projectID },
+          replace: true,
+        });
+        return;
+      }
+
+      if (!organizationID) {
+        setError("This invitation has no project or organization.");
+        return;
+      }
+
+      await navigate({
+        to: "/admin/$organizationID",
+        params: { organizationID },
+        replace: true,
+      });
     } catch (e) {
       setError(
         httpMessage(e) ?? "Use a verified account with the invited email.",
       );
+    } finally {
       setBusy(false);
     }
   }

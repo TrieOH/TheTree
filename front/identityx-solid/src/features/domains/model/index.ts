@@ -4,7 +4,7 @@ import {
   Schema,
 } from "@trieoh/front-core-solid/effect-schema";
 import type { Project } from "@trieoh/identityx-api/schemas";
-import { scopedProjectsQueryOptions } from "@/features/projects/api";
+import { syncProjectCaches } from "@/features/projects/api/cache";
 import { appQueryClient } from "@/shared/lib/query-client";
 
 export const domainSchema = createSchema(
@@ -19,19 +19,7 @@ export function updateCachedProject(
   updated: Project,
   organizationId?: string,
 ) {
-  const replace = (prev: Project[] | undefined) =>
-    prev?.map((item) => (item.id === updated.id ? updated : item));
-
-  appQueryClient.setQueryData<Project[]>(
-    scopedProjectsQueryOptions(organizationId).queryKey,
-    replace,
-  );
-  if (organizationId) {
-    appQueryClient.setQueryData<Project[]>(
-      scopedProjectsQueryOptions(undefined).queryKey,
-      replace,
-    );
-  }
+  syncProjectCaches(appQueryClient, updated, organizationId);
 }
 
 export function formatTimestamp(value?: string | null): string | undefined {

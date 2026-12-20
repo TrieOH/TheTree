@@ -13,8 +13,9 @@ import { httpMessage } from "@/features/admin/shell/errors";
 import { Panel } from "@/features/admin/shell/Panel";
 import { Records } from "@/features/admin/shell/Records";
 import { appQueryClient } from "@/shared/lib/query-client";
-import { oauthKeys, projectOAuthProvidersQueryOptions } from "../api";
+import { projectOAuthProvidersQueryOptions } from "../api";
 import { SUPPORTED_OAUTH_PROVIDERS } from "../model";
+import { syncOAuthProviderCache } from "../api/cache";
 import { DeleteOAuthProviderDialog } from "./DeleteOAuthProviderDialog";
 import { OAuthProviderDialog } from "./OAuthProviderDialog";
 
@@ -35,13 +36,10 @@ export function ProjectOAuthPage(props: { projectId: string }) {
       const nextEnabled = !item.enabled;
       if (nextEnabled) await enableOAuthProvider(item.id);
       else await disableOAuthProvider(item.id);
-      appQueryClient.setQueryData<OAuthProviderOutput[]>(
-        oauthKeys.project(props.projectId),
-        (prev) =>
-          prev?.map((entry) =>
-            entry.id === item.id ? { ...entry, enabled: nextEnabled } : entry,
-          ) ?? [],
-      );
+      syncOAuthProviderCache(appQueryClient, props.projectId, {
+        ...item,
+        enabled: nextEnabled,
+      });
       toast.success(
         nextEnabled ? "OAuth provider enabled." : "OAuth provider disabled.",
       );
