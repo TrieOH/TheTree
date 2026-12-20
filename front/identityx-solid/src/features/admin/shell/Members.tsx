@@ -210,25 +210,30 @@ export function Members(props: {
                       you
                     </Badge>
                   </Show>
+                </div>
+                <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                   <Show when={item.handle && item.email}>
                     <span
                       title={item.email ?? undefined}
-                      class="ix-member-email truncate text-xs text-muted-foreground"
+                      class="ix-member-email min-w-0 truncate"
                     >
                       {item.email}
                     </span>
+                    <span class="shrink-0" aria-hidden="true">
+                      ·
+                    </span>
                   </Show>
-                </div>
-                <div class="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                  <span title={item.actor_id}>{shortId()}</span>
-                  <CopyButton
-                    size="sm"
-                    class="size-6"
-                    text={item.actor_id}
-                    label="Copy actor ID"
-                    copiedLabel="Copied"
-                    onCopied={() => toast.success("Actor ID copied")}
-                  />
+                  <span class="inline-flex shrink-0 items-center gap-1 font-mono">
+                    <span title={item.actor_id}>{shortId()}</span>
+                    <CopyButton
+                      size="sm"
+                      class="size-6"
+                      text={item.actor_id}
+                      label="Copy actor ID"
+                      copiedLabel="Copied"
+                      onCopied={() => toast.success("Actor ID copied")}
+                    />
+                  </span>
                 </div>
               </>
             )}

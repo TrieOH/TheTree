@@ -136,7 +136,6 @@ summary.ix-setting-row::-webkit-details-marker { display:none; }
   .ix-keys tbody td:first-child:not([colspan]) {grid-column:1}
   .ix-keys tbody td:first-child span[title] {white-space:normal;overflow-wrap:anywhere}
   .ix-members tbody td:first-child .ix-member-label {flex-wrap:wrap;row-gap:.2rem}
-  .ix-members tbody td:first-child .ix-member-email {flex-basis:100%;white-space:normal;overflow-wrap:anywhere}
   .ix-compact-records tbody td[colspan] {width:100%;justify-self:stretch}
   .ix-keys tbody td:nth-child(4) {grid-row:3;grid-column:1/-1}
   .ix-keys tbody td:nth-child(4)::before {content:"Created "}
