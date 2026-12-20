@@ -79,7 +79,11 @@ function authResponse<T>(result: ServerAuthResult): ApiResponse<T> {
     code: result.code,
   };
   if (result.success) {
-    return { ...base, success: true, data: undefined as T };
+    return {
+      ...base,
+      success: true,
+      data: (result.has_password === undefined ? undefined : { has_password: result.has_password }) as T,
+    };
   }
   return {
     ...base,
@@ -207,6 +211,15 @@ export function createBffAuthAdapter(
           }
           : defaultAuth.setup,
         profile: getProfile,
+        setPassword: async (password:string) => {
+          const result=await transport.call<ServerAuthResult>("setPassword",{password});
+          if(result.success) {
+            setProfile(result.profile ?? null);
+            setAuthenticated(true);
+          }
+          return authResponse<AuthTokens>(result);
+        },
+        confirmEmailChange: (token:string) => proxyResponse<void>("confirmEmailChange","/auth/change-email:confirm","POST",{token}),
         login: async (email, password) => {
           const result = await traceOperation("login", () =>
             transport.call<ServerAuthResult>("login", { email, password }));
@@ -293,6 +306,9 @@ export function createBffAuthAdapter(
               code: result.code,
             };
             if (result.success) {
+              const profile = getProfile();
+              if (!apiKey && profile && result.data?.has_password !== undefined)
+                setProfile({ ...profile, has_password: result.data.has_password });
               return { ...base, success: true, data: result.data! };
             }
             return {

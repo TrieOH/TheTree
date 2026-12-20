@@ -91,6 +91,7 @@ export const bffOperations: Record<
     const { email, password } = credentials(input);
     return bff.setup(email, password);
   },
+  setPassword: (bff, input) => bff.setPassword(asString(input, "password")),
   login: (bff, input) => {
     const { email, password } = credentials(input);
     return bff.login(email, password);
