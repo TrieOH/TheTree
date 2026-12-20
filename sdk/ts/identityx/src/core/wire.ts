@@ -18,6 +18,16 @@ export function toSuccess<T>(raw: unknown): DefaultSuccessEnvelope & { data: T }
 
 /** `toFailure` for the fetch client: the HTTP status and the problem's detail (else its title). */
 export function toFailure(raw: unknown, status: number): DefaultFailureEnvelope {
+  if (
+    status === 403 &&
+    isRecord(raw) &&
+    typeof window !== "undefined" &&
+    [raw.type, raw.code, raw.error_id].some(
+      (value) => typeof value === "string" && value.split("/").pop() === "password-setup-required",
+    )
+  ) {
+    window.dispatchEvent(new Event("identityx:password-required"));
+  }
   const message = isRecord(raw)
     ? [raw.detail, raw.title].find((m): m is string => typeof m === "string" && m !== "")
     : undefined;
