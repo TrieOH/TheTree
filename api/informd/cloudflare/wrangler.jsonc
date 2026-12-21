@@ -57,6 +57,7 @@
 		"DEBUG_MODE": "true",
 		"DISABLE_RATE_LIMIT": "false",
 		"PROFILE_PORT": "6062",
+		"WSPR_URL": "https://api.wspr.trieoh.com",
 		"IDENTITY_X_URL": "https://api.identityx.trieoh.com",
 		"IDENTITY_X_PROJECT_ID": "01a01f27-2a79-7136-a7e8-22c8099baf71",
 		// Grafana Cloud OTLP gateway; the container appends /v1/<signal> (lib/go/telemetry).
@@ -64,19 +65,10 @@
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)
 		"OTEL_SERVICE_NAME": "informd-container",
 	},
-	// Credentials are Worker secrets, set one at a time with
-	// `wrangler secret put NAME` and kept across deploys. Listing them makes
-	// `wrangler types` type them without reading a local .dev.vars/.env.
+	// The rest (its database, its IdentityX key, the Grafana token) comes from
+	// WSPR when the container starts: the prod environment of its informd project.
+	// This key opens it: `wspr keys create`, then `wrangler secret put WSPR_KEY`.
 	"secrets": {
-		"required": [
-			"INFORMD_POSTGRES_HOST",
-			"INFORMD_POSTGRES_PORT",
-			"INFORMD_POSTGRES_DB",
-			"INFORMD_POSTGRES_USER",
-			"INFORMD_POSTGRES_PASSWORD",
-			"IDENTITY_X_API_KEY",
-			// Authorization=Basic%20<base64(instanceID:token)>, from the stack's OpenTelemetry page.
-			"OTEL_EXPORTER_OTLP_HEADERS",
-		],
+		"required": ["WSPR_KEY"],
 	},
 }
