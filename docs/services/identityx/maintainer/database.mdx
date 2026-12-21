@@ -105,6 +105,7 @@ A repo reads its connection with `database.Queries(ctx, ...)`, which uses the tr
 | `api_keys` | API keys, stored as an HMAC hash and found by their display prefix |
 | `oauth_login_states` | Short-lived state while someone signs in with Google or GitHub |
 | `terms_of_service`, `tos_acceptances` | The current terms of each project and of the platform (`project_id` null), and who accepted which version |
+| `audit_log` | Who did what, and from where. It has no foreign keys, so entries outlive what they name, and a trigger refuses updates ([ADR-0029](/docs/decisions/adr-0029)). |
 
 ## Tests
 

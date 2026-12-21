@@ -15,6 +15,8 @@ Some work runs after the response, like sending an email, or on a schedule, like
 | `keys.rotate` | Runs `EnsureAll` on every key | The schedule |
 | `cleanup_blacklist` | Deletes expired blacklist rows | The schedule |
 | `cleanup_action_tokens` | Deletes old action token rows | The schedule |
+| `cleanup_audit_log` | Deletes audit entries past their retention: 6 months for routine ones, 5 years for important ones | The schedule |
+| `audit.append` | Writes an audit entry whose own write failed | `audit.Log.Observe` |
 | `jwks.changed` | Tells the Worker the keys changed | A key change, through the hook in `internal/app/build.go` |
 
 They are registered in `internal/jobs/jobs.go`, with one file per job next to it.
@@ -47,13 +49,13 @@ On Cloudflare the Worker has one rule of its own: when the container doesn't ans
 
 | Job | Locally | On Cloudflare |
 | --- | --- | --- |
-| `cleanup_blacklist`, `cleanup_action_tokens` | Every 24 hours, and once at start | Daily at 03:00 UTC |
+| `cleanup_blacklist`, `cleanup_action_tokens`, `cleanup_audit_log` | Every 24 hours, and once at start | Daily at 03:00 UTC |
 | `keys.rotate` | Every `ROTATE_KEYS_JOB_DURATION` | Daily at 03:00 UTC |
 
 The schedule is written in two places, so change both together:
 
 - `jobs.Periodic` in `internal/jobs/jobs.go` is what runs locally.
-- On Cloudflare a cron, a timer that runs at fixed times, starts the same three kinds. It is `0 3 * * *` in `cloudflare/wrangler.jsonc`, and `PERIODIC` in `cloudflare/src/index.ts` says which jobs it starts.
+- On Cloudflare a cron, a timer that runs at fixed times, starts the same kinds. It is `0 3 * * *` in `cloudflare/wrangler.jsonc`, and `PERIODIC` in `cloudflare/src/index.ts` says which jobs it starts.
 
 On Cloudflare the container sleeps between requests, so the cron is the only thing that wakes it for these jobs, once a day.
 
@@ -66,6 +68,8 @@ On Cloudflare the container sleeps between requests, so the cron is the only thi
 `keys.rotate`: running this job twice or in parallel is safe. A rotation moves a key from `active` to `retiring` only while it is still `active`, so a rival run skips creating a second replacement. For a missing key, the `uniq_crypto_keys_active` index allows one `active` key per scope (platform or project) and type; a run that loses that race hits the constraint, treats the key as already made, and succeeds. See [Signing and encryption keys](/services/identityx/docs/signing-and-encryption-keys).
 
 `cleanup_blacklist`, `cleanup_action_tokens`: the checks already ignore expired rows, so these only keep the tables small. Running them twice does no harm.
+
+`cleanup_audit_log` deletes by age, so running it twice does no harm. `audit.append` carries the entry with its id, and writing an id that is already there changes nothing.
 
 `jwks.changed`: the Worker takes it before it reaches the queue and deletes the cached JWKS, the list of public keys other APIs fetch to check tokens. Locally nothing caches the JWKS, so its handler does nothing.
 

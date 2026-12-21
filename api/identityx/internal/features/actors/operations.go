@@ -4,6 +4,7 @@ package actors
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -17,11 +18,15 @@ import (
 )
 
 type Deps struct {
-	Actors   ports.ActorRepo
-	Export   ports.ActorExportRepo
+	Actors ports.ActorRepo
+	Export ports.ActorExportRepo
+	// AuditLog reads the caller's own entries for the data export; Audit
+	// writes.
+	AuditLog ports.AuditReader
 	Profiles ports.ProfileRepo
 	Projects ports.ProjectRepo
 	Authz    *authz.Service
+	Audit    *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -62,7 +67,17 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		Type:       payload.Type,
 	}
 
-	return o.Actors.Register(ctx, actor)
+	created, err := o.Actors.Register(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action:    models.AuditUserCreated,
+		Target:    &created.ID,
+		ProjectID: created.ProjectID,
+		After:     audit.Fields{"type": created.Type, "method": created.AuthMethod},
+	})
+	return created, nil
 }
 
 func (o *Operations) GetActorByEmail(ctx context.Context, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
@@ -228,6 +243,14 @@ func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataEx
 		notifs = []models.ExportedNotification{}
 	}
 
+	auditLog, err := o.AuditLog.ExportUser(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+	if auditLog == nil {
+		auditLog = []models.AuditEntry{}
+	}
+
 	return &models.AccountDataExport{
 		ExportedAt: time.Now().UTC(),
 		Actor: models.ExportedActor{
@@ -248,5 +271,6 @@ func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataEx
 		Projects:           projs,
 		TosAcceptances:     tosAcceptances,
 		Notifications:      notifs,
+		AuditLog:           auditLog,
 	}, nil
 }

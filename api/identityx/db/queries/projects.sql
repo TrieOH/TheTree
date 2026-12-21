@@ -146,11 +146,12 @@ WHERE owner_id = @owner_id
   AND deleted_at IS NULL
   AND deactivated_at IS NOT NULL;
 
--- name: DeleteDeactivatedPersonalProjectsByOwners :exec
+-- name: DeleteDeactivatedPersonalProjectsByOwners :many
 DELETE FROM projects
 WHERE owner_id = ANY(@actor_ids::uuid[])
   AND organization_id IS NULL
-  AND deactivated_at IS NOT NULL;
+  AND deactivated_at IS NOT NULL
+RETURNING *;
 
 -- name: RevokePendingProjectInvitations :exec
 UPDATE invitations

@@ -4,6 +4,7 @@ package api_keys
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -27,6 +28,8 @@ type Deps struct {
 	APIKeys    ports.APIKeysRepo
 	Projects   ports.ProjectRepo
 	Authz      *authz.Service
+	Audit      *audit.Log
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -148,8 +151,18 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 	if err != nil {
 		return err
 	}
-	_, err = o.APIKeys.RevokeByProject(ctx, projectID, apiKeyID)
-	return err
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		key, err := o.APIKeys.RevokeByProject(ctx, projectID, apiKeyID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:    models.AuditAPIKeyRevoked,
+			Target:    &key.ID,
+			ProjectID: &projectID,
+			Before:    audit.Fields{"name": key.Name, "subject_id": key.SubjectID},
+		})
+	})
 }
 
 // requireKeySubject limits whom a key can be minted for besides the caller:
@@ -211,7 +224,19 @@ func (o *Operations) createInternal(ctx context.Context, project models.Project,
 	}
 
 	var created *models.APIKey
-	created, err = o.APIKeys.Create(ctx, apiKey)
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = o.APIKeys.Create(ctx, apiKey)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:    models.AuditAPIKeyCreated,
+			Target:    &created.ID,
+			ProjectID: &project.ID,
+			After:     audit.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt},
+		})
+	})
 	if err != nil {
 		return nil, nil, err
 	}

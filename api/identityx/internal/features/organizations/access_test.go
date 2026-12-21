@@ -60,6 +60,7 @@ func newAccess(t *testing.T, callerRole, targetRole models.OrganizationRole) *ac
 		Actors: f.actors,
 		Orgs:   f.orgs,
 		Authz:  authz.New(f.orgs, mock.Mock[ports.ProjectRepo](ctrl), mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Tx:     database.NoTx{},
 	})
 	return f
 }

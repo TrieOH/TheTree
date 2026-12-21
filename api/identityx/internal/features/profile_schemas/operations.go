@@ -3,6 +3,7 @@
 package profile_schemas
 
 import (
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/models"
@@ -17,6 +18,7 @@ type Deps struct {
 	Schemas  ports.ProfileSchemaRepo
 	Projects ports.ProjectRepo
 	Authz    *authz.Service
+	Audit    *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -37,7 +39,7 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 		if err != nil {
 			return nil, err
 		}
-		return o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
+		return o.Audit.UpsertProfileSchema(ctx, o.Schemas, models.ProjectProfileSchema{
 			Scope:     models.ProfileSchemaScopeActor,
 			ProjectID: nil,
 			Schema:    payload.Schema,
@@ -50,7 +52,7 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 		return nil, err
 	}
 
-	return o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
+	return o.Audit.UpsertProfileSchema(ctx, o.Schemas, models.ProjectProfileSchema{
 		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: payload.ProjectID,
 		Schema:    payload.Schema,

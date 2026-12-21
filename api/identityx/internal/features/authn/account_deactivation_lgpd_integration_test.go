@@ -93,22 +93,24 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 			Orgs:          r.Organizations,
 			PlatformRoles: r.PlatformRoles,
 			Tokens:        tokensMgr,
+			Audit:         r.Audit(),
 			Tx:            tx,
 		}),
 		actorsOps: actors.New(actors.Deps{
 			Actors:   r.Actors,
 			Export:   r.Actors,
+			AuditLog: r.AuditLog,
 			Profiles: r.Profiles,
 			Projects: r.Projects,
 			Authz:    authzSvc,
 		}),
 		orgOps: organizations.New(organizations.Deps{
 			Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles,
-			Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+			Schemas: r.ProfileSchemas, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
 		}),
 		projOps: projects.New(projects.Deps{
 			Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors,
-			Keys: keysMgr, Authz: authzSvc, Tx: tx,
+			Keys: keysMgr, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
 		}),
 	}
 }
@@ -287,7 +289,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	worker := jobs.NewPurgeDeactivatedActorsWorker(f.q, f.tx)
+	worker := jobs.NewPurgeDeactivatedActorsWorker(f.q, f.tx, f.r.Audit())
 	mustNoErr(t, "PurgeDeactivatedActorsWorker.Work", worker.Work(ctx, jobs.PurgeDeactivatedActorsArgs{}))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }

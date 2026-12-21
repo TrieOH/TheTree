@@ -1,0 +1,163 @@
+package models
+
+import (
+	"encoding/json"
+	"time"
+	"uuid"
+)
+
+// AuditAction is what an audit entry records. The spec declares the values
+// (AuditAction in features/audit_log/spec.yml) and internal/audit says how
+// each is kept; a test holds the three together.
+type AuditAction string
+
+const (
+	AuditUserSignedUp             AuditAction = "user.signed_up"
+	AuditUserCreated              AuditAction = "user.created"
+	AuditUserEmailVerified        AuditAction = "user.email_verified"
+	AuditUserLogin                AuditAction = "user.login"
+	AuditUserTokenRefreshed       AuditAction = "user.token_refreshed" //nolint:gosec // an event name, not a credential
+	AuditUserLogout               AuditAction = "user.logout"
+	AuditUserLogoutAll            AuditAction = "user.logout_all"
+	AuditUserPasswordSet          AuditAction = "user.password_set"
+	AuditUserPasswordChanged      AuditAction = "user.password_changed"
+	AuditUserPasswordReset        AuditAction = "user.password_reset"
+	AuditUserEmailChangeRequested AuditAction = "user.email_change_requested"
+	AuditUserEmailChanged         AuditAction = "user.email_changed"
+	AuditUserIdentityLinked       AuditAction = "user.identity_linked"
+	AuditUserIdentityUnlinked     AuditAction = "user.identity_unlinked"
+	AuditUserDeactivated          AuditAction = "user.deactivated"
+	AuditUserReactivated          AuditAction = "user.reactivated"
+	AuditUserDeleted              AuditAction = "user.deleted"
+
+	AuditOrganizationCreated           AuditAction = "organization.created"
+	AuditOrganizationUpdated           AuditAction = "organization.updated"
+	AuditOrganizationTransferred       AuditAction = "organization.transferred"
+	AuditOrganizationDeleted           AuditAction = "organization.deleted"
+	AuditOrganizationMemberRoleChanged AuditAction = "organization.member_role_changed"
+	AuditOrganizationMemberRemoved     AuditAction = "organization.member_removed"
+	AuditOrganizationMemberLeft        AuditAction = "organization.member_left"
+
+	AuditProjectCreated           AuditAction = "project.created"
+	AuditProjectUpdated           AuditAction = "project.updated"
+	AuditProjectTransferred       AuditAction = "project.transferred"
+	AuditProjectDeleted           AuditAction = "project.deleted"
+	AuditProjectMemberRoleChanged AuditAction = "project.member_role_changed"
+	AuditProjectMemberRemoved     AuditAction = "project.member_removed"
+	AuditProjectMemberLeft        AuditAction = "project.member_left"
+	AuditProjectDomainSet         AuditAction = "project.domain_set"
+	AuditProjectDomainRemoved     AuditAction = "project.domain_removed"
+	AuditProjectDomainVerified    AuditAction = "project.domain_verified"
+	AuditProjectDomainUnverified  AuditAction = "project.domain_unverified"
+
+	AuditInvitationCreated  AuditAction = "invitation.created"
+	AuditInvitationResent   AuditAction = "invitation.resent"
+	AuditInvitationRevoked  AuditAction = "invitation.revoked"
+	AuditInvitationAccepted AuditAction = "invitation.accepted"
+	AuditInvitationDeclined AuditAction = "invitation.declined"
+
+	AuditAPIKeyCreated AuditAction = "api_key.created"
+	AuditAPIKeyRevoked AuditAction = "api_key.revoked"
+
+	AuditOAuthProviderCreated  AuditAction = "oauth_provider.created"
+	AuditOAuthProviderUpdated  AuditAction = "oauth_provider.updated"
+	AuditOAuthProviderEnabled  AuditAction = "oauth_provider.enabled"
+	AuditOAuthProviderDisabled AuditAction = "oauth_provider.disabled"
+	AuditOAuthProviderDeleted  AuditAction = "oauth_provider.deleted"
+
+	AuditEmailTemplateUpdated AuditAction = "email_template.updated"
+	AuditEmailTemplateReset   AuditAction = "email_template.reset"
+
+	AuditProfileSchemaUpdated AuditAction = "profile_schema.updated"
+
+	AuditPlatformRoleGranted AuditAction = "platform_role.granted"
+)
+
+type AuditActorKind string
+
+const (
+	// AuditActorHuman with no actor id is a person nobody could identify,
+	// like whoever is behind a failed login.
+	AuditActorHuman   AuditActorKind = "human"
+	AuditActorService AuditActorKind = "service"
+	AuditActorAPIKey  AuditActorKind = "api_key"
+	AuditActorSystem  AuditActorKind = "system"
+)
+
+type AuditTargetType string
+
+const (
+	AuditTargetUser          AuditTargetType = "user"
+	AuditTargetOrganization  AuditTargetType = "organization"
+	AuditTargetProject       AuditTargetType = "project"
+	AuditTargetInvitation    AuditTargetType = "invitation"
+	AuditTargetAPIKey        AuditTargetType = "api_key"
+	AuditTargetOAuthProvider AuditTargetType = "oauth_provider"
+	AuditTargetEmailTemplate AuditTargetType = "email_template"
+	AuditTargetProfileSchema AuditTargetType = "profile_schema"
+)
+
+type AuditOutcome string
+
+const (
+	AuditSuccess AuditOutcome = "success"
+	AuditFailure AuditOutcome = "failure"
+)
+
+// AuditEntry is one row of the audit log. Before and After hold only what
+// the action allows (internal/audit), and are nil when there is nothing to
+// compare.
+type AuditEntry struct {
+	ID             uuid.UUID        `json:"id"`
+	OccurredAt     time.Time        `json:"occurred_at"`
+	Action         AuditAction      `json:"action"`
+	Important      bool             `json:"important"`
+	Outcome        AuditOutcome     `json:"outcome"`
+	ActorKind      AuditActorKind   `json:"actor_kind"`
+	ActorID        *uuid.UUID       `json:"actor_id"`
+	APIKeyID       *uuid.UUID       `json:"api_key_id"`
+	TargetType     AuditTargetType  `json:"target_type"`
+	TargetID       *uuid.UUID       `json:"target_id"`
+	ProjectID      *uuid.UUID       `json:"project_id"`
+	OrganizationID *uuid.UUID       `json:"organization_id"`
+	IP             *string          `json:"ip"`
+	UserAgent      *string          `json:"user_agent"`
+	Before         *json.RawMessage `json:"before"`
+	After          *json.RawMessage `json:"after"`
+}
+
+// AuditEntryList is one page, newest first. NextCursor is nil on the last.
+type AuditEntryList struct {
+	Items      []AuditEntry `json:"items"`
+	NextCursor *uuid.UUID   `json:"next_cursor"`
+}
+
+// AuditFilter is what every view filters and pages by.
+type AuditFilter struct {
+	Action   *AuditAction
+	ActorID  *uuid.UUID
+	TargetID *uuid.UUID
+	// Since is inclusive, Until exclusive.
+	Since *time.Time
+	Until *time.Time
+	// Cursor is the last entry of the previous page.
+	Cursor *uuid.UUID
+	Limit  *int
+}
+
+// ListPlatformAuditLogInput is an AuditFilter plus what only the platform
+// view offers. The fields are spelled out because gluegen doesn't fill an
+// embedded struct.
+type ListPlatformAuditLogInput struct {
+	Action         *AuditAction
+	ActorID        *uuid.UUID
+	TargetID       *uuid.UUID
+	Since          *time.Time
+	Until          *time.Time
+	Cursor         *uuid.UUID
+	Limit          *int
+	IncludeRoutine *bool
+	OrganizationID *uuid.UUID
+	ProjectID      *uuid.UUID
+	UserID         *uuid.UUID
+}

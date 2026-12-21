@@ -1,0 +1,99 @@
+package audit
+
+import (
+	"maps"
+	"slices"
+
+	"IdentityX/models"
+)
+
+// rule is how an action is kept.
+type rule struct {
+	target models.AuditTargetType
+	// important entries are kept for ImportantYears and are what the
+	// platform view shows by default; the rest are routine.
+	important bool
+	// fields are the Before and After keys whose values may be stored. Any
+	// other key is stored as Redacted, so a new field is safe until somebody
+	// lists it here. Never list an email, a CPF or CNPJ, a legal name, a
+	// token or a secret.
+	fields []string
+}
+
+func allow(fields ...string) []string { return fields }
+
+// catalog has one rule per action the spec declares. Adding an event is a
+// value in the spec's AuditAction, its constant in models, and a line here.
+var catalog = map[models.AuditAction]rule{
+	models.AuditUserSignedUp:             {target: models.AuditTargetUser, fields: allow("method")},
+	models.AuditUserCreated:              {target: models.AuditTargetUser, fields: allow("type", "method")},
+	models.AuditUserEmailVerified:        {target: models.AuditTargetUser},
+	models.AuditUserLogin:                {target: models.AuditTargetUser, fields: allow("method")},
+	models.AuditUserTokenRefreshed:       {target: models.AuditTargetUser},
+	models.AuditUserLogout:               {target: models.AuditTargetUser},
+	models.AuditUserLogoutAll:            {target: models.AuditTargetUser},
+	models.AuditUserPasswordSet:          {target: models.AuditTargetUser},
+	models.AuditUserPasswordChanged:      {target: models.AuditTargetUser},
+	models.AuditUserPasswordReset:        {target: models.AuditTargetUser},
+	models.AuditUserEmailChangeRequested: {target: models.AuditTargetUser},
+	models.AuditUserEmailChanged:         {target: models.AuditTargetUser},
+	models.AuditUserIdentityLinked:       {target: models.AuditTargetUser, fields: allow("provider")},
+	models.AuditUserIdentityUnlinked:     {target: models.AuditTargetUser, fields: allow("provider")},
+	models.AuditUserDeactivated:          {target: models.AuditTargetUser, fields: allow("paused_projects")},
+	models.AuditUserReactivated:          {target: models.AuditTargetUser},
+	models.AuditUserDeleted:              {target: models.AuditTargetUser},
+
+	models.AuditOrganizationCreated:           {target: models.AuditTargetOrganization, important: true, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
+	models.AuditOrganizationUpdated:           {target: models.AuditTargetOrganization, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
+	models.AuditOrganizationTransferred:       {target: models.AuditTargetOrganization, important: true, fields: allow("owner_id")},
+	models.AuditOrganizationDeleted:           {target: models.AuditTargetOrganization, important: true, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
+	models.AuditOrganizationMemberRoleChanged: {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditOrganizationMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditOrganizationMemberLeft:        {target: models.AuditTargetUser, important: true, fields: allow("role")},
+
+	models.AuditProjectCreated:           {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug", "domain", "owner_id")},
+	models.AuditProjectUpdated:           {target: models.AuditTargetProject, fields: allow("name", "logo_url")},
+	models.AuditProjectTransferred:       {target: models.AuditTargetProject, important: true, fields: allow("owner_id", "organization_id")},
+	models.AuditProjectDeleted:           {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug", "owner_id")},
+	models.AuditProjectMemberRoleChanged: {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditProjectMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditProjectMemberLeft:        {target: models.AuditTargetUser, important: true, fields: allow("role")},
+	models.AuditProjectDomainSet:         {target: models.AuditTargetProject, important: true, fields: allow("domain", "verified")},
+	models.AuditProjectDomainRemoved:     {target: models.AuditTargetProject, important: true, fields: allow("domain", "verified")},
+	models.AuditProjectDomainVerified:    {target: models.AuditTargetProject, important: true, fields: allow("domain")},
+	models.AuditProjectDomainUnverified:  {target: models.AuditTargetProject, important: true, fields: allow("domain")},
+
+	models.AuditInvitationCreated: {target: models.AuditTargetInvitation, fields: allow("role")},
+	models.AuditInvitationResent:  {target: models.AuditTargetInvitation, fields: allow("role")},
+	models.AuditInvitationRevoked: {target: models.AuditTargetInvitation, fields: allow("role")},
+	// Accepting is the only way to get a role, so it's a role change.
+	models.AuditInvitationAccepted: {target: models.AuditTargetInvitation, important: true, fields: allow("role")},
+	models.AuditInvitationDeclined: {target: models.AuditTargetInvitation, fields: allow("role")},
+
+	models.AuditAPIKeyCreated: {target: models.AuditTargetAPIKey, important: true, fields: allow("name", "subject_id", "expires_at")},
+	models.AuditAPIKeyRevoked: {target: models.AuditTargetAPIKey, important: true, fields: allow("name", "subject_id")},
+
+	models.AuditOAuthProviderCreated:  {target: models.AuditTargetOAuthProvider, fields: allow("provider", "client_id", "callback_url")},
+	models.AuditOAuthProviderUpdated:  {target: models.AuditTargetOAuthProvider, fields: allow("client_id", "callback_url")},
+	models.AuditOAuthProviderEnabled:  {target: models.AuditTargetOAuthProvider, fields: allow("provider")},
+	models.AuditOAuthProviderDisabled: {target: models.AuditTargetOAuthProvider, fields: allow("provider")},
+	models.AuditOAuthProviderDeleted:  {target: models.AuditTargetOAuthProvider, fields: allow("provider", "client_id", "callback_url")},
+
+	models.AuditEmailTemplateUpdated: {target: models.AuditTargetEmailTemplate, fields: allow("kind")},
+	models.AuditEmailTemplateReset:   {target: models.AuditTargetEmailTemplate, fields: allow("kind")},
+
+	models.AuditProfileSchemaUpdated: {target: models.AuditTargetProfileSchema, fields: allow("scope", "version", "active")},
+
+	models.AuditPlatformRoleGranted: {target: models.AuditTargetUser, important: true, fields: allow("role")},
+}
+
+// Known reports whether action is one the log records.
+func Known(action models.AuditAction) bool {
+	_, ok := catalog[action]
+	return ok
+}
+
+// Actions lists every action the log records, sorted.
+func Actions() []models.AuditAction {
+	return slices.Sorted(maps.Keys(catalog))
+}

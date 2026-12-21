@@ -12,6 +12,7 @@ package oauth_providers
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/tos"
@@ -55,6 +56,7 @@ type Deps struct {
 	// Invitations backfills pending invitation notifications when a new
 	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
 	Invitations ports.InvitationBackfiller
+	Audit       *audit.Log
 	// Client and meta are the HTTP seam: the token exchange and userinfo
 	// calls go through the injected resty client, and provider metadata
 	// (endpoints, userinfo URL) comes from the injected registry.
@@ -109,36 +111,61 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 		return nil, errs.ErrOAuthStateExpired
 	}
 
+	// From here on it's a login attempt in a known scope, so it's recorded
+	// either way.
+	event := audit.Event{
+		Action:    models.AuditUserLogin,
+		ProjectID: loginState.ProjectID,
+		After:     audit.Fields{"method": provider},
+	}
+	actor, out, err := o.signIn(ctx, provider, code, loginState)
+	if actor != nil {
+		event.Target = &actor.ID
+	}
+	if err != nil {
+		event.Failed = true
+		o.Audit.Observe(ctx, event)
+		return nil, err
+	}
+	event.Actor = event.Target
+	o.Audit.Observe(ctx, event)
+	return out, nil
+}
+
+// signIn finishes a login whose state checked out. On an error, actor is the
+// account the login was for, when it got that far.
+func (o *Operations) signIn(ctx context.Context, provider, code string, loginState *models.OAuthLoginState) (actor *models.Actor, out *models.UserTokensOutput, err error) {
 	resolved, err := o.resolveLoginProvider(ctx, string(loginState.Provider), loginState.ProjectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			return nil, &errs.ProviderRemovedError{Provider: string(loginState.Provider)}
+			return nil, nil, &errs.ProviderRemovedError{Provider: string(loginState.Provider)}
 		}
-		return nil, err
+		return nil, nil, err
 	}
 
 	fetched, err := o.fetchProviderAccount(ctx, provider, resolved.Creds, code)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	info := fetched.info
 
 	identity, err := o.External.GetByProviderAndSubject(ctx, provider, info.SubString(), loginState.ProjectID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
+		return nil, nil, err
 	}
 	if identity != nil {
-		actor, err := o.updateExistingIdentity(ctx, provider, info, identity, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID)
+		actor, err = o.updateExistingIdentity(ctx, provider, info, identity, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID)
 		if err != nil {
-			return nil, err
+			return &models.Actor{ID: identity.ActorID}, nil, err
 		}
-		return o.Tokens.Mint(ctx, actor)
+		out, err = o.Tokens.Mint(ctx, actor)
+		return actor, out, err
 	}
 
 	// A disabled provider lets existing identities sign back in, but never
 	// adds a new one: no sign-up, and no link to an existing account.
 	if resolved.Disabled {
-		return nil, &errs.ProviderDisabledError{Provider: provider}
+		return nil, nil, &errs.ProviderDisabledError{Provider: provider}
 	}
 	return o.signInNewIdentity(ctx, fetched, loginState)
 }
@@ -147,34 +174,37 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 // in the state's scope. One human account per email per scope (ADR-0027):
 // an account that already holds the provider's email gets the provider
 // linked instead of a second account being created; otherwise a new
-// account signs up.
-func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAccount, loginState *models.OAuthLoginState) (*models.UserTokensOutput, error) {
+// account signs up. It returns what signIn does.
+func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAccount, loginState *models.OAuthLoginState) (actor *models.Actor, out *models.UserTokensOutput, err error) {
 	info := fetched.info
 	existing, err := o.Actors.GetByEmail(ctx, info.Email, loginState.ProjectID)
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
+		return nil, nil, err
 	}
 	if existing != nil && existing.Type == models.HumanActorType {
 		if !fetched.emailVerified {
 			// The provider did not vouch for the address, so it proves
 			// nothing about the account that holds it.
-			return nil, errs.ErrEmailTakenForScope
+			return existing, nil, errs.ErrEmailTakenForScope
 		}
 		endedSessions, err := o.linkToExistingAccount(ctx, existing, fetched)
 		if err != nil {
-			return nil, err
+			return existing, nil, err
 		}
 		if endedSessions {
-			return o.Tokens.MintAfterSessionEnd(ctx, existing)
+			out, err = o.Tokens.MintAfterSessionEnd(ctx, existing)
+			return existing, out, err
 		}
-		return o.Tokens.Mint(ctx, existing)
+		out, err = o.Tokens.Mint(ctx, existing)
+		return existing, out, err
 	}
 
-	actor, err := o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
+	actor, err = o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return o.Tokens.Mint(ctx, actor)
+	out, err = o.Tokens.Mint(ctx, actor)
+	return actor, out, err
 }
 
 // providerAccount is what a code exchange learned about the provider
@@ -276,9 +306,11 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 		return false, err
 	}
 
+	o.Audit.Observe(ctx, identityEvent(models.AuditUserIdentityLinked, actor, account.provider))
 	if reactivate {
 		actor.DeactivatedAt = nil
 		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	}
 	if unverified {
 		actor.PasswordHash = nil
@@ -289,6 +321,14 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 	}
 	o.stampTosUse(ctx, actor)
 	return unverified, nil
+}
+
+// identityEvent is a provider linked to, or unlinked from, the actor's own
+// account.
+func identityEvent(action models.AuditAction, actor *models.Actor, provider string) audit.Event {
+	event := audit.ByUser(action, actor)
+	event.After = audit.Fields{"provider": provider}
+	return event
 }
 
 // backfillInvitations delivers the pending invitation notifications of a
@@ -400,7 +440,26 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&payload.ProjectID))
+	event := providerEvent(models.AuditOAuthProviderCreated, created)
+	event.After = providerFields(created)
+	o.Audit.Observe(ctx, event)
 	return created, nil
+}
+
+func providerEvent(action models.AuditAction, row *models.ProjectOAuthProviders) audit.Event {
+	return audit.Event{Action: action, Target: &row.ID, ProjectID: &row.ProjectID}
+}
+
+// providerFields is a provider's configuration as the audit log compares
+// it. The client secret isn't an allowed field, so an entry only says that
+// it changed.
+func providerFields(row *models.ProjectOAuthProviders) audit.Fields {
+	return audit.Fields{
+		"provider":      row.Provider,
+		"client_id":     row.ClientID,
+		"client_secret": row.EncryptedClientSecret,
+		"callback_url":  row.CallbackURL,
+	}
 }
 
 func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) error {
@@ -417,6 +476,9 @@ func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uu
 		return err
 	}
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	event := providerEvent(models.AuditOAuthProviderDeleted, row)
+	event.Before = providerFields(row)
+	o.Audit.Observe(ctx, event)
 	return nil
 }
 
@@ -546,11 +608,21 @@ func (o *Operations) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 		return nil, err
 	}
 
+	wasEnabled := row.Enabled
 	row, err = o.Providers.SetEnabled(ctx, id, enabled)
 	if err != nil {
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	if enabled != wasEnabled {
+		action := models.AuditOAuthProviderDisabled
+		if enabled {
+			action = models.AuditOAuthProviderEnabled
+		}
+		event := providerEvent(action, row)
+		event.After = audit.Fields{"provider": row.Provider}
+		o.Audit.Observe(ctx, event)
+	}
 	return row, nil
 }
 
@@ -564,31 +636,43 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 		return nil, err
 	}
 
-	if payload.ClientID != nil {
-		row, err = o.Providers.UpdateClientID(ctx, payload.OAuthProviderID, *payload.ClientID)
-		if err != nil {
-			return nil, err
+	before := providerFields(row)
+	// One transaction, so an update that fails halfway changes nothing and
+	// needs no entry.
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if payload.ClientID != nil {
+			row, err = o.Providers.UpdateClientID(ctx, payload.OAuthProviderID, *payload.ClientID)
+			if err != nil {
+				return err
+			}
 		}
-	}
-	if payload.ClientSecret != nil {
-		encryptedSecret, err := o.Vault.EncryptPrivateKey([]byte(*payload.ClientSecret))
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "encrypt oauth client secret", telemetry.Err(err))
-			return nil, err
+		if payload.ClientSecret != nil {
+			encryptedSecret, err := o.Vault.EncryptPrivateKey([]byte(*payload.ClientSecret))
+			if err != nil {
+				telemetry.Log().ErrorContext(ctx, "encrypt oauth client secret", telemetry.Err(err))
+				return err
+			}
+			row, err = o.Providers.UpdateClientSecret(ctx, payload.OAuthProviderID, encryptedSecret)
+			if err != nil {
+				return err
+			}
 		}
-		row, err = o.Providers.UpdateClientSecret(ctx, payload.OAuthProviderID, encryptedSecret)
-		if err != nil {
-			return nil, err
+		if payload.CallbackURL != nil {
+			row, err = o.Providers.UpdateCallbackURL(ctx, payload.OAuthProviderID, *payload.CallbackURL)
+			if err != nil {
+				return err
+			}
 		}
-	}
-	if payload.CallbackURL != nil {
-		row, err = o.Providers.UpdateCallbackURL(ctx, payload.OAuthProviderID, *payload.CallbackURL)
-		if err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	event := providerEvent(models.AuditOAuthProviderUpdated, row)
+	event.Before, event.After = before, providerFields(row)
+	o.Audit.Observe(ctx, event)
 	return row, nil
 }
 
@@ -699,6 +783,7 @@ func (o *Operations) reactivateOAuthActor(
 	}
 	actor.DeactivatedAt = nil
 	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	return nil
 }
 
@@ -764,6 +849,9 @@ func (o *Operations) registerNewIdentity(
 	if err != nil {
 		return nil, err
 	}
+	event := audit.ByUser(models.AuditUserSignedUp, actor)
+	event.After = audit.Fields{"method": provider}
+	o.Audit.Observe(ctx, event)
 	o.backfillInvitations(ctx, actor)
 	return actor, nil
 }

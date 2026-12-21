@@ -1,0 +1,351 @@
+# The audit_log feature's operations and schemas: the four views over the
+# audit log (ADR-0029). No route writes, edits or deletes an entry.
+paths:
+  /audit-log:
+    get:
+      tags: [platform]
+      operationId: listPlatformAuditLog
+      x-scope: platform-only
+      summary: List the platform's audit log
+      description: |
+        Every entry in IdentityX, for platform admins. Only important ones by
+        default; `include_routine` adds the rest, and so does filtering by a
+        single `action`. `organization_id`, `project_id` and `user_id` drill
+        down into one of them, deleted ones included.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: include_routine
+          in: query
+          required: false
+          description: Also return routine entries, like logins.
+          schema:
+            type: boolean
+        - name: organization_id
+          in: query
+          required: false
+          description: Only this organization and its projects.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: project_id
+          in: query
+          required: false
+          description: Only this project.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: user_id
+          in: query
+          required: false
+          description: Only what this user did, or what was done to their account.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - $ref: '#/components/parameters/AuditActionFilter'
+        - $ref: '#/components/parameters/AuditActorFilter'
+        - $ref: '#/components/parameters/AuditTargetFilter'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: One page of audit entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /organizations/{organization_id}/audit-log:
+    get:
+      tags: [organizations]
+      operationId: listOrganizationAuditLog
+      x-scope: platform-only
+      summary: List an organization's audit log
+      description: |
+        Entries about the organization and all its projects. The caller must
+        be an admin or owner of the organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/AuditActionFilter'
+        - $ref: '#/components/parameters/AuditActorFilter'
+        - $ref: '#/components/parameters/AuditTargetFilter'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: One page of audit entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /projects/{project_id}/audit-log:
+    get:
+      tags: [projects]
+      operationId: listProjectAuditLog
+      summary: List a project's audit log
+      description: |
+        Entries about the project, including its users' sign-ups and logins.
+        What a member does elsewhere in IdentityX is never here. The caller
+        must be an admin or owner of the project.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/AuditActionFilter'
+        - $ref: '#/components/parameters/AuditActorFilter'
+        - $ref: '#/components/parameters/AuditTargetFilter'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: One page of audit entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /me/audit-log:
+    get:
+      tags: [actors]
+      operationId: listMyAuditLog
+      summary: List the caller's own audit log
+      description: |
+        What the caller did, plus what happened to their account with no
+        known person behind it, like a failed login. An action somebody else
+        took on the caller is not listed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuditActionFilter'
+        - $ref: '#/components/parameters/AuditActorFilter'
+        - $ref: '#/components/parameters/AuditTargetFilter'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: []
+      responses:
+        '200':
+          description: One page of audit entries, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+components:
+  parameters:
+    AuditActionFilter:
+      name: action
+      in: query
+      required: false
+      description: Only this action.
+      schema:
+        $ref: '#/components/schemas/AuditAction'
+    AuditActorFilter:
+      name: actor_id
+      in: query
+      required: false
+      description: Only what this actor did.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AuditTargetFilter:
+      name: target_id
+      in: query
+      required: false
+      description: Only what was done to this target.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AuditSince:
+      name: since
+      in: query
+      required: false
+      description: Only entries at or after this time.
+      schema:
+        type: string
+        format: date-time
+    AuditUntil:
+      name: until
+      in: query
+      required: false
+      description: Only entries before this time.
+      schema:
+        type: string
+        format: date-time
+    AuditCursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the previous page. Omit for the first.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AuditLimit:
+      name: limit
+      in: query
+      required: false
+      description: Entries per page (default 50, max 200).
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+
+  schemas:
+    AuditAction:
+      x-go-type: models.AuditAction
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      description: |
+        What was done. New values are added over time, so handle an unknown
+        one.
+      enum:
+        - user.signed_up
+        - user.created
+        - user.email_verified
+        - user.login
+        - user.token_refreshed
+        - user.logout
+        - user.logout_all
+        - user.password_set
+        - user.password_changed
+        - user.password_reset
+        - user.email_change_requested
+        - user.email_changed
+        - user.identity_linked
+        - user.identity_unlinked
+        - user.deactivated
+        - user.reactivated
+        - user.deleted
+        - organization.created
+        - organization.updated
+        - organization.transferred
+        - organization.deleted
+        - organization.member_role_changed
+        - organization.member_removed
+        - organization.member_left
+        - project.created
+        - project.updated
+        - project.transferred
+        - project.deleted
+        - project.member_role_changed
+        - project.member_removed
+        - project.member_left
+        - project.domain_set
+        - project.domain_removed
+        - project.domain_verified
+        - project.domain_unverified
+        - invitation.created
+        - invitation.resent
+        - invitation.revoked
+        - invitation.accepted
+        - invitation.declined
+        - api_key.created
+        - api_key.revoked
+        - oauth_provider.created
+        - oauth_provider.updated
+        - oauth_provider.enabled
+        - oauth_provider.disabled
+        - oauth_provider.deleted
+        - email_template.updated
+        - email_template.reset
+        - profile_schema.updated
+        - platform_role.granted
+
+    AuditActorKind:
+      x-go-type: models.AuditActorKind
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [human, service, api_key, system]
+
+    AuditTargetType:
+      x-go-type: models.AuditTargetType
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [user, organization, project, invitation, api_key, oauth_provider, email_template, profile_schema]
+
+    AuditOutcome:
+      x-go-type: models.AuditOutcome
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [success, failure]
+
+    AuditEntry:
+      x-go-type: models.AuditEntry
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: |
+        One audit log entry. It never changes, and it stays after what it
+        names is deleted. Mirrors `models.AuditEntry`.
+      required: [id, occurred_at, action, important, outcome, actor_kind, target_type]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        occurred_at:
+          type: string
+          format: date-time
+        action:
+          $ref: '#/components/schemas/AuditAction'
+        important:
+          type: boolean
+          description: Important entries are kept for 5 years, the others for 6 months.
+        outcome:
+          $ref: '#/components/schemas/AuditOutcome'
+        actor_kind:
+          $ref: '#/components/schemas/AuditActorKind'
+        actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Who did it. Null for the system, and for a person nobody could identify (a failed login).
+        api_key_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The API key it was done with, when `actor_kind` is `api_key`.
+        target_type:
+          $ref: '#/components/schemas/AuditTargetType'
+        target_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        ip:
+          type: [ string, "null" ]
+          description: The client's address, when it's known.
+        user_agent:
+          type: [ string, "null" ]
+          description: What the client said it was.
+        before:
+          type: [ object, "null" ]
+          description: Values before a change, only the ones that changed. A value that isn't stored reads `[redacted]`.
+          additionalProperties: true
+        after:
+          type: [ object, "null" ]
+          description: Values after a change, or the details of an event. A value that isn't stored reads `[redacted]`.
+          additionalProperties: true
+
+    AuditEntryList:
+      x-go-type: models.AuditEntryList
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: One page of the audit log. Mirrors `models.AuditEntryList`.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Pass it as `cursor` to get the next page; null on the last one.

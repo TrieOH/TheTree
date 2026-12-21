@@ -86,7 +86,7 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 		Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Keys: keysMgr, Authz: authzSvc, Tx: tx, Domains: r.Projects,
 	})
 	apiKeyOps := api_keys.New(api_keys.Deps{
-		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), Actors: r.Actors, APIKeys: r.APIKeys, Projects: r.Projects, Authz: authzSvc,
+		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), Actors: r.Actors, APIKeys: r.APIKeys, Projects: r.Projects, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
 	})
 	authnOps := authn.New(authn.Deps{
 		Actors: r.Actors, Projects: r.Projects, Tx: tx,

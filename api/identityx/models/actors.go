@@ -150,6 +150,7 @@ type AccountDataExport struct {
 	Projects           []ExportedProjectMembership      `json:"projects"`
 	TosAcceptances     []ExportedTosAcceptance          `json:"tos_acceptances"`
 	Notifications      []ExportedNotification           `json:"notifications"`
+	AuditLog           []AuditEntry                     `json:"audit_log"`
 }
 
 type ExportedActor struct {

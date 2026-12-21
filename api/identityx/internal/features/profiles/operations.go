@@ -4,6 +4,7 @@ package profiles
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/handles"
@@ -25,6 +26,7 @@ type Deps struct {
 	Schemas  ports.ProfileSchemaRepo
 	Actors   ports.ActorRepo
 	Authz    *authz.Service
+	Audit    *audit.Log
 }
 
 type Operations struct{ Deps }

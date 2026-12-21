@@ -5,9 +5,14 @@
 package testrepos
 
 import (
+	"context"
+	"errors"
+
+	"IdentityX/internal/audit"
 	"IdentityX/internal/features/action_tokens"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/blacklist"
 	"IdentityX/internal/features/crypto_keys"
@@ -22,11 +27,14 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/sqlc"
+
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 type Repos struct {
 	Actors             *actors.Repo
 	APIKeys            *api_keys.Repo
+	AuditLog           *audit_log.Repo
 	Authn              *authn.Repo
 	EmailChanges       *authn.EmailChangeRepo
 	ActionTokens       *action_tokens.Repo
@@ -50,6 +58,7 @@ func New(q *sqlc.Queries) *Repos {
 	return &Repos{
 		Actors:             actors.NewRepo(q),
 		APIKeys:            api_keys.NewRepo(q),
+		AuditLog:           audit_log.NewRepo(q),
 		Authn:              authnRepo,
 		EmailChanges:       authn.NewEmailChangeRepo(q),
 		ActionTokens:       action_tokens.NewRepo(q),
@@ -68,3 +77,14 @@ func New(q *sqlc.Queries) *Repos {
 		ExternalIdentities: authnRepo,
 	}
 }
+
+// noQueue refuses every job: in these tests an audit entry is written
+// directly, or the test fails to find it.
+type noQueue struct{}
+
+func (noQueue) Enqueue(context.Context, libjobs.Job) error {
+	return errors.New("testrepos: no job queue")
+}
+
+// Audit is an audit log over the repos' database.
+func (r *Repos) Audit() *audit.Log { return audit.New(r.AuditLog, noQueue{}) }

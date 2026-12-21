@@ -4,6 +4,7 @@ package authn
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/setup"
@@ -56,6 +57,7 @@ type Deps struct {
 	// SetupState says whether setup has completed; the setup routes read
 	// it and PostSetup closes it.
 	SetupState *setup.State
+	Audit      *audit.Log
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
@@ -169,14 +171,17 @@ func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordI
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserPasswordSet, actor))
 	return out, nil
 }
 
-func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
+// PostLogin signs a human in with their password, and records the login or
+// the refused attempt.
+func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
 	if in.ProjectID != nil {
-		_, err = o.Projects.GetByID(ctx, *in.ProjectID)
+		_, err := o.Projects.GetByID(ctx, *in.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -184,11 +189,40 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 
 	actor, err := o.Actors.GetByEmail(ctx, in.Email, in.ProjectID)
 	if errors.Is(err, database.ErrNotFound) {
+		o.Audit.Observe(ctx, failedLogin(nil, in.ProjectID))
 		return nil, errs.ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
 	}
+	tokens, err := o.passwordLogin(ctx, actor, in)
+	if errors.Is(err, errs.ErrInvalidCredentials) {
+		o.Audit.Observe(ctx, failedLogin(&actor.ID, in.ProjectID))
+	}
+	if err != nil {
+		return nil, err
+	}
+	event := audit.ByUser(models.AuditUserLogin, actor)
+	event.After = audit.Fields{"method": models.PasswordAuthMethod}
+	o.Audit.Observe(ctx, event)
+	return tokens, nil
+}
+
+// failedLogin is a refused password login. It names the account, not an
+// actor: whoever tried didn't prove who they are. The email typed isn't
+// kept, since for an unknown one it may be anything, even a password.
+func failedLogin(accountID, projectID *uuid.UUID) audit.Event {
+	return audit.Event{
+		Action:    models.AuditUserLogin,
+		Target:    accountID,
+		ProjectID: projectID,
+		Failed:    true,
+		After:     audit.Fields{"method": models.PasswordAuthMethod},
+	}
+}
+
+func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
+	var err error
 	if actor.PasswordHash == nil {
 		return nil, errs.ErrInvalidCredentials
 	}
@@ -215,6 +249,7 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 		}
 		actor.DeactivatedAt = nil
 		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	}
 	o.rehash(ctx, actor, in.Password)
 	err = o.Actors.UpdateLastLoginAt(ctx, actor.ID)
@@ -270,7 +305,15 @@ func (o *Operations) PostLogout(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return o.Tokens.Revoke(ctx, accessToken)
+	err = o.Tokens.Revoke(ctx, accessToken)
+	if err != nil {
+		return err
+	}
+	ident, err := models.RequireIdentity(ctx)
+	if err == nil {
+		o.Audit.Observe(ctx, audit.Event{Action: models.AuditUserLogout, Target: &ident.Sub.ID, ProjectID: ident.Sub.ProjectID})
+	}
+	return nil
 }
 
 // PostLogoutAll revokes every active session (access and refresh tokens)
@@ -281,7 +324,12 @@ func (o *Operations) PostLogoutAll(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return o.Tokens.EndSessions(ctx, actor, "logout_all")
+	err = o.Tokens.EndSessions(ctx, actor, "logout_all")
+	if err != nil {
+		return err
+	}
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserLogoutAll, actor))
+	return nil
 }
 
 // requireHumanCaller loads the authenticated actor and refuses anything but
@@ -316,21 +364,29 @@ func (o *Operations) PostChangePassword(ctx context.Context, in models.ChangePas
 	if actor.PasswordHash == nil {
 		return errs.ErrNoPasswordSet
 	}
+	event := audit.ByUser(models.AuditUserPasswordChanged, actor)
 	err = crypto.Verify(in.CurrentPassword, *actor.PasswordHash)
 	if err != nil {
+		event.Failed = true
+		o.Audit.Observe(ctx, event)
 		return errs.ErrInvalidCurrentPassword
 	}
 	hashed, err := crypto.Hash(in.NewPassword, crypto.Default)
 	if err != nil {
 		return err
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.Actors.UpdatePasswordHash(ctx, actor.ID, hashed)
 		if err != nil {
 			return err
 		}
 		return o.Tokens.EndSessions(ctx, actor, "password_changed")
 	})
+	if err != nil {
+		return err
+	}
+	o.Audit.Observe(ctx, event)
+	return nil
 }
 
 // PostChangeEmail initiates a dual-confirmation email change for the
@@ -393,6 +449,7 @@ func (o *Operations) PostChangeEmail(ctx context.Context, in models.ChangeEmailI
 	if err != nil {
 		return err
 	}
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserEmailChangeRequested, actor))
 
 	return o.EmailSender.SendEmailChange(ctx, actor, project, newEmail, oldRawToken, newRawToken)
 }
@@ -404,6 +461,7 @@ func (o *Operations) PostChangeEmail(ctx context.Context, in models.ChangeEmailI
 func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.ConfirmEmailChangeInput) (*models.ConfirmEmailChangeOutput, error) {
 	tokenHash := HashEmailChangeToken(in.Token)
 	var out models.ConfirmEmailChangeOutput
+	var changed *models.Actor // set once both sides confirmed
 
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		req, err := o.EmailChanges.GetByTokenHash(ctx, tokenHash)
@@ -438,7 +496,7 @@ func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.Confi
 		}
 
 		if req.OldConfirmedAt != nil && req.NewConfirmedAt != nil {
-			req, err = o.finalizeEmailChange(ctx, req, now)
+			req, changed, err = o.finalizeEmailChange(ctx, req, now)
 			if err != nil {
 				return err
 			}
@@ -454,39 +512,44 @@ func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.Confi
 	if err != nil {
 		return nil, err
 	}
+	if changed != nil {
+		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserEmailChanged, changed))
+	}
 	return &out, nil
 }
 
-func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailChangeRequest, now time.Time) (*models.EmailChangeRequest, error) {
+// finalizeEmailChange moves the account to its new email. It returns the
+// completed request and the account as it was before.
+func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailChangeRequest, now time.Time) (*models.EmailChangeRequest, *models.Actor, error) {
 	actor, err := o.Actors.GetByID(ctx, req.ActorID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// A deactivated account, or one whose email moved on since the request
 	// was made, cannot complete a stale change.
 	if actor.DeactivatedAt != nil || actor.Email == nil || !strings.EqualFold(*actor.Email, req.OldEmail) {
-		return nil, errs.ErrInvalidEmailChangeToken
+		return nil, nil, errs.ErrInvalidEmailChangeToken
 	}
 	existing, err := o.Actors.GetByEmail(ctx, req.NewEmail, actor.ProjectID)
 	if err == nil && existing.ID != actor.ID {
-		return nil, errs.ErrEmailTakenForScope
+		return nil, nil, errs.ErrEmailTakenForScope
 	}
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
+		return nil, nil, err
 	}
 	err = o.Actors.UpdateEmail(ctx, actor.ID, req.NewEmail, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	completed, err := o.EmailChanges.Complete(ctx, req.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	err = o.Tokens.EndSessions(ctx, actor, "email_changed")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return completed, nil
+	return completed, actor, nil
 }
 
 // PostDeactivate schedules the authenticated human actor for LGPD deletion
@@ -535,6 +598,9 @@ func (o *Operations) PostDeactivate(ctx context.Context, confirmProjectNames *[]
 	}
 
 	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	event := audit.ByUser(models.AuditUserDeactivated, actor)
+	event.After = audit.Fields{"paused_projects": len(ownedProjects)}
+	o.Audit.Observe(ctx, event)
 	return nil
 }
 
@@ -639,17 +705,23 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 	if err != nil {
 		return err
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	var actor *models.Actor
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.Actors.UpdatePasswordHash(ctx, actorID, hashed)
 		if err != nil {
 			return err
 		}
-		actor, err := o.Actors.GetByID(ctx, actorID)
+		actor, err = o.Actors.GetByID(ctx, actorID)
 		if err != nil {
 			return err
 		}
 		return o.Tokens.EndSessions(ctx, actor, "password_reset")
 	})
+	if err != nil {
+		return err
+	}
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserPasswordReset, actor))
+	return nil
 }
 
 // PostRefresh rotates the session: the tokens module verifies the old refresh
@@ -664,6 +736,7 @@ func (o *Operations) PostRefresh(ctx context.Context, refreshToken string) (*mod
 		return nil, err
 	}
 	o.stampUse(ctx, actor)
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserTokenRefreshed, actor))
 	return tokens, nil
 }
 
@@ -730,6 +803,8 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 		return err
 	}
 
+	o.Audit.Observe(ctx, signedUp(actor))
+
 	// Always dispatch a verification email. A failure to enqueue is not
 	// the user's fault (the account exists); log it and let the user
 	// recover via resend-verification.
@@ -742,6 +817,13 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 	}
 
 	return nil
+}
+
+// signedUp is the sign-up of an account with a password.
+func signedUp(actor *models.Actor) audit.Event {
+	event := audit.ByUser(models.AuditUserSignedUp, actor)
+	event.After = audit.Fields{"method": models.PasswordAuthMethod}
+	return event
 }
 
 // GetSetup answers whether setup is still open: nil until it completes,
@@ -814,11 +896,14 @@ func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 		if err != nil {
 			return err
 		}
-		return nil
+		event := audit.ByUser(models.AuditPlatformRoleGranted, actor)
+		event.After = audit.Fields{"role": models.PlatformRoleSuperAdmin}
+		return o.Audit.Record(ctx, event)
 	})
 	if err != nil {
 		return err
 	}
+	o.Audit.Observe(ctx, signedUp(actor))
 	return nil
 }
 
@@ -849,24 +934,36 @@ func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailI
 		return err
 	}
 
-	if o.Invitations != nil {
-		actor, aerr := o.Actors.GetByID(ctx, actorID)
-		if aerr != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to load actor for invitation backfill",
-				slog.String("actor_id", actorID.String()),
-				telemetry.Err(aerr),
-			)
-		} else if actor.ProjectID == nil && actor.Email != nil {
-			berr := o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
-			if berr != nil {
-				telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications",
-					slog.String("actor_id", actor.ID.String()),
-					telemetry.Err(berr),
-				)
-			}
-		}
+	if o.Invitations != nil || o.Audit != nil {
+		o.afterVerified(ctx, actorID)
 	}
 	return nil
+}
+
+// afterVerified records the verification and delivers the invitations that
+// were waiting for it. The email is verified either way, so a failure is
+// only logged.
+func (o *Operations) afterVerified(ctx context.Context, actorID uuid.UUID) {
+	actor, err := o.Actors.GetByID(ctx, actorID)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to load actor after verifying its email",
+			slog.String("actor_id", actorID.String()),
+			telemetry.Err(err),
+		)
+		o.Audit.Observe(ctx, audit.Event{Action: models.AuditUserEmailVerified, Target: &actorID, Actor: &actorID})
+		return
+	}
+	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserEmailVerified, actor))
+	if o.Invitations == nil || actor.ProjectID != nil || actor.Email == nil {
+		return
+	}
+	err = o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications",
+			slog.String("actor_id", actor.ID.String()),
+			telemetry.Err(err),
+		)
+	}
 }
 
 // PostResendVerification mints and dispatches a fresh verify link. It always

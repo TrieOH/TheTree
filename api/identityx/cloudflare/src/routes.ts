@@ -5,6 +5,7 @@
 export const ROUTES: ReadonlySet<string> = new Set([
 	".well-known",
 	"actors",
+	"audit-log",
 	"auth",
 	"docs",
 	"health",

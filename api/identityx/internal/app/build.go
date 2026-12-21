@@ -4,16 +4,20 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sync/atomic"
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/config"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/action_tokens"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/blacklist"
 	"IdentityX/internal/features/crypto_keys"
@@ -53,6 +57,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		q := sqlc.New(d.DB)
 		actorsRepo := actors.NewRepo(q)
 		apiKeysRepo := api_keys.NewRepo(q)
+		auditLogRepo := audit_log.NewRepo(q)
 		authnRepo := authn.NewRepo(q) // also the external identities
 		actionTokensRepo := action_tokens.NewRepo(q)
 		blacklistRepo := blacklist.NewRepo(q)
@@ -68,12 +73,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 		projectsRepo := projects.NewRepo(q)
 		tosRepo := tos.NewRepo(q)
 
-		// Rotation starts one interval before a key expires, so an interval
-		// as long as the lifetime would rotate every key on every run.
-		if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
-			return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
-				cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+		err := checkRotation(cfg)
+		if err != nil {
+			return err
 		}
+
+		// Every feature records through the one audit log.
+		auditLog := audit.New(auditLogRepo, d.Jobs)
 
 		// The master key seals every private key and OAuth secret at rest.
 		vault, err := crypto.NewVault(cfg.EncryptionKey)
@@ -118,6 +124,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Email:        d.Email,
 			Projects:     projectsRepo,
 			DNS:          dns,
+			Audit:        auditLog,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		// Every scope has keys before the router accepts traffic; the
@@ -150,27 +157,31 @@ func Build(cfg config.Config) backend.BuildFunc {
 		})
 		invitationsOps := invitations.New(invitations.Deps{
 			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo, Projects: projectsRepo,
-			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Jobs: d.Jobs, Tx: d.Tx,
+			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx,
 			AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
 		ops := operations{
-			actors: actors.New(actors.Deps{Actors: actorsRepo, Export: actorsRepo, Profiles: profilesRepo, Projects: projectsRepo, Authz: authzSvc}),
+			actors: actors.New(actors.Deps{
+				Actors: actorsRepo, Export: actorsRepo, AuditLog: auditLogRepo, Profiles: profilesRepo, Projects: projectsRepo,
+				Authz: authzSvc, Audit: auditLog,
+			}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
-				Projects: projectsRepo, Authz: authzSvc,
+				Projects: projectsRepo, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 			}),
+			auditLog: audit_log.New(audit_log.Deps{Entries: auditLogRepo, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
-				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Tx: d.Tx,
+				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx,
 			}),
-			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
+			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
 			notifications:  notifications.New(notifications.Deps{Notifications: notificationsRepo}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				Providers: oauthProvidersRepo, LoginStates: oauthProvidersRepo, Projects: projectsRepo,
 				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps,
-				Invitations: invitationsOps,
-				Client:      resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
+				Invitations: invitationsOps, Audit: auditLog,
+				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
 				Meta: oauth.NewRegistry(map[string]string{
 					"google": cfg.GoogleRedirectURI,
 					"github": cfg.GithubRedirectURI,
@@ -181,42 +192,91 @@ func Build(cfg config.Config) backend.BuildFunc {
 				},
 			}),
 			organizations: organizations.New(organizations.Deps{
-				Actors: actorsRepo, Orgs: organizationsRepo, Profiles: profilesRepo, Schemas: profileSchemasRepo, Authz: authzSvc, Tx: d.Tx,
+				Actors: actorsRepo, Orgs: organizationsRepo, Profiles: profilesRepo, Schemas: profileSchemasRepo, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 			}),
-			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: profileSchemasRepo, Projects: projectsRepo, Authz: authzSvc}),
+			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: profileSchemasRepo, Projects: projectsRepo, Authz: authzSvc, Audit: auditLog}),
 			profiles: profiles.New(profiles.Deps{
-				Profiles: profilesRepo, Schemas: profileSchemasRepo, Actors: actorsRepo, Authz: authzSvc,
+				Profiles: profilesRepo, Schemas: profileSchemasRepo, Actors: actorsRepo, Authz: authzSvc, Audit: auditLog,
 			}),
 			projects: projects.New(projects.Deps{
-				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Tx: d.Tx,
+				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 				Domains: projectsRepo, DNS: dns,
 			}),
 			tos: tosOps,
 		}
 
-		err = syncEmbeddedDefaults(ctx, ops)
+		err = prepare(ctx, ops)
 		if err != nil {
 			return err
 		}
 
 		auths := authenticators(tokensMgr, ops.apiKeys)
-		chains, err := d.Chains(authPrimitives(auths, authzSvc))
+		chains, err := buildChains(d, auths, authzSvc, setupState, actorHasPassword(actorsRepo))
 		if err != nil {
 			return err
 		}
-		err = wrapChains(chains, setupState, actorHasPassword(actorsRepo), auths)
-		if err != nil {
-			return err
-		}
-		openapi.Mount(r, serverFrom(ops), chains)
+		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// checkRotation refuses a rotation interval as long as a key's lifetime:
+// rotation starts one interval before a key expires, so every run would
+// rotate every key.
+func checkRotation(cfg config.Config) error {
+	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
+		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
+			cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+	}
+	return nil
+}
+
+// buildChains resolves the spec's chains and adds IdentityX's own
+// middlewares to them.
+func buildChains(d *backend.Deps, auths httpserver.Authenticators, authzSvc *authz.Service, st *setup.State, hasPassword passwordChecker) (map[string][]func(http.Handler) http.Handler, error) {
+	chains, err := d.Chains(authPrimitives(auths, authzSvc))
+	if err != nil {
+		return nil, err
+	}
+	err = wrapChains(chains, st, hasPassword, auths)
+	if err != nil {
+		return nil, err
+	}
+	return chains, nil
+}
+
+// prepare checks the wired operations, then runs what every boot writes.
+func prepare(ctx context.Context, ops operations) error {
+	err := requireAudit(ops)
+	if err != nil {
+		return err
+	}
+	return syncEmbeddedDefaults(ctx, ops)
+}
+
+// requireAudit fails the boot when a feature that records has no audit log:
+// a nil one records nothing, so a forgotten line in Build would lose every
+// entry of that feature without a sign.
+func requireAudit(ops operations) error {
+	v := reflect.ValueOf(ops)
+	for i := range v.NumField() {
+		feature := v.Field(i)
+		if feature.IsNil() {
+			continue
+		}
+		log := feature.Elem().FieldByName("Audit")
+		if log.IsValid() && log.IsNil() {
+			return fmt.Errorf("the %s feature has no audit log: set Audit in its Deps", v.Type().Field(i).Name)
+		}
+	}
+	return nil
 }
 
 // syncEmbeddedDefaults brings the profile schemas embedded in the binary into
 // the database. The embedded platform terms stay out of it on purpose: they
 // are placeholder text, and publishing them emails every platform user.
 func syncEmbeddedDefaults(ctx context.Context, ops operations) error {
+	ctx = audit.AsSystem(ctx)
 	err := ops.profiles.SyncOrganizationSchema(ctx)
 	if err != nil {
 		return fmt.Errorf("sync organization profile schema: %w", err)

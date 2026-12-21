@@ -10,6 +10,7 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
@@ -36,7 +37,7 @@ func recheck(t *testing.T, p models.Project, dns txt, now time.Time) ports.Proje
 	ctrl := mock.NewMockController(t)
 	repo := mock.Mock[ports.ProjectDomainRepo](ctrl)
 	mock.When(repo.ListVerifiedDomains(mock.AnyContext())).ThenReturn([]models.Project{p}, nil)
-	w := NewRecheckDomainsWorker(repo, resolver(ctrl, *p.Domain, dns))
+	w := NewRecheckDomainsWorker(repo, resolver(ctrl, *p.Domain, dns), database.NoTx{}, nil)
 	w.now = func() time.Time { return now }
 	err := w.Work(context.Background(), RecheckDomainsArgs{})
 	if err != nil {

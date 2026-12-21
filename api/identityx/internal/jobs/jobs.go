@@ -6,8 +6,10 @@ package jobs
 import (
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/features/actors"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
@@ -31,6 +33,7 @@ type Deps struct {
 	Email        email.Sender
 	Projects     ports.ProjectDomainRepo
 	DNS          domains.Resolver
+	Audit        *audit.Log
 }
 
 // Registry registers every IdentityX job kind.
@@ -44,9 +47,11 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewSendEmailChangeWorker(d.Email).Work)
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
-	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx).Work)
-	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS).Work)
+	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit).Work)
+	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit).Work)
 	libjobs.Register(reg, NewSendTosUpdateWorker(d.Email, actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewAppendAuditEntryWorker(audit_log.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewCleanupAuditLogWorker(audit_log.NewRepo(d.Queries)).Work)
 	return reg
 }
 
@@ -72,6 +77,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: CleanupActionTokensArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupInvitationsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: PurgeDeactivatedActorsArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: CleanupAuditLogArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}

@@ -18,9 +18,11 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/tos"
@@ -178,19 +180,19 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		Actors: r.Actors, Projects: r.Projects, Orgs: r.Organizations, PlatformRoles: r.PlatformRoles,
 		EmailChanges: r.EmailChanges, Tokens: tokensMgr, ActionTokens: actionTokens,
 		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
-		Tos:         tosOps, Tx: tx,
+		Tos:         tosOps, Audit: r.Audit(), Tx: tx,
 	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
 		Providers: r.OAuthProviders, LoginStates: r.OAuthProviders, Projects: r.Projects,
 		External: r.ExternalIdentities, Actors: r.Actors, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps,
-		Invitations: backfills, Client: resty.New(), Meta: provider.meta(), Tx: tx, Vault: testVault,
+		Invitations: backfills, Audit: r.Audit(), Client: resty.New(), Meta: provider.meta(), Tx: tx, Vault: testVault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
 			"github": {ClientID: "plat-github", ClientSecret: "s"},
 		},
 	})
-	actorsOps := actors.New(actors.Deps{Actors: r.Actors, Export: r.Actors, Profiles: r.Profiles, Projects: r.Projects, Authz: authzSvc})
-	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), Actors: r.Actors, APIKeys: r.APIKeys, Projects: r.Projects, Authz: authzSvc})
+	actorsOps := actors.New(actors.Deps{Actors: r.Actors, Export: r.Actors, AuditLog: r.AuditLog, Profiles: r.Profiles, Projects: r.Projects, Authz: authzSvc, Audit: r.Audit()})
+	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), Actors: r.Actors, APIKeys: r.APIKeys, Projects: r.Projects, Authz: authzSvc, Audit: r.Audit(), Tx: tx})
 
 	f.project = f.seedProject(t)
 	mustNoErrApp(t, "EnsureAll", keysMgr.EnsureAll(ctx))
@@ -203,7 +205,8 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	mustNoErrApp(t, "chains", err)
 	mustNoErrApp(t, "gate", gatePasswordSetup(chains, actorHasPassword(r.Actors)))
 	router := chi.NewRouter()
-	openapi.Mount(router, serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps}), chains)
+	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps}), chains)
 	f.router = router
 	return f
 }

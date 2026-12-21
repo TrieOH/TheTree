@@ -7,6 +7,7 @@ package email_templates
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
 	"IdentityX/models"
@@ -21,6 +22,7 @@ import (
 type Deps struct {
 	Templates ports.EmailTemplateRepo
 	Authz     *authz.Service
+	Audit     *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -143,6 +145,12 @@ func (o *Operations) PutEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action:    models.AuditEmailTemplateUpdated,
+		Target:    &saved.ID,
+		ProjectID: &projectID,
+		After:     audit.Fields{"kind": kind, "subject": saved.Subject, "body": saved.Body},
+	})
 	return &models.EffectiveEmailTemplate{
 		Kind:    kind,
 		Subject: saved.Subject,
@@ -167,5 +175,10 @@ func (o *Operations) DeleteEmailTemplate(ctx context.Context, projectID uuid.UUI
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action:    models.AuditEmailTemplateReset,
+		ProjectID: &projectID,
+		After:     audit.Fields{"kind": kind},
+	})
 	return nil
 }

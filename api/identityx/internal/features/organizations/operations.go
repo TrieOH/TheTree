@@ -4,6 +4,7 @@ package organizations
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/handles"
@@ -27,6 +28,7 @@ type Deps struct {
 	Profiles ports.ProfileRepo
 	Schemas  ports.ProfileSchemaRepo
 	Authz    *authz.Service
+	Audit    *audit.Log
 	// Tx opens the transactions multi-step writes run in; threaded
 	// from boot, no package-level runner.
 	Tx database.TxRunner
@@ -35,6 +37,14 @@ type Deps struct {
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+// orgFields is the organization as the audit log compares it.
+func orgFields(org *models.Organization) audit.Fields {
+	return audit.Fields{
+		"name": org.Name, "slug": org.Slug, "visibility": org.Visibility,
+		"pfp_url": org.PfpURL, "owner_id": org.OwnerID,
+	}
+}
 
 func validateVisibility(v models.ProfileVisibility) error {
 	if v != models.ProfileVisibilityPublic && v != models.ProfileVisibilityPrivate {
@@ -87,7 +97,15 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 			Role:           models.OrganizationRoleOwner,
 		}
 
-		return o.Orgs.AddMember(ctx, owner)
+		err = o.Orgs.AddMember(ctx, owner)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditOrganizationCreated,
+			Target: &created.ID,
+			After:  orgFields(created),
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -122,6 +140,10 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 		}
 	}
 
+	before, err := o.Orgs.GetByID(ctx, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
 	var updated *models.Organization
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
@@ -131,6 +153,12 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action: models.AuditOrganizationUpdated,
+		Target: &updated.ID,
+		Before: orgFields(before),
+		After:  orgFields(updated),
+	})
 
 	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
 	return updated, nil
@@ -166,6 +194,13 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 	if err != nil {
 		return nil, err
 	}
+	// The profile is a free-form document, so the entry only says it was
+	// written.
+	o.Audit.Observe(ctx, audit.Event{
+		Action: models.AuditOrganizationUpdated,
+		Target: &in.OrganizationID,
+		After:  audit.Fields{"profile": updated.Profile},
+	})
 
 	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
 	return updated, nil
@@ -239,7 +274,23 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 		}
 	}
 
-	return o.Orgs.RemoveMember(ctx, actor.ID, payload.OrganizationID)
+	return o.removeMember(ctx, models.AuditOrganizationMemberRemoved, member)
+}
+
+// removeMember takes the member's role away and records it, together.
+func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.OrganizationMember) error {
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Orgs.RemoveMember(ctx, member.ActorID, member.OrganizationID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:         action,
+			Target:         &member.ActorID,
+			OrganizationID: &member.OrganizationID,
+			Before:         audit.Fields{"role": member.Role},
+		})
+	})
 }
 
 func validateOrgRole(role models.OrganizationRole) error {
@@ -294,7 +345,25 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, in models
 		}
 	}
 
-	return o.Orgs.UpdateMemberRole(ctx, in.ActorID, in.OrganizationID, in.Role)
+	var updated *models.OrganizationMember
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.Orgs.UpdateMemberRole(ctx, in.ActorID, in.OrganizationID, in.Role)
+		if err != nil || in.Role == member.Role {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:         models.AuditOrganizationMemberRoleChanged,
+			Target:         &in.ActorID,
+			OrganizationID: &in.OrganizationID,
+			Before:         audit.Fields{"role": member.Role},
+			After:          audit.Fields{"role": in.Role},
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (o *Operations) LeaveOrganization(ctx context.Context, organizationID uuid.UUID) error {
@@ -316,7 +385,11 @@ func (o *Operations) LeaveOrganization(ctx context.Context, organizationID uuid.
 		return errs.ErrOwnerCannotLeaveOrg
 	}
 
-	return o.Orgs.RemoveMember(ctx, ident.Sub.ID, organizationID)
+	member, err := o.Orgs.GetMember(ctx, ident.Sub.ID, organizationID)
+	if err != nil {
+		return err
+	}
+	return o.removeMember(ctx, models.AuditOrganizationMemberLeft, member)
 }
 
 func (o *Operations) TransferOrganizationOwnership(ctx context.Context, in models.TransferOrganizationOwnershipInput) (*models.Organization, error) {
@@ -356,7 +429,15 @@ func (o *Operations) TransferOrganizationOwnership(ctx context.Context, in model
 			return err
 		}
 		updated, err = o.Orgs.GetByID(ctx, in.OrganizationID)
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditOrganizationTransferred,
+			Target: &org.ID,
+			Before: audit.Fields{"owner_id": org.OwnerID},
+			After:  audit.Fields{"owner_id": in.NewOwnerID},
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -393,7 +474,15 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 		if hasActive {
 			return errs.ErrOrgHasActiveProjects
 		}
-		return o.Orgs.SoftDelete(ctx, organizationID)
+		err = o.Orgs.SoftDelete(ctx, organizationID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditOrganizationDeleted,
+			Target: &org.ID,
+			Before: orgFields(org),
+		})
 	})
 	if err != nil {
 		return err

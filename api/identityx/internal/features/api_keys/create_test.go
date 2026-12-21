@@ -55,6 +55,7 @@ func newTestOps(t *testing.T, project *models.Project, role models.ProjectRole) 
 		APIKeys:    o.apiKeys,
 		Projects:   o.projects,
 		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
+		Tx:         database.NoTx{},
 	})
 	return o
 }

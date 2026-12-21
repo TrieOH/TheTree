@@ -33,7 +33,7 @@ func (o *Operations) SyncOrganizationSchema(ctx context.Context) error {
 // SyncOrganizationSchemaWith is the parameterized form of
 // SyncOrganizationSchema, allowing tests to exercise schema version bumps.
 func (o *Operations) SyncOrganizationSchemaWith(ctx context.Context, rawSchema json.RawMessage) error {
-	active, err := o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
+	active, err := o.Audit.UpsertProfileSchema(ctx, o.Schemas, models.ProjectProfileSchema{
 		Scope:     models.ProfileSchemaScopeOrganization,
 		ProjectID: nil,
 		Schema:    rawSchema,

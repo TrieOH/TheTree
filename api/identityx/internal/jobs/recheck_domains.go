@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/domains"
 	"IdentityX/models"
 	"IdentityX/ports"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -28,11 +30,13 @@ func (RecheckDomainsArgs) Kind() string { return "domains.recheck" }
 type RecheckDomainsWorker struct {
 	projects ports.ProjectDomainRepo
 	dns      domains.Resolver
+	tx       database.TxRunner
+	audit    *audit.Log
 	now      func() time.Time
 }
 
-func NewRecheckDomainsWorker(projects ports.ProjectDomainRepo, dns domains.Resolver) *RecheckDomainsWorker {
-	return &RecheckDomainsWorker{projects: projects, dns: dns, now: time.Now}
+func NewRecheckDomainsWorker(projects ports.ProjectDomainRepo, dns domains.Resolver, tx database.TxRunner, log *audit.Log) *RecheckDomainsWorker {
+	return &RecheckDomainsWorker{projects: projects, dns: dns, tx: tx, audit: log, now: time.Now}
 }
 
 func (w *RecheckDomainsWorker) Work(ctx context.Context, _ RecheckDomainsArgs) error {
@@ -78,7 +82,21 @@ func (w *RecheckDomainsWorker) recheck(ctx context.Context, p *models.Project) e
 			slog.String("project_id", p.ID.String()),
 			slog.String("domain", *p.Domain),
 		)
-		return w.projects.UnverifyDomain(ctx, p.ID)
+		return w.unverify(audit.AsSystem(ctx), p)
 	}
 	return w.projects.RecordDomainCheck(ctx, p.ID, now, &failedAt)
+}
+
+func (w *RecheckDomainsWorker) unverify(ctx context.Context, p *models.Project) error {
+	return w.tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := w.projects.UnverifyDomain(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		return w.audit.Record(ctx, audit.Event{
+			Action: models.AuditProjectDomainUnverified,
+			Target: &p.ID,
+			Before: audit.Fields{"domain": p.Domain},
+		})
+	})
 }

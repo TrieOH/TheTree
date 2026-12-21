@@ -59,6 +59,9 @@ A person's public face in IdentityX: name, picture and socials.
 **Profile schema**:
 The versioned shape a project's profiles follow. When a new version arrives, profiles that fit it move to it, and the rest are flagged for an admin.
 
+**Audit log**:
+The append-only record of who did what in IdentityX. Entries outlive what they name. Each action is important (kept 5 years) or routine (kept 6 months). A **user** in it is any actor's account, as a target.
+
 **API key**:
 A long-lived secret a service uses instead of signing in. It acts as the actor it was made for.
 
