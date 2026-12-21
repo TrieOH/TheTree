@@ -14,6 +14,8 @@ run:
       path: api/payssage
     - module: Univents
       path: api/univents
+    - module: wspr
+      path: api/wspr
     - module: lib
       path: lib/go
     - module: IdentityXSDK

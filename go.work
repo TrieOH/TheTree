@@ -5,6 +5,7 @@ use (
 	./api/informd
 	./api/payssage
 	./api/univents
+	./api/wspr
 	./lib/go
 	./sdk/go/IdentityX
 	./sdk/go/Payssage

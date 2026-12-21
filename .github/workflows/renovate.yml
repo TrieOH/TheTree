@@ -38,6 +38,7 @@ jobs:
           - { dir: api/informd, service: true }
           - { dir: api/payssage, service: true }
           - { dir: api/univents, service: true }
+          - { dir: api/wspr, service: true }
           - { dir: lib/go, service: false }
           - { dir: sdk/go/IdentityX, service: false }
           - { dir: sdk/go/Payssage, service: false }

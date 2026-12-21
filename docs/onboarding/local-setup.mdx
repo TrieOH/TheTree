@@ -1,7 +1,7 @@
 # Local setup
 
 - **Order:** 3
-- **Summary:** Install the tools, start the four APIs, and run an app against them.
+- **Summary:** Install the tools, start the five APIs, and run an app against them.
 
 ## 1. Install the tools
 
@@ -31,7 +31,7 @@ fish_add_path ~/.local/bin ~/go/bin
 
 ```sh
 cp .example.env .env
-for api in identityx univents payssage informd; do
+for api in identityx univents payssage informd wspr; do
   cp api/$api/.example.env api/$api/.env
 done
 cp front/identityx/.env.example front/identityx/.env
@@ -48,6 +48,7 @@ Fill these in now. For secrets, `openssl rand -hex 32` prints a good value.
 | `api/univents/.env` | `HMAC_SECRET`: a secret |
 | `api/payssage/.env` | `POSTGRES_PASSWORD` and `PAYSSAGE_POSTGRES_PASSWORD`: the same value |
 | `api/informd/.env` | `POSTGRES_PASSWORD` and `INFORMD_POSTGRES_PASSWORD`: the same value. `IDENTITY_X_URL=http://identityx:8080`. |
+| `api/wspr/.env` | `WSPR_POSTGRES_PASSWORD`: any value. `WSPR_ROOT_KEY`: a secret. |
 | `front/identityx/.env` | `AUTH_SESSION_PASSWORD`: a secret |
 
 Payssage, Informd and Univents also need an IdentityX project ID and API key. You'll make those in step 4, and Univents' Payssage values in step 5.
@@ -129,7 +130,7 @@ Stop the running commands, then:
 just up
 ```
 
-`just up` starts a Postgres for each API and migrates it. Then it starts the four APIs, the file storage, and Mailpit.
+`just up` starts a Postgres for each API and migrates it. Then it starts the five APIs, the file storage, and Mailpit.
 
 Check that it worked: `just ps` lists the containers, and `curl localhost:8080/health` answers from IdentityX.
 
@@ -156,12 +157,13 @@ The other apps run the same way: `bun identityx dev`, `bun payssage dev`, `bun i
 | Payssage | `8082` | `5434` | `3003` |
 | Informd | `8083` | `5435` | `3004` |
 | Univents | `8081` | `5433` | `3002` |
+| WSPR | `8084` | `5436` | none, it's a CLI |
 
 The portal runs on `3010`, Mailpit on `8025`, and the file storage (RustFS) on `9000`, with its console on `9001`.
 
 ## Everyday commands
 
-`<api>` is one of `identityx`, `payssage`, `informd`, `univents`.
+`<api>` is one of `identityx`, `payssage`, `informd`, `univents`, `wspr`.
 
 | To | Run |
 | --- | --- |
