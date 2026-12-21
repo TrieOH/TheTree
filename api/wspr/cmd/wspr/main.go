@@ -3,29 +3,121 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 )
 
 const usage = `wspr: secrets for your services
 
-Usage:
-  wspr <command>
+Start a service:
+  wspr run [--timeout 30s] -- <command>    run it with its secrets, using WSPR_KEY
 
-Commands:
-  help    show this text
+Set up:
+  wspr login --admin                       log in as the super admin
+  wspr logout                              end the session
+  wspr init                                write .wspr.toml, so the flags below are optional
+  wspr projects [list | create <project>]
+  wspr envs [list | create <environment>]
+
+Secrets:
+  wspr list [--values]                     names, or values too
+  wspr set NAME                            asks for the value, or reads it from a pipe
+  wspr set NAME=value ...                  stays in your shell's history
+  wspr unset NAME ...
+  wspr import <file | ->                   every value of a .env file, in one write
+
+Service keys:
+  wspr keys [list | create <name> [--raw] | revoke <id | name>]
+
+Flags, anywhere after the command:
+  --url URL                                or WSPR_URL, or url in .wspr.toml
+  --project owner/project                  or project in .wspr.toml
+  --env environment                        or environment in .wspr.toml
 `
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+	err := dispatch(context.Background(), os.Args[1:])
+	if err == nil {
+		return
 	}
-	switch os.Args[1] {
-	case "help", "-h", "--help":
+	if errors.Is(err, flag.ErrHelp) {
 		fmt.Print(usage)
-	default:
-		fmt.Fprintf(os.Stderr, "wspr: unknown command %q\n\n%s", os.Args[1], usage)
-		os.Exit(2)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "wspr:", err)
+	os.Exit(1)
+}
+
+func dispatch(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return flag.ErrHelp
+	}
+	command, args := args[0], args[1:]
+	switch command {
+	case "help", "-h", "--help":
+		return flag.ErrHelp
+	case "run":
+		return runCommand(ctx, args)
+	case "projects", "envs", "keys":
+		sub := "list"
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			sub, args = args[0], args[1:]
+		}
+		command += " " + sub
+	}
+	run, ok := commands[command]
+	if !ok {
+		return fmt.Errorf("unknown command %q; see wspr help", command)
+	}
+	a := app{in: os.Stdin, out: os.Stdout}
+	rest, err := a.parse(command, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) < run.args || (len(rest) > run.args && !run.more) {
+		return fmt.Errorf("usage: wspr %s", run.usage)
+	}
+	a.target, err = a.target.resolve()
+	if err != nil {
+		return err
+	}
+	return run.do(&a, ctx, rest)
+}
+
+// parse reads flags wherever they are, before or after the arguments. Go's
+// flag package alone stops at the first argument, and would silently ignore
+// the --env in "set NAME=value --env prod".
+func (a *app) parse(command string, args []string) (rest []string, err error) {
+	fs := newFlags(command)
+	fs.StringVar(&a.target.url, "url", "", "")
+	fs.StringVar(&a.target.project, "project", "", "")
+	fs.StringVar(&a.target.environment, "env", "", "")
+	switch command {
+	case "login":
+		fs.BoolVar(&a.admin, "admin", false, "")
+	case "list":
+		fs.BoolVar(&a.values, "values", false, "")
+	case "keys create":
+		fs.BoolVar(&a.raw, "raw", false, "")
+	}
+	var literal []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, literal = args[:i], args[i+1:]
+	}
+	for {
+		err = fs.Parse(args)
+		if err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return append(rest, literal...), nil
+		}
+		rest, args = append(rest, args[0]), args[1:]
 	}
 }
