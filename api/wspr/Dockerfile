@@ -1,13 +1,14 @@
 # Versions come from tools.versions: GO_VERSION as a build arg (compose and
 # the deploy workflow pass it), the codegen tools by sourcing the file.
 ARG GO_VERSION
-FROM golang:${GO_VERSION:?set_GO_VERSION_from_tools.versions} AS builder
+FROM golang:${GO_VERSION:?build-through-just-or-pass-GO_VERSION-from-tools.versions} AS builder
 ARG TARGETARCH
 WORKDIR /app
 COPY tools.versions ./
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     . ./tools.versions && \
-    curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" | tar -xz -C /go/bin sqlc
+    curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_${TARGETARCH}.tar.gz" | tar -xz -C /go/bin sqlc && \
+    go install "github.com/TrieOH/ts/cmd/ts@v${TS_VERSION}"
 # --- Dependency layer ---
 COPY go.work go.work.sum ./
 COPY lib/go/go.mod lib/go/go.sum ./lib/go/
@@ -34,7 +35,7 @@ WORKDIR /app/api/wspr
 ARG SPEC_VERSION
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
-    go tool ts gen .
+    ts gen .
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
     CGO_ENABLED=0 GOOS=linux go build -o wspr-server ./cmd/wspr-server
