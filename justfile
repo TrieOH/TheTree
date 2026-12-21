@@ -10,6 +10,11 @@ set dotenv-filename := "tools.versions"
 # one needs no edits here.
 services := `for spec in api/*/api-spec.yml; do basename "$(dirname "$spec")"; done | xargs`
 
+# Keep clean container names (identityx, identityx-db, ...) in the main checkout
+# (.git is a directory). In a linked git worktree (.git is a file), prefix them
+# with the worktree directory name so worktrees never clash.
+export CONTAINER_PREFIX := env("CONTAINER_PREFIX", `[ -f .git ] && printf '%s-' "$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g')" || true`)
+
 # The ts CLI: the pinned release, or the local checkout a go.work.dev uses.
 ts_run := if env("GOWORK", "") =~ 'go\.work\.dev$' { "go run github.com/TrieOH/ts/cmd/ts" } else { "go run github.com/TrieOH/ts/cmd/ts@v" + env("TS_VERSION") }
 
@@ -41,7 +46,7 @@ run SVC:
     esac
     # A backend with the auth part calls IdentityX; univents also calls Payssage.
     deps=""
-    if [ "{{SVC}}" != identityx ] && grep -q '^  securitySchemes:' "api/{{SVC}}/api-spec.yml"; then deps="identityx"; fi
+    if [ "{{SVC}}" != identityx ] && grep -rq 'identityx\.Module(' "api/{{SVC}}/cmd"; then deps="identityx"; fi
     if [ "{{SVC}}" = univents ]; then deps="$deps payssage"; fi
     for svc in $deps {{SVC}}; do just db "$svc"; done
     for svc in $deps; do docker compose up --build --remove-orphans --detach "$svc"; done
