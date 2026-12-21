@@ -1,0 +1,3 @@
+// Package errs holds WSPR's named errors. ts gen writes errs.gen.go
+// from the spec; errors written by hand go next to it.
+package errs

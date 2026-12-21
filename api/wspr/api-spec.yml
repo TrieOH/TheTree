@@ -1,0 +1,64 @@
+openapi: 3.1.0
+
+info:
+  title: WSPR API
+  summary: Self-hosted secret manager for developers
+  description: |
+    WSPR keeps a service's secrets and hands them over at boot, in exchange
+    for the service's key.
+  version: 0.0.0-dev
+
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+
+servers:
+  - url: http://localhost:8084
+    description: Local development
+
+tags:
+  - name: system
+    description: Reserved for system level operations such as /health
+
+# Only the routes served outside the features live here. Every feature's
+# internal/features/<name>/spec.yml declares its own paths, and ts gen adds
+# them to the bundle (api-spec.gen.yml).
+paths:
+  /docs/openapi.yml:
+    get:
+      tags: [system]
+      operationId: getOpenAPISpec
+      summary: Get the OpenAPI specification
+      description: Returns this service's OpenAPI 3.1 specification in YAML.
+      security: []
+      responses:
+        '200':
+          description: The OpenAPI 3.1 document
+          content:
+            application/yaml:
+              schema:
+                type: string
+                description: The OpenAPI 3.1 document in YAML.
+
+  /health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: Health check
+      description: Harness-owned liveness probe.
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    const: "ok"
+                  service:
+                    type: string
+                    const: "WSPR"
+
+components:
+  schemas: {}

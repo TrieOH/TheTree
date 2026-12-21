@@ -231,6 +231,46 @@ services:
       timeout: 5s
       retries: 5
 
+  wspr-db:
+    image: postgres:19
+    container_name: ${CONTAINER_PREFIX:-}wspr-db
+    env_file:
+      - path: api/wspr/.env
+        required: false # until it's copied from .example.env
+    entrypoint:
+      - /bin/sh
+      - -c
+      - POSTGRES_DB="$$WSPR_POSTGRES_DB" POSTGRES_USER="$$WSPR_POSTGRES_USER" POSTGRES_PASSWORD="$$WSPR_POSTGRES_PASSWORD" exec docker-entrypoint.sh postgres
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - wspr_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${WSPR_POSTGRES_USER}\" -d \"$${WSPR_POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  wspr:
+    container_name: ${CONTAINER_PREFIX:-}wspr
+    build:
+      context: .
+      dockerfile: api/wspr/Dockerfile
+      args:
+        GO_VERSION: ${GO_VERSION:-} # from tools.versions, loaded by just
+    env_file:
+      - path: api/wspr/.env
+        required: false # until it's copied from .example.env
+    ports:
+      - "127.0.0.1:8084:8080"
+    depends_on:
+      wspr-db:
+        condition: service_healthy
+    networks:
+      - internal
+
 networks:
   internal:
     driver: bridge
@@ -244,3 +284,4 @@ volumes:
   informd_db_data:
   rustfs_data:
   rustfs_logs:
+  wspr_db_data:
