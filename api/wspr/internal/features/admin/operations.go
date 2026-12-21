@@ -1,0 +1,161 @@
+// Package admin is the super admin's account: creating it, and logging in.
+package admin
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"lib/crypto"
+	"wspr/errs"
+	"wspr/internal/authz"
+	"wspr/internal/names"
+	"wspr/models"
+	"wspr/ports"
+
+	"github.com/TrieOH/ts/kit/database"
+)
+
+const (
+	tokenPrefix       = "wspr_adm_" //nolint:gosec // the prefix every token starts with, not a token
+	sessionLifetime   = 7 * 24 * time.Hour
+	minPasswordLength = 12
+)
+
+type Deps struct {
+	Admin ports.AdminRepo
+	Tx    database.TxRunner
+}
+
+type Operations struct {
+	Deps
+
+	limiter *limiter
+}
+
+func New(d Deps) *Operations { return &Operations{Deps: d, limiter: newLimiter()} }
+
+// Create makes the install's super admin. There can be only one.
+func (o *Operations) Create(ctx context.Context, handle, email, password string) (*models.Admin, error) {
+	err := names.CheckHandle(handle)
+	if err != nil {
+		return nil, err
+	}
+	email = normalizeEmail(email)
+	if !strings.Contains(email, "@") {
+		return nil, errs.ErrInvalidEmail
+	}
+	hash, err := hashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+	return o.Admin.Create(ctx, handle, email, hash)
+}
+
+// ResetPassword sets a new password and ends every session.
+func (o *Operations) ResetPassword(ctx context.Context, password string) error {
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Admin.SetPassword(ctx, hash)
+		if err != nil {
+			return err
+		}
+		return o.Admin.DeleteSessions(ctx)
+	})
+}
+
+func (o *Operations) Login(ctx context.Context, body models.LoginInput) (*models.Session, error) {
+	done, err := o.limiter.admit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
+	admin, err := o.Admin.Get(ctx)
+	if errors.Is(err, errs.ErrNoAdmin) {
+		return nil, errs.ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The password is checked even for a wrong email, so how long the answer
+	// takes doesn't tell which one was wrong.
+	err = crypto.Verify(body.Password, admin.PasswordHash)
+	if err != nil && !errors.Is(err, crypto.ErrMismatch) {
+		return nil, err
+	}
+	if err != nil || normalizeEmail(body.Email) != admin.Email {
+		o.limiter.failed()
+		return nil, errs.ErrInvalidCredentials
+	}
+
+	token := newToken()
+	expiresAt := time.Now().Add(sessionLifetime)
+	err = o.Admin.CreateSession(ctx, hashToken(token), expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Admin.DeleteExpiredSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &models.Session{Token: token, ExpiresAt: expiresAt}, nil
+}
+
+func (o *Operations) Logout(ctx context.Context) error {
+	c, err := authz.CallerFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return o.Admin.DeleteSession(ctx, c.SessionHash)
+}
+
+func (*Operations) GetMe(ctx context.Context) (*models.Me, error) {
+	c, err := authz.CallerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &models.Me{Handle: c.Handle}, nil
+}
+
+// Authenticate puts the caller a session token belongs to on the context.
+func (o *Operations) Authenticate(ctx context.Context, token string) (context.Context, error) {
+	if !strings.HasPrefix(token, tokenPrefix) {
+		return nil, errs.ErrInvalidToken
+	}
+	hash := hashToken(token)
+	admin, err := o.Admin.GetBySession(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	return authz.WithCaller(ctx, authz.Caller{OwnerID: admin.OwnerID, Handle: admin.Handle, SessionHash: hash}), nil
+}
+
+func newToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // never fails: it crashes the process instead
+	return tokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+}
+
+// hashToken needs no salt or slow hash: the token is 32 random bytes.
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func hashPassword(password string) (string, error) {
+	if utf8.RuneCountInString(password) < minPasswordLength {
+		return "", errs.ErrPasswordTooShort
+	}
+	return crypto.Hash(password, crypto.Default)
+}
+
+func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }

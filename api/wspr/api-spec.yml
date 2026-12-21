@@ -17,6 +17,10 @@ servers:
 tags:
   - name: system
     description: Reserved for system level operations such as /health
+  - name: admin
+    description: The super admin's login
+  - name: projects
+    description: Projects and their environments
 
 # What each scheme can answer before a handler runs. WSPR has its own
 # authentication (internal/app), not the kit's identityx module (ADR-0028).
@@ -68,6 +72,19 @@ paths:
                     const: "WSPR"
 
 components:
+  parameters:
+    OwnerHandle:
+      name: owner
+      in: path
+      required: true
+      description: The handle of the project's owner.
+      schema: {type: string}
+    ProjectSlug:
+      name: project
+      in: path
+      required: true
+      description: The project's slug.
+      schema: {type: string}
   securitySchemes:
     bearerAuth:
       type: http

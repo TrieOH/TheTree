@@ -1,0 +1,88 @@
+# The admin feature's operations, and the components and problems only they
+# use. ts gen bundles them into api-spec.gen.yml.
+paths:
+  /admin/login:
+    post:
+      tags: [admin]
+      operationId: login
+      summary: Log in as the super admin
+      description: |
+        Answers a session token for `Authorization: Bearer`. It lasts 7 days.
+        Attempts are limited per IP address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      x-problems: [invalid-credentials, rate-limited, not-found]
+      responses:
+        '200':
+          description: The session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+
+  /admin/logout:
+    post:
+      tags: [admin]
+      operationId: logout
+      summary: End this session
+      description: The token the request carries stops working.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Logged out
+
+  /me:
+    get:
+      tags: [admin]
+      operationId: getMe
+      summary: Who you are
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+
+components:
+  schemas:
+    LoginInput:
+      x-go-type: models.LoginInput
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string}
+        password: {type: string, format: password}
+    Session:
+      x-go-type: models.Session
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [token, expires_at]
+      properties:
+        token: {type: string}
+        expires_at: {type: string, format: date-time}
+    Me:
+      x-go-type: models.Me
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [handle]
+      properties:
+        handle: {type: string, example: sophia}
+
+    InvalidCredentials:
+      x-problem:
+        slug: invalid-credentials
+        status: 401
+        title: Invalid Credentials
+        description: The email or the password is wrong.
+        error: ErrInvalidCredentials
+        detail: "wrong email or password"
