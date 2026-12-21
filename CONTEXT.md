@@ -155,8 +155,11 @@ Who a WSPR project belongs to: a user, or later an organization. Its handle is u
 The account created on the server that runs the install. It can't open other people's projects.
 
 **Service key**:
-The one secret a service keeps outside WSPR. It opens one environment, read only.
+The one secret a service keeps outside WSPR. It opens one environment, read only, and never leaves the service.
 _Avoid_: API key, token
+
+**Lookup value**:
+What a service sends to find its bundle, derived from its service key. It can't open the bundle.
 
 **Bundle**:
 An environment's secrets at one version, encrypted for one service key.
