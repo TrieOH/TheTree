@@ -3,6 +3,7 @@ module wspr
 go 1.27.5
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/MintzyG/problematic v1.1.0
 	github.com/TrieOH/ts/kit v0.3.0
 	github.com/caarlos0/env/v11 v11.4.2
