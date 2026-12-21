@@ -6,6 +6,7 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./sources.css": "./sources.css",
     "./effect-schema": "./src/lib/effect-schema.ts"
   },
   "dependencies": {
@@ -17,17 +18,20 @@
     "@trieoh/front-core": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
+    "@trieoh/ui-solid": "workspace:*",
     "effect": "catalog:",
     "posthog-js": "catalog:",
     "solid-js": "catalog:solid"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "@solidjs/web": "catalog:solid",
     "@tanstack/query-core": "catalog:",
     "@tanstack/solid-router": "catalog:solid",
     "@trieoh/front-core": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",
     "@trieoh/identityx-sdk-ts-solid": "workspace:*",
+    "@trieoh/ui-solid": "workspace:*",
     "effect": "catalog:",
     "posthog-js": "catalog:",
     "solid-js": "catalog:solid"

@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@source "../../../lib/ts/front-core-solid/src/providers/account-gate.tsx";
+@import "@trieoh/front-core-solid/sources.css";
 @import "@trieoh/ui-solid/tailwind.css";
 @import "./features/home/home.css";
 
