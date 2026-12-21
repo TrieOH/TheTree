@@ -11,4 +11,7 @@ type Config struct {
 	libconfig.CORS
 
 	Postgres libconfig.Postgres `envPrefix:"WSPR_"`
+
+	// notEmpty: a blank WSPR_ROOT_KEY= passes required and would skip RootKey's checks.
+	RootKey RootKey `env:"WSPR_ROOT_KEY,required,notEmpty"`
 }
