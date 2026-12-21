@@ -82,7 +82,7 @@ migrate SVC ACTION="up":
     esac
     prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
     [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
-    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /"[0-9]+:5432"/) { print substr($0, RSTART + 1, RLENGTH - 7); exit }' compose.yml)
+    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /[0-9]+:5432"/) { print substr($0, RSTART, RLENGTH - 6); exit }' compose.yml)
     case "{{ACTION}}" in
       up|status) ;;
       *) echo "unsupported goose action: {{ACTION}} (use up or status)" >&2; exit 2 ;;
