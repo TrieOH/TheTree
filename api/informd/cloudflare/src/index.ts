@@ -25,6 +25,8 @@ export class InformdContainer extends BudgetedContainer<Env> {
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
 		this.envVars = containerEnv(env, { jobs: false });
+		// Its secrets come from WSPR: WSPR_KEY is the only one it holds.
+		this.entrypoint = ["/usr/local/bin/wspr", "run", "--", "./server"];
 	}
 }
 

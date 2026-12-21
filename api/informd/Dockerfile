@@ -68,5 +68,6 @@ COPY --from=wspr-client /wspr /usr/local/bin/wspr
 ENTRYPOINT ["/usr/local/bin/wspr", "run", "--"]
 CMD ["./informd"]
 
-# The default, and what production runs: reads its secrets from the environment.
+# The default, for compose: reads its secrets from the environment. Production
+# builds api/Dockerfile.release and always starts through wspr.
 FROM runtime
