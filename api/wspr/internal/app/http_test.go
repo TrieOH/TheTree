@@ -10,6 +10,7 @@ import (
 	spec "wspr"
 	"wspr/internal/features/admin"
 	"wspr/internal/problems"
+	"wspr/internal/seal"
 	"wspr/internal/sqlc"
 	"wspr/models"
 
@@ -25,6 +26,8 @@ const (
 	adminEmail    = "sophia@example.com"
 	adminPassword = "correct horse battery"
 )
+
+var testVault = seal.NewVault(bytes.Repeat([]byte{7}, 32))
 
 // api is WSPR's real routes, auth and error answers over a test database.
 type api struct {
@@ -47,7 +50,7 @@ func newAPI(t *testing.T) *api {
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "WSPR", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
 	})
-	err = mount(mux, pool, func(p httpserver.Primitives) (chains, error) { return httpserver.Chains(ops, p) })
+	err = mount(mux, pool, testVault, func(p httpserver.Primitives) (chains, error) { return httpserver.Chains(ops, p) })
 	require.NoError(t, err)
 	return &api{
 		t: t, pool: pool, handler: handler,

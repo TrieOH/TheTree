@@ -36,7 +36,7 @@ func main() {
 		Modules: []backend.Module{
 			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.Migrations("wspr", db.Migrations)),
 		},
-		Build:    app.Build,
+		Build:    app.Build(cfg),
 		Errors:   problems.Mapper(nil),
 		Problems: problems.Docs,
 	}), "wspr-server exited with error")

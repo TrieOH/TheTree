@@ -25,8 +25,13 @@ func TestEveryProtectedRouteNeedsACaller(t *testing.T) {
 		{http.MethodPost, "/projects"},
 		{http.MethodGet, "/projects/sophia/informd/environments"},
 		{http.MethodPost, "/projects/sophia/informd/environments"},
+		{http.MethodGet, "/projects/sophia/informd/environments/prod/secrets"},
+		{http.MethodPatch, "/projects/sophia/informd/environments/prod/secrets"},
+		{http.MethodGet, "/projects/sophia/informd/environments/prod/keys"},
+		{http.MethodPost, "/projects/sophia/informd/environments/prod/keys"},
+		{http.MethodDelete, "/projects/sophia/informd/environments/prod/keys/" + uuid.New().String()},
 	} {
-		body := map[string]string{"slug": "informd"}
+		body := map[string]string{"slug": "informd", "name": "informd"}
 		a.call("", route.method, route.path, body).problem(http.StatusUnauthorized, "unauthenticated")
 		a.call("wspr_adm_made-up", route.method, route.path, body).problem(http.StatusUnauthorized, "invalid-token")
 		a.call("a.jwt.token", route.method, route.path, body).problem(http.StatusUnauthorized, "invalid-token")
