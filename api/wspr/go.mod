@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/MintzyG/problematic v1.1.0
-	github.com/TrieOH/ts/kit v0.2.1
+	github.com/TrieOH/ts/kit v0.3.0
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
@@ -16,7 +16,7 @@ require (
 	charm.land/bubbletea/v2 v2.4.1 // indirect
 	charm.land/lipgloss/v2 v2.1.1 // indirect
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.1.0 // indirect
-	github.com/TrieOH/ts v0.7.1 // indirect
+	github.com/TrieOH/ts v0.7.2 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect

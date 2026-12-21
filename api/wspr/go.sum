@@ -16,10 +16,10 @@ github.com/MintzyG/problematic v1.1.0 h1:QLCjIOoL4unwDFzSfExLAlML88vxv9VHsCCKO0Q
 github.com/MintzyG/problematic v1.1.0/go.mod h1:k1uy9WZxSNVwb8h6+2Wj4jG9knn2/nHLcgD9WLXVNow=
 github.com/TrieOH/TheTree/sdk/go/IdentityX v0.1.0 h1:8iRiCgmC1tbf1kY4M5KoIvr3xCGaBAATsiMVWfj1UrU=
 github.com/TrieOH/TheTree/sdk/go/IdentityX v0.1.0/go.mod h1:3lpCaxzHAxVuhs2y208TWVyrAQ426auDKr6TFBT+SIU=
-github.com/TrieOH/ts v0.7.1 h1:B54tAUa5rNoGYFs4wS7XHf4Isvb/kKcpgKO9mpt3KDs=
-github.com/TrieOH/ts v0.7.1/go.mod h1:0kBy3p1G3bduvpvIh9tj0wjrycZ3j0JSnuOqvdRQjzM=
-github.com/TrieOH/ts/kit v0.2.1 h1:wMAdw7t/+pinLQW5AryMTScpAkT70qoASokO7F96O/g=
-github.com/TrieOH/ts/kit v0.2.1/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
+github.com/TrieOH/ts v0.7.2 h1:tYimTWcA0pvUxoq5GKRNQSy5WynY3eOBPuja9xUfCuE=
+github.com/TrieOH/ts v0.7.2/go.mod h1:OnfH3dCTuXdSyfUJN3r6cs8w1rsyZk5ta/PLGMXzbok=
+github.com/TrieOH/ts/kit v0.3.0 h1:MGDMmhQy/ZRPT5vWAWMGrplTltSrhFE9ziYXUtjbtws=
+github.com/TrieOH/ts/kit v0.3.0/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
 github.com/atotto/clipboard v0.1.4 h1:EH0zSVneZPSuFR11BlR9YppQTVDbh5+16AmcJi4g1z4=
 github.com/atotto/clipboard v0.1.4/go.mod h1:ZY9tmq7sm5xIbd9bOK4onWV4S6X0u6GY7Vn0Yu86PYI=
 github.com/aymanbagabas/go-udiff v0.4.1 h1:OEIrQ8maEeDBXQDoGCbbTTXYJMYRCRO1fnodZ12Gv5o=
