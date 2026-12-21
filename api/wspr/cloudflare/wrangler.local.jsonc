@@ -1,0 +1,18 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "wspr-edge-local",
+	"main": "src/worker-local.ts",
+	"compatibility_date": "2026-10-19",
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "wspr-edge-local",
+			"database_id": "00000000-0000-0000-0000-000000000001",
+			"migrations_dir": "migrations"
+		}
+	],
+	"vars": {
+		"ORIGIN_URL": "http://127.0.0.1:8084",
+		"EDGE_SECRET": "local_fake_edge_secret_for_spike2"
+	}
+}

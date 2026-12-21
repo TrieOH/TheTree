@@ -1,0 +1,206 @@
+# The projects feature's operations, and the components and problems only
+# they use. ts gen bundles them into api-spec.gen.yml; ts add route adds an
+# operation.
+paths:
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: List projects
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List projects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+    post:
+      tags: [projects]
+      operationId: createProject
+      summary: Create project
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectInput'
+      x-problems: [insufficient-role, not-found, project-slug-taken]
+      responses:
+        '201':
+          description: Create project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+  /projects/{project_slug}/environments:
+    get:
+      tags: [projects]
+      operationId: listEnvironments
+      summary: List environments
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: List environments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Environment'
+    post:
+      tags: [projects]
+      operationId: createEnvironment
+      summary: Create environment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnvironmentInput'
+      x-problems: [environment-slug-taken, insufficient-role, not-found]
+      responses:
+        '201':
+          description: Create environment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+
+  /projects/{project_slug}/environments/{env_slug}/invites:
+    get:
+      tags: [projects]
+      operationId: listInvites
+      summary: List invites
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: env_slug
+          in: path
+          required: true
+          schema:
+            type: string
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: List invites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invite'
+    post:
+      tags: [projects]
+      operationId: createInvite
+      summary: Create invite
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: env_slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInviteInput'
+      x-problems: [insufficient-role, not-found, role-escalation]
+      responses:
+        '201':
+          description: Create invite
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invite'
+
+components:
+  schemas:
+    Project:
+      x-go-type: models.Project
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: A project. Mirrors `models.Project`.
+    CreateProjectInput:
+      x-go-type: models.CreateProjectInput
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: The body of createProject.
+      properties: {}
+    Environment:
+      x-go-type: models.Environment
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What listEnvironments answers.
+      properties: {}
+    CreateEnvironmentInput:
+      x-go-type: models.CreateEnvironmentInput
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: The body of createEnvironment.
+      properties: {}
+    Invite:
+      x-go-type: models.Invite
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What listInvites answers.
+      properties: {}
+    CreateInviteInput:
+      x-go-type: models.CreateInviteInput
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: The body of createInvite.
+      properties: {}

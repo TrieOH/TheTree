@@ -1,12 +1,11 @@
 services:
   identityx-db:
     image: postgres:19
-    container_name: identityx-db
     restart: unless-stopped
     env_file:
       - api/identityx/.env
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5439:5432"
     volumes:
       - identityx_db_data:/var/lib/postgresql
     networks:
@@ -25,7 +24,6 @@ services:
   identityx-pooler:
     # Pinned 2026-10-08 (v1.26.0-p0 is newer than two weeks).
     image: edoburu/pgbouncer:v1.26.1-p0
-    container_name: identityx-pooler
     restart: unless-stopped
     env_file:
       - api/identityx/.env
@@ -129,7 +127,6 @@ services:
       retries: 5
 
   identityx:
-    container_name: identityx
     restart: unless-stopped
     build:
       context: .
@@ -138,16 +135,16 @@ services:
         GO_VERSION: ${GO_VERSION:-} # from tools.versions, loaded by just
     networks:
       - internal
-      - obs-net
     ports:
-      - "8080:8080"
-      - "6060:6060"
+      - "127.0.0.1:8089:8080"
     depends_on:
       identityx-pooler:
         condition: service_healthy
-    env_file:
-      - .env
-      - api/identityx/.env
+      wspr:
+        condition: service_started
+    environment:
+      WSPR_URL: http://wspr:8080
+      WSPR_KEY: ${IDX_COMPOSE_WSPR_KEY:-}
 
   univents:
     container_name: univents
@@ -231,6 +228,44 @@ services:
       timeout: 5s
       retries: 5
 
+  wspr-db:
+    image: postgres:18
+    env_file:
+      - path: api/wspr/.env
+        required: false # until it's copied from .example.env
+    entrypoint:
+      - /bin/sh
+      - -c
+      - POSTGRES_DB="$$WSPR_POSTGRES_DB" POSTGRES_USER="$$WSPR_POSTGRES_USER" POSTGRES_PASSWORD="$$WSPR_POSTGRES_PASSWORD" exec docker-entrypoint.sh postgres
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - wspr_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${WSPR_POSTGRES_USER}\" -d \"$${WSPR_POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  wspr:
+    build:
+      context: .
+      dockerfile: api/wspr/Dockerfile
+      args:
+        GO_VERSION: ${GO_VERSION:-} # from tools.versions, loaded by just
+    env_file:
+      - path: api/wspr/.env
+        required: false # until it's copied from .example.env
+    ports:
+      - "127.0.0.1:8084:8080"
+    depends_on:
+      wspr-db:
+        condition: service_healthy
+    networks:
+      - internal
+
 networks:
   internal:
     driver: bridge
@@ -244,3 +279,4 @@ volumes:
   informd_db_data:
   rustfs_data:
   rustfs_logs:
+  wspr_db_data:

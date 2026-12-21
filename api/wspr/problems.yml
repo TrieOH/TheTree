@@ -1,0 +1,67 @@
+# Wspr's own problems; the shared ones are in ../problems.yml. ts add
+# problem adds to it.
+components:
+  schemas:
+    InvalidCredentials:
+      x-problem:
+        slug: invalid-credentials
+        status: 401
+        title: Invalid Credentials
+        description: "Invalid credentials."
+        error: ErrInvalidCredentials
+        detail: "invalid email or password"
+
+    ProjectSlugTaken:
+      x-problem:
+        slug: project-slug-taken
+        status: 409
+        title: Project Slug Taken
+        description: "Project slug taken."
+        error: ErrProjectSlugTaken
+        constraints: [projects_slug_key]
+        detail: "project slug already exists"
+
+    EnvironmentSlugTaken:
+      x-problem:
+        slug: environment-slug-taken
+        status: 409
+        title: Environment Slug Taken
+        description: "Environment slug taken."
+        error: ErrEnvironmentSlugTaken
+        constraints: [environments_project_id_slug_key]
+        detail: "environment slug already exists"
+
+    EdgeUnavailable:
+      x-problem:
+        slug: edge-unavailable
+        status: 503
+        title: Edge Unavailable
+        description: "Edge unavailable."
+        error: ErrEdgeUnavailable
+        detail: "edge store could not be reached"
+
+    RoleEscalation:
+      x-problem:
+        slug: role-escalation
+        status: 403
+        title: Role Escalation Not Allowed
+        description: "Role escalation not allowed."
+        error: ErrRoleEscalation
+        detail: "cannot grant a role higher than your own"
+
+x-shared-errors:
+  not-found:
+    ErrProjectNotFound: "project not found"
+    ErrAdminNotFound: "admin not found"
+    ErrSecretNotFound: "secret not found"
+    ErrKeyNotFound: "key not found"
+    ErrEnvironmentNotFound: "environment not found"
+    ErrIdxNotConfigured: "IdentityX is not configured"
+  invalid-token:
+    ErrInvalidSession: "invalid session or token"
+  invalid-api-key:
+    ErrInvalidServiceKey: "invalid or revoked service key"
+  insufficient-role:
+    ErrInsufficientRole: "insufficient role for this operation"
+  rate-limited:
+    ErrLoginRateLimited: "too many login attempts"

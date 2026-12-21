@@ -19,6 +19,7 @@ COPY api/identityx/go.mod api/identityx/go.sum ./api/identityx/
 COPY api/informd/go.mod api/informd/go.sum ./api/informd/
 COPY api/payssage/go.mod api/payssage/go.sum ./api/payssage/
 COPY api/univents/go.mod api/univents/go.sum ./api/univents/
+COPY api/wspr/go.mod api/wspr/go.sum ./api/wspr/
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     go mod download
 # --- Source layer ---
@@ -27,6 +28,7 @@ COPY sdk/go/IdentityX/ ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/ ./sdk/go/Payssage/
 COPY tools/go/ ./tools/go/
 COPY api/identityx/ ./api/identityx/
+COPY api/wspr/ ./api/wspr/
 COPY api/problems.yml ./api/problems.yml
 WORKDIR /app/api/identityx
 # The release tag's version, stamped into the bundled spec's info.version
@@ -42,13 +44,15 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
 
 # Static health probe for the distroless runtime (no shell/wget/curl there).
 RUN CGO_ENABLED=0 GOOS=linux go build -o /healthcheck tools/healthcheck
+RUN cd /app/api/wspr && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /wspr ./cmd/wspr
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 WORKDIR /app
 COPY --from=builder /app/api/identityx/identityx .
 COPY --from=builder /healthcheck /usr/local/bin/healthcheck
+COPY --from=builder /wspr /usr/local/bin/wspr
 USER nonroot:nonroot
 EXPOSE 8080
 ENV PORT=8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/usr/local/bin/healthcheck"]
-CMD ["./identityx"]
+CMD ["/usr/local/bin/wspr", "run", "--", "./identityx"]

@@ -1,0 +1,148 @@
+# The keys feature's operations, and the components and problems only
+# they use. ts gen bundles them into api-spec.gen.yml; ts add route adds an
+# operation.
+paths:
+  /projects/{project_slug}/environments/{env_slug}/keys:
+    get:
+      tags: [keys]
+      operationId: listKeys
+      summary: List keys
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: env_slug
+          in: path
+          required: true
+          schema:
+            type: string
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: List keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Key'
+    post:
+      tags: [keys]
+      operationId: createKey
+      summary: Create key
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: env_slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKeyInput'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '201':
+          description: Create key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedKey'
+
+  /projects/{project_slug}/environments/{env_slug}/keys/{key_id}/revoke:
+    post:
+      tags: [keys]
+      operationId: revokeKey
+      summary: Revoke key
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: project_slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: env_slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            x-go-type: uuid.UUID
+            x-go-type-import:
+              path: uuid
+      x-problems: [edge-unavailable, insufficient-role, not-found]
+      responses:
+        '200':
+          description: Revoke key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Key'
+
+  /bundle:
+    get:
+      tags: [keys]
+      operationId: getBundle
+      summary: Get bundle
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Get bundle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EncryptedBundle'
+
+components:
+  schemas:
+    Key:
+      x-go-type: models.Key
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: A key. Mirrors `models.Key`.
+    CreateKeyInput:
+      x-go-type: models.CreateKeyInput
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: The body of createKey.
+      properties: {}
+    CreatedKey:
+      x-go-type: models.CreatedKey
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What createKey answers.
+      properties: {}
+    EncryptedBundle:
+      x-go-type: models.EncryptedBundle
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What getBundle answers.
+      properties: {}

@@ -1,0 +1,78 @@
+openapi: 3.1.0
+
+info:
+  title: Wspr API
+  summary: Wspr
+  description: |
+    Wspr's API.
+  version: 0.0.0-dev
+
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: system
+    description: Reserved for system level operations such as /health
+
+x-before-handler:
+  schemes:
+    bearerAuth: [unauthenticated, invalid-token]
+    apiKeyAuth: [unauthenticated, invalid-api-key]
+
+# Only the routes served outside the features live here. Every feature's
+# internal/features/<name>/spec.yml declares its own paths, and ts gen adds
+# them to the bundle (api-spec.gen.yml).
+paths:
+  /docs/openapi.yml:
+    get:
+      tags: [system]
+      operationId: getOpenAPISpec
+      summary: Get the OpenAPI specification
+      description: Returns this service's OpenAPI 3.1 specification in YAML.
+      security: []
+      responses:
+        '200':
+          description: The OpenAPI 3.1 document
+          content:
+            application/yaml:
+              schema:
+                type: string
+                description: The OpenAPI 3.1 document in YAML.
+
+  /health:
+    get:
+      tags: [system]
+      operationId: getHealth
+      summary: Health check
+      description: Harness-owned liveness probe.
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    const: "ok"
+                  service:
+                    type: string
+                    const: "Wspr"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Admin session token or IdentityX JWT
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: WSPR environment service key
+  schemas: {}

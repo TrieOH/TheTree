@@ -1,0 +1,136 @@
+# The admin feature's operations, and the components and problems only
+# they use. ts gen bundles them into api-spec.gen.yml; ts add route adds an
+# operation.
+paths:
+  /admin/login:
+    post:
+      tags: [admin]
+      operationId: adminLogin
+      summary: Admin login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminLoginInput'
+      x-problems: [invalid-credentials, rate-limited]
+      responses:
+        '200':
+          description: Admin login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminLoginResponse'
+
+  /admin/me:
+    get:
+      tags: [admin]
+      operationId: getAdminMe
+      summary: Get admin me
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: Get admin me
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallerIdentity'
+
+  /users/me:
+    get:
+      tags: [admin]
+      operationId: getUserMe
+      summary: Get user me
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: Get user me
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallerIdentity'
+
+  /idx/config:
+    get:
+      tags: [admin]
+      operationId: getIdxConfig
+      summary: Get idx config
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Get idx config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdxConfig'
+    put:
+      tags: [admin]
+      operationId: setIdxConfig
+      summary: Set idx config
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetIdxConfigInput'
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: Set idx config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdxConfig'
+
+components:
+  schemas:
+    Admin:
+      x-go-type: models.Admin
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: An admin. Mirrors `models.Admin`.
+    AdminLoginInput:
+      x-go-type: models.AdminLoginInput
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: The body of adminLogin.
+      properties: {}
+    AdminLoginResponse:
+      x-go-type: models.AdminLoginResponse
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What adminLogin answers.
+      properties: {}
+    CallerIdentity:
+      x-go-type: models.CallerIdentity
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What getAdminMe answers.
+      properties: {}
+    IdxConfig:
+      x-go-type: models.IdxConfig
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: What getIdxConfig answers.
+      properties: {}
+    SetIdxConfigInput:
+      x-go-type: models.SetIdxConfigInput
+      x-go-type-import:
+        path: wspr/models
+      type: object
+      description: The body of setIdxConfig.
+      properties: {}
