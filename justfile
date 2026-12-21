@@ -61,6 +61,7 @@ db SVC:
     grep -q "^  {{SVC}}-db:" compose.yml || { echo "compose.yml has no {{SVC}}-db service" >&2; exit 2; }
     containers="{{SVC}}-db"
     if grep -q "^  {{SVC}}-pooler:" compose.yml; then containers="$containers {{SVC}}-pooler"; fi
+    [ -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env is missing: cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2; exit 2; }
     docker compose up --detach --wait $containers
     just migrate "{{SVC}}" up
 
@@ -80,13 +81,20 @@ migrate SVC ACTION="up":
       *" {{SVC}} "*) ;;
       *) echo "unknown service: {{SVC}} (use one of: {{services}})" >&2; exit 2 ;;
     esac
-    prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
-    [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
-    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /[0-9]+:5432"/) { print substr($0, RSTART, RLENGTH - 6); exit }' compose.yml)
     case "{{ACTION}}" in
       up|status) ;;
       *) echo "unsupported goose action: {{ACTION}} (use up or status)" >&2; exit 2 ;;
     esac
+    shopt -s nullglob
+    migrations=("api/{{SVC}}/db/migrations"/*.sql)
+    if [ ${#migrations[@]} -eq 0 ]; then
+      echo "no migrations in api/{{SVC}}/db/migrations yet"
+      exit 0
+    fi
+    [ -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env is missing: cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2; exit 2; }
+    prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
+    [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
+    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /[0-9]+:5432"/) { print substr($0, RSTART, RLENGTH - 6); exit }' compose.yml)
     set -a
     source "api/{{SVC}}/.env"
     set +a
