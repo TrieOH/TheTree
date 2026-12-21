@@ -55,10 +55,11 @@ paths:
         IdentityX for authn (pass `project_id`). Returns 201 with an empty
         body — the caller then logs in via `/auth/login`.
 
-        When the target project has terms of service, the registration is
-        rejected unless `accepted_tos` is true — consent under LGPD art. 8
-        must be express. Projects without terms ignore the flag. The
-        acceptance is recorded against the current version.
+        When the target scope (the project, or the platform without
+        `project_id`) has terms of service, the registration is rejected
+        unless `accepted_tos` is true — consent under LGPD art. 8 must be
+        express. Scopes without terms ignore the flag. The acceptance is
+        recorded against the current version.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -493,11 +494,11 @@ components:
             accepted_tos:
               type: boolean
               description: |
-                Explicit consent to the project's current terms of service
-                (clickwrap). Required when the target project has terms —
-                LGPD art. 8 requires express consent; a missing flag is a
-                400. Ignored for platform registrations and projects
-                without terms.
+                Explicit consent to the current terms of service of the
+                project, or of the platform for platform registrations
+                (clickwrap). Required when that scope has terms — LGPD
+                art. 8 requires express consent; a missing flag is a 400.
+                Ignored when it has none.
       description: Request body for `/auth/register`.
 
     VerifyEmailRequest:

@@ -161,6 +161,100 @@ func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, r *testrepos.R
 	}
 }
 
+func TestSyncPlatformProfileSchemaAndAutoMigrationRealDB(t *testing.T) {
+	ctx := context.Background()
+	r, ops := newProfilesFixture(t)
+
+	err := ops.SyncPlatformProfileSchema(ctx)
+	if err != nil {
+		t.Fatalf("first SyncPlatformProfileSchema: %v", err)
+	}
+	err = ops.SyncPlatformProfileSchema(ctx)
+	if err != nil {
+		t.Fatalf("second SyncPlatformProfileSchema: %v", err)
+	}
+	actorSchema, err := r.ProfileSchemas.Get(ctx, models.ProfileSchemaScopeActor, nil)
+	if err != nil || actorSchema.Version != 1 || actorSchema.Scope != models.ProfileSchemaScopeActor {
+		t.Fatalf("want platform actor schema v1, got %+v err=%v", actorSchema, err)
+	}
+
+	actorPrune := seedActor(t, r, "sync-prune@trieoh.com")
+	actorValid := seedActor(t, r, "sync-valid@trieoh.com")
+	_, err = r.Profiles.Upsert(ctx, models.ActorProfile{
+		ActorID: actorPrune.ID, Visibility: models.ProfileVisibilityPublic,
+		Profile: json.RawMessage(`{"bio":"hello","location":"SP"}`), SchemaVersion: 1,
+	})
+	if err != nil {
+		t.Fatalf("upsert actorPrune: %v", err)
+	}
+	_, err = r.Profiles.Upsert(ctx, models.ActorProfile{
+		ActorID: actorValid.ID, Visibility: models.ProfileVisibilityPublic,
+		Profile: json.RawMessage(`{"bio":"stays valid"}`), SchemaVersion: 1,
+	})
+	if err != nil {
+		t.Fatalf("upsert actorValid: %v", err)
+	}
+
+	t.Run("v2 prunes removed field and bumps valid profiles", func(t *testing.T) {
+		assertPlatformSyncV2PrunesAndBumps(ctx, t, r, ops, actorPrune.ID, actorValid.ID)
+	})
+	t.Run("v3 with new required field flags profiles outdated", func(t *testing.T) {
+		assertPlatformSyncV3FlagsOutdated(ctx, t, r, ops, actorValid.ID)
+	})
+}
+
+func assertPlatformSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, r *testrepos.Repos, ops *profiles.Operations, actorPruneID, actorValidID uuid.UUID) {
+	t.Helper()
+	v2Schema := json.RawMessage(`{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"additionalProperties": false,
+		"properties": {"bio": {"type": "string", "maxLength": 500}}
+	}`)
+	err := ops.SyncPlatformProfileSchemaWith(ctx, v2Schema)
+	if err != nil {
+		t.Fatalf("SyncPlatformProfileSchemaWith v2: %v", err)
+	}
+	gotPrune, err := r.Profiles.Get(ctx, actorPruneID)
+	if err != nil || gotPrune.SchemaVersion != 2 || gotPrune.Outdated {
+		t.Fatalf("actorPrune want v2 outdated=false, got %+v err=%v", gotPrune, err)
+	}
+	var doc map[string]any
+	err = json.Unmarshal(gotPrune.Profile, &doc)
+	if err != nil {
+		t.Fatalf("unmarshal pruned doc: %v", err)
+	}
+	if _, hasLoc := doc["location"]; hasLoc || doc["bio"] != "hello" {
+		t.Fatalf("unexpected pruned doc: %s", gotPrune.Profile)
+	}
+	gotValid, err := r.Profiles.Get(ctx, actorValidID)
+	if err != nil || gotValid.SchemaVersion != 2 || gotValid.Outdated {
+		t.Fatalf("actorValid want v2 outdated=false, got %+v err=%v", gotValid, err)
+	}
+}
+
+func assertPlatformSyncV3FlagsOutdated(ctx context.Context, t *testing.T, r *testrepos.Repos, ops *profiles.Operations, actorValidID uuid.UUID) {
+	t.Helper()
+	v3Schema := json.RawMessage(`{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"additionalProperties": false,
+		"required": ["website"],
+		"properties": {
+			"bio": {"type": "string"},
+			"website": {"type": "string", "format": "uri"}
+		}
+	}`)
+	err := ops.SyncPlatformProfileSchemaWith(ctx, v3Schema)
+	if err != nil {
+		t.Fatalf("SyncPlatformProfileSchemaWith v3: %v", err)
+	}
+	gotOutdated, err := r.Profiles.Get(ctx, actorValidID)
+	if err != nil || gotOutdated.SchemaVersion != 2 || !gotOutdated.Outdated {
+		t.Fatalf("actorValid after v3 want v2 outdated=true, got %+v err=%v", gotOutdated, err)
+	}
+}
+
 type handleFixture struct {
 	ops         *profiles.Operations
 	ownerID     uuid.UUID

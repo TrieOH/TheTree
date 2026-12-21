@@ -78,7 +78,7 @@ func TestCreateIntroducesV1AndNotifies(t *testing.T) {
 	ops, tosRepo, notifier := stubProjectAdmin(ctrl, projectID)
 
 	// v0: the project has no terms yet.
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 	var created *models.TermsOfService
 	_ = mock.When(tosRepo.Create(mock.AnyContext(), mock.Any[models.TermsOfService]())).
@@ -114,8 +114,8 @@ func TestCreateRejectsWhenTermsAlreadyExist(t *testing.T) {
 	projectID := uuid.New()
 	ops, tosRepo, notifier := stubProjectAdmin(ctrl, projectID)
 
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
-		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1}, nil)
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 1}, nil)
 
 	_, err := ops.PostProjectTos(adminCtx(), projectID, "new content")
 	if err == nil || !errors.Is(err, errs.ErrTosExists) {
@@ -129,7 +129,7 @@ func TestCreateRejectsEmptyContent(t *testing.T) {
 	projectID := uuid.New()
 	ops, tosRepo, _ := stubProjectAdmin(ctrl, projectID)
 
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
 	_, err := ops.PostProjectTos(adminCtx(), projectID, "")
@@ -144,10 +144,10 @@ func TestUpdateBumpsVersionAndNotifies(t *testing.T) {
 	ops, tosRepo, notifier := stubProjectAdmin(ctrl, projectID)
 
 	var updated *models.TermsOfService
-	_ = mock.When(tosRepo.Update(mock.AnyContext(), mock.Equal(projectID), mock.Any[string](), mock.Any[time.Time]())).
+	_ = mock.When(tosRepo.Update(mock.AnyContext(), mock.Equal(&projectID), mock.Any[string](), mock.Any[time.Time]())).
 		ThenAnswer(func(args []any) []any {
 			updated = &models.TermsOfService{
-				ID: uuid.New(), ProjectID: projectID, Version: 3,
+				ID: uuid.New(), ProjectID: &projectID, Version: 3,
 				Content: args[2].(string), EffectiveAt: args[3].(time.Time),
 			}
 			return []any{updated, nil}
@@ -172,10 +172,10 @@ func TestCurrentTosNilWhenAbsent(t *testing.T) {
 	projectID := uuid.New()
 	ops, tosRepo, _ := stubProjectAdmin(ctrl, projectID)
 
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
-	tos, hasTos, err := ops.CurrentTos(context.Background(), projectID)
+	tos, hasTos, err := ops.CurrentTos(context.Background(), &projectID)
 	if err != nil || hasTos || tos != nil {
 		t.Fatalf("v0 project must resolve to no terms, got %v, %v, %v", tos, hasTos, err)
 	}
@@ -193,8 +193,8 @@ func TestAcceptRecordsCurrentVersionWithContentHash(t *testing.T) {
 		ThenReturn(&models.Actor{ID: actorID, ProjectID: &projectID}, nil)
 
 	tosRepo := mock.Mock[ports.TosRepo](ctrl)
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2, Content: "termos v2"}
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 2, Content: "termos v2"}
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 		ThenReturn(current, nil)
 	var recorded models.TosAcceptance
 	_ = mock.When(tosRepo.RecordAcceptance(mock.AnyContext(), mock.Any[models.TosAcceptance]())).
@@ -224,7 +224,7 @@ func TestAcceptRecordsCurrentVersionWithContentHash(t *testing.T) {
 	if recorded.ContentHash == "" || len(recorded.ContentHash) != 64 {
 		t.Fatalf("acceptance must pin a sha256 content hash, got %q", recorded.ContentHash)
 	}
-	if out.ActorID != actorID || out.ProjectID != projectID {
+	if out.ActorID != actorID || out.ProjectID == nil || *out.ProjectID != projectID {
 		t.Fatal("acceptance must belong to the caller and the project")
 	}
 }
@@ -284,10 +284,10 @@ func stubStampOps(t *testing.T, ctrl *matchers.MockController, projectID uuid.UU
 	stubProject(projects, projectID)
 	tosRepo := mock.Mock[ports.TosRepo](ctrl)
 	if current != nil {
-		_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+		_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 			ThenReturn(current, nil)
 	} else {
-		_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+		_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 			ThenReturn(nil, database.ErrNotFound)
 	}
 	return New(Deps{
@@ -302,11 +302,11 @@ func stubStampOps(t *testing.T, ctrl *matchers.MockController, projectID uuid.UU
 func TestStampUseRecordsContinuedUseAfterEffectiveDate(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2,
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 2,
 		Content: "termos v2", EffectiveAt: time.Now().Add(-24 * time.Hour)}
 	ops, tosRepo := stubStampOps(t, ctrl, projectID, current)
 
-	_ = mock.When(tosRepo.LatestAcceptedVersion(mock.AnyContext(), mock.Equal(actorID), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.LatestAcceptedVersion(mock.AnyContext(), mock.Equal(actorID), mock.Equal(&projectID))).
 		ThenReturn(1, nil)
 	var recorded models.TosAcceptance
 	_ = mock.When(tosRepo.RecordAcceptance(mock.AnyContext(), mock.Any[models.TosAcceptance]())).
@@ -315,7 +315,7 @@ func TestStampUseRecordsContinuedUseAfterEffectiveDate(t *testing.T) {
 			return []any{&recorded, nil}
 		})
 
-	err := ops.StampUse(context.Background(), actorID, projectID)
+	err := ops.StampUse(context.Background(), actorID, &projectID)
 	if err != nil {
 		t.Fatalf("StampUse: %v", err)
 	}
@@ -333,11 +333,11 @@ func TestStampUseRecordsContinuedUseAfterEffectiveDate(t *testing.T) {
 func TestStampUseSkipsInsideNoticeWindow(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2,
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 2,
 		Content: "termos v2", EffectiveAt: time.Now().Add(29 * 24 * time.Hour)}
 	ops, tosRepo := stubStampOps(t, ctrl, projectID, current)
 
-	err := ops.StampUse(context.Background(), actorID, projectID)
+	err := ops.StampUse(context.Background(), actorID, &projectID)
 	if err != nil {
 		t.Fatalf("StampUse must not fail inside the notice window: %v", err)
 	}
@@ -347,14 +347,14 @@ func TestStampUseSkipsInsideNoticeWindow(t *testing.T) {
 func TestStampUseSkipsWhenAlreadyAccepted(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID, actorID := uuid.New(), uuid.New()
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2,
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 2,
 		Content: "termos v2", EffectiveAt: time.Now().Add(-24 * time.Hour)}
 	ops, tosRepo := stubStampOps(t, ctrl, projectID, current)
 
-	_ = mock.When(tosRepo.LatestAcceptedVersion(mock.AnyContext(), mock.Equal(actorID), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.LatestAcceptedVersion(mock.AnyContext(), mock.Equal(actorID), mock.Equal(&projectID))).
 		ThenReturn(2, nil)
 
-	err := ops.StampUse(context.Background(), actorID, projectID)
+	err := ops.StampUse(context.Background(), actorID, &projectID)
 	if err != nil {
 		t.Fatalf("StampUse: %v", err)
 	}
@@ -366,7 +366,7 @@ func TestStampUseSkipsForProjectWithoutTerms(t *testing.T) {
 	projectID, actorID := uuid.New(), uuid.New()
 	ops, tosRepo := stubStampOps(t, ctrl, projectID, nil)
 
-	err := ops.StampUse(context.Background(), actorID, projectID)
+	err := ops.StampUse(context.Background(), actorID, &projectID)
 	if err != nil {
 		t.Fatalf("StampUse: %v", err)
 	}

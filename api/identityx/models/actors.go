@@ -189,9 +189,9 @@ type ExportedProjectMembership struct {
 }
 
 type ExportedTosAcceptance struct {
-	ProjectID  uuid.UUID `json:"project_id"`
-	TosVersion int       `json:"tos_version"`
-	AcceptedAt time.Time `json:"accepted_at"`
+	ProjectID  *uuid.UUID `json:"project_id"`
+	TosVersion int        `json:"tos_version"`
+	AcceptedAt time.Time  `json:"accepted_at"`
 }
 
 type ExportedNotification struct {

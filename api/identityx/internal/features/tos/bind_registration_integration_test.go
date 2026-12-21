@@ -44,7 +44,7 @@ func TestBindRegistrationJoinsTheTx(t *testing.T) {
 				return err
 			}
 			actorID = actor.ID
-			err = f.ops.BindRegistration(ctx, actor.ID, f.projectID, v1)
+			err = f.ops.BindRegistration(ctx, actor.ID, &f.projectID, v1)
 			if err != nil {
 				return err
 			}
@@ -65,7 +65,7 @@ func TestBindRegistrationJoinsTheTx(t *testing.T) {
 		t.Fatalf("aborted register must return its own error, got %v", err)
 	}
 
-	ledger, err := f.repos.Tos.ListAcceptances(ctx, f.projectID)
+	ledger, err := f.repos.Tos.ListAcceptances(ctx, &f.projectID)
 	if err != nil {
 		t.Fatalf("list acceptances: %v", err)
 	}

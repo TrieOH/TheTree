@@ -8,12 +8,12 @@ import (
 )
 
 type TosRepo interface {
-	// GetCurrent returns the project's current terms, or not-found when
-	// the project has none (v0 — no terms, nothing to accept).
-	GetCurrent(ctx context.Context, projectID uuid.UUID) (*models.TermsOfService, error)
+	// GetCurrent returns the scope's current terms (projectID nil = platform),
+	// or not-found when none exist (v0 — no terms, nothing to accept).
+	GetCurrent(ctx context.Context, projectID *uuid.UUID) (*models.TermsOfService, error)
 	Create(ctx context.Context, tos models.TermsOfService) (*models.TermsOfService, error)
 	// Update bumps the version and swaps the content in one statement.
-	Update(ctx context.Context, projectID uuid.UUID, content string, effectiveAt time.Time) (*models.TermsOfService, error)
+	Update(ctx context.Context, projectID *uuid.UUID, content string, effectiveAt time.Time) (*models.TermsOfService, error)
 	// RecordAcceptance pins the actor's agreement to a version with the
 	// consent source carried on the model; accepting the same version
 	// again is idempotent (timestamp refreshed).
@@ -21,8 +21,8 @@ type TosRepo interface {
 	// LatestAcceptedVersion returns the newest version the actor has any
 	// acceptance row for, 0 when none. The continued-use stamp compares
 	// it against the current version.
-	LatestAcceptedVersion(ctx context.Context, actorID, projectID uuid.UUID) (int, error)
-	ListAcceptances(ctx context.Context, projectID uuid.UUID) ([]models.TosAcceptanceWithActor, error)
+	LatestAcceptedVersion(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID) (int, error)
+	ListAcceptances(ctx context.Context, projectID *uuid.UUID) ([]models.TosAcceptanceWithActor, error)
 }
 
 // TosNotifier enqueues the ToS-change notification fan-out. The tos

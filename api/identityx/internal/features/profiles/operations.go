@@ -254,13 +254,17 @@ func (o *Operations) migrateOnDemand(ctx context.Context, profile *models.ActorP
 		}
 		return nil, err
 	}
+	return o.migrateActorProfile(ctx, profile, schema)
+}
+
+func (o *Operations) migrateActorProfile(ctx context.Context, profile *models.ActorProfile, schema *models.ProjectProfileSchema) (*models.ActorProfile, error) {
 	if profile.SchemaVersion >= schema.Version {
 		return profile, nil
 	}
 
 	// fast path: the document already validates against the new schema,
 	// only the version pointer needs bumping
-	err = jsonschema.Validate(schema.Schema, profile.Profile)
+	err := jsonschema.Validate(schema.Schema, profile.Profile)
 	if err == nil {
 		return o.Profiles.SetMigrationState(ctx, profile.ActorID, schema.Version, false)
 	}

@@ -37,7 +37,7 @@ func stubRegisterTos(t *testing.T, ctrl *matchers.MockController, projectID uuid
 		})
 
 	tosRepo := mock.Mock[ports.TosRepo](ctrl)
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 		ThenReturn(current, nil)
 
 	sender := mock.Mock[ports.EmailSender](ctrl)
@@ -67,7 +67,7 @@ func stubRegisterTos(t *testing.T, ctrl *matchers.MockController, projectID uuid
 func TestRegisterRejectsMissingTosAcceptance(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1, Content: "termos v1"}
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 1, Content: "termos v1"}
 	ops, _ := stubRegisterTos(t, ctrl, projectID, current)
 	err := ops.Register(context.Background(), models.IDXRegisterInput{
 		Email:     "user@acme.com.br",
@@ -82,7 +82,7 @@ func TestRegisterRejectsMissingTosAcceptance(t *testing.T) {
 func TestRegisterRecordsAcceptanceWhenAccepted(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1, Content: "termos v1"}
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 1, Content: "termos v1"}
 	ops, tosRepo := stubRegisterTos(t, ctrl, projectID, current)
 
 	var recorded *models.TosAcceptance
@@ -116,7 +116,7 @@ func TestRegisterSkipsTosGateForProjectWithoutTerms(t *testing.T) {
 	ops, tosRepo := stubRegisterTos(t, ctrl, projectID, nil)
 
 	// v0: GetCurrent answers not-found; CurrentTos maps it to nil.
-	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
+	_ = mock.When(tosRepo.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
 		ThenReturn(nil, database.ErrNotFound)
 
 	err := ops.Register(context.Background(), models.IDXRegisterInput{

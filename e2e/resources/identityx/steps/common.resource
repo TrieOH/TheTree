@@ -70,7 +70,7 @@ A visitor with the email "${email}"
 
 A registered visitor
     A visitor with a strong password
-    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}
+    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}    accepted_tos=${True}
     Response Status Should Be    201    ${response}
 
 A verified user
@@ -118,7 +118,7 @@ A user signed in to that project
 Another platform user
     [Documentation]    A second, signed-in platform account in ${OTHER_EMAIL}/${OTHER_TOKENS}.
     ${email}=    Unique Email
-    ${response}=    IDX Register    ${email}    ${STRONG_PASSWORD}
+    ${response}=    IDX Register    ${email}    ${STRONG_PASSWORD}    accepted_tos=${True}
     Response Status Should Be    201    ${response}
     ${tokens}=    Tokens For    ${email}    ${STRONG_PASSWORD}
     VAR    ${OTHER_EMAIL}    ${email}    scope=TEST

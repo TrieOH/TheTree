@@ -144,7 +144,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
-		tosNotifier := emails.NewTosNotifier(d.Jobs)
+		tosNotifier := emails.NewTosNotifier(d.Jobs, cfg.AppURL, cfg.AppName)
 		tosOps := tos.New(tos.Deps{
 			Tos: tosRepo, Projects: projectsRepo, Actors: actorsRepo, Authz: authzSvc, Notifier: tosNotifier,
 		})
@@ -194,11 +194,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 			tos: tosOps,
 		}
 
-		// Sync the embedded organization profile schema on startup and migrate
-		// any organization profiles behind the active version.
-		err = ops.profiles.SyncOrganizationSchema(ctx)
+		err = syncEmbeddedDefaults(ctx, ops)
 		if err != nil {
-			return fmt.Errorf("sync organization profile schema: %w", err)
+			return err
 		}
 
 		auths := authenticators(tokensMgr, ops.apiKeys)
@@ -213,6 +211,21 @@ func Build(cfg config.Config) backend.BuildFunc {
 		openapi.Mount(r, serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// syncEmbeddedDefaults brings the profile schemas embedded in the binary into
+// the database. The embedded platform terms stay out of it on purpose: they
+// are placeholder text, and publishing them emails every platform user.
+func syncEmbeddedDefaults(ctx context.Context, ops operations) error {
+	err := ops.profiles.SyncOrganizationSchema(ctx)
+	if err != nil {
+		return fmt.Errorf("sync organization profile schema: %w", err)
+	}
+	err = ops.profiles.SyncPlatformProfileSchema(ctx)
+	if err != nil {
+		return fmt.Errorf("sync platform actor profile schema: %w", err)
+	}
+	return nil
 }
 
 // wrapChains adds IdentityX's own middlewares to the spec chains, in order:

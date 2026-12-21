@@ -314,8 +314,8 @@ func TestConnectRecordsTosVersionOnState(t *testing.T) {
 	ops, r := newOAuthOps(t)
 	mock.When(r.projects.GetByID(mock.AnyContext(), mock.Equal(projectID))).
 		ThenReturn(&models.Project{ID: projectID}, nil)
-	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
-		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 3}, nil)
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 3}, nil)
 	mock.When(r.providers.GetByProjectAndProvider(mock.AnyContext(), mock.Equal(projectID), mock.Equal(models.GoogleIdentityProvider))).
 		ThenReturn(&models.ProjectOAuthProviders{
 			ID: uuid.New(), ProjectID: projectID, Provider: models.GoogleIdentityProvider,
@@ -749,8 +749,8 @@ func TestCallbackSignupRefusedWhenTosChangedSinceConnect(t *testing.T) {
 	projectID := uuid.New()
 	ops, r := newOAuthOps(t)
 	stubProjectSignup(t, r, projectID, new(1))
-	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
-		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2}, nil)
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 2}, nil)
 
 	_, err := ops.Callback(context.Background(), "google", "code", "state-token")
 	if !errors.Is(err, errs.ErrTermsNotAccepted) {
@@ -763,8 +763,8 @@ func TestCallbackSignupRefusedWhenTosAddedSinceConnect(t *testing.T) {
 	projectID := uuid.New()
 	ops, r := newOAuthOps(t)
 	stubProjectSignup(t, r, projectID, nil)
-	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
-		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1}, nil)
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 1}, nil)
 
 	_, err := ops.Callback(context.Background(), "google", "code", "state-token")
 	if !errors.Is(err, errs.ErrTermsNotAccepted) {
@@ -777,8 +777,8 @@ func TestCallbackSignupRecordsTosSeenAtConnect(t *testing.T) {
 	pair := mintPair(t)
 	ops, r := newOAuthOps(t)
 	stubProjectSignup(t, r, projectID, new(2))
-	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(projectID))).
-		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 2}, nil)
+	mock.When(r.tos.GetCurrent(mock.AnyContext(), mock.Equal(&projectID))).
+		ThenReturn(&models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 2}, nil)
 	accepted := mock.Captor[models.TosAcceptance]()
 	mock.When(r.tos.RecordAcceptance(mock.AnyContext(), accepted.Capture())).
 		ThenAnswer(func(args []any) []any {

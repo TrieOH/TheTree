@@ -54,7 +54,7 @@ func mapAcceptance(src sqlc.TosAcceptance) models.TosAcceptance {
 	}
 }
 
-func (repo *Repo) GetCurrent(ctx context.Context, projectID uuid.UUID) (*models.TermsOfService, error) {
+func (repo *Repo) GetCurrent(ctx context.Context, projectID *uuid.UUID) (*models.TermsOfService, error) {
 	row, err := repo.db(ctx).GetCurrentTos(ctx, projectID)
 	return database.One(row, err, repo.dbe, mapTos)
 }
@@ -69,7 +69,7 @@ func (repo *Repo) Create(ctx context.Context, tos models.TermsOfService) (*model
 	return database.One(row, err, repo.dbe, mapTos)
 }
 
-func (repo *Repo) Update(ctx context.Context, projectID uuid.UUID, content string, effectiveAt time.Time) (*models.TermsOfService, error) {
+func (repo *Repo) Update(ctx context.Context, projectID *uuid.UUID, content string, effectiveAt time.Time) (*models.TermsOfService, error) {
 	row, err := repo.db(ctx).UpdateTosBumpVersion(ctx, sqlc.UpdateTosBumpVersionParams{
 		ProjectID:   projectID,
 		Content:     content,
@@ -89,7 +89,7 @@ func (repo *Repo) RecordAcceptance(ctx context.Context, acceptance models.TosAcc
 	return database.One(row, err, repo.dbe, mapAcceptance)
 }
 
-func (repo *Repo) LatestAcceptedVersion(ctx context.Context, actorID, projectID uuid.UUID) (int, error) {
+func (repo *Repo) LatestAcceptedVersion(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID) (int, error) {
 	version, err := repo.db(ctx).GetLatestAcceptedTosVersion(ctx, sqlc.GetLatestAcceptedTosVersionParams{
 		ActorID:   actorID,
 		ProjectID: projectID,
@@ -97,7 +97,7 @@ func (repo *Repo) LatestAcceptedVersion(ctx context.Context, actorID, projectID 
 	return version, repo.dbe(err)
 }
 
-func (repo *Repo) ListAcceptances(ctx context.Context, projectID uuid.UUID) ([]models.TosAcceptanceWithActor, error) {
+func (repo *Repo) ListAcceptances(ctx context.Context, projectID *uuid.UUID) ([]models.TosAcceptanceWithActor, error) {
 	rows, err := repo.db(ctx).ListTosAcceptances(ctx, projectID)
 	if err != nil {
 		return nil, repo.dbe(err)

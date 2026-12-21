@@ -78,6 +78,11 @@ func (repo *Repo) List(ctx context.Context, projectID uuid.UUID) ([]models.Actor
 	return database.Many(sqlcActors, err, repo.dbe, mapActor)
 }
 
+func (repo *Repo) ListPlatform(ctx context.Context) ([]models.Actor, error) {
+	sqlcActors, err := repo.db(ctx).ListPlatformActors(ctx)
+	return database.Many(sqlcActors, err, repo.dbe, mapActor)
+}
+
 func (repo *Repo) ListByIDs(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
 	sqlcActors, err := repo.db(ctx).ListActorsByIDsFromProject(ctx, sqlc.ListActorsByIDsFromProjectParams{
 		ProjectID: &projectID,

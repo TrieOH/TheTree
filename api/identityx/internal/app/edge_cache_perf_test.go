@@ -195,7 +195,7 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 		tb.Fatalf("seed project schema: %v", err)
 	}
 	_, err = tosRepo.Create(ctx, models.TermsOfService{
-		ProjectID:   project.ID,
+		ProjectID:   &project.ID,
 		Version:     1,
 		Content:     "Terms v1",
 		EffectiveAt: time.Now().Add(30 * 24 * time.Hour),

@@ -67,3 +67,6 @@ func Org(orgID uuid.UUID) string { return "org:" + orgID.String() }
 
 // ProjectTos is a project's current terms of service document.
 func ProjectTos(projectID uuid.UUID) string { return "tos:" + projectID.String() }
+
+// PlatformTos is the platform's current terms of service document.
+func PlatformTos() string { return "tos:platform" }

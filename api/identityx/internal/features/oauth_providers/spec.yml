@@ -19,10 +19,10 @@ paths:
           in: query
           required: false
           description: |
-            Explicit consent to the project's current terms of service.
-            Required (true) when the project has terms and the flow may
-            register a first-time identity; ignored otherwise. The consent
-            screen must precede the provider redirect.
+            Explicit consent to the current terms of service of the
+            project, or of the platform without `project_id`. Required
+            (true) when that scope has terms; ignored otherwise. The
+            consent screen must precede the provider redirect.
           schema:
             type: boolean
         - name: provider

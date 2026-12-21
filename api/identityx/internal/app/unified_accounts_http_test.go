@@ -135,6 +135,7 @@ type unifiedFixture struct {
 	provider  *fakeProvider
 	authnOps  *authn.Operations
 	oauthOps  *oauth_providers.Operations
+	tosOps    *tos.Operations
 	backfills *backfillRecorder
 	project   *models.Project
 }
@@ -164,7 +165,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 	enq := mock.Mock[emails.Enqueuer](ctrl)
 	tosOps := tos.New(tos.Deps{
-		Tos: r.Tos, Projects: r.Projects, Actors: r.Actors, Authz: authzSvc, Notifier: emails.NewTosNotifier(enq),
+		Tos: r.Tos, Projects: r.Projects, Actors: r.Actors, Authz: authzSvc, Notifier: emails.NewTosNotifier(enq, "https://idx.test", "IdentityX"),
 	})
 	actionTokens := tokens.NewActionTokenManager(r.ActionTokens, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
@@ -172,7 +173,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	provider := newFakeProvider(t)
 	backfills := &backfillRecorder{}
 
-	f := &unifiedFixture{pool: pool, r: r, provider: provider, backfills: backfills}
+	f := &unifiedFixture{pool: pool, r: r, provider: provider, tosOps: tosOps, backfills: backfills}
 	f.authnOps = authn.New(authn.Deps{
 		Actors: r.Actors, Projects: r.Projects, Orgs: r.Organizations, PlatformRoles: r.PlatformRoles,
 		EmailChanges: r.EmailChanges, Tokens: tokensMgr, ActionTokens: actionTokens,

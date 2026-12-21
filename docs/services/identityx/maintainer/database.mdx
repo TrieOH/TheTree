@@ -104,7 +104,7 @@ A repo reads its connection with `database.Queries(ctx, ...)`, which uses the tr
 | `action_tokens` | One row per email link, so each link works once |
 | `api_keys` | API keys, stored as an HMAC hash and found by their display prefix |
 | `oauth_login_states` | Short-lived state while someone signs in with Google or GitHub |
-| `terms_of_service`, `tos_acceptances` | Each version of a project's terms, and who accepted which |
+| `terms_of_service`, `tos_acceptances` | The current terms of each project and of the platform (`project_id` null), and who accepted which version |
 
 ## Tests
 

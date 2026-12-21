@@ -118,7 +118,7 @@ func setupTosFixture(t *testing.T) *tosFixture {
 			Projects: r.Projects,
 			Actors:   r.Actors,
 			Authz:    authzSvc,
-			Notifier: emails.NewTosNotifier(enqueuer),
+			Notifier: emails.NewTosNotifier(enqueuer, "https://idx.trieoh.com", "IdentityX"),
 		}),
 		pool:      pool,
 		repos:     r,
@@ -168,7 +168,7 @@ func (f *tosFixture) introduceV1(t *testing.T) *models.TermsOfService {
 	if until := time.Until(v1.EffectiveAt); until < 29*24*time.Hour || until > 31*24*time.Hour {
 		t.Fatalf("effective date must sit ~30 days out, got %v", until)
 	}
-	if len(f.updates()) != 1 || f.updates()[0].TosVersion != 1 || f.updates()[0].ProjectID != f.projectID {
+	if len(f.updates()) != 1 || f.updates()[0].TosVersion != 1 || f.updates()[0].ProjectID == nil || *f.updates()[0].ProjectID != f.projectID {
 		t.Fatalf("v1 introduction must enqueue one notification, got %+v", f.updates())
 	}
 
@@ -231,12 +231,12 @@ func (f *tosFixture) stampContinuedUse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pull effective_at into the past: %v", err)
 	}
-	err = f.ops.StampUse(context.Background(), f.userID, f.projectID)
+	err = f.ops.StampUse(context.Background(), f.userID, &f.projectID)
 	if err != nil {
 		t.Fatalf("stamp continued use: %v", err)
 	}
 	// Stamping again (next login) must not duplicate the row.
-	err = f.ops.StampUse(context.Background(), f.userID, f.projectID)
+	err = f.ops.StampUse(context.Background(), f.userID, &f.projectID)
 	if err != nil {
 		t.Fatalf("re-stamp must be idempotent: %v", err)
 	}
@@ -294,5 +294,57 @@ func (f *tosFixture) checkOutsider(t *testing.T) {
 	_, err = f.ops.Accept(outsiderCtx, f.projectID)
 	if err == nil {
 		t.Fatal("actor outside the project must not be able to accept")
+	}
+}
+
+func TestSyncPlatformTosRealDB(t *testing.T) {
+	f := setupTosFixture(t)
+	t.Run("sync v1 is idempotent and notifies once", f.testPlatformSyncV1)
+	t.Run("platform actor accepts v1 and project actor is rejected", f.testPlatformAcceptV1)
+	t.Run("changed content bumps to v2 and notifies", f.testPlatformSyncV2)
+}
+
+func (f *tosFixture) testPlatformSyncV1(t *testing.T) {
+	ctx := context.Background()
+	err := f.ops.SyncPlatformTos(ctx)
+	if err != nil {
+		t.Fatalf("first SyncPlatformTos: %v", err)
+	}
+	err = f.ops.SyncPlatformTos(ctx)
+	if err != nil {
+		t.Fatalf("second SyncPlatformTos: %v", err)
+	}
+	gotV1, err := f.ops.GetPlatformTos(ctx)
+	if err != nil || gotV1.Version != 1 || gotV1.ProjectID != nil || gotV1.Content != tos.EmbeddedPlatformTos() {
+		t.Fatalf("want platform tos v1, got %+v err=%v", gotV1, err)
+	}
+	if len(f.updates()) != 1 || f.updates()[0].ProjectID != nil || f.updates()[0].TosVersion != 1 {
+		t.Fatalf("want 1 platform tos v1 notification, got %+v", f.updates())
+	}
+}
+
+func (f *tosFixture) testPlatformAcceptV1(t *testing.T) {
+	acc, err := f.ops.AcceptPlatform(f.ownerCtx)
+	if err != nil || acc.ProjectID != nil || acc.TosVersion != 1 {
+		t.Fatalf("AcceptPlatform v1: %+v err=%v", acc, err)
+	}
+	_, err = f.ops.AcceptPlatform(f.userCtx)
+	if err == nil {
+		t.Fatal("project actor must not be able to accept platform tos")
+	}
+}
+
+func (f *tosFixture) testPlatformSyncV2(t *testing.T) {
+	ctx := context.Background()
+	err := f.ops.SyncPlatformTosWith(ctx, "<h1>Updated Platform Terms v2</h1>")
+	if err != nil {
+		t.Fatalf("SyncPlatformTosWith v2: %v", err)
+	}
+	gotV2, err := f.ops.GetPlatformTos(ctx)
+	if err != nil || gotV2.Version != 2 || gotV2.ProjectID != nil {
+		t.Fatalf("want platform tos v2, got %+v err=%v", gotV2, err)
+	}
+	if len(f.updates()) != 2 || f.updates()[1].ProjectID != nil || f.updates()[1].TosVersion != 2 {
+		t.Fatalf("want 2 platform tos notifications, got %+v", f.updates())
 	}
 }

@@ -48,4 +48,5 @@ type ProfileRepo interface {
 	UpdateOrgProfile(ctx context.Context, profile models.OrganizationProfile) (*models.OrganizationProfile, error)
 	SetOrgMigrationState(ctx context.Context, orgID uuid.UUID, schemaVersion int, outdated bool) (*models.OrganizationProfile, error)
 	ListOrgProfilesBehindVersion(ctx context.Context, version int) ([]models.OrganizationProfile, error)
+	ListPlatformProfilesBehindVersion(ctx context.Context, version int) ([]models.ActorProfile, error)
 }

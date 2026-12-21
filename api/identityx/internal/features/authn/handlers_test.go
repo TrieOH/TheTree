@@ -14,7 +14,7 @@ import (
 func TestPostRegisterForwardsAcceptedTos(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
-	current := &models.TermsOfService{ID: uuid.New(), ProjectID: projectID, Version: 1, Content: "terms v1"}
+	current := &models.TermsOfService{ID: uuid.New(), ProjectID: &projectID, Version: 1, Content: "terms v1"}
 	ops, _ := stubRegisterTos(t, ctrl, projectID, current)
 	h := NewHandlers(ops)
 

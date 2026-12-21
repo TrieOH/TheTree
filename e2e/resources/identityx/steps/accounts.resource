@@ -80,14 +80,14 @@ Their access token was signed with one of those keys
 # ── registration and verification ─────────────────────────────────────────
 
 They register on the platform
-    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}
+    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}    accepted_tos=${True}
     Remember The Response    ${response}
 
 They register on the platform again
     They register on the platform
 
 They register on the platform as "${email}"
-    ${response}=    IDX Register    ${email}    ${PASSWORD}
+    ${response}=    IDX Register    ${email}    ${PASSWORD}    accepted_tos=${True}
     Remember The Response    ${response}
 
 They confirm their email with the link from the inbox

@@ -310,14 +310,14 @@ func (o *Operations) backfillInvitations(ctx context.Context, actor *models.Acto
 // in (no-op before a version's effective date or when already accepted).
 // Never blocks the sign-in.
 func (o *Operations) stampTosUse(ctx context.Context, actor *models.Actor) {
-	if actor.ProjectID == nil {
+	if o.Tos == nil {
 		return
 	}
-	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
+	err := o.Tos.StampUse(ctx, actor.ID, actor.ProjectID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
 			slog.String("actor_id", actor.ID.String()),
-			slog.String("project_id", actor.ProjectID.String()),
+			slog.Any("project_id", actor.ProjectID),
 			telemetry.Err(err),
 		)
 	}
@@ -348,16 +348,16 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		if err != nil {
 			return "", err
 		}
-		current, hasTos, err := o.Tos.CurrentTos(ctx, *projectID)
-		if err != nil {
-			return "", err
-		}
-		if hasTos && !acceptedTos {
-			return "", errs.ErrTermsNotAccepted
-		}
-		if hasTos {
-			tosVersion = &current.Version
-		}
+	}
+	current, hasTos, err := o.Tos.CurrentTos(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	if hasTos && !acceptedTos {
+		return "", errs.ErrTermsNotAccepted
+	}
+	if hasTos {
+		tosVersion = &current.Version
 	}
 
 	resolved, err := o.resolveLoginProvider(ctx, provider, projectID)
@@ -752,18 +752,14 @@ func (o *Operations) registerNewIdentity(
 		if txErr != nil {
 			return txErr
 		}
-		if projectID == nil {
-			return nil
-		}
-		var currentTos *models.TermsOfService
-		currentTos, hasTos, tosErr := o.Tos.CurrentTos(ctx, *projectID)
+		currentTos, hasTos, tosErr := o.Tos.CurrentTos(ctx, projectID)
 		if tosErr != nil {
 			return tosErr
 		}
 		if hasTos && (seenTos == nil || *seenTos != currentTos.Version) {
 			return errs.ErrTermsNotAccepted
 		}
-		return o.Tos.BindRegistration(ctx, actor.ID, *projectID, currentTos)
+		return o.Tos.BindRegistration(ctx, actor.ID, projectID, currentTos)
 	})
 	if err != nil {
 		return nil, err

@@ -2,6 +2,70 @@
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
 # everything into api-spec.gen.yml.
 paths:
+  /terms-of-service:
+    get:
+      tags: [platform]
+      operationId: getPlatformTos
+      x-cache: shared
+      summary: Get the platform's current terms of service
+      description: |
+        Returns the platform's current terms document, or 404 when none
+        is configured. Public: frontends render the document on signup
+        and notice pages without authenticating.
+      security: []
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: The platform's current terms of service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTos'
+
+  /terms-of-service/acceptances:
+    get:
+      tags: [platform]
+      operationId: listPlatformTosAcceptances
+      summary: List platform terms acceptances
+      description: |
+        Serves the platform consent ledger to platform admins: who agreed
+        to which version, when, with the content hash that pins the exact
+        document.
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Platform terms acceptances
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TosAcceptance'
+    post:
+      tags: [platform]
+      operationId: postPlatformTosAcceptance
+      summary: Record the caller's acceptance of the platform terms
+      description: |
+        Records the authenticated platform actor's explicit agreement to
+        the platform's current terms version. Accepting a version already
+        accepted is idempotent.
+      security:
+        - bearerAuth: []
+      x-problems: [actor-not-in-project, not-found, tos-already-accepted, validation]
+      responses:
+        '200':
+          description: Acceptance recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TosAcceptance'
+
   /projects/{project_id}/terms-of-service:
     get:
       tags: [projects]
@@ -164,11 +228,7 @@ components:
           type: string
           format: uuid
         project_id:
-          x-go-type: uuid.UUID
-          x-go-type-import:
-            path: uuid
-          type: string
-          format: uuid
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
         version:
           type: integer
           minimum: 1
@@ -208,11 +268,7 @@ components:
           type: string
           format: uuid
         project_id:
-          x-go-type: uuid.UUID
-          x-go-type-import:
-            path: uuid
-          type: string
-          format: uuid
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
         tos_version:
           type: integer
           description: The terms version the actor agreed to.

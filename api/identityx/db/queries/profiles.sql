@@ -497,6 +497,15 @@ WHERE p.organization_id IS NOT NULL
   AND p.schema_version < @schema_version
 ORDER BY p.updated_at ASC;
 
+-- name: ListPlatformActorProfilesBehindVersion :many
+SELECT p.*
+FROM profiles p
+INNER JOIN actors a ON a.id = p.actor_id AND a.deleted_at IS NULL AND a.deactivated_at IS NULL
+WHERE p.actor_id IS NOT NULL
+  AND a.project_id IS NULL
+  AND p.schema_version < @schema_version
+ORDER BY p.updated_at ASC;
+
 -- name: GetProfileSchema :one
 SELECT *
 FROM project_profile_schemas

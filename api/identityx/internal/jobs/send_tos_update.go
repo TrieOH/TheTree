@@ -33,13 +33,20 @@ func NewSendTosUpdateWorker(emailClient email.Sender, actors ports.ActorRepo, te
 }
 
 func (w *SendTosUpdateWorker) Work(ctx context.Context, args emails.SendTosUpdateArgs) error {
-
-	actors, err := w.actors.List(ctx, args.ProjectID)
+	var (
+		actors []models.Actor
+		err    error
+	)
+	if args.ProjectID != nil {
+		actors, err = w.actors.List(ctx, *args.ProjectID)
+	} else {
+		actors, err = w.actors.ListPlatform(ctx)
+	}
 	if err != nil {
 		return err
 	}
 
-	tpl, err := emails.ResolveTemplate(ctx, w.templates, &args.ProjectID, models.TosEmailTemplateKind)
+	tpl, err := emails.ResolveTemplate(ctx, w.templates, args.ProjectID, models.TosEmailTemplateKind)
 	if err != nil {
 		return err
 	}

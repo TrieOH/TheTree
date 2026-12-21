@@ -320,7 +320,7 @@ components:
       required: [project_id, tos_version, accepted_at]
       properties:
         project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
         tos_version:
           type: integer
         accepted_at:

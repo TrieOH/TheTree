@@ -66,11 +66,22 @@ func (o *Operations) requireActorInProject(ctx context.Context, actorID, project
 	return nil
 }
 
+// GetPlatformTos returns the platform's current terms. Public: frontends render
+// the document on signup and notice pages without authenticating.
+func (o *Operations) GetPlatformTos(ctx context.Context) (*models.TermsOfService, error) {
+	tos, err := o.Tos.GetCurrent(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Tag(ctx, cachetags.PlatformTos())
+	return tos, nil
+}
+
 // GetProjectTos returns the project's current terms. Public: frontends render the
 // document on signup and notice pages without authenticating. A project
 // without terms (v0) surfaces as not-found.
 func (o *Operations) GetProjectTos(ctx context.Context, projectID uuid.UUID) (*models.TermsOfService, error) {
-	tos, err := o.Tos.GetCurrent(ctx, projectID)
+	tos, err := o.Tos.GetCurrent(ctx, &projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +105,7 @@ func (o *Operations) PostProjectTos(ctx context.Context, projectID uuid.UUID, co
 		return nil, err
 	}
 
-	_, err = o.Tos.GetCurrent(ctx, projectID)
+	_, err = o.Tos.GetCurrent(ctx, &projectID)
 	switch {
 	case err == nil:
 		return nil, errs.ErrTosExists
@@ -103,7 +114,7 @@ func (o *Operations) PostProjectTos(ctx context.Context, projectID uuid.UUID, co
 	}
 
 	tos, err := o.Tos.Create(ctx, models.TermsOfService{
-		ProjectID:   projectID,
+		ProjectID:   &projectID,
 		Version:     1,
 		Content:     content,
 		EffectiveAt: time.Now().Add(noticePeriod),
@@ -134,7 +145,7 @@ func (o *Operations) PutProjectTos(ctx context.Context, projectID uuid.UUID, con
 		return nil, err
 	}
 
-	tos, err := o.Tos.Update(ctx, projectID, content, time.Now().Add(noticePeriod))
+	tos, err := o.Tos.Update(ctx, &projectID, content, time.Now().Add(noticePeriod))
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +156,54 @@ func (o *Operations) PutProjectTos(ctx context.Context, projectID uuid.UUID, con
 	}
 	httpcache.Purge(ctx, cachetags.ProjectTos(projectID))
 	return tos, nil
+}
+
+// PostPlatformTosAcceptance records the caller's acceptance of the platform's
+// current terms.
+func (o *Operations) PostPlatformTosAcceptance(ctx context.Context) (*models.TosAcceptanceWithActor, error) {
+	acceptance, err := o.AcceptPlatform(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &models.TosAcceptanceWithActor{TosAcceptance: *acceptance}, nil
+}
+
+// AcceptPlatform records a platform actor's explicit clickwrap agreement to
+// the current platform terms.
+func (o *Operations) AcceptPlatform(ctx context.Context) (*models.TosAcceptance, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	if actor.ProjectID != nil {
+		return nil, errs.ErrActorNotInProject
+	}
+
+	tos, err := o.Tos.GetCurrent(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return o.Tos.RecordAcceptance(ctx, models.TosAcceptance{
+		ActorID:     ident.Sub.ID,
+		ProjectID:   nil,
+		TosVersion:  tos.Version,
+		ContentHash: contentHash(tos.Content),
+		Source:      models.TosAcceptanceClickwrap,
+	})
+}
+
+// ListPlatformTosAcceptances serves the platform consent ledger to platform admins.
+func (o *Operations) ListPlatformTosAcceptances(ctx context.Context) ([]models.TosAcceptanceWithActor, error) {
+	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	return o.Tos.ListAcceptances(ctx, nil)
 }
 
 // Accept records the caller's explicit agreement to the current version —
@@ -172,14 +231,14 @@ func (o *Operations) Accept(ctx context.Context, projectID uuid.UUID) (*models.T
 		return nil, err
 	}
 
-	tos, err := o.Tos.GetCurrent(ctx, projectID)
+	tos, err := o.Tos.GetCurrent(ctx, &projectID)
 	if err != nil {
 		return nil, err
 	}
 
 	return o.Tos.RecordAcceptance(ctx, models.TosAcceptance{
 		ActorID:     ident.Sub.ID,
-		ProjectID:   projectID,
+		ProjectID:   &projectID,
 		TosVersion:  tos.Version,
 		ContentHash: contentHash(tos.Content),
 		Source:      models.TosAcceptanceClickwrap,
@@ -195,12 +254,12 @@ func (o *Operations) ListTosAcceptances(ctx context.Context, projectID uuid.UUID
 		return nil, err
 	}
 
-	return o.Tos.ListAcceptances(ctx, projectID)
+	return o.Tos.ListAcceptances(ctx, &projectID)
 }
 
-// CurrentTos resolves a project's current terms; hasTos is false when the
-// project has none (v0). The registration flows gate on it.
-func (o *Operations) CurrentTos(ctx context.Context, projectID uuid.UUID) (tos *models.TermsOfService, hasTos bool, err error) {
+// CurrentTos resolves the scope's current terms (projectID nil = platform);
+// hasTos is false when none exist (v0). The registration flows gate on it.
+func (o *Operations) CurrentTos(ctx context.Context, projectID *uuid.UUID) (tos *models.TermsOfService, hasTos bool, err error) {
 	tos, err = o.Tos.GetCurrent(ctx, projectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
@@ -214,8 +273,8 @@ func (o *Operations) CurrentTos(ctx context.Context, projectID uuid.UUID) (tos *
 // BindRegistration records a freshly registered actor's acceptance of the
 // current terms. The caller owns gating (rejecting the registration when
 // the acceptance flag is missing); this only pins the ledger row. It is a
-// no-op for projects without terms.
-func (o *Operations) BindRegistration(ctx context.Context, actorID, projectID uuid.UUID, tos *models.TermsOfService) error {
+// no-op for scopes without terms.
+func (o *Operations) BindRegistration(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID, tos *models.TermsOfService) error {
 	if tos == nil {
 		return nil
 	}
@@ -235,9 +294,9 @@ func (o *Operations) BindRegistration(ctx context.Context, actorID, projectID uu
 // This turns the "continued use constitutes acceptance" clause from a
 // legal fiction into a ledger row — weaker evidence than clickwrap, but
 // documented, which is what LGPD art. 8 §2 asks for. No-ops when the
-// project has no terms, before the effective date, or when the actor
+// scope has no terms, before the effective date, or when the actor
 // already accepted the current version.
-func (o *Operations) StampUse(ctx context.Context, actorID, projectID uuid.UUID) error {
+func (o *Operations) StampUse(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID) error {
 	tos, hasTos, err := o.CurrentTos(ctx, projectID)
 	if err != nil || !hasTos {
 		return err

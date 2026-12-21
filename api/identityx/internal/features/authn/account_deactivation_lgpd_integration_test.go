@@ -389,7 +389,7 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	mustNoErr(t, "upsert project user profile", err)
 
 	_, err = f.r.Tos.RecordAcceptance(ctx, models.TosAcceptance{
-		ActorID: projUser.ID, ProjectID: proj.ID, TosVersion: 1, ContentHash: "abc", Source: models.TosAcceptanceClickwrap,
+		ActorID: projUser.ID, ProjectID: &proj.ID, TosVersion: 1, ContentHash: "abc", Source: models.TosAcceptanceClickwrap,
 	})
 	mustNoErr(t, "RecordAcceptance", err)
 

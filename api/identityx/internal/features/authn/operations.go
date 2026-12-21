@@ -249,14 +249,14 @@ func (o *Operations) rehash(ctx context.Context, actor *models.Actor, password s
 // before the date or when already accepted). A stamp failure must not block
 // the login or refresh — the use happened either way; log it and move on.
 func (o *Operations) stampUse(ctx context.Context, actor *models.Actor) {
-	if actor.ProjectID == nil {
+	if o.Tos == nil {
 		return
 	}
-	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
+	err := o.Tos.StampUse(ctx, actor.ID, actor.ProjectID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
 			slog.String("actor_id", actor.ID.String()),
-			slog.String("project_id", actor.ProjectID.String()),
+			slog.Any("project_id", actor.ProjectID),
 			telemetry.Err(err),
 		)
 	}
@@ -694,19 +694,15 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 		}
 	}
 
-	// Consent gate: a project with terms only accepts registrations that
-	// explicitly agreed to them. Projects without terms (v0) skip the
-	// gate entirely — there is nothing to agree to.
-	var currentTos *models.TermsOfService
-	if in.ProjectID != nil {
-		var hasTos bool
-		currentTos, hasTos, err = o.Tos.CurrentTos(ctx, *in.ProjectID)
-		if err != nil {
-			return err
-		}
-		if hasTos && !in.AcceptedTos {
-			return errs.ErrTermsNotAccepted
-		}
+	// Consent gate: a scope (platform or project) with terms only accepts
+	// registrations that explicitly agreed to them. Scopes without terms (v0)
+	// skip the gate entirely — there is nothing to agree to.
+	currentTos, hasTos, err := o.Tos.CurrentTos(ctx, in.ProjectID)
+	if err != nil {
+		return err
+	}
+	if hasTos && !in.AcceptedTos {
+		return errs.ErrTermsNotAccepted
 	}
 
 	// The account and its consent row commit together: a compliance
@@ -726,7 +722,7 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 			return err
 		}
 		if currentTos != nil {
-			return o.Tos.BindRegistration(ctx, actor.ID, *in.ProjectID, currentTos)
+			return o.Tos.BindRegistration(ctx, actor.ID, in.ProjectID, currentTos)
 		}
 		return nil
 	})

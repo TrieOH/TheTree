@@ -141,6 +141,13 @@ SELECT *
 FROM actors
 WHERE project_id = @project_id;
 
+-- name: ListPlatformActors :many
+SELECT *
+FROM actors
+WHERE project_id IS NULL
+  AND deleted_at IS NULL
+  AND deactivated_at IS NULL;
+
 -- name: ListActorsByIDsFromProject :many
 SELECT *
 FROM actors

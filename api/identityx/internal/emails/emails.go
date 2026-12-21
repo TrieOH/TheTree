@@ -223,12 +223,12 @@ func (SendAuthEmailArgs) Kind() string { return "auth_email.send" }
 // project. No action token is involved — the email informs and points at
 // the account-termination path, it does not link to a redeemable flow.
 type SendTosUpdateArgs struct {
-	ProjectID     uuid.UUID `json:"project_id"`
-	ProjectName   string    `json:"project_name"`
-	BaseDomain    string    `json:"base_domain"`
-	TosVersion    int       `json:"tos_version"`
-	TosContent    string    `json:"tos_content"`
-	EffectiveDate string    `json:"effective_date"`
+	ProjectID     *uuid.UUID `json:"project_id,omitempty"`
+	ProjectName   string     `json:"project_name"`
+	BaseDomain    string     `json:"base_domain"`
+	TosVersion    int        `json:"tos_version"`
+	TosContent    string     `json:"tos_content"`
+	EffectiveDate string     `json:"effective_date"`
 }
 
 func (SendTosUpdateArgs) Kind() string { return "tos_update_email.send" }

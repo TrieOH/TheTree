@@ -264,3 +264,8 @@ func (r *Repo) ListOrgProfilesBehindVersion(ctx context.Context, version int) ([
 	results, err := r.db(ctx).ListOrgProfilesBehindVersion(ctx, version)
 	return database.Many(results, err, r.dbe, mapOrgProfile)
 }
+
+func (r *Repo) ListPlatformProfilesBehindVersion(ctx context.Context, version int) ([]models.ActorProfile, error) {
+	results, err := r.db(ctx).ListPlatformActorProfilesBehindVersion(ctx, version)
+	return database.Many(results, err, r.dbe, mapActorProfile)
+}

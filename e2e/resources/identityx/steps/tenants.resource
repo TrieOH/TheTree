@@ -61,7 +61,7 @@ They list the organization's projects
 They try to add someone to the organization
     [Documentation]    Someone registered, so the answer is about permission, not existence.
     ${email}=    Unique Email
-    ${registered}=    IDX Register    ${email}    ${STRONG_PASSWORD}
+    ${registered}=    IDX Register    ${email}    ${STRONG_PASSWORD}    accepted_tos=${True}
     Response Status Should Be    201    ${registered}
     ${response}=    IDX Add Organization Member    ${TOKENS}[access_token]    ${ORGANIZATION}[id]    ${email}
     Remember The Response    ${response}
