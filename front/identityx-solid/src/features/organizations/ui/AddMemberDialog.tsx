@@ -1,5 +1,5 @@
-import { invitationKeys } from "@/features/admin/api/query-keys";
-import { appQueryClient } from "@/shared/lib/query-client";
+import { assertDataResponse } from "@/shared/lib/api-response";
+import { syncPendingInvitation } from "@/features/admin/api/invitations";
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
 import {
   createOrganizationInvitation,
@@ -9,9 +9,15 @@ import type { InvitationRole } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId } from "solid-js";
 import UserPlus from "~icons/lucide/user-plus";
-import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
+import { actionError } from "@/features/admin/shell/errors";
 
-const roleOptions = [
+const projectRoles = [
+  { value: "member", label: "Member" },
+  { value: "admin", label: "Admin" },
+  { value: "owner", label: "Owner" },
+];
+
+const organizationRoles = [
   { value: "member", label: "Member — Access assigned projects" },
   { value: "admin", label: "Admin — Manage projects and members" },
   { value: "owner", label: "Owner — Full organization control" },
@@ -36,20 +42,15 @@ export function AddMemberDialog(
   const [submitted, setSubmitted] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
 
-  const emailError = () => {
-    if (!submitted()) return undefined;
-    const value = email().trim();
-    if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      return "Enter a valid email address.";
-    }
-    return undefined;
-  };
+  const validEmail = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email().trim());
+  const emailError = () =>
+    submitted() && !validEmail() ? "Enter a valid email address." : undefined;
 
   async function submit() {
     if (saving()) return;
     setSubmitted(true);
     const targetEmail = email().trim();
-    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) return;
+    if (!validEmail()) return;
 
     setSaving(true);
     try {
@@ -57,23 +58,22 @@ export function AddMemberDialog(
         email: targetEmail,
         role: role(),
       };
-      if (props.projectId !== undefined)
-        await createProjectInvitation(props.projectId, body);
-      else await createOrganizationInvitation(props.organizationId, body);
+      const result =
+        props.projectId !== undefined
+          ? await createProjectInvitation(props.projectId, body)
+          : await createOrganizationInvitation(props.organizationId, body);
+      assertDataResponse(result);
+      await syncPendingInvitation(result.data);
       toast.success(`Invitation sent for ${scope()}.`);
-      void appQueryClient.invalidateQueries({ queryKey: invitationKeys.all });
       props.added();
     } catch (err) {
-      const status = httpStatus(err);
-      const message =
-        httpMessage(err) ??
-        (status === 404
-          ? "Resource not found or you no longer have access."
-          : status === 409
-            ? `Already a member or invitation pending. Check the 50 pending invitation limit.`
-            : status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to invite members."
-              : "Could not send invitation. Please try again.");
-      toast.error(message);
+      toast.error(
+        actionError(err, "Could not send invitation. Please try again.", {
+          403: "You don’t have permission to invite members.",
+          404: "Resource not found or you no longer have access.",
+          409: "Already a member or invitation pending. Check the 50 pending invitation limit.",
+        }),
+      );
     } finally {
       setSaving(false);
     }
@@ -132,15 +132,7 @@ export function AddMemberDialog(
           caption="Role"
           aria-label="Member role"
           placeholder="Select a role"
-          options={
-            props.projectId
-              ? [
-                  { value: "member", label: "Member" },
-                  { value: "admin", label: "Admin" },
-                  { value: "owner", label: "Owner" },
-                ]
-              : roleOptions
-          }
+          options={props.projectId ? projectRoles : organizationRoles}
           value={role()}
           disabled={saving()}
           onChange={(value) => {

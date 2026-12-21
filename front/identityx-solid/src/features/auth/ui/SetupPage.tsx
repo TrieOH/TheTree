@@ -20,26 +20,21 @@ export function SetupPage(props: { redirect?: string }) {
   const destination = () => props.redirect ?? "/admin/projects";
 
   function leave(signedIn: boolean) {
-    return signedIn
-      ? navigate({ href: destination(), replace: true })
-      : navigate({
-          to: "/auth",
-          search: { redirect: destination() },
-          replace: true,
-        });
+    if (signedIn) return navigate({ href: destination(), replace: true });
+    return navigate({
+      to: "/auth",
+      search: { redirect: destination() },
+      replace: true,
+    });
   }
 
   async function check() {
     setStatus("checking");
     try {
       const result = await auth.isSetupDone();
-      if (result.success) {
-        setStatus("ready");
-      } else if (result.code === 409) {
-        await leave(isAuthenticated());
-      } else {
-        setStatus("failed");
-      }
+      if (!result.success && result.code === 409)
+        return await leave(isAuthenticated());
+      setStatus(result.success ? "ready" : "failed");
     } catch {
       setStatus("failed");
     }
@@ -65,12 +60,10 @@ export function SetupPage(props: { redirect?: string }) {
       );
       if (result.success) {
         appQueryClient.clear();
-        await leave(true);
-      } else if (result.code === 409) {
-        await check();
-      } else {
-        setError(result.message || "Could not create your account.");
+        return await leave(true);
       }
+      if (result.code === 409) return await check();
+      setError(result.message || "Could not create your account.");
     } catch {
       setError("Could not reach IdentityX. Please try again.");
     } finally {

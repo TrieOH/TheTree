@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import {
   getOrganization,
   listMyOrganizations,
@@ -10,7 +11,6 @@ import type {
   OrganizationMember,
   Project,
 } from "@trieoh/identityx-api/schemas";
-import { appQueryClient } from "@/shared/lib/query-client";
 import { organizationKeys } from "./query-keys";
 
 export { organizationKeys };
@@ -24,8 +24,7 @@ export function organizationsQueryOptions() {
       signal: AbortSignal;
     }): Promise<MyOrganization[]> => {
       const result = await listMyOrganizations({ signal });
-      if (result.status !== 200)
-        throw new Error("Could not load organizations.");
+      assertDataResponse(result);
       return result.data.items;
     },
   };
@@ -40,13 +39,9 @@ export function organizationQueryOptions(organizationId: string) {
       signal: AbortSignal;
     }): Promise<Organization> => {
       const res = await getOrganization(organizationId, { signal });
-      if (res.status !== 200) throw res;
+      assertDataResponse(res);
       return res.data;
     },
-    placeholderData: () =>
-      appQueryClient
-        .getQueryData<Organization[]>(organizationKeys.lists())
-        ?.find((item) => item.id === organizationId),
   };
 }
 
@@ -62,8 +57,7 @@ export function organizationProjectsQueryOptions(organizationId: string) {
         { organization_id: organizationId },
         { signal },
       );
-      if (result.status !== 200)
-        throw new Error("Could not load organization projects.");
+      assertDataResponse(result);
       return result.data.items;
     },
   };
@@ -78,8 +72,7 @@ export function organizationMembersQueryOptions(organizationId: string) {
       signal: AbortSignal;
     }): Promise<OrganizationMember[]> => {
       const result = await listOrganizationMembers(organizationId, { signal });
-      if (result.status !== 200)
-        throw new Error("Could not load organization members.");
+      assertDataResponse(result);
       return result.data.items;
     },
   };

@@ -2,10 +2,9 @@ import { useQuery } from "@trieoh/front-core-solid";
 import { createMemo, createSignal, Show } from "solid-js";
 import { Panel } from "@/features/admin/shell/Panel";
 import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/schema";
-import { projectActorsQueryOptions, projectKeys } from "../api";
-import { appQueryClient } from "@/shared/lib/query-client";
+import { projectActorsQueryOptions } from "../api";
 import { Actors } from "./Actors";
-import { CreateAccessDialog } from "./CreateAccessDialog";
+import { CreateActorDialog } from "./CreateActorDialog";
 
 export function ProjectActorsPage(props: { projectId: string }) {
   const [creating, setCreating] = createSignal(false);
@@ -33,15 +32,9 @@ export function ProjectActorsPage(props: { projectId: string }) {
       </Panel>
       <Show keyed when={creating() && props.projectId}>
         {(projectId) => (
-          <CreateAccessDialog
-            kind="actor"
+          <CreateActorDialog
             projectId={projectId}
             close={() => setCreating(false)}
-            refresh={() =>
-              void appQueryClient.invalidateQueries({
-                queryKey: projectKeys.actors(props.projectId),
-              })
-            }
           />
         )}
       </Show>

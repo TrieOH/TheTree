@@ -1,3 +1,4 @@
+import { workspaceLink } from "@/shared/lib/workspace-search";
 import { Link } from "@tanstack/solid-router";
 import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
@@ -34,17 +35,13 @@ export function ConsoleNav(
         const target = () => {
           const current = item();
           const navItem = projectItems.find((entry) => entry.id === current.id);
-          return props.project && navItem
-            ? {
-                to: navItem.to,
-                params: { projectID: props.project.id },
-              }
-            : props.organizationId
-              ? {
-                  to: "/admin/$organizationID" as const,
-                  params: { organizationID: props.organizationId },
-                }
-              : { to: "/admin/projects" as const };
+          if (!props.project || !navItem)
+            return workspaceLink(props.organizationId);
+          return {
+            to: navItem.to,
+            params: { projectID: props.project.id },
+            search: { org: props.organizationId },
+          };
         };
         const prefetch = () =>
           prefetchConsoleSection(item().id, props.project?.id);
@@ -70,12 +67,7 @@ export function ConsoleNav(
       action={
         <Show when={props.project}>
           <Link
-            {...(props.organizationId
-              ? {
-                  to: "/admin/$organizationID" as const,
-                  params: { organizationID: props.organizationId },
-                }
-              : { to: "/admin/projects" as const })}
+            {...workspaceLink(props.organizationId)}
             onClick={props.onNavigate}
             class="flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
           >

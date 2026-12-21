@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import { handlePattern } from "@/features/profiles/api/handle";
 import { checkHandleAvailability } from "@trieoh/identityx-api";
 import {
@@ -20,7 +21,7 @@ export async function checkHandle(handle: string) {
     return false;
   }
   const response = await checkHandleAvailability(handle);
-  if (response.status !== 200) throw response;
+  assertDataResponse(response);
   if (!response.data.available) toast.error("This handle is unavailable.");
   return response.data.available;
 }

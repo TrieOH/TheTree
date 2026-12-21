@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import { getProjectTos, listTosAcceptances } from "@trieoh/identityx-api";
 import type { ProjectTos, TosAcceptance } from "@trieoh/identityx-api/schemas";
 import { httpStatus } from "@/features/admin/shell/errors";
@@ -34,7 +35,7 @@ export function projectTosAcceptancesQueryOptions(projectId: string) {
       signal: AbortSignal;
     }): Promise<TosAcceptance[]> => {
       const res = await listTosAcceptances(projectId, { signal });
-      if (res.status !== 200) throw new Error("Could not load acceptances.");
+      assertDataResponse(res);
       return res.data.items;
     },
   };

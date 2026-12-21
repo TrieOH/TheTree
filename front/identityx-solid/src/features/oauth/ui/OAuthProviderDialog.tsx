@@ -1,7 +1,4 @@
-import {
-  createProjectOAuthProvider,
-  updateOAuthProvider,
-} from "@trieoh/identityx-api";
+import { saveOAuthProvider } from "../api/mutations";
 import type {
   OAuthProviderOutput,
   SupportedOAuthProviders,
@@ -10,11 +7,8 @@ import { Button, Dialog, InputLabel, toast } from "@trieoh/ui-solid";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 import Link2 from "~icons/lucide/link-2";
 import { accessInput, AccessSelect } from "@/features/admin/shell/AccessFields";
-import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
+import { actionError } from "@/features/admin/shell/errors";
 import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
-import { appQueryClient } from "@/shared/lib/query-client";
-import { oauthKeys } from "../api";
-import { syncOAuthProviderCache } from "../api/cache";
 import {
   createOAuthProviderSchema,
   SUPPORTED_OAUTH_PROVIDERS,
@@ -29,6 +23,9 @@ export function OAuthProviderDialog(props: {
 }) {
   const formId = createUniqueId();
   const isEditing = () => Boolean(props.editing);
+  const pendingLabel = () => (isEditing() ? "Saving…" : "Configuring…");
+  const submitLabel = () =>
+    isEditing() ? "Save changes" : "Configure provider";
   const availableProviders = () =>
     SUPPORTED_OAUTH_PROVIDERS.filter(
       (item) => !props.configuredProviders.includes(item.value),
@@ -54,55 +51,15 @@ export function OAuthProviderDialog(props: {
 
   async function submit() {
     if (saving()) return;
-    const trimmedClientId = clientId().trim();
-    const trimmedSecret = clientSecret().trim();
-    const trimmedCallbackUrl = callbackUrl().trim();
-
-    if (props.editing) {
-      const parsed = updateOAuthProviderSchema.safeParse({
-        client_id: trimmedClientId,
-        client_secret: trimmedSecret || undefined,
-        callback_url: trimmedCallbackUrl,
-      });
-      if (!parsed.success) {
-        setFieldErrors(getFieldErrors(parsed));
-        return;
-      }
-      setFieldErrors({});
-      setSaving(true);
-      try {
-        const result = await updateOAuthProvider(props.editing.id, {
-          client_id: parsed.data.client_id,
-          ...(trimmedSecret ? { client_secret: trimmedSecret } : {}),
-          callback_url: parsed.data.callback_url,
-        });
-        if (result.status === 200 && result.data) {
-          syncOAuthProviderCache(appQueryClient, props.projectId, result.data);
-        } else {
-          void appQueryClient.invalidateQueries({
-            queryKey: oauthKeys.project(props.projectId),
-          });
-        }
-        toast.success("OAuth provider updated.");
-        props.close();
-      } catch (err) {
-        const status = httpStatus(err);
-        toast.error(
-          httpMessage(err) ??
-            (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to update OAuth providers."
-              : "Could not update OAuth provider. Please try again."),
-        );
-      } finally {
-        setSaving(false);
-      }
-      return;
-    }
-
-    const parsed = createOAuthProviderSchema.safeParse({
+    const editing = props.editing;
+    const schema = editing
+      ? updateOAuthProviderSchema
+      : createOAuthProviderSchema;
+    const parsed = schema.safeParse({
       provider: provider(),
-      client_id: trimmedClientId,
-      client_secret: trimmedSecret,
-      callback_url: trimmedCallbackUrl,
+      client_id: clientId().trim(),
+      client_secret: clientSecret().trim() || undefined,
+      callback_url: callbackUrl().trim(),
     });
     if (!parsed.success) {
       setFieldErrors(getFieldErrors(parsed));
@@ -111,27 +68,18 @@ export function OAuthProviderDialog(props: {
     setFieldErrors({});
     setSaving(true);
     try {
-      const result = await createProjectOAuthProvider(
-        props.projectId,
-        parsed.data,
+      await saveOAuthProvider(props.projectId, parsed.data, editing?.id);
+      toast.success(
+        editing ? "OAuth provider updated." : "OAuth provider configured.",
       );
-      if (result.status === 201 && result.data) {
-        syncOAuthProviderCache(appQueryClient, props.projectId, result.data);
-      } else {
-        void appQueryClient.invalidateQueries({
-          queryKey: oauthKeys.project(props.projectId),
-        });
-      }
-      toast.success("OAuth provider configured.");
       props.close();
     } catch (err) {
-      const status = httpStatus(err);
       toast.error(
-        httpMessage(err) ??
-          (status === 409
-            ? "This provider is already configured for this project."
-            : status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to configure OAuth providers."
-              : "Could not configure OAuth provider. Please try again."),
+        actionError(err, "Could not save OAuth provider. Please try again.", {
+          403: "You don’t have permission to manage OAuth providers.",
+          404: "Not found, or you no longer have access.",
+          409: "This provider is already configured for this project.",
+        }),
       );
     } finally {
       setSaving(false);
@@ -167,13 +115,7 @@ export function OAuthProviderDialog(props: {
             Cancel
           </Button>
           <Button type="submit" form={formId} disabled={saving()}>
-            {saving()
-              ? isEditing()
-                ? "Saving…"
-                : "Configuring…"
-              : isEditing()
-                ? "Save changes"
-                : "Configure provider"}
+            {saving() ? pendingLabel() : submitLabel()}
           </Button>
         </>
       }

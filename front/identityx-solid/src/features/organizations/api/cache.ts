@@ -1,35 +1,27 @@
 import type { QueryClient } from "@trieoh/front-core-solid";
-import type { Organization } from "@trieoh/identityx-api/schemas";
+import type {
+  MyOrganization,
+  Organization,
+} from "@trieoh/identityx-api/schemas";
 import { profileKeys } from "@/features/profiles/api";
-import { organizationsQueryOptions } from "./index";
 import { organizationKeys } from "./query-keys";
-
-type OrganizationListItem = Organization & { role?: string };
-
-export function addOrganizationToCaches(
-  queryClient: QueryClient,
-  org: OrganizationListItem,
-) {
-  queryClient.setQueryData<Organization>(organizationKeys.detail(org.id), org);
-  queryClient.setQueryData<OrganizationListItem[]>(
-    organizationsQueryOptions().queryKey,
-    (prev) => (prev ? [...prev, org] : [org]),
-  );
-}
 
 export function syncOrganizationCaches(
   queryClient: QueryClient,
   org: Organization,
 ) {
-  queryClient.setQueryData<Organization>(organizationKeys.detail(org.id), org);
-  queryClient.setQueryData<OrganizationListItem[]>(
-    organizationsQueryOptions().queryKey,
-    (prev) =>
-      prev?.map((item) => (item.id === org.id ? { ...item, ...org } : item)),
+  const detail = organizationKeys.detail(org.id);
+  const previous = queryClient.getQueryData<Organization>(detail);
+  queryClient.setQueryData(detail, org);
+  queryClient.setQueryData<MyOrganization[]>(organizationKeys.lists(), (prev) =>
+    prev?.map((item) => (item.id === org.id ? { ...item, ...org } : item)),
   );
-  void queryClient.invalidateQueries({
-    queryKey: profileKeys.publicProfiles(true),
-  });
+  for (const slug of new Set([previous?.slug, org.slug])) {
+    if (slug)
+      void queryClient.invalidateQueries({
+        queryKey: profileKeys.publicProfile(true, slug),
+      });
+  }
 }
 
 export function syncOrganizationProfileCache(
@@ -48,8 +40,7 @@ export function removeOrganizationFromCaches(
   orgId: string,
 ) {
   queryClient.removeQueries({ queryKey: organizationKeys.detail(orgId) });
-  queryClient.setQueryData<OrganizationListItem[]>(
-    organizationsQueryOptions().queryKey,
-    (prev) => prev?.filter((item) => item.id !== orgId),
+  queryClient.setQueryData<MyOrganization[]>(organizationKeys.lists(), (prev) =>
+    prev?.filter((item) => item.id !== orgId),
   );
 }

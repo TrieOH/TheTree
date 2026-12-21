@@ -106,7 +106,7 @@ html:has(.ix-admin) {
 }
 
 .ix-setting-tab {
-  @apply flex min-h-11 items-center justify-center gap-2.5 rounded-lg px-4 text-sm font-medium text-muted-foreground hover:bg-foreground/5 md:justify-start;
+  @apply flex min-h-9 items-center justify-center gap-2 rounded-md px-3 text-[13px] font-medium text-muted-foreground hover:bg-foreground/5 md:justify-start;
 }
 
 .ix-setting-tab[aria-pressed="true"] {

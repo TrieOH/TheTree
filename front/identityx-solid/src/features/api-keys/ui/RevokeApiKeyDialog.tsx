@@ -2,7 +2,7 @@ import { revokeAPIKey } from "@trieoh/identityx-api";
 import type { APIKey } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, toast } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
-import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
+import { actionError } from "@/features/admin/shell/errors";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { apiKeyKeys } from "../api";
 
@@ -30,11 +30,11 @@ export function RevokeApiKeyDialog(props: {
       toast.success("API key revoked.");
       props.close();
     } catch (err) {
-      const status = httpStatus(err);
       toast.error(
-        httpMessage(err) ??
-          (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to revoke API keys."
-            : "Could not revoke this API key. Please try again."),
+        actionError(err, "Could not revoke this API key. Please try again.", {
+          404: "Not found, or you no longer have access.",
+          403: "You don’t have permission to revoke API keys.",
+        }),
       );
     } finally {
       setRevoking(false);

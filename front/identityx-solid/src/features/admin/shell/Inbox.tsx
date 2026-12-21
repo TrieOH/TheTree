@@ -1,3 +1,5 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
+import { refreshMembership } from "../api/invitations";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
   acceptInvitation,
@@ -16,8 +18,6 @@ import ChevronRight from "~icons/lucide/chevron-right";
 import X from "~icons/lucide/x";
 import { notificationKeys } from "@/features/admin/api/query-keys";
 import { formatTimestamp } from "@/features/domains/model";
-import { organizationKeys } from "@/features/organizations/api";
-import { projectKeys } from "@/features/projects/api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { httpMessage } from "./errors";
 
@@ -29,7 +29,7 @@ export function Inbox() {
     queryKey: notificationKeys.page(offset()),
     queryFn: async () => {
       const r = await listMyNotifications({ offset: offset(), limit: 10 });
-      if (r.status !== 200) throw r;
+      assertDataResponse(r);
       return r.data;
     },
   }));
@@ -39,7 +39,9 @@ export function Inbox() {
     setBusy(true);
     try {
       await action();
-      await appQueryClient.invalidateQueries({ queryKey: notificationKeys.all });
+      await appQueryClient.invalidateQueries({
+        queryKey: notificationKeys.all,
+      });
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not update notifications.");
     } finally {
@@ -179,15 +181,9 @@ export function Inbox() {
                                 disabled={busy()}
                                 onClick={() =>
                                   void run(async () => {
-                                    await acceptInvitation(id);
-                                    await Promise.all([
-                                      appQueryClient.invalidateQueries({
-                                        queryKey: organizationKeys.all,
-                                      }),
-                                      appQueryClient.invalidateQueries({
-                                        queryKey: projectKeys.all,
-                                      }),
-                                    ]);
+                                    const result = await acceptInvitation(id);
+                                    assertDataResponse(result);
+                                    await refreshMembership(result.data);
                                     toast.success("Invitation accepted.");
                                   })
                                 }

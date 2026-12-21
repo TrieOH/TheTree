@@ -1,5 +1,6 @@
+import { Panel } from "@/features/admin/shell/Panel";
 import { Link } from "@tanstack/solid-router";
-import { useQuery, useQueryClient } from "@trieoh/front-core-solid";
+import { useQuery } from "@trieoh/front-core-solid";
 import {
   Avatar,
   Button,
@@ -25,9 +26,8 @@ import {
   actorProfilesQueryOptions,
   profileDisplayName,
 } from "@/features/profiles/api";
-import { projectKeys } from "@/features/projects/api";
+
 import {
-  organizationKeys,
   organizationMembersQueryOptions,
   organizationProjectsQueryOptions,
   organizationQueryOptions,
@@ -39,7 +39,6 @@ type TabId = "projects" | "members" | "settings";
 export function OrganizationPage(props: { organizationId: string }) {
   const [tab, setTab] = createSignal<TabId>("projects");
   const [addingMember, setAddingMember] = createSignal(false);
-  const queryClient = useQueryClient();
 
   const orgsQuery = useQuery(() =>
     organizationQueryOptions(props.organizationId),
@@ -58,13 +57,6 @@ export function OrganizationPage(props: { organizationId: string }) {
     return actorProfilesQueryOptions(ownerId ? [ownerId] : []);
   });
 
-  const reloadProjects = () => {
-    void queryClient.invalidateQueries({
-      queryKey: organizationKeys.projects(props.organizationId),
-    });
-    void queryClient.invalidateQueries({ queryKey: projectKeys.lists() });
-  };
-
   const isLoading = () => orgsQuery().isPending && !org();
 
   return (
@@ -77,7 +69,7 @@ export function OrganizationPage(props: { organizationId: string }) {
       fallback={
         <div role="alert">
           {httpStatus(orgsQuery().error) === 404 ||
-            httpStatus(projectsQuery().error) === 404
+          httpStatus(projectsQuery().error) === 404
             ? "Organization not found or no access."
             : "Could not load this organization."}{" "}
           <Button variant="outline" onClick={() => void orgsQuery().refetch()}>
@@ -174,8 +166,8 @@ export function OrganizationPage(props: { organizationId: string }) {
                             ID{" "}
                             {currentOrg().id.length > 14
                               ? currentOrg().id.slice(0, 8) +
-                              "…" +
-                              currentOrg().id.slice(-4)
+                                "…" +
+                                currentOrg().id.slice(-4)
                               : currentOrg().id}
                           </span>
                           <CopyButton
@@ -213,12 +205,15 @@ export function OrganizationPage(props: { organizationId: string }) {
                       count: projectsQuery().data?.length,
                       content: (
                         <Show when={tab() === "projects"}>
-                          <Directory
-                            kind="project"
-                            organizationId={props.organizationId}
-                            items={projectsQuery().data ?? []}
-                            reload={reloadProjects}
-                          />
+                          <Panel query={projectsQuery}>
+                            {(projects) => (
+                              <Directory
+                                kind="project"
+                                organizationId={props.organizationId}
+                                items={projects()}
+                              />
+                            )}
+                          </Panel>
                         </Show>
                       ),
                     },

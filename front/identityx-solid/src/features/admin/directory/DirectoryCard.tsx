@@ -40,6 +40,12 @@ export const directoryCardLayout =
 export const directoryCardFooter =
   "mx-4 flex items-center justify-between gap-2 border-t border-border text-xs text-muted-foreground";
 
+const descriptions = {
+  member: "Grant access to this organization",
+  organization: "Group projects and manage team access",
+  project: "Connect an app to IdentityX",
+};
+
 export function NewEntryCard(props: {
   kind: "organization" | "project" | "member";
   onClick: () => void;
@@ -66,11 +72,7 @@ export function NewEntryCard(props: {
           {label()}
         </span>
         <span class="text-xs font-normal leading-snug text-pretty text-muted-foreground sm:text-[13px]">
-          {member()
-            ? "Grant access to this organization"
-            : props.kind === "organization"
-              ? "Group projects and manage team access"
-              : "Connect an app to IdentityX"}
+          {descriptions[props.kind]}
         </span>
       </span>
     </Button>
@@ -131,11 +133,9 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
           <Show when={domain}>
             <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               <span title={verified ? "Verified domain" : "Unverified domain"}>
-                {verified ? (
+                <Show when={verified} fallback={<Globe class="size-3.5" />}>
                   <Verified class="size-4 text-emerald-400 light:text-emerald-700" />
-                ) : (
-                  <Globe class="size-3.5" />
-                )}
+                </Show>
               </span>
               <span class="truncate" title={domain ?? undefined}>
                 {domain}

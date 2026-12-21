@@ -1,6 +1,6 @@
 import type { Actor, ActorProfile } from "@trieoh/identityx-api/schemas";
 import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
-import { createSignal, createMemo } from "solid-js";
+import { createSignal, createMemo, Show } from "solid-js";
 
 import More from "~icons/lucide/ellipsis";
 import Key from "~icons/lucide/key-round";
@@ -23,6 +23,16 @@ const methods = {
   github_auth: "GitHub",
   google_auth: "Google",
 } as const;
+
+function MethodIcon(props: { method: (typeof methods)[keyof typeof methods] }) {
+  const icons = {
+    "API key": () => <Key class="size-4" />,
+    Password: () => <Lock class="size-4" />,
+    GitHub: () => <Logo name="GitHub" size={16} />,
+    Google: () => <Logo name="Google" size={16} />,
+  };
+  return <>{icons[props.method]()}</>;
+}
 
 export function Actors(props: {
   onCreate?: () => void;
@@ -91,7 +101,14 @@ export function Actors(props: {
           header: "Name",
           cell: (actor) => (
             <div class="flex items-center gap-2.5 font-medium">
-              {actor.type === "human" ? (
+              <Show
+                when={actor.type === "human"}
+                fallback={
+                  <span class={cn(serviceIcon, "shrink-0 rounded-md")}>
+                    <Box class="size-4" />
+                  </span>
+                }
+              >
                 <Avatar
                   src={avatarUrl(actor)}
                   name={displayName(actor)}
@@ -102,11 +119,7 @@ export function Actors(props: {
                       : "bg-blue-400/20 text-blue-200 light:text-blue-900",
                   )}
                 />
-              ) : (
-                <span class={cn(serviceIcon, "shrink-0 rounded-md")}>
-                  <Box class="size-4" />
-                </span>
-              )}
+              </Show>
               <span class="max-w-[24vw] truncate" title={displayName(actor)}>
                 {displayName(actor)}
               </span>
@@ -126,13 +139,7 @@ export function Actors(props: {
             const method = methods[actor.auth_method];
             return (
               <div class="flex items-center gap-2 whitespace-nowrap">
-                {method === "API key" ? (
-                  <Key class="size-4" />
-                ) : method === "Password" ? (
-                  <Lock class="size-4" />
-                ) : (
-                  <Logo name={method} size={16} />
-                )}
+                <MethodIcon method={method} />
                 {method}
               </div>
             );

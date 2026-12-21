@@ -13,3 +13,8 @@ export function workspaceSearch(search: Record<string, unknown>) {
   const parsed = workspaceSchema.safeParse(search);
   return parsed.success ? parsed.data : {};
 }
+
+export function workspaceLink(organizationID?: string | null) {
+  if (!organizationID) return { to: "/admin/projects" as const };
+  return { to: "/admin/$organizationID" as const, params: { organizationID } };
+}

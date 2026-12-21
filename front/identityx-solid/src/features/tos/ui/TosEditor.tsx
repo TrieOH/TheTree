@@ -1,3 +1,4 @@
+import { Show } from "solid-js";
 import { Button } from "@trieoh/ui-solid";
 import { createMemo, createSignal } from "solid-js";
 import Bold from "~icons/lucide/bold";
@@ -62,7 +63,9 @@ export function TosEditor(props: {
   let preRef: HTMLPreElement | undefined;
   let gutterRef: HTMLDivElement | undefined;
 
-  const lineCount = createMemo(() => Math.max(1, props.value.split("\n").length));
+  const lineCount = createMemo(() =>
+    Math.max(1, props.value.split("\n").length),
+  );
   const highlighted = createMemo(() => `${highlightHtml(props.value)}\n`);
 
   function syncScroll() {
@@ -203,11 +206,12 @@ export function TosEditor(props: {
           class="px-2 text-xs"
           onClick={() => void copyContent()}
         >
-          {copied() ? (
+          <Show
+            when={copied()}
+            fallback={<Copy class="size-3.5" aria-hidden="true" />}
+          >
             <Check class="size-3.5 text-emerald-500" aria-hidden="true" />
-          ) : (
-            <Copy class="size-3.5" aria-hidden="true" />
-          )}
+          </Show>
           {copied() ? "Copied" : "Copy"}
         </Button>
       </div>

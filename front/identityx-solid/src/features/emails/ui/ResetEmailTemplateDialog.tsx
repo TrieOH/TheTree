@@ -2,7 +2,7 @@ import { deleteEmailTemplate } from "@trieoh/identityx-api";
 import type { EffectiveEmailTemplate } from "@trieoh/identityx-api/schemas";
 import { Button, Dialog, toast } from "@trieoh/ui-solid";
 import { createSignal } from "solid-js";
-import { httpMessage, httpStatus } from "@/features/admin/shell/errors";
+import { actionError } from "@/features/admin/shell/errors";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { emailKeys } from "../api";
 import { EMAIL_KIND_META } from "../model";
@@ -26,11 +26,11 @@ export function ResetEmailTemplateDialog(props: {
       toast.success("Template reverted to default.");
       props.close();
     } catch (err) {
-      const status = httpStatus(err);
       toast.error(
-        httpMessage(err) ??
-          (status === 404 ? "Not found, or you no longer have access." : status === 403 ? "You don’t have permission to reset email templates."
-            : "Could not reset this template. Please try again."),
+        actionError(err, "Could not reset this template. Please try again.", {
+          404: "Not found, or you no longer have access.",
+          403: "You don’t have permission to reset email templates.",
+        }),
       );
     } finally {
       setResetting(false);

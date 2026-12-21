@@ -1,3 +1,4 @@
+import { workspaceLink } from "@/shared/lib/workspace-search";
 import { Link, Outlet } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import { Button, Skeleton } from "@trieoh/ui-solid";
@@ -20,14 +21,6 @@ export function ProjectLayout(props: {
   const isNotFound = () =>
     httpStatus(projectQuery().error) === 404 ||
     httpStatus(projectQuery().error) === 403;
-
-  const backTarget = () =>
-    props.organizationId
-      ? {
-          to: "/admin/$organizationID" as const,
-          params: { organizationID: props.organizationId },
-        }
-      : { to: "/admin/projects" as const };
 
   return (
     <Show
@@ -68,7 +61,7 @@ export function ProjectLayout(props: {
           </p>
           <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
             <Link
-              {...backTarget()}
+              {...workspaceLink(props.organizationId)}
               class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
             >
               <ArrowLeft class="size-3.5" aria-hidden="true" />

@@ -19,11 +19,11 @@ export function syncProjectCaches(
   organizationId?: string,
 ) {
   queryClient.setQueryData(projectKeys.detail(project.id), project);
-  queryClient.setQueriesData<Project[]>(
-    { queryKey: projectKeys.lists() },
-    (prev) => upsertProject(prev, project),
-  );
-  const orgId = organizationId ?? project.organization_id;
+  const orgId = project.organization_id ?? organizationId;
+  queryClient.setQueryData<Project[]>(projectKeys.lists(), (projects) => {
+    if (!orgId) return upsertProject(projects, project);
+    return projects?.map((item) => (item.id === project.id ? project : item));
+  });
   if (orgId) {
     queryClient.setQueryData<Project[]>(
       organizationKeys.projects(orgId),

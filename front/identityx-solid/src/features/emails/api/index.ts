@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import { listEmailTemplates } from "@trieoh/identityx-api";
 import type { EffectiveEmailTemplate } from "@trieoh/identityx-api/schemas";
 import { emailKeys } from "./query-keys";
@@ -13,7 +14,7 @@ export function projectEmailTemplatesQueryOptions(projectId: string) {
       signal: AbortSignal;
     }): Promise<EffectiveEmailTemplate[]> => {
       const result = await listEmailTemplates(projectId, { signal });
-      if (result.status !== 200) throw result;
+      assertDataResponse(result);
       return result.data.items ?? [];
     },
   };

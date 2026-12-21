@@ -48,3 +48,11 @@ export function httpMessage(error: unknown): string | undefined {
 }
 
 export class PanelError extends Error {}
+
+export function actionError(
+  error: unknown,
+  fallback: string,
+  messages: Record<number, string>,
+) {
+  return httpMessage(error) ?? messages[httpStatus(error) ?? 0] ?? fallback;
+}

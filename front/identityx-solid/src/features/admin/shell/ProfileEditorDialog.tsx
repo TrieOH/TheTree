@@ -152,6 +152,11 @@ export function ProfileEditorDialog(props: {
     }
   }
 
+  const photoLabel = () => {
+    if (processing()) return "Preparing…";
+    if (dragging()) return "Drop photo here";
+    return photo() ? "Change photo" : "Add photo";
+  };
   return (
     <Dialog
       open
@@ -242,15 +247,7 @@ export function ProfileEditorDialog(props: {
               </span>
             </span>
             <span class="pointer-events-none grid min-w-0 gap-1">
-              <span class="font-medium">
-                {processing()
-                  ? "Preparing…"
-                  : dragging()
-                    ? "Drop photo here"
-                    : photo()
-                      ? "Change photo"
-                      : "Add photo"}
-              </span>
+              <span class="font-medium">{photoLabel()}</span>
               <span class="text-xs leading-relaxed text-muted-foreground">
                 <span class="hidden sm:block">Click or drop an image here</span>
                 PNG, JPEG or WebP · Up to 5 MB

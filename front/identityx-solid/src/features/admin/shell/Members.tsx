@@ -1,13 +1,8 @@
+import { changeMemberRole, transferWorkspace } from "../api/membership";
+import { MemberIdentity } from "./MemberIdentity";
+import { invitationKeys } from "../api/query-keys";
 import { Invitations } from "./Invitations";
-import {
-  updateOrganizationMemberRole,
-  updateProjectMemberRole,
-  leaveOrganization,
-  leaveProject,
-  transferOrganizationOwnership,
-} from "@trieoh/identityx-api";
-import { organizationKeys } from "@/features/organizations/api";
-import { projectKeys } from "@/features/projects/api";
+import { leaveOrganization, leaveProject } from "@trieoh/identityx-api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { httpMessage } from "./errors";
 import type {
@@ -16,12 +11,10 @@ import type {
 } from "@trieoh/identityx-api/schemas";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
-  Avatar,
   Badge,
   Button,
   Card,
   Combobox,
-  CopyButton,
   Dialog,
   Popover,
   toast,
@@ -100,14 +93,15 @@ export function Members(props: {
   }>();
   const isInherited = (item: MemberItem) =>
     "inherited" in item && Boolean(item.inherited);
-  const me = () => props.data.find((m) => m.actor_id === currentActorId());
+  const currentActorId = () => auth.profile()?.id;
+  const me = createMemo(() =>
+    props.data.find((member) => member.actor_id === currentActorId()),
+  );
   const manager = () => me()?.role === "owner" || me()?.role === "admin";
   function invite() {
-    const invitations = appQueryClient.getQueryData<unknown[]>([
-      "invitations",
-      props.organizationId,
-      props.projectId,
-    ]);
+    const invitations = appQueryClient.getQueryData<unknown[]>(
+      invitationKeys.scope(props.organizationId, props.projectId),
+    );
     if (invitations && invitations.length >= 50) {
       toast.error("Revoke a pending invitation first. The limit is 50.");
       return;
@@ -124,10 +118,6 @@ export function Members(props: {
         location.assign(redirect);
         return;
       }
-      const membersKey = props.projectId
-        ? projectKeys.members(props.projectId)
-        : organizationKeys.members(props.organizationId ?? "");
-      await appQueryClient.invalidateQueries({ queryKey: membersKey });
       toast.success("Membership updated.");
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not update membership.");
@@ -142,8 +132,6 @@ export function Members(props: {
     item.actor_id !== currentActorId() &&
     item.role.toLowerCase() !== "owner";
 
-  const currentActorId = () => auth.profile()?.id;
-
   const filteredData = createMemo(() => {
     const role = roleFilter();
     if (!role) return props.data;
@@ -154,96 +142,13 @@ export function Members(props: {
     (item.handle ? "@" + item.handle : undefined) || item.email || undefined;
   const handleOf = (item: MemberItem) => item.handle;
 
-  const memberCell = (item: MemberItem) => {
-    const displayName = () => nameOf(item);
-
-    const isMe = () => currentActorId() === item.actor_id;
-    const shortId = () =>
-      item.actor_id.length > 14
-        ? item.actor_id.slice(0, 8) + "…" + item.actor_id.slice(-4)
-        : item.actor_id;
-
-    return (
-      <div class="flex min-w-0 items-center gap-3">
-        <Avatar
-          size="md"
-          shape="pill"
-          name={item.handle || item.email || item.actor_id}
-          src={item.pfp_url || undefined}
-          class="size-9 border-accent/20 bg-accent/10 text-accent"
-        />
-        <div class="min-w-0 flex-1">
-          <Show
-            when={displayName()}
-            fallback={
-              <div class="flex items-center gap-1.5">
-                <span
-                  class="max-w-[30vw] truncate font-mono text-xs text-foreground"
-                  title={item.actor_id}
-                >
-                  {item.actor_id}
-                </span>
-                <Show when={isMe()}>
-                  <Badge variant="outline" shape="soft">
-                    you
-                  </Badge>
-                </Show>
-                <CopyButton
-                  size="sm"
-                  text={item.actor_id}
-                  label="Copy actor ID"
-                  copiedLabel="Copied"
-                  onCopied={() => toast.success("Actor ID copied")}
-                />
-              </div>
-            }
-          >
-            {(label) => (
-              <>
-                <div class="ix-member-label flex items-center gap-2">
-                  <span
-                    title={label()}
-                    class="truncate font-medium text-foreground"
-                  >
-                    {label()}
-                  </span>
-                  <Show when={isMe()}>
-                    <Badge variant="outline" shape="soft">
-                      you
-                    </Badge>
-                  </Show>
-                </div>
-                <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  <Show when={item.handle && item.email}>
-                    <span
-                      title={item.email ?? undefined}
-                      class="ix-member-email min-w-0 truncate"
-                    >
-                      {item.email}
-                    </span>
-                    <span class="shrink-0" aria-hidden="true">
-                      ·
-                    </span>
-                  </Show>
-                  <span class="inline-flex shrink-0 items-center gap-1 font-mono">
-                    <span title={item.actor_id}>{shortId()}</span>
-                    <CopyButton
-                      size="sm"
-                      class="size-6"
-                      text={item.actor_id}
-                      label="Copy actor ID"
-                      copiedLabel="Copied"
-                      onCopied={() => toast.success("Actor ID copied")}
-                    />
-                  </span>
-                </div>
-              </>
-            )}
-          </Show>
-        </div>
-      </div>
-    );
-  };
+  const memberCell = (item: MemberItem) => (
+    <MemberIdentity
+      member={item}
+      displayName={nameOf(item)}
+      isMe={currentActorId() === item.actor_id}
+    />
+  );
 
   const roleCell = (item: MemberItem) => {
     const canEditRole = () =>
@@ -346,11 +251,7 @@ export function Members(props: {
                     "?",
                 )
               )
-                void mutate(() =>
-                  transferOrganizationOwnership(orgId, {
-                    new_owner_id: item.actor_id,
-                  }),
-                );
+                void mutate(() => transferWorkspace(orgId, item.actor_id));
             }}
           >
             Transfer ownership
@@ -365,6 +266,52 @@ export function Members(props: {
     );
   };
 
+  const showGrid = () => props.onAdd && props.organization && manager();
+  const memberGrid = {
+    leading: () => <NewEntryCard kind="member" onClick={invite} />,
+    empty: (clearSearch: () => void) => {
+      const clear = () => {
+        clearSearch();
+        setRoleFilter("");
+      };
+      return (
+        <DirectoryEmptyState
+          icon={<Users class="size-6 text-accent" />}
+          title="No members yet"
+          description="Invite someone to this organization."
+          plural="members"
+          actionLabel="Invite by email"
+          create={invite}
+          clearLabel={roleFilter() ? "Clear filters" : "Clear search"}
+          clear={props.data.length ? clear : undefined}
+        />
+      );
+    },
+    card: (item: MemberItem) => (
+      <Card class={directoryCardLayout}>
+        <div class="grid min-w-0 items-center px-4 py-2">
+          {memberCell(item)}
+        </div>
+        <div class={directoryCardFooter + " flex-wrap"}>
+          {roleCell(item)}
+          <div class="flex items-center gap-2">
+            <span>Joined {date(item.joined_at)}</span>
+            <Show when={canRemove(item)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label="Remove member"
+                class="text-destructive hover:text-destructive"
+                onClick={() => setRemoving(item)}
+              >
+                <Trash2 class="size-4" aria-hidden="true" />
+              </Button>
+            </Show>
+          </div>
+        </div>
+      </Card>
+    ),
+  };
   return (
     <>
       <Show when={manager()}>
@@ -424,140 +371,93 @@ export function Members(props: {
         }
       >
         <Records<MemberItem>
-        title={props.organization ? "Organization members" : "Members"}
-        hideHeading={props.hideHeading || manager()}
-        tableClass="ix-compact-records ix-members"
-        createAction={
-          !props.organization &&
-          props.onAdd &&
-          (manager() || !props.data.length)
-            ? { label: "Invite by email", onClick: invite }
-            : undefined
-        }
-        data={filteredData()}
-        grid={
-          props.onAdd && props.organization && manager()
-            ? {
-                leading: () => <NewEntryCard kind="member" onClick={invite} />,
-                empty: (clearSearch) => (
-                  <DirectoryEmptyState
-                    icon={<Users class="size-6 text-accent" />}
-                    title="No members yet"
-                    description="Invite someone to this organization."
-                    plural="members"
-                    actionLabel="Invite by email"
-                    create={invite}
-                    clearLabel={roleFilter() ? "Clear filters" : "Clear search"}
-                    clear={
-                      props.data.length
-                        ? () => {
-                            clearSearch();
-                            setRoleFilter("");
-                          }
-                        : undefined
-                    }
-                  />
+          title={props.organization ? "Organization members" : "Members"}
+          hideHeading={props.hideHeading || manager()}
+          tableClass="ix-compact-records ix-members"
+          createAction={
+            !props.organization &&
+            props.onAdd &&
+            (manager() || !props.data.length)
+              ? { label: "Invite by email", onClick: invite }
+              : undefined
+          }
+          data={filteredData()}
+          grid={showGrid() ? memberGrid : undefined}
+          filterKey={roleFilter()}
+          filterFields={[
+            "actor_id",
+            "role",
+            (item) => nameOf(item) ?? "",
+            (item) => handleOf(item) ?? "",
+          ]}
+          actions={
+            props.data.length > 0 && (
+              <Combobox
+                aria-label="Filter by role"
+                placeholder="All roles"
+                class="w-36"
+                options={roleFilterOptions}
+                value={roleFilter()}
+                onChange={(value) => setRoleFilter(value ?? "")}
+              />
+            )
+          }
+          sortFields={[
+            {
+              key: "actor_id",
+              label: "Member",
+              ascLabel: "A to Z",
+              descLabel: "Z to A",
+              comparator: (a, b) =>
+                (nameOf(a) ?? a.actor_id).localeCompare(
+                  nameOf(b) ?? b.actor_id,
                 ),
-                card: (item) => (
-                  <Card class={directoryCardLayout}>
-                    <div class="grid min-w-0 items-center px-4 py-2">
-                      {memberCell(item)}
-                    </div>
-                    <div class={directoryCardFooter + " flex-wrap"}>
-                      {roleCell(item)}
-                      <div class="flex items-center gap-2">
-                        <span>Joined {date(item.joined_at)}</span>
-                        <Show when={canRemove(item)}>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label="Remove member"
-                            class="text-destructive hover:text-destructive"
-                            onClick={() => setRemoving(item)}
-                          >
-                            <Trash2 class="size-4" aria-hidden="true" />
-                          </Button>
-                        </Show>
-                      </div>
-                    </div>
-                  </Card>
-                ),
-              }
-            : undefined
-        }
-        filterKey={roleFilter()}
-        filterFields={[
-          "actor_id",
-          "role",
-          (item) => nameOf(item) ?? "",
-          (item) => handleOf(item) ?? "",
-        ]}
-        actions={
-          props.data.length > 0 && (
-            <Combobox
-              aria-label="Filter by role"
-              placeholder="All roles"
-              class="w-36"
-              options={roleFilterOptions}
-              value={roleFilter()}
-              onChange={(value) => setRoleFilter(value ?? "")}
-            />
-          )
-        }
-        sortFields={[
-          {
-            key: "actor_id",
-            label: "Member",
-            ascLabel: "A to Z",
-            descLabel: "Z to A",
-            comparator: (a, b) =>
-              (nameOf(a) ?? a.actor_id).localeCompare(nameOf(b) ?? b.actor_id),
-          },
-          { key: "role", label: "Role" },
-          {
-            key: "joined_at",
-            label: "Joined",
-            ascLabel: "Oldest first",
-            descLabel: "Newest first",
-          },
-        ]}
-        columns={[
-          {
-            id: "member",
-            header: "Member",
-            cell: memberCell,
-          },
-          {
-            id: "role",
-            header: "Role",
-            cell: roleCell,
-          },
-          {
-            id: "joined",
-            header: "Joined",
-            class: "text-muted-foreground",
-            cell: (item) => date(item.joined_at),
-          },
-          {
-            id: "actions",
-            header: "",
-            class: "w-px whitespace-nowrap text-right",
-            cell: (item) => (
-              <Show when={canRemove(item)}>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label="Remove member"
-                  class="text-destructive hover:text-destructive"
-                  onClick={() => setRemoving(item)}
-                >
-                  <Trash2 class="size-4" aria-hidden="true" />
-                </Button>
-              </Show>
-            ),
-          },
-        ]}
-      />
+            },
+            { key: "role", label: "Role" },
+            {
+              key: "joined_at",
+              label: "Joined",
+              ascLabel: "Oldest first",
+              descLabel: "Newest first",
+            },
+          ]}
+          columns={[
+            {
+              id: "member",
+              header: "Member",
+              cell: memberCell,
+            },
+            {
+              id: "role",
+              header: "Role",
+              cell: roleCell,
+            },
+            {
+              id: "joined",
+              header: "Joined",
+              class: "text-muted-foreground",
+              cell: (item) => date(item.joined_at),
+            },
+            {
+              id: "actions",
+              header: "",
+              class: "w-px whitespace-nowrap text-right",
+              cell: (item) => (
+                <Show when={canRemove(item)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Remove member"
+                    class="text-destructive hover:text-destructive"
+                    onClick={() => setRemoving(item)}
+                  >
+                    <Trash2 class="size-4" aria-hidden="true" />
+                  </Button>
+                </Show>
+              ),
+            },
+          ]}
+        />
       </Show>
       <Show
         when={me() && !isInherited(me()!) && props.ownerId !== currentActorId()}
@@ -615,17 +515,9 @@ export function Members(props: {
                   disabled={busy()}
                   onClick={() => {
                     const { member, role } = pending();
-                    const projectId = props.projectId;
-                    const orgId = props.organizationId!;
                     setRoleChange(undefined);
                     void mutate(() =>
-                      projectId
-                        ? updateProjectMemberRole(projectId, member.actor_id, {
-                            role,
-                          })
-                        : updateOrganizationMemberRole(orgId, member.actor_id, {
-                            role,
-                          }),
+                      changeMemberRole(props, member.actor_id, role),
                     );
                   }}
                 >

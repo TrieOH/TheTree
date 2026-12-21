@@ -57,7 +57,7 @@ export function Records<T>(props: {
       }
       caption={props.title}
       leadingRow={
-        props.createAction ? (
+        props.createAction && (
           <>
             <button
               type="button"
@@ -78,12 +78,53 @@ export function Records<T>(props: {
               </div>
             </Show>
           </>
-        ) : undefined
+        )
       }
       items={rows}
       columns={props.columns}
     />
   );
+  function renderItems(rows: T[]) {
+    const grid = props.grid;
+    if (!grid) return renderTable(rows);
+    return (
+      <>
+        {grid.leading()}
+        <For keyed each={rows}>
+          {(item) => <>{grid.card(item)}</>}
+        </For>
+      </>
+    );
+  }
+
+  function emptyState() {
+    if (props.grid) return props.grid.empty(() => setQuery(""));
+    if (props.createAction) return renderTable([]);
+    return (
+      <div
+        role="status"
+        class="relative isolate overflow-hidden rounded-xl border border-border bg-card"
+      >
+        <img
+          src={fingerprint}
+          alt=""
+          class="pointer-events-none absolute -right-14 -z-10 w-80 rotate-12 opacity-20 sm:right-2 sm:opacity-40"
+        />
+        <EmptyState
+          variant="plain"
+          glow={false}
+          class="px-5 py-12 sm:py-16 [&_h3]:font-heading"
+          title={emptyTitle()}
+          description={
+            query().trim() || searchable()
+              ? "Try another search or filter."
+              : props.empty
+          }
+        />
+      </div>
+    );
+  }
+
   return (
     <section>
       <PaginatedContainer<T>
@@ -109,47 +150,8 @@ export function Records<T>(props: {
         maxRows={(columns) => (columns === 1 ? 6 : 3)}
         reservedGridSlots={props.grid ? 1 : 0}
         itemLabel={props.title.toLowerCase()}
-        renderItems={(rows) =>
-          props.grid ? (
-            <>
-              {props.grid.leading()}
-              <For keyed each={rows}>
-                {(item) => <>{props.grid!.card(item)}</>}
-              </For>
-            </>
-          ) : (
-            renderTable(rows)
-          )
-        }
-        emptyState={
-          props.grid ? (
-            props.grid.empty(() => setQuery(""))
-          ) : props.createAction ? (
-            renderTable([])
-          ) : (
-            <div
-              role="status"
-              class="relative isolate overflow-hidden rounded-xl border border-border bg-card"
-            >
-              <img
-                src={fingerprint}
-                alt=""
-                class="pointer-events-none absolute -right-14 -z-10 w-80 rotate-12 opacity-20 sm:right-2 sm:opacity-40"
-              />
-              <EmptyState
-                variant="plain"
-                glow={false}
-                class="px-5 py-12 sm:py-16 [&_h3]:font-heading"
-                title={emptyTitle()}
-                description={
-                  query().trim() || searchable()
-                    ? "Try another search or filter."
-                    : props.empty
-                }
-              />
-            </div>
-          )
-        }
+        renderItems={renderItems}
+        emptyState={emptyState()}
       />
     </section>
   );

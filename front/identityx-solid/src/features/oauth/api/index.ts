@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import { listProjectOAuthProviders } from "@trieoh/identityx-api";
 import type { OAuthProviderOutput } from "@trieoh/identityx-api/schemas";
 import { oauthKeys } from "./query-keys";
@@ -13,7 +14,7 @@ export function projectOAuthProvidersQueryOptions(projectId: string) {
       signal: AbortSignal;
     }): Promise<OAuthProviderOutput[]> => {
       const result = await listProjectOAuthProviders(projectId, { signal });
-      if (result.status !== 200) throw result;
+      assertDataResponse(result);
       return result.data.items ?? [];
     },
   };

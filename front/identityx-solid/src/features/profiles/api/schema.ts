@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import {
   batchGetProjectProfiles,
   getProjectProfileSchema,
@@ -48,7 +49,7 @@ export function projectProfileSchemaQueryOptions(projectId: string) {
     }): Promise<ProjectProfileSchema | null> => {
       try {
         const result = await getProjectProfileSchema(projectId, { signal });
-        if (result.status !== 200) throw result;
+        assertDataResponse(result);
         return result.data;
       } catch (error) {
         if (httpStatus(error) === 404) return null;

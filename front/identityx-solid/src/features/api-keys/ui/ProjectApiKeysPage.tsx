@@ -5,10 +5,15 @@ import { createSignal, Show } from "solid-js";
 import Ban from "~icons/lucide/ban";
 import { Panel } from "@/features/admin/shell/Panel";
 import { date, Records } from "@/features/admin/shell/Records";
-import { CreateAccessDialog } from "@/features/projects/ui/CreateAccessDialog";
-import { appQueryClient } from "@/shared/lib/query-client";
-import { apiKeyKeys, projectApiKeysQueryOptions } from "../api";
+import { CreateApiKeyDialog } from "./CreateApiKeyDialog";
+import { projectApiKeysQueryOptions } from "../api";
 import { RevokeApiKeyDialog } from "./RevokeApiKeyDialog";
+
+const statusVariants = {
+  Active: "success",
+  Revoked: "destructive",
+  Expired: "secondary",
+} as const;
 
 const statusFilterOptions = [
   { value: "", label: "All statuses" },
@@ -112,17 +117,7 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
                 cell: (item) => {
                   const status = keyStatus(item);
                   return (
-                    <Badge
-                      variant={
-                        status === "Active"
-                          ? "success"
-                          : status === "Revoked"
-                            ? "destructive"
-                            : "secondary"
-                      }
-                    >
-                      {status}
-                    </Badge>
+                    <Badge variant={statusVariants[status]}>{status}</Badge>
                   );
                 },
               },
@@ -157,15 +152,9 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
 
       <Show keyed when={creating() && props.projectId}>
         {(projectId) => (
-          <CreateAccessDialog
-            kind="API key"
+          <CreateApiKeyDialog
             projectId={projectId}
             close={() => setCreating(false)}
-            refresh={() =>
-              void appQueryClient.invalidateQueries({
-                queryKey: apiKeyKeys.project(projectId),
-              })
-            }
           />
         )}
       </Show>

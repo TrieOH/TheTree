@@ -1,3 +1,5 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
+import { refreshMembership } from "../api/invitations";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import {
   acceptInvitationByToken,
@@ -27,7 +29,7 @@ export function InvitePage() {
     }
     void previewInvitation({ token })
       .then((r) => {
-        if (r.status !== 200) throw r;
+        assertDataResponse(r);
         setInvite(r.data);
       })
       .catch(() => setError("This invitation is unavailable or has expired."));
@@ -44,7 +46,8 @@ export function InvitePage() {
     setError("");
     try {
       const result = await acceptInvitationByToken({ token });
-      if (result.status !== 200) throw result;
+      assertDataResponse(result);
+      await refreshMembership(result.data);
       const { project_id: projectID, organization_id: organizationID } =
         result.data;
       if (projectID) {
@@ -82,13 +85,11 @@ export function InvitePage() {
           when={invite()}
           fallback={
             <div class="p-6 text-center text-sm text-muted-foreground">
-              {error() ? (
+              <Show when={error()} fallback="Loading invitation…">
                 <p role="alert" class="text-destructive">
                   {error()}
                 </p>
-              ) : (
-                "Loading invitation…"
-              )}
+              </Show>
             </div>
           }
         >

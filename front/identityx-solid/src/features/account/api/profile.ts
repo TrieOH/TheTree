@@ -26,11 +26,18 @@ export function useAccountProfile() {
     },
   }));
   function updated(data: AccountProfile) {
+    const previous = query().data;
     appQueryClient.setQueryData(queryKey, data);
-    void appQueryClient.invalidateQueries({ queryKey: profileKeys.all });
     void appQueryClient.invalidateQueries({
-      queryKey: profileKeys.publicProfiles(false),
+      queryKey: profileKeys.batch([]),
+      predicate: (entry) => entry.queryKey.includes(id),
     });
+    for (const handle of new Set([previous?.handle, data.handle])) {
+      if (handle)
+        void appQueryClient.invalidateQueries({
+          queryKey: profileKeys.publicProfile(false, handle),
+        });
+    }
   }
   async function setVisibility(visible: boolean) {
     const current = query().data;

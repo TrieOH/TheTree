@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import {
   getProject,
   listActors,
@@ -25,7 +26,7 @@ export function projectQueryOptions(projectId: string, org?: string) {
     queryKey: projectKeys.detail(projectId),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Project> => {
       const result = await getProject(projectId, { signal });
-      if (result.status !== 200) throw result;
+      assertDataResponse(result);
       return result.data;
     },
     initialData: () =>
@@ -46,7 +47,7 @@ export function projectsQueryOptions() {
       signal: AbortSignal;
     }): Promise<Project[]> => {
       const result = await listProjects(undefined, { signal });
-      if (result.status !== 200) throw new Error("Could not load projects.");
+      assertDataResponse(result);
       return result.data.items;
     },
   };
@@ -57,7 +58,7 @@ export function projectActorsQueryOptions(projectId: string) {
     queryKey: projectKeys.actors(projectId),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Actor[]> => {
       const result = await listActors(projectId, { signal });
-      if (result.status !== 200) throw new Error("Could not load actors.");
+      assertDataResponse(result);
       return result.data.items;
     },
   };
@@ -72,7 +73,7 @@ export function projectMembersQueryOptions(projectId: string) {
       signal: AbortSignal;
     }): Promise<ProjectMember[]> => {
       const result = await listProjectMembers(projectId, { signal });
-      if (result.status !== 200) throw new Error("Could not load members.");
+      assertDataResponse(result);
       return result.data.items;
     },
   };

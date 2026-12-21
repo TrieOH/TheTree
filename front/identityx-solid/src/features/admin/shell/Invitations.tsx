@@ -1,3 +1,5 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
+import { syncPendingInvitation } from "../api/invitations";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
   listOrganizationInvitations,
@@ -31,6 +33,7 @@ const MAX_PENDING_INVITATIONS = 50;
 
 const roleFilterOptions = [
   { value: "", label: "All roles" },
+  { value: "owner", label: "Owner" },
   { value: "admin", label: "Admin" },
   { value: "member", label: "Member" },
 ];
@@ -55,7 +58,7 @@ export function Invitations(props: {
         : await listOrganizationInvitations(props.organizationId!, {
             status: "pending",
           });
-      if (r.status !== 200) throw r;
+      assertDataResponse(r);
       return r.data.items;
     },
   }));
@@ -64,10 +67,12 @@ export function Invitations(props: {
     if (busyId()) return;
     setBusyId(id);
     try {
-      if (props.projectId) await resendProjectInvitation(props.projectId, id);
-      else await resendOrganizationInvitation(props.organizationId!, id);
+      const result = props.projectId
+        ? await resendProjectInvitation(props.projectId, id)
+        : await resendOrganizationInvitation(props.organizationId!, id);
+      assertDataResponse(result);
+      await syncPendingInvitation(result.data);
       toast.success("Invitation resent.");
-      await query().refetch();
     } catch (e) {
       toast.error(httpMessage(e) ?? "Could not resend invitation.");
     } finally {

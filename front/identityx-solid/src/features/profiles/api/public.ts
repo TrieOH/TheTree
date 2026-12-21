@@ -1,10 +1,14 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import {
   getProfileByHandle,
   listPublicOrgProjects,
 } from "@trieoh/identityx-api";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { profileKeys } from "./query-keys";
-import { organizationProjectsQueryOptions, organizationsQueryOptions } from "@/features/organizations/api";
+import {
+  organizationProjectsQueryOptions,
+  organizationsQueryOptions,
+} from "@/features/organizations/api";
 import { projectsQueryOptions } from "@/features/projects/api";
 import { profileFields } from "./fields";
 import { handlePattern } from "./handle";
@@ -15,16 +19,18 @@ const networks: Record<string, string> = {
   linkedin: "linkedin.com/in/",
   youtube: "youtube.com/@",
 };
+
+function networkPrefix(network: string, organization: boolean) {
+  const company = organization && network === "linkedin";
+  return company ? "linkedin.com/company/" : networks[network];
+}
+
 function url(value: string, network?: string, organization = false) {
   if (!value.trim()) return;
   const raw = value.trim();
   try {
-    const prefix =
-      network && /^[\w@.-]+$/.test(raw)
-        ? network === "linkedin" && organization
-          ? "linkedin.com/company/"
-          : networks[network]
-        : "";
+    const handle = network && /^[\w@.-]+$/.test(raw);
+    const prefix = handle ? networkPrefix(network, organization) : "";
     const link = new URL(
       /^https?:\/\//i.test(raw)
         ? raw
@@ -81,7 +87,7 @@ export function publicProjectsQuery(handle: string, organization: boolean) {
     enabled: organization && handlePattern.test(handle),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const result = await listPublicOrgProjects(handle, { signal });
-      if (result.status !== 200) throw result;
+      assertDataResponse(result);
       return result.data.items;
     },
   };

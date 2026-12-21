@@ -1,44 +1,8 @@
+import { parseSchemaJson } from "../model/schema-json";
+import { tokenizeJson } from "../model/tokenize-json";
 import { Badge, Button, cn, CopyButton } from "@trieoh/ui-solid";
 import { createMemo, Show } from "solid-js";
 import WandSparkles from "~icons/lucide/wand-sparkles";
-
-interface HighlightToken {
-  text: string;
-  cls: string;
-}
-
-const TOKEN_RE =
-  /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|[{}[\],:])/g;
-
-function tokenizeJson(code: string): HighlightToken[] {
-  const tokens: HighlightToken[] = [];
-  let last = 0;
-  for (const match of code.matchAll(TOKEN_RE)) {
-    const idx = match.index ?? 0;
-    if (idx > last) {
-      tokens.push({ text: code.slice(last, idx), cls: "" });
-    }
-    const raw = match[0];
-    let cls = "text-muted-foreground";
-    if (raw.startsWith('"')) {
-      cls = match[2]
-        ? "text-sky-400 light:text-sky-700"
-        : "text-emerald-400 light:text-emerald-700";
-    } else if (raw === "true" || raw === "false") {
-      cls = "text-amber-400 light:text-amber-700";
-    } else if (raw === "null") {
-      cls = "text-rose-400 light:text-rose-700";
-    } else if (/^-?\d/.test(raw)) {
-      cls = "text-violet-400 light:text-violet-700";
-    }
-    tokens.push({ text: raw, cls });
-    last = idx + raw.length;
-  }
-  if (last < code.length) {
-    tokens.push({ text: code.slice(last), cls: "" });
-  }
-  return tokens;
-}
 
 export function JsonEditor(props: {
   value: string;
@@ -49,20 +13,7 @@ export function JsonEditor(props: {
   let preRef: HTMLPreElement | undefined;
   let gutterRef: HTMLDivElement | undefined;
 
-  const validation = createMemo(() => {
-    try {
-      const parsed = JSON.parse(props.value) as unknown;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return { valid: false, message: "Root value must be a JSON object." };
-      }
-      return { valid: true, message: "" };
-    } catch (err) {
-      return {
-        valid: false,
-        message: err instanceof Error ? err.message : "Invalid JSON",
-      };
-    }
-  });
+  const validation = createMemo(() => parseSchemaJson(props.value));
 
   const lineCount = createMemo(() => props.value.split("\n").length);
   const tokens = createMemo(() => tokenizeJson(props.value));
@@ -78,12 +29,8 @@ export function JsonEditor(props: {
   }
 
   function format() {
-    try {
-      const parsed = JSON.parse(props.value) as unknown;
-      props.onInput(JSON.stringify(parsed, null, 2));
-    } catch {
-      // Validation badge already shows the syntax error.
-    }
+    const parsed = validation();
+    if (parsed.valid) props.onInput(JSON.stringify(parsed.value, null, 2));
   }
 
   function handleKeyDown(

@@ -13,14 +13,20 @@ import Building from "~icons/lucide/building-2";
 import Layers from "~icons/lucide/layers";
 import { DirectoryEmptyState } from "./DirectoryEmptyState";
 
-import { CreateDialog, type DirectoryProps } from "./CreateDialog";
+import { CreateProjectDialog } from "@/features/projects/ui/CreateProjectDialog";
+import { CreateOrganizationDialog } from "@/features/organizations/ui/CreateOrganizationDialog";
+
+type DirectoryProps = {
+  kind: "organization" | "project";
+  organizationId?: string;
+};
 import type { QueryObserverResult } from "@tanstack/query-core";
 import { Panel } from "../shell/Panel";
 
 export function DirectoryPage<T extends Entry>(props: {
   kind: DirectoryProps["kind"];
   query: () => QueryObserverResult<T[], Error>;
-  reload: () => void;
+  reload?: () => void;
 }) {
   const orgs = () => props.kind === "organization";
   const pattern = createMemo(() => artwork(props.kind));
@@ -62,43 +68,43 @@ export function DirectoryPage<T extends Entry>(props: {
 export function Directory(
   props: DirectoryProps & {
     items: Entry[];
-    reload: () => void;
+    reload?: () => void;
   },
 ) {
   const orgs = () => props.kind === "organization";
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
 
-  const title = () =>
-    orgs()
-      ? "Organizations"
-      : props.organizationId
-        ? "Organization projects"
-        : "Projects";
+  const projectTitle = () =>
+    props.organizationId ? "Organization projects" : "Projects";
+  const title = () => (orgs() ? "Organizations" : projectTitle());
+  const description = () => {
+    if (orgs()) return "Group projects and manage access for your team.";
+    return props.organizationId
+      ? "Create the first project for this organization."
+      : "Connect your app to IdentityX with a new project.";
+  };
   const create = () => setOpen(true);
   const emptyState = (filtered: boolean) => (
     <DirectoryEmptyState
       icon={
-        orgs() ? (
+        <Show when={orgs()} fallback={<Layers class="size-6 text-accent" />}>
           <Building class="size-6 text-accent" />
-        ) : (
-          <Layers class="size-6 text-accent" />
-        )
+        </Show>
       }
       title={orgs() ? "No organizations yet" : "No projects yet"}
-      description={
-        orgs()
-          ? "Group projects and manage access for your team."
-          : props.organizationId
-            ? "Create the first project for this organization."
-            : "Connect your app to IdentityX with a new project."
-      }
+      description={description()}
       plural={orgs() ? "organizations" : "projects"}
       actionLabel={"New " + props.kind}
       create={create}
       clear={filtered ? () => setQuery("") : undefined}
     />
   );
+  function onCreated() {
+    setQuery("");
+    props.reload?.();
+  }
+
   return (
     <section>
       <Show when={props.items.length} fallback={emptyState(false)}>
@@ -155,15 +161,21 @@ export function Directory(
         />
       </Show>
       <Show when={open()}>
-        <CreateDialog
-          {...props}
-          close={() => setOpen(false)}
-          created={() => {
-            setQuery("");
-            setOpen(false);
-            props.reload();
-          }}
-        />
+        <Show
+          when={orgs()}
+          fallback={
+            <CreateProjectDialog
+              organizationId={props.organizationId}
+              close={() => setOpen(false)}
+              created={onCreated}
+            />
+          }
+        >
+          <CreateOrganizationDialog
+            close={() => setOpen(false)}
+            created={onCreated}
+          />
+        </Show>
       </Show>
     </section>
   );

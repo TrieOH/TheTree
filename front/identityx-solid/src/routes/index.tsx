@@ -152,11 +152,9 @@ function Home() {
               aria-controls="sections"
               onClick={() => setOpen(!open())}
             >
-              {open() ? (
+              <Show when={open()} fallback={<Menu width={22} height={22} />}>
                 <X width={22} height={22} />
-              ) : (
-                <Menu width={22} height={22} />
-              )}
+              </Show>
             </button>
           </div>
         </div>

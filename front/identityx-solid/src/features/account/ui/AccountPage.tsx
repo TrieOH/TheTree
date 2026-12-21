@@ -1,3 +1,4 @@
+import { workspaceLink } from "@/shared/lib/workspace-search";
 import { Link } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { Avatar } from "@trieoh/ui-solid";
@@ -12,7 +13,7 @@ import { Privacy } from "./Privacy";
 export function AccountPage(props: { organizationId?: string }) {
   const { isInitializing, isAuthenticated } = useAuth();
   return (
-    <main class="ix min-h-svh bg-background font-body text-foreground">
+    <main class="ix ix-admin min-h-svh bg-background font-body text-foreground">
       <PageHeader organizationId={props.organizationId} />
       <Show when={!isInitializing()}>
         <Show
@@ -41,12 +42,7 @@ function Preferences(props: { organizationId?: string }) {
     <div class="mx-auto grid max-w-5xl items-start gap-7 px-4 py-7 sm:px-7 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 md:py-12">
       <aside class="space-y-5 md:sticky md:top-8">
         <Link
-          {...(props.organizationId
-            ? {
-                to: "/admin/$organizationID" as const,
-                params: { organizationID: props.organizationId },
-              }
-            : { to: "/admin/projects" as const })}
+          {...workspaceLink(props.organizationId)}
           class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft class="size-3.5" aria-hidden="true" />
@@ -75,7 +71,7 @@ function Preferences(props: { organizationId?: string }) {
         </div>
         <nav
           aria-label="Account settings"
-          class="grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 md:grid-cols-1 md:border-none md:bg-transparent md:p-0"
+          class="grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1 md:grid-cols-1 md:border-none md:bg-transparent md:p-0"
         >
           <button
             class="ix-setting-tab"

@@ -2,14 +2,7 @@ import { useQuery } from "@trieoh/front-core-solid";
 import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
 import { postProjectTos, putProjectTos } from "@trieoh/identityx-api";
 import type { ProjectTos } from "@trieoh/identityx-api/schemas";
-import {
-  Avatar,
-  Badge,
-  Button,
-  cn,
-  CopyButton,
-  toast,
-} from "@trieoh/ui-solid";
+import { Avatar, Badge, Button, cn, CopyButton, toast } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
 import Eye from "~icons/lucide/eye";
@@ -45,9 +38,9 @@ function renderTosPreview(content: string): string {
   const body = isHtml
     ? content
     : content
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;");
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
   return `<!doctype html><html><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;line-height:1.65;color:#18181b;margin:0;font-size:14px;${isHtml ? "" : "white-space:pre-wrap;"}">${body}</body></html>`;
 }
 
@@ -335,9 +328,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                   <Save class="size-3.5" aria-hidden="true" />
                   {saving()
                     ? "Publishing..."
-                    : serverTos()
-                      ? `Publish v${serverTos()!.version + 1}`
-                      : "Publish v1"}
+                    : `Publish v${(serverTos()?.version ?? 0) + 1}`}
                 </Button>
               </div>
             </div>
@@ -378,7 +369,9 @@ export function ProjectTosPage(props: { projectId: string }) {
                               {label}
                             </p>
                             <div class="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                              <span>sha256:{item.content_hash.slice(0, 12)}…</span>
+                              <span>
+                                sha256:{item.content_hash.slice(0, 12)}…
+                              </span>
                               <CopyButton
                                 text={item.content_hash}
                                 label="Copy content hash"

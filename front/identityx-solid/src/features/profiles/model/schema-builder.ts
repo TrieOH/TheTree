@@ -1,3 +1,10 @@
+import { Match } from "effect";
+
+const fieldType = Match.type<string>().pipe(
+  Match.whenOr("number", "integer", () => "number" as const),
+  Match.when("boolean", () => "boolean" as const),
+  Match.orElse(() => "string" as const),
+);
 export type SchemaFieldType = "string" | "number" | "boolean" | "enum";
 
 export interface SchemaField {
@@ -83,7 +90,9 @@ export function fieldsFromJsonSchema(
   if (!properties || typeof properties !== "object") return [];
   const requiredSet = new Set(
     Array.isArray(schema.required)
-      ? schema.required.filter((item): item is string => typeof item === "string")
+      ? schema.required.filter(
+          (item): item is string => typeof item === "string",
+        )
       : [],
   );
 
@@ -95,14 +104,7 @@ export function fieldsFromJsonSchema(
       ? prop.enum.map((v) => String(v))
       : [];
     const rawType = typeof prop.type === "string" ? prop.type : "string";
-    const type: SchemaFieldType =
-      enumValues.length > 0
-        ? "enum"
-        : rawType === "number" || rawType === "integer"
-          ? "number"
-          : rawType === "boolean"
-            ? "boolean"
-            : "string";
+    const type = enumValues.length ? "enum" : fieldType(rawType);
 
     fields.push({
       id: createFieldId(),

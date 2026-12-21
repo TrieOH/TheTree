@@ -21,13 +21,14 @@ import { artwork } from "../artwork";
 
 import { httpStatus } from "@/features/admin/shell/errors";
 
-const socialLinks: Partial<Record<string, { label: string; icon: Component }>> = {
-  github: { label: "GitHub", icon: Github },
-  x: { label: "X", icon: Twitter },
-  instagram: { label: "Instagram", icon: Instagram },
-  linkedin: { label: "LinkedIn", icon: Linkedin },
-  youtube: { label: "YouTube", icon: Youtube },
-};
+const socialLinks: Partial<Record<string, { label: string; icon: Component }>> =
+  {
+    github: { label: "GitHub", icon: Github },
+    x: { label: "X", icon: Twitter },
+    instagram: { label: "Instagram", icon: Instagram },
+    linkedin: { label: "LinkedIn", icon: Linkedin },
+    youtube: { label: "YouTube", icon: Youtube },
+  };
 
 async function share() {
   try {
@@ -58,6 +59,14 @@ export function PublicProfile(props: {
   const pattern = createMemo(() => artwork(props.handle));
   const missing = () =>
     query().data === null || httpStatus(query().error) === 404;
+  const missingLabel = () =>
+    props.organization ? "Organization not found" : "Profile not found";
+  const projectMessage = () => {
+    if (projects().isError) return "Could not load projects.";
+    return projects().isPending
+      ? "Loading projects…"
+      : "No public projects yet.";
+  };
   return (
     <div class="ix min-h-svh bg-background font-body text-foreground">
       <PageHeader />
@@ -71,11 +80,7 @@ export function PublicProfile(props: {
                 fallback={<p role="status">Loading profile…</p>}
               >
                 <h1 class="text-xl font-semibold">
-                  {missing()
-                    ? props.organization
-                      ? "Organization not found"
-                      : "Profile not found"
-                    : "Could not load profile"}
+                  {missing() ? missingLabel() : "Could not load profile"}
                 </h1>
                 <Show
                   when={missing()}
@@ -204,7 +209,9 @@ export function PublicProfile(props: {
                                 title={label}
                               >
                                 <span aria-hidden="true">
-                                  <Dynamic component={social?.icon ?? ArrowUpRight} />
+                                  <Dynamic
+                                    component={social?.icon ?? ArrowUpRight}
+                                  />
                                 </span>
                               </a>
                             );
@@ -227,11 +234,7 @@ export function PublicProfile(props: {
                         each={projects().data}
                         fallback={
                           <p class="col-span-full rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                            {projects().isError
-                              ? "Could not load projects."
-                              : projects().isPending
-                                ? "Loading projects…"
-                                : "No public projects yet."}
+                            {projectMessage()}
                           </p>
                         }
                       >

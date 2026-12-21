@@ -12,7 +12,7 @@ import { organizationKeys } from "@/features/organizations/api/query-keys";
 import { projectKeys } from "@/features/projects/api/query-keys";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { accessInput } from "./AccessFields";
-import { httpMessage, httpStatus } from "./errors";
+import { actionError } from "./errors";
 
 export type MemberItem = ProjectMember | OrganizationMember;
 
@@ -39,30 +39,37 @@ export function RemoveMemberDialog(props: {
     const actorId = props.member.actor_id;
     try {
       const body = { actor_email: targetEmail };
-      if (props.projectId) {
-        await removeProjectMember(props.projectId, body);
-        appQueryClient.setQueryData<ProjectMember[]>(
-          projectKeys.members(props.projectId),
-          (prev) => prev?.filter((item) => item.actor_id !== actorId) ?? [],
+      const { projectId, organizationId } = props;
+      if (!projectId && !organizationId) throw new Error("Missing workspace.");
+      const queryKey = projectId
+        ? projectKeys.members(projectId)
+        : organizationKeys.members(organizationId!);
+      const memberEmail = props.member.email;
+      if (
+        memberEmail &&
+        memberEmail.toLowerCase() !== targetEmail.toLowerCase()
+      ) {
+        toast.error("Enter the selected member’s email address.");
+        return;
+      }
+      if (projectId) await removeProjectMember(projectId, body);
+      else await removeOrganizationMember(organizationId!, body);
+      await appQueryClient.cancelQueries({ queryKey, exact: true });
+      if (memberEmail) {
+        appQueryClient.setQueryData<MemberItem[]>(queryKey, (items) =>
+          items?.filter((item) => item.actor_id !== actorId),
         );
-      } else if (props.organizationId) {
-        await removeOrganizationMember(props.organizationId, body);
-        appQueryClient.setQueryData<OrganizationMember[]>(
-          organizationKeys.members(props.organizationId),
-          (prev) => prev?.filter((item) => item.actor_id !== actorId) ?? [],
-        );
+      } else {
+        await appQueryClient.invalidateQueries({ queryKey, exact: true });
       }
       toast.success(`Member removed from ${scope()}.`);
       props.close();
     } catch (err) {
-      const status = httpStatus(err);
       toast.error(
-        httpMessage(err) ??
-          (status === 404
-            ? "No member found with that email."
-            : status === 403
-              ? "You don’t have permission to remove members."
-              : "Could not remove this member. Please try again."),
+        actionError(err, "Could not remove this member. Please try again.", {
+          404: "No member found with that email.",
+          403: "You don’t have permission to remove members.",
+        }),
       );
     } finally {
       setRemoving(false);

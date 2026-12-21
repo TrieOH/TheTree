@@ -1,3 +1,4 @@
+import { assertDataResponse } from "@/shared/lib/api-response";
 import { Link, useNavigate } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
@@ -112,7 +113,7 @@ export function OrganizationSettings(props: { org: Organization }) {
     queryKey: organizationKeys.profile(org().slug),
     queryFn: async () => {
       const res = await getProfileByHandle(org().slug, { organization: true });
-      if (res.status !== 200) throw res;
+      assertDataResponse(res);
       return profileFields(res.data.profile);
     },
   }));
@@ -127,9 +128,8 @@ export function OrganizationSettings(props: { org: Organization }) {
       pfp_url: pfpUrl,
       visibility: isPublic() ? "public" : "private",
     });
-    if (res.status === 200) {
-      syncOrganizationCaches(appQueryClient, res.data);
-    }
+    assertDataResponse(res);
+    syncOrganizationCaches(appQueryClient, res.data);
     setDraftPhoto(undefined);
     setDraftPublic(undefined);
     toast.success("Organization updated.");
