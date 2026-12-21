@@ -75,3 +75,12 @@ func (r *Repo) GetEnvironment(ctx context.Context, callerID uuid.UUID, ref model
 	env := mapEnvironment(row)
 	return &env, nil
 }
+
+func (r *Repo) LockEnvironment(ctx context.Context, id uuid.UUID) (int64, error) {
+	version, err := r.db(ctx).LockEnvironment(ctx, id)
+	return version, r.dbe(err, errs.ErrEnvironmentNotFound)
+}
+
+func (r *Repo) SetEnvironmentVersion(ctx context.Context, id uuid.UUID, version int64) error {
+	return r.dbe(r.db(ctx).SetEnvironmentVersion(ctx, sqlc.SetEnvironmentVersionParams{ID: id, Version: version}))
+}

@@ -27,11 +27,22 @@ x-shared-errors:
     ErrNoAdmin: "there is no admin yet; create it with wspr-server admin create"
     ErrProjectNotFound: "project not found"
     ErrEnvironmentNotFound: "environment not found"
+    ErrSecretNotFound: "a secret to delete isn't in this environment; nothing was changed"
+    ErrServiceKeyNotFound: "service key not found"
+  # Two random keys never match, so this is a bug and answers 500.
+  internal-server-error:
+    ErrServiceKeyCollision:
+      detail: "two service keys have the same lookup value"
+      constraints: [service_keys_lookup_hash_idx]
   insufficient-role:
     ErrInsufficientRole: "your role on this environment doesn't allow this"
   validation:
     ErrInvalidEmail: "the email needs an @"
     ErrPasswordTooShort: "the password needs at least 12 characters"
+    ErrNothingToChange: "there is nothing to set or delete"
+    ErrInvalidSecretName: "a secret's name has up to 128 letters, digits and underscores, doesn't start with a digit, and isn't WSPR_KEY"
+    ErrInvalidSecretValue: "a secret's value has at most 64 KiB and no zero bytes"
+    ErrSecretNamedTwice: "each secret can appear only once in a write"
     ErrInvalidOwnerKind:
       detail: "an owner is a user or an org"
       constraints: [owners_kind_check]

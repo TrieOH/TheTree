@@ -21,6 +21,10 @@ tags:
     description: The super admin's login
   - name: projects
     description: Projects and their environments
+  - name: secrets
+    description: An environment's secrets
+  - name: keys
+    description: Service keys, and the bundles they open
 
 # What each scheme can answer before a handler runs. WSPR has its own
 # authentication (internal/app), not the kit's identityx module (ADR-0028).
@@ -79,6 +83,12 @@ components:
       required: true
       description: The handle of the project's owner.
       schema: {type: string}
+    EnvironmentSlug:
+      name: environment
+      in: path
+      required: true
+      description: The environment's slug.
+      schema: {type: string}
     ProjectSlug:
       name: project
       in: path
@@ -94,5 +104,5 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
-      description: Service key
+      description: The lookup value derived from a service key
   schemas: {}

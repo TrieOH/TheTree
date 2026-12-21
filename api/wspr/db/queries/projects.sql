@@ -35,3 +35,9 @@ FROM environments e
 JOIN projects p ON p.id = e.project_id
 JOIN owners o ON o.id = p.owner_id
 WHERE o.handle = @owner AND p.slug = @project AND e.slug = @environment AND p.owner_id = @caller_id;
+
+-- name: LockEnvironment :one
+SELECT version FROM environments WHERE id = @id FOR UPDATE;
+
+-- name: SetEnvironmentVersion :exec
+UPDATE environments SET version = @version WHERE id = @id;
