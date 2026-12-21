@@ -1,8 +1,8 @@
 # TheTree / TrieOH — Agent Guide
 
-> Last updated 2026-12-19. Hand-curated; update as the project evolves.
+> Last updated 2026-12-21. Hand-curated; update as the project evolves.
 
-TheTree is the monorepo for **TrieOH**, holding four Go backends, their web apps (React and SolidJS 2.x), shared libraries/SDKs, and the release pipeline. Production backends run on **Cloudflare Containers** behind Workers (`api/<svc>/cloudflare/`); front-ends deploy to **Cloudflare Workers** or **Cloudflare Pages**. Local dev runs via Docker Compose (`compose.yml`) and `just`.
+TheTree is the monorepo for **TrieOH**, holding five Go backends, their web apps (React and SolidJS 2.x), shared libraries/SDKs, and the release pipeline. Production backends run on **Cloudflare Containers** behind Workers (`api/<svc>/cloudflare/`); front-ends deploy to **Cloudflare Workers** or **Cloudflare Pages**. Local dev runs via Docker Compose (`compose.yml`) and `just`.
 
 ## Releases & Tags
 
@@ -23,7 +23,7 @@ Guidelines for agents:
 
 | Directory | Language | Purpose |
 | --- | --- | --- |
-| `api/` | Go | Four backends (`identityx`, `payssage`, `informd`, `univents`) + shared `problems.yml` |
+| `api/` | Go | Five backends (`identityx`, `payssage`, `informd`, `univents`, `wspr`) + shared `problems.yml` |
 | `front/` | TypeScript | Web apps (React + TanStack Start and SolidJS 2.x + TanStack Solid Router), dev portal, shared UI packages |
 | `lib/go/` | Go | Shared Go packages (`apikeys`, `crypto`, `jsonschema`, `oauth`, `objectstorage`) |
 | `lib/ts/` | TypeScript | Shared TS packages (orval-generated API clients, UI kits, front-core) |
@@ -34,7 +34,7 @@ Guidelines for agents:
 
 ## Backends (Go 1.27 + `github.com/TrieOH/ts`)
 
-All four backends are built on the external `github.com/TrieOH/ts` kit (`ts/kit/backend`, `ts/kit/httpserver`) and scaffolded/generated via `just ts` (pinned in `tools.versions`).
+All five backends are built on the external `github.com/TrieOH/ts` kit (`ts/kit/backend`, `ts/kit/httpserver`) and scaffolded/generated via `just ts` (pinned in `tools.versions`).
 
 Consistent layout per `api/<svc>/`:
 - `cmd/` — entry point
@@ -47,11 +47,12 @@ Consistent layout per `api/<svc>/`:
 
 Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal/problems`, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, or SQL queries.
 
-### The Four Backends
+### The Five Backends
 - **IdentityX** (`api/identityx`) — Auth & identity: actors (person/service/machine), organizations, projects, profiles & profile schemas, API keys, OAuth providers, JWT/JWKS, signing keys, action tokens, background jobs.
 - **Payssage** (`api/payssage`) — Payment orchestration: wallets, collectors, sellers (MercadoPago OAuth), intents, tenant webhook endpoints & deliveries (with redrive/dead-letter jobs).
 - **Informd** (`api/informd`) — Forms & responses: multi-tenant namespaces, step/field form definitions, API keys. No background jobs.
 - **Univents** (`api/univents`) — Events: events → editions → programs, check-in, tickets/products/purchases (via Payssage), donations, badges, certificates, signature requests, object storage, background jobs (expiry, gift emails, certificates).
+- **WSPR** (`api/wspr`) — Self-hosted secret manager (ADR-0028), being built and not deployed yet. Two binaries: `cmd/wspr-server` (the API) and `cmd/wspr` (the CLI, which must never import `pgx`). It has its own auth and boots without IdentityX.
 
 ## Front-End Apps
 

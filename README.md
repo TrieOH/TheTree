@@ -1,6 +1,6 @@
 # TheTree
 
-TheTree is TrieOH's monorepo. It holds four products, the code they share, and the pipeline that deploys them.
+TheTree is TrieOH's monorepo. It holds five products, the code they share, and the pipeline that deploys them.
 
 | Product | What it does |
 | --- | --- |
@@ -8,15 +8,16 @@ TheTree is TrieOH's monorepo. It holds four products, the code they share, and t
 | Payssage | Payments through MercadoPago |
 | Informd | Forms and their responses |
 | Univents | Events: tickets, check-in, badges and certificates |
+| WSPR | Secrets for our services (being built) |
 
-Each product is a Go API plus a web app. Every app signs in through IdentityX, and Univents takes payments through Payssage. The APIs run on Cloudflare Containers and the apps on Cloudflare Workers.
+Each product is a Go API plus a web app, except WSPR, which is a Go API plus a CLI. Every app signs in through IdentityX, and Univents takes payments through Payssage. The APIs run on Cloudflare Containers and the apps on Cloudflare Workers.
 
 New here? Start with the [onboarding docs](https://portal.trieoh.com/docs/onboarding/start-here) on the dev portal.
 
 ## What's where
 
 ```
-api/<api>/    Go APIs: identityx, payssage, informd, univents
+api/<api>/    Go APIs: identityx, payssage, informd, univents, wspr
 front/<app>/  Web apps (React and Solid), plus the dev portal
 lib/go/       Shared Go code
 lib/ts/       Shared TypeScript: API clients, UI kits, front-core
@@ -33,13 +34,13 @@ You need Go, Bun, Docker and `just`. `just setup` installs the other tools, at t
 
 ```sh
 cp .example.env .env
-for api in identityx univents payssage informd; do
+for api in identityx univents payssage informd wspr; do
   cp api/$api/.example.env api/$api/.env
 done
 
 bun install     # packages and git hooks
 just gen        # generated code
-just up         # databases, the four APIs, file storage, Mailpit
+just up         # databases, the five APIs, file storage, Mailpit
 bun univents dev
 ```
 
