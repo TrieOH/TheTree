@@ -1,4 +1,4 @@
-import { ThemeToggle } from "@/features/ThemeToggle";
+import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { createFileRoute, Link } from "@tanstack/solid-router";
 import ArrowRight from "~icons/lucide/arrow-right";
 import BookOpen from "~icons/lucide/book-open";

@@ -2,7 +2,7 @@ import { Link, linkOptions } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import { Mark } from "@/features/home/Brand";
-import { ThemeToggle } from "@/features/ThemeToggle";
+import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 
 export function PageHeader(props: {
   workspace?: boolean;

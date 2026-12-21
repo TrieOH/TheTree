@@ -135,8 +135,9 @@ export function Members(props: {
 
   const filteredData = createMemo(() => {
     const role = roleFilter();
-    if (!role) return props.data;
-    return props.data.filter((item) => item.role.toLowerCase() === role);
+    return role
+      ? props.data.filter((item) => item.role.toLowerCase() === role)
+      : props.data;
   });
 
   const nameOf = (item: MemberItem) =>

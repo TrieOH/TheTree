@@ -1,4 +1,4 @@
-import { artwork } from "@/features/profiles/artwork";
+import { artwork } from "@/features/profiles/model/artwork";
 import { Link } from "@tanstack/solid-router";
 import type { MyOrganization, Project } from "@trieoh/identityx-api/schemas";
 import { Avatar, Button, Card, CopyButton, toast } from "@trieoh/ui-solid";

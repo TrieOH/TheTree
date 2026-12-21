@@ -29,12 +29,10 @@ export function projectProfilesBatchQueryOptions(
         { actor_ids: sorted },
         { signal },
       );
-      if (result.status !== 200) return {};
-      const map: Record<string, ActorProfile> = {};
-      for (const item of result.data.items) {
-        map[item.actor_id] = item;
-      }
-      return map;
+      const profiles = result.status === 200 ? result.data.items : [];
+      return Object.fromEntries(
+        profiles.map((profile) => [profile.actor_id, profile]),
+      );
     },
   };
 }
@@ -68,8 +66,7 @@ export function outdatedProjectProfilesQueryOptions(projectId: string) {
       signal: AbortSignal;
     }): Promise<ActorProfile[]> => {
       const result = await listOutdatedProjectProfiles(projectId, { signal });
-      if (result.status !== 200) return [];
-      return result.data.items;
+      return result.status === 200 ? result.data.items : [];
     },
   };
 }

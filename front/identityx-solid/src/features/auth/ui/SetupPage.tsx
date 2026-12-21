@@ -4,7 +4,7 @@ import { Button, InputLabel } from "@trieoh/ui-solid";
 import { createSignal, onSettled, Show } from "solid-js";
 import ArrowRight from "~icons/lucide/arrow-right";
 import { accessInput } from "@/features/admin/shell/AccessFields";
-import { AuthBackground } from "@/features/auth/Background";
+import { AuthBackground } from "@/features/auth/ui/Background";
 import { Mark } from "@/features/home/Brand";
 import { appQueryClient } from "@/shared/lib/query-client";
 

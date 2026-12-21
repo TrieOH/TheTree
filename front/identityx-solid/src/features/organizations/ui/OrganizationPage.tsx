@@ -17,7 +17,7 @@ import { OrganizationSettings } from "./OrganizationSettings";
 import Settings from "~icons/lucide/settings";
 import Users from "~icons/lucide/users";
 import { Directory } from "@/features/admin/directory/Directory";
-import { artwork } from "@/features/profiles/artwork";
+import { artwork } from "@/features/profiles/model/artwork";
 import { Contour } from "@/features/admin/directory/DirectoryCard";
 import { Members } from "@/features/admin/shell/Members";
 import { formatShortDate as date } from "@trieoh/shared-utils";

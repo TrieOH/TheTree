@@ -4,8 +4,8 @@ import { buttonVariants, cn, toast } from "@trieoh/ui-solid";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import { createEffect, onCleanup, onSettled } from "solid-js";
 import { Mark } from "@/features/home/Brand";
-import { AuthBackground } from "@/features/auth/Background";
-import { rememberDestination } from "@/features/auth/returnTo";
+import { AuthBackground } from "@/features/auth/ui/Background";
+import { rememberDestination } from "@/features/auth/model/returnTo";
 
 export const Route = createFileRoute("/auth/")({ component: AuthPage });
 

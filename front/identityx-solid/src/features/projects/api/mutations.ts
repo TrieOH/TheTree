@@ -34,15 +34,12 @@ export async function createProjectActor(
   const queryKey = projectKeys.actors(projectId);
   await appQueryClient.cancelQueries({ queryKey, exact: true });
 
-  if (data && "id" in data) {
-    const actors = appQueryClient.setQueryData<Actor[]>(queryKey, (actors) => {
-      if (!actors || actors.some((actor) => actor.id === data.id))
-        return actors;
-      return [...actors, data];
-    });
-    if (actors) return;
-  }
-  void appQueryClient.invalidateQueries({ queryKey, exact: true });
+  const actors = appQueryClient.setQueryData<Actor[]>(queryKey, (previous) =>
+    previous?.some((actor) => actor.id === data.id)
+      ? previous
+      : previous?.concat(data),
+  );
+  if (!actors) void appQueryClient.invalidateQueries({ queryKey, exact: true });
 }
 
 export async function transferProjectOwnership(

@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { toast } from "@trieoh/ui-solid";
 import { onSettled } from "solid-js";
-import { takeDestination } from "@/features/auth/returnTo";
+import { takeDestination } from "@/features/auth/model/returnTo";
 import { appQueryClient } from "@/shared/lib/query-client";
 
 export const Route = createFileRoute("/auth/$provider/callback")({

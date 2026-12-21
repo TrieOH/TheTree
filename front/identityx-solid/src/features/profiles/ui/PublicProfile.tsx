@@ -17,7 +17,7 @@ import Mail from "~icons/lucide/mail";
 import LinkIcon from "~icons/lucide/link";
 import ArrowUpRight from "~icons/lucide/arrow-up-right";
 import { PageHeader } from "@/features/admin/shell/PageHeader";
-import { artwork } from "../artwork";
+import { artwork } from "../model/artwork";
 
 import { httpStatus } from "@/features/admin/shell/errors";
 

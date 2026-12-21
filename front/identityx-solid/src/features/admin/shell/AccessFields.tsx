@@ -17,7 +17,7 @@ export function AccessSelect(props: ComboboxProps & { caption: string }) {
       />
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute start-3.5 top-1.5 text-[10px] font-semibold tracking-wider text-primary/70"
+        class="pointer-events-none absolute inset-s-3.5 top-1.5 text-[10px] font-semibold tracking-wider text-primary/70"
       >
         {props.caption}
       </span>

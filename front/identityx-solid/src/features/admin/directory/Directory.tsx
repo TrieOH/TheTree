@@ -1,4 +1,4 @@
-import { artwork } from "@/features/profiles/artwork";
+import { artwork } from "@/features/profiles/model/artwork";
 import { PaginatedContainer } from "@trieoh/ui-solid";
 
 import {

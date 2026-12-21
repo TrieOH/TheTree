@@ -11,7 +11,7 @@ import ChevronDown from "~icons/lucide/chevron-down";
 import Check from "~icons/lucide/check";
 import { Mark } from "@/features/home/Brand";
 import { projectActorsQueryOptions } from "@/features/projects/api";
-import { ThemeToggle } from "@/features/ThemeToggle";
+import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { appQueryClient } from "@/shared/lib/query-client";
 
 export function Console(props: ParentProps<AdminShellState>) {

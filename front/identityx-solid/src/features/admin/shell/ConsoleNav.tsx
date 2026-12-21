@@ -4,9 +4,9 @@ import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
 import Layers from "~icons/lucide/layers";
-import { projectItems, projectSections } from "@/features/projects/navigation";
+import { projectItems, projectSections } from "@/features/projects/model/navigation";
 import type { AdminShellState } from "./AdminShell";
-import { prefetchConsoleSection } from "./prefetch";
+import { prefetchConsoleSection } from "../api/prefetch";
 
 const workspaceItems = [{ id: "projects", label: "Projects", icon: Layers }];
 
