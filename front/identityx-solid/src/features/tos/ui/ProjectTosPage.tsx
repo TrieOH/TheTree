@@ -2,7 +2,7 @@ import { useQuery } from "@trieoh/front-core-solid";
 import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
 import { postProjectTos, putProjectTos } from "@trieoh/identityx-api";
 import type { ProjectTos } from "@trieoh/identityx-api/schemas";
-import { Avatar, Badge, Button, cn, CopyButton, toast } from "@trieoh/ui-solid";
+import { Avatar, Badge, Button, cn, CopyButton, EmptyState, toast } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
 import Eye from "~icons/lucide/eye";
@@ -284,9 +284,11 @@ export function ProjectTosPage(props: { projectId: string }) {
                 <Show
                   when={content().trim()}
                   fallback={
-                    <div class="flex h-95 items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
-                      Nothing to preview yet.
-                    </div>
+                    <EmptyState
+                      variant="inline"
+                      class="h-95 justify-center"
+                      title="Nothing to preview yet."
+                    />
                   }
                 >
                   <iframe
@@ -340,11 +342,14 @@ export function ProjectTosPage(props: { projectId: string }) {
             <Show
               when={(acceptancesQuery().data?.length ?? 0) > 0}
               fallback={
-                <div class="p-8 text-center text-sm text-muted-foreground">
-                  {acceptancesQuery().isPending
-                    ? "Loading acceptances..."
-                    : "No users have accepted the terms yet."}
-                </div>
+                <EmptyState
+                  variant="plain"
+                  title={
+                    acceptancesQuery().isPending
+                      ? "Loading acceptances..."
+                      : "No users have accepted the terms yet."
+                  }
+                />
               }
             >
               <div class="hidden grid-cols-[minmax(0,1.4fr)_80px_130px_160px] gap-4 border-b border-border bg-background/40 px-5 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:grid">

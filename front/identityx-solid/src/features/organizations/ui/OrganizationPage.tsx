@@ -20,7 +20,7 @@ import { Directory } from "@/features/admin/directory/Directory";
 import { artwork } from "@/features/profiles/artwork";
 import { Contour } from "@/features/admin/directory/DirectoryCard";
 import { Members } from "@/features/admin/shell/Members";
-import { date } from "@/features/admin/shell/Records";
+import { formatShortDate as date } from "@trieoh/shared-utils";
 import { httpStatus } from "@/features/admin/shell/errors";
 import {
   actorProfilesQueryOptions,

@@ -14,7 +14,19 @@ export function workspaceSearch(search: Record<string, unknown>) {
   return parsed.success ? parsed.data : {};
 }
 
+export function organizationLink(organizationID: string) {
+  return { to: "/admin/$organizationID" as const, params: { organizationID } };
+}
+
+export function projectLink(projectID: string, org?: string | null) {
+  return {
+    to: "/admin/projects/$projectID" as const,
+    params: { projectID },
+    search: { org: org ?? undefined },
+  };
+}
+
 export function workspaceLink(organizationID?: string | null) {
   if (!organizationID) return { to: "/admin/projects" as const };
-  return { to: "/admin/$organizationID" as const, params: { organizationID } };
+  return organizationLink(organizationID);
 }

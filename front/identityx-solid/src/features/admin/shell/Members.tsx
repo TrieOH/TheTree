@@ -34,7 +34,8 @@ import Shield from "~icons/lucide/shield";
 import User from "~icons/lucide/user";
 import Trash2 from "~icons/lucide/trash-2";
 import { RemoveMemberDialog } from "./RemoveMemberDialog";
-import { Records, date } from "./Records";
+import { formatShortDate as date } from "@trieoh/shared-utils";
+import { Records } from "./Records";
 
 type MemberItem = ProjectMember | OrganizationMember;
 

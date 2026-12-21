@@ -1,20 +1,33 @@
-import logos from "./logos.svg?url";
+import ReactIcon from "~icons/simple-icons/react";
+import TypeScriptIcon from "~icons/simple-icons/typescript";
+import SolidIcon from "~icons/simple-icons/solid";
+import GoIcon from "~icons/simple-icons/go";
+import GitHubIcon from "~icons/simple-icons/github";
+import GoogleIcon from "~icons/simple-icons/google";
+
+const logoIcons = {
+  React: ReactIcon,
+  TypeScript: TypeScriptIcon,
+  Solid: SolidIcon,
+  Go: GoIcon,
+  GitHub: GitHubIcon,
+  Google: GoogleIcon,
+} as const;
 
 export function Logo(props: {
-  name: "React" | "TypeScript" | "Solid" | "Go" | "GitHub" | "Google";
+  name: keyof typeof logoIcons;
   size?: number;
   class?: string;
 }) {
+  const Icon = logoIcons[props.name];
+  const size = () => props.size ?? 18;
   return (
-    <svg
+    <Icon
       aria-hidden="true"
       class={props.class}
-      width={props.size ?? 18}
-      height={props.size ?? 18}
-      fill="currentColor"
-    >
-      <use href={`${logos}#${props.name.toLowerCase()}`} />
-    </svg>
+      width={size()}
+      height={size()}
+    />
   );
 }
 

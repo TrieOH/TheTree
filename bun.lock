@@ -110,6 +110,7 @@
         "@trieoh/identityx-api": "workspace:*",
         "@trieoh/identityx-sdk-ts": "workspace:*",
         "@trieoh/identityx-sdk-ts-solid": "workspace:*",
+        "@trieoh/shared-utils": "workspace:*",
         "@trieoh/ui-solid": "workspace:*",
         "aws4fetch": "catalog:",
         "class-variance-authority": "catalog:",
@@ -120,6 +121,7 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "catalog:",
         "@iconify-json/lucide": "catalog:",
+        "@iconify-json/simple-icons": "catalog:",
         "@solidjs/diagnostics": "catalog:solid",
         "@solidjs/vite-plugin": "catalog:",
         "@tailwindcss/vite": "catalog:",

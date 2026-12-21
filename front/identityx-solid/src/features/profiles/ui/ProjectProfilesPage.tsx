@@ -3,7 +3,7 @@ import { OutdatedProfiles } from "./OutdatedProfiles";
 import { upsertProjectProfileSchema } from "@trieoh/identityx-api";
 import type { ProjectProfileSchema } from "@trieoh/identityx-api/schemas";
 import { useQuery } from "@trieoh/front-core-solid";
-import { Badge, Button, cn, toast } from "@trieoh/ui-solid";
+import { Badge, Button, cn, EmptyState, toast } from "@trieoh/ui-solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import AlertTriangle from "~icons/lucide/alert-triangle";
 import Code2 from "~icons/lucide/code-2";
@@ -331,13 +331,11 @@ export function ProjectProfilesPage(props: { projectId: string }) {
                     <Show
                       when={fields().length > 0}
                       fallback={
-                        <div class="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-                          No custom fields yet. Pick a preset above or click{" "}
-                          <strong class="font-medium text-foreground">
-                            Add field
-                          </strong>{" "}
-                          to start.
-                        </div>
+                        <EmptyState
+                          variant="inline"
+                          title="No custom fields yet"
+                          description="Pick a preset above or click “Add field” to start."
+                        />
                       }
                     >
                       <div class="space-y-3">

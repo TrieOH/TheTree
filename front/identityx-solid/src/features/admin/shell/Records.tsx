@@ -1,5 +1,4 @@
 import {
-  EmptyState,
   PaginatedContainer,
   type PaginatedContainerProps,
   Table,
@@ -9,7 +8,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 import Plus from "~icons/lucide/plus";
-import fingerprint from "@/features/home/fingerprint.svg?url";
+import { AdminEmptyState } from "./AdminEmptyState";
 
 export function RecordsHeader(props: { title: string; count: number }) {
   return (
@@ -101,27 +100,14 @@ export function Records<T>(props: {
     if (props.grid) return props.grid.empty(() => setQuery(""));
     if (props.createAction) return renderTable([]);
     return (
-      <div
-        role="status"
-        class="relative isolate overflow-hidden rounded-xl border border-border bg-card"
-      >
-        <img
-          src={fingerprint}
-          alt=""
-          class="pointer-events-none absolute -right-14 -z-10 w-80 rotate-12 opacity-20 sm:right-2 sm:opacity-40"
-        />
-        <EmptyState
-          variant="plain"
-          glow={false}
-          class="px-5 py-12 sm:py-16 [&_h3]:font-heading"
-          title={emptyTitle()}
-          description={
-            query().trim() || searchable()
-              ? "Try another search or filter."
-              : props.empty
-          }
-        />
-      </div>
+      <AdminEmptyState
+        title={emptyTitle()}
+        description={
+          query().trim() || searchable()
+            ? "Try another search or filter."
+            : props.empty
+        }
+      />
     );
   }
 
@@ -155,16 +141,4 @@ export function Records<T>(props: {
       />
     </section>
   );
-}
-const dateFormat = new Intl.DateTimeFormat("en", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-export function date(value: string) {
-  return value
-    ? dateFormat.format(
-        new Date(value.length === 10 ? value + "T00:00:00" : value),
-      )
-    : "—";
 }

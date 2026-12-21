@@ -27,6 +27,7 @@ import Send from "~icons/lucide/send";
 import Trash2 from "~icons/lucide/trash-2";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { invitationKeys } from "../api/query-keys";
+import { AdminEmptyState } from "./AdminEmptyState";
 import { httpMessage, httpStatus } from "./errors";
 
 const MAX_PENDING_INVITATIONS = 50;
@@ -246,34 +247,33 @@ export function Invitations(props: {
             )}
             emptyState={
               <Show when={!query().isPending}>
-                <div class="flex flex-col items-center justify-center rounded-xl border border-border bg-card px-6 py-12 text-center">
-                  <div class="mb-3 flex size-11 items-center justify-center rounded-full border border-border bg-muted/50 text-muted-foreground">
-                    <Mail class="size-5" aria-hidden="true" />
-                  </div>
-                  <p class="font-heading text-sm font-semibold text-foreground">
-                    {hasFilters()
+                <AdminEmptyState
+                  icon={<Mail aria-hidden="true" />}
+                  title={
+                    hasFilters()
                       ? "No matching invitations"
-                      : "No pending invitations"}
-                  </p>
-                  <p class="mt-1 max-w-sm text-xs text-muted-foreground">
-                    {hasFilters()
+                      : "No pending invitations"
+                  }
+                  description={
+                    hasFilters()
                       ? "Try a different email or clear the active filters."
-                      : "Invitations sent by email will appear here until they are accepted, expire, or get revoked."}
-                  </p>
-                  <Show when={hasFilters()}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      class="mt-4"
-                      onClick={() => {
-                        setSearch("");
-                        setRoleFilter("");
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  </Show>
-                </div>
+                      : "Invitations sent by email will appear here until they are accepted, expire, or get revoked."
+                  }
+                  action={
+                    <Show when={hasFilters()}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSearch("");
+                          setRoleFilter("");
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    </Show>
+                  }
+                />
               </Show>
             }
           />

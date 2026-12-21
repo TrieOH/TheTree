@@ -9,7 +9,8 @@ import Verified from "~icons/lucide/badge-check";
 import Globe from "~icons/lucide/globe";
 import Plus from "~icons/lucide/plus";
 import fingerprint from "@/features/home/fingerprint.svg?url";
-import { date } from "../shell/Records";
+import { organizationLink, projectLink } from "@/shared/lib/workspace-search";
+import { formatShortDate as date } from "@trieoh/shared-utils";
 import "./directory.css";
 
 export function Contour(props: { path: string }) {
@@ -82,15 +83,8 @@ export function NewEntryCard(props: {
 export function renderEntryCard(item: Entry, organizationId?: string) {
   const org = "slug" in item;
   const link = org
-    ? {
-        to: "/admin/$organizationID" as const,
-        params: { organizationID: item.id },
-      }
-    : {
-        to: "/admin/projects/$projectID" as const,
-        params: { projectID: item.id },
-        search: { org: organizationId ?? item.organization_id ?? undefined },
-      };
+    ? organizationLink(item.id)
+    : projectLink(item.id, organizationId ?? item.organization_id);
   const pattern = artwork(item.id);
   const domain = org ? null : item.domain;
   const verified = !org && !!item.domain_verified_at;

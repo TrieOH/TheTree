@@ -9,7 +9,8 @@ import Box from "~icons/lucide/box";
 import { Logo } from "@/features/home/Brand";
 import { previewButton, serviceIcon } from "@/features/home/PreviewUI";
 
-import { Records, date } from "@/features/admin/shell/Records";
+import { formatShortDate as date } from "@trieoh/shared-utils";
+import { Records } from "@/features/admin/shell/Records";
 
 function name(actor: Actor) {
   const label = actor.metadata?.name;
@@ -17,6 +18,7 @@ function name(actor: Actor) {
     ? label
     : actor.email || actor.id;
 }
+
 const methods = {
   password: "Password",
   api_key: "API key",
