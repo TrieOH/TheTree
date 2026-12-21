@@ -134,7 +134,7 @@ export function Directory(
             },
             {
               key: "id",
-              label: orgs() ? "Handle" : "Created",
+              label: orgs() ? "Username" : "Created",
               ascLabel: orgs() ? "A to Z" : "Oldest first",
               descLabel: orgs() ? "Z to A" : "Newest first",
               comparator: (a, b) =>

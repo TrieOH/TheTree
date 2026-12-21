@@ -161,7 +161,7 @@ export function ProfileEditorDialog(props: {
     <Dialog
       open
       title="Edit profile"
-      description="Manage your handle, photo and profile visibility."
+      description="Manage your username, photo and profile visibility."
       class="font-body sm:max-w-115"
       preventClose={saving()}
       onOpenChange={(open) => {
@@ -271,7 +271,7 @@ export function ProfileEditorDialog(props: {
             variant="filled"
             shape="soft"
             inputClass="border-border focus:border-accent/70"
-            label="Handle"
+            label="Username"
             name="handle"
             value={handle()}
             onInput={(e) => setHandle(e.currentTarget.value)}

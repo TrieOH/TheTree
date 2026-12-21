@@ -201,7 +201,7 @@ export function OrganizationSettings(props: { org: Organization }) {
           <Field name="name" label="Name" required initial={org().name} />
           <Field
             name="slug"
-            label="Handle"
+            label="Username"
             required
             initial={org().slug}
             max={39}

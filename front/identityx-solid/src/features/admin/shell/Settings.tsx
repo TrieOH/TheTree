@@ -22,7 +22,7 @@ export async function checkHandle(handle: string) {
   }
   const response = await checkHandleAvailability(handle);
   assertDataResponse(response);
-  if (!response.data.available) toast.error("This handle is unavailable.");
+  if (!response.data.available) toast.error("This username is unavailable.");
   return response.data.available;
 }
 

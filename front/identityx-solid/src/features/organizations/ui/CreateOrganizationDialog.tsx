@@ -26,7 +26,7 @@ export function CreateOrganizationDialog(props: { close: () => void; created: ()
       description="Group projects and manage team access in one place."
       icon={<Building class="size-5" aria-hidden="true" />}
       submitLabel="Create organization"
-      identifierLabel="Handle"
+      identifierLabel="Username"
       validateIdentifier={(handle) => handlePattern.test(handle) ? undefined : handleHelp}
       close={props.close}
       onSubmit={submit}
