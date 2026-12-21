@@ -18,6 +18,13 @@ tags:
   - name: system
     description: Reserved for system level operations such as /health
 
+# What each scheme can answer before a handler runs. WSPR has its own
+# authentication (internal/app), not the kit's identityx module (ADR-0028).
+x-before-handler:
+  schemes:
+    bearerAuth: [unauthenticated, invalid-token]
+    apiKeyAuth: [unauthenticated, invalid-api-key]
+
 # Only the routes served outside the features live here. Every feature's
 # internal/features/<name>/spec.yml declares its own paths, and ts gen adds
 # them to the bundle (api-spec.gen.yml).
@@ -61,4 +68,14 @@ paths:
                     const: "WSPR"
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Admin session token or IdentityX token
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Service key
   schemas: {}

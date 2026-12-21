@@ -2,3 +2,9 @@
 # problem adds to it.
 components:
   schemas: {}
+
+x-shared-errors:
+  invalid-token:
+    ErrInvalidToken: "the token is unknown or has expired; log in again"
+  invalid-api-key:
+    ErrInvalidServiceKey: "the service key is unknown or revoked"
