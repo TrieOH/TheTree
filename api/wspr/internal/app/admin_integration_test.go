@@ -27,8 +27,10 @@ func TestThereIsOnlyOneAdmin(t *testing.T) {
 
 	_, err = a.admins.Create(ctx, "sophia", adminEmail, adminPassword)
 	require.NoError(t, err)
-	_, err = a.admins.Create(ctx, "second", "second@example.com", adminPassword)
-	require.ErrorIs(t, err, errs.ErrAdminExists)
+	for _, handle := range []string{"second", "sophia"} {
+		_, err = a.admins.Create(ctx, handle, "second@example.com", adminPassword)
+		require.ErrorIs(t, err, errs.ErrAdminExists)
+	}
 
 	// The refused admin leaves no owner behind.
 	var owners int

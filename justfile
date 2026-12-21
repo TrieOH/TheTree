@@ -52,6 +52,19 @@ run SVC:
     for svc in $deps; do docker compose up --build --remove-orphans --detach "$svc"; done
     docker compose up --build --remove-orphans "{{SVC}}"
 
+# Like `run`, but the backend gets its settings and secrets from the local
+# WSPR (compose.wspr.yml). Its own .env is still there for its database.
+#
+# Run one backend with its secrets from WSPR (api/wspr/README.md).
+run-with-wspr SVC:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    grep -q "^  {{SVC}}:" compose.wspr.yml || { echo "{{SVC}} isn't set up for WSPR yet: compose.wspr.yml has no {{SVC}}" >&2; exit 2; }
+    [ -f "api/{{SVC}}/.wspr.env" ] || { echo "api/{{SVC}}/.wspr.env is missing: put the service's WSPR_KEY=... in it (api/wspr/README.md)" >&2; exit 2; }
+    just db wspr
+    docker compose up --build --detach --wait wspr
+    COMPOSE_FILE=compose.yml:compose.wspr.yml just run "{{SVC}}"
+
 # Start one backend's database (compose's <svc>-db, and <svc>-pooler when
 # there is one), then migrate it. A backend without the db part (no db/) has
 # nothing to start.

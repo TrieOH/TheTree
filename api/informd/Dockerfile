@@ -43,7 +43,15 @@ RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
 # Static health probe for the distroless runtime (no shell/wget/curl there).
 RUN CGO_ENABLED=0 GOOS=linux go build -o /healthcheck tools/healthcheck
 
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+# The wspr command, only for the with-wspr target below.
+FROM builder AS wspr-client
+WORKDIR /app
+COPY api/wspr/ ./api/wspr/
+RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
+    --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /wspr wspr/cmd/wspr
+
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runtime
 WORKDIR /app
 COPY --from=builder /app/api/informd/informd .
 COPY --from=builder /healthcheck /usr/local/bin/healthcheck
@@ -52,3 +60,13 @@ EXPOSE 8080
 ENV PORT=8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/usr/local/bin/healthcheck"]
 CMD ["./informd"]
+
+# Informd with its secrets from WSPR: its only secret is WSPR_KEY.
+# compose.wspr.yml builds this one (just run-with-wspr informd).
+FROM runtime AS with-wspr
+COPY --from=wspr-client /wspr /usr/local/bin/wspr
+ENTRYPOINT ["/usr/local/bin/wspr", "run", "--"]
+CMD ["./informd"]
+
+# The default, and what production runs: reads its secrets from the environment.
+FROM runtime

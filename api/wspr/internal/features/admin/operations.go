@@ -42,7 +42,16 @@ func New(d Deps) *Operations { return &Operations{Deps: d, limiter: newLimiter()
 
 // Create makes the install's super admin. There can be only one.
 func (o *Operations) Create(ctx context.Context, handle, email, password string) (*models.Admin, error) {
-	err := names.CheckHandle(handle)
+	// The database refuses a second one too. Asking first gives the right
+	// reason when the handle is also taken.
+	_, err := o.Admin.Get(ctx)
+	if err == nil {
+		return nil, errs.ErrAdminExists
+	}
+	if !errors.Is(err, errs.ErrNoAdmin) {
+		return nil, err
+	}
+	err = names.CheckHandle(handle)
 	if err != nil {
 		return nil, err
 	}
