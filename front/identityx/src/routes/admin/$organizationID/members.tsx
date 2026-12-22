@@ -1,22 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PaginatedContainer, useLayoutHeader } from "@trieoh/ui-react";
-import { Crown, Plus, Shield, User2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  addMemberToOrganizationFn,
   allOrganizationsMembersQueryOptions,
   removeMemberFromOrganizationFn,
 } from "@/features/organizations/api";
-import type {
-  MemberAddToOrganizationI,
-  OrganizationMemberI,
-} from "@/features/organizations/model";
-import { memberAddToOrganizationSchema } from "@/features/organizations/model";
+import type { OrganizationMemberI } from "@/features/organizations/model";
 import { MemberCard } from "@/features/organizations/ui/member-card";
 import { ShadowButton } from "@/shared/ui/buttons/ShadowButton";
-import { FormModal } from "@/widgets/modal/FormModal";
 import { Modal } from "@/widgets/modal/modal";
 
 export const Route = createFileRoute("/admin/$organizationID/members")({
@@ -31,7 +24,6 @@ function RouteComponent() {
   );
 
   const [filter, setFilter] = useState("");
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [memberToRemove, setMemberToRemove] =
     useState<OrganizationMemberI | null>(null);
   const [confirmEmail, setConfirmEmail] = useState("");
@@ -68,21 +60,6 @@ function RouteComponent() {
     );
   });
 
-  const { mutate: addMemberToOrganization, isPending: isCreating } =
-    useMutation({
-      mutationFn: (data: MemberAddToOrganizationI) =>
-        addMemberToOrganizationFn(organizationID, data),
-      onSuccess: () => {
-        queryClient.invalidateQueries({
-          queryKey:
-            allOrganizationsMembersQueryOptions(organizationID).queryKey,
-        });
-        setIsCreateOpen(false);
-        toast.success("Member added successfully");
-      },
-      onError: (error: Error) => toast.error(error.message),
-    });
-
   const { mutate: removeMemberFromOrganization, isPending: isRemoving } =
     useMutation({
       mutationFn: (email: string) =>
@@ -110,15 +87,6 @@ function RouteComponent() {
         onFilterChange={setFilter}
         filterPlaceholder="Filter by role or actor…"
         itemLabel="members"
-        headerActions={
-          <ShadowButton
-            onClick={() => setIsCreateOpen(true)}
-            variant="outline"
-            className="h-9 sm:w-auto px-3 rounded-sm"
-            leftIcon={<Plus size={16} />}
-            value="Add Member"
-          />
-        }
         renderItems={(slice) =>
           slice.map((item) => {
             return (
@@ -130,39 +98,6 @@ function RouteComponent() {
             );
           })
         }
-      />
-
-      <FormModal<MemberAddToOrganizationI>
-        title="Add Member"
-        description="Invite a user to join this organization."
-        submitLabel="Add Member"
-        schema={memberAddToOrganizationSchema}
-        formId="add-member-form"
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        onSubmit={addMemberToOrganization}
-        defaultValues={{ actor_email: "", role: "member" }}
-        isLoading={isCreating}
-        fields={[
-          {
-            name: "actor_email",
-            label: "Actor Email",
-            type: "text",
-            placeholder: "e.g. member@example.com",
-            required: true,
-          },
-          {
-            name: "role",
-            label: "Role",
-            type: "option-picker",
-            options: [
-              { value: "member", label: "Member", icon: User2 },
-              { value: "admin", label: "Admin", icon: Shield },
-              { value: "owner", label: "Owner", icon: Crown },
-            ],
-            required: true,
-          },
-        ]}
       />
 
       <Modal

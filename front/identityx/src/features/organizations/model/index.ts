@@ -1,10 +1,8 @@
 import type {
-  AddOrganizationMemberRequest,
   CreateOrganizationRequest,
   Organization,
   OrganizationMember,
 } from "@trieoh/identityx-api/schemas";
-import { OrganizationRole } from "@trieoh/identityx-api/schemas";
 import z from "zod";
 
 export const organizationCreateSchema = z.object({
@@ -23,16 +21,6 @@ export type OrganizationI = Organization;
 // Member
 
 export type OrganizationMemberRoleI = "member" | "admin" | "owner";
-
-export const memberAddToOrganizationSchema = z.object({
-  actor_email: z.email({ error: "Must be a valid email address" }),
-  role: z.enum(
-    [OrganizationRole.member, OrganizationRole.admin, OrganizationRole.owner],
-    { error: "Invalid role" },
-  ),
-}) satisfies z.ZodType<AddOrganizationMemberRequest>;
-
-export type MemberAddToOrganizationI = AddOrganizationMemberRequest;
 
 export interface OrganizationMemberI extends Omit<OrganizationMember, "role"> {
   role: OrganizationMemberRoleI;
