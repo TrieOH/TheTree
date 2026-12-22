@@ -188,6 +188,18 @@ paths:
         `project_id`). Returns an access/refresh token pair. The access
         token is an Ed25519-signed JWT; verify it against
         `/.well-known/jwks.json`.
+
+        Failed logins are limited. After 10 on the same account from one
+        IP address, that address gets one more try every 30 seconds. After
+        20 on an account from any address, each login to it takes 2 seconds
+        longer. Accounts are never locked.
+
+        When your server makes this call, all your users share its IP
+        address and so its limits. Send the user's address in `X-Client-IP`
+        and an API key of the project in `X-Client-IP-Key`, and each user is
+        limited on their own. A login to IdentityX itself needs a platform
+        API key there. Keep the key on your server. A browser sends neither
+        header.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -200,7 +212,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, not-found]
+      x-problems: [invalid-credentials, rate-limited, not-found]
       responses:
         '200':
           description: Login succeeded; token pair issued

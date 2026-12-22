@@ -183,3 +183,36 @@ func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
 		t.Fatalf("db error must not be masked as ErrInvalidAPIKey")
 	}
 }
+
+func TestKeyProject(t *testing.T) {
+	secret := []byte("test-hmac-secret")
+	past := time.Now().Add(-time.Hour)
+	other := uuid.New()
+	cases := []struct {
+		name    string
+		expires *time.Time
+		change  func(k *models.APIKey, a *models.Actor)
+		want    func(a uuid.UUID) string
+	}{
+		{"the key's project", nil, func(k *models.APIKey, _ *models.Actor) { k.ProjectID = &other }, func(uuid.UUID) string { return other.String() }},
+		{"an old key: its actor's project", nil, func(*models.APIKey, *models.Actor) {}, uuid.UUID.String},
+		{"a platform key", nil, func(_ *models.APIKey, a *models.Actor) { a.ProjectID = nil }, func(uuid.UUID) string { return models.PlatformKeyScope }},
+		{"a person's key with no project", nil, func(_ *models.APIKey, a *models.Actor) {
+			a.ProjectID, a.Type = nil, models.HumanActorType
+		}, func(uuid.UUID) string { return "" }},
+		{"expired", &past, func(*models.APIKey, *models.Actor) {}, func(uuid.UUID) string { return "" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, apiKey, actor := mintedKey(t, secret, tc.expires)
+			want := tc.want(*actor.ProjectID)
+			tc.change(&apiKey, &actor)
+			o := newAuthTestOps(t, secret)
+			mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, &actor, nil)
+			got, ok := o.ops.KeyProject(t.Context(), raw)
+			if got != want || ok != (want != "") {
+				t.Errorf("KeyProject = %q, %v; want %q", got, ok, want)
+			}
+		})
+	}
+}

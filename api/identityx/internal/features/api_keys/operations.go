@@ -42,33 +42,12 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // middleware calls this instead of reaching into the repos, so key
 // verification and key minting live in one module.
 func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.Identity, error) {
-	key, err := apikeys.ParseAPIKey(rawKey)
+	apiKey, actor, err := o.verify(ctx, rawKey)
 	if err != nil {
-		telemetry.Log().WarnContext(ctx, "api key parse failed", telemetry.Err(err))
-		return nil, errs.ErrInvalidAPIKey
-	}
-
-	apiKey, actor, err := o.APIKeys.GetWithActorByPrefix(ctx, key.DisplayPrefix)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
-			return nil, errs.ErrInvalidAPIKey
-		}
-		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
 		return nil, err
 	}
 
-	if !apikeys.VerifyAPIKey(rawKey, apiKey.KeyHash, o.HmacSecret) {
-		telemetry.Log().WarnContext(ctx, "api key hmac mismatch", slog.String("prefix", key.DisplayPrefix))
-		return nil, errs.ErrInvalidAPIKey
-	}
-
-	if apiKey.ExpiresAt != nil && apiKey.ExpiresAt.Before(time.Now()) {
-		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", key.DisplayPrefix), slog.Time("expires_at", *apiKey.ExpiresAt))
-		return nil, errs.ErrAPIKeyExpired
-	}
-
-	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix))
+	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", apiKey.DisplayPrefix))
 	return &models.Identity{
 		Sub: models.Subject{
 			ID:        actor.ID,
@@ -84,6 +63,62 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 		},
 		HasPassword: actor.PasswordHash != nil,
 	}, nil
+}
+
+// KeyProject answers the scope a raw API key belongs to: its project's ID, or
+// models.PlatformKeyScope for a platform key. False when the key isn't valid.
+// A server with the key may name its users' IPs for that scope's rate limits
+// (httpserver.KeyProject).
+func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, bool) {
+	apiKey, actor, err := o.verify(ctx, rawKey)
+	if err != nil {
+		return "", false // verify logged it
+	}
+	project := apiKey.ProjectID
+	if project == nil {
+		project = actor.ProjectID // a key from before api_keys.project_id
+	}
+	switch {
+	case project != nil:
+		return project.String(), true
+	case actor.Type != models.HumanActorType:
+		return models.PlatformKeyScope, true
+	default:
+		// A person's key from before api_keys.project_id. Any customer could
+		// have made one, so it doesn't speak for the platform.
+		return "", false
+	}
+}
+
+// verify finds the row and actor of a raw key, and refuses one that is
+// malformed, unknown, revoked or expired.
+func (o *Operations) verify(ctx context.Context, rawKey string) (*models.APIKey, *models.Actor, error) {
+	key, err := apikeys.ParseAPIKey(rawKey)
+	if err != nil {
+		telemetry.Log().WarnContext(ctx, "api key parse failed", telemetry.Err(err))
+		return nil, nil, errs.ErrInvalidAPIKey
+	}
+
+	apiKey, actor, err := o.APIKeys.GetWithActorByPrefix(ctx, key.DisplayPrefix)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
+			return nil, nil, errs.ErrInvalidAPIKey
+		}
+		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
+		return nil, nil, err
+	}
+
+	if !apikeys.VerifyAPIKey(rawKey, apiKey.KeyHash, o.HmacSecret) {
+		telemetry.Log().WarnContext(ctx, "api key hmac mismatch", slog.String("prefix", key.DisplayPrefix))
+		return nil, nil, errs.ErrInvalidAPIKey
+	}
+
+	if apiKey.ExpiresAt != nil && apiKey.ExpiresAt.Before(time.Now()) {
+		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", key.DisplayPrefix), slog.Time("expires_at", *apiKey.ExpiresAt))
+		return nil, nil, errs.ErrAPIKeyExpired
+	}
+	return apiKey, actor, nil
 }
 
 // CreateAPIKey mints a key through Create; an omitted name or env is empty.
@@ -163,6 +198,73 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 			Before:    audit.Fields{"name": key.Name, "subject_id": key.SubjectID},
 		})
 	})
+}
+
+// CreatePlatformAPIKey mints a key of the platform itself, for a server of
+// ours that calls IdentityX for no project, like the IdentityX website. Each
+// key gets its own service actor with no role, so it can do no more than a
+// new account could.
+func (o *Operations) CreatePlatformAPIKey(ctx context.Context, name string, expiresAt *time.Time) (*models.CreateAPIKeyResponse, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	generated, err := apikeys.GenerateAPIKey("identityx", models.PlatformKeyScope, o.HmacSecret)
+	if err != nil {
+		return nil, fmt.Errorf("generate api key: %w", err)
+	}
+	var created *models.APIKey
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		subject, err := o.Actors.Register(ctx, models.Actor{
+			AuthMethod: models.APIKeyAuthMethod,
+			Type:       models.ServiceActorType,
+			VerifiedAt: new(time.Now()),
+		})
+		if err != nil {
+			return err
+		}
+		created, err = o.APIKeys.Create(ctx, models.APIKey{
+			SubjectID:     subject.ID,
+			Name:          name,
+			DisplayPrefix: generated.DisplayPrefix,
+			KeyHash:       generated.Hash,
+			ExpiresAt:     expiresAt,
+			CreatedBy:     ident.Sub.ID,
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &models.CreateAPIKeyResponse{Key: created, RawKey: generated.Raw}, nil
+}
+
+func (o *Operations) ListPlatformAPIKeys(ctx context.Context) ([]models.APIKey, error) {
+	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := o.APIKeys.ListPlatform(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if keys == nil {
+		keys = []models.APIKey{}
+	}
+	return keys, nil
+}
+
+func (o *Operations) RevokePlatformAPIKey(ctx context.Context, apiKeyID uuid.UUID) error {
+	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
+	if err != nil {
+		return err
+	}
+	_, err = o.APIKeys.RevokePlatform(ctx, apiKeyID)
+	return err
 }
 
 // requireKeySubject limits whom a key can be minted for besides the caller:

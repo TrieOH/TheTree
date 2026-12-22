@@ -26,6 +26,7 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
+	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -63,11 +64,17 @@ type Deps struct {
 	Tx database.TxRunner
 	// Now overrides time.Now when non-nil (used in tests).
 	Now func() time.Time
+	// DisableLoginLimit lets any number of logins fail (DISABLE_RATE_LIMIT).
+	DisableLoginLimit bool
 }
 
-type Operations struct{ Deps }
+type Operations struct {
+	Deps
 
-func New(d Deps) *Operations { return &Operations{Deps: d} }
+	logins *loginLimit
+}
+
+func New(d Deps) *Operations { return &Operations{Deps: d, logins: newLoginLimit()} }
 
 func (o *Operations) now() time.Time {
 	if o.Now != nil {
@@ -175,9 +182,9 @@ func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordI
 	return out, nil
 }
 
-// PostLogin signs a human in with their password, and records the login or
-// the refused attempt.
-func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
+// PostLogin checks a password and opens a session. Failed logins are held
+// back per address and per account (loginLimit).
+func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
 	if in.ProjectID != nil {
@@ -186,7 +193,27 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (*m
 			return nil, err
 		}
 	}
+	if o.DisableLoginLimit {
+		return o.login(ctx, in)
+	}
 
+	// A server names its users' IPs with a key of the scope they log in to:
+	// the project, or the platform.
+	acc, scope := account{email: in.Email}, models.PlatformKeyScope
+	if in.ProjectID != nil {
+		acc.project, scope = *in.ProjectID, in.ProjectID.String()
+	}
+	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(scope), acc)
+	if err != nil {
+		return nil, err
+	}
+	tokens, err = o.login(ctx, in)
+	done(err)
+	return tokens, err
+}
+
+// login is PostLogin without the limit. in.Email is already normalized.
+func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
 	actor, err := o.Actors.GetByEmail(ctx, in.Email, in.ProjectID)
 	if errors.Is(err, database.ErrNotFound) {
 		o.Audit.Observe(ctx, failedLogin(nil, in.ProjectID))
@@ -850,7 +877,7 @@ func (o *Operations) PostSetup(ctx context.Context, email, password string) (*mo
 	if err != nil {
 		return nil, err
 	}
-	tokens, err := o.PostLogin(ctx, models.IDXLoginInput{Email: email, Password: password})
+	tokens, err := o.login(ctx, models.IDXLoginInput{Email: strings.TrimSpace(strings.ToLower(email)), Password: password})
 	if err != nil {
 		return nil, err
 	}
