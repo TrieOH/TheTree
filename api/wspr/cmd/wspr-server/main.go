@@ -39,6 +39,8 @@ func main() {
 		Build:    app.Build(cfg),
 		Errors:   problems.Mapper(nil),
 		Problems: problems.Docs,
+		// Generated, so a boot doesn't parse the spec.
+		Operations: problems.Operations,
 	}), "wspr-server exited with error")
 }
 

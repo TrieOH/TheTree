@@ -46,8 +46,13 @@
 	// .example.env. Public config lives here,
 	// reviewed with the code.
 	"vars": {
+		// Start TLS with Neon right away: one round trip less per connection.
+		"WSPR_POSTGRES_SSL_NEGOTIATION": "direct",
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
+		// Collect garbage less often: the heap is small, and GOMEMLIMIT still
+		// bounds it.
+		"GOGC": "400",
 		"APP_NAME": "WSPR",
 		"API_URL": "https://api.wspr.trieoh.com",
 		"CORS_ALLOWED_ORIGINS": "https://portal.trieoh.com",
