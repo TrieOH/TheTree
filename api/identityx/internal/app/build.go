@@ -157,7 +157,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			actors: actors.New(actors.Deps{Actors: actorsRepo, Export: actorsRepo, Profiles: profilesRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
-				Projects: projectsRepo, Authz: authzSvc, Tx: d.Tx,
+				Projects: projectsRepo, Authz: authzSvc,
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),

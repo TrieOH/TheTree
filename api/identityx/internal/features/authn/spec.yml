@@ -196,9 +196,8 @@ paths:
         When your server makes this call, all your users share its IP
         address and so its limits. Send the user's address in `X-Client-IP`
         and an API key of the project in `X-Client-IP-Key`, and each user is
-        limited on their own. A login to IdentityX itself needs a platform
-        API key there. Keep the key on your server. A browser sends neither
-        header.
+        limited on their own. Keep the key on your server. A browser sends
+        neither header.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'

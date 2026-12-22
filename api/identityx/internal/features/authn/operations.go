@@ -194,13 +194,15 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 		return o.login(ctx, in)
 	}
 
-	// A server names its users' IPs with a key of the scope they log in to:
-	// the project, or the platform.
-	acc, scope := account{email: in.Email}, models.PlatformKeyScope
+	// A project's server names its users' IPs with the project's key. The
+	// platform has no keys: logins to IdentityX itself count by the caller's
+	// address, which for our own website is the user's (the API Worker's
+	// Website entrypoint).
+	acc, project := account{email: in.Email}, ""
 	if in.ProjectID != nil {
-		acc.project, scope = *in.ProjectID, in.ProjectID.String()
+		acc.project, project = *in.ProjectID, in.ProjectID.String()
 	}
-	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(scope), acc)
+	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(project), acc)
 	if err != nil {
 		return nil, err
 	}
