@@ -84,5 +84,5 @@ if (typeof window !== "undefined") {
 if (typeof document !== "undefined") {
   const style = document.createElement("style");
   style.textContent = "[popover] { display: block; }";
-  document.head.append(style);
+  document.head.appendChild(style);
 }
