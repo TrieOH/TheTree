@@ -162,6 +162,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
 				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Tx: d.Tx,
+				DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
 			invitations:    invitationsOps,
