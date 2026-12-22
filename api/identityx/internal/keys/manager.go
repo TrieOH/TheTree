@@ -141,8 +141,8 @@ func (m *Manager) Ensure(ctx context.Context, scope *uuid.UUID) error {
 // Project. It reads the projects and every active key in two queries and
 // sweeps all scopes in a third, so its cost does not grow with the number
 // of projects; only a scope that is missing a key or due for rotation
-// takes more round trips. Boot runs it before the router accepts traffic,
-// and the periodic rotation worker runs it on each tick.
+// takes more round trips. The periodic rotation worker runs it on each tick;
+// a boot runs Start instead, before the router accepts traffic.
 func (m *Manager) EnsureAll(ctx context.Context) error {
 	ctx, span := telemetry.StartSpan(ctx, "keys.EnsureAll")
 	defer span.End()
@@ -155,6 +155,63 @@ func (m *Manager) EnsureAll(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	scopes := make([]uuid.UUID, len(projects))
+	for i := range projects {
+		scopes[i] = projects[i].ID
+	}
+	now := m.now()
+	changed, err := m.provision(ctx, scopes, active, now)
+	if err != nil {
+		return err
+	}
+	swept, err := m.keys.SweepAllRetiring(ctx, now.Add(-m.cfg.RefreshTTL))
+	if err != nil {
+		return err
+	}
+	if changed || swept > 0 {
+		m.notify(ctx)
+	}
+	return nil
+}
+
+// Loaded is what EnsureAll reads and sweeps, done by startup in its one batch.
+type Loaded struct {
+	Projects []uuid.UUID
+	Active   []models.CryptoKey
+	Swept    int64
+}
+
+// SweepBefore is the cutoff of a sweep done now: keys that began retiring
+// before it have no valid token left.
+func (m *Manager) SweepBefore() time.Time { return m.now().Add(-m.cfg.RefreshTTL) }
+
+// Start is EnsureAll and CheckMasterKey on what startup already loaded: it
+// goes to the database only for a scope that needs a key.
+func (m *Manager) Start(ctx context.Context, l Loaded) error {
+	ctx, span := telemetry.StartSpan(ctx, "keys.Start")
+	defer span.End()
+
+	changed, err := m.provision(ctx, l.Projects, l.Active, m.now())
+	// The sweep is already committed, so it is announced even when a key fails.
+	if changed || l.Swept > 0 {
+		m.notify(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	if !changed {
+		for i := range l.Active {
+			if k := &l.Active[i]; k.ProjectID == nil && k.Type == models.SigningCryptoKeyType {
+				return m.openWithMasterKey(k)
+			}
+		}
+	}
+	return m.CheckMasterKey(ctx)
+}
+
+// provision makes the keys of the platform and every project healthy, given
+// every active key. It reports whether it created one, also when it fails.
+func (m *Manager) provision(ctx context.Context, projects []uuid.UUID, active []models.CryptoKey, now time.Time) (bool, error) {
 	current := make(map[uuid.UUID]map[models.CryptoKeyType]*models.CryptoKey, len(projects)+1)
 	for i := range active {
 		k := &active[i]
@@ -168,28 +225,20 @@ func (m *Manager) EnsureAll(ctx context.Context) error {
 	scopes := make([]*uuid.UUID, 0, len(projects)+1)
 	scopes = append(scopes, nil)
 	for i := range projects {
-		scopes = append(scopes, &projects[i].ID)
+		scopes = append(scopes, &projects[i])
 	}
 
-	now := m.now()
 	changed := false
 	for _, scope := range scopes {
 		for _, t := range keyTypes {
 			c, err := m.ensureType(ctx, scope, t, current[scopeOf(scope)][t], now)
 			if err != nil {
-				return err
+				return changed, err
 			}
 			changed = changed || c
 		}
 	}
-	swept, err := m.keys.SweepAllRetiring(ctx, now.Add(-m.cfg.RefreshTTL))
-	if err != nil {
-		return err
-	}
-	if changed || swept > 0 {
-		m.notify(ctx)
-	}
-	return nil
+	return changed, nil
 }
 
 // CheckMasterKey opens the platform's active signing key with the vault. A
@@ -201,7 +250,11 @@ func (m *Manager) CheckMasterKey(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = m.cfg.Vault.DecryptPrivateKey(key.EncryptedPrivateKey)
+	return m.openWithMasterKey(key)
+}
+
+func (m *Manager) openWithMasterKey(key *models.CryptoKey) error {
+	_, err := m.cfg.Vault.DecryptPrivateKey(key.EncryptedPrivateKey)
 	if err != nil {
 		return fmt.Errorf("ENCRYPTION_KEY can't open the stored keys, so it isn't the key they were sealed with: %w", err)
 	}

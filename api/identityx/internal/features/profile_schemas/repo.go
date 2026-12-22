@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/jackc/pgx/v5"
 )
 
 const schemaCacheTTL = 60 * time.Second
@@ -129,10 +130,28 @@ func (r *Repo) Upsert(ctx context.Context, schema models.ProjectProfileSchema) (
 	if err != nil {
 		return nil, err
 	}
-	key := schemaCacheKey(scope, schema.ProjectID)
-	cp := *mapped
-	r.mu.Lock()
-	r.cache[key] = cachedSchema{schema: &cp, expiresAt: time.Now().Add(schemaCacheTTL)}
-	r.mu.Unlock()
+	r.remember(*mapped)
 	return mapped, nil
+}
+
+// QueueUpsert is Upsert in a batch.
+func (r *Repo) QueueUpsert(b *pgx.Batch, schema models.ProjectProfileSchema, out *models.ProjectProfileSchema) {
+	scope := normalizeScope(schema.Scope)
+	args := []any{string(scope), schema.ProjectID, schema.Schema, schema.Active}
+	b.Queue(sqlc.UpsertProfileSchema, args...).Query(func(rows pgx.Rows) error {
+		row, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[sqlc.UpsertProfileSchemaRow])
+		if err != nil {
+			return r.dbe(err)
+		}
+		*out = mapUpsertedProfileSchema(row)
+		r.remember(*out)
+		return nil
+	})
+}
+
+// remember caches a schema just written.
+func (r *Repo) remember(schema models.ProjectProfileSchema) {
+	r.mu.Lock()
+	r.cache[schemaCacheKey(schema.Scope, schema.ProjectID)] = cachedSchema{schema: &schema, expiresAt: time.Now().Add(schemaCacheTTL)}
+	r.mu.Unlock()
 }

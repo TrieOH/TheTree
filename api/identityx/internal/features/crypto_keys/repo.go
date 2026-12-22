@@ -14,6 +14,7 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Repo struct {
@@ -129,4 +130,21 @@ func (repo *Repo) ListActive(ctx context.Context) ([]models.CryptoKey, error) {
 func (repo *Repo) SweepAllRetiring(ctx context.Context, before time.Time) (int64, error) {
 	n, err := repo.db(ctx).SweepAllRetiringCryptoKeys(ctx, &before)
 	return n, repo.dbe(err)
+}
+
+// QueueListActive is ListActive in a batch: it fills out when the batch runs.
+func (repo *Repo) QueueListActive(b *pgx.Batch, out *[]models.CryptoKey) {
+	b.Queue(sqlc.ListActiveCryptoKeys).Query(func(rows pgx.Rows) error {
+		keys, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlc.CryptoKey])
+		*out, err = database.Many(keys, err, repo.dbe, mapKeys)
+		return err
+	})
+}
+
+// QueueSweepAllRetiring is SweepAllRetiring in a batch.
+func (repo *Repo) QueueSweepAllRetiring(b *pgx.Batch, before time.Time, swept *int64) {
+	b.Queue(sqlc.SweepAllRetiringCryptoKeys, &before).Exec(func(ct pgconn.CommandTag) error {
+		*swept = ct.RowsAffected()
+		return nil
+	})
 }
