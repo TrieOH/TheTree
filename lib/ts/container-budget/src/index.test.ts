@@ -9,9 +9,10 @@ mock.module("@cloudflare/containers", () => ({
 			public ctx: unknown,
 			public env: unknown,
 		) {}
-		async fetch() {
+		async fetch(request: Request) {
 			starts++;
-			return new Response("ok");
+			bodies.push(await request.text());
+			return answers.shift() ?? new Response("ok");
 		}
 		async startAndWaitForPorts(args: object) {
 			waits.push(args);
@@ -21,6 +22,8 @@ mock.module("@cloudflare/containers", () => ({
 const { BudgetedContainer, LIMIT_GIB_SECONDS, cycleStart } = await import("./index");
 
 let starts = 0;
+const bodies: string[] = [];
+const answers: Response[] = [];
 let kv: Map<string, string>;
 let release: () => void;
 let gate: Promise<void>;
@@ -61,6 +64,8 @@ beforeEach(() => {
 	stored = new Map();
 	background = [];
 	waits.length = 0;
+	bodies.length = 0;
+	answers.length = 0;
 	gate = Promise.resolve();
 	release = () => {};
 });
@@ -107,4 +112,38 @@ test("a start polls every 50 ms and keeps the caller's options", async () => {
 		{ ports: 8080, cancellationOptions: { waitInterval: 50, abort }, startOptions: undefined },
 		{ ports: 8080, cancellationOptions: { waitInterval: 10 } },
 	]);
+});
+
+// What the library answers around a release (@cloudflare/containers, containerFetch).
+const stopped = () => new Response("Error proxying request to container: The container is not running, consider calling start()", { status: 500 });
+const noInstance = () => new Response("There is no Container instance available at this time.\nThis is likely because...", { status: 503 });
+const dropped = () => new Response("Container suddenly disconnected, try again", { status: 500 });
+const post = (body: string, headers?: Record<string, string>) =>
+	new Request("https://api.test/", { method: "POST", body, headers: { "Content-Length": String(body.length), ...headers } });
+
+test("a request that no container got is sent again, with its body", async () => {
+	answers.push(stopped(), noInstance());
+	const res = await container().fetch(post("pay"));
+	expect(res.status).toBe(200);
+	expect(bodies).toEqual(["pay", "pay", "pay"]);
+});
+
+test("a write that may have reached the container is not sent twice", async () => {
+	answers.push(dropped());
+	expect((await container().fetch(post("pay"))).status).toBe(500);
+	expect(bodies).toEqual(["pay"]);
+	answers.push(dropped());
+	expect((await container().fetch(request())).status).toBe(200);
+});
+
+test("the app's own errors are passed on", async () => {
+	answers.push(Response.json({ title: "Internal Server Error", detail: "the container is not running" }, { status: 500 }));
+	expect((await container().fetch(request())).status).toBe(500);
+	expect(starts).toBe(1);
+});
+
+test("a body too big to keep is sent once", async () => {
+	answers.push(stopped());
+	expect((await container().fetch(post("pay", { "Content-Length": "5000000" }))).status).toBe(500);
+	expect(starts).toBe(1);
 });

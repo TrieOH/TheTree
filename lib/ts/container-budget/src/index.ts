@@ -46,6 +46,13 @@ const SPENT = "budget:spent";
 // library asks every 300 ms, which adds about 150 ms to a cold start.
 const PORT_POLL_MS = 50;
 
+// A release stops the running container and gives its place to a new one.
+// Requests in between are held and sent again, for up to this long.
+const SWITCH_MS = 30_000;
+const RESEND_MS = 250;
+// Bodies up to this size are kept to be sent again.
+const RESEND_MAX_BYTES = 1024 * 1024;
+
 // COLD_STARTS is optional: an Analytics Engine dataset that gets one data
 // point per request that had to start the container. The dev portal reads it.
 export type BudgetEnv = { BUDGET: KVNamespace; COLD_STARTS?: AnalyticsEngineDataset };
@@ -78,6 +85,28 @@ export async function spentGiBSeconds(kv: KVNamespace, now = new Date()): Promis
 	return values.reduce((sum, v) => sum + (Number(v) || 0), 0);
 }
 
+function resendable(request: Request): boolean {
+	if (request.body === null) return true;
+	const length = request.headers.get("Content-Length");
+	return length !== null && Number(length) <= RESEND_MAX_BYTES;
+}
+
+// Whether response is the library saying that no container handled the
+// request, so sending it again can't do anything twice. When the connection
+// dropped midway the container may have, so only reads go again.
+async function missed(response: Response, method: string): Promise<boolean> {
+	if (response.status !== 500 && response.status !== 503) return false;
+	// The library answers in plain text, our APIs in JSON.
+	if (response.headers.get("Content-Type")?.includes("json")) return false;
+	const text = (await response.clone().text()).toLowerCase();
+	if (text.startsWith("there is no container instance available")) return true;
+	if (text.startsWith("container suddenly disconnected")) return method === "GET" || method === "HEAD";
+	return (
+		text.startsWith("error proxying request to container") &&
+		(text.includes("container is not running") || text.includes("container is not listening"))
+	);
+}
+
 // A container that refuses to start once the shared pool is spent.
 export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container<Env> {
 	protected abstract readonly app: App;
@@ -97,6 +126,17 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 	private flushes: Promise<void> = Promise.resolve();
 
 	override async fetch(request: Request): Promise<Response> {
+		const until = Date.now() + SWITCH_MS;
+		for (;;) {
+			const again = resendable(request) ? request.clone() : undefined;
+			const response = await this.send(request);
+			if (!again || Date.now() >= until || !(await missed(response, request.method))) return response;
+			await new Promise((resolve) => setTimeout(resolve, RESEND_MS));
+			request = again;
+		}
+	}
+
+	private async send(request: Request): Promise<Response> {
 		// Asleep when the request arrived: this request pays for the start,
 		// unless another request already started it.
 		const asleep = !this.ctx.container?.running;

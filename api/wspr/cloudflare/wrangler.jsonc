@@ -24,7 +24,9 @@
 			// The Dockerfile copies the Go workspace, so it builds from the repo root.
 			"image_build_context": "../../..",
 			"instance_type": "lite",
-			"max_instances": 1,
+			// One serves; the second is only a place for the new container to
+			// start during a release. It costs nothing while nothing runs in it.
+			"max_instances": 2,
 			// Colocated with Durable Objects (ENAM) and Neon (us-east-1).
 			"constraints": { "regions": ["ENAM"] }
 		}
