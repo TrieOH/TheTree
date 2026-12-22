@@ -38,6 +38,7 @@ check "case-kept Payssage"    "sdk-ts-Payssage"   "$(scope_of sdk/ts/Payssage/x.
 check "api+front"             "root"              "$(scope_of api/payssage/a.go front/univents/b.ts)"
 check "docs only"             "docs"              "$(scope_of docs/adr/x.md)"
 check "README only"           "docs"              "$(scope_of README.md)"
+check "patch note + image"    "docs"              "$(scope_of docs/patch-notes/identityx.md assets/patch-notes/identityx/a.webp)"
 check "infra only"            "infra"             "$(scope_of compose.yml)"
 check "docs+infra"            "root"              "$(scope_of docs/x.md compose.yml)"
 check "go.work alone"         "root"              "$(scope_of go.work)"

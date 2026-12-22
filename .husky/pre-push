@@ -4,6 +4,8 @@
 #   branch name:  SCOPE/ACTION/NAME   (SCOPE must be a discovered scope)
 #   range check:  the closest common ancestor of every change being pushed
 #                 must equal the branch's scope.
+#   release tag:  the release has its patch note (tools/patch-notes.py; the
+#                 deploy runs it again, for tags made on GitHub).
 #
 # No trivy here (Q2): the deploy lane owns security scanning. The per-commit
 # gitleaks scan in pre-commit covers secrets.
@@ -17,14 +19,27 @@ trap 'rm -rf "$ENGINE_TMP"' EXIT
 ACTIONS='feat|fix|refactor|perf|style|docs|test|build|ci|chore|revert'
 ZERO=0000000000000000000000000000000000000000
 
-read -r local_ref local_oid remote_ref remote_oid
+cat >"$ENGINE_TMP/refs"
+
+# --- release tags ------------------------------------------------------------
+
+while read -r local_ref local_oid remote_ref remote_oid; do
+    case "$remote_ref" in refs/tags/*) ;; *) continue ;; esac
+    [ "$local_oid" = "$ZERO" ] && continue
+    python3 -I tools/patch-notes.py tag "${remote_ref#refs/tags/}" --rev "$local_oid" </dev/null
+done <"$ENGINE_TMP/refs"
+
+# --- the branch being pushed, if any -----------------------------------------
+
+grep -v ' refs/tags/' "$ENGINE_TMP/refs" >"$ENGINE_TMP/branches" || exit 0
+read -r local_ref local_oid remote_ref remote_oid <"$ENGINE_TMP/branches"
 
 # branch deletion — nothing to validate
 [ "${local_oid:-}" = "$ZERO" ] && exit 0
 [ -z "${local_ref:-}" ] && exit 0
 
 branch=${local_ref#refs/heads/}
-# tag push — the deploy lane's business, not ours
+# not a local branch (a bare commit, say) — no name to validate
 [ "$branch" = "$local_ref" ] && exit 0
 
 if [ "$branch" = "main" ]; then

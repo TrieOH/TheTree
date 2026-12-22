@@ -55,7 +55,7 @@ engine_classify() {
             printf 'fronts\tfront/%s\t%s-ui\n' "$name" "$name" ;;
         tools/go/*)
             printf 'tools\ttools/go\ttools-go\n' ;;
-        docs/*|README.md)
+        docs/*|assets/patch-notes/*|README.md)
             printf 'docs\tdocs\tdocs\n' ;;
         .husky/*|.agents/*|compose.yml|justfile)
             printf 'infra\tinfra\tinfra\n' ;;

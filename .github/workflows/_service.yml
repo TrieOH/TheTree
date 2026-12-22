@@ -51,6 +51,10 @@ jobs:
         with:
           expect: service
 
+      # before the slow steps: a release that needs its note stops here
+      - name: Patch note
+        run: python3 -I tools/patch-notes.py tag "$GITHUB_REF_NAME" --ci
+
       - name: Setup Go
         uses: ./.github/actions/setup/go
         with:
