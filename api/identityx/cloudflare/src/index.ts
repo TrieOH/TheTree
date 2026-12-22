@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
-import { CachedEntrypoint, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
+import { CachedEntrypoint, fromWebsite, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
 import {
 	type Job,
 	containerEnv,
@@ -54,18 +54,10 @@ export class Cached extends CachedEntrypoint<Env> {
 	}
 }
 
-// The entrance for IdentityX's own website, reached only through its service
-// binding: a Worker needs our Cloudflare account to bind to it, so the IP it
-// sends in X-Client-IP needs no key. The container reads the user's IP from
-// CF-Connecting-IP, which Cloudflare sets on public requests but not here.
+// The entrance for our own websites, reached only through a service binding.
 export class Website extends WorkerEntrypoint<Env> {
-	override async fetch(request: Request): Promise<Response> {
-		const headers = new Headers(request.headers);
-		const ip = headers.get("X-Client-IP");
-		headers.delete("X-Client-IP");
-		if (ip) headers.set("CF-Connecting-IP", ip);
-		else headers.delete("CF-Connecting-IP");
-		return serve(new Request(request, { headers }), this.env, this.ctx);
+	override fetch(request: Request): Promise<Response> {
+		return serve(fromWebsite(request), this.env, this.ctx);
 	}
 }
 

@@ -22,6 +22,16 @@ export interface BffSession {
   clear(): void | Promise<void>;
 }
 
+export interface ApiBinding {
+  fetch(url: string, init: RequestInit): Promise<Response>;
+}
+
+export interface BffBindings {
+  identityX: ApiBinding;
+  /** The API at `apiBaseURL`. */
+  api: ApiBinding;
+}
+
 export interface IdentityXBffConfig {
   identityX: {
     baseURL: string;
@@ -44,31 +54,17 @@ export interface IdentityXBffConfig {
   /** Also per call: the proxy checks the origin of the incoming request. */
   request: () => Request;
   /**
-   * The CLIENT_IP_SECRET our APIs share with this front. With it, each
-   * upstream call names the user's IP (`X-Client-IP`), so the API rate limits
-   * per user instead of every user of the front sharing the Worker's egress
-   * address. Unset, nothing is sent.
+   * Service bindings to our APIs' `Website` entrypoints. Calls go through them
+   * and name the user's IP, so the APIs rate limit per user instead of every
+   * user of the front sharing the Worker's address. Unset (local dev), calls
+   * go over the network and name no IP.
    */
-  clientIPSecret?: string;
-  /**
-   * Makes the upstream calls instead of the global `fetch`, e.g. through a
-   * service binding.
-   */
-  fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  bindings?: BffBindings;
   allowProxyRequest?: (input: ServerProxyRequest) => boolean;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
     logSuccesses?: boolean;
   };
-}
-
-/**
- * A Worker env's CLIENT_IP_SECRET, when it's been set (`wrangler secret put
- * CLIENT_IP_SECRET`). Optional, so a deploy before it's set still works.
- */
-export function clientIPSecret(env: object): string | undefined {
-  const secret = (env as { CLIENT_IP_SECRET?: unknown }).CLIENT_IP_SECRET;
-  return typeof secret === "string" && secret !== "" ? secret : undefined;
 }
 
 type TokenResolution =
@@ -207,6 +203,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
   const session = () => config.session();
   const readTimeoutMs = config.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
 
+  const identityXOrigin = new URL(config.identityX.baseURL).origin;
+  const bindingFor = (url: string) =>
+    new URL(url).origin === identityXOrigin ? config.bindings?.identityX : config.bindings?.api;
+
   const observedFetch = async (
     operation: string,
     url: string,
@@ -225,15 +225,12 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       if (traceparent && !headers.has("traceparent")) {
         headers.set("traceparent", traceparent);
       }
-      // Cloudflare sets CF-Connecting-IP on the request the user made; the
-      // API trusts X-Client-IP only alongside the shared secret.
+      const binding = bindingFor(url);
+      // Cloudflare sets CF-Connecting-IP on the request the user made.
       const clientIP = config.request().headers.get("CF-Connecting-IP");
-      if (config.clientIPSecret && clientIP) {
-        headers.set("X-Client-IP", clientIP);
-        headers.set("X-Client-IP-Secret", config.clientIPSecret);
-      }
+      if (binding && clientIP) headers.set("X-Client-IP", clientIP);
 
-      const response = await (config.fetch ?? fetch)(url, {
+      const response = await (binding ? binding.fetch.bind(binding) : fetch)(url, {
         ...init,
         headers,
         ...(timeout && readTimeoutMs > 0 ? { signal: AbortSignal.timeout(readTimeoutMs) } : {}),

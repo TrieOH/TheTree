@@ -1,5 +1,6 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
-import { CachedEntrypoint, gateway } from "@trieoh/container-budget/edge";
+import { CachedEntrypoint, fromWebsite, gateway } from "@trieoh/container-budget/edge";
 import { containerEnv } from "@trieoh/container-budget/jobs";
 import { ROUTES } from "./routes";
 
@@ -37,11 +38,20 @@ export class Cached extends CachedEntrypoint<Env> {
 	}
 }
 
+// The entrance for our own websites, reached only through a service binding.
+export class Website extends WorkerEntrypoint<Env> {
+	override fetch(request: Request): Promise<Response> {
+		return serve(fromWebsite(request), this.env, this.ctx);
+	}
+}
+
+async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	if (!isRoute(new URL(request.url).pathname, ROUTES)) return notFound();
+	// Informd caches only its spec and problem docs, which change per
+	// deploy, so no write ever purges.
+	return gateway("informd", request, env, ctx, async () => instance(env).fetch(request));
+}
+
 export default {
-	async fetch(request, env, ctx) {
-		if (!isRoute(new URL(request.url).pathname, ROUTES)) return notFound();
-		// Informd caches only its spec and problem docs, which change per
-		// deploy, so no write ever purges.
-		return gateway("informd", request, env, ctx, async () => instance(env).fetch(request));
-	},
+	fetch: serve,
 } satisfies ExportedHandler<Env>;

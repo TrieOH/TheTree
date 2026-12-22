@@ -33,8 +33,6 @@ it("keeps the login token pair in an HttpOnly cookie and proxies authenticated r
     // Named on every call, so IdentityX limits per user and not per website.
     const headers = new Headers(init.headers);
     expect(headers.get("X-Client-IP")).toBe("198.51.100.9");
-    expect(headers.has("X-Client-IP-Secret")).toBe(false);
-    expect(headers.has("X-Client-IP-Key")).toBe(false);
     if (new URL(url).pathname === "/auth/login") {
       return Response.json({
         access_token: accessToken,

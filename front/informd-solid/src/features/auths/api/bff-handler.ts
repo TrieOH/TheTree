@@ -1,5 +1,4 @@
 import { BFF_PATH } from "@trieoh/front-core/auth/bff/constants";
-import { clientIPSecret } from "@trieoh/front-core/auth/bff/core";
 import { createBffHandler } from "@trieoh/front-core/auth/bff/handler";
 
 export { BFF_PATH };
@@ -16,8 +15,11 @@ export function handleBffRequest(request: Request, env: Env): Promise<Response> 
       projectId: env.VITE_TRIEOH_AUTH_PROJECT_ID,
     },
     apiBaseURL: env.VITE_API_URL,
-    // Optional: unset, the BFF sends no client IP.
-    clientIPSecret: clientIPSecret(env),
+    // `vite dev` has no API Workers to bind to: it calls the VITE_* URLs.
+    bindings:
+      import.meta.env.MODE === "development"
+        ? undefined
+        : { identityX: env.IDENTITYX_API, api: env.INFORMD_API },
     session: {
       name: "informd-auth",
       password: env.AUTH_SESSION_PASSWORD,

@@ -19,9 +19,13 @@
   // Runtime secrets (`wrangler secret put`). Declared so `wrangler types` is
   // built from config, not a local .env, and deploys fail while one is
   // missing. Local dev also only loads the .env keys declared here or in vars.
-  // CLIENT_IP_SECRET is optional (shared with the APIs for per-user rate
-  // limits); unset, the BFF sends no client IP.
   "secrets": { "required": ["AUTH_SESSION_PASSWORD"] },
+  // The private entrances of the APIs this website calls. Deploy the APIs
+  // before this Worker: the entrypoints must exist.
+  "services": [
+    { "binding": "IDENTITYX_API", "service": "identityx-api", "entrypoint": "Website" },
+    { "binding": "INFORMD_API", "service": "informd-api", "entrypoint": "Website" }
+  ],
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",

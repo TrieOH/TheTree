@@ -1,5 +1,6 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
-import { CachedEntrypoint, gateway } from "@trieoh/container-budget/edge";
+import { CachedEntrypoint, fromWebsite, gateway } from "@trieoh/container-budget/edge";
 import {
 	type Job,
 	containerEnv,
@@ -96,15 +97,24 @@ async function instance(env: Env) {
 	return env.PAYSSAGE.get(env.PAYSSAGE.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
 }
 
+// The entrance for our own websites, reached only through a service binding.
+export class Website extends WorkerEntrypoint<Env> {
+	override fetch(request: Request): Promise<Response> {
+		return serve(fromWebsite(request), this.env, this.ctx);
+	}
+}
+
+async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	const { pathname } = new URL(request.url);
+	if (!isRoute(pathname, ROUTES)) return notFound();
+	if (!READS.has(request.method)) markWrite(env, ctx);
+	// Payssage caches only its spec and problem docs, which change per
+	// deploy, so no write ever purges.
+	return gateway("payssage", request, env, ctx, async () => (await instance(env)).fetch(request));
+}
+
 export default {
-	async fetch(request, env, ctx) {
-		const { pathname } = new URL(request.url);
-		if (!isRoute(pathname, ROUTES)) return notFound();
-		if (!READS.has(request.method)) markWrite(env, ctx);
-		// Payssage caches only its spec and problem docs, which change per
-		// deploy, so no write ever purges.
-		return gateway("payssage", request, env, ctx, async () => (await instance(env)).fetch(request));
-	},
+	fetch: serve,
 
 	async queue(batch, env, ctx) {
 		if (batch.messages.some((m) => m.body.kind !== REDRIVE_KIND)) markWrite(env, ctx);
