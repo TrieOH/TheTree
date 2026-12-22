@@ -5,9 +5,9 @@ export const env = createEnv({
   server: {
     SERVER_URL: z.url().optional(),
     AUTH_SESSION_PASSWORD: z.string().min(32),
-    // An API key of the API's PLATFORM_PROJECT_ID project. The BFF sends it so
-    // the API limits logins per user. Optional: a new IdentityX has no project
-    // to make one in. Without it, everyone using this site shares one limit.
+    // A platform API key (POST /platform/api_keys). The BFF sends it so the
+    // API limits logins per user. Optional: a new IdentityX has no admin to
+    // make one yet. Without it, everyone using this site shares one limit.
     IDENTITYX_ACCESS_API_KEY: z.string().min(1).optional(),
   },
 

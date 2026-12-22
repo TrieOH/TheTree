@@ -48,7 +48,7 @@ export interface IdentityXBffConfig {
    * the user's IP (`X-Client-IP`), so the APIs rate limit per user instead of
    * every user of the front sharing the Worker's egress address. Our own APIs
    * accept it when it is the same key as their IDENTITY_X_API_KEY. IdentityX
-   * accepts any valid key of the project. Unset, nothing is sent.
+   * accepts any valid key of the project, or a platform key for its own site. Unset, nothing is sent.
    */
   clientIPKey?: string;
   observability?: {
