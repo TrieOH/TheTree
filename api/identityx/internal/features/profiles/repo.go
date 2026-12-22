@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/jackc/pgx/v5"
 )
 
 type Repo struct {
@@ -263,4 +264,14 @@ func (r *Repo) SetOrgMigrationState(ctx context.Context, orgID uuid.UUID, schema
 func (r *Repo) ListOrgProfilesBehindVersion(ctx context.Context, version int) ([]models.OrganizationProfile, error) {
 	results, err := r.db(ctx).ListOrgProfilesBehindVersion(ctx, version)
 	return database.Many(results, err, r.dbe, mapOrgProfile)
+}
+
+// QueueListOrgProfilesBehind lists, in a batch, the organization profiles
+// behind the organization schema as the batch leaves it.
+func (r *Repo) QueueListOrgProfilesBehind(b *pgx.Batch, out *[]models.OrganizationProfile) {
+	b.Queue(sqlc.ListOrgProfilesBehindActive).Query(func(rows pgx.Rows) error {
+		behind, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlc.Profile])
+		*out, err = database.Many(behind, err, r.dbe, mapOrgProfile)
+		return err
+	})
 }

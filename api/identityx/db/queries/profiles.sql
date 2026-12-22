@@ -497,6 +497,19 @@ WHERE p.organization_id IS NOT NULL
   AND p.schema_version < @schema_version
 ORDER BY p.updated_at ASC;
 
+-- name: ListOrgProfilesBehindActive :many
+-- ListOrgProfilesBehindVersion against the organization schema's own version,
+-- so startup can ask for it in the batch that writes that schema.
+SELECT p.*
+FROM profiles p
+INNER JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
+WHERE p.organization_id IS NOT NULL
+  AND p.schema_version < (
+      SELECT s.version FROM project_profile_schemas s
+      WHERE s.scope = 'organization' AND s.project_id IS NULL
+  )
+ORDER BY p.updated_at ASC;
+
 -- name: GetProfileSchema :one
 SELECT *
 FROM project_profile_schemas

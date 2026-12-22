@@ -67,6 +67,7 @@ package keys
 //   - Encryption keys use a fixed cheap pair: RSA-4096 takes a second each,
 //     and encryption keys have no consumer.
 //   - CheckMasterKey is a boot check against the vault.
+//   - EnsureAll is also run as a boot runs it (Start), under the same laws.
 //   - The SQL itself (and the migration) is checked against the local
 //     database, not here.
 //   - Mint with no active key at all fails; only an expired key rotates on
@@ -491,6 +492,28 @@ func (h *keyHistory) injectFailure(t *rapid.T) {
 	}
 }
 
+// start is EnsureAll as a boot runs it: startup's batch loads and sweeps, and
+// Start does the rest. A batch that fails changes nothing.
+func (h *keyHistory) start(ctx context.Context) error {
+	projects, err := h.keys.projects.ListAll(ctx)
+	if err != nil {
+		return err
+	}
+	l := Loaded{}
+	for _, p := range projects {
+		l.Projects = append(l.Projects, p.ID)
+	}
+	l.Active, err = h.store.ListActive(ctx)
+	if err != nil {
+		return err
+	}
+	l.Swept, err = h.store.SweepAllRetiring(ctx, h.keys.SweepBefore())
+	if err != nil {
+		return err
+	}
+	return h.keys.Start(ctx, l)
+}
+
 // run calls Ensure (one scope) or EnsureAll and holds K1, K3 and K6 on it.
 func (h *keyHistory) run(t *rapid.T, scope *uuid.UUID, all bool) error {
 	return h.runIn(t, scope, all, false)
@@ -504,6 +527,8 @@ func (h *keyHistory) runIn(t *rapid.T, scope *uuid.UUID, all, inCallerTx bool) e
 	armed := h.store.failNext
 	var err error
 	switch {
+	case all && rapid.Bool().Draw(t, "atStartup"):
+		err = h.start(context.Background())
 	case all:
 		err = h.keys.EnsureAll(context.Background())
 	case inCallerTx:

@@ -23,6 +23,15 @@ func EmbeddedOrganizationProfileSchema() json.RawMessage {
 	return json.RawMessage(embeddedOrgProfileSchema)
 }
 
+// OrganizationSchema is the row the embedded organization schema is kept in.
+func OrganizationSchema() models.ProjectProfileSchema {
+	return organizationSchema(EmbeddedOrganizationProfileSchema())
+}
+
+func organizationSchema(raw json.RawMessage) models.ProjectProfileSchema {
+	return models.ProjectProfileSchema{Scope: models.ProfileSchemaScopeOrganization, Schema: raw, Active: true}
+}
+
 // SyncOrganizationSchema upserts the embedded organization profile schema on
 // startup (idempotently) and migrates any organization profiles whose
 // schema_version is behind the active schema version.
@@ -33,12 +42,7 @@ func (o *Operations) SyncOrganizationSchema(ctx context.Context) error {
 // SyncOrganizationSchemaWith is the parameterized form of
 // SyncOrganizationSchema, allowing tests to exercise schema version bumps.
 func (o *Operations) SyncOrganizationSchemaWith(ctx context.Context, rawSchema json.RawMessage) error {
-	active, err := o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
-		Scope:     models.ProfileSchemaScopeOrganization,
-		ProjectID: nil,
-		Schema:    rawSchema,
-		Active:    true,
-	})
+	active, err := o.Schemas.Upsert(ctx, organizationSchema(rawSchema))
 	if err != nil {
 		return fmt.Errorf("upsert organization profile schema: %w", err)
 	}
@@ -47,6 +51,12 @@ func (o *Operations) SyncOrganizationSchemaWith(ctx context.Context, rawSchema j
 	if err != nil {
 		return fmt.Errorf("list organization profiles behind version %d: %w", active.Version, err)
 	}
+	return o.MigrateOrgProfiles(ctx, active, behind)
+}
+
+// MigrateOrgProfiles moves the organization profiles behind the active schema
+// to it, and purges their cached reads.
+func (o *Operations) MigrateOrgProfiles(ctx context.Context, active *models.ProjectProfileSchema, behind []models.OrganizationProfile) error {
 	if len(behind) == 0 {
 		return nil
 	}

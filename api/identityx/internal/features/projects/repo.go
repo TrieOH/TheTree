@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/jackc/pgx/v5"
 )
 
 type Repo struct {
@@ -284,4 +285,13 @@ func (repo *Repo) RecordDomainCheck(ctx context.Context, id uuid.UUID, checkedAt
 	return repo.dbe(repo.db(ctx).RecordProjectDomainCheck(ctx, sqlc.RecordProjectDomainCheckParams{
 		ID: id, CheckedAt: &checkedAt, CheckFailedAt: failedAt,
 	}))
+}
+
+// QueueListAll is ListAll in a batch, keeping only the ids.
+func (repo *Repo) QueueListAll(b *pgx.Batch, ids *[]uuid.UUID) {
+	b.Queue(sqlc.ListProjects).Query(func(rows pgx.Rows) error {
+		projects, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlc.Project])
+		*ids, err = database.Many(projects, err, repo.dbe, func(p sqlc.Project) uuid.UUID { return p.ID })
+		return err
+	})
 }

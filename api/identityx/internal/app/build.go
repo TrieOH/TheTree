@@ -120,15 +120,16 @@ func Build(cfg config.Config) backend.BuildFunc {
 			DNS:          dns,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
-		// Every scope has keys before the router accepts traffic; the
-		// periodic RotateKeys job keeps them fresh afterwards.
-		err = keysMgr.EnsureAll(ctx)
-		if err != nil {
-			return fmt.Errorf("ensure crypto keys: %w", err)
-		}
-		err = keysMgr.CheckMasterKey(ctx)
+		loaded, err := loadStartup(ctx, d.DB, startupRepos{cryptoKeysRepo, projectsRepo, profileSchemasRepo, profilesRepo}, keysMgr.SweepBefore())
 		if err != nil {
 			return err
+		}
+
+		// Every scope has keys before the router accepts traffic; the
+		// periodic RotateKeys job keeps them fresh afterwards.
+		err = keysMgr.Start(ctx, loaded.keys)
+		if err != nil {
+			return fmt.Errorf("ensure crypto keys: %w", err)
 		}
 
 		tokensMgr := tokens.NewManager(cryptoKeysRepo, blacklistRepo, actorsRepo, projectsRepo, tokens.Config{
@@ -140,7 +141,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		tokensMgrRef.Store(tokensMgr)
 
 		// Setup is complete once any actor exists.
-		setupState := setup.NewState(q.HasAnyActor)
+		setupState := loaded.setupState(q.HasAnyActor)
 
 		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
@@ -195,9 +196,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			tos: tosOps,
 		}
 
-		// Sync the embedded organization profile schema on startup and migrate
-		// any organization profiles behind the active version.
-		err = ops.profiles.SyncOrganizationSchema(ctx)
+		// Move organization profiles behind the schema the batch just synced.
+		err = ops.profiles.MigrateOrgProfiles(ctx, &loaded.orgSchema, loaded.orgProfilesBehind)
 		if err != nil {
 			return fmt.Errorf("sync organization profile schema: %w", err)
 		}
