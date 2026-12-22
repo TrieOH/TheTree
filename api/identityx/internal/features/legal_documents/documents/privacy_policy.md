@@ -37,7 +37,7 @@ Os termos definidos nos Termos de Uso têm, nesta Política, o mesmo significado
 
 **2.6. Registros de acesso e de atividade:** data e hora, endereço IP, identificação do navegador ou dispositivo e ação realizada, tais como acessos, tentativas de acesso e alterações relevantes em Contas, Projetos e Organizações.
 
-**2.7. Registros de aceite:** documento e versão aceitos, data e hora, endereço IP, identificação do navegador ou dispositivo, forma do aceite e código derivado do e-mail.
+**2.7. Registros de aceite:** documento, versão e idioma aceitos, código de integridade do texto, data e hora, endereço IP, identificação do navegador ou dispositivo, forma do aceite e código derivado do e-mail.
 
 **2.8. Denúncias e contatos:** conteúdo da mensagem e, quando informado, o e-mail do remetente.
 
@@ -87,7 +87,7 @@ Os termos definidos nos Termos de Uso têm, nesta Política, o mesmo significado
 
 **5.2.** A TrieOH utiliza os seguintes prestadores de serviços:
 
-- **Cloudflare:** hospedagem, distribuição e proteção da Plataforma, envio de e-mails e, no formulário de denúncias, verificação contra acessos automatizados;
+- **Cloudflare:** hospedagem, distribuição e proteção da Plataforma, armazenamento e verificação automática das imagens enviadas, envio de e-mails e, no formulário de denúncias, verificação contra acessos automatizados;
 - **Neon,** com infraestrutura da Amazon Web Services: banco de dados;
 - **Grafana Labs:** armazenamento de registros técnicos para monitoramento e correção de falhas;
 - **PostHog:** análise de utilização da Plataforma, nos termos da cláusula 3.4.
@@ -114,15 +114,15 @@ Os termos definidos nos Termos de Uso têm, nesta Política, o mesmo significado
 **7.1.** Os dados pessoais são conservados pelos seguintes prazos:
 
 - **dados da Conta e do perfil:** enquanto a Conta existir e por 30 (trinta) dias após a solicitação de encerramento, período em que a solicitação pode ser cancelada;
-- **dados de Projetos e Organizações excluídos, inclusive os de seus Usuários Finais:** até 30 (trinta) dias após a exclusão;
+- **dados de Projetos e Organizações excluídos, inclusive os de seus Usuários Finais:** por 30 (trinta) dias após a exclusão, sendo então eliminados, ressalvados os documentos publicados pelo Projeto e os registros sujeitos a prazo próprio nesta cláusula;
 - **dados de identificação do Titular do Projeto:** até a exclusão do Projeto ou a transferência de sua titularidade, ressalvado o CNPJ de Organização que mantenha o Projeto;
-- **convites:** até 30 (trinta) dias após o aceite, a recusa, a revogação ou o vencimento;
+- **convites:** por 30 (trinta) dias após o aceite, a recusa, a revogação ou o vencimento;
 - **registros de acesso e de atividades rotineiras:** 6 (seis) meses;
 - **registros de alterações relevantes,** como criação, transferência ou exclusão de Projetos e mudanças de permissões: 5 (cinco) anos;
 - **registros de aceite:** enquanto a Conta existir e por 10 (dez) anos após sua exclusão, eliminando-se o endereço IP e a identificação do navegador ou dispositivo após 5 (cinco) anos;
 - **denúncias:** 2 (dois) anos;
 - **advertências:** 5 (cinco) anos ou até a exclusão do Projeto;
-- **banimentos:** enquanto vigentes, ainda que a Conta seja excluída, e por 5 (cinco) anos após sua revogação. Os códigos derivados da cláusula 2.9 são eliminados quando o banimento é revogado;
+- **banimentos:** enquanto vigentes, ainda que a Conta seja excluída, e por 5 (cinco) anos após sua revogação. Os códigos derivados da cláusula 2.9 são eliminados quando o banimento é revogado. Os banimentos de Projetos e de Usuários Finais são eliminados com o respectivo Projeto;
 - **dados de uso:** 1 (um) ano após a coleta, prazo de conservação aplicado pelo PostHog, com eliminação no ciclo de limpeza subsequente. O identificador interno poderá permanecer no PostHog após esse prazo, sem associação, nessa ferramenta, a nome ou e-mail. Excluída a Conta, os dados de cadastro a que ele correspondia são eliminados da Plataforma;
 - **registros técnicos de monitoramento:** até 30 (trinta) dias;
 - **cópias de segurança:** até 30 (trinta) dias após a eliminação dos dados originais.
@@ -157,7 +157,7 @@ Os termos definidos nos Termos de Uso têm, nesta Política, o mesmo significado
 
 **9.3.** As solicitações serão atendidas gratuitamente, no prazo de até 15 (quinze) dias. Na impossibilidade de atendimento, serão informadas as razões de fato ou de direito. A TrieOH poderá solicitar informações estritamente necessárias à confirmação da identidade do solicitante.
 
-**9.4.** Os banimentos e as advertências não são aplicados com base em decisões unicamente automatizadas. Mecanismos automáticos podem limitar temporariamente tentativas de acesso e requisições, por motivo de segurança.
+**9.4.** Os banimentos e as advertências não são aplicados com base em decisões unicamente automatizadas. Mecanismos automáticos podem limitar temporariamente tentativas de acesso e requisições, por motivo de segurança, e recusar imagens consideradas impróprias, hipótese em que o Usuário poderá solicitar revisão pelo canal indicado na cláusula 12.
 
 **9.5.** As pessoas com Conta banida conservam os direitos previstos nesta cláusula e poderão exercê-los pelo canal indicado na cláusula 12.
 

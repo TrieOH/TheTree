@@ -115,7 +115,7 @@ This Agreement supplements the Terms of Use and the Privacy Policy. Terms define
 
 **9.1.** The Owner may delete the Project at any time, and shall notify End Users in advance and obtain, before deletion, any data they need to retain.
 
-**9.2.** End Users' data shall be erased within 30 (thirty) days after the Project is deleted, except for records whose retention is provided for in the Privacy Policy or required by law.
+**9.2.** End Users' data shall be erased once 30 (thirty) days have passed since the Project was deleted, except for records whose retention is provided for in the Privacy Policy or required by law.
 
 ## 10. Verification and limits
 

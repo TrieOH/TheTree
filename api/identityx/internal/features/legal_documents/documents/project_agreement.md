@@ -115,7 +115,7 @@ Este Acordo complementa os Termos de Uso e a Política de Privacidade. Os termos
 
 **9.1.** O Titular poderá excluir o Projeto a qualquer tempo, devendo comunicar previamente os Usuários Finais e obter, antes da exclusão, os dados que necessite conservar.
 
-**9.2.** Os dados dos Usuários Finais serão eliminados em até 30 (trinta) dias após a exclusão do Projeto, ressalvados os registros cuja conservação esteja prevista na Política de Privacidade ou seja exigida por lei.
+**9.2.** Os dados dos Usuários Finais serão eliminados decorridos 30 (trinta) dias da exclusão do Projeto, ressalvados os registros cuja conservação esteja prevista na Política de Privacidade ou seja exigida por lei.
 
 ## 10. Verificação e limites
 
