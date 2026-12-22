@@ -28,7 +28,7 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditUserSignedUp:             {target: models.AuditTargetUser, fields: allow("method")},
 	models.AuditUserCreated:              {target: models.AuditTargetUser, fields: allow("type", "method")},
 	models.AuditUserEmailVerified:        {target: models.AuditTargetUser},
-	models.AuditUserLogin:                {target: models.AuditTargetUser, fields: allow("method")},
+	models.AuditUserLogin:                {target: models.AuditTargetUser, fields: allow("method", "reason")},
 	models.AuditUserTokenRefreshed:       {target: models.AuditTargetUser},
 	models.AuditUserLogout:               {target: models.AuditTargetUser},
 	models.AuditUserLogoutAll:            {target: models.AuditTargetUser},

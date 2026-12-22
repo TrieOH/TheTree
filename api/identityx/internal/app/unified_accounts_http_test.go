@@ -214,7 +214,6 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	mustNoErrApp(t, "legal gate", gateLegalAcceptance(chains, legalOps.CheckAccess))
 	mustNoErrApp(t, "optional auth", attachOptionalAuth(chains, authenticators(tokensMgr, apiKeysOps)))
 	mustNoErrApp(t, "data access", acceptDataAccess(chains, dataAccessOpener(actionTokens, tokensMgr, r.Actors)))
-	router := chi.NewRouter()
 	transferOps := r.TransferOps(tx, r.Audit(), legalOps)
 	f.projectOps = projects.New(projects.Deps{
 		Keys: keysMgr, Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
@@ -225,6 +224,10 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		Transfers: transferOps, Tx: tx,
 	})
 	profileOps := profiles.New(profiles.Deps{Profiles: r.Profiles, Schemas: r.ProfileSchemas, Actors: r.Actors, Authz: authzSvc, Audit: r.Audit()})
+	// The kit's own stack, which names the client, as production runs it.
+	router, _ := httpserver.NewRouter(httpserver.Config{
+		AppName: "identityx", ClientIPHeader: "none", RateLimit: httpserver.RateLimit{Disabled: true}, KeyProject: apiKeysOps.KeyProject,
+	})
 	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
 	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{Notifications: r.Notifications})}), chains)
 	f.router = router
