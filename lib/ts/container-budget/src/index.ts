@@ -39,6 +39,12 @@ const WATCHDOG_MS = 60_000;
 
 const STARTED_AT = "budget:startedAt";
 const LAST_REQUEST = "budget:lastRequest";
+// Set while the pool is known to be spent.
+const SPENT = "budget:spent";
+
+// How often a starting container is asked whether its port answers. The
+// library asks every 300 ms, which adds about 150 ms to a cold start.
+const PORT_POLL_MS = 50;
 
 // COLD_STARTS is optional: an Analytics Engine dataset that gets one data
 // point per request that had to start the container. The dev portal reads it.
@@ -104,7 +110,7 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 			// budget's bookkeeping never fails the request it was counting.
 			console.error(`${this.app} budget flush failed`, err);
 		}
-		if (await this.overBudget()) {
+		if (await this.paused()) {
 			return new Response("Paused: this month's compute budget is spent.", {
 				status: 503,
 				headers: { "Retry-After": "3600" },
@@ -198,12 +204,42 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 		throw error;
 	}
 
+	// Every start goes through here. The library polls in two loops, one until
+	// the container runs and one until its port answers; this sets both.
+	override startAndWaitForPorts(...params: Parameters<Container["startAndWaitForPorts"]>): Promise<void> {
+		const [portsOrArgs, cancellationOptions, startOptions] = params;
+		const args =
+			typeof portsOrArgs === "object" && !Array.isArray(portsOrArgs)
+				? portsOrArgs
+				: { ports: portsOrArgs, cancellationOptions, startOptions };
+		return super.startAndWaitForPorts({
+			...args,
+			cancellationOptions: { waitInterval: PORT_POLL_MS, ...args.cancellationOptions },
+		});
+	}
+
+	// Whether to refuse this request because the pool is spent. Reading the
+	// total takes over 100 ms, so a request only waits for it when the last
+	// read found the pool spent. Otherwise the read runs next to the request,
+	// and a pool that has just run out refuses the next one.
+	private async paused(): Promise<boolean> {
+		if (await this.ctx.storage.get<boolean>(SPENT)) return this.overBudget();
+		this.ctx.waitUntil(
+			this.overBudget().catch((err) => {
+				console.error(`${this.app} budget read failed`, err);
+			}),
+		);
+		return false;
+	}
+
 	private async overBudget(): Promise<boolean> {
 		const now = Date.now();
 		if (!this.total || now - this.total.readAt > TOTAL_TTL_MS) {
 			this.total = { seconds: await spentGiBSeconds(this.env.BUDGET), readAt: now };
 		}
-		return this.total.seconds >= LIMIT_GIB_SECONDS;
+		const over = this.total.seconds >= LIMIT_GIB_SECONDS;
+		if (over !== ((await this.ctx.storage.get<boolean>(SPENT)) ?? false)) await this.ctx.storage.put(SPENT, over);
+		return over;
 	}
 
 	// Queues a flush behind any still running, so each one sees the start the
