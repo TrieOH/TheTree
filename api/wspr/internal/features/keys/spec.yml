@@ -1,0 +1,139 @@
+# The service keys feature's operations, and the components only they use. ts
+# gen bundles them into api-spec.gen.yml.
+paths:
+  /projects/{owner}/{project}/environments/{environment}/keys:
+    get:
+      tags: [keys]
+      operationId: listServiceKeys
+      summary: List an environment's service keys
+      description: Lists the keys, revoked ones too. Needs `manage`. The keys themselves are never shown again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+      x-problems: [not-found, insufficient-role]
+      responses:
+        '200':
+          description: The service keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ServiceKey'
+    post:
+      tags: [keys]
+      operationId: createServiceKey
+      summary: Create a service key
+      description: Creates a key that opens this environment, read only. Needs `manage`. The answer is the only time the key is shown.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateServiceKeyInput'
+      x-problems: [not-found, insufficient-role]
+      responses:
+        '201':
+          description: The key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedServiceKey'
+
+  /projects/{owner}/{project}/environments/{environment}/keys/{key_id}:
+    delete:
+      tags: [keys]
+      operationId: revokeServiceKey
+      summary: Revoke a service key
+      description: |
+        The key stops working for good. Needs `manage`. Services already
+        running keep their secrets until they restart.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            x-go-type: uuid.UUID
+            x-go-type-import: {path: uuid}
+      x-problems: [not-found, insufficient-role]
+      responses:
+        '204':
+          description: Revoked
+
+  /bundle:
+    get:
+      tags: [keys]
+      operationId: getBundle
+      summary: Get the secrets a service key opens
+      description: |
+        Answers the environment's secrets, encrypted so only the service key
+        opens them. `X-API-Key` carries a value derived from the key, never
+        the key itself. `wspr run` does all of it.
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: The bundle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bundle'
+
+components:
+  schemas:
+    ServiceKey:
+      x-go-type: models.ServiceKey
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, example: informd}
+        created_at: {type: string, format: date-time}
+        revoked_at: {type: string, format: date-time}
+    CreateServiceKeyInput:
+      x-go-type: models.CreateServiceKeyInput
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 100, description: To tell the keys apart., example: informd}
+    CreatedServiceKey:
+      x-go-type: models.CreatedServiceKey
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [id, name, created_at, key]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, example: informd}
+        created_at: {type: string, format: date-time}
+        key: {type: string, description: The service key. It can't be shown again.}
+    Bundle:
+      x-go-type: models.Bundle
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [key_id, version, ciphertext]
+      properties:
+        key_id: {type: string, format: uuid}
+        version: {type: integer, format: int64}
+        ciphertext: {type: string, format: byte, description: "AES-256-GCM, with the nonce in front."}

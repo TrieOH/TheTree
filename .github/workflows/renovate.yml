@@ -38,6 +38,7 @@ jobs:
           - { dir: api/informd, service: true }
           - { dir: api/payssage, service: true }
           - { dir: api/univents, service: true }
+          - { dir: api/wspr, service: true }
           - { dir: lib/go, service: false }
           - { dir: sdk/go/IdentityX, service: false }
           - { dir: sdk/go/Payssage, service: false }
@@ -173,7 +174,7 @@ jobs:
       - name: Typecheck container Workers
         run: |
           set -euo pipefail
-          for svc in identityx informd payssage univents; do
+          for svc in identityx informd payssage univents wspr; do
             (cd "api/$svc/cloudflare" && bun x wrangler types)
             bun --bun run --filter "$svc-cloudflare" tsc
           done

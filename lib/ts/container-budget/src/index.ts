@@ -1,6 +1,6 @@
 import { Container, type StopParams } from "@cloudflare/containers";
 
-// Keeps the four API containers inside the Workers Paid plan's included
+// Keeps the API containers inside the Workers Paid plan's included
 // usage. Cloudflare has no spending cap, so the cut lives here: every
 // container counts its awake time, weighted by its memory, into one shared
 // pool, and once the pool is spent no container starts again until the
@@ -12,7 +12,7 @@ import { Container, type StopParams } from "@cloudflare/containers";
 // run out later.
 
 // The apps sharing the pool; each counts under its own key.
-export const APPS = ["identityx", "payssage", "univents", "informd"] as const;
+export const APPS = ["identityx", "payssage", "univents", "informd", "wspr"] as const;
 export type App = (typeof APPS)[number];
 
 // GiB-seconds the pool allows per cycle: 90% of the included 25 GiB-hours,

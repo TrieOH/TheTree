@@ -1,0 +1,155 @@
+# The projects feature's operations, and the components and problems only
+# they use. ts gen bundles them into api-spec.gen.yml.
+paths:
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: List your projects
+      description: Lists the projects the caller can reach, and no others.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The projects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+    post:
+      tags: [projects]
+      operationId: createProject
+      summary: Create a project
+      description: Creates a project owned by the caller. Its slug is unique per owner.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectInput'
+      x-problems: [project-exists, not-found]
+      responses:
+        '201':
+          description: The project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+
+  /projects/{owner}/{project}/environments:
+    get:
+      tags: [projects]
+      operationId: listEnvironments
+      summary: List a project's environments
+      description: Lists the environments the caller can reach, with their role on each.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: The environments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Environment'
+    post:
+      tags: [projects]
+      operationId: createEnvironment
+      summary: Create an environment
+      description: Adds an environment to a project the caller owns.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnvironmentInput'
+      x-problems: [not-found, environment-exists]
+      responses:
+        '201':
+          description: The environment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+
+components:
+  schemas:
+    Project:
+      x-go-type: models.Project
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [id, owner, slug, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        owner: {type: string, description: The owner's handle., example: sophia}
+        slug: {type: string, example: informd}
+        created_at: {type: string, format: date-time}
+    CreateProjectInput:
+      x-go-type: models.CreateProjectInput
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [slug]
+      properties:
+        slug: {type: string, example: informd}
+    Environment:
+      x-go-type: models.Environment
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [id, slug, version, role, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string, example: prod}
+        version: {type: integer, format: int64, description: Goes up on every write to the environment.}
+        role:
+          type: string
+          enum: [read, write, manage]
+          description: What the caller may do in it. Each role includes the ones before it.
+        created_at: {type: string, format: date-time}
+    CreateEnvironmentInput:
+      x-go-type: models.CreateEnvironmentInput
+      x-go-type-import: {path: wspr/models}
+      type: object
+      required: [slug]
+      properties:
+        slug: {type: string, example: prod}
+
+    ProjectExists:
+      x-problem:
+        slug: project-exists
+        status: 409
+        title: Project Exists
+        description: The owner already has a project with this slug.
+        error: ErrProjectExists
+        detail: "you already have a project with this slug"
+        constraints: [projects_owner_id_slug_key]
+    EnvironmentExists:
+      x-problem:
+        slug: environment-exists
+        status: 409
+        title: Environment Exists
+        description: The project already has an environment with this slug.
+        error: ErrEnvironmentExists
+        detail: "this project already has an environment with this slug"
+        constraints: [environments_project_id_slug_key]

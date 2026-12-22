@@ -1,0 +1,55 @@
+# WSPR's own problems; the shared ones are in ../problems.yml. ts add
+# problem adds to it.
+components:
+  schemas:
+    # wspr-server admin's errors. No route answers them.
+    AdminExists:
+      x-problem:
+        slug: admin-exists
+        status: 409
+        title: Admin Exists
+        description: The install already has its super admin.
+        error: ErrAdminExists
+        detail: "this install already has its admin; wspr-server admin reset-password changes the password"
+        constraints: [admins_singleton_key, admins_singleton_check]
+    HandleTaken:
+      x-problem:
+        slug: handle-taken
+        status: 409
+        title: Handle Taken
+        description: Another owner has this handle.
+        error: ErrHandleTaken
+        detail: "this handle is taken; pick another one"
+        constraints: [owners_handle_key]
+
+x-shared-errors:
+  not-found:
+    ErrNoAdmin: "there is no admin yet; create it with wspr-server admin create"
+    ErrProjectNotFound: "project not found"
+    ErrEnvironmentNotFound: "environment not found"
+    ErrSecretNotFound: "a secret to delete isn't in this environment; nothing was changed"
+    ErrServiceKeyNotFound: "service key not found"
+  # Two random keys never match, so this is a bug and answers 500.
+  internal-server-error:
+    ErrServiceKeyCollision:
+      detail: "two service keys have the same lookup value"
+      constraints: [service_keys_lookup_hash_idx]
+  insufficient-role:
+    ErrInsufficientRole: "your role on this environment doesn't allow this"
+  validation:
+    ErrInvalidEmail: "the email needs an @"
+    ErrPasswordTooShort: "the password needs at least 12 characters"
+    ErrNothingToChange: "there is nothing to set or delete"
+    ErrInvalidSecretName: "a secret's name has up to 128 letters, digits and underscores, doesn't start with a digit, and isn't WSPR_KEY"
+    ErrInvalidSecretValue: "a secret's value has at most 64 KiB and no zero bytes"
+    ErrSecretNamedTwice: "each secret can appear only once in a write"
+    ErrInvalidOwnerKind:
+      detail: "an owner is a user or an org"
+      constraints: [owners_kind_check]
+    ErrInvalidSlug: "a slug has 2 to 39 lowercase letters, digits, hyphens or underscores, and starts and ends with a letter or digit"
+    ErrInvalidHandle: "a handle has 2 to 39 lowercase letters, digits, hyphens or underscores, and starts and ends with a letter or digit"
+    ErrHandleReserved: "this handle is reserved; pick another one"
+  invalid-token:
+    ErrInvalidToken: "the token is unknown or has expired; log in again"
+  invalid-api-key:
+    ErrInvalidServiceKey: "the service key is unknown or revoked"

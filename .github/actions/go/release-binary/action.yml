@@ -1,7 +1,7 @@
 name: Go release binary
 description: >
-  Builds the service's binary and the healthcheck probe, static for
-  linux/amd64 with the flags the service's Dockerfile uses, from the code
+  Builds the service's binary, the healthcheck probe and the wspr command
+  (for the services that get their secrets from WSPR), static for linux/amd64 with the flags the service's Dockerfile uses, from the code
   this job generated and tested, and uploads them as the run's release-bin
   artifact. publish puts exactly these files in the image (api/Dockerfile.release)
   instead of compiling again. Requires setup/go and go/generate.
@@ -10,7 +10,7 @@ inputs:
     description: the service module, e.g. api/identityx
     required: true
   service:
-    description: the service, e.g. identityx (its main package is cmd/<service>)
+    description: the service, e.g. identityx (its main package is cmd/<service>, or cmd/<service>-server when it also has a command of its own name)
     required: true
 runs:
   using: composite
@@ -27,7 +27,10 @@ runs:
         set -euo pipefail
         OUT="$RUNNER_TEMP/release-bin"
         mkdir -p "$OUT"
-        go build -o "$OUT/server" "./cmd/$SERVICE"
+        MAIN="./cmd/$SERVICE"
+        [ -d "$MAIN-server" ] && MAIN="$MAIN-server"
+        go build -o "$OUT/server" "$MAIN"
+        go build -trimpath -ldflags="-s -w" -o "$OUT/wspr" wspr/cmd/wspr
         go build -o "$OUT/healthcheck" tools/healthcheck
         ls -l "$OUT"
 

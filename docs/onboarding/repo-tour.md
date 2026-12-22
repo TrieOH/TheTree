@@ -7,7 +7,7 @@
 
 | Folder | What's in it |
 | --- | --- |
-| `api/` | The four Go APIs: `identityx`, `payssage`, `informd`, `univents`. `api/problems.yml` holds the errors they all share. |
+| `api/` | The five Go APIs: `identityx`, `payssage`, `informd`, `univents`, `wspr`. `api/problems.yml` holds the errors they all share. |
 | `front/` | The web apps, one folder each |
 | `lib/go/` | Go code the APIs share: the HTTP server, database, jobs, telemetry |
 | `lib/ts/` | TypeScript packages the apps share: API clients, UI components |

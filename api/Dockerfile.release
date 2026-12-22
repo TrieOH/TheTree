@@ -7,6 +7,9 @@ FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c
 WORKDIR /app
 COPY --chmod=755 server ./server
 COPY --chmod=755 healthcheck /usr/local/bin/healthcheck
+# Unused unless the service's Worker starts the container with it, to get its
+# secrets from WSPR (api/informd/cloudflare/src/index.ts).
+COPY --chmod=755 wspr /usr/local/bin/wspr
 USER nonroot:nonroot
 EXPOSE 8080
 ENV PORT=8080

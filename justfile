@@ -10,6 +10,11 @@ set dotenv-filename := "tools.versions"
 # one needs no edits here.
 services := `for spec in api/*/api-spec.yml; do basename "$(dirname "$spec")"; done | xargs`
 
+# Keep clean container names (identityx, identityx-db, ...) in the main checkout
+# (.git is a directory). In a linked git worktree (.git is a file), prefix them
+# with the worktree directory name so worktrees never clash.
+export CONTAINER_PREFIX := env("CONTAINER_PREFIX", `[ -f .git ] && printf '%s-' "$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g')" || true`)
+
 # The ts CLI: the pinned release, or the local checkout a go.work.dev uses.
 ts_run := if env("GOWORK", "") =~ 'go\.work\.dev$' { "go run github.com/TrieOH/ts/cmd/ts" } else { "go run github.com/TrieOH/ts/cmd/ts@v" + env("TS_VERSION") }
 
@@ -41,11 +46,24 @@ run SVC:
     esac
     # A backend with the auth part calls IdentityX; univents also calls Payssage.
     deps=""
-    if [ "{{SVC}}" != identityx ] && grep -q '^  securitySchemes:' "api/{{SVC}}/api-spec.yml"; then deps="identityx"; fi
+    if [ "{{SVC}}" != identityx ] && grep -rq 'identityx\.Module(' "api/{{SVC}}/cmd"; then deps="identityx"; fi
     if [ "{{SVC}}" = univents ]; then deps="$deps payssage"; fi
     for svc in $deps {{SVC}}; do just db "$svc"; done
     for svc in $deps; do docker compose up --build --remove-orphans --detach "$svc"; done
     docker compose up --build --remove-orphans "{{SVC}}"
+
+# Like `run`, but the backend gets its settings and secrets from the local
+# WSPR (compose.wspr.yml). Its own .env is still there for its database.
+#
+# Run one backend with its secrets from WSPR (api/wspr/README.md).
+run-with-wspr SVC:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    grep -q "^  {{SVC}}:" compose.wspr.yml || { echo "{{SVC}} isn't set up for WSPR yet: compose.wspr.yml has no {{SVC}}" >&2; exit 2; }
+    [ -f "api/{{SVC}}/.wspr.env" ] || { echo "api/{{SVC}}/.wspr.env is missing: put the service's WSPR_KEY=... in it (api/wspr/README.md)" >&2; exit 2; }
+    just db wspr
+    docker compose up --build --detach --wait wspr
+    COMPOSE_FILE=compose.yml:compose.wspr.yml just run "{{SVC}}"
 
 # Start one backend's database (compose's <svc>-db, and <svc>-pooler when
 # there is one), then migrate it. A backend without the db part (no db/) has
@@ -61,6 +79,7 @@ db SVC:
     grep -q "^  {{SVC}}-db:" compose.yml || { echo "compose.yml has no {{SVC}}-db service" >&2; exit 2; }
     containers="{{SVC}}-db"
     if grep -q "^  {{SVC}}-pooler:" compose.yml; then containers="$containers {{SVC}}-pooler"; fi
+    [ -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env is missing: cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2; exit 2; }
     docker compose up --detach --wait $containers
     just migrate "{{SVC}}" up
 
@@ -80,13 +99,20 @@ migrate SVC ACTION="up":
       *" {{SVC}} "*) ;;
       *) echo "unknown service: {{SVC}} (use one of: {{services}})" >&2; exit 2 ;;
     esac
-    prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
-    [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
-    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /"[0-9]+:5432"/) { print substr($0, RSTART + 1, RLENGTH - 7); exit }' compose.yml)
     case "{{ACTION}}" in
       up|status) ;;
       *) echo "unsupported goose action: {{ACTION}} (use up or status)" >&2; exit 2 ;;
     esac
+    shopt -s nullglob
+    migrations=("api/{{SVC}}/db/migrations"/*.sql)
+    if [ ${#migrations[@]} -eq 0 ]; then
+      echo "no migrations in api/{{SVC}}/db/migrations yet"
+      exit 0
+    fi
+    [ -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env is missing: cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2; exit 2; }
+    prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
+    [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
+    local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /[0-9]+:5432"/) { print substr($0, RSTART, RLENGTH - 6); exit }' compose.yml)
     set -a
     source "api/{{SVC}}/.env"
     set +a

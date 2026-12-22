@@ -137,10 +137,43 @@ A group of forms with its own members.
 **Response**:
 One person's answers to a form.
 
+## WSPR
+
+**Secret**:
+One named value a service reads as an environment variable. It belongs to an environment.
+
+**WSPR project**:
+What a set of secrets is for, usually one service, named `owner/slug`. It has nothing to do with an IdentityX project.
+
+**Environment**:
+A project's secrets for one place it runs, like `prod`. It has its own access, service keys and version, which goes up on every write.
+
+**Owner**:
+Who a WSPR project belongs to: a user, or later an organization. Its handle is unique across both.
+
+**Super admin**:
+The account created on the server that runs the install. It can't open other people's projects.
+
+**Service key**:
+The one secret a service keeps outside WSPR. It opens one environment, read only, and never leaves the service.
+_Avoid_: API key, token
+
+**Lookup value**:
+What a service sends to find its bundle, derived from its service key. It can't open the bundle.
+
+**Bundle**:
+An environment's secrets at one version, encrypted for one service key.
+
+**Root key**:
+The key that encrypts everything WSPR stores. Whoever hosts WSPR holds it, and losing it loses every secret.
+
+**Edge copy**:
+The optional copy of the bundles on Cloudflare, so services can boot while WSPR's API is down. Postgres is still the truth.
+
 ## Code
 
 **Backend**:
-One of the four Go APIs. Each is its own process.
+One of the five Go APIs. Each is its own process.
 _Avoid_: service, microservice
 
 **Feature**:

@@ -1,7 +1,7 @@
 services:
   identityx-db:
     image: postgres:19
-    container_name: identityx-db
+    container_name: ${CONTAINER_PREFIX:-}identityx-db
     restart: unless-stopped
     env_file:
       - api/identityx/.env
@@ -25,7 +25,7 @@ services:
   identityx-pooler:
     # Pinned 2026-10-08 (v1.26.0-p0 is newer than two weeks).
     image: edoburu/pgbouncer:v1.26.1-p0
-    container_name: identityx-pooler
+    container_name: ${CONTAINER_PREFIX:-}identityx-pooler
     restart: unless-stopped
     env_file:
       - api/identityx/.env
@@ -54,7 +54,7 @@ services:
 
   univents-db:
     image: postgres:19
-    container_name: univents-db
+    container_name: ${CONTAINER_PREFIX:-}univents-db
     restart: unless-stopped
     env_file:
       - api/univents/.env
@@ -72,7 +72,7 @@ services:
 
   payssage-db:
     image: postgres:19
-    container_name: payssage-db
+    container_name: ${CONTAINER_PREFIX:-}payssage-db
     restart: unless-stopped
     env_file:
       - api/payssage/.env
@@ -90,7 +90,7 @@ services:
 
   informd-db:
     image: postgres:19
-    container_name: informd-db
+    container_name: ${CONTAINER_PREFIX:-}informd-db
     restart: unless-stopped
     env_file:
       - api/informd/.env
@@ -110,7 +110,7 @@ services:
     # Pinned 2026-08-18. NOTE: rustfs has no 1.0 stable; newest release is 1.0.0-rc.2.
     # (Conservative alt: 1.0.0-beta.12, what :latest currently points to.)
     image: rustfs/rustfs:1.0.0-rc.2
-    container_name: rustfs
+    container_name: ${CONTAINER_PREFIX:-}rustfs
     restart: unless-stopped
     ports:
       - "9000:9000"
@@ -129,7 +129,7 @@ services:
       retries: 5
 
   identityx:
-    container_name: identityx
+    container_name: ${CONTAINER_PREFIX:-}identityx
     restart: unless-stopped
     build:
       context: .
@@ -150,7 +150,7 @@ services:
       - api/identityx/.env
 
   univents:
-    container_name: univents
+    container_name: ${CONTAINER_PREFIX:-}univents
     restart: unless-stopped
     build:
       context: .
@@ -171,7 +171,7 @@ services:
       - api/univents/.env
 
   payssage:
-    container_name: payssage
+    container_name: ${CONTAINER_PREFIX:-}payssage
     restart: unless-stopped
     build:
       context: .
@@ -195,7 +195,7 @@ services:
       WEBHOOK_TRUSTED_HOSTS: ${WEBHOOK_TRUSTED_HOSTS:-univents}
 
   informd:
-    container_name: informd
+    container_name: ${CONTAINER_PREFIX:-}informd
     restart: unless-stopped
     build:
       context: .
@@ -218,7 +218,7 @@ services:
   mailpit:
     # Pinned 2026-08-18 (latest stable).
     image: axllent/mailpit:v1.34.1
-    container_name: mailpit
+    container_name: ${CONTAINER_PREFIX:-}mailpit
     restart: unless-stopped
     networks:
       - internal
@@ -230,6 +230,46 @@ services:
       interval: 3s
       timeout: 5s
       retries: 5
+
+  wspr-db:
+    image: postgres:19
+    container_name: ${CONTAINER_PREFIX:-}wspr-db
+    env_file:
+      - path: api/wspr/.env
+        required: false # until it's copied from .example.env
+    entrypoint:
+      - /bin/sh
+      - -c
+      - POSTGRES_DB="$$WSPR_POSTGRES_DB" POSTGRES_USER="$$WSPR_POSTGRES_USER" POSTGRES_PASSWORD="$$WSPR_POSTGRES_PASSWORD" exec docker-entrypoint.sh postgres
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - wspr_db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${WSPR_POSTGRES_USER}\" -d \"$${WSPR_POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  wspr:
+    container_name: ${CONTAINER_PREFIX:-}wspr
+    build:
+      context: .
+      dockerfile: api/wspr/Dockerfile
+      args:
+        GO_VERSION: ${GO_VERSION:-} # from tools.versions, loaded by just
+    env_file:
+      - path: api/wspr/.env
+        required: false # until it's copied from .example.env
+    ports:
+      - "127.0.0.1:8084:8080"
+    depends_on:
+      wspr-db:
+        condition: service_healthy
+    networks:
+      - internal
 
 networks:
   internal:
@@ -244,3 +284,4 @@ volumes:
   informd_db_data:
   rustfs_data:
   rustfs_logs:
+  wspr_db_data:
