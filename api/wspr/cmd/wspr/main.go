@@ -7,38 +7,130 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
 )
 
-const usage = `wspr: secrets for your services
+const usage = `Keep your services' secrets in one place.
 
-  wspr                                     where you are, and everything you have
-  wspr login                               log in; it's remembered from then on
-  wspr use [project] [environment]         what the commands below are about
+Usage:
+  wspr <command>
 
 Secrets:
-  wspr list [--values]                     names, or values too
-  wspr get NAME                            one value
-  wspr set NAME                            asks for the value, or reads it from a pipe
-  wspr set NAME=value ...                  stays in your shell's history
-  wspr unset NAME ...
-  wspr import <file | ->                   every value of a .env file, in one write
+  list        Show the names of your secrets
+  get         Print one secret
+  set         Add or change a secret
+  unset       Remove a secret
+  import      Add every secret in a .env file
 
-Projects, environments and service keys:
-  wspr projects [list | create <project>]
-  wspr envs [list | create <environment>]
-  wspr keys [list | create <name> [--raw] | revoke <id | name>]
+Projects:
+  status      Show your login, projects and environments
+  use         Choose the project and environment to work on
+  projects    List or create projects
+  envs        List or create environments
+  keys        List, create or revoke the keys services use
 
-Start a service:
-  wspr run [--timeout 30s] -- <command>    run it with its secrets, using WSPR_KEY
+Other:
+  login       Log in
+  logout      Log out
+  init        Choose the project and environment for this folder
+  run         Start a service with its secrets
 
-With one project and one environment, they're used without asking. To pick
-others for one command, add --project and --env. For one folder, run wspr init
-there: it writes .wspr.toml. --url or WSPR_URL picks another WSPR.
-wspr logout ends the session.
+For more about one: wspr <command> --help
 `
+
+// details is what wspr <command> --help shows.
+var details = map[string]string{
+	"list": `Show the names of your secrets.
+
+  wspr list
+  wspr list --values       show their values too
+`,
+	"get": `Print one secret.
+
+  wspr get DATABASE_URL
+`,
+	"set": `Add or change a secret.
+
+  wspr set API_KEY                 asks for the value, so it stays out of your history
+  wspr set API_KEY < file          reads it from a file
+  wspr set PORT=8080 DEBUG=true    several at once
+`,
+	"unset": `Remove secrets.
+
+  wspr unset API_KEY
+`,
+	"import": `Add every secret in a .env file.
+
+  wspr import .env
+`,
+	"status": `Show your login, projects and environments.
+
+  wspr status
+`,
+	"use": `Choose the project and environment to work on.
+
+  wspr use                    pick from a list
+  wspr use informd prod
+`,
+	"projects": `List or create projects.
+
+  wspr projects
+  wspr projects create informd
+`,
+	"envs": `List or create a project's environments.
+
+  wspr envs
+  wspr envs create prod
+`,
+	"keys": `List, create or revoke the keys services use to get their secrets.
+
+  wspr keys
+  wspr keys create my-server          shows the key once
+  wspr keys create my-server --raw    prints only the key
+  wspr keys revoke my-server
+`,
+	"login": `Log in. It's remembered on this computer.
+
+  wspr login
+  wspr login --url https://wspr.example.com    another WSPR
+`,
+	"logout": `Log out.
+
+  wspr logout
+`,
+	"init": `Choose the project and environment for this folder. It writes .wspr.toml,
+which has no secrets, so you can commit it.
+
+  wspr init
+`,
+	"run": `Start a service with its secrets in its environment. It needs the service's
+key in WSPR_KEY, from wspr keys create.
+
+  wspr run -- ./server
+  wspr run --timeout 1m -- ./server    wait longer for WSPR (default 30s)
+`,
+}
+
+// choosing goes under the details of commands about one environment.
+const choosing = `
+To work on another project or environment just once, add --project and --env.
+`
+
+// help prints what is known about command, or the whole list.
+func help(out io.Writer, command string) {
+	text, ok := details[command]
+	if !ok {
+		text = usage
+	}
+	switch command {
+	case "list", "get", "set", "unset", "import", "envs", "keys":
+		text += choosing
+	}
+	_, _ = fmt.Fprint(out, text)
+}
 
 // aliases are other words people try first.
 var aliases = map[string]string{
@@ -51,22 +143,30 @@ func main() {
 	if err == nil {
 		return
 	}
-	if errors.Is(err, flag.ErrHelp) {
-		fmt.Print(usage)
-		return
-	}
 	fmt.Fprintln(os.Stderr, "wspr:", err)
 	os.Exit(1)
 }
 
 func (a *app) dispatch(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		args = []string{"status"}
+		args = []string{"help"}
 	}
 	command, args := args[0], args[1:]
+	if command == "help" && len(args) > 0 { // wspr help set
+		command, args = args[0], []string{"--help"}
+	}
 	if name, ok := aliases[command]; ok {
 		command = name
 	}
+	err := a.start(ctx, command, args)
+	if errors.Is(err, flag.ErrHelp) {
+		help(a.out, command)
+		return nil
+	}
+	return err
+}
+
+func (a *app) start(ctx context.Context, command string, args []string) error {
 	switch command {
 	case "help", "-h", "--help":
 		return flag.ErrHelp

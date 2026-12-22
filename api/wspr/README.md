@@ -42,7 +42,7 @@ After a change, like `wspr set APP_NAME=Forms`, restart the service to pick it u
 
 ## Use it every day
 
-`wspr login` once, then the commands work from any folder. `wspr` on its own shows everything you have.
+`wspr login` once, then the commands work from any folder. `wspr status` shows every project and environment you have.
 
 If you have several projects or environments, it asks which one. `wspr use` saves your answer, and `wspr init` saves one for the folder you're in, in a `.wspr.toml` you can commit.
 

@@ -102,21 +102,31 @@ func TestAfterLoginNothingElseIsNeeded(t *testing.T) {
 	require.Contains(t, r.called, "PATCH /projects/rig/app/environments/prod/secrets")
 }
 
-func TestWsprAloneShowsEverything(t *testing.T) {
+func TestStatus(t *testing.T) {
 	r := newRig(t, full())
-	require.Empty(t, r.must()) // the welcome is for people, on stderr
-	require.Empty(t, r.called)
-
 	r.login()
-	out := r.must()
-	require.Contains(t, out, r.url+", as rig until ")
-	require.Contains(t, out, "rig/app\n* prod   2 secrets   version 3\n")
-	require.NotContains(t, out, "one")
+	require.Equal(t, "Logged in as rig on "+r.url+"\n\n"+
+		"PROJECT   ENVIRONMENT   SECRETS   \n"+
+		"rig/app   prod          2         selected\n", r.must("status"))
+}
+
+func TestHelp(t *testing.T) {
+	r := newRig(t, full())
+	require.Equal(t, usage, r.must())
+	require.Equal(t, usage, r.must("--help"))
+	for name := range commands {
+		word, _, _ := strings.Cut(name, " ")
+		require.Contains(t, usage, "\n  "+word+" ")
+		require.Contains(t, r.must(word, "--help"), "\n  wspr "+word)
+		require.Equal(t, r.must(word, "--help"), r.must("help", word))
+	}
+	require.Contains(t, r.must("run", "--help"), "wspr run -- ")
+	require.Empty(t, r.called)
 }
 
 func TestBeforeLoginItSaysToLogIn(t *testing.T) {
 	r := newRig(t, full())
-	for _, command := range []string{"list", "envs", "projects", "use", "logout"} {
+	for _, command := range []string{"list", "envs", "projects", "use", "status", "logout"} {
 		_, err := r.wspr("", command)
 		require.ErrorIs(t, err, errNoURL, command)
 	}
@@ -148,7 +158,7 @@ func TestUse(t *testing.T) {
 	require.ErrorContains(t, err, "There are: dev, prod")
 	r.must("use", "web", "dev")
 	require.Equal(t, "W\n", r.must("list"))
-	require.Contains(t, r.must(), "* dev ")
+	require.Regexp(t, `rig/web +dev +1 +selected`, r.must("status"))
 
 	// Another project's environment isn't assumed to be the one in use.
 	r.called = nil

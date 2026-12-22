@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"wspr/models"
 
@@ -173,12 +172,8 @@ func (a *app) use(ctx context.Context, args []string) error {
 	return err
 }
 
-// status shows where the user is and everything they have.
+// status shows the login, and every project and environment.
 func (a *app) status(ctx context.Context, _ []string) error {
-	if a.target.url == "" {
-		a.say("wspr keeps the secrets of your services. Start with:\n\n  wspr login\n\nwspr help lists every command.")
-		return nil
-	}
 	s, err := a.session()
 	if err != nil {
 		return err
@@ -188,17 +183,17 @@ func (a *app) status(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.print(fmt.Sprintf("%s, as %s until %s", a.target.url, s.Handle, day(s.ExpiresAt)))
+	a.print("Logged in as " + s.Handle + " on " + a.target.url)
 	if len(projects.Items) == 0 {
-		a.print("")
-		a.print("No projects yet. Create one with wspr projects create <name>.")
+		a.say("\nNo projects yet. Create one with wspr projects create <name>.")
 		return a.printErr
 	}
+	a.print("")
 	current := a.current(ctx, projects.Items)
 	w := tabwriter.NewWriter(a.out, 0, 0, 3, ' ', 0)
+	_, _ = fmt.Fprintln(w, "PROJECT\tENVIRONMENT\tSECRETS\t") // Flush reports it
 	for _, p := range projects.Items {
 		name := p.Owner + "/" + p.Slug
-		_, _ = fmt.Fprintf(w, "\n%s\n", name) // Flush reports it
 		var environments items[models.Environment]
 		path := "/projects/" + escape(p.Owner) + "/" + escape(p.Slug) + "/environments"
 		err = a.api(ctx, http.MethodGet, path, nil, &environments)
@@ -206,7 +201,7 @@ func (a *app) status(ctx context.Context, _ []string) error {
 			return err
 		}
 		if len(environments.Items) == 0 {
-			_, _ = fmt.Fprintln(w, "  no environments yet")
+			_, _ = fmt.Fprintf(w, "%s\tnone yet\t\t\n", name)
 		}
 		for _, e := range environments.Items {
 			var secrets items[models.Secret]
@@ -214,23 +209,14 @@ func (a *app) status(ctx context.Context, _ []string) error {
 			if err != nil {
 				return err
 			}
-			mark := " "
+			mark := ""
 			if current == (target{project: name, environment: e.Slug}) {
-				mark = "*"
+				mark = "selected"
 			}
-			_, _ = fmt.Fprintf(w, "%s %s\t%s\tversion %d\n", mark, e.Slug, count(len(secrets.Items), "secret"), e.Version)
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", name, e.Slug, len(secrets.Items), mark)
 		}
 	}
-	err = errors.Join(a.printErr, w.Flush())
-	if err != nil {
-		return err
-	}
-	if current.environment == "" {
-		a.say("\nPick one to work on with wspr use. wspr help lists every command.")
-	} else {
-		a.say("\n* is what commands are about. wspr use changes it, wspr list shows its secrets.")
-	}
-	return nil
+	return errors.Join(a.printErr, w.Flush())
 }
 
 // current is what a command run here would be about, without asking. Its
@@ -262,5 +248,3 @@ func count(n int, thing string) string {
 	}
 	return strconv.Itoa(n) + " " + thing + "s"
 }
-
-func day(t time.Time) string { return t.Local().Format("Mon 2 Jan 15:04") }

@@ -41,7 +41,7 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"status":          {usage: "status", do: (*app).status, anywhere: true},
+	"status":          {usage: "status", do: (*app).status},
 	"login":           {usage: "login [--url <url>]", do: (*app).login, anywhere: true},
 	"logout":          {usage: "logout", do: (*app).logout},
 	"use":             {usage: "use [project] [environment]", more: true, do: (*app).use},
@@ -148,7 +148,7 @@ func (a *app) login(ctx context.Context, _ []string) error {
 			return err
 		}
 	}
-	a.say("Logged in as %s, until %s. Run wspr to see what you have.", me.Handle, day(created.ExpiresAt))
+	a.say("Logged in as %s.", me.Handle)
 	return nil
 }
 
