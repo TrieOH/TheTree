@@ -23,6 +23,7 @@ import (
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -367,6 +368,25 @@ func TestAcceptancesAreListedRealDB(t *testing.T) {
 		f.project.ID, f.user.ID, other.ID).Scan(&entries))
 	if entries != 2 {
 		t.Errorf("want one audit entry per recorded acceptance, got %d", entries)
+	}
+}
+
+// The record keeps the IP the project's server named with its API key, but not
+// one named with another project's.
+func TestAcceptanceKeepsTheIPItsProjectNamedRealDB(t *testing.T) {
+	f := newFixture(t)
+	f.publish(t, models.LegalMajor, "one")
+	for name, tc := range map[string]struct{ key, want string }{
+		"own":     {f.project.ID.String(), "198.51.100.4"},
+		"another": {uuid.New().String(), "192.0.2.50"},
+	} {
+		user := f.human(t, name+"@example.com", &f.project.ID)
+		f.accept(t, httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.50", Project: tc.key, IP: "198.51.100.4"}), user, "1.0")
+		var ip string
+		must(t, "read the record", f.pool.QueryRow(t.Context(), `SELECT ip FROM legal_acceptances WHERE actor_id = $1`, user.ID).Scan(&ip))
+		if ip != tc.want {
+			t.Errorf("%s project's key: IP = %q, want %q", name, ip, tc.want)
+		}
 	}
 }
 

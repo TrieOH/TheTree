@@ -124,7 +124,7 @@ func (o *Operations) acceptable(ctx context.Context, kind models.LegalDocumentKi
 // password, so neither exists without the other, and ObserveAcceptances once
 // that commits. It returns the versions that weren't on record yet.
 func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor, docs []models.LegalDocument, source models.LegalAcceptanceSource) ([]models.LegalDocument, error) {
-	client := clientinfo.From(ctx)
+	client := clientinfo.From(ctx, actor.ProjectID)
 	var emailHash *string
 	if actor.Email != nil {
 		emailHash = new(o.Hasher.Email(*actor.Email))

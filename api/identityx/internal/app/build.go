@@ -172,7 +172,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			auditLog: audit_log.New(audit_log.Deps{Entries: auditLogRepo, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
-				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx,
+				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx, DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
@@ -210,8 +210,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return err
 		}
 
-		auths := authenticators(tokensMgr, ops.apiKeys)
-		chains, err := buildChains(d, auths, authzSvc, setupState, gates{hasPassword: actorHasPassword(actorsRepo), legal: legalOps.CheckAccess})
+		d.KeyProject = ops.apiKeys.KeyProject
+		chains, err := buildChains(d, authenticators(tokensMgr, ops.apiKeys), authzSvc, setupState, gates{hasPassword: actorHasPassword(actorsRepo), legal: legalOps.CheckAccess})
 		if err != nil {
 			return err
 		}
