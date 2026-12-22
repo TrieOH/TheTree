@@ -15,12 +15,9 @@ const (
 type IDXRegisterInput struct {
 	Email    string
 	Password string
-	// AcceptedTos is the explicit clickwrap consent to the project's
-	// current terms. Registration into a project whose terms exist is
-	// rejected without it (LGPD art. 8: consent must be express, not
-	// assumed); projects without terms (v0) ignore it.
-	AcceptedTos bool
-	ProjectID   *uuid.UUID
+	// Documents are the checkboxes of the scope's legal documents.
+	Documents []DocumentTick
+	ProjectID *uuid.UUID
 }
 
 type IDXLoginInput struct {
@@ -63,6 +60,9 @@ type ChangePasswordInput struct {
 
 type SetPasswordInput struct {
 	Password string
+	// Documents are the checkboxes of the scope's legal documents. Only
+	// what the account hasn't accepted yet needs one.
+	Documents []DocumentTick
 }
 
 type ChangeEmailInput struct {

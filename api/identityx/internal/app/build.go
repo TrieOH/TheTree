@@ -23,6 +23,7 @@ import (
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
@@ -30,8 +31,8 @@ import (
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/jobs"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/setup"
@@ -64,6 +65,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		cryptoKeysRepo := crypto_keys.NewRepo(q)
 		emailTemplatesRepo := email_templates.NewRepo(q)
 		invitationsRepo := invitations.NewRepo(q)
+		legalRepo := legal_documents.NewRepo(q)
 		notificationsRepo := notifications.NewRepo(q)
 		organizationsRepo := organizations.NewRepo(q)
 		oauthProvidersRepo := oauth_providers.NewRepo(q) // also the login states
@@ -71,7 +73,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 		profileSchemasRepo := profile_schemas.NewRepo(q)
 		profilesRepo := profiles.NewRepo(q)
 		projectsRepo := projects.NewRepo(q)
-		tosRepo := tos.NewRepo(q)
 
 		err := checkRotation(cfg)
 		if err != nil {
@@ -81,10 +82,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 		// Every feature records through the one audit log.
 		auditLog := audit.New(auditLogRepo, d.Jobs)
 
-		// The master key seals every private key and OAuth secret at rest.
-		vault, err := crypto.NewVault(cfg.EncryptionKey)
+		vault, hasher, err := fromMasterKey(cfg.EncryptionKey)
 		if err != nil {
-			return fmt.Errorf("ENCRYPTION_KEY: %w", err)
+			return err
 		}
 
 		actionTokens := tokens.NewActionTokenManager(actionTokensRepo, []byte(cfg.HmacSecret), tokens.ActionTokenConfig{
@@ -124,7 +124,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Email:        d.Email,
 			Projects:     projectsRepo,
 			DNS:          dns,
-			Audit:        auditLog,
+			Audit:        auditLog, Hasher: hasher,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		// Every scope has keys before the router accepts traffic; the
@@ -151,9 +151,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
-		tosNotifier := emails.NewTosNotifier(d.Jobs, cfg.AppURL, cfg.AppName)
-		tosOps := tos.New(tos.Deps{
-			Tos: tosRepo, Projects: projectsRepo, Actors: actorsRepo, Authz: authzSvc, Notifier: tosNotifier,
+		legalOps := legal_documents.New(legal_documents.Deps{
+			Legal: legalRepo, Projects: projectsRepo, Actors: actorsRepo, PlatformRoles: platformRolesRepo, Authz: authzSvc,
+			Notifier: emails.NewLegalNotifier(d.Jobs), Hasher: hasher, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
 		})
 		invitationsOps := invitations.New(invitations.Deps{
 			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo, Projects: projectsRepo,
@@ -172,14 +172,15 @@ func Build(cfg config.Config) backend.BuildFunc {
 			auditLog: audit_log.New(audit_log.Deps{Entries: auditLogRepo, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
-				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx,
+				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
+			legalDocuments: legalOps,
 			notifications:  notifications.New(notifications.Deps{Notifications: notificationsRepo}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				Providers: oauthProvidersRepo, LoginStates: oauthProvidersRepo, Projects: projectsRepo,
-				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps,
+				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps,
 				Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
 				Meta: oauth.NewRegistry(map[string]string{
@@ -202,7 +203,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 				Domains: projectsRepo, DNS: dns,
 			}),
-			tos: tosOps,
 		}
 
 		err = prepare(ctx, ops)
@@ -218,6 +218,21 @@ func Build(cfg config.Config) backend.BuildFunc {
 		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// fromMasterKey builds what comes from the master key: the vault, which seals
+// every private key and OAuth secret at rest, and the hasher of the emails on
+// records that outlive an account.
+func fromMasterKey(key string) (*crypto.Vault, *keyedhash.Hasher, error) {
+	vault, err := crypto.NewVault(key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ENCRYPTION_KEY: %w", err)
+	}
+	hasher, err := keyedhash.New(key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ENCRYPTION_KEY: %w", err)
+	}
+	return vault, hasher, nil
 }
 
 // checkRotation refuses a rotation interval as long as a key's lifetime:
@@ -272,9 +287,9 @@ func requireAudit(ops operations) error {
 	return nil
 }
 
-// syncEmbeddedDefaults brings the profile schemas embedded in the binary into
-// the database. The embedded platform terms stay out of it on purpose: they
-// are placeholder text, and publishing them emails every platform user.
+// syncEmbeddedDefaults brings what is embedded in the binary into the
+// database: the profile schemas, and the platform's legal documents that left
+// draft.
 func syncEmbeddedDefaults(ctx context.Context, ops operations) error {
 	ctx = audit.AsSystem(ctx)
 	err := ops.profiles.SyncOrganizationSchema(ctx)
@@ -285,7 +300,7 @@ func syncEmbeddedDefaults(ctx context.Context, ops operations) error {
 	if err != nil {
 		return fmt.Errorf("sync platform actor profile schema: %w", err)
 	}
-	return nil
+	return ops.legalDocuments.SyncPlatformDocuments(ctx)
 }
 
 // wrapChains adds IdentityX's own middlewares to the spec chains, in order:

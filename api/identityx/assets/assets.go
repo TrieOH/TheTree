@@ -50,7 +50,7 @@ func VerifyEmailBody() string { return verifyEmailHTML }
 // ResetEmailBody returns the built-in reset-email template source.
 func ResetEmailBody() string { return resetEmailHTML }
 
-// TosEmailBody returns the built-in ToS-change notification template source.
+// TosEmailBody returns the built-in legal document notice's template source.
 func TosEmailBody() string { return tosEmailHTML }
 
 // OrgInviteEmailBody returns the built-in organization invitation template source.

@@ -10,7 +10,7 @@ paths:
       description: |
         Returns a complete, sanitized JSON bundle of the authenticated human
         actor's personal data (profile, external identities, organization and
-        project memberships, terms of service acceptances, notifications, and
+        project memberships, legal document acceptances, notifications, and
         their own audit log entries).
         Works for both platform and project-scoped human actors. Never
         includes password hashes or OAuth tokens.
@@ -190,7 +190,7 @@ components:
         path: IdentityX/models
       type: object
       description: Sanitized LGPD personal data export for the authenticated human actor.
-      required: [exported_at, actor, external_identities, organizations, projects, tos_acceptances, notifications, audit_log]
+      required: [exported_at, actor, external_identities, organizations, projects, legal_acceptances, notifications, audit_log]
       properties:
         exported_at:
           type: string
@@ -213,10 +213,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExportedProjectMembership'
-        tos_acceptances:
+        legal_acceptances:
           type: array
           items:
-            $ref: '#/components/schemas/ExportedTosAcceptance'
+            $ref: '#/components/schemas/ExportedLegalAcceptance'
         notifications:
           type: array
           items:
@@ -318,17 +318,26 @@ components:
           type: string
           format: date-time
 
-    ExportedTosAcceptance:
-      x-go-type: models.ExportedTosAcceptance
+    ExportedLegalAcceptance:
+      x-go-type: models.ExportedLegalAcceptance
       x-go-type-import:
         path: IdentityX/models
       type: object
-      required: [project_id, tos_version, accepted_at]
+      description: One version of a document the account accepted, and how.
+      required: [project_id, kind, version, content_hash, source, accepted_at]
       properties:
         project_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        tos_version:
-          type: integer
+        kind:
+          $ref: '../legal_documents/spec.yml#/components/schemas/LegalDocumentKind'
+        version:
+          type: string
+          description: The version accepted, like `2.1`.
+        content_hash:
+          type: string
+          description: Hex SHA-256 of the text that was accepted.
+        source:
+          $ref: '../legal_documents/spec.yml#/components/schemas/LegalAcceptanceSource'
         accepted_at:
           type: string
           format: date-time

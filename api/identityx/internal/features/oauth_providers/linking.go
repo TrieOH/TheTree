@@ -79,7 +79,7 @@ func (o *Operations) GetIdentityLinkConnect(ctx context.Context, provider string
 	if resolved.Disabled {
 		return "", &errs.ProviderDisabledError{Provider: provider}
 	}
-	state, err := o.createLoginState(ctx, provider, actor.ProjectID, nil, &actor.ID)
+	state, err := o.createLoginState(ctx, provider, actor.ProjectID, &actor.ID)
 	if err != nil {
 		return "", err
 	}

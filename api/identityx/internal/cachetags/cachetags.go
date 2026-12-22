@@ -7,6 +7,8 @@ package cachetags
 import (
 	"context"
 	"uuid"
+
+	"IdentityX/models"
 )
 
 type noStoreKey struct{}
@@ -65,8 +67,21 @@ func ProfileSchema(projectID *uuid.UUID) string {
 // Org is one organization's public profile and public project list.
 func Org(orgID uuid.UUID) string { return "org:" + orgID.String() }
 
-// ProjectTos is a project's current terms of service document.
-func ProjectTos(projectID uuid.UUID) string { return "tos:" + projectID.String() }
+// LegalDocument is one legal document's current text and version list, for a
+// scope: a project's, or the platform's when projectID is nil.
+func LegalDocument(projectID *uuid.UUID, kind models.LegalDocumentKind) string {
+	if projectID == nil {
+		return "legal:platform:" + string(kind)
+	}
+	return "legal:" + projectID.String() + ":" + string(kind)
+}
 
-// PlatformTos is the platform's current terms of service document.
-func PlatformTos() string { return "tos:platform" }
+// PurgeArgs is the job that purges tags for a change made outside a request,
+// where httpcache.Purge has no response to write them on. The Worker takes
+// it off the queue itself: the kind and the shape are PurgeJob's in
+// lib/ts/container-budget/src/edge.ts.
+type PurgeArgs struct {
+	Tags []string `json:"tags"`
+}
+
+func (PurgeArgs) Kind() string { return "cache.purge" }

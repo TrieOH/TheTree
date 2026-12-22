@@ -289,7 +289,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	worker := jobs.NewPurgeDeactivatedActorsWorker(f.q, f.tx, f.r.Audit())
+	worker := jobs.NewPurgeDeactivatedActorsWorker(f.q, f.tx, f.r.Audit(), testrepos.Hasher())
 	mustNoErr(t, "PurgeDeactivatedActorsWorker.Work", worker.Work(ctx, jobs.PurgeDeactivatedActorsArgs{}))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
@@ -390,8 +390,13 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	})
 	mustNoErr(t, "upsert project user profile", err)
 
-	_, err = f.r.Tos.RecordAcceptance(ctx, models.TosAcceptance{
-		ActorID: projUser.ID, ProjectID: &proj.ID, TosVersion: 1, ContentHash: "abc", Source: models.TosAcceptanceClickwrap,
+	terms, err := f.r.Legal.Publish(ctx, models.LegalDocument{
+		ProjectID: &proj.ID, Kind: models.LegalTerms, Version: models.LegalVersion{Major: 1}, Change: models.LegalMajor,
+		Summary: "First version.", Content: "Terms", ContentHash: "abc", EffectiveAt: time.Now(),
+	})
+	mustNoErr(t, "Publish", err)
+	_, err = f.r.Legal.RecordAcceptance(ctx, models.NewLegalAcceptance{
+		ActorID: projUser.ID, DocumentID: terms.ID, ContentHash: terms.ContentHash, Source: models.LegalAcceptedAtSignUp,
 	})
 	mustNoErr(t, "RecordAcceptance", err)
 
@@ -405,8 +410,13 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	if len(projExp.Organizations) != 0 || len(projExp.Projects) != 0 {
 		t.Fatalf("project actor export must have empty orgs/projects, got orgs=%d projects=%d", len(projExp.Organizations), len(projExp.Projects))
 	}
-	if len(projExp.TosAcceptances) != 1 || projExp.TosAcceptances[0].TosVersion != 1 {
-		t.Fatalf("expected 1 ToS acceptance, got %+v", projExp.TosAcceptances)
+	if len(projExp.LegalAcceptances) != 1 {
+		t.Fatalf("expected 1 acceptance, got %+v", projExp.LegalAcceptances)
+	}
+	got := projExp.LegalAcceptances[0]
+	if got.Kind != models.LegalTerms || got.Version.String() != "1.0" || got.ContentHash != "abc" ||
+		got.Source != models.LegalAcceptedAtSignUp || got.AcceptedAt.IsZero() {
+		t.Fatalf("the export must say which version, its hash, how and when: %+v", got)
 	}
 
 	svcCtx := models.WithIdentity(ctx, &models.Identity{

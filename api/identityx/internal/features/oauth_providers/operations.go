@@ -15,7 +15,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -50,9 +50,10 @@ type Deps struct {
 	// Tokens owns the JWT lifecycle; the callback crosses it to mint the
 	// session pair for a signed-in actor.
 	Tokens *tokens.Manager
-	// Tos owns the terms documents and the consent ledger; connect gates
-	// on it and first-time registrations pin the acceptance row through it.
-	Tos *tos.Operations
+	// Legal owns who accepted the legal documents. The login asks for none
+	// (set-password does), but an account handed to its email's real owner
+	// loses the acceptances made before.
+	Legal *legal_documents.Operations
 	// Invitations backfills pending invitation notifications when a new
 	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
 	Invitations ports.InvitationBackfiller
@@ -199,7 +200,7 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 		return existing, out, err
 	}
 
-	actor, err = o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
+	actor, err = o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -294,6 +295,12 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 			if err != nil {
 				return err
 			}
+			// Whoever pre-registered the address ticked the boxes, not its
+			// owner, who accepts at set-password.
+			err = o.Legal.Disown(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
 			err = o.Tokens.EndSessions(ctx, actor, "oauth_email_proven")
 			if err != nil {
 				return err
@@ -319,7 +326,6 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 		// invitations (as verify-email and an OAuth sign-up do).
 		o.backfillInvitations(ctx, actor)
 	}
-	o.stampTosUse(ctx, actor)
 	return unverified, nil
 }
 
@@ -346,41 +352,20 @@ func (o *Operations) backfillInvitations(ctx context.Context, actor *models.Acto
 	}
 }
 
-// stampTosUse records the continued-use consent of a project actor signing
-// in (no-op before a version's effective date or when already accepted).
-// Never blocks the sign-in.
-func (o *Operations) stampTosUse(ctx context.Context, actor *models.Actor) {
-	if o.Tos == nil {
-		return
-	}
-	err := o.Tos.StampUse(ctx, actor.ID, actor.ProjectID)
-	if err != nil {
-		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
-			slog.String("actor_id", actor.ID.String()),
-			slog.Any("project_id", actor.ProjectID),
-			telemetry.Err(err),
-		)
-	}
-}
-
 // Connect starts an OAuth login: it resolves the scope's provider
 // credentials, records a one-time login state, and returns the provider's
 // authorization URL for the caller to redirect to. Provider policy lives
 // in this module, so this is the flow's only contact with "is this
 // provider configured/enabled".
 //
-// acceptedTos is the clickwrap consent flag: a project with terms only
-// starts flows whose caller agreed to them, so the consent screen precedes
-// the provider redirect (the callback itself has no UI to ask in).
-func (o *Operations) Connect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos bool) (string, error) {
+// It asks for no legal document: a new account accepts them at
+// set-password.
+func (o *Operations) Connect(ctx context.Context, provider string, projectID *uuid.UUID) (string, error) {
 	p, ok := o.Meta[provider]
 	if !ok {
 		return "", &errs.UnsupportedProviderError{Provider: provider}
 	}
 
-	// tosVersion is the version the caller agreed to: the callback registers
-	// a new identity only while it is still current.
-	var tosVersion *int
 	if projectID != nil {
 		// The project must exist before its provider row can resolve; a
 		// missing project surfaces as not-found, not as a misconfigured row.
@@ -389,17 +374,6 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 			return "", err
 		}
 	}
-	current, hasTos, err := o.Tos.CurrentTos(ctx, projectID)
-	if err != nil {
-		return "", err
-	}
-	if hasTos && !acceptedTos {
-		return "", errs.ErrTermsNotAccepted
-	}
-	if hasTos {
-		tosVersion = &current.Version
-	}
-
 	resolved, err := o.resolveLoginProvider(ctx, provider, projectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
@@ -408,7 +382,7 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		return "", err
 	}
 
-	state, err := o.createLoginState(ctx, provider, projectID, tosVersion, nil)
+	state, err := o.createLoginState(ctx, provider, projectID, nil)
 	if err != nil {
 		return "", err
 	}
@@ -684,7 +658,7 @@ const oauthStateTTL = 10 * time.Minute
 // token the provider will hand back on the callback. Deleted there.
 // linkActorID binds a link flow to the actor who started it (nil for a
 // sign-in).
-func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, tosVersion *int, linkActorID *uuid.UUID) (string, error) {
+func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, linkActorID *uuid.UUID) (string, error) {
 	token, err := newStateToken()
 	if err != nil {
 		return "", err
@@ -693,7 +667,6 @@ func (o *Operations) createLoginState(ctx context.Context, provider string, proj
 		State:       token,
 		Provider:    models.OAuthProvider(provider),
 		ProjectID:   projectID,
-		TosVersion:  tosVersion,
 		LinkActorID: linkActorID,
 		ExpiresAt:   time.Now().Add(oauthStateTTL),
 	})
@@ -748,10 +721,6 @@ func (o *Operations) updateExistingIdentity(
 			return nil, err
 		}
 	}
-	// An existing identity signing in is continued use: after a version's
-	// effective date the first login records the ledger row (no-op inside
-	// the notice window or when already accepted). Never blocks the login.
-	o.stampTosUse(ctx, actor)
 	return actor, nil
 }
 
@@ -790,12 +759,6 @@ func (o *Operations) reactivateOAuthActor(
 // registerNewIdentity creates the actor and its external identity for a
 // first-time OAuth login. When the flow was started from a project, the new
 // actor is scoped to that project so its tokens carry the project id.
-//
-// seenTos is the ToS version current at connect, the one the user agreed
-// to. If an admin published a new version before the callback, the
-// registration is refused with ErrTermsNotAccepted, as at connect, so the
-// front asks for consent again instead of the ledger recording a version
-// the user never saw.
 func (o *Operations) registerNewIdentity(
 	ctx context.Context,
 	provider string,
@@ -804,12 +767,9 @@ func (o *Operations) registerNewIdentity(
 	encryptedRefresh *string,
 	tokenExpiresAt *time.Time,
 	projectID *uuid.UUID,
-	seenTos *int,
 ) (*models.Actor, error) {
-	// The account, its external identity, and its consent row commit
-	// together: a compliance artifact must never exist without the ledger
-	// entry that proves it. A failure rolls back everything and the
-	// callback surfaces the error — no half-registered actor.
+	// The account and its external identity commit together: no
+	// half-registered actor.
 	var actor *models.Actor
 	var txErr error
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -834,17 +794,7 @@ func (o *Operations) registerNewIdentity(
 			EncryptedRefreshToken: encryptedRefresh,
 			TokenExpiresAt:        tokenExpiresAt,
 		})
-		if txErr != nil {
-			return txErr
-		}
-		currentTos, hasTos, tosErr := o.Tos.CurrentTos(ctx, projectID)
-		if tosErr != nil {
-			return tosErr
-		}
-		if hasTos && (seenTos == nil || *seenTos != currentTos.Version) {
-			return errs.ErrTermsNotAccepted
-		}
-		return o.Tos.BindRegistration(ctx, actor.ID, projectID, currentTos)
+		return txErr
 	})
 	if err != nil {
 		return nil, err
@@ -974,7 +924,6 @@ func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state
 }
 
 // GetOAuthConnect starts a provider login and returns the provider's URL.
-// Terms count as not accepted unless the caller says so.
-func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos *bool) (string, error) {
-	return o.Connect(ctx, provider, projectID, acceptedTos != nil && *acceptedTos)
+func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID) (string, error) {
+	return o.Connect(ctx, provider, projectID)
 }

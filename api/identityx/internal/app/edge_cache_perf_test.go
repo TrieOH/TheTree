@@ -16,16 +16,17 @@ import (
 	spec "IdentityX"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/platform_roles"
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
@@ -130,9 +131,9 @@ func (c *idxSQLCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.
 }
 func (c *idxSQLCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-type noopTosNotifier struct{}
+type noopLegalNotifier struct{}
 
-func (noopTosNotifier) NotifyUpdate(context.Context, *models.Project, *models.TermsOfService) error {
+func (noopLegalNotifier) NotifyPublished(context.Context, *models.Project, *models.LegalDocument) error {
 	return nil
 }
 
@@ -143,7 +144,7 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 	projectsRepo := projects.NewRepo(q)
 	platformRolesRepo := platform_roles.NewRepo(q)
 	schemasRepo := profile_schemas.NewRepo(q)
-	tosRepo := tos.NewRepo(q)
+	legalRepo := legal_documents.NewRepo(q)
 	az := authz.New(orgsRepo, projectsRepo, platformRolesRepo)
 
 	ownerID := uuid.New()
@@ -194,19 +195,23 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 	if err != nil {
 		tb.Fatalf("seed project schema: %v", err)
 	}
-	_, err = tosRepo.Create(ctx, models.TermsOfService{
+	_, err = legalRepo.Publish(ctx, models.LegalDocument{
 		ProjectID:   &project.ID,
-		Version:     1,
+		Kind:        models.LegalTerms,
+		Version:     models.LegalVersion{Major: 1},
+		Change:      models.LegalMajor,
+		Summary:     "First version.",
 		Content:     "Terms v1",
+		ContentHash: "v1",
 		EffectiveAt: time.Now().Add(30 * 24 * time.Hour),
 	})
 	if err != nil {
-		tb.Fatalf("seed tos: %v", err)
+		tb.Fatalf("seed terms: %v", err)
 	}
 
 	srv := serverFrom(operations{
 		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemasRepo, Projects: projectsRepo, Authz: az}),
-		tos:            tos.New(tos.Deps{Tos: tosRepo, Projects: projectsRepo, Authz: az, Notifier: noopTosNotifier{}}),
+		legalDocuments: legal_documents.New(legal_documents.Deps{Legal: legalRepo, Projects: projectsRepo, Authz: az, Notifier: noopLegalNotifier{}, Tx: database.NewPGXTxRunner(pool)}),
 	})
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
@@ -271,7 +276,7 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 	}{
 		{"getPlatformProfileSchema", "/profile-schema"},
 		{"getProjectProfileSchema", "/projects/" + projectID.String() + "/profile-schema"},
-		{"getProjectTos", "/projects/" + projectID.String() + "/terms-of-service"},
+		{"getProjectLegalDocument", "/projects/" + projectID.String() + "/legal-documents/terms"},
 	}
 
 	const n = 200
@@ -324,7 +329,7 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPut,
 		"/projects/"+projectID.String()+"/profile-schema", `{"schema":{"type":"object","properties":{"proj_v2":{"type":"string"}}},"active":true}`,
 		"/projects/"+projectID.String()+"/profile-schema", "proj_v2")
-	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPut,
-		"/projects/"+projectID.String()+"/terms-of-service", `{"content":"Terms v2 updated"}`,
-		"/projects/"+projectID.String()+"/terms-of-service", "Terms v2 updated")
+	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPost,
+		"/projects/"+projectID.String()+"/legal-documents/terms/versions", `{"change":"major","summary":"New.","content":"Terms v2 updated"}`,
+		"/projects/"+projectID.String()+"/legal-documents/terms", "Terms v2 updated")
 }

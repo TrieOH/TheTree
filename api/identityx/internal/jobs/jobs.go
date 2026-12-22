@@ -13,7 +13,9 @@ import (
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/notifications"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -34,6 +36,7 @@ type Deps struct {
 	Projects     ports.ProjectDomainRepo
 	DNS          domains.Resolver
 	Audit        *audit.Log
+	Hasher       *keyedhash.Hasher
 }
 
 // Registry registers every IdentityX job kind.
@@ -47,11 +50,13 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewSendEmailChangeWorker(d.Email).Work)
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
-	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit).Work)
+	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit, d.Hasher).Work)
 	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit).Work)
-	libjobs.Register(reg, NewSendTosUpdateWorker(d.Email, actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewSendLegalUpdateWorker(d.Email, legal_documents.NewRepo(d.Queries), actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewAppendAuditEntryWorker(audit_log.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewCleanupAuditLogWorker(audit_log.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewCleanupLegalAcceptancesWorker(legal_documents.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, workPurgeCache)
 	return reg
 }
 
@@ -78,6 +83,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: CleanupInvitationsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: PurgeDeactivatedActorsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupAuditLogArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: CleanupLegalAcceptancesArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}

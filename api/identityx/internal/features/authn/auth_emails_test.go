@@ -32,7 +32,7 @@ func emailOps(t *testing.T, ctrl *matchers.MockController, actors ports.ActorRep
 		Tokens:        tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), mock.Mock[ports.BlacklistRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{}),
 		ActionTokens:  actionTokens,
 		EmailSender:   mock.Mock[ports.EmailSender](ctrl),
-		Tos:           newTestTosOps(t, ctrl),
+		Legal:         newTestLegal(t, ctrl),
 		Tx:            database.NoTx{},
 	})
 }
@@ -350,7 +350,7 @@ func newOpsWithSender(t *testing.T, ctrl *matchers.MockController, actors ports.
 		Tokens:        tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), mock.Mock[ports.BlacklistRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{}),
 		ActionTokens:  actionMgr(repo),
 		EmailSender:   sender,
-		Tos:           newTestTosOps(t, ctrl),
+		Legal:         newTestLegal(t, ctrl),
 		Tx:            database.NoTx{},
 	})
 }

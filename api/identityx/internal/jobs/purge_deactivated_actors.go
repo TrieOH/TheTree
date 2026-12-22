@@ -3,8 +3,10 @@ package jobs
 import (
 	"context"
 	"log/slog"
+	"uuid"
 
 	"IdentityX/internal/audit"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
@@ -24,10 +26,11 @@ type PurgeDeactivatedActorsWorker struct {
 	q     *sqlc.Queries
 	tx    database.TxRunner
 	audit *audit.Log
+	hash  *keyedhash.Hasher
 }
 
-func NewPurgeDeactivatedActorsWorker(q *sqlc.Queries, tx database.TxRunner, log *audit.Log) *PurgeDeactivatedActorsWorker {
-	return &PurgeDeactivatedActorsWorker{q: q, tx: tx, audit: log}
+func NewPurgeDeactivatedActorsWorker(q *sqlc.Queries, tx database.TxRunner, log *audit.Log, hash *keyedhash.Hasher) *PurgeDeactivatedActorsWorker {
+	return &PurgeDeactivatedActorsWorker{q: q, tx: tx, audit: log, hash: hash}
 }
 
 func (w *PurgeDeactivatedActorsWorker) Work(ctx context.Context, _ PurgeDeactivatedActorsArgs) error {
@@ -41,6 +44,10 @@ func (w *PurgeDeactivatedActorsWorker) Work(ctx context.Context, _ PurgeDeactiva
 		}
 		if len(ids) == 0 {
 			return nil
+		}
+		err = w.closeLegalAcceptances(ctx, q, ids)
+		if err != nil {
+			return err
 		}
 		projects, err := q.DeleteDeactivatedPersonalProjectsByOwners(ctx, ids)
 		if err != nil {
@@ -80,6 +87,27 @@ func (w *PurgeDeactivatedActorsWorker) Work(ctx context.Context, _ PurgeDeactiva
 		telemetry.Log().InfoContext(ctx, "purged deactivated actors past LGPD grace window",
 			slog.Int("count", purged),
 		)
+	}
+	return nil
+}
+
+// closeLegalAcceptances keeps the acceptances of the accounts about to go,
+// the users of their projects included, with a keyed hash of the last email
+// in place of the account (ADR-0030).
+func (w *PurgeDeactivatedActorsWorker) closeLegalAcceptances(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID) error {
+	accounts, err := q.ListPurgedActorsWithLegalAcceptances(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, account := range accounts {
+		var hash *string
+		if account.Email != nil {
+			hash = new(w.hash.Email(*account.Email))
+		}
+		err = q.CloseLegalAcceptances(ctx, sqlc.CloseLegalAcceptancesParams{ActorID: account.ID, LastEmailHash: hash})
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

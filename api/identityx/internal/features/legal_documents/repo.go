@@ -1,0 +1,186 @@
+package legal_documents
+
+import (
+	"IdentityX/errs"
+	"context"
+	"time"
+	"uuid"
+
+	"IdentityX/internal/sqlc"
+	"IdentityX/models"
+	"IdentityX/ports"
+
+	"github.com/TrieOH/ts/kit/database"
+)
+
+type Repo struct {
+	q   *sqlc.Queries
+	dbe database.ErrorHandler
+}
+
+var (
+	_ ports.LegalRepo      = (*Repo)(nil)
+	_ ports.LegalRetention = (*Repo)(nil)
+)
+
+func NewRepo(q *sqlc.Queries) *Repo {
+	return &Repo{
+		q:   q,
+		dbe: database.NewErrorHandler(errs.ErrLegalDocumentNotFound),
+	}
+}
+
+// db is the queries handle, on the context's transaction when it carries one.
+func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
+
+func mapDocument(src sqlc.LegalDocument) models.LegalDocument {
+	return models.LegalDocument{
+		ID:          src.ID,
+		ProjectID:   src.ProjectID,
+		Kind:        models.LegalDocumentKind(src.Kind),
+		Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+		Change:      models.LegalChange(src.Change),
+		Summary:     src.Summary,
+		ContentHash: src.ContentHash,
+		EffectiveAt: src.EffectiveAt,
+		PublishedAt: src.PublishedAt,
+		Content:     src.Content,
+	}
+}
+
+func mapVersion(src sqlc.ListLegalDocumentVersionsRow) models.LegalDocumentVersion {
+	return models.LegalDocumentVersion{
+		ID:          src.ID,
+		ProjectID:   src.ProjectID,
+		Kind:        models.LegalDocumentKind(src.Kind),
+		Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+		Change:      models.LegalChange(src.Change),
+		Summary:     src.Summary,
+		ContentHash: src.ContentHash,
+		EffectiveAt: src.EffectiveAt,
+		PublishedAt: src.PublishedAt,
+	}
+}
+
+func (repo *Repo) LockPublishing(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{
+		Kind:      string(kind),
+		ProjectID: projectID,
+	}))
+}
+
+func (repo *Repo) GetCurrent(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error) {
+	row, err := repo.db(ctx).GetCurrentLegalDocument(ctx, sqlc.GetCurrentLegalDocumentParams{
+		Kind:      string(kind),
+		ProjectID: projectID,
+	})
+	return database.One(row, err, repo.dbe, mapDocument)
+}
+
+func (repo *Repo) GetVersion(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version models.LegalVersion) (*models.LegalDocument, error) {
+	row, err := repo.db(ctx).GetLegalDocumentVersion(ctx, sqlc.GetLegalDocumentVersionParams{
+		Kind:      string(kind),
+		ProjectID: projectID,
+		Major:     version.Major,
+		Revision:  version.Revision,
+	})
+	return database.One(row, err, repo.dbe, mapDocument)
+}
+
+func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.LegalDocument, error) {
+	row, err := repo.db(ctx).GetLegalDocumentByID(ctx, id)
+	return database.One(row, err, repo.dbe, mapDocument)
+}
+
+func (repo *Repo) ListVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalDocumentVersion, error) {
+	rows, err := repo.db(ctx).ListLegalDocumentVersions(ctx, sqlc.ListLegalDocumentVersionsParams{
+		Kind:      string(kind),
+		ProjectID: projectID,
+	})
+	return database.Many(rows, err, repo.dbe, mapVersion)
+}
+
+func (repo *Repo) Publish(ctx context.Context, doc models.LegalDocument) (*models.LegalDocument, error) {
+	row, err := repo.db(ctx).InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+		Kind:        string(doc.Kind),
+		ProjectID:   doc.ProjectID,
+		Major:       doc.Version.Major,
+		Revision:    doc.Version.Revision,
+		Change:      string(doc.Change),
+		Summary:     doc.Summary,
+		Content:     doc.Content,
+		ContentHash: doc.ContentHash,
+		EffectiveAt: doc.EffectiveAt,
+	})
+	return database.One(row, err, repo.dbe, mapDocument)
+}
+
+func (repo *Repo) RecordAcceptance(ctx context.Context, acceptance models.NewLegalAcceptance) (bool, error) {
+	n, err := repo.db(ctx).InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
+		ActorID:     acceptance.ActorID,
+		DocumentID:  acceptance.DocumentID,
+		ContentHash: acceptance.ContentHash,
+		Source:      string(acceptance.Source),
+		Ip:          acceptance.IP,
+		UserAgent:   acceptance.UserAgent,
+		EmailHash:   acceptance.EmailHash,
+	})
+	return n > 0, repo.dbe(err)
+}
+
+func (repo *Repo) GetAcceptance(ctx context.Context, actorID, documentID uuid.UUID) (*models.LegalAcceptance, error) {
+	row, err := repo.db(ctx).GetLegalAcceptance(ctx, sqlc.GetLegalAcceptanceParams{ActorID: actorID, DocumentID: documentID})
+	return database.One(row, err, repo.dbe, func(src sqlc.GetLegalAcceptanceRow) models.LegalAcceptance {
+		return models.LegalAcceptance{
+			ID:          src.ID,
+			ActorID:     src.ActorID,
+			ProjectID:   src.ProjectID,
+			Kind:        models.LegalDocumentKind(src.Kind),
+			Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+			ContentHash: src.ContentHash,
+			Source:      models.LegalAcceptanceSource(src.Source),
+			AcceptedAt:  src.AcceptedAt,
+		}
+	})
+}
+
+func (repo *Repo) HasAcceptedMajor(ctx context.Context, actorID uuid.UUID, kind models.LegalDocumentKind, projectID *uuid.UUID, major int) (bool, error) {
+	accepted, err := repo.db(ctx).HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{
+		ActorID:   actorID,
+		Kind:      string(kind),
+		ProjectID: projectID,
+		Major:     major,
+	})
+	return accepted, repo.dbe(err)
+}
+
+func (repo *Repo) ListAcceptances(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalAcceptance, error) {
+	rows, err := repo.db(ctx).ListLegalAcceptances(ctx, sqlc.ListLegalAcceptancesParams{Kind: string(kind), ProjectID: projectID})
+	return database.Many(rows, err, repo.dbe, func(src sqlc.ListLegalAcceptancesRow) models.LegalAcceptance {
+		return models.LegalAcceptance{
+			ID:          src.ID,
+			ActorID:     src.ActorID,
+			ProjectID:   src.ProjectID,
+			Kind:        models.LegalDocumentKind(src.Kind),
+			Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+			ContentHash: src.ContentHash,
+			Source:      models.LegalAcceptanceSource(src.Source),
+			AcceptedAt:  src.AcceptedAt,
+			ActorEmail:  src.ActorEmail,
+		}
+	})
+}
+
+func (repo *Repo) DisownAcceptances(ctx context.Context, actorID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).DisownLegalAcceptances(ctx, actorID))
+}
+
+func (repo *Repo) ForgetClients(ctx context.Context, deletedBefore time.Time) (int64, error) {
+	n, err := repo.db(ctx).ForgetLegalAcceptanceClients(ctx, &deletedBefore)
+	return n, repo.dbe(err)
+}
+
+func (repo *Repo) DeleteExpired(ctx context.Context, deletedBefore time.Time) (int64, error) {
+	n, err := repo.db(ctx).DeleteExpiredLegalAcceptances(ctx, &deletedBefore)
+	return n, repo.dbe(err)
+}

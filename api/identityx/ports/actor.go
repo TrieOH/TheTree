@@ -43,6 +43,6 @@ type ActorExportRepo interface {
 	ListExportExternalIdentities(ctx context.Context, actorID uuid.UUID) ([]models.ExportedExternalIdentity, error)
 	ListExportOrganizations(ctx context.Context, actorID uuid.UUID) ([]models.ExportedOrganizationMembership, error)
 	ListExportProjects(ctx context.Context, actorID uuid.UUID) ([]models.ExportedProjectMembership, error)
-	ListExportTosAcceptances(ctx context.Context, actorID uuid.UUID) ([]models.ExportedTosAcceptance, error)
+	ListExportLegalAcceptances(ctx context.Context, actorID uuid.UUID) ([]models.ExportedLegalAcceptance, error)
 	ListExportNotifications(ctx context.Context, actorID uuid.UUID) ([]models.ExportedNotification, error)
 }

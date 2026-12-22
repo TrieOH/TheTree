@@ -15,16 +15,6 @@ paths:
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
-        - name: accepted_tos
-          in: query
-          required: false
-          description: |
-            Explicit consent to the current terms of service of the
-            project, or of the platform without `project_id`. Required
-            (true) when that scope has terms; ignored otherwise. The
-            consent screen must precede the provider redirect.
-          schema:
-            type: boolean
         - name: provider
           in: path
           required: true
@@ -51,9 +41,9 @@ paths:
         authentication. Returns the token pair with 201 on first-time
         OAuth logins (account created implicitly).
 
-        A first-time sign-up into a project whose terms of service changed
-        after `/auth/{provider}/connect` is refused as terms not accepted
-        (400), as at connect: show the current terms and connect again.
+        Neither this route nor connect asks for the legal documents. A new
+        account has no password, and accepts them with
+        `POST /auth/set-password`.
 
         One account per email per scope: when no account has linked this
         provider account yet but a human account with the provider's email
@@ -89,7 +79,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, tos-already-accepted]
+      x-problems: [invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued

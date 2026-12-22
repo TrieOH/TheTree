@@ -13,7 +13,7 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -43,12 +43,12 @@ func mountLogoutServer(t *testing.T, ctrl *matchers.MockController, key models.C
 		Tokens:        tokens.NewManager(cryptoKeys, bl, mock.Mock[ports.ActorRepo](ctrl), projects, tokens.Config{}),
 		ActionTokens:  tokens.NewActionTokenManager(mock.Mock[ports.ActionTokenRepo](ctrl), []byte("test-hmac"), tokens.ActionTokenConfig{}),
 		EmailSender:   mock.Mock[ports.EmailSender](ctrl),
-		Tos: tos.New(tos.Deps{
-			Tos:      mock.Mock[ports.TosRepo](ctrl),
+		Legal: legal_documents.New(legal_documents.Deps{
+			Legal:    mock.Mock[ports.LegalRepo](ctrl),
 			Projects: projects,
 			Actors:   mock.Mock[ports.ActorRepo](ctrl),
 			Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
-			Notifier: emails.NewTosNotifier(mock.Mock[emails.Enqueuer](ctrl)),
+			Notifier: emails.NewLegalNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 		}),
 		Tx: database.NoTx{},
 	})

@@ -212,12 +212,6 @@ INNER JOIN projects pr
 WHERE pm.actor_id = @actor_id
 ORDER BY pm.joined_at ASC;
 
--- name: ListExportTosAcceptancesByActorID :many
-SELECT project_id, tos_version, accepted_at
-FROM tos_acceptances
-WHERE actor_id = @actor_id
-ORDER BY accepted_at ASC;
-
 -- name: ListExportNotificationsByActorID :many
 SELECT id, kind, category, payload, read_at, created_at
 FROM notifications

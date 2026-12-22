@@ -7,6 +7,7 @@ package testrepos
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"IdentityX/internal/audit"
 	"IdentityX/internal/features/action_tokens"
@@ -18,6 +19,7 @@ import (
 	"IdentityX/internal/features/crypto_keys"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
@@ -25,7 +27,7 @@ import (
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -49,7 +51,7 @@ type Repos struct {
 	ProfileSchemas     *profile_schemas.Repo
 	Profiles           *profiles.Repo
 	Projects           *projects.Repo
-	Tos                *tos.Repo
+	Legal              *legal_documents.Repo
 	ExternalIdentities *authn.Repo
 }
 
@@ -73,7 +75,7 @@ func New(q *sqlc.Queries) *Repos {
 		ProfileSchemas:     profile_schemas.NewRepo(q),
 		Profiles:           profiles.NewRepo(q),
 		Projects:           projects.NewRepo(q),
-		Tos:                tos.NewRepo(q),
+		Legal:              legal_documents.NewRepo(q),
 		ExternalIdentities: authnRepo,
 	}
 }
@@ -88,3 +90,12 @@ func (noQueue) Enqueue(context.Context, libjobs.Job) error {
 
 // Audit is an audit log over the repos' database.
 func (r *Repos) Audit() *audit.Log { return audit.New(r.AuditLog, noQueue{}) }
+
+// Hasher hashes with the tests' fixed master key.
+func Hasher() *keyedhash.Hasher {
+	h, err := keyedhash.New(strings.Repeat("ab", 32))
+	if err != nil {
+		panic(err)
+	}
+	return h
+}

@@ -33,9 +33,6 @@ type OAuthLoginState struct {
 	State     string        `json:"-"`
 	Provider  OAuthProvider `json:"provider"`
 	ProjectID *uuid.UUID    `json:"project_id"`
-	// TosVersion is the project's ToS version when the flow started; nil
-	// when there were no terms.
-	TosVersion *int `json:"tos_version"`
 	// LinkActorID is the signed-in actor a link flow binds the provider
 	// account to; nil for a sign-in. The login callback refuses a link
 	// state and the link callback refuses a sign-in state.

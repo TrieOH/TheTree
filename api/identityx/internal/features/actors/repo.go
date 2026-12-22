@@ -214,13 +214,16 @@ func (repo *Repo) ListExportProjects(ctx context.Context, actorID uuid.UUID) ([]
 	})
 }
 
-func (repo *Repo) ListExportTosAcceptances(ctx context.Context, actorID uuid.UUID) ([]models.ExportedTosAcceptance, error) {
-	rows, err := repo.db(ctx).ListExportTosAcceptancesByActorID(ctx, actorID)
-	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportTosAcceptancesByActorIDRow) models.ExportedTosAcceptance {
-		return models.ExportedTosAcceptance{
-			ProjectID:  r.ProjectID,
-			TosVersion: r.TosVersion,
-			AcceptedAt: r.AcceptedAt,
+func (repo *Repo) ListExportLegalAcceptances(ctx context.Context, actorID uuid.UUID) ([]models.ExportedLegalAcceptance, error) {
+	rows, err := repo.db(ctx).ListExportLegalAcceptancesByActorID(ctx, actorID)
+	return database.Many(rows, err, repo.dbe, func(r sqlc.ListExportLegalAcceptancesByActorIDRow) models.ExportedLegalAcceptance {
+		return models.ExportedLegalAcceptance{
+			ProjectID:   r.ProjectID,
+			Kind:        models.LegalDocumentKind(r.Kind),
+			Version:     models.LegalVersion{Major: r.Major, Revision: r.Revision},
+			ContentHash: r.ContentHash,
+			Source:      models.LegalAcceptanceSource(r.Source),
+			AcceptedAt:  r.AcceptedAt,
 		}
 	})
 }

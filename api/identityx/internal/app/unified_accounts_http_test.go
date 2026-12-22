@@ -24,8 +24,8 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/oauth_providers"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
@@ -137,7 +137,7 @@ type unifiedFixture struct {
 	provider  *fakeProvider
 	authnOps  *authn.Operations
 	oauthOps  *oauth_providers.Operations
-	tosOps    *tos.Operations
+	legalOps  *legal_documents.Operations
 	backfills *backfillRecorder
 	project   *models.Project
 }
@@ -166,8 +166,9 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 
 	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 	enq := mock.Mock[emails.Enqueuer](ctrl)
-	tosOps := tos.New(tos.Deps{
-		Tos: r.Tos, Projects: r.Projects, Actors: r.Actors, Authz: authzSvc, Notifier: emails.NewTosNotifier(enq, "https://idx.test", "IdentityX"),
+	legalOps := legal_documents.New(legal_documents.Deps{
+		Legal: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles, Authz: authzSvc,
+		Notifier: emails.NewLegalNotifier(enq), Hasher: testrepos.Hasher(), Audit: r.Audit(), Jobs: enq, Tx: tx,
 	})
 	actionTokens := tokens.NewActionTokenManager(r.ActionTokens, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
@@ -175,16 +176,16 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	provider := newFakeProvider(t)
 	backfills := &backfillRecorder{}
 
-	f := &unifiedFixture{pool: pool, r: r, provider: provider, tosOps: tosOps, backfills: backfills}
+	f := &unifiedFixture{pool: pool, r: r, provider: provider, legalOps: legalOps, backfills: backfills}
 	f.authnOps = authn.New(authn.Deps{
 		Actors: r.Actors, Projects: r.Projects, Orgs: r.Organizations, PlatformRoles: r.PlatformRoles,
 		EmailChanges: r.EmailChanges, Tokens: tokensMgr, ActionTokens: actionTokens,
 		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
-		Tos:         tosOps, Audit: r.Audit(), Tx: tx,
+		Legal:       legalOps, Audit: r.Audit(), Tx: tx,
 	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
 		Providers: r.OAuthProviders, LoginStates: r.OAuthProviders, Projects: r.Projects,
-		External: r.ExternalIdentities, Actors: r.Actors, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps,
+		External: r.ExternalIdentities, Actors: r.Actors, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps,
 		Invitations: backfills, Audit: r.Audit(), Client: resty.New(), Meta: provider.meta(), Tx: tx, Vault: testVault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
@@ -206,7 +207,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	mustNoErrApp(t, "gate", gatePasswordSetup(chains, actorHasPassword(r.Actors)))
 	router := chi.NewRouter()
 	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps}), chains)
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps}), chains)
 	f.router = router
 	return f
 }

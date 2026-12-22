@@ -50,7 +50,6 @@ func mapOAuthLoginState(src sqlc.OauthLoginState) models.OAuthLoginState {
 		State:       src.State,
 		Provider:    models.OAuthProvider(src.Provider),
 		ProjectID:   src.ProjectID,
-		TosVersion:  src.TosVersion,
 		LinkActorID: src.LinkActorID,
 		CreatedAt:   src.CreatedAt,
 		ExpiresAt:   src.ExpiresAt,
@@ -74,7 +73,6 @@ func (repo *Repo) CreateState(ctx context.Context, state models.OAuthLoginState)
 		Provider:    string(state.Provider),
 		ProjectID:   state.ProjectID,
 		ExpiresAt:   state.ExpiresAt,
-		TosVersion:  state.TosVersion,
 		LinkActorID: state.LinkActorID,
 	})
 	return database.One(row, err, repo.dbe, mapOAuthLoginState)

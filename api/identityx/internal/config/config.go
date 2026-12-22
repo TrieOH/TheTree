@@ -37,6 +37,12 @@ type Config struct {
 	AccessTokenLifetime  time.Duration `env:"ACCESS_TOKEN_LIFETIME,required"`
 	RefreshTokenLifetime time.Duration `env:"REFRESH_TOKEN_LIFETIME,required"`
 
+	// LegalAcceptanceRequired refuses a sign-up or a first password that
+	// misses the tick of a published legal document (ADR-0030). It stays off
+	// until every front shows both checkboxes; ticks that are sent are
+	// checked and recorded either way.
+	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
+
 	// Domain verification: the DNS-over-HTTPS (JSON) endpoint that looks
 	// up challenge records.
 	DomainDoHURL string `env:"DOMAIN_DOH_URL" envDefault:"https://cloudflare-dns.com/dns-query"`

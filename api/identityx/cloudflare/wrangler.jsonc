@@ -78,6 +78,9 @@
 		"DEBUG_MODE": "true",
 		"DISABLE_RATE_LIMIT": "false",
 		"PROFILE_PORT": "6060",
+		// Refuses a sign-up or a first password without the legal documents'
+		// ticks (ADR-0030). Off until every front shows both checkboxes.
+		"LEGAL_ACCEPTANCE_REQUIRED": "false",
 		"IDENTITY_X_KEY_LIFETIME": "168h",
 		"ROTATE_KEYS_JOB_DURATION": "24h",
 		"ACCESS_TOKEN_LIFETIME": "1h",

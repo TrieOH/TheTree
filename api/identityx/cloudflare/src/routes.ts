@@ -12,6 +12,7 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"invitations",
 	"invitations:accept-token",
 	"invitations:preview",
+	"legal-documents",
 	"me",
 	"oauth-providers",
 	"organizations",
@@ -20,5 +21,4 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"profiles",
 	"profiles:batch",
 	"projects",
-	"terms-of-service",
 ]);

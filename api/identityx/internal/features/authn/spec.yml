@@ -55,11 +55,14 @@ paths:
         IdentityX for authn (pass `project_id`). Returns 201 with an empty
         body — the caller then logs in via `/auth/login`.
 
-        When the target scope (the project, or the platform without
-        `project_id`) has terms of service, the registration is rejected
-        unless `accepted_tos` is true — consent under LGPD art. 8 must be
-        express. Scopes without terms ignore the flag. The acceptance is
-        recorded against the current version.
+        `documents` carries one tick per legal document of the scope (the
+        project's, or the platform's without `project_id`): read each from
+        `/projects/{project_id}/legal-documents/{kind}` or
+        `/legal-documents/{kind}`, and send the version shown. The ticks are
+        recorded with the account. While the platform doesn't require
+        acceptance yet, a missing or unticked document is let through;
+        once it does, that answers 400 legal-acceptance-required. A tick for
+        an older major is always refused with 409 legal-version-outdated.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -72,8 +75,10 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-              accepted_tos: true
-      x-problems: [not-found, email-taken-for-scope, tos-already-accepted]
+              documents:
+                - { document: terms, version: "1.0", accepted: true }
+                - { document: privacy_policy, version: "1.2", accepted: true }
+      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted]
       responses:
         '201':
           description: User registered successfully
@@ -286,6 +291,10 @@ paths:
         pick up the change on their next refresh. An account that already
         has a password is refused with 409; change it with
         `POST /auth/change-password` instead.
+
+        An account created by a social login accepts the scope's legal
+        documents here, in `documents`, as `POST /auth/register` does. Only
+        documents the account hasn't accepted yet need a tick.
       security:
         - bearerAuth: []
       requestBody:
@@ -296,7 +305,10 @@ paths:
               $ref: '#/components/schemas/SetPasswordRequest'
             example:
               password: S3curePassw0rd!
-      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted]
+              documents:
+                - { document: terms, version: "1.0", accepted: true }
+                - { document: privacy_policy, version: "1.2", accepted: true }
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted]
       responses:
         '200':
           description: Password set; a fresh token pair issued
@@ -491,14 +503,13 @@ components:
         - $ref: '#/components/schemas/CredentialRequest'
         - type: object
           properties:
-            accepted_tos:
-              type: boolean
-              description: |
-                Explicit consent to the current terms of service of the
-                project, or of the platform for platform registrations
-                (clickwrap). Required when that scope has terms — LGPD
-                art. 8 requires express consent; a missing flag is a 400.
-                Ignored when it has none.
+            documents:
+              type: array
+              x-go-type-skip-optional-pointer: true
+              maxItems: 10
+              items:
+                $ref: '../legal_documents/spec.yml#/components/schemas/DocumentTick'
+              description: The checkboxes of the scope's legal documents, one per document.
       description: Request body for `/auth/register`.
 
     VerifyEmailRequest:
@@ -607,6 +618,13 @@ components:
           minLength: 8
           maxLength: 72
           description: The password to set.
+        documents:
+          type: array
+          x-go-type-skip-optional-pointer: true
+          maxItems: 10
+          items:
+            $ref: '../legal_documents/spec.yml#/components/schemas/DocumentTick'
+          description: The checkboxes of the scope's legal documents, one per document.
       description: Request body for `POST /auth/set-password`.
 
     PasswordAlreadySet:

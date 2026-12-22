@@ -397,6 +397,55 @@ components:
         error: ErrEmailTemplateExists
         constraints: [uniq_email_template_per_project]
         detail: "this project already has an email template of this kind; update that template instead of creating another"
+    # A sign-up, a first password or an accept answers these (ADR-0030).
+    LegalAcceptanceRequired:
+      x-problem:
+        slug: legal-acceptance-required
+        status: 400
+        title: Legal Acceptance Required
+        description: "A document of this scope needs an explicit tick, and none was sent."
+        error: LegalAcceptanceRequiredError
+        detail: 'these documents must be accepted first: {documents}; show the current version of each, and send the tick with the version shown'
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: { type: string }
+          description: "The documents missing a tick, like `terms` and `privacy_policy`."
+    LegalVersionOutdated:
+      x-problem:
+        slug: legal-version-outdated
+        status: 409
+        title: Legal Version Outdated
+        description: "The version accepted belongs to an older major."
+        error: LegalVersionOutdatedError
+        detail: 'the {document} changed since that version; show version {current_version} and ask again'
+      type: object
+      required: [document, current_version]
+      properties:
+        document: { type: string, description: "The document, like `terms`." }
+        current_version: { type: string, description: "The version to show, like `2.0`." }
+    LegalVersionTaken:
+      x-problem:
+        slug: legal-version-taken
+        status: 409
+        title: Legal Version Taken
+        description: "Another version of this document was published at the same time."
+        error: ErrLegalVersionTaken
+        constraints: [uniq_legal_documents_version]
+        detail: "another version of this document was just published; read it, then publish again if yours is still needed"
+    LegalAlreadyAccepted:
+      x-problem:
+        slug: legal-already-accepted
+        status: 409
+        title: Legal Already Accepted
+        description: "This version is already accepted on this account."
+        error: ErrLegalAlreadyAccepted
+        constraints: [uniq_legal_acceptances_actor_document]
+        detail: "this account already accepted this version; there's nothing more to accept"
+    # Unused since ADR-0030. The schema keeps the old tables until a later
+    # release drops them, and every constraint in it needs an entry.
     TosAlreadyExists:
       x-problem:
         slug: tos-already-exists
@@ -479,7 +528,7 @@ x-shared-errors:
     ErrOrganizationNotFound: "organization not found"
     ErrOAuthProviderNotFound: "project oauth provider not found"
     ErrEmailTemplateNotFound: "email template not found"
-    ErrTosNotFound: "terms of service not found"
+    ErrLegalDocumentNotFound: "that document, or that version of it, was never published"
     ErrNotificationNotFound: "notification not found"
     ErrInvitationNotFound: "invitation not found"
     ErrAuditEntryNotFound: "audit entry not found"
@@ -487,10 +536,25 @@ x-shared-errors:
     ErrEmailNotVerified: "you must verify your email address before responding to an invitation"
   validation:
     ErrInvalidAuditAction: "action is not one the audit log records; the API reference lists them under AuditAction"
-    ErrTermsNotAccepted: "you must accept the terms of service to register"
+    ErrInvalidLegalDocumentKind:
+      detail: "document must be one of: terms, privacy_policy"
+      constraints: [chk_legal_documents_kind]
+    ErrInvalidLegalVersion:
+      detail: "a document version is major.revision, like 2.1"
+      constraints: [chk_legal_documents_version]
+    ErrInvalidLegalChange:
+      detail: "change must be one of: major, revision"
+      constraints: [chk_legal_documents_change]
+    ErrLegalDocumentEmpty:
+      detail: "a document needs a text and a summary of what changed"
+      constraints: [chk_legal_documents_text]
+    ErrFirstLegalVersionNotMajor: "the first version of a document is a major; send change: major"
+    ErrDuplicateDocumentTick: "each document can be sent only once"
+    ErrInvalidLegalAcceptanceSource:
+      detail: "acceptance source must be one of: sign_up, set_password, signed_in"
+      constraints: [chk_legal_acceptances_source]
     ErrInvalidTemplateKind: "email template kind must be one of: verify, reset, tos"
     ErrTemplateMissingActionURL: "email template body must include the {{.ActionURL}} variable at least once"
-    ErrTosEmpty: "terms of service content must not be empty"
     ErrInvalidActorType:
       detail: "actor type must be one of: human, service, machine"
       constraints: [chk_actors_type]

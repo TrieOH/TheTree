@@ -533,7 +533,7 @@ func TestEntriesSurviveDeletionRealDB(t *testing.T) {
 	must(t, "pause projects", f.r.Projects.DeactivatePersonalByOwner(t.Context(), gone.ID))
 	_, err = f.pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, gone.ID)
 	must(t, "backdate", err)
-	must(t, "purge", jobs.NewPurgeDeactivatedActorsWorker(sqlc.New(f.pool), f.tx, f.log).Work(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
+	must(t, "purge", jobs.NewPurgeDeactivatedActorsWorker(sqlc.New(f.pool), f.tx, f.log, testrepos.Hasher()).Work(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
 	var left int
 	must(t, "count", f.pool.QueryRow(t.Context(), `SELECT count(*) FROM actors WHERE id = $1`, gone.ID).Scan(&left))
 	if left != 0 {

@@ -227,12 +227,12 @@ func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataEx
 		}
 	}
 
-	tosAcceptances, err := o.Export.ListExportTosAcceptances(ctx, actor.ID)
+	legalAcceptances, err := o.Export.ListExportLegalAcceptances(ctx, actor.ID)
 	if err != nil {
 		return nil, err
 	}
-	if tosAcceptances == nil {
-		tosAcceptances = []models.ExportedTosAcceptance{}
+	if legalAcceptances == nil {
+		legalAcceptances = []models.ExportedLegalAcceptance{}
 	}
 
 	notifs, err := o.Export.ListExportNotifications(ctx, actor.ID)
@@ -269,7 +269,7 @@ func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataEx
 		ExternalIdentities: extIdentities,
 		Organizations:      orgs,
 		Projects:           projs,
-		TosAcceptances:     tosAcceptances,
+		LegalAcceptances:   legalAcceptances,
 		Notifications:      notifs,
 		AuditLog:           auditLog,
 	}, nil

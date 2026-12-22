@@ -26,11 +26,14 @@ type Data struct {
 	Expiry        int
 	ProjectDomain string
 	Email         string
-	// ToS-change notification variables. They are empty on verify/reset
-	// emails and populated on tos ones.
-	TosVersion    int
+	// The variables of a legal document's notice (the tos kind, whichever
+	// the document), empty on verify and reset emails. TosContent is
+	// sanitized HTML, from RenderMarkdown only.
+	DocumentName  string
+	TosVersion    string
+	ChangeSummary string
 	EffectiveDate string
-	TosContent    string
+	TosContent    template.HTML
 }
 
 // Template is a resolved email template: the project override when one
@@ -55,7 +58,7 @@ func DefaultSubject(kind models.EmailTemplateKind) string {
 	case models.ResetEmailTemplateKind:
 		return "Reset your password"
 	case models.TosEmailTemplateKind:
-		return "Our Terms of Service are changing"
+		return "Changes to our {{.DocumentName}}"
 	default:
 		return ""
 	}
@@ -151,7 +154,7 @@ const actionURLVariable = "{{.ActionURL}}"
 //
 // The ActionURL mandate is the security-critical piece for action-token
 // emails: the actionable link always comes from IdentityX, never from the
-// project. ToS-change emails carry no action token, so they are exempt.
+// project. Legal notices carry no action token, so they are exempt.
 func Validate(t Template) error {
 	if t.Kind != models.TosEmailTemplateKind && !strings.Contains(t.Body, actionURLVariable) {
 		return errs.ErrTemplateMissingActionURL
@@ -172,7 +175,9 @@ func sentinelData() Data {
 		Expiry:        10,
 		ProjectDomain: "example.com",
 		Email:         "user@example.com",
-		TosVersion:    2,
+		DocumentName:  "Terms of Service",
+		TosVersion:    "2.0",
+		ChangeSummary: "What changed, in a sentence.",
 		EffectiveDate: "2026-02-01",
 		TosContent:    "The updated terms, in full.",
 	}
@@ -217,18 +222,3 @@ type SendAuthEmailArgs struct {
 }
 
 func (SendAuthEmailArgs) Kind() string { return "auth_email.send" }
-
-// SendTosUpdateArgs is the background job payload for a ToS-change notification:
-// one job per update, and the worker fans out to every human actor of the
-// project. No action token is involved — the email informs and points at
-// the account-termination path, it does not link to a redeemable flow.
-type SendTosUpdateArgs struct {
-	ProjectID     *uuid.UUID `json:"project_id,omitempty"`
-	ProjectName   string     `json:"project_name"`
-	BaseDomain    string     `json:"base_domain"`
-	TosVersion    int        `json:"tos_version"`
-	TosContent    string     `json:"tos_content"`
-	EffectiveDate string     `json:"effective_date"`
-}
-
-func (SendTosUpdateArgs) Kind() string { return "tos_update_email.send" }

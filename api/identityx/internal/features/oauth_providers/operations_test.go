@@ -49,7 +49,7 @@ func newTestOps(t *testing.T, role models.ProjectRole) *testOps {
 		Actors:      mock.Mock[ports.ActorRepo](ctrl),
 		Authz:       authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
 		Tokens:      tokens.NewManager(mock.Mock[ports.CryptoKeysRepo](ctrl), mock.Mock[ports.BlacklistRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), tokens.Config{Vault: testVault}),
-		Tos:         newTosOps(ctrl),
+		Legal:       newLegalOps(ctrl),
 		Client:      resty.New(),
 		Meta:        oauth.NewRegistry(nil),
 		Tx:          database.NoTx{},
