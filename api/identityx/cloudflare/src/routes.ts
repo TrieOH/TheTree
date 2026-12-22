@@ -14,6 +14,7 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"me",
 	"oauth-providers",
 	"organizations",
+	"platform",
 	"problems",
 	"profile-schema",
 	"profiles",
