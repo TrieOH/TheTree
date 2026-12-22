@@ -185,7 +185,7 @@ func (a *app) status(ctx context.Context, _ []string) error {
 	}
 	a.print(a.style.green("✓") + " Logged in as " + a.style.bold(s.Handle) + "  " + a.style.dim(a.target.url))
 	if len(projects.Items) == 0 {
-		a.say("\nNo projects yet. Create one with %s", a.err.cyan("wspr projects create <name>"))
+		a.say("\nNo projects yet. Create one with %s", a.err.rose("wspr projects create <name>"))
 		return a.printErr
 	}
 	current := a.current(ctx, projects.Items)

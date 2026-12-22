@@ -225,7 +225,7 @@ func (a *app) createProject(ctx context.Context, args []string) error {
 		return err
 	}
 	a.done("Created %s.", a.err.accent(p.Owner+"/"+p.Slug))
-	a.say("  Next: %s", a.err.cyan("wspr envs create prod --project "+p.Slug))
+	a.say("  Next: %s", a.err.rose("wspr envs create prod --project "+p.Slug))
 	return nil
 }
 
@@ -278,7 +278,7 @@ func (a *app) listSecrets(ctx context.Context, _ []string) error {
 	}
 	a.heading(count(len(secrets.Items), "secret"))
 	for _, s := range secrets.Items {
-		line := a.style.cyan(s.Name)
+		line := a.style.rose(s.Name)
 		if s.Value != nil {
 			line += strings.TrimPrefix(dotenv.Format(s.Name, *s.Value), s.Name)
 		}
@@ -418,7 +418,7 @@ func (a *app) listKeys(ctx context.Context, _ []string) error {
 		if k.RevokedAt != nil {
 			state = a.style.dim("revoked " + k.RevokedAt.Local().Format(time.DateOnly))
 		}
-		line := a.style.cyan(pad(k.Name, width)) + "  " + state + "  " + a.style.dim("created "+k.CreatedAt.Local().Format(time.DateOnly)+"  "+k.ID.String())
+		line := a.style.rose(pad(k.Name, width)) + "  " + state + "  " + a.style.dim("created "+k.CreatedAt.Local().Format(time.DateOnly)+"  "+k.ID.String())
 		if a.style.on {
 			line = "  " + line
 		}
@@ -503,7 +503,7 @@ func (a *app) ask(in *bufio.Reader, label string, hidden bool) (string, error) {
 // last line break.
 func (a *app) readValue(name string) (string, error) {
 	if term.IsTerminal(int(a.in.Fd())) {
-		return a.ask(nil, "Value of "+a.err.cyan(name)+" in "+a.where()+": ", true)
+		return a.ask(nil, "Value of "+a.err.rose(name)+" in "+a.where()+": ", true)
 	}
 	raw, err := io.ReadAll(a.in)
 	if err != nil {

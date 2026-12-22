@@ -12,8 +12,8 @@ import (
 )
 
 // style colors text for a terminal. The zero one leaves it alone, for pipes,
-// files and people who set NO_COLOR. All but wine red are the terminal's own
-// colors, so they fit light and dark themes.
+// files and people who set NO_COLOR. All but wine red and rose are the terminal's
+// own colors, so they fit light and dark themes.
 type style struct {
 	on   bool
 	full bool // the terminal has 24-bit color
@@ -38,7 +38,7 @@ func (s style) bold(text string) string   { return s.wrap("1", text) }
 func (s style) dim(text string) string    { return s.wrap("2", text) }
 func (s style) red(text string) string    { return s.wrap("1;31", text) }
 func (s style) green(text string) string  { return s.wrap("32", text) }
-func (s style) cyan(text string) string   { return s.wrap("36", text) }
+func (s style) rose(text string) string   { return s.wrap(s.fit("38;2;236;128;156"), text) }
 func (s style) accent(text string) string { return s.wrap(s.fit("1;38;2;206;70;104"), text) } // wine red
 
 // say is for people. It goes to stderr, so stdout has only results.
@@ -85,9 +85,9 @@ func paintHelp(s style, text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		if m := helpExample.FindStringSubmatch(line); m != nil {
-			lines[i] = "  " + s.cyan(m[1]) + s.dim(m[2])
+			lines[i] = "  " + s.rose(m[1]) + s.dim(m[2])
 		} else if m := helpEntry.FindStringSubmatch(line); m != nil {
-			lines[i] = "  " + s.cyan(m[1]) + m[2] + m[3]
+			lines[i] = "  " + s.rose(m[1]) + m[2] + m[3]
 		} else if strings.HasPrefix(line, "To ") && !strings.HasSuffix(line, ":") {
 			lines[i] = s.dim(line)
 		} else if title, ok := strings.CutSuffix(line, ":"); ok {
