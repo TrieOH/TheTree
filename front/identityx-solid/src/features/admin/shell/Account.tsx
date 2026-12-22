@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { useAccountProfile } from "@/features/account/api/profile";
 import { useQuery } from "@trieoh/front-core-solid";
 import {
@@ -72,7 +73,7 @@ export function Account(props: {
   const personalAvatar = () => (
     <Avatar
       name={personalName().replace(/^@/, "")}
-      src={profile()?.pfp_url || undefined}
+      src={resolveStorageUrl(profile()?.pfp_url) || undefined}
       shape="pill"
       class="size-8 shrink-0 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
     />
@@ -363,7 +364,7 @@ function OrganizationAvatar(props: { name: string; src?: string | null }) {
   return (
     <Avatar
       name={props.name}
-      src={props.src || undefined}
+      src={resolveStorageUrl(props.src) || undefined}
       shape="pill"
       class="size-8 shrink-0 overflow-hidden rounded-full border-border bg-accent/15 text-accent"
     />

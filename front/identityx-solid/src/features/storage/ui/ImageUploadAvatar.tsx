@@ -1,10 +1,11 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { Avatar, Button, cn, toast } from "@trieoh/ui-solid";
 import { Effect } from "effect";
 import { createSignal, onCleanup, Show } from "solid-js";
 import Camera from "~icons/lucide/camera";
 import Trash2 from "~icons/lucide/trash-2";
 import { ImageRejected, uploadImageEffect } from "../api/upload-image";
-import { createSquareWebpThumbnail } from "../lib/thumbnail";
+import { avatarInputError, createSquareWebpThumbnail, isAvatarInputFile } from "../lib/thumbnail";
 
 export type PendingImage = File | "" | undefined;
 
@@ -58,10 +59,14 @@ export function ImageUploadAvatar(props: {
 
   function handleFile(file?: File) {
     if (!file) return;
+    if (inputRef) inputRef.value = "";
+    if (!isAvatarInputFile(file)) {
+      toast.error(avatarInputError);
+      return;
+    }
     revokePreview();
     setPreviewUrl(URL.createObjectURL(file));
     props.onChange(file);
-    if (inputRef) inputRef.value = "";
   }
 
   function remove() {
@@ -72,7 +77,7 @@ export function ImageUploadAvatar(props: {
   const displaySrc = () => {
     if (props.pending === "") return undefined;
     if (props.pending instanceof File) return previewUrl();
-    return props.src || undefined;
+    return resolveStorageUrl(props.src) || undefined;
   };
 
   return (

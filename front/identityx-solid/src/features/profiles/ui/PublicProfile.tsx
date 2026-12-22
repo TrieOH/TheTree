@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
@@ -132,7 +133,7 @@ export function PublicProfile(props: {
                     <div class="relative -mt-10 flex items-end justify-between gap-2 sm:-mt-12">
                       <Avatar
                         name={record().name}
-                        src={record().pfp_url || undefined}
+                        src={resolveStorageUrl(record().pfp_url) || undefined}
                         shape={props.organization ? "soft" : "pill"}
                         class={
                           "size-21 overflow-hidden border-4 border-card bg-background text-2xl font-semibold text-accent sm:size-25 " +
@@ -243,7 +244,7 @@ export function PublicProfile(props: {
                             <>
                               <Avatar
                                 name={project.name}
-                                src={project.logo_url || undefined}
+                                src={resolveStorageUrl(project.logo_url) || undefined}
                                 class="size-11 shrink-0 rounded-xl bg-accent/10 text-accent"
                               />
                               <div class="min-w-0 flex-1">

@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { Inbox } from "./Inbox";
 import { Link } from "@tanstack/solid-router";
 import type { AdminShellState } from "./AdminShell";
@@ -109,7 +110,7 @@ export function Console(props: ParentProps<AdminShellState>) {
                               <Avatar
                                 size="sm"
                                 name={item.name}
-                                src={item.logo_url || undefined}
+                                src={resolveStorageUrl(item.logo_url) || undefined}
                               />
                               <span class="truncate">{item.name}</span>
                               <Show when={item.id === project().id}>

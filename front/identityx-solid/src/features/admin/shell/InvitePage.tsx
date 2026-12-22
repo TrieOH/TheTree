@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { assertDataResponse } from "@/shared/lib/api-response";
 import { refreshMembership } from "../api/invitations";
 import { Link, useNavigate } from "@tanstack/solid-router";
@@ -100,7 +101,7 @@ export function InvitePage() {
                   size="lg"
                   shape="pill"
                   name={item().target_name}
-                  src={item().target_pfp_url || undefined}
+                  src={resolveStorageUrl(item().target_pfp_url) || undefined}
                   class="bg-accent/15 text-accent"
                 />
                 <div class="space-y-1">

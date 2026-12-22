@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
 import { formatTimestamp } from "@/features/domains/model";
 import { projectActorsQueryOptions } from "@/features/projects/api";
@@ -62,7 +63,7 @@ export function OutdatedProfiles(props: {
                   <div class="flex min-w-0 items-center justify-between gap-3">
                     <div class="flex min-w-0 items-center gap-3">
                       <Avatar
-                        src={profile.pfp_url ?? undefined}
+                        src={resolveStorageUrl(profile.pfp_url) || undefined}
                         name={label()}
                         class="size-8 shrink-0 rounded-full border-none bg-accent/15 text-accent"
                       />

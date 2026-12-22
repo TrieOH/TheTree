@@ -9,7 +9,7 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { createEffect, Show, untrack } from "solid-js";
 
 export const Route = createFileRoute("/admin")({
-  head: () => ({ meta: [{ title: "Dashboard - IdentityX" }] }),
+  head: () => ({ meta: [{ title: `Dashboard - ${import.meta.env.VITE_APP_TITLE || "IdentityX"}` }] }),
   component: Admin,
 });
 

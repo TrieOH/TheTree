@@ -21,7 +21,7 @@ export default function Document(props: ParentProps) {
         })();`}</script>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <title>IdentityX — Authentication for developers</title>
+        <title>{import.meta.env.VITE_APP_TITLE || "IdentityX"} — Authentication for developers</title>
         <HydrationScript />
       </head>
       <body class="min-w-[320px] bg-background font-body text-foreground antialiased">

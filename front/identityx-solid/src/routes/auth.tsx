@@ -12,7 +12,7 @@ const authSearchSchema = createSchema(
 );
 
 export const Route = createFileRoute("/auth")({
-  head: () => ({ meta: [{ title: "Sign in - IdentityX" }] }),
+  head: () => ({ meta: [{ title: `Sign in - ${import.meta.env.VITE_APP_TITLE || "IdentityX"}` }] }),
   validateSearch: (
     search,
   ): { redirect?: string; view?: "signin" | "signup" } => {

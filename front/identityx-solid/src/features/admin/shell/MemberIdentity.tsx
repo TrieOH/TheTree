@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type {
   ProjectMember,
   OrganizationMember,
@@ -25,7 +26,7 @@ export function MemberIdentity(props: {
         name={
           props.member.handle || props.member.email || props.member.actor_id
         }
-        src={props.member.pfp_url || undefined}
+        src={resolveStorageUrl(props.member.pfp_url) || undefined}
         class="size-9 border-accent/20 bg-accent/10 text-accent"
       />
       <div class="min-w-0 flex-1">

@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { artwork } from "@/features/profiles/model/artwork";
 import { Link } from "@tanstack/solid-router";
 import type { MyOrganization, Project } from "@trieoh/identityx-api/schemas";
@@ -104,7 +105,7 @@ export function renderEntryCard(item: Entry, organizationId?: string) {
         <Contour path={pattern.d} />
         <Avatar
           name={item.name}
-          src={(org ? item.pfp_url : item.logo_url) || undefined}
+          src={resolveStorageUrl(org ? item.pfp_url : item.logo_url) || undefined}
           class="ix-monogram size-9 shrink-0 rounded-md font-heading text-base tracking-tight"
         />
         <div class="min-w-0 flex-1">

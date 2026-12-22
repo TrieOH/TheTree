@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { Panel } from "@/features/admin/shell/Panel";
 import { Link } from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
@@ -113,7 +114,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                     <div class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 sm:flex sm:gap-4">
                       <Avatar
                         name={currentOrg().name}
-                        src={currentOrg().pfp_url || undefined}
+                        src={resolveStorageUrl(currentOrg().pfp_url) || undefined}
                         class="ix-monogram row-span-2 size-12 shrink-0 rounded-xl font-heading text-lg tracking-tight sm:size-14 sm:text-xl"
                       />
                       <div class="contents min-w-0 flex-1 gap-y-1 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-4">
@@ -145,7 +146,7 @@ export function OrganizationPage(props: { organizationId: string }) {
                                   size="sm"
                                   shape="pill"
                                   name={name()}
-                                  src={ownerProfile()?.pfp_url || undefined}
+                                  src={resolveStorageUrl(ownerProfile()?.pfp_url) || undefined}
                                   class="size-4.5 border-border bg-accent/10 text-[9px] text-accent"
                                 />
                                 <span>

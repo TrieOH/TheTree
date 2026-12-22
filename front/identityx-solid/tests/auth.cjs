@@ -1,4 +1,4 @@
-// Run against the local Vite server. All API responses are synthetic.
+// Run against the local Vite server. The browser BFF responses are synthetic.
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium } = require("playwright");
@@ -25,7 +25,9 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   const created = {};
   const authRequests = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const apiHosts = new Set();
+  const proxiedPaths = new Set();
+  let session = null;
+  const pendingRoutes = new Map();
   let uploadedPhoto;
   const photoPath =
     "/storage/avatars/12345678-1234-1234-1234-123456789abc.webp";
@@ -56,29 +58,85 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   let failOnce = true;
   let needsPassword = false;
   let setupOpen = false;
-  await page.route("**/*", async (route) => {
-    const { origin: host, pathname } = new URL(route.request().url());
-    if (host === origin && pathname === "/storage/image/preprocess") {
-      const request = route.request();
-      assert.match(request.headers().authorization, /^Bearer /);
+  await page.route("**/*", async (browserRoute) => {
+    const request = browserRoute.request();
+    const { origin: host, pathname: browserPath } = new URL(request.url());
+    if (host !== origin) return browserRoute.abort();
+    if (browserPath === "/storage/image/preprocess") {
+      assert.ok(session);
+      assert.equal(request.headers().authorization, undefined);
       const body = await new Response(request.postDataBuffer(), {
         headers: { "Content-Type": request.headers()["content-type"] },
       }).formData();
       assert.equal(body.get("field"), "pfpUrl");
       const file = body.get("file");
       assert.equal(file.type, "image/webp");
-      uploadedPhoto = Buffer.from(await file.arrayBuffer());
-      return route.fulfill({ json: { approved: true, key: photoPath } });
+      return browserRoute.fulfill({
+        json: {
+          approved: true,
+          key: photoPath,
+          uploadUrl: origin + "/signed-avatar-test",
+          headers: { "Content-Type": "image/webp" },
+        },
+      });
     }
-    if (host === origin && pathname === photoPath)
-      return route.fulfill({ contentType: "image/webp", body: uploadedPhoto });
-    if (host === origin) return route.continue();
+    if (browserPath === "/signed-avatar-test") {
+      assert.equal(request.method(), "PUT");
+      assert.equal(request.headers()["content-type"], "image/webp");
+      uploadedPhoto = request.postDataBuffer();
+      return browserRoute.fulfill({ status: 200 });
+    }
+    if (browserPath === photoPath)
+      return browserRoute.fulfill({ contentType: "image/webp", body: uploadedPhoto });
+    if (browserPath !== "/auth/bff") return browserRoute.continue();
+
+    const { op, input } = request.postDataJSON();
+    if (op === "restore") {
+      return browserRoute.fulfill({
+        json: { isAuthenticated: Boolean(session), profile: session },
+      });
+    }
+    if (op === "logout") {
+      session = null;
+      return browserRoute.fulfill({ json: { success: true, code: 204 } });
+    }
+
+    const directOperation = {
+      isSetupDone: "/auth/setup",
+      setup: "/auth/setup",
+      login: "/auth/login",
+      setPassword: "/auth/set-password",
+      completeProviderLogin: `/auth/${input?.provider}/callback`,
+    }[op];
+    const upstreamURL = new URL(op === "request" ? input.path : directOperation, origin);
+    const pathname = upstreamURL.pathname;
+    const method = op === "request" ? input.method ?? "GET" : op === "isSetupDone" ? "GET" : "POST";
+    proxiedPaths.add(pathname);
+
+    // Model the Worker envelope while keeping the upstream fixtures below.
+    const route = {
+      request: () => ({
+        url: () => upstreamURL.href,
+        method: () => method,
+        postDataJSON: () => op === "request" ? input.body : input,
+      }),
+      fulfill: ({ status = 200, json } = {}) => browserRoute.fulfill({
+        json: status < 400
+          ? { success: true, code: status, data: json }
+          : { success: false, code: status, message: json?.title },
+      }),
+    };
+    const override = pendingRoutes.get(pathname);
+    if (override) {
+      pendingRoutes.delete(pathname);
+      const response = await override();
+      if (response) return route.fulfill(response);
+    }
     if (pathname === "/actors/demo/profile") {
       if (route.request().method() === "PUT")
         profile = { ...profile, ...route.request().postDataJSON() };
       return route.fulfill({ json: profile });
     }
-    if (/^\/(auth|projects|organizations)\b/.test(pathname)) apiHosts.add(host);
     if (
       pathname === "/projects" &&
       new URL(route.request().url()).searchParams.get("organization_id") ===
@@ -172,7 +230,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       return route.fulfill({ json: { available: true } });
     if (pathname === "/organizations" || pathname === "/projects") {
       const items = pathname === "/organizations" ? organizations : projects;
-      if (!route.request().headers().authorization)
+      if (!session)
         return route.fulfill({ status: 401 });
       if (pathname === "/projects" && failOnce) {
         failOnce = false;
@@ -285,22 +343,14 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
       pathname === "/auth/login" ||
       pathname === "/auth/set-password"
     ) {
-      const expires = new Date(Date.now() + 60000).toISOString();
-      const claims = Buffer.from(
-        JSON.stringify({
-          sub: "demo",
-          subject: { id: "demo", email: "demo@example.org", project_id: null },
-          exp: Date.now() / 1000 + 60,
-        }),
-      ).toString("base64url");
-      return route.fulfill({
-        json: {
-          has_password: !needsPassword,
-          access_token: `demo.${claims}.demo`,
-          refresh_token: "demo",
-          access_expires_at: expires,
-          refresh_expires_at: expires,
-        },
+      session = {
+        id: "demo",
+        email: "demo@example.org",
+        project_id: null,
+        has_password: !needsPassword,
+      };
+      return browserRoute.fulfill({
+        json: { success: true, code: 200, profile: session, has_password: !needsPassword },
       });
     }
     return route.fulfill({
@@ -647,14 +697,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   );
   // The project layout already loaded the directory. Show cached results immediately.
   const directory = Promise.withResolvers();
-  await page.route(
-    "**/projects",
-    async (route) => {
-      await directory.promise;
-      await route.fallback();
-    },
-    { times: 1 },
-  );
+  pendingRoutes.set("/projects", async () => { await directory.promise; });
   await page.getByRole("link", { name: "All projects", exact: true }).click();
   const search = page.getByRole("searchbox", { name: "Search projects" });
   await search.waitFor();
@@ -754,17 +797,13 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
     sample();
   });
   const delayed = Promise.withResolvers();
-  await page.route(
-    "**/projects/prj/api_keys",
-    async (route) => {
-      await delayed.promise;
-      await route.fallback();
-    },
-    { times: 1 },
-  );
-  const keysRequested = page.waitForRequest("**/projects/prj/api_keys");
+  const keysRequested = Promise.withResolvers();
+  pendingRoutes.set("/projects/prj/api_keys", async () => {
+    keysRequested.resolve();
+    await delayed.promise;
+  });
   await page.getByRole("link", { name: "API keys", exact: true }).click();
-  await keysRequested;
+  await keysRequested.promise;
   assert.equal(await page.getByText("Leo Martins").isVisible(), true);
   delayed.resolve();
   await visible("Integration key");
@@ -863,11 +902,10 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await click("Account menu");
   await click("Sign out");
   await page.waitForURL(origin + "/");
-  await page.route(
-    "**/actors/demo/profile",
-    (route) => route.fulfill({ status: 404, json: { title: "Not Found" } }),
-    { times: 1 },
-  );
+  pendingRoutes.set("/actors/demo/profile", () => ({
+    status: 404,
+    json: { title: "Not Found" },
+  }));
   await page.goto("/admin/projects");
   await email.waitFor();
   assert.equal(
@@ -907,6 +945,6 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
   await visible("Address confirmed.");
   assert.ok(authRequests.includes("/auth/change-email:confirm"));
   assert.ok(authRequests.includes("/auth/set-password"));
-  assert.equal(apiHosts.size, 1);
+  assert.ok(proxiedPaths.has("/projects"));
   assert.deepEqual(errors, []);
 });

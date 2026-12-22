@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { workspaceLink } from "@/shared/lib/workspace-search";
 import { Link } from "@tanstack/solid-router";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
@@ -50,7 +51,7 @@ function Preferences(props: { organizationId?: string }) {
         </Link>
         <div class="flex min-w-0 items-center gap-3">
           <Avatar
-            src={profile().data?.pfp_url || undefined}
+            src={resolveStorageUrl(profile().data?.pfp_url) || undefined}
             name={profile().data?.handle || auth.profile()?.email || "Account"}
             shape="pill"
             class="size-10 shrink-0 bg-accent/15 text-accent"

@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type { Actor, ActorProfile } from "@trieoh/identityx-api/schemas";
 import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
 import { createSignal, createMemo, Show } from "solid-js";
@@ -45,7 +46,7 @@ export function Actors(props: {
   const displayName = (actor: Actor) =>
     props.profiles?.[actor.id]?.handle?.trim() || name(actor);
   const avatarUrl = (actor: Actor) =>
-    props.profiles?.[actor.id]?.pfp_url ?? undefined;
+    resolveStorageUrl(props.profiles?.[actor.id]?.pfp_url) || undefined;
   const items = createMemo(() =>
     type() ? props.items.filter((actor) => actor.type === type()) : props.items,
   );

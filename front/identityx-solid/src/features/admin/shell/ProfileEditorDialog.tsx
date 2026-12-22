@@ -1,3 +1,4 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import { checkHandle, handleHelp } from "./Settings";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
@@ -22,7 +23,7 @@ import {
   ImageRejected,
   uploadImage,
 } from "@/features/storage/api/upload-image";
-import { createSquareWebpThumbnail } from "@/features/storage/lib/thumbnail";
+import { avatarInputError, createSquareWebpThumbnail, isAvatarInputFile } from "@/features/storage/lib/thumbnail";
 import type { AccountProfile } from "@/features/account/api/profile";
 
 export function profileDisplayLabel(data?: AccountProfile) {
@@ -71,11 +72,8 @@ export function ProfileEditorDialog(props: {
 
   async function choose(file?: File) {
     if (!file || busy()) return;
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-      file.size > 5 * 1024 * 1024
-    ) {
-      toast.error("Choose a PNG, JPEG or WebP file up to 5 MB.");
+    if (!isAvatarInputFile(file)) {
+      toast.error(avatarInputError);
       return;
     }
     setProcessing(true);
@@ -111,7 +109,7 @@ export function ProfileEditorDialog(props: {
         try {
           let image = pendingPhoto;
           if (!image && current?.startsWith("data:image/")) {
-            const legacy = await fetch(current);
+            const legacy = await fetch(resolveStorageUrl(current));
             image = await createSquareWebpThumbnail(await legacy.blob());
           }
           if (!image) throw new Error("Invalid profile photo");
@@ -238,7 +236,7 @@ export function ProfileEditorDialog(props: {
             <span class="pointer-events-none relative shrink-0">
               <Avatar
                 name={name() || props.data.handle || "Profile"}
-                src={photo() || undefined}
+                src={resolveStorageUrl(photo()) || undefined}
                 shape="pill"
                 class="size-16 border-border bg-accent/10 text-xl text-accent"
               />
@@ -250,7 +248,7 @@ export function ProfileEditorDialog(props: {
               <span class="font-medium">{photoLabel()}</span>
               <span class="text-xs leading-relaxed text-muted-foreground">
                 <span class="hidden sm:block">Click or drop an image here</span>
-                PNG, JPEG or WebP · Up to 5 MB
+                PNG, JPEG or WebP · Up to 10 MiB
               </span>
             </span>
           </button>
