@@ -70,14 +70,11 @@
 		// <svc>-container in Grafana, next to the <svc>-api Worker and the <svc> front; APP_NAME stays the product name (emails, UI)
 		"OTEL_SERVICE_NAME": "informd-container",
 	},
-	// The rest (its database, its IdentityX key) comes from WSPR when the container starts: the prod environment of its informd project.
+	// The rest (its database, its IdentityX key, its Grafana token) comes from WSPR when the container starts: the prod environment of its informd project.
 	// This key opens it: `wspr keys create`, then `wrangler secret put WSPR_KEY`.
 	"secrets": {
 		"required": [
 			"WSPR_KEY",
-			// Authorization=Basic%20<base64(instanceID:token)>, from the stack's
-			// OpenTelemetry page. Moves to WSPR when the token is next renewed.
-			"OTEL_EXPORTER_OTLP_HEADERS",
 		],
 	},
 }
