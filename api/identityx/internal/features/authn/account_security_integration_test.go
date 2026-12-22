@@ -110,6 +110,7 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 			Tx: tx,
 		}),
 		projOps: projects.New(projects.Deps{
+			Legal: r.LegalOps(tx, nil), Directory: r.Projects, Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
 			Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors,
 			Keys: keysMgr, Authz: authzSvc, Tx: tx,
 		}),

@@ -76,9 +76,11 @@ func (f *fixture) wire(log *audit.Log) {
 	}))
 	f.views = audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: az})
 	f.orgs = organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: az, Audit: log, Tx: f.tx,
+		Transfers: r.TransferOps(f.tx, log, r.LegalOps(f.tx, log)),
+		Actors:    r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: az, Audit: log, Tx: f.tx,
 	})
 	f.projects = projects.New(projects.Deps{
+		Legal: r.LegalOps(f.tx, log), Directory: r.Projects, Transfers: r.TransferOps(f.tx, log, r.LegalOps(f.tx, log)),
 		Keys: keysMgr, Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Authz: az, Audit: log, Tx: f.tx,
 		Domains: r.Projects, DNS: f.dns,
 	})

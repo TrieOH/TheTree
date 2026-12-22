@@ -443,6 +443,38 @@ components:
           type: array
           items: { type: string }
           description: "The documents to accept, like `terms` and `privacy_policy`."
+    # A login, a refresh or a sign-up of a project whose owner is late
+    # (internal/sessiongate, ADR-0032).
+    ProjectAgreementOverdue:
+      x-problem:
+        slug: project-agreement-overdue
+        status: 403
+        title: Project Agreement Overdue
+        description: "Nobody can sign in to this project until its owner accepts the project agreement."
+        error: ProjectAgreementOverdueError
+        detail: "this project is closed to sign-ins until its owner accepts the project agreement; with data_access_token as the bearer token, an account can still download its data (GET /me/export) and deactivate itself (POST /auth/deactivate)"
+      type: object
+      required: [data_access_token, data_access_expires_in]
+      properties:
+        data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
+        data_access_expires_in: { type: integer, description: "How many seconds it works for." }
+    OwnerAgreementRequired:
+      x-problem:
+        slug: owner-agreement-required
+        status: 409
+        title: Owner Agreement Required
+        description: "The project would belong to somebody who hasn't accepted the project agreement."
+        error: ErrOwnerAgreementRequired
+        detail: "the organization's owner answers for its projects and hasn't accepted the current project agreement; ask them to accept it (POST /legal-documents/project_agreement/acceptances), then try again"
+    TransferAlreadyPending:
+      x-problem:
+        slug: transfer-already-pending
+        status: 409
+        title: Transfer Already Pending
+        description: "A transfer is already waiting for its new owner."
+        error: ErrTransferAlreadyPending
+        constraints: [uniq_ownership_transfers_pending_project, uniq_ownership_transfers_pending_organization]
+        detail: "a transfer is already waiting for the new owner's answer; cancel it before starting another"
     LegalAffectedUsersMismatch:
       x-problem:
         slug: legal-affected-users-mismatch
@@ -583,6 +615,8 @@ x-shared-errors:
     ErrEmailTemplateNotFound: "email template not found"
     ErrLegalDocumentNotFound: "that document, or that version of it, was never published"
     ErrLegalDraftNotFound: "this document has no draft"
+    ErrLegalIdentityNotFound: "this project has no legal name and tax id yet"
+    ErrTransferNotFound: "transfer not found"
     ErrNotificationNotFound: "notification not found"
     ErrInvitationNotFound: "invitation not found"
     ErrAuditEntryNotFound: "audit entry not found"
@@ -591,7 +625,7 @@ x-shared-errors:
   validation:
     ErrInvalidAuditAction: "action is not one the audit log records; the API reference lists them under AuditAction"
     ErrInvalidLegalDocumentKind:
-      detail: "document must be one of: terms, privacy_policy"
+      detail: "document must be one of: terms, privacy_policy; the platform also has project_agreement"
       constraints: [chk_legal_documents_kind, chk_legal_drafts_kind]
     ErrInvalidLegalVersion:
       detail: "a document version is major.revision, like 2.1"
@@ -614,7 +648,7 @@ x-shared-errors:
       constraints: [chk_legal_notice_recipients_status]
     ErrDuplicateDocumentTick: "each document can be sent only once"
     ErrInvalidLegalAcceptanceSource:
-      detail: "acceptance source must be one of: sign_up, set_password, signed_in"
+      detail: "acceptance source must be one of: sign_up, set_password, signed_in, project_creation, ownership_transfer"
       constraints: [chk_legal_acceptances_source]
     ErrInvalidTemplateKind: "email template kind must be one of: verify, reset, tos"
     ErrTemplateMissingActionURL: "email template body must include the {{.ActionURL}} variable at least once"
@@ -639,6 +673,23 @@ x-shared-errors:
     ErrInvalidBrandSlugLength:
       detail: "brand slug length must be between 3 and 32 characters"
       constraints: [chk_brand_slug_length]
+    ErrProjectDescriptionTooLong:
+      detail: "a project's description has at most 500 characters"
+      constraints: [chk_projects_description]
+    ErrDirectorySearchTooLong: "q has at most 100 characters"
+    ErrInvalidSupportEmail: "support_email must be an email address, like help@example.com"
+    ErrInvalidTaxID: "tax_id must be a valid CPF or CNPJ"
+    ErrInvalidTaxIDType:
+      detail: "a tax id is a cpf or a cnpj"
+      constraints: [chk_project_legal_identities_type]
+    ErrLegalIdentityIncomplete: "legal_name and tax_id go together; send both"
+    ErrOrgProjectOnProfile: "only a personal project can be shown on a profile; an organization's projects follow the organization's visibility"
+    ErrInvalidTransferSubject:
+      detail: "a transfer is of either a project or an organization"
+      constraints: [chk_ownership_transfers_subject]
+    ErrInvalidTransferStatus:
+      detail: "transfer status must be one of: pending, accepted, declined, cancelled, expired"
+      constraints: [chk_ownership_transfers_status]
     ErrInvalidProjectRole:
       detail: "project role must be one of: owner, admin, member"
       constraints: [chk_project_members_role]

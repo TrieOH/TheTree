@@ -14,6 +14,7 @@ import (
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/notifications"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
@@ -37,6 +38,8 @@ type Deps struct {
 	Audit        *audit.Log
 	Hasher       *keyedhash.Hasher
 	LegalMailer  *LegalMailer
+	// Jobs purges the edge cache after a job changed something public.
+	Jobs libjobs.Enqueuer
 }
 
 // Registry registers every IdentityX job kind.
@@ -49,9 +52,9 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewSendAuthEmailWorker(d.Email, email_templates.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewSendEmailChangeWorker(d.Email).Work)
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
-	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries), transfers.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit, d.Hasher).Work)
-	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit).Work)
+	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit, d.Jobs).Work)
 	libjobs.Register(reg, d.LegalMailer.SendNotice)
 	libjobs.Register(reg, d.LegalMailer.SendTest)
 	libjobs.Register(reg, d.LegalMailer.RunDaily)

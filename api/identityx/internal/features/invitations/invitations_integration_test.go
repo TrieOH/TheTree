@@ -73,7 +73,8 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 	})
 	f.notifOps = notifications.New(notifications.Deps{Notifications: r.Notifications})
 	f.orgOps = organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+		Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
+		Actors:    r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
 	})
 	keysMgr := keys.NewManager(r.CryptoKeys, r.Projects, keys.Config{
 		KeyLifetime:    168 * time.Hour,
@@ -83,6 +84,7 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	f.projOps = projects.New(projects.Deps{
+		Legal: r.LegalOps(tx, nil), Directory: r.Projects, Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
 		Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Keys: keysMgr, Authz: authzSvc, Tx: tx,
 	})
 
@@ -417,7 +419,7 @@ func (f *invDBFixture) testExpiryCleanup(t *testing.T, newActor *models.Actor, i
 		t.Fatalf("expected expired invitation in list, got %+v (err=%v)", listed, err)
 	}
 
-	worker := jobs.NewCleanupInvitationsWorker(f.r.Invitations, f.r.Notifications)
+	worker := jobs.NewCleanupInvitationsWorker(f.r.Invitations, f.r.Notifications, f.r.Transfers)
 	err = worker.Work(ctx, jobs.CleanupInvitationsArgs{})
 	if err != nil {
 		t.Fatalf("CleanupInvitationsWorker: %v", err)
@@ -774,7 +776,7 @@ func (f *invDBFixture) testProjectExpiryCleanup(t *testing.T, newActor *models.A
 		t.Fatalf("expected expired project invitation in list, got %+v (err=%v)", listed, err)
 	}
 
-	worker := jobs.NewCleanupInvitationsWorker(f.r.Invitations, f.r.Notifications)
+	worker := jobs.NewCleanupInvitationsWorker(f.r.Invitations, f.r.Notifications, f.r.Transfers)
 	err = worker.Work(ctx, jobs.CleanupInvitationsArgs{})
 	if err != nil {
 		t.Fatalf("CleanupInvitationsWorker: %v", err)

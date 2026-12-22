@@ -16,6 +16,7 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"IdentityX/ports"
@@ -54,6 +55,9 @@ type Deps struct {
 	// (set-password does), but an account handed to its email's real owner
 	// loses the acceptances made before.
 	Legal *legal_documents.Operations
+	// Gate refuses sign-ins and sign-ups to a closed project. Nil lets
+	// everybody through.
+	Gate *sessiongate.Gate
 	// Invitations backfills pending invitation notifications when a new
 	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
 	Invitations ports.InvitationBackfiller
@@ -188,6 +192,10 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 			// nothing about the account that holds it.
 			return existing, nil, errs.ErrEmailTakenForScope
 		}
+		err = o.Gate.CheckSession(ctx, existing)
+		if err != nil {
+			return existing, nil, err
+		}
 		endedSessions, err := o.linkToExistingAccount(ctx, existing, fetched)
 		if err != nil {
 			return existing, nil, err
@@ -200,6 +208,10 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 		return existing, out, err
 	}
 
+	err = o.Gate.CheckSignUp(ctx, loginState.ProjectID)
+	if err != nil {
+		return nil, nil, err
+	}
 	actor, err = o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID)
 	if err != nil {
 		return nil, nil, err
@@ -316,7 +328,7 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 	o.Audit.Observe(ctx, identityEvent(models.AuditUserIdentityLinked, actor, account.provider))
 	if reactivate {
 		actor.DeactivatedAt = nil
-		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	}
 	if unverified {
@@ -703,6 +715,11 @@ func (o *Operations) updateExistingIdentity(
 	if err != nil {
 		return nil, err
 	}
+	// Before the sign-in brings a deactivated account back.
+	err = o.Gate.CheckSession(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
 	tokenUpdate := models.ActorExternalIdentities{
 		Provider:              models.OAuthProvider(provider),
 		Subject:               info.SubString(),
@@ -751,7 +768,7 @@ func (o *Operations) reactivateOAuthActor(
 		return err
 	}
 	actor.DeactivatedAt = nil
-	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	return nil
 }

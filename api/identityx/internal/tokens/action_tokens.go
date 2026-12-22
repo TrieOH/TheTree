@@ -154,6 +154,42 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 	return actorID, nil
 }
 
+// dataAccessTTL is long enough to sign in, download the data and close the
+// account.
+const dataAccessTTL = 15 * time.Minute
+
+// MintDataAccess signs a token that proves an account to the data export and
+// to deactivation, and to nothing else. It isn't a session: it's signed with
+// the HMAC secret, so no app that verifies IdentityX's sessions takes it.
+func (m *ActionTokenManager) MintDataAccess(actor *models.Actor) (string, time.Duration, error) {
+	now := m.now()
+	token, err := crypto.SignHMACJWT(models.ActionTokenClaims{
+		Subject:   actor.ID.String(),
+		ID:        uuid.New().String(),
+		ExpiresAt: jwt.NewNumericDate(now.Add(dataAccessTTL)),
+		IssuedAt:  jwt.NewNumericDate(now),
+		Purpose:   string(models.DataAccessActionTokenPurpose),
+		ProjectID: actor.ProjectID,
+	}, m.hmacSecret)
+	return token, dataAccessTTL, err
+}
+
+// OpenDataAccess is the account a data access token proves, and since when.
+// Whether the account still stands is the caller's to check.
+func (m *ActionTokenManager) OpenDataAccess(token string) (uuid.UUID, time.Time, error) {
+	claims := &models.ActionTokenClaims{}
+	_, err := crypto.ParseHMACJWT(token, claims, m.hmacSecret)
+	if err != nil || claims.Purpose != string(models.DataAccessActionTokenPurpose) ||
+		claims.IssuedAt == nil || claims.ExpiresAt == nil || !m.now().Before(claims.ExpiresAt.Time) {
+		return uuid.Nil(), time.Time{}, errs.ErrInvalidToken
+	}
+	actorID, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return uuid.Nil(), time.Time{}, errs.ErrInvalidToken
+	}
+	return actorID, claims.IssuedAt.Time, nil
+}
+
 // DeleteExpired sweeps consumed/expired records so the anti-replay table
 // stays bounded; the periodic cleanup job crosses it.
 func (m *ActionTokenManager) DeleteExpired(ctx context.Context) error {

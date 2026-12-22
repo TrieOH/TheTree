@@ -43,8 +43,8 @@ type frontMatter struct {
 
 // EmbeddedDocuments reads the documents built into the binary.
 func EmbeddedDocuments() ([]PlatformDocument, error) {
-	docs := make([]PlatformDocument, 0, len(models.UserLegalDocuments))
-	for _, kind := range models.UserLegalDocuments {
+	docs := make([]PlatformDocument, 0, len(models.PlatformLegalDocuments))
+	for _, kind := range models.PlatformLegalDocuments {
 		raw, err := embedded.ReadFile("documents/" + string(kind) + ".md")
 		if err != nil {
 			return nil, err

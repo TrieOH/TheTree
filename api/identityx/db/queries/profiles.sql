@@ -412,6 +412,31 @@ WHERE p.handle = @handle
   )
 ORDER BY pr.created_at ASC;
 
+-- name: ListProjectsShownByHandle :many
+-- The personal projects a platform person chose to show, on a profile the
+-- caller can read: a public one, or their own.
+SELECT
+    a.id AS actor_id,
+    p.visibility AS profile_visibility,
+    pr.id AS project_id,
+    pr.name AS project_name,
+    pr.brand_slug AS project_brand_slug,
+    pr.logo_url AS project_logo_url,
+    pr.created_at AS project_created_at
+FROM profiles p
+INNER JOIN actors a ON a.id = p.actor_id
+LEFT JOIN projects pr
+    ON pr.owner_id = a.id
+   AND pr.organization_id IS NULL
+   AND pr.show_on_profile
+   AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
+WHERE p.handle = @handle
+  AND a.project_id IS NULL
+  AND a.deleted_at IS NULL
+  AND a.deactivated_at IS NULL
+  AND (p.visibility = 'public' OR a.id = sqlc.narg('caller_id')::uuid)
+ORDER BY pr.created_at ASC;
+
 -- name: HandleExists :one
 SELECT EXISTS (
     SELECT 1

@@ -7,6 +7,7 @@ import (
 	"IdentityX/ports"
 	"context"
 	"fmt"
+	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -123,29 +124,37 @@ func (r *Repo) ListPublicOrgProjectsByHandle(ctx context.Context, handle string,
 		Items:          make([]models.PublicProject, 0, len(rows)),
 	}
 	for _, row := range rows {
-		if row.ProjectID == nil {
-			continue
-		}
-		var name, brandSlug string
-		if row.ProjectName != nil {
-			name = *row.ProjectName
-		}
-		if row.ProjectBrandSlug != nil {
-			brandSlug = *row.ProjectBrandSlug
-		}
-		var createdAt = row.ProjectCreatedAt
-		if createdAt == nil {
-			continue
-		}
-		out.Items = append(out.Items, models.PublicProject{
-			ID:        *row.ProjectID,
-			Name:      name,
-			BrandSlug: brandSlug,
-			LogoURL:   row.ProjectLogoUrl,
-			CreatedAt: *createdAt,
-		})
+		out.Items = appendPublicProject(out.Items, row.ProjectID, row.ProjectName, row.ProjectBrandSlug, row.ProjectLogoUrl, row.ProjectCreatedAt)
 	}
 	return out, nil
+}
+
+func (r *Repo) ListProjectsShownByHandle(ctx context.Context, handle string, callerID *uuid.UUID) (*models.ProfileProjects, error) {
+	rows, err := r.db(ctx).ListProjectsShownByHandle(ctx, sqlc.ListProjectsShownByHandleParams{Handle: &handle, CallerID: callerID})
+	if err != nil {
+		return nil, r.dbe(err)
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("%w: %w", errs.ErrProfileNotFound, database.ErrNotFound)
+	}
+	out := &models.ProfileProjects{
+		ActorID:    rows[0].ActorID,
+		Visibility: models.ProfileVisibility(rows[0].ProfileVisibility),
+		Items:      make([]models.PublicProject, 0, len(rows)),
+	}
+	for _, row := range rows {
+		out.Items = appendPublicProject(out.Items, row.ProjectID, row.ProjectName, row.ProjectBrandSlug, row.ProjectLogoUrl, row.ProjectCreatedAt)
+	}
+	return out, nil
+}
+
+// appendPublicProject adds the project of a joined row. A profile without
+// projects is one row with none.
+func appendPublicProject(items []models.PublicProject, id *uuid.UUID, name, brandSlug, logoURL *string, createdAt *time.Time) []models.PublicProject {
+	if id == nil || name == nil || brandSlug == nil || createdAt == nil {
+		return items
+	}
+	return append(items, models.PublicProject{ID: *id, Name: *name, BrandSlug: *brandSlug, LogoURL: logoURL, CreatedAt: *createdAt})
 }
 
 func (r *Repo) HandleExists(ctx context.Context, handle string) (bool, error) {

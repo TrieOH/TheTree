@@ -4,14 +4,17 @@ WHERE deleted_at IS NULL
   AND deactivated_at IS NULL;
 
 -- name: CreateProject :one
-INSERT INTO projects (organization_id, owner_id, brand_slug, name, domain, domain_token, logo_url, metadata)
-VALUES (@organization_id, @owner_id, @brand_slug, @name, @domain, @domain_token, @logo_url, @metadata)
+INSERT INTO projects (organization_id, owner_id, brand_slug, name, description, domain, domain_token, logo_url, support_email, metadata)
+VALUES (@organization_id, @owner_id, @brand_slug, @name, @description, @domain, @domain_token, @logo_url, @support_email, @metadata)
 RETURNING *;
 
 -- name: UpdateProject :one
 UPDATE projects
-SET name     = COALESCE(sqlc.narg('name'), name),
-    logo_url = COALESCE(sqlc.narg('logo_url'), logo_url)
+SET name            = COALESCE(sqlc.narg('name'), name),
+    logo_url        = COALESCE(sqlc.narg('logo_url'), logo_url),
+    description     = COALESCE(sqlc.narg('description'), description),
+    support_email   = COALESCE(sqlc.narg('support_email'), support_email),
+    show_on_profile = COALESCE(sqlc.narg('show_on_profile'), show_on_profile)
 WHERE id = @id
   AND deleted_at IS NULL
   AND deactivated_at IS NULL
@@ -115,9 +118,13 @@ LEFT JOIN profiles p ON p.actor_id = pm.actor_id
 WHERE pm.project_id = @project_id;
 
 -- name: TransferProject :one
+-- What the project had through its last owner ends with a new one: the
+-- agreement the migration gave it, and their choice to show it.
 UPDATE projects
-SET organization_id = @organization_id,
-    owner_id        = @owner_id
+SET organization_id       = @organization_id,
+    owner_id              = @owner_id,
+    agreement_migrated_at = CASE WHEN owner_id = @owner_id THEN agreement_migrated_at END,
+    show_on_profile       = FALSE
 WHERE id = @id
   AND deleted_at IS NULL
   AND deactivated_at IS NULL
@@ -164,3 +171,40 @@ WHERE project_id = @project_id
 SELECT * FROM actors
 WHERE project_id = @project_id
   AND type = 'service';
+
+-- name: GetProjectLegalIdentity :one
+SELECT *
+FROM project_legal_identities
+WHERE project_id = @project_id;
+
+-- name: SetProjectLegalIdentity :one
+INSERT INTO project_legal_identities (project_id, legal_name, tax_id_type, encrypted_tax_id)
+VALUES (@project_id, @legal_name, @tax_id_type, @encrypted_tax_id)
+ON CONFLICT (project_id) DO UPDATE
+SET legal_name       = EXCLUDED.legal_name,
+    tax_id_type      = EXCLUDED.tax_id_type,
+    encrypted_tax_id = EXCLUDED.encrypted_tax_id,
+    updated_at       = NOW()
+RETURNING *;
+
+-- name: DeleteProjectLegalIdentity :exec
+DELETE FROM project_legal_identities
+WHERE project_id = @project_id;
+
+-- name: ListListedProjects :many
+-- The public directory, newest first. listed_projects has nothing private in
+-- it, so neither the search nor its answer can show more. @pattern is an
+-- escaped ILIKE pattern, '%' for everything.
+SELECT id, name, description, logo_url, COALESCE(verified_domain, '')::text AS domain
+FROM listed_projects
+WHERE (name ILIKE @pattern OR description ILIKE @pattern OR verified_domain ILIKE @pattern)
+  AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before')::uuid)
+ORDER BY id DESC
+LIMIT @lim::int;
+
+-- name: GetListedProject :one
+SELECT lp.id, lp.name, lp.description, lp.logo_url, COALESCE(lp.verified_domain, '')::text AS domain,
+       EXISTS (SELECT 1 FROM legal_documents d WHERE d.project_id = lp.id AND d.kind = 'terms' AND d.withdrawn_at IS NULL) AS has_terms,
+       EXISTS (SELECT 1 FROM legal_documents d WHERE d.project_id = lp.id AND d.kind = 'privacy_policy' AND d.withdrawn_at IS NULL) AS has_privacy_policy
+FROM listed_projects lp
+WHERE lp.id = @id;

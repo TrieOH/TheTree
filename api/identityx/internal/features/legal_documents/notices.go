@@ -49,13 +49,21 @@ func emailed(doc *models.LegalDocument) bool {
 
 // announce tells every active person of the scope about a major, in the
 // transaction that publishes it, and returns how many they are. A nil
-// project is the platform.
+// project is the platform. The project agreement is for the owners of
+// projects only.
 func (o *Operations) announce(ctx context.Context, doc *models.LegalDocument, project *models.Project, publisher *uuid.UUID) (int, error) {
 	n, err := notification(models.NotificationLegalPublished, models.NotificationCategoryAction, doc, project, nil)
 	if err != nil {
 		return 0, err
 	}
-	reached, err := o.Notices.NotifyScope(ctx, doc.ProjectID, n)
+	var reached int
+	if doc.Kind == models.LegalProjectAgreement {
+		// Only owners it isn't accepted for already: the migration accepted
+		// the first major for the projects that were here before it.
+		reached, err = o.Notices.NotifyProjectOwners(ctx, &doc.Version.Major, n)
+	} else {
+		reached, err = o.Notices.NotifyScope(ctx, doc.ProjectID, n)
+	}
 	if err != nil || !emailed(doc) {
 		return reached, err
 	}
@@ -75,6 +83,10 @@ func (o *Operations) announceWithdrawal(ctx context.Context, doc *models.LegalDo
 	}
 	n, err := notification(models.NotificationLegalWithdrawn, models.NotificationCategoryInfo, doc, project, nil)
 	if err != nil {
+		return err
+	}
+	if doc.Kind == models.LegalProjectAgreement {
+		_, err = o.Notices.NotifyProjectOwners(ctx, nil, n)
 		return err
 	}
 	_, err = o.Notices.NotifyScope(ctx, doc.ProjectID, n)

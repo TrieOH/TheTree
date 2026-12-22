@@ -7,6 +7,7 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"actors",
 	"audit-log",
 	"auth",
+	"directory",
 	"docs",
 	"health",
 	"invitations",
@@ -21,4 +22,5 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"profiles",
 	"profiles:batch",
 	"projects",
+	"transfers",
 ]);

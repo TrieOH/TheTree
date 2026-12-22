@@ -104,10 +104,15 @@ func (o *Operations) GetMyLegalDocuments(ctx context.Context) (*models.MyLegalDo
 	if err != nil {
 		return nil, err
 	}
-	out := &models.MyLegalDocuments{
-		Blocked: o.Required && len(overdueDocuments(list, time.Now())) > 0,
-		Items:   make([]models.LegalStatus, len(list)),
+	// The agreement never blocks the owner's own account, only their
+	// projects.
+	blocked := o.Required && len(overdueDocuments(list, time.Now())) > 0
+	agreement, err := o.ownerStanding(ctx, actor)
+	if err != nil {
+		return nil, err
 	}
+	list = append(list, agreement...)
+	out := &models.MyLegalDocuments{Blocked: blocked, Items: make([]models.LegalStatus, len(list))}
 	for i, s := range list {
 		out.Items[i] = models.LegalStatus{
 			Kind:            s.Kind,
@@ -144,15 +149,11 @@ func (o *Operations) GetProjectLegalStats(ctx context.Context, projectID uuid.UU
 }
 
 func (o *Operations) stats(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalStats, error) {
-	err := checkKind(kind)
+	err := checkKind(kind, projectID)
 	if err != nil {
 		return nil, err
 	}
-	active, err := o.Legal.CountActiveUsers(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	list, err := o.Legal.ListVersionStats(ctx, kind, projectID)
+	active, list, err := o.countAcceptances(ctx, kind, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -162,6 +163,23 @@ func (o *Operations) stats(ctx context.Context, kind models.LegalDocumentKind, p
 		}
 	}
 	return &models.LegalStats{ActiveUsers: active, Versions: list}, nil
+}
+
+func (o *Operations) countAcceptances(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (int, []models.LegalVersionStats, error) {
+	if kind == models.LegalProjectAgreement {
+		owners, err := o.Legal.CountProjectOwners(ctx)
+		if err != nil {
+			return 0, nil, err
+		}
+		list, err := o.Legal.ListAgreementVersionStats(ctx)
+		return owners, list, err
+	}
+	active, err := o.Legal.CountActiveUsers(ctx, projectID)
+	if err != nil {
+		return 0, nil, err
+	}
+	list, err := o.Legal.ListVersionStats(ctx, kind, projectID)
+	return active, list, err
 }
 
 // ExportPlatformLegalAcceptances is ListPlatformLegalAcceptances as CSV.

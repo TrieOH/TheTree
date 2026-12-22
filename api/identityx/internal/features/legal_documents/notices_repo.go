@@ -19,6 +19,20 @@ func (repo *Repo) NotifyScope(ctx context.Context, projectID *uuid.UUID, n model
 	return int(rows), repo.dbe(err)
 }
 
+func (repo *Repo) NotifyProjectOwners(ctx context.Context, belowMajor *int, n models.Notification) (int, error) {
+	rows, err := repo.db(ctx).NotifyProjectOwners(ctx, sqlc.NotifyProjectOwnersParams{
+		BelowMajor: belowMajor, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
+	})
+	return int(rows), repo.dbe(err)
+}
+
+func (repo *Repo) NotifyActorOnce(ctx context.Context, n models.Notification) error {
+	_, err := repo.db(ctx).NotifyActiveHumanOnce(ctx, sqlc.NotifyActiveHumanOnceParams{
+		ActorID: n.ActorID, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
+	})
+	return repo.dbe(err)
+}
+
 func (repo *Repo) NotifyActor(ctx context.Context, n models.Notification) error {
 	_, err := repo.db(ctx).NotifyActiveHuman(ctx, sqlc.NotifyActiveHumanParams{
 		ActorID: n.ActorID, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,

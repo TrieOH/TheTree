@@ -40,6 +40,7 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	ops := projects.New(projects.Deps{
+		Legal: r.LegalOps(tx, nil), Directory: r.Projects, Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
 		Projects: r.Projects,
 		Orgs:     r.Organizations,
 		Actors:   r.Actors,

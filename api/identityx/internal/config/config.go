@@ -39,9 +39,11 @@ type Config struct {
 
 	// LegalAcceptanceRequired refuses a sign-up or a first password that
 	// misses the tick of a published legal document (ADR-0030), and blocks an
-	// account that hasn't accepted a major in effect (ADR-0031). It stays off
-	// until every front shows both checkboxes; ticks that are sent are
-	// checked and recorded either way.
+	// account that hasn't accepted a major in effect (ADR-0031). For projects
+	// it requires the details and the project agreement of a new one, makes a
+	// transfer wait for the new owner, and closes a project whose owner is
+	// late with the agreement (ADR-0032). It stays off until every front
+	// sends all of that; what is sent is checked and recorded either way.
 	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
 
 	// Domain verification: the DNS-over-HTTPS (JSON) endpoint that looks

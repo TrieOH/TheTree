@@ -5,6 +5,28 @@ SELECT h.id, @kind::text, @category::text, @payload::jsonb, @reference_id::uuid
 FROM active_humans h
 WHERE h.project_id IS NOT DISTINCT FROM sqlc.narg('project_id')::uuid;
 
+-- name: NotifyProjectOwners :execrows
+-- The same for the owners of active projects. With @below_major, only those
+-- with a project that major isn't accepted for.
+INSERT INTO notifications (actor_id, kind, category, payload, reference_id)
+SELECT h.id, @kind::text, @category::text, @payload::jsonb, @reference_id::uuid
+FROM active_humans h
+WHERE EXISTS (
+    SELECT 1
+    FROM project_agreements pa
+    WHERE pa.owner_id = h.id
+      AND (sqlc.narg('below_major')::int IS NULL OR pa.accepted_major < sqlc.narg('below_major')::int));
+
+-- name: NotifyActiveHumanOnce :execrows
+-- NotifyActiveHuman, unless they already have it.
+INSERT INTO notifications (actor_id, kind, category, payload, reference_id)
+SELECT h.id, @kind::text, @category::text, @payload::jsonb, @reference_id::uuid
+FROM active_humans h
+WHERE h.id = @actor_id
+  AND NOT EXISTS (
+      SELECT 1 FROM notifications n
+      WHERE n.actor_id = h.id AND n.kind = @kind::text AND n.reference_id = @reference_id::uuid);
+
 -- name: NotifyActiveHuman :execrows
 -- The same for one person, or nobody when the account isn't active.
 INSERT INTO notifications (actor_id, kind, category, payload, reference_id)
@@ -33,10 +55,13 @@ SELECT ld.id, 'announcement', h.id
 FROM legal_documents ld
 JOIN active_humans h ON h.project_id IS NOT DISTINCT FROM ld.project_id
 WHERE ld.id = @document_id
+  AND (ld.kind <> 'project_agreement' OR EXISTS (
+      SELECT 1 FROM project_agreements pa WHERE pa.owner_id = h.id AND pa.accepted_major < ld.major))
 ON CONFLICT DO NOTHING;
 
 -- name: AddReminderRecipients :execrows
--- Only who hasn't accepted this major or a later one.
+-- Only who hasn't accepted this major or a later one. The project
+-- agreement's go to the owners of projects.
 INSERT INTO legal_notice_recipients (document_id, purpose, actor_id)
 SELECT ld.id, 'reminder', s.id
 FROM legal_documents ld
@@ -47,6 +72,8 @@ LEFT JOIN accepted_legal_majors m
    AND m.project_id IS NOT DISTINCT FROM ld.project_id
 WHERE ld.id = @document_id
   AND COALESCE(m.major, 0) < ld.major
+  AND (ld.kind <> 'project_agreement' OR EXISTS (
+      SELECT 1 FROM project_agreements pa WHERE pa.owner_id = s.id AND pa.accepted_major < ld.major))
 ON CONFLICT DO NOTHING;
 
 -- name: ListLegalMajorsToRemind :many

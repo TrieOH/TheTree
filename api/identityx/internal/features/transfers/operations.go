@@ -1,0 +1,560 @@
+// Package transfers moves projects and organizations from one owner to
+// another (ADR-0032). Whoever owns a project answers for it, so a new owner
+// accepts the project agreement first: until they do, the transfer only
+// waits here, and everything stays with its owner. The projects and
+// organizations features check who may start one and cross this one to do it.
+// Build wires it.
+package transfers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+	"uuid"
+
+	"IdentityX/errs"
+	"IdentityX/internal/audit"
+	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
+	"IdentityX/internal/features/legal_documents"
+	"IdentityX/models"
+	"IdentityX/ports"
+
+	libauthz "github.com/TrieOH/ts/kit/authz"
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
+)
+
+// TransferTTL is how long the new owner has to answer, the same as an
+// invitation.
+const TransferTTL = 7 * 24 * time.Hour
+
+type Deps struct {
+	Transfers     ports.TransferRepo
+	Projects      ports.ProjectRepo
+	Orgs          ports.OrganizationRepo
+	Notifications ports.NotificationRepo
+	// Legal knows whether a new owner has to accept the project agreement,
+	// and records that they did.
+	Legal *legal_documents.Operations
+	Authz *authz.Service
+	Audit *audit.Log
+	Tx    database.TxRunner
+}
+
+type Operations struct{ Deps }
+
+func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+// ── starting ──────────────────────────────────────────────────────────────
+
+// StartProject moves the project to newOwnerID's own account, or to toOrgID,
+// whose owner newOwnerID is. It's done at once when the owner stays the same
+// or has nothing to accept, and offered to them otherwise. The caller has
+// checked that whoever asks may.
+func (o *Operations) StartProject(ctx context.Context, project *models.Project, toOrgID *uuid.UUID, newOwnerID uuid.UUID) (*models.TransferredProject, error) {
+	owner, err := o.Authz.ProjectOwner(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	asks := false
+	if owner != newOwnerID {
+		asks, err = o.Legal.AsksNewOwner(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if asks {
+		offered, err := o.offer(ctx, ports.NewTransfer{ProjectID: &project.ID, ToOrganizationID: toOrgID, FromOwnerID: owner, ToOwnerID: newOwnerID})
+		if err != nil {
+			return nil, err
+		}
+		return &models.TransferredProject{Project: *project, PendingTransfer: offered}, nil
+	}
+
+	var moved *models.Project
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.CancelOf(ctx, &project.ID, nil)
+		if err != nil {
+			return err
+		}
+		moved, err = o.moveProject(ctx, project, toOrgID, newOwnerID, nil)
+		if err != nil || owner == newOwnerID {
+			return err
+		}
+		return o.Legal.TellNewOwner(ctx, newOwnerID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	purgeMove(ctx, project, toOrgID)
+	return &models.TransferredProject{Project: *moved}, nil
+}
+
+// StartOrganization is StartProject for an organization with everything in
+// it. One without projects has nothing to answer for yet.
+func (o *Operations) StartOrganization(ctx context.Context, org *models.Organization, newOwnerID uuid.UUID) (*models.TransferredOrganization, error) {
+	hasProjects, err := o.Orgs.HasActiveProjects(ctx, org.ID)
+	if err != nil {
+		return nil, err
+	}
+	asks := false
+	if hasProjects {
+		asks, err = o.Legal.AsksNewOwner(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if asks {
+		offered, err := o.offer(ctx, ports.NewTransfer{OrganizationID: &org.ID, FromOwnerID: org.OwnerID, ToOwnerID: newOwnerID})
+		if err != nil {
+			return nil, err
+		}
+		return &models.TransferredOrganization{Organization: *org, PendingTransfer: offered}, nil
+	}
+
+	var moved *models.Organization
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		moved, err = o.moveOrganization(ctx, org, newOwnerID, nil)
+		if err != nil || !hasProjects {
+			return err
+		}
+		return o.Legal.TellNewOwner(ctx, newOwnerID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.Org(org.ID))
+	return &models.TransferredOrganization{Organization: *moved}, nil
+}
+
+func (o *Operations) offer(ctx context.Context, in ports.NewTransfer) (*models.OwnershipTransfer, error) {
+	in.ExpiresAt = time.Now().Add(TransferTTL)
+	var offered *models.OwnershipTransfer
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		// One nobody answered must not stand in the way until the daily
+		// cleanup.
+		err := o.ExpirePending(ctx)
+		if err != nil {
+			return err
+		}
+		offered, err = o.Transfers.Create(ctx, in)
+		if err != nil {
+			return err
+		}
+		err = o.Audit.Record(ctx, transferEvent(offered, models.AuditProjectTransferOffered, models.AuditOrganizationTransferOffered))
+		if err != nil {
+			return err
+		}
+		return o.notify(ctx, offered, in.ToOwnerID, models.NotificationTransferOffered, models.NotificationCategoryAction)
+	})
+	return offered, err
+}
+
+// ── moving ────────────────────────────────────────────────────────────────
+
+// moveProject gives the project its new owner, in the caller's transaction.
+// accepted is the agreement they ticked for it, if they did.
+func (o *Operations) moveProject(ctx context.Context, project *models.Project, toOrgID *uuid.UUID, newOwnerID uuid.UUID, accepted *models.LegalDocument) (*models.Project, error) {
+	oldOwnerID, err := o.Authz.ProjectOwner(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	moved, err := o.Projects.Transfer(ctx, project.ID, toOrgID, newOwnerID)
+	if err != nil {
+		return nil, err
+	}
+	if oldOwnerID != newOwnerID {
+		// They named who answered for the project until now.
+		err = o.Projects.DeleteLegalIdentity(ctx, project.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if toOrgID != nil {
+		// They reach it through the organization from now on.
+		err = o.Projects.RemoveMembersInOrganization(ctx, project.ID, *toOrgID)
+	} else {
+		err = o.makeOwner(ctx, project, newOwnerID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	after := audit.Fields{"owner_id": moved.OwnerID, "organization_id": moved.OrganizationID}
+	if accepted != nil {
+		after["agreement_version"] = accepted.Version.String()
+	}
+	// The entry belongs to the organization the project leaves, if any; the
+	// one it joins sees it as part of the project.
+	return moved, o.Audit.Record(ctx, audit.Event{
+		Action:         models.AuditProjectTransferred,
+		Target:         &project.ID,
+		OrganizationID: project.OrganizationID,
+		Before:         audit.Fields{"owner_id": project.OwnerID, "organization_id": project.OrganizationID},
+		After:          after,
+	})
+}
+
+// makeOwner gives the new owner of a personal project their role. The last
+// one stays on as an admin, unless they had it through an organization.
+func (o *Operations) makeOwner(ctx context.Context, project *models.Project, newOwnerID uuid.UUID) error {
+	err := o.Projects.UpsertMemberRole(ctx, models.ProjectMember{
+		ProjectID: project.ID,
+		ActorID:   newOwnerID,
+		Role:      models.ProjectRoleOwner,
+		Metadata:  json.RawMessage("{}"),
+	})
+	if err != nil || project.OrganizationID != nil || project.OwnerID == newOwnerID {
+		return err
+	}
+	_, err = o.Projects.UpdateMemberRole(ctx, project.OwnerID, project.ID, models.ProjectRoleAdmin)
+	if errors.Is(err, database.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (o *Operations) moveOrganization(ctx context.Context, org *models.Organization, newOwnerID uuid.UUID, accepted *models.LegalDocument) (*models.Organization, error) {
+	// What was offered to the last owner, or by them, isn't the new one's.
+	err := o.CancelOf(ctx, nil, &org.ID)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Orgs.TransferOwnership(ctx, org.ID, newOwnerID)
+	if err != nil {
+		return nil, err
+	}
+	moved, err := o.Orgs.GetByID(ctx, org.ID)
+	if err != nil {
+		return nil, err
+	}
+	after := audit.Fields{"owner_id": newOwnerID}
+	if accepted != nil {
+		after["agreement_version"] = accepted.Version.String()
+	}
+	return moved, o.Audit.Record(ctx, audit.Event{
+		Action: models.AuditOrganizationTransferred,
+		Target: &org.ID,
+		Before: audit.Fields{"owner_id": org.OwnerID},
+		After:  after,
+	})
+}
+
+// purgeMove clears the public pages that list the project under an owner.
+func purgeMove(ctx context.Context, before *models.Project, toOrgID *uuid.UUID) {
+	if before.OrganizationID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*before.OrganizationID))
+	} else {
+		httpcache.Purge(ctx, cachetags.Profile(before.OwnerID))
+	}
+	if toOrgID != nil {
+		httpcache.Purge(ctx, cachetags.Org(*toOrgID))
+	}
+}
+
+// ── answering ─────────────────────────────────────────────────────────────
+
+// ListMyTransfers is what the caller was offered and can still answer.
+func (o *Operations) ListMyTransfers(ctx context.Context) ([]models.OwnershipTransfer, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o.Transfers.ListPendingTo(ctx, ident.Sub.ID)
+}
+
+// offeredToCaller is a pending transfer to the caller, in person. Anybody
+// else's doesn't exist for them.
+func (o *Operations) offeredToCaller(ctx context.Context, id uuid.UUID) (*models.OwnershipTransfer, error) {
+	ident, err := requireInPerson(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := o.Transfers.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if t.ToOwnerID != ident.Sub.ID {
+		return nil, &database.NotFoundError{Named: errs.ErrTransferNotFound}
+	}
+	if t.Status != models.TransferPending || !t.ExpiresAt.After(time.Now()) {
+		return nil, errs.ErrTransferNotPending
+	}
+	return t, nil
+}
+
+func requireInPerson(ctx context.Context) (*models.Identity, error) {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
+		return nil, errs.ErrHumanOnly
+	}
+	return ident, nil
+}
+
+// AcceptTransfer makes the caller the owner of what they were offered, with
+// the agreement they tick, together.
+func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID, agreementVersion *string) (*models.OwnershipTransfer, error) {
+	t, err := o.offeredToCaller(ctx, transferID)
+	if err != nil {
+		return nil, err
+	}
+	actor, agreement, err := o.Legal.CheckTransferConsent(ctx, agreementVersion)
+	if err != nil {
+		return nil, err
+	}
+	var ticked []models.LegalDocument
+	if agreement != nil {
+		ticked = append(ticked, *agreement)
+	}
+
+	var project *models.Project
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.close(ctx, t, models.TransferAccepted)
+		if err != nil {
+			return err
+		}
+		ticked, err = o.Legal.RecordAcceptances(ctx, actor, ticked, models.LegalAcceptedAtOwnershipTransfer)
+		if err != nil {
+			return err
+		}
+		if t.ProjectID != nil {
+			project, err = o.completeProject(ctx, t, agreement)
+		} else {
+			err = o.completeOrganization(ctx, t, agreement)
+		}
+		if err != nil {
+			return err
+		}
+		return o.notify(ctx, t, t.FromOwnerID, models.NotificationTransferAccepted, models.NotificationCategoryInfo)
+	})
+	if err != nil {
+		return nil, err
+	}
+	o.Legal.ObserveAcceptances(ctx, actor, ticked)
+	if project != nil {
+		purgeMove(ctx, project, t.ToOrganizationID)
+	} else {
+		httpcache.Purge(ctx, cachetags.Org(*t.OrganizationID))
+	}
+	return o.Transfers.GetByID(ctx, t.ID)
+}
+
+// completeProject returns the project as it was. A lot can change in a week:
+// the project must still be of whoever offered it, and the organization it
+// goes to, the caller's.
+func (o *Operations) completeProject(ctx context.Context, t *models.OwnershipTransfer, agreement *models.LegalDocument) (*models.Project, error) {
+	project, err := o.Projects.GetByID(ctx, *t.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := o.Authz.ProjectOwner(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	if owner != t.FromOwnerID {
+		return nil, errs.ErrTransferNotPending
+	}
+	if t.ToOrganizationID != nil {
+		org, err := o.Orgs.GetByID(ctx, *t.ToOrganizationID)
+		if err != nil {
+			return nil, err
+		}
+		if org.OwnerID != t.ToOwnerID {
+			return nil, errs.ErrTransferNotPending
+		}
+	}
+	_, err = o.moveProject(ctx, project, t.ToOrganizationID, t.ToOwnerID, agreement)
+	return project, err
+}
+
+func (o *Operations) completeOrganization(ctx context.Context, t *models.OwnershipTransfer, agreement *models.LegalDocument) error {
+	org, err := o.Orgs.GetByID(ctx, *t.OrganizationID)
+	if err != nil {
+		return err
+	}
+	if org.OwnerID != t.FromOwnerID {
+		return errs.ErrTransferNotPending
+	}
+	_, err = o.Orgs.GetMember(ctx, t.ToOwnerID, org.ID)
+	if errors.Is(err, database.ErrNotFound) {
+		return errs.ErrNotOrgMember
+	}
+	if err != nil {
+		return err
+	}
+	_, err = o.moveOrganization(ctx, org, t.ToOwnerID, agreement)
+	return err
+}
+
+// DeclineTransfer leaves everything with its owner, and tells them.
+func (o *Operations) DeclineTransfer(ctx context.Context, transferID uuid.UUID) (*models.OwnershipTransfer, error) {
+	t, err := o.offeredToCaller(ctx, transferID)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.close(ctx, t, models.TransferDeclined)
+		if err != nil {
+			return err
+		}
+		err = o.Audit.Record(ctx, transferEvent(t, models.AuditProjectTransferDeclined, models.AuditOrganizationTransferDeclined))
+		if err != nil {
+			return err
+		}
+		return o.notify(ctx, t, t.FromOwnerID, models.NotificationTransferDeclined, models.NotificationCategoryInfo)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return o.Transfers.GetByID(ctx, t.ID)
+}
+
+// ── the owner's side ──────────────────────────────────────────────────────
+
+// GetProjectTransfer is what the project waits on, for its owner and admins.
+func (o *Operations) GetProjectTransfer(ctx context.Context, projectID uuid.UUID) (*models.OwnershipTransfer, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	return o.Transfers.GetPending(ctx, &projectID, nil)
+}
+
+// GetOrganizationTransfer is GetProjectTransfer for an organization.
+func (o *Operations) GetOrganizationTransfer(ctx context.Context, organizationID uuid.UUID) (*models.OwnershipTransfer, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	return o.Transfers.GetPending(ctx, nil, &organizationID)
+}
+
+// CancelProjectTransfer takes the offer back, by the project's owner in
+// person.
+func (o *Operations) CancelProjectTransfer(ctx context.Context, projectID uuid.UUID) error {
+	err := o.Authz.CheckProjectOwner(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	return o.cancel(ctx, &projectID, nil)
+}
+
+// CancelOrganizationTransfer is CancelProjectTransfer for an organization.
+func (o *Operations) CancelOrganizationTransfer(ctx context.Context, organizationID uuid.UUID) error {
+	ident, err := requireInPerson(ctx)
+	if err != nil {
+		return err
+	}
+	// First, so nobody outside learns that the organization exists.
+	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleOwner)
+	if err != nil {
+		return err
+	}
+	org, err := o.Orgs.GetByID(ctx, organizationID)
+	if err != nil {
+		return err
+	}
+	if org.OwnerID != ident.Sub.ID {
+		return libauthz.ErrInsufficientRole
+	}
+	return o.cancel(ctx, nil, &organizationID)
+}
+
+func (o *Operations) cancel(ctx context.Context, projectID, organizationID *uuid.UUID) error {
+	t, err := o.Transfers.GetPending(ctx, projectID, organizationID)
+	if err != nil {
+		return err
+	}
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.close(ctx, t, models.TransferCancelled)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, transferEvent(t, models.AuditProjectTransferCancelled, models.AuditOrganizationTransferCancelled))
+	})
+}
+
+// ── what every change shares ──────────────────────────────────────────────
+
+// CancelOf drops what is pending of a project, or of an organization, its
+// projects and the projects offered to it, in the caller's transaction: they
+// were deleted, or moved some other way.
+func (o *Operations) CancelOf(ctx context.Context, projectID, organizationID *uuid.UUID) error {
+	ids, err := o.Transfers.CancelOf(ctx, projectID, organizationID)
+	if err != nil {
+		return err
+	}
+	return resolveOffers(ctx, o.Notifications, ids, models.TransferCancelled)
+}
+
+// ExpirePending ends the transfers nobody answered in time.
+func (o *Operations) ExpirePending(ctx context.Context) error {
+	return ExpirePending(ctx, o.Transfers, o.Notifications)
+}
+
+// ExpirePending is what the daily cleanup runs.
+func ExpirePending(ctx context.Context, transfers ports.TransferRepo, notifications ports.NotificationRepo) error {
+	ids, err := transfers.Expire(ctx)
+	if err != nil {
+		return err
+	}
+	return resolveOffers(ctx, notifications, ids, models.TransferExpired)
+}
+
+func resolveOffers(ctx context.Context, notifications ports.NotificationRepo, ids []uuid.UUID, status models.TransferStatus) error {
+	for _, id := range ids {
+		err := notifications.ResolveByReference(ctx, models.NotificationTransferOffered, id, string(status))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// close ends the transfer and its notification. Somebody else may have ended
+// it a moment ago.
+func (o *Operations) close(ctx context.Context, t *models.OwnershipTransfer, status models.TransferStatus) error {
+	closed, err := o.Transfers.Close(ctx, t.ID, status)
+	if err != nil {
+		return err
+	}
+	if !closed {
+		return errs.ErrTransferNotPending
+	}
+	return resolveOffers(ctx, o.Notifications, []uuid.UUID{t.ID}, status)
+}
+
+func (o *Operations) notify(ctx context.Context, t *models.OwnershipTransfer, to uuid.UUID, kind string, category models.NotificationCategory) error {
+	fields := map[string]any{
+		"transfer_id": t.ID, "project_id": t.ProjectID, "organization_id": t.OrganizationID,
+		"to_organization_id": t.ToOrganizationID, "name": t.Name, "logo_url": t.LogoURL,
+		"from_owner_id": t.FromOwnerID, "to_owner_id": t.ToOwnerID, "expires_at": t.ExpiresAt,
+	}
+	if kind == models.NotificationTransferOffered {
+		fields["status"] = models.TransferPending
+	}
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	_, err = o.Notifications.Create(ctx, models.Notification{
+		ActorID: to, Kind: kind, Category: category, Payload: payload, ReferenceID: &t.ID,
+	})
+	return err
+}
+
+// transferEvent names who the project or the organization was offered to.
+func transferEvent(t *models.OwnershipTransfer, ofProject, ofOrganization models.AuditAction) audit.Event {
+	if t.ProjectID == nil {
+		return audit.Event{Action: ofOrganization, Target: t.OrganizationID, After: audit.Fields{"owner_id": t.ToOwnerID}}
+	}
+	return audit.Event{
+		Action: ofProject, Target: t.ProjectID,
+		After: audit.Fields{"owner_id": t.ToOwnerID, "organization_id": t.ToOrganizationID},
+	}
+}

@@ -40,7 +40,7 @@ func (o *Operations) checkDrafter(ctx context.Context, projectID uuid.UUID, kind
 	if err != nil {
 		return err
 	}
-	return checkKind(kind)
+	return checkKind(kind, &projectID)
 }
 
 // GetProjectLegalDraft returns the document's draft, for the project's owner
@@ -227,7 +227,7 @@ func (o *Operations) SendPlatformLegalTestEmail(ctx context.Context, kind models
 	if err != nil {
 		return err
 	}
-	err = checkKind(kind)
+	err = checkKind(kind, nil)
 	if err != nil {
 		return err
 	}

@@ -14,6 +14,9 @@ paths:
         their own audit log entries).
         Works for both platform and project-scoped human actors. Never
         includes password hashes or OAuth tokens.
+
+        Besides an access token, it takes the `data_access_token` of a 403
+        project-agreement-overdue.
       security:
         - bearerAuth: []
       x-problems: [human-only, not-found]

@@ -42,6 +42,14 @@ type LegalRepo interface {
 	// CountActiveUsers is how many people a major of the scope reaches.
 	CountActiveUsers(ctx context.Context, projectID *uuid.UUID) (int, error)
 	ListVersionStats(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalVersionStats, error)
+	// ProjectAgreement is where an active project stands with the project
+	// agreement, and OwnerAgreements the same for every one a person owns.
+	ProjectAgreement(ctx context.Context, projectID uuid.UUID) (*models.AgreementStanding, error)
+	OwnerAgreements(ctx context.Context, ownerID uuid.UUID) ([]models.AgreementStanding, error)
+	// CountProjectOwners and ListAgreementVersionStats are the counts of the
+	// project agreement, among the owners of projects.
+	CountProjectOwners(ctx context.Context) (int, error)
+	ListAgreementVersionStats(ctx context.Context) ([]models.LegalVersionStats, error)
 	ListAcceptances(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalAcceptance, error)
 	// DisownAcceptances stops counting what was accepted on an account that
 	// turned out to be somebody else's.
@@ -80,6 +88,11 @@ type LegalNoticeRepo interface {
 	NotifyScope(ctx context.Context, projectID *uuid.UUID, n models.Notification) (int, error)
 	// NotifyActor is NotifyScope for n.ActorID, if that account is active.
 	NotifyActor(ctx context.Context, n models.Notification) error
+	// NotifyActorOnce is NotifyActor, unless they already have it.
+	NotifyActorOnce(ctx context.Context, n models.Notification) error
+	// NotifyProjectOwners is NotifyScope for the owners of projects: those
+	// with one that belowMajor of the agreement isn't accepted for, or all.
+	NotifyProjectOwners(ctx context.Context, belowMajor *int, n models.Notification) (int, error)
 	NotifySuperAdmins(ctx context.Context, n models.Notification) error
 	// ResolveNotifications marks the notifications about a version as read,
 	// with the status they ended in.

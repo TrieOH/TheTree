@@ -30,6 +30,8 @@ func LegalData(scope LegalScope, doc *models.LegalDocument, purpose models.Legal
 		EffectiveDate: doc.EffectiveAt.In(models.Brasilia).Format(time.DateOnly),
 		TosContent:    content,
 		Reminder:      purpose == models.LegalReminder,
+
+		ProjectAgreement: doc.Kind == models.LegalProjectAgreement,
 	}, nil
 }
 

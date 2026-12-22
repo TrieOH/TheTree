@@ -1,0 +1,229 @@
+# The transfers feature's operations, and the components and problems only
+# they use. api-spec.yml imports the paths; tools/problemgen bundles
+# everything into api-spec.gen.yml.
+paths:
+  /me/transfers:
+    get:
+      tags: [transfers]
+      operationId: listMyTransfers
+      x-scope: platform-only
+      summary: List what was offered to the caller
+      description: |
+        The projects and organizations whose owner wants to hand them to the
+        caller, and that still wait for an answer. Each one also came as an
+        in-app notification.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The pending transfers, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OwnershipTransfer'
+
+  /transfers/{transfer_id}:accept:
+    post:
+      tags: [transfers]
+      operationId: acceptTransfer
+      x-scope: platform-only
+      summary: Become the owner of what was offered
+      description: |
+        Completes the transfer. Whoever owns a project answers for it, so the
+        new owner ticks the current project agreement here, even if they
+        accepted it before for another project: show
+        `GET /legal-documents/project_agreement` with a checkbox, and send
+        the version shown.
+
+        Only the person it was offered to may, signed in. If the last owner
+        doesn't own it any more, or the new one left the organization, the
+        transfer can't be completed.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TransferID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptTransferRequest'
+      x-problems: [not-found, human-only, transfer-not-pending, legal-acceptance-required, legal-version-outdated, legal-already-accepted, not-org-member, transfer-already-pending]
+      responses:
+        '200':
+          description: The transfer, accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+
+  /transfers/{transfer_id}:decline:
+    post:
+      tags: [transfers]
+      operationId: declineTransfer
+      x-scope: platform-only
+      summary: Refuse what was offered
+      description: |
+        Everything stays with its owner, who gets an in-app notification.
+        Only the person it was offered to may, signed in.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TransferID'
+      x-problems: [not-found, human-only, transfer-not-pending, transfer-already-pending]
+      responses:
+        '200':
+          description: The transfer, declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+
+  /projects/{project_id}/transfer:
+    get:
+      tags: [transfers]
+      operationId: getProjectTransfer
+      x-scope: platform-only
+      summary: Get a project's pending transfer
+      description: For the project's owner and admins. 404 when nothing is pending.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The transfer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+    delete:
+      tags: [transfers]
+      operationId: cancelProjectTransfer
+      x-scope: platform-only
+      summary: Cancel a project's pending transfer
+      description: Only the project's owner may, signed in.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, human-only, not-found, transfer-not-pending, transfer-already-pending]
+      responses:
+        '204':
+          description: Cancelled
+
+  /organizations/{organization_id}/transfer:
+    get:
+      tags: [transfers]
+      operationId: getOrganizationTransfer
+      x-scope: platform-only
+      summary: Get an organization's pending transfer
+      description: For the organization's owner and admins. 404 when nothing is pending.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The transfer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnershipTransfer'
+    delete:
+      tags: [transfers]
+      operationId: cancelOrganizationTransfer
+      x-scope: platform-only
+      summary: Cancel an organization's pending transfer
+      description: Only the organization's owner may, signed in.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+      x-problems: [insufficient-role, human-only, not-found, transfer-not-pending, transfer-already-pending]
+      responses:
+        '204':
+          description: Cancelled
+
+components:
+  parameters:
+    TransferID:
+      name: transfer_id
+      in: path
+      required: true
+      description: Transfer ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    AcceptTransferRequest:
+      type: object
+      properties:
+        agreement_version:
+          type: [ string, "null" ]
+          description: |
+            The version of the project agreement whose box the caller ticked,
+            like `1.0`.
+      description: Request body for accepting a transfer.
+
+    OwnershipTransfer:
+      x-go-type: models.OwnershipTransfer
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, project_id, organization_id, to_organization_id, name, logo_url, from_owner_id, to_owner_id, status, expires_at, created_at, responded_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The project offered, or null for an organization.
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The organization offered, with its projects, or null for a project.
+        to_organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The organization a project would move to. Null is the new owner's own account.
+        name:
+          type: string
+          description: The project's or organization's name.
+        logo_url:
+          type: [ string, "null" ]
+        from_owner_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        to_owner_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        status:
+          type: string
+          enum: [pending, accepted, declined, cancelled, expired]
+        expires_at:
+          type: string
+          format: date-time
+          description: Until when it can be accepted, 7 days after it was offered.
+        created_at:
+          type: string
+          format: date-time
+        responded_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: When it stopped being pending.
+      description: A project or an organization offered to a new owner.
+
+    TransferNotPending:
+      x-problem:
+        slug: transfer-not-pending
+        status: 409
+        title: Transfer Not Pending
+        description: "The transfer was answered, cancelled or expired, or it can't be completed any more."
+        error: ErrTransferNotPending
+        detail: "this transfer doesn't wait for an answer any more; the owner can start another"

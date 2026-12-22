@@ -254,6 +254,13 @@ func (repo *Repo) TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.
 	if err != nil {
 		return repo.dbe(err)
 	}
+	err = q.DeleteOrganizationPersonalTaxIDs(ctx, sqlc.DeleteOrganizationPersonalTaxIDsParams{
+		OwnerID:        newOwnerID,
+		OrganizationID: &orgID,
+	})
+	if err != nil {
+		return repo.dbe(err)
+	}
 	err = q.TransferOrganizationProjectsOwner(ctx, sqlc.TransferOrganizationProjectsOwnerParams{
 		OwnerID:        &ownerID,
 		OrganizationID: &orgID,

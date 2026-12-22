@@ -119,9 +119,10 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, orga
 	return hp, nil
 }
 
-// ListPublicOrgProjects returns the public project DTOs for an organization
-// resolved by handle. Private organizations are only visible to authenticated
-// members (non-members receive 404) and are never edge-cached.
+// ListPublicOrgProjects returns the projects on the profile a handle names:
+// an organization's, or the ones a person chose to show. Private
+// organizations are only visible to their members and private profiles to
+// their owner; anyone else receives 404, and neither is edge-cached.
 func (o *Operations) ListPublicOrgProjects(ctx context.Context, handle string) ([]models.PublicProject, error) {
 	var callerID *uuid.UUID
 	ident, err := models.RequireIdentity(ctx)
@@ -130,12 +131,28 @@ func (o *Operations) ListPublicOrgProjects(ctx context.Context, handle string) (
 	}
 
 	res, err := o.Profiles.ListPublicOrgProjectsByHandle(ctx, handle, callerID)
+	if errors.Is(err, database.ErrNotFound) {
+		return o.listShownProjects(ctx, handle, callerID)
+	}
 	if err != nil {
 		return nil, err
 	}
 
 	if res.Visibility == models.ProfileVisibilityPublic {
 		httpcache.Tag(ctx, cachetags.Org(res.OrganizationID), cachetags.ProfilesByHandle)
+	} else {
+		cachetags.NoStore(ctx)
+	}
+	return res.Items, nil
+}
+
+func (o *Operations) listShownProjects(ctx context.Context, handle string, callerID *uuid.UUID) ([]models.PublicProject, error) {
+	res, err := o.Profiles.ListProjectsShownByHandle(ctx, handle, callerID)
+	if err != nil {
+		return nil, err
+	}
+	if res.Visibility == models.ProfileVisibilityPublic {
+		httpcache.Tag(ctx, cachetags.Profile(res.ActorID), cachetags.ProfilesByHandle)
 	} else {
 		cachetags.NoStore(ctx)
 	}

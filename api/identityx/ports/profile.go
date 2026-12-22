@@ -25,6 +25,10 @@ type ProfileRepo interface {
 	// DTOs when the handle resolves to a non-deleted organization visible to
 	// callerID (public or member).
 	ListPublicOrgProjectsByHandle(ctx context.Context, handle string, callerID *uuid.UUID) (*models.PublicOrgProjects, error)
+	// ListProjectsShownByHandle returns the personal projects a person shows
+	// on their profile, when the handle is a person's and the profile is
+	// public or callerID's own.
+	ListProjectsShownByHandle(ctx context.Context, handle string, callerID *uuid.UUID) (*models.ProfileProjects, error)
 	// HandleExists reports whether any profile currently claims handle.
 	HandleExists(ctx context.Context, handle string) (bool, error)
 	Upsert(ctx context.Context, profile models.ActorProfile) (*models.ActorProfile, error)

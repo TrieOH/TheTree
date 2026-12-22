@@ -105,10 +105,12 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 			Authz:    authzSvc,
 		}),
 		orgOps: organizations.New(organizations.Deps{
-			Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles,
+			Transfers: r.TransferOps(tx, r.Audit(), r.LegalOps(tx, r.Audit())),
+			Actors:    r.Actors, Orgs: r.Organizations, Profiles: r.Profiles,
 			Schemas: r.ProfileSchemas, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
 		}),
 		projOps: projects.New(projects.Deps{
+			Legal: r.LegalOps(tx, r.Audit()), Directory: r.Projects, Transfers: r.TransferOps(tx, r.Audit(), r.LegalOps(tx, r.Audit())),
 			Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors,
 			Keys: keysMgr, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
 		}),

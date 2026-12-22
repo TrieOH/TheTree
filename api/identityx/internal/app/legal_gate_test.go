@@ -70,11 +70,11 @@ func TestLegalGateDecisions(t *testing.T) {
 	}
 }
 
-// publishLegalAt publishes a major that takes effect at the given time.
-func (f *unifiedFixture) publishLegalAt(t *testing.T, projectID *uuid.UUID, major int, at time.Time) {
+// publishLegalAt publishes version 1.0 of the terms, which takes effect at the given time.
+func (f *unifiedFixture) publishLegalAt(t *testing.T, projectID *uuid.UUID, at time.Time) {
 	t.Helper()
 	_, err := f.r.Legal.Publish(context.Background(), models.LegalDocument{
-		ProjectID: projectID, Kind: models.LegalTerms, Version: models.LegalVersion{Major: major}, Change: models.LegalMajor,
+		ProjectID: projectID, Kind: models.LegalTerms, Version: models.LegalVersion{Major: 1}, Change: models.LegalMajor,
 		Summary: "Changed.", Content: "Text", ContentHash: "hash", EffectiveAt: at,
 	})
 	mustNoErrApp(t, "publish", err)
@@ -101,7 +101,7 @@ func TestLegalGateHoldsOldTokensRealDB(t *testing.T) {
 	}
 
 	deadline := time.Now().Add(3 * time.Second).Truncate(time.Second)
-	f.publishLegalAt(t, project, 1, deadline)
+	f.publishLegalAt(t, project, deadline)
 	held := decodeTokens(t, f.login(t, "held@example.com", legalTestPassword, project), http.StatusOK)
 	if due := claimsOf(t, held.AccessToken).LegalAcceptanceDue; due == nil || !due.Equal(deadline) {
 		t.Fatalf("the claim is %v, want %v", due, deadline)
@@ -151,7 +151,7 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 func TestLegalGateRoutesRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	f.register(t, "blocked@example.com", legalTestPassword, nil)
-	f.publishLegalAt(t, nil, 1, time.Now().Add(-time.Hour))
+	f.publishLegalAt(t, nil, time.Now().Add(-time.Hour))
 	f.requireLegal()
 	signIn := func() string {
 		return decodeTokens(t, f.login(t, "blocked@example.com", legalTestPassword, nil), http.StatusOK).AccessToken
@@ -222,7 +222,7 @@ func TestLegalGateRoutesRealDB(t *testing.T) {
 func TestLeavingWithoutAcceptingRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	project := &f.project.ID
-	f.publishLegalAt(t, project, 1, time.Now().Add(-time.Hour))
+	f.publishLegalAt(t, project, time.Now().Add(-time.Hour))
 	f.requireLegal()
 	f.provider.as("leaver", "leaver@example.com")
 	out := decodeTokens(t, f.oauthSignIn(t, project), http.StatusCreated)

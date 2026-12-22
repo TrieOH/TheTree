@@ -31,10 +31,12 @@ import (
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -73,6 +75,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		profileSchemasRepo := profile_schemas.NewRepo(q)
 		profilesRepo := profiles.NewRepo(q)
 		projectsRepo := projects.NewRepo(q)
+		transfersRepo := transfers.NewRepo(q)
 
 		err := checkLifetimes(cfg)
 		if err != nil {
@@ -129,7 +132,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Keys:         keysMgr,
 			Email:        d.Email,
 			Projects:     projectsRepo, DNS: dns,
-			Audit: auditLog, Hasher: hasher, LegalMailer: legalMailer,
+			Audit: auditLog, Hasher: hasher, LegalMailer: legalMailer, Jobs: d.Jobs,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		// Every scope has keys before the router accepts traffic; the
@@ -143,12 +146,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return err
 		}
 
+		gate := sessiongate.New(legalOps, actionTokens)
 		tokensMgr := tokens.NewManager(cryptoKeysRepo, blacklistRepo, actorsRepo, projectsRepo, tokens.Config{
 			Issuer:     cfg.Issuer,
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
-		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps))
+		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
 		tokensMgrRef.Store(tokensMgr)
 
 		// Setup is complete once any actor exists.
@@ -159,6 +163,10 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo, Projects: projectsRepo,
 			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx,
 			AppURL: cfg.AppURL, AppName: cfg.AppName,
+		})
+		transfersOps := transfers.New(transfers.Deps{
+			Transfers: transfersRepo, Projects: projectsRepo, Orgs: organizationsRepo, Notifications: notificationsRepo,
+			Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 		})
 		ops := operations{
 			actors: actors.New(actors.Deps{
@@ -172,7 +180,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			auditLog: audit_log.New(audit_log.Deps{Entries: auditLogRepo, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
-				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx,
+				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Gate: gate, Invitations: invitationsOps, SetupState: setupState, Audit: auditLog, Tx: d.Tx,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
@@ -180,20 +188,14 @@ func Build(cfg config.Config) backend.BuildFunc {
 			notifications:  notifications.New(notifications.Deps{Notifications: notificationsRepo}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				Providers: oauthProvidersRepo, LoginStates: oauthProvidersRepo, Projects: projectsRepo,
-				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps,
+				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate,
 				Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
-				Meta: oauth.NewRegistry(map[string]string{
-					"google": cfg.GoogleRedirectURI,
-					"github": cfg.GithubRedirectURI,
-				}),
-				PlatformCreds: map[string]oauth.Credentials{
-					"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
-					"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
-				},
+				Meta:          oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}),
+				PlatformCreds: platformCredentials(cfg),
 			}),
 			organizations: organizations.New(organizations.Deps{
-				Actors: actorsRepo, Orgs: organizationsRepo, Profiles: profilesRepo, Schemas: profileSchemasRepo, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
+				Actors: actorsRepo, Orgs: organizationsRepo, Profiles: profilesRepo, Schemas: profileSchemasRepo, Authz: authzSvc, Audit: auditLog, Transfers: transfersOps, Tx: d.Tx,
 			}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: profileSchemasRepo, Projects: projectsRepo, Authz: authzSvc, Audit: auditLog}),
 			profiles: profiles.New(profiles.Deps{
@@ -201,22 +203,30 @@ func Build(cfg config.Config) backend.BuildFunc {
 			}),
 			projects: projects.New(projects.Deps{
 				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
-				Domains: projectsRepo, DNS: dns,
+				Domains: projectsRepo, DNS: dns, Directory: projectsRepo, Legal: legalOps, Transfers: transfersOps, Vault: vault,
 			}),
+			transfers: transfersOps,
 		}
-
 		err = prepare(ctx, ops)
 		if err != nil {
 			return err
 		}
 
 		auths := authenticators(tokensMgr, ops.apiKeys)
-		chains, err := buildChains(d, auths, authzSvc, setupState, gates{hasPassword: actorHasPassword(actorsRepo), legal: legalOps.CheckAccess})
+		chains, err := buildChains(d, auths, authzSvc, setupState, gates{hasPassword: actorHasPassword(actorsRepo), legal: legalOps.CheckAccess, dataAccess: dataAccessOpener(actionTokens, tokensMgr, actorsRepo)})
 		if err != nil {
 			return err
 		}
 		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
+	}
+}
+
+// platformCredentials are IdentityX's own OAuth logins.
+func platformCredentials(cfg config.Config) map[string]oauth.Credentials {
+	return map[string]oauth.Credentials{
+		"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
+		"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
 	}
 }
 
@@ -323,12 +333,14 @@ func syncEmbeddedDefaults(ctx context.Context, ops operations) error {
 type gates struct {
 	hasPassword passwordChecker
 	legal       legalChecker
+	dataAccess  dataAccessAuthenticator
 }
 
 // wrapChains adds IdentityX's own middlewares to the spec chains, in order:
 // the setup guard (before authentication), the password-setup gate and the
 // legal gate (after it), and optional authentication on the public profile routes (after the
-// gates, so those stay open to a caller they hold).
+// gates, so those stay open to a caller they hold). Last, the data access
+// token gets its own way in to the two routes that take it.
 func wrapChains(chains map[string][]func(http.Handler) http.Handler, st *setup.State, g gates, auths httpserver.Authenticators) error {
 	err := guardSetup(chains, st)
 	if err != nil {
@@ -342,7 +354,11 @@ func wrapChains(chains map[string][]func(http.Handler) http.Handler, st *setup.S
 	if err != nil {
 		return err
 	}
-	return attachOptionalAuth(chains, auths)
+	err = attachOptionalAuth(chains, auths)
+	if err != nil {
+		return err
+	}
+	return acceptDataAccess(chains, g.dataAccess)
 }
 
 // announceJWKSChange tells whoever caches the JWKS that the keys changed: on

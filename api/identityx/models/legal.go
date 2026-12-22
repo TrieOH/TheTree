@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,15 +22,25 @@ type LegalDocumentKind string
 const (
 	LegalTerms         LegalDocumentKind = "terms"
 	LegalPrivacyPolicy LegalDocumentKind = "privacy_policy"
+	// LegalProjectAgreement is the platform's agreement with whoever owns a
+	// project (ADR-0032). Only the platform has one.
+	LegalProjectAgreement LegalDocumentKind = "project_agreement"
 )
 
 // UserLegalDocuments are the kinds every human accepts in their scope.
 var UserLegalDocuments = []LegalDocumentKind{LegalTerms, LegalPrivacyPolicy}
 
+// PlatformLegalDocuments are the kinds the platform publishes.
+var PlatformLegalDocuments = append(slices.Clone(UserLegalDocuments), LegalProjectAgreement)
+
 // Name is the kind as a person reads it.
 func (k LegalDocumentKind) Name() string {
-	if k == LegalPrivacyPolicy {
+	switch k {
+	case LegalPrivacyPolicy:
 		return "Privacy Policy"
+	case LegalProjectAgreement:
+		return "Project Agreement"
+	case LegalTerms:
 	}
 	return "Terms of Service"
 }
@@ -126,6 +137,9 @@ const (
 	LegalAcceptedAtSignUp      LegalAcceptanceSource = "sign_up"
 	LegalAcceptedAtSetPassword LegalAcceptanceSource = "set_password"
 	LegalAcceptedSignedIn      LegalAcceptanceSource = "signed_in"
+	// The two moments somebody becomes a project's owner.
+	LegalAcceptedAtProjectCreation   LegalAcceptanceSource = "project_creation"
+	LegalAcceptedAtOwnershipTransfer LegalAcceptanceSource = "ownership_transfer"
 )
 
 // LegalAcceptance is the record that an actor accepted a version. It's
@@ -237,6 +251,47 @@ type LegalStatus struct {
 type MyLegalDocuments struct {
 	Blocked bool          `json:"blocked"`
 	Items   []LegalStatus `json:"items"`
+}
+
+// AgreementState is where a project stands with the project agreement.
+type AgreementState string
+
+const (
+	// AgreementNotPublished: there is nothing to accept yet.
+	AgreementNotPublished AgreementState = "not_published"
+	AgreementAccepted     AgreementState = "accepted"
+	// AgreementMigrated: the project is older than the agreement, whose first
+	// major covers it without anybody having ticked it.
+	AgreementMigrated AgreementState = "migrated"
+	// AgreementExempt: the owner is a super admin or a service.
+	AgreementExempt AgreementState = "exempt"
+	// AgreementPending: the owner has until Deadline.
+	AgreementPending AgreementState = "pending"
+	AgreementOverdue AgreementState = "overdue"
+)
+
+// ProjectAgreement is a project's standing with the agreement, as its owner
+// and admins see it.
+type ProjectAgreement struct {
+	State          AgreementState `json:"state"`
+	CurrentVersion *LegalVersion  `json:"current_version"`
+	Deadline       *time.Time     `json:"deadline"`
+	// SignInBlocked is whether the project's users can't sign in because of
+	// it.
+	SignInBlocked bool `json:"sign_in_blocked"`
+}
+
+// AgreementStanding is the same as the store has it.
+type AgreementStanding struct {
+	ProjectID uuid.UUID
+	OwnerID   uuid.UUID
+	Migrated  bool
+	Exempt    bool
+	// SignedMajor is the newest major the owner accepted, 0 for none.
+	SignedMajor int
+	// AcceptedMajor counts what the migration gave the project too.
+	AcceptedMajor int
+	DueAt         *time.Time
 }
 
 // LegalVersionStats counts, among the active people who have to accept, who

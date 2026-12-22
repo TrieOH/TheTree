@@ -94,9 +94,20 @@ SET owner_id = @owner_id
 WHERE id = @id
   AND deleted_at IS NULL;
 
+-- name: DeleteOrganizationPersonalTaxIDs :exec
+-- A CPF is the person's who answered for the projects until now, so it
+-- leaves with them. A CNPJ is the organization's.
+DELETE FROM project_legal_identities i
+USING projects p
+WHERE p.id = i.project_id
+  AND p.organization_id = @organization_id
+  AND p.owner_id IS DISTINCT FROM @owner_id::uuid
+  AND i.tax_id_type = 'cpf';
+
 -- name: TransferOrganizationProjectsOwner :exec
 UPDATE projects
-SET owner_id = @owner_id
+SET agreement_migrated_at = CASE WHEN owner_id = @owner_id THEN agreement_migrated_at END,
+    owner_id              = @owner_id
 WHERE organization_id = @organization_id
   AND deleted_at IS NULL;
 

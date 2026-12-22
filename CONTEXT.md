@@ -63,7 +63,7 @@ The versioned shape a project's profiles follow. When a new version arrives, pro
 The append-only record of who did what in IdentityX. Entries outlive what they name. Each action is important (kept 5 years) or routine (kept 6 months). A **user** in it is any actor's account, as a target.
 
 **Legal document**:
-The terms of service or the privacy policy, of the platform or of a project. Its versions are `major.revision`: a **major** needs accepting again, a **revision** doesn't. A published version never changes.
+The terms of service or the privacy policy, of the platform or of a project, or the platform's project agreement. Its versions are `major.revision`: a **major** needs accepting again, a **revision** doesn't. A published version never changes.
 _Avoid_: ToS
 
 **Draft**:
@@ -75,6 +75,22 @@ Taking back a major before it takes effect. Its text stays public and its number
 **Notice**:
 An email about a major to everyone it concerns, tracked per person: an **announcement** when it's published, a **reminder** 5 days before it takes effect to who hasn't accepted it.
 _Avoid_: notification (that one is in-app)
+
+**Project agreement**:
+The platform's agreement with whoever owns a project. One acceptance covers every project the person owns. An organization's projects are its owner's.
+
+**Closed project**:
+A project nobody can sign in to, because its owner is late in accepting the project agreement. Its people can still take their data and leave, with a **data access token**.
+_Avoid_: blocked, suspended
+
+**Legal identity**:
+The legal name and tax id (CPF or CNPJ) of who answers for a project. Only the project's owner sees it, masked.
+
+**Ownership transfer**:
+A project, or an organization with projects, offered to a new owner. Nothing changes until they accept it, with the project agreement.
+
+**Directory**:
+The public list of active projects, with only their public fields.
 
 **Acceptance**:
 The record that a person ticked the box for one version of a legal document. Using the product is never an acceptance. It outlives the account.

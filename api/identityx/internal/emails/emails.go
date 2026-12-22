@@ -36,6 +36,10 @@ type Data struct {
 	TosContent    template.HTML
 	// Reminder is set on the second notice, for who hasn't accepted yet.
 	Reminder bool
+	// ProjectAgreement is set when the document is the project agreement,
+	// which asks something else of who reads it. Only the default template
+	// sees it: projects don't have that document.
+	ProjectAgreement bool
 }
 
 // Template is a resolved email template: the project override when one

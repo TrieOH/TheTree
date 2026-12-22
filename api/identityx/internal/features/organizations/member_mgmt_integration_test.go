@@ -67,9 +67,11 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	}))
 
 	orgOps := organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+		Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
+		Actors:    r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
 	})
 	projOps := projects.New(projects.Deps{
+		Legal: r.LegalOps(tx, nil), Directory: r.Projects, Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
 		Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Keys: keysMgr, Authz: authzSvc, Tx: tx,
 	})
 

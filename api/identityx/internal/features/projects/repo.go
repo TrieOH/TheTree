@@ -4,10 +4,12 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/taxid"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 	"uuid"
 
@@ -20,8 +22,9 @@ type Repo struct {
 }
 
 var (
-	_ ports.ProjectRepo       = (*Repo)(nil)
-	_ ports.ProjectDomainRepo = (*Repo)(nil)
+	_ ports.ProjectRepo          = (*Repo)(nil)
+	_ ports.ProjectDirectoryRepo = (*Repo)(nil)
+	_ ports.ProjectDomainRepo    = (*Repo)(nil)
 )
 
 func NewRepo(q *sqlc.Queries) *Repo {
@@ -47,7 +50,10 @@ func mapProject(src sqlc.Project) models.Project {
 		OrganizationID:      src.OrganizationID,
 		OwnerID:             derefUUID(src.OwnerID),
 		Name:                src.Name,
+		Description:         src.Description,
 		LogoURL:             src.LogoUrl,
+		SupportEmail:        src.SupportEmail,
+		ShowOnProfile:       src.ShowOnProfile,
 		Domain:              src.Domain,
 		BrandSlug:           src.BrandSlug,
 		DomainVerifiedAt:    src.DomainVerifiedAt,
@@ -140,6 +146,8 @@ func (repo *Repo) Create(ctx context.Context, project models.Project) (*models.P
 		OrganizationID: project.OrganizationID,
 		OwnerID:        &ownerID,
 		Name:           project.Name,
+		Description:    project.Description,
+		SupportEmail:   project.SupportEmail,
 		LogoUrl:        project.LogoURL,
 		Domain:         project.Domain,
 		DomainToken:    project.DomainToken,
@@ -156,9 +164,12 @@ func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Project, e
 
 func (repo *Repo) Update(ctx context.Context, in models.UpdateProjectInput) (*models.Project, error) {
 	row, err := repo.db(ctx).UpdateProject(ctx, sqlc.UpdateProjectParams{
-		ID:      in.ProjectID,
-		Name:    in.Name,
-		LogoUrl: in.LogoURL,
+		ID:            in.ProjectID,
+		Name:          in.Name,
+		LogoUrl:       in.LogoURL,
+		Description:   in.Description,
+		SupportEmail:  in.SupportEmail,
+		ShowOnProfile: in.ShowOnProfile,
 	})
 	return database.One(row, err, repo.dbe, mapProject)
 }
@@ -244,8 +255,71 @@ func (repo *Repo) SoftDelete(ctx context.Context, projectID uuid.UUID) error {
 	if err != nil {
 		return repo.dbe(err)
 	}
+	err = q.DeleteProjectLegalIdentity(ctx, projectID)
+	if err != nil {
+		return repo.dbe(err)
+	}
 	err = q.RevokePendingProjectInvitations(ctx, &projectID)
 	return repo.dbe(err)
+}
+
+func mapLegalIdentity(src sqlc.ProjectLegalIdentity) models.StoredLegalIdentity {
+	return models.StoredLegalIdentity{
+		ProjectID: src.ProjectID, LegalName: src.LegalName, TaxIDType: taxid.Type(src.TaxIDType),
+		EncryptedTaxID: src.EncryptedTaxID, UpdatedAt: src.UpdatedAt,
+	}
+}
+
+func (repo *Repo) LegalIdentity(ctx context.Context, projectID uuid.UUID) (*models.StoredLegalIdentity, error) {
+	row, err := repo.db(ctx).GetProjectLegalIdentity(ctx, projectID)
+	return database.One(row, err, database.NewErrorHandler(errs.ErrLegalIdentityNotFound), mapLegalIdentity)
+}
+
+func (repo *Repo) SetLegalIdentity(ctx context.Context, identity models.StoredLegalIdentity) (*models.StoredLegalIdentity, error) {
+	row, err := repo.db(ctx).SetProjectLegalIdentity(ctx, sqlc.SetProjectLegalIdentityParams{
+		ProjectID: identity.ProjectID, LegalName: identity.LegalName, TaxIDType: string(identity.TaxIDType),
+		EncryptedTaxID: identity.EncryptedTaxID,
+	})
+	return database.One(row, err, repo.dbe, mapLegalIdentity)
+}
+
+func (repo *Repo) DeleteLegalIdentity(ctx context.Context, projectID uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).DeleteProjectLegalIdentity(ctx, projectID))
+}
+
+func mapListed(src sqlc.ListListedProjectsRow) models.ListedProject {
+	out := models.ListedProject{ID: src.ID, Name: src.Name, Description: src.Description, LogoURL: src.LogoUrl}
+	if src.Domain != "" {
+		out.Domain = &src.Domain
+	}
+	return out
+}
+
+// likeEscaper keeps what a person searches for from being a pattern.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func (repo *Repo) ListListed(ctx context.Context, q string, before *uuid.UUID, limit int) ([]models.ListedProject, error) {
+	rows, err := repo.db(ctx).ListListedProjects(ctx, sqlc.ListListedProjectsParams{
+		Pattern: "%" + likeEscaper.Replace(q) + "%", Before: before, Lim: limit,
+	})
+	return database.Many(rows, err, repo.dbe, mapListed)
+}
+
+func (repo *Repo) GetListed(ctx context.Context, id uuid.UUID) (*models.ListedProjectPage, error) {
+	row, err := repo.db(ctx).GetListedProject(ctx, id)
+	return database.One(row, err, repo.dbe, func(src sqlc.GetListedProjectRow) models.ListedProjectPage {
+		documents := "/projects/" + src.ID.String() + "/legal-documents/"
+		page := models.ListedProjectPage{ListedProject: mapListed(sqlc.ListListedProjectsRow{
+			ID: src.ID, Name: src.Name, Description: src.Description, LogoUrl: src.LogoUrl, Domain: src.Domain,
+		})}
+		if src.HasTerms {
+			page.TermsPath = new(documents + string(models.LegalTerms))
+		}
+		if src.HasPrivacyPolicy {
+			page.PrivacyPolicyPath = new(documents + string(models.LegalPrivacyPolicy))
+		}
+		return page
+	})
 }
 
 func (repo *Repo) DeactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error {

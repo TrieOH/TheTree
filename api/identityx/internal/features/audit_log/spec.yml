@@ -228,6 +228,9 @@ components:
         - organization.created
         - organization.updated
         - organization.transferred
+        - organization.transfer_offered
+        - organization.transfer_declined
+        - organization.transfer_cancelled
         - organization.deleted
         - organization.member_role_changed
         - organization.member_removed
@@ -235,6 +238,10 @@ components:
         - project.created
         - project.updated
         - project.transferred
+        - project.transfer_offered
+        - project.transfer_declined
+        - project.transfer_cancelled
+        - project.legal_identity_set
         - project.deleted
         - project.member_role_changed
         - project.member_removed

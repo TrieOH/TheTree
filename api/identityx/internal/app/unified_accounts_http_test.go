@@ -27,9 +27,13 @@ import (
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
+	"IdentityX/internal/features/organizations"
+	"IdentityX/internal/features/profiles"
+	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testrepos"
 	"IdentityX/internal/tokens"
@@ -132,15 +136,16 @@ func (b *backfillRecorder) count(id uuid.UUID) int {
 }
 
 type unifiedFixture struct {
-	pool      *pgxpool.Pool
-	r         *testrepos.Repos
-	router    chi.Router
-	provider  *fakeProvider
-	authnOps  *authn.Operations
-	oauthOps  *oauth_providers.Operations
-	legalOps  *legal_documents.Operations
-	backfills *backfillRecorder
-	project   *models.Project
+	pool       *pgxpool.Pool
+	r          *testrepos.Repos
+	router     chi.Router
+	provider   *fakeProvider
+	authnOps   *authn.Operations
+	oauthOps   *oauth_providers.Operations
+	legalOps   *legal_documents.Operations
+	projectOps *projects.Operations
+	backfills  *backfillRecorder
+	project    *models.Project
 }
 
 // newUnifiedFixture wires the real auth stack against a real database: JWT
@@ -167,12 +172,13 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		Legal: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles, Authz: authzSvc,
 		Drafts: r.Legal, Notices: r.Legal, Hasher: testrepos.Hasher(), Audit: r.Audit(), Jobs: enq, Tx: tx,
 	})
-	tokensMgr := tokens.NewManager(r.CryptoKeys, r.Blacklist, r.Actors, r.Projects, tokens.Config{
-		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testVault,
-	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps))
 	actionTokens := tokens.NewActionTokenManager(r.ActionTokens, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
 	})
+	gate := sessiongate.New(legalOps, actionTokens)
+	tokensMgr := tokens.NewManager(r.CryptoKeys, r.Blacklist, r.Actors, r.Projects, tokens.Config{
+		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testVault,
+	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
 	provider := newFakeProvider(t)
 	backfills := &backfillRecorder{}
 
@@ -181,11 +187,11 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 		Actors: r.Actors, Projects: r.Projects, Orgs: r.Organizations, PlatformRoles: r.PlatformRoles,
 		EmailChanges: r.EmailChanges, Tokens: tokensMgr, ActionTokens: actionTokens,
 		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
-		Legal:       legalOps, Audit: r.Audit(), Tx: tx,
+		Legal:       legalOps, Gate: gate, Audit: r.Audit(), Tx: tx,
 	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
 		Providers: r.OAuthProviders, LoginStates: r.OAuthProviders, Projects: r.Projects,
-		External: r.ExternalIdentities, Actors: r.Actors, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps,
+		External: r.ExternalIdentities, Actors: r.Actors, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate,
 		Invitations: backfills, Audit: r.Audit(), Client: resty.New(), Meta: provider.meta(), Tx: tx, Vault: testVault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
@@ -206,9 +212,21 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	mustNoErrApp(t, "chains", err)
 	mustNoErrApp(t, "password gate", gatePasswordSetup(chains, actorHasPassword(r.Actors)))
 	mustNoErrApp(t, "legal gate", gateLegalAcceptance(chains, legalOps.CheckAccess))
+	mustNoErrApp(t, "optional auth", attachOptionalAuth(chains, authenticators(tokensMgr, apiKeysOps)))
+	mustNoErrApp(t, "data access", acceptDataAccess(chains, dataAccessOpener(actionTokens, tokensMgr, r.Actors)))
 	router := chi.NewRouter()
+	transferOps := r.TransferOps(tx, r.Audit(), legalOps)
+	f.projectOps = projects.New(projects.Deps{
+		Keys: keysMgr, Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
+		Legal: legalOps, Transfers: transferOps, Directory: r.Projects, Vault: testVault, Domains: r.Projects,
+	})
+	orgOps := organizations.New(organizations.Deps{
+		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Audit: r.Audit(),
+		Transfers: transferOps, Tx: tx,
+	})
+	profileOps := profiles.New(profiles.Deps{Profiles: r.Profiles, Schemas: r.ProfileSchemas, Actors: r.Actors, Authz: authzSvc, Audit: r.Audit()})
 	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, notifications: notifications.New(notifications.Deps{Notifications: r.Notifications})}), chains)
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{Notifications: r.Notifications})}), chains)
 	f.router = router
 	return f
 }

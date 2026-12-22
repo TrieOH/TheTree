@@ -26,9 +26,22 @@ type ProjectRepo interface {
 	GetRole(ctx context.Context, actorID, projectID uuid.UUID) (models.ProjectRole, error)
 	ListMembers(ctx context.Context, projectID uuid.UUID) ([]models.ProjectMember, error)
 	Transfer(ctx context.Context, projectID uuid.UUID, organizationID *uuid.UUID, ownerID uuid.UUID) (*models.Project, error)
+	// LegalIdentity is who answers for the project, sealed.
+	LegalIdentity(ctx context.Context, projectID uuid.UUID) (*models.StoredLegalIdentity, error)
+	SetLegalIdentity(ctx context.Context, identity models.StoredLegalIdentity) (*models.StoredLegalIdentity, error)
+	DeleteLegalIdentity(ctx context.Context, projectID uuid.UUID) error
 	SoftDelete(ctx context.Context, projectID uuid.UUID) error
 	DeactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error
 	ReactivatePersonalByOwner(ctx context.Context, ownerID uuid.UUID) error
+}
+
+// ProjectDirectoryRepo reads what the public may know of the projects, and
+// nothing else.
+type ProjectDirectoryRepo interface {
+	// ListListed lists projects older than before, newest first, whose public
+	// fields contain q.
+	ListListed(ctx context.Context, q string, before *uuid.UUID, limit int) ([]models.ListedProject, error)
+	GetListed(ctx context.Context, id uuid.UUID) (*models.ListedProjectPage, error)
 }
 
 // ProjectDomainRepo is the domain-verification side of a project: the

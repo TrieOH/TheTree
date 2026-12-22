@@ -77,6 +77,19 @@ func WithLegalDeadlines(l LegalDeadlines) Option {
 	return func(m *Manager) { m.legal = l }
 }
 
+// SessionGate refuses a session to an account whose project is closed to
+// sign-ins (internal/sessiongate).
+type SessionGate interface {
+	CheckSession(ctx context.Context, actor *models.Actor) error
+}
+
+// WithSessionGate makes Mint ask the gate first, so no way to start or renew
+// a session gets around it. A login asks it earlier too, before it changes
+// the account.
+func WithSessionGate(g SessionGate) Option {
+	return func(m *Manager) { m.gate = g }
+}
+
 // defaultKeyCacheTTL matches the edge JWKS cache window: signing keys only
 // change on rotation/retirement (which immediately calls InvalidateKeyCache),
 // and the TTL caps staleness if a key is mutated out-of-band.
@@ -106,6 +119,7 @@ type Manager struct {
 	tx          database.TxRunner
 	keys        KeyEnsurer
 	legal       LegalDeadlines
+	gate        SessionGate
 	keyCacheTTL time.Duration
 	keyCacheMu  sync.RWMutex
 	keyCache    map[uuid.UUID]cachedSigningKey
@@ -271,6 +285,13 @@ func checkKind(isRefresh bool, claims jwt.Claims) error {
 func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTokensOutput, error) {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.Mint")
 	defer span.End()
+
+	if m.gate != nil {
+		err := m.gate.CheckSession(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	now := m.now()
 	activeKeyPair, err := m.signingKey(ctx, actor.ProjectID, now)
@@ -446,6 +467,12 @@ func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason s
 	})
 }
 
+// CheckSessionsNotEnded refuses a proof of the account from before its
+// sessions were last ended, for a token this manager didn't sign.
+func (m *Manager) CheckSessionsNotEnded(ctx context.Context, actorID uuid.UUID, provenAt time.Time) error {
+	return m.checkRevoked(ctx, nil, actorID, provenAt)
+}
+
 // MintAfterSessionEnd mints a pair for an actor whose sessions EndSessions
 // just ended. The actor cutoff rejects every token issued in its second
 // (iat holds whole seconds), so it first waits for the next second: the
@@ -478,6 +505,10 @@ func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error
 		tokenTargets = []string{tokenJTI(claims)}
 	}
 
+	return m.checkRevoked(ctx, tokenTargets, actorID, issuedAt)
+}
+
+func (m *Manager) checkRevoked(ctx context.Context, tokenTargets []string, actorID uuid.UUID, issuedAt time.Time) error {
 	actorTarget := actorID.String()
 	entries, err := m.blacklist.ListActiveForVerify(ctx, tokenTargets, actorTarget)
 	if err != nil {

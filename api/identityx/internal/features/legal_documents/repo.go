@@ -16,6 +16,8 @@ import (
 type Repo struct {
 	q   *sqlc.Queries
 	dbe database.ErrorHandler
+	// projectErr is dbe for the queries about a project.
+	projectErr database.ErrorHandler
 }
 
 var (
@@ -27,8 +29,9 @@ var (
 
 func NewRepo(q *sqlc.Queries) *Repo {
 	return &Repo{
-		q:   q,
-		dbe: database.NewErrorHandler(errs.ErrLegalDocumentNotFound),
+		q:          q,
+		dbe:        database.NewErrorHandler(errs.ErrLegalDocumentNotFound),
+		projectErr: database.NewErrorHandler(errs.ErrProjectNotFound),
 	}
 }
 
@@ -121,17 +124,54 @@ func (repo *Repo) CountActiveUsers(ctx context.Context, projectID *uuid.UUID) (i
 
 func (repo *Repo) ListVersionStats(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalVersionStats, error) {
 	rows, err := repo.db(ctx).ListLegalVersionStats(ctx, sqlc.ListLegalVersionStatsParams{Kind: string(kind), ProjectID: projectID})
-	return database.Many(rows, err, repo.dbe, func(src sqlc.ListLegalVersionStatsRow) models.LegalVersionStats {
-		return models.LegalVersionStats{
-			Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
-			Change:      models.LegalChange(src.Change),
-			PublishedAt: src.PublishedAt,
-			EffectiveAt: src.EffectiveAt,
-			WithdrawnAt: src.WithdrawnAt,
-			Accepted:    src.Accepted,
-			Pending:     src.Pending,
-		}
+	return database.Many(rows, err, repo.dbe, mapVersionStats)
+}
+
+func (repo *Repo) ProjectAgreement(ctx context.Context, projectID uuid.UUID) (*models.AgreementStanding, error) {
+	row, err := repo.db(ctx).GetProjectAgreement(ctx, projectID)
+	return database.One(row, err, repo.projectErr, func(src sqlc.GetProjectAgreementRow) models.AgreementStanding {
+		return mapAgreement(sqlc.ListOwnerAgreementsRow(src))
 	})
+}
+
+func (repo *Repo) OwnerAgreements(ctx context.Context, ownerID uuid.UUID) ([]models.AgreementStanding, error) {
+	rows, err := repo.db(ctx).ListOwnerAgreements(ctx, &ownerID)
+	return database.Many(rows, err, repo.dbe, mapAgreement)
+}
+
+func mapAgreement(src sqlc.ListOwnerAgreementsRow) models.AgreementStanding {
+	out := models.AgreementStanding{
+		ProjectID: src.ProjectID, Migrated: src.Migrated, Exempt: src.Exempt,
+		SignedMajor: src.SignedMajor, AcceptedMajor: src.AcceptedMajor, DueAt: src.DueAt,
+	}
+	if src.OwnerID != nil {
+		out.OwnerID = *src.OwnerID
+	}
+	return out
+}
+
+func (repo *Repo) CountProjectOwners(ctx context.Context) (int, error) {
+	n, err := repo.db(ctx).CountProjectOwners(ctx)
+	return n, repo.dbe(err)
+}
+
+func (repo *Repo) ListAgreementVersionStats(ctx context.Context) ([]models.LegalVersionStats, error) {
+	rows, err := repo.db(ctx).ListAgreementVersionStats(ctx)
+	return database.Many(rows, err, repo.dbe, func(src sqlc.ListAgreementVersionStatsRow) models.LegalVersionStats {
+		return mapVersionStats(sqlc.ListLegalVersionStatsRow(src))
+	})
+}
+
+func mapVersionStats(src sqlc.ListLegalVersionStatsRow) models.LegalVersionStats {
+	return models.LegalVersionStats{
+		Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+		Change:      models.LegalChange(src.Change),
+		PublishedAt: src.PublishedAt,
+		EffectiveAt: src.EffectiveAt,
+		WithdrawnAt: src.WithdrawnAt,
+		Accepted:    src.Accepted,
+		Pending:     src.Pending,
+	}
 }
 
 func (repo *Repo) GetVersion(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version models.LegalVersion) (*models.LegalDocument, error) {

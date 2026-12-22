@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"IdentityX/internal/audit"
+	"IdentityX/internal/authz"
 	"IdentityX/internal/features/action_tokens"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
@@ -27,9 +28,11 @@ import (
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
 
+	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
@@ -51,6 +54,7 @@ type Repos struct {
 	ProfileSchemas     *profile_schemas.Repo
 	Profiles           *profiles.Repo
 	Projects           *projects.Repo
+	Transfers          *transfers.Repo
 	Legal              *legal_documents.Repo
 	ExternalIdentities *authn.Repo
 }
@@ -75,6 +79,7 @@ func New(q *sqlc.Queries) *Repos {
 		ProfileSchemas:     profile_schemas.NewRepo(q),
 		Profiles:           profiles.NewRepo(q),
 		Projects:           projects.NewRepo(q),
+		Transfers:          transfers.NewRepo(q),
 		Legal:              legal_documents.NewRepo(q),
 		ExternalIdentities: authnRepo,
 	}
@@ -90,6 +95,23 @@ func (noQueue) Enqueue(context.Context, libjobs.Job) error {
 
 // Audit is an audit log over the repos' database.
 func (r *Repos) Audit() *audit.Log { return audit.New(r.AuditLog, noQueue{}) }
+
+// LegalOps are the legal documents' operations over the repos' database, with
+// nothing Required.
+func (r *Repos) LegalOps(tx database.TxRunner, log *audit.Log) *legal_documents.Operations {
+	return legal_documents.New(legal_documents.Deps{
+		Legal: r.Legal, Drafts: r.Legal, Notices: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles,
+		Authz: authz.New(r.Organizations, r.Projects, r.PlatformRoles), Hasher: Hasher(), Audit: log, Jobs: noQueue{}, Tx: tx,
+	})
+}
+
+// TransferOps move projects and organizations, under legal's rules.
+func (r *Repos) TransferOps(tx database.TxRunner, log *audit.Log, legal *legal_documents.Operations) *transfers.Operations {
+	return transfers.New(transfers.Deps{
+		Transfers: r.Transfers, Projects: r.Projects, Orgs: r.Organizations, Notifications: r.Notifications,
+		Legal: legal, Authz: authz.New(r.Organizations, r.Projects, r.PlatformRoles), Audit: log, Tx: tx,
+	})
+}
 
 // Hasher hashes with the tests' fixed master key.
 func Hasher() *keyedhash.Hasher {

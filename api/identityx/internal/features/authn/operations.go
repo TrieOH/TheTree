@@ -7,6 +7,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -51,6 +52,9 @@ type Deps struct {
 	// Legal owns the legal documents and who accepted them; registration
 	// and set-password check and record their ticks through it.
 	Legal *legal_documents.Operations
+	// Gate refuses sign-ins and sign-ups to a closed project. Nil lets
+	// everybody through.
+	Gate *sessiongate.Gate
 	// Invitations backfills pending invitation notifications when a platform
 	// actor verifies their email. Optional (nil-safe in unit tests).
 	Invitations ports.InvitationBackfiller
@@ -251,10 +255,15 @@ func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in 
 	if err != nil {
 		return nil, errs.ErrInvalidCredentials
 	}
+	if actor.DeactivatedAt != nil && time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+		return nil, errs.ErrInvalidCredentials
+	}
+	// Before the login brings a deactivated account back.
+	err = o.Gate.CheckSession(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
 	if actor.DeactivatedAt != nil {
-		if time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
-			return nil, errs.ErrInvalidCredentials
-		}
 		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 			err := o.Actors.Reactivate(ctx, actor.ID)
 			if err != nil {
@@ -269,7 +278,8 @@ func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in 
 			return nil, err
 		}
 		actor.DeactivatedAt = nil
-		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+		// Its personal projects came back to the directory with it.
+		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	}
 	o.rehash(ctx, actor, in.Password)
@@ -599,7 +609,7 @@ func (o *Operations) PostDeactivate(ctx context.Context, confirmProjectNames *[]
 		return err
 	}
 
-	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 	event := audit.ByUser(models.AuditUserDeactivated, actor)
 	event.After = audit.Fields{"paused_projects": len(ownedProjects)}
 	o.Audit.Observe(ctx, event)
@@ -755,6 +765,10 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 		if err != nil {
 			return err
 		}
+	}
+	err = o.Gate.CheckSignUp(ctx, in.ProjectID)
+	if err != nil {
+		return err
 	}
 
 	docs, err := o.Legal.CheckTicks(ctx, in.ProjectID, nil, in.Documents)

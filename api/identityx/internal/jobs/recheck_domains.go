@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"IdentityX/internal/audit"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/models"
 	"IdentityX/ports"
 
 	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -32,11 +34,12 @@ type RecheckDomainsWorker struct {
 	dns      domains.Resolver
 	tx       database.TxRunner
 	audit    *audit.Log
+	jobs     libjobs.Enqueuer
 	now      func() time.Time
 }
 
-func NewRecheckDomainsWorker(projects ports.ProjectDomainRepo, dns domains.Resolver, tx database.TxRunner, log *audit.Log) *RecheckDomainsWorker {
-	return &RecheckDomainsWorker{projects: projects, dns: dns, tx: tx, audit: log, now: time.Now}
+func NewRecheckDomainsWorker(projects ports.ProjectDomainRepo, dns domains.Resolver, tx database.TxRunner, log *audit.Log, jobs libjobs.Enqueuer) *RecheckDomainsWorker {
+	return &RecheckDomainsWorker{projects: projects, dns: dns, tx: tx, audit: log, jobs: jobs, now: time.Now}
 }
 
 func (w *RecheckDomainsWorker) Work(ctx context.Context, _ RecheckDomainsArgs) error {
@@ -88,7 +91,7 @@ func (w *RecheckDomainsWorker) recheck(ctx context.Context, p *models.Project) e
 }
 
 func (w *RecheckDomainsWorker) unverify(ctx context.Context, p *models.Project) error {
-	return w.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := w.tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := w.projects.UnverifyDomain(ctx, p.ID)
 		if err != nil {
 			return err
@@ -99,4 +102,15 @@ func (w *RecheckDomainsWorker) unverify(ctx context.Context, p *models.Project) 
 			Before: audit.Fields{"domain": p.Domain},
 		})
 	})
+	if err != nil {
+		return err
+	}
+	// The directory never shows an unverified domain. A job has no response
+	// to carry the purge.
+	err = w.jobs.Enqueue(ctx, cachetags.PurgeArgs{Tags: []string{cachetags.Directory}})
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "could not purge the directory after a domain lost its verification",
+			slog.String("project_id", p.ID.String()), telemetry.Err(err))
+	}
+	return nil
 }

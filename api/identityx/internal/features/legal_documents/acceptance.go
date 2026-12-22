@@ -7,6 +7,7 @@ import (
 	"IdentityX/models"
 	"context"
 	"errors"
+	"slices"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -28,6 +29,11 @@ func (o *Operations) CheckTicks(ctx context.Context, projectID *uuid.UUID, actor
 			return nil, errs.ErrDuplicateDocumentTick
 		}
 		seen[tick.Document] = true
+		// The project agreement isn't asked for here, and ticking it isn't
+		// part of having an account.
+		if !slices.Contains(models.UserLegalDocuments, tick.Document) {
+			return nil, errs.ErrInvalidLegalDocumentKind
+		}
 		if !tick.Accepted {
 			continue
 		}
@@ -221,7 +227,7 @@ func (o *Operations) ListPlatformLegalAcceptances(ctx context.Context, kind mode
 	if err != nil {
 		return nil, err
 	}
-	err = checkKind(kind)
+	err = checkKind(kind, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +241,7 @@ func (o *Operations) ListProjectLegalAcceptances(ctx context.Context, projectID 
 	if err != nil {
 		return nil, err
 	}
-	err = checkKind(kind)
+	err = checkKind(kind, &projectID)
 	if err != nil {
 		return nil, err
 	}

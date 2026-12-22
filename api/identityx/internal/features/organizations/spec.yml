@@ -119,7 +119,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending]
+      x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending, transfer-already-pending]
       responses:
         '204':
           description: Organization deleted
@@ -152,6 +152,12 @@ paths:
         Transfers primary ownership of the organization (and all of its
         active projects) to another existing member. Requires the
         organization's primary owner.
+
+        When the organization has projects, their new owner has to accept the
+        project agreement first, once the platform requires it and one is
+        published. Then nothing changes yet: the answer is the organization
+        as it is, with the `pending_transfer`, and the new owner has 7 days
+        to accept at `POST /transfers/{transfer_id}:accept`.
       security:
         - bearerAuth: []
       parameters:
@@ -162,14 +168,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TransferOrganizationOwnershipRequest'
-      x-problems: [cannot-transfer-to-self, not-org-member, insufficient-role, not-found]
+      x-problems: [cannot-transfer-to-self, not-org-member, transfer-already-pending, insufficient-role, not-found]
       responses:
         '200':
-          description: Ownership transferred
+          description: Ownership transferred, or offered to the new owner
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Organization'
+                $ref: '#/components/schemas/TransferredOrganization'
 
   /organizations/{organization_id}/profile:
     put:
@@ -322,6 +328,22 @@ components:
         deleted_at:
           type: [ string, "null" ]
           format: date-time
+
+    TransferredOrganization:
+      x-go-type: models.TransferredOrganization
+      x-go-type-import:
+        path: IdentityX/models
+      description: The organization as it is now, and the transfer that waits for its new owner.
+      allOf:
+        - $ref: '#/components/schemas/Organization'
+        - type: object
+          required: [pending_transfer]
+          properties:
+            pending_transfer:
+              oneOf:
+                - $ref: '../transfers/spec.yml#/components/schemas/OwnershipTransfer'
+                - type: 'null'
+              description: Null when the transfer is done.
 
     MyOrganization:
       x-go-type: models.MyOrganization

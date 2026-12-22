@@ -372,9 +372,13 @@ func (f *handleFixture) testPublicOrgProjects(t *testing.T) {
 	if err != nil || len(privProjs) != 1 || privProjs[0].Name != "Priv App" {
 		t.Fatalf("private member projects failed: %+v err=%v", privProjs, err)
 	}
-	_, err = f.ops.ListPublicOrgProjects(ctx, f.actorHandle)
+	shown, err := f.ops.ListPublicOrgProjects(ctx, f.actorHandle)
+	if err != nil || len(shown) != 0 {
+		t.Fatalf("a person's profile that shows no project: %+v err=%v", shown, err)
+	}
+	_, err = f.ops.ListPublicOrgProjects(ctx, "nobody-here")
 	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("actor handle want 404, got %v", err)
+		t.Fatalf("unknown handle want 404, got %v", err)
 	}
 }
 

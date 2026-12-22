@@ -58,6 +58,10 @@ type ActionTokenPurpose string
 const (
 	EmailVerifyActionTokenPurpose   ActionTokenPurpose = "email_verify"
 	PasswordResetActionTokenPurpose ActionTokenPurpose = "password_reset"
+	// DataAccessActionTokenPurpose is the token a closed project's account
+	// takes its data and leaves with (internal/sessiongate). It's never
+	// stored: it works more than once until it expires.
+	DataAccessActionTokenPurpose ActionTokenPurpose = "data_access"
 )
 
 type ActionToken struct {

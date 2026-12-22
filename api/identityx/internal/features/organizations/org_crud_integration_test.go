@@ -46,7 +46,8 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	}
 
 	orgOps := organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+		Transfers: r.TransferOps(tx, nil, r.LegalOps(tx, nil)),
+		Actors:    r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
 	})
 
 	owner := seedActor(t, r, "org-owner@trieoh.com")
