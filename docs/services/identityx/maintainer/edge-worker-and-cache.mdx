@@ -10,7 +10,7 @@ On Cloudflare, every request to `api.identityx.trieoh.com` reaches the `identity
 
 | Setting | Value | Where |
 | --- | --- | --- |
-| Size | `lite`, 256 MiB, with `GOMEMLIMIT=200MiB` | `cloudflare/wrangler.jsonc` |
+| Size | `lite`, 256 MiB, with `GOMEMLIMIT=200MiB` and `GOGC=400` | `cloudflare/wrangler.jsonc` |
 | Instances | 1 | `max_instances`, and `INSTANCES` in `index.ts` |
 | Region | South America (`SAM`) | `constraints.regions` |
 | Sleeps after | 2 minutes without requests | `sleepAfter` |
