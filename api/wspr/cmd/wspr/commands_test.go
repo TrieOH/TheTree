@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -105,9 +106,7 @@ func TestAfterLoginNothingElseIsNeeded(t *testing.T) {
 func TestStatus(t *testing.T) {
 	r := newRig(t, full())
 	r.login()
-	require.Equal(t, "Logged in as rig on "+r.url+"\n\n"+
-		"PROJECT   ENVIRONMENT   SECRETS   \n"+
-		"rig/app   prod          2         selected\n", r.must("status"))
+	require.Equal(t, "✓ Logged in as rig  "+r.url+"\n\nrig/app\n  ● prod  2 secrets  in use\n", r.must("status"))
 }
 
 func TestHelp(t *testing.T) {
@@ -126,7 +125,7 @@ func TestHelp(t *testing.T) {
 		require.Contains(t, details, word)
 	}
 	_, err := r.wspr("", "get")
-	require.ErrorContains(t, err, "here's how to use get:")
+	require.ErrorContains(t, err, "wspr get works like this:")
 	require.Empty(t, r.called)
 }
 
@@ -176,7 +175,7 @@ func TestUse(t *testing.T) {
 	require.ErrorContains(t, err, "There are: dev, prod")
 	r.must("use", "web", "dev")
 	require.Equal(t, "W\n", r.must("list"))
-	require.Regexp(t, `rig/web +dev +1 +selected`, r.must("status"))
+	require.Regexp(t, `● dev +1 secret +in use`, r.must("status"))
 
 	// Another project's environment isn't assumed to be the one in use.
 	r.called = nil
@@ -214,4 +213,14 @@ func TestAServiceNeedsNoHomeFolder(t *testing.T) {
 	got, err := target{}.resolve()
 	require.NoError(t, err)
 	require.Equal(t, "https://wspr.example.com", got.url)
+}
+
+func TestColorsOnlyChangeTheLook(t *testing.T) {
+	codes := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	for _, text := range []string{usage, welcome, details["set"], details["keys"]} {
+		painted := paintHelp(style{on: true}, text)
+		require.NotEqual(t, text, painted)
+		require.Equal(t, strings.ReplaceAll(text, ":\n", "\n"), codes.ReplaceAllString(painted, ""))
+		require.Equal(t, text, paintHelp(style{}, text))
+	}
 }

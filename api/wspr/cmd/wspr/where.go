@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"text/tabwriter"
+	"unicode/utf8"
 
 	"wspr/models"
 
@@ -112,7 +112,7 @@ func (a *app) pick(kind string, names []string) (string, error) {
 		return "", fmt.Errorf("which %s? Pass %s, or run wspr use. There are: %s", kind, flag, strings.Join(names, ", "))
 	}
 	for i, name := range names {
-		a.say("  %d  %s", i+1, name)
+		a.say("  %s  %s", a.err.accent(strconv.Itoa(i+1)), name)
 	}
 	in := bufio.NewReader(a.in)
 	for {
@@ -164,7 +164,7 @@ func (a *app) use(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Using %s.", a.target)
+	a.done("Using %s.", a.where())
 	now, err := target{}.resolve() // what a plain command would be about
 	if err == nil && (now.url != a.target.url || now.String() != a.target.String()) {
 		a.say("But not in this folder: WSPR_URL or a %s here says otherwise.", settingsFile)
@@ -183,17 +183,15 @@ func (a *app) status(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.print("Logged in as " + s.Handle + " on " + a.target.url)
+	a.print(a.style.green("✓") + " Logged in as " + a.style.bold(s.Handle) + "  " + a.style.dim(a.target.url))
 	if len(projects.Items) == 0 {
-		a.say("\nNo projects yet. Create one with wspr projects create <name>.")
+		a.say("\nNo projects yet. Create one with %s", a.err.cyan("wspr projects create <name>"))
 		return a.printErr
 	}
-	a.print("")
 	current := a.current(ctx, projects.Items)
-	w := tabwriter.NewWriter(a.out, 0, 0, 3, ' ', 0)
-	_, _ = fmt.Fprintln(w, "PROJECT\tENVIRONMENT\tSECRETS\t") // Flush reports it
 	for _, p := range projects.Items {
 		name := p.Owner + "/" + p.Slug
+		a.print("\n" + a.style.accent(name))
 		var environments items[models.Environment]
 		path := "/projects/" + escape(p.Owner) + "/" + escape(p.Slug) + "/environments"
 		err = a.api(ctx, http.MethodGet, path, nil, &environments)
@@ -201,7 +199,11 @@ func (a *app) status(ctx context.Context, _ []string) error {
 			return err
 		}
 		if len(environments.Items) == 0 {
-			_, _ = fmt.Fprintf(w, "%s\tnone yet\t\t\n", name)
+			a.print(a.style.dim("  no environments yet"))
+		}
+		width := 0
+		for _, e := range environments.Items {
+			width = max(width, utf8.RuneCountInString(e.Slug))
 		}
 		for _, e := range environments.Items {
 			var secrets items[models.Secret]
@@ -209,14 +211,14 @@ func (a *app) status(ctx context.Context, _ []string) error {
 			if err != nil {
 				return err
 			}
-			mark := ""
+			dot, mark := a.style.dim("○"), ""
 			if current == (target{project: name, environment: e.Slug}) {
-				mark = "selected"
+				dot, mark = a.style.green("●"), "  "+a.style.green("in use")
 			}
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", name, e.Slug, len(secrets.Items), mark)
+			a.print("  " + dot + " " + a.style.bold(pad(e.Slug, width)) + "  " + count(len(secrets.Items), "secret") + mark)
 		}
 	}
-	return errors.Join(a.printErr, w.Flush())
+	return a.printErr
 }
 
 // current is what a command run here would be about, without asking. Its

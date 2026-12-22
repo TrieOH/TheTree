@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -16,9 +15,6 @@ import (
 )
 
 const usage = `Keep your services' secrets in one place.
-
-Usage:
-  wspr <command>
 
   run         Start a command with your secrets
 
@@ -41,7 +37,7 @@ Other:
   logout      Log out
   init        Choose the project and environment for this folder
 
-For more about one: wspr <command> --help
+To see how one works: wspr <command> --help
 `
 
 // welcome is all there is to see while logged out.
@@ -134,16 +130,19 @@ To work on another project or environment just once, add --project and --env.
 `
 
 // help prints what is known about command, or the whole list.
-func help(out io.Writer, command string) {
+func (a *app) help(command string) error {
 	text, ok := details[command]
 	if !ok {
 		text = usage
+	}
+	if a.loggedOut() {
+		text, command = welcome, ""
 	}
 	switch command {
 	case "run", "list", "get", "set", "unset", "import", "envs", "keys":
 		text += choosing
 	}
-	_, _ = fmt.Fprint(out, text)
+	return printHelp(a.out, a.style, text)
 }
 
 // aliases are other words people try first.
@@ -152,12 +151,12 @@ var aliases = map[string]string{
 }
 
 func main() {
-	a := app{in: os.Stdin, out: os.Stdout}
+	a := app{in: os.Stdin, out: os.Stdout, style: styleFor(os.Stdout), err: styleFor(os.Stderr)}
 	err := a.dispatch(context.Background(), os.Args[1:])
 	if err == nil {
 		return
 	}
-	fmt.Fprintln(os.Stderr, "wspr:", err)
+	fmt.Fprintln(os.Stderr, fail(a.err, err))
 	os.Exit(1)
 }
 
@@ -174,7 +173,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 	}
 	err := a.start(ctx, command, args)
 	if errors.Is(err, errLoggedOut) && term.IsTerminal(int(a.in.Fd())) {
-		a.say("%s", "You're not logged in, so let's do that first.")
+		a.say("%s", a.err.dim("You're not logged in, so let's do that first."))
 		err = a.start(ctx, "login", []string{"--url", a.target.url})
 		if err != nil {
 			return err
@@ -183,12 +182,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		err = a.start(ctx, command, args)
 	}
 	if errors.Is(err, flag.ErrHelp) {
-		if a.loggedOut() {
-			a.print(strings.TrimSuffix(welcome, "\n"))
-			return a.printErr
-		}
-		help(a.out, command)
-		return nil
+		return a.help(command)
 	}
 	return err
 }
@@ -236,7 +230,7 @@ func (a *app) start(ctx context.Context, command string, args []string) error {
 	}
 	if len(rest) < run.args || (len(rest) > run.args && !run.more) {
 		name := strings.Fields(command)[0]
-		return fmt.Errorf("here's how to use %s:\n\n%s", name, strings.TrimSpace(details[name]))
+		return fmt.Errorf("wspr %s works like this:\n\n%s", name, strings.TrimSpace(details[name]))
 	}
 	return run.do(a, ctx, rest)
 }

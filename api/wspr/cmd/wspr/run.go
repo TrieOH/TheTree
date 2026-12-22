@@ -60,7 +60,7 @@ func (a *app) runCommand(ctx context.Context, args []string) error {
 		return fmt.Errorf("couldn't get the secrets: %w", err)
 	}
 	if key == "" {
-		a.say("Running with %s from %s.", count(len(secrets), "secret"), a.target)
+		a.say("%s Running with %s from %s", a.err.green("▶"), count(len(secrets), "secret"), a.where())
 	}
 	err = syscall.Exec(path, command, environment(os.Environ(), secrets)) //nolint:gosec // running the command it was given is the point
 	return fmt.Errorf("couldn't start %s: %w", path, err)

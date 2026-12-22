@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"text/tabwriter"
 	"time"
+	"unicode/utf8"
 
 	"wspr/internal/client"
 	"wspr/internal/dotenv"
@@ -28,6 +28,7 @@ type app struct {
 	admin, values, raw bool
 	in                 *os.File
 	out                io.Writer
+	style, err         style // of out and of stderr
 	printErr           error // what print ran into
 }
 
@@ -97,7 +98,7 @@ func (a *app) login(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Logging in to %s", a.target.url)
+	a.say("%s", a.err.dim("Logging in to "+a.target.url))
 	email, err := a.ask(in, "Email: ", false)
 	if err != nil {
 		return err
@@ -137,7 +138,7 @@ func (a *app) login(ctx context.Context, _ []string) error {
 			return err
 		}
 	}
-	a.say("Logged in as %s.", me.Handle)
+	a.done("Logged in as %s.", a.err.bold(me.Handle))
 	return nil
 }
 
@@ -161,7 +162,7 @@ func (a *app) logout(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Logged out.")
+	a.done("Logged out.")
 	return nil
 }
 
@@ -186,7 +187,8 @@ func (a *app) init(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("In this folder, wspr is now about %s. That's in %s, which has no secrets, so you can commit it.", a.target, settingsFile)
+	a.done("This folder now uses %s.", a.where())
+	a.say("%s", a.err.dim("  Saved in "+settingsFile+", which has no secrets, so you can commit it."))
 	return nil
 }
 
@@ -222,7 +224,8 @@ func (a *app) createProject(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Created %s/%s. Next: wspr envs create prod --project %s/%s", p.Owner, p.Slug, p.Owner, p.Slug)
+	a.done("Created %s.", a.err.accent(p.Owner+"/"+p.Slug))
+	a.say("  Next: %s", a.err.cyan("wspr envs create prod --project "+p.Slug))
 	return nil
 }
 
@@ -255,7 +258,7 @@ func (a *app) createEnvironment(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Created %s in %s.", e.Slug, a.target.project)
+	a.done("Created %s in %s.", a.err.bold(e.Slug), a.err.accent(a.target.project))
 	return nil
 }
 
@@ -273,13 +276,16 @@ func (a *app) listSecrets(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("%s: %s", a.target, count(len(secrets.Items), "secret"))
+	a.heading(count(len(secrets.Items), "secret"))
 	for _, s := range secrets.Items {
-		if s.Value == nil {
-			a.print(s.Name)
-		} else {
-			a.print(dotenv.Format(s.Name, *s.Value))
+		line := a.style.cyan(s.Name)
+		if s.Value != nil {
+			line += strings.TrimPrefix(dotenv.Format(s.Name, *s.Value), s.Name)
 		}
+		if a.style.on {
+			line = "  " + line
+		}
+		a.print(line)
 	}
 	return a.printErr
 }
@@ -378,8 +384,12 @@ func (a *app) change(ctx context.Context, body models.ChangeSecretsInput) error 
 	if err != nil {
 		return err
 	}
-	a.say("Changed %d in %s, now at version %d. Services get it when they restart.",
-		len(body.Set)+len(body.Delete), a.target, v.Version)
+	what := "Saved " + count(len(body.Set), "secret")
+	if len(body.Set) == 0 {
+		what = "Removed " + count(len(body.Delete), "secret")
+	}
+	a.done("%s in %s.", what, a.where())
+	a.say("%s", a.err.dim("  Services get the change when they restart."))
 	return nil
 }
 
@@ -398,16 +408,23 @@ func (a *app) listKeys(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("%s: %s", a.target, count(len(keys), "service key"))
-	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	a.heading(count(len(keys), "service key"))
+	width := 0
 	for _, k := range keys {
-		state := "active"
-		if k.RevokedAt != nil {
-			state = "revoked " + k.RevokedAt.Local().Format(time.DateOnly)
-		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\tcreated %s\t%s\n", k.ID, k.Name, k.CreatedAt.Local().Format(time.DateOnly), state) // Flush reports it
+		width = max(width, utf8.RuneCountInString(k.Name))
 	}
-	return w.Flush()
+	for _, k := range keys {
+		state := a.style.green("active")
+		if k.RevokedAt != nil {
+			state = a.style.dim("revoked " + k.RevokedAt.Local().Format(time.DateOnly))
+		}
+		line := a.style.cyan(pad(k.Name, width)) + "  " + state + "  " + a.style.dim("created "+k.CreatedAt.Local().Format(time.DateOnly)+"  "+k.ID.String())
+		if a.style.on {
+			line = "  " + line
+		}
+		a.print(line)
+	}
+	return a.printErr
 }
 
 func (a *app) createKey(ctx context.Context, args []string) error {
@@ -421,8 +438,8 @@ func (a *app) createKey(ctx context.Context, args []string) error {
 		return err
 	}
 	if !a.raw {
-		a.say("Created %s for %s. Give it to the service as WSPR_KEY. It won't be shown again:",
-			key.Name, a.target)
+		a.done("Created %s for %s.", a.err.bold(key.Name), a.where())
+		a.say("  Give it to the service as WSPR_KEY. %s\n", a.err.bold("It won't be shown again:"))
 	}
 	a.print(key.Key)
 	return a.printErr
@@ -450,7 +467,8 @@ func (a *app) revokeKey(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Revoked %s. Services already running keep their secrets until they restart.", found[0].Name)
+	a.done("Revoked %s.", a.err.bold(found[0].Name))
+	a.say("%s", a.err.dim("  Services already running keep their secrets until they restart."))
 	return nil
 }
 
@@ -461,15 +479,16 @@ func (a *app) print(line string) {
 	a.printErr = errors.Join(a.printErr, err)
 }
 
-// say is for people. It goes to stderr, so stdout has only results.
-func (*app) say(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
-
 // ask reads one line, without showing it when it's hidden.
 func (a *app) ask(in *bufio.Reader, label string, hidden bool) (string, error) {
+	label = a.err.accent("?") + " " + label
 	fmt.Fprint(os.Stderr, label)
 	fd := int(a.in.Fd())
 	if hidden && term.IsTerminal(fd) {
 		text, err := term.ReadPassword(fd)
+		if err == nil && len(text) > 0 { // always as many, so it doesn't tell how long it is
+			fmt.Fprint(os.Stderr, a.err.dim("••••••••"))
+		}
 		fmt.Fprintln(os.Stderr)
 		return string(text), err
 	}
@@ -484,7 +503,7 @@ func (a *app) ask(in *bufio.Reader, label string, hidden bool) (string, error) {
 // last line break.
 func (a *app) readValue(name string) (string, error) {
 	if term.IsTerminal(int(a.in.Fd())) {
-		return a.ask(nil, name+" in "+a.target.String()+": ", true)
+		return a.ask(nil, "Value of "+a.err.cyan(name)+" in "+a.where()+": ", true)
 	}
 	raw, err := io.ReadAll(a.in)
 	if err != nil {
