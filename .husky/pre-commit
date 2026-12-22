@@ -54,6 +54,11 @@ if [ ! -s "$ENGINE_TMP/staged" ]; then
     exit 0
 fi
 
+if grep -Eq '^(docs|assets)/patch-notes/|^tools/patch-notes' "$ENGINE_TMP/staged"; then
+    printf '▶ patch notes\n'
+    python3 -I tools/patch-notes.py check
+fi
+
 engine_targets "$ENGINE_TMP/staged" >/dev/null
 
 if [ ! -s "$ENGINE_TMP/targets" ]; then

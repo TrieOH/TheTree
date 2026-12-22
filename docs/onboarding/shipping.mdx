@@ -58,6 +58,10 @@ A tag deploys one thing to production. Someone on the team pushes it on a commit
 
 A deploy happens only if every check passes. The portal's Delivery page shows each one, with how long every step took.
 
+### Patch notes
+
+Write what changed in `docs/patch-notes/<product>.md` and merge it right before the tag. Below 1.0, a minor release needs a note, and pushing a patch without one asks you first. The README in that folder has the format.
+
 ### Hotfixes
 
 Add `-hotfix.N` to a tag, like `payssage/v1.2.4-hotfix.1`, to skip everything but the build and unit tests. It reaches production in about two minutes. Follow it with a normal release soon, so the full checks run on that code too.
