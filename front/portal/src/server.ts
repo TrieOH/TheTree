@@ -1,6 +1,6 @@
 // One Worker for the whole portal: the SPA (ASSETS), its read API over D1,
 // the webhooks that write to D1 and, later, the crons that pull rollups.
-// Nothing here may call the four APIs or Postgres: they scale to zero and the
+// Nothing here may call the APIs or Postgres: they scale to zero and the
 // portal must not wake them.
 
 import { handleCiApi } from "./features/delivery/server/ci-api";

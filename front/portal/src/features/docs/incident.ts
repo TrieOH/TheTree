@@ -91,6 +91,7 @@ const SERVICE_NAMES: Record<string, string> = {
   payssage: "Payssage",
   univents: "Univents",
   informd: "Informd",
+  wspr: "WSPR",
   forgejo: "Forgejo",
   "forgejo-runner": "Forgejo runner",
 };
