@@ -191,26 +191,27 @@ func TestPostLoginIsLimited(t *testing.T) {
 
 // A project's server names its users' IPs only for logins to that project.
 func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
-	mine, other, platform := uuid.New(), uuid.New(), uuid.New()
+	mine, other := uuid.New(), uuid.New()
 	cases := []struct {
 		name      string
-		key       uuid.UUID // the project of the key the server sent
+		key       string // the scope of the key the server sent
 		project   *uuid.UUID
 		separated bool
 	}{
-		{"its own project", mine, &mine, true},
-		{"another project", mine, &other, false},
-		{"IdentityX itself with the platform's key", platform, nil, true},
-		{"IdentityX itself with a customer's key", mine, nil, false},
+		{"its own project", mine.String(), &mine, true},
+		{"another project", mine.String(), &other, false},
+		{"the platform with a platform key", models.PlatformKeyScope, nil, true},
+		{"the platform with a project's key", mine.String(), nil, false},
+		{"a project with a platform key", models.PlatformKeyScope, &mine, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := mock.NewMockController(t)
 			actors := mock.Mock[ports.ActorRepo](ctrl)
 			mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
-			ops := New(Deps{Actors: actors, Projects: mock.Mock[ports.ProjectRepo](ctrl), PlatformProjectID: &platform})
+			ops := New(Deps{Actors: actors, Projects: mock.Mock[ports.ProjectRepo](ctrl)})
 			from := func(ip string) error {
-				ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.1", Project: tc.key.String(), IP: ip})
+				ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.1", Project: tc.key, IP: ip})
 				_, err := ops.PostLogin(ctx, models.IDXLoginInput{Email: "victim@trieoh.com", Password: "wrong", ProjectID: tc.project})
 				return err
 			}

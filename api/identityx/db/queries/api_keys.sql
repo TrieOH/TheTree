@@ -25,6 +25,26 @@ WHERE ak.id = @id
   AND (ak.project_id = @project_id OR a.project_id = @project_id)
 RETURNING ak.*;
 
+-- name: ListPlatformApiKeys :many
+SELECT ak.*
+FROM api_keys ak
+INNER JOIN actors a ON a.id = ak.subject_id
+WHERE ak.project_id IS NULL
+  AND a.project_id IS NULL
+  AND a.type <> 'human'
+ORDER BY ak.created_at DESC;
+
+-- name: RevokePlatformApiKey :one
+UPDATE api_keys ak
+SET revoked_at = COALESCE(ak.revoked_at, NOW())
+FROM actors a
+WHERE ak.id = @id
+  AND a.id = ak.subject_id
+  AND ak.project_id IS NULL
+  AND a.project_id IS NULL
+  AND a.type <> 'human'
+RETURNING ak.*;
+
 -- name: GetApiKeyByPrefix :one
 SELECT *
 FROM api_keys

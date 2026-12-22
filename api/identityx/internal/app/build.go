@@ -157,12 +157,12 @@ func Build(cfg config.Config) backend.BuildFunc {
 			actors: actors.New(actors.Deps{Actors: actorsRepo, Export: actorsRepo, Profiles: profilesRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
-				Projects: projectsRepo, Authz: authzSvc,
+				Projects: projectsRepo, Authz: authzSvc, Tx: d.Tx,
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
 				Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps, SetupState: setupState, Tx: d.Tx,
-				DisableLoginLimit: cfg.DisableRateLimit, PlatformProjectID: cfg.PlatformProjectID,
+				DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc}),
 			invitations:    invitationsOps,

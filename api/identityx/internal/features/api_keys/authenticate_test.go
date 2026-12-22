@@ -196,7 +196,10 @@ func TestKeyProject(t *testing.T) {
 	}{
 		{"the key's project", nil, func(k *models.APIKey, _ *models.Actor) { k.ProjectID = &other }, func(uuid.UUID) string { return other.String() }},
 		{"an old key: its actor's project", nil, func(*models.APIKey, *models.Actor) {}, uuid.UUID.String},
-		{"no project", nil, func(_ *models.APIKey, a *models.Actor) { a.ProjectID = nil }, func(uuid.UUID) string { return "" }},
+		{"a platform key", nil, func(_ *models.APIKey, a *models.Actor) { a.ProjectID = nil }, func(uuid.UUID) string { return models.PlatformKeyScope }},
+		{"a person's key with no project", nil, func(_ *models.APIKey, a *models.Actor) {
+			a.ProjectID, a.Type = nil, models.HumanActorType
+		}, func(uuid.UUID) string { return "" }},
 		{"expired", &past, func(*models.APIKey, *models.Actor) {}, func(uuid.UUID) string { return "" }},
 	}
 	for _, tc := range cases {
