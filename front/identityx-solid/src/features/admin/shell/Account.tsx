@@ -63,10 +63,10 @@ export function Account(props: {
   const { auth } = useAuth();
 
   const [pending, setPending] = createSignal(false);
-  const subject = auth.profile();
-  const email = subject?.email || "Account";
+  const subject = () => auth.profile();
+  const email = () => subject()?.email || "Account";
 
-  const personalName = () => profileDisplayLabel(profile()) || email;
+  const personalName = () => profileDisplayLabel(profile()) || email();
   const row =
     "flex min-h-12 items-center gap-3 rounded-lg px-2.5 transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
   const activeRow = "bg-accent/12 text-accent hover:bg-accent/15";
@@ -170,7 +170,7 @@ export function Account(props: {
                     {profileDisplayLabel(profile()) || "Personal"}
                   </span>
                   <span class="block truncate text-xs text-muted-foreground">
-                    {email}
+                    {email()}
                   </span>
                 </span>
                 <Show when={!props.organizationId}>
@@ -273,7 +273,7 @@ export function Account(props: {
                 <Building class="size-4" /> Manage organizations
               </Link>
             </nav>
-            <Show when={subject}>
+            <Show when={subject()}>
               <Button
                 variant="ghost"
                 class="w-full justify-start"
@@ -322,7 +322,7 @@ export function Account(props: {
           </>
         )}
       </Popover>
-      <Show when={editing() && subject} keyed>
+      <Show when={editing() && subject()} keyed>
         {(actor) => (
           <Show
             when={profile()}

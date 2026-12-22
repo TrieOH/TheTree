@@ -92,7 +92,7 @@ export function SettingsForm(
       aria-label={props.title}
       class={
         props.inline
-          ? "px-5 pb-5 text-sm"
+          ? "px-5 pt-4 pb-5 text-sm"
           : "overflow-hidden rounded-2xl border border-border bg-card text-sm"
       }
     >
