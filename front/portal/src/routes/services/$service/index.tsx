@@ -78,9 +78,13 @@ function ServicePage() {
           <a class={action} href={`${REPO_URL}/tree/main/${service().dir}`} {...external}>
             Code
           </a>
-          <a class={action} href={service().front} {...external}>
-            Open the front
-          </a>
+          <Show when={service().front}>
+            {(front) => (
+              <a class={action} href={front()} {...external}>
+                Open the front
+              </a>
+            )}
+          </Show>
         </div>
       </PageHeader>
 
@@ -179,7 +183,9 @@ function ServicePage() {
         <aside class="min-w-0 space-y-10 lg:border-l lg:border-border lg:pl-8">
           <RailSection title="Running now">
             <Running label="API" host={service().apiUrl} deploys={data().api} />
-            <Running label="Front" host={service().front} deploys={data().front} />
+            <Show when={service().front}>
+              {(front) => <Running label="Front" host={front()} deploys={data().front} />}
+            </Show>
           </RailSection>
 
           <Show when={data().api.length > 0}>

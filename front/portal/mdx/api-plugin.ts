@@ -16,7 +16,7 @@ import { parse } from "yaml";
 // descriptions as HTML, sample bodies. The page ships JSON, not a YAML parser
 // or an OpenAPI viewer. Hosts never appear: the base URL is `{API_URL}`.
 
-const SERVICES = ["identityx", "payssage", "univents", "informd"] as const;
+const SERVICES = ["identityx", "payssage", "univents", "informd", "wspr"] as const;
 const PREFIX = "virtual:api/";
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 const spec = (svc: string) => fileURLToPath(new URL(`../../../api/${svc}/api-spec.gen.yml`, import.meta.url));

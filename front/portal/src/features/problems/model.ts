@@ -4,7 +4,7 @@ import type { ProblemDoc, ProblemMember, ProblemSet } from "../../../mdx/problem
 
 export type { ProblemDoc, ProblemMember, ProblemSet };
 
-export const PROBLEM_SETS: readonly ProblemSet[] = ["shared", "identityx", "payssage", "univents", "informd"];
+export const PROBLEM_SETS: readonly ProblemSet[] = ["shared", "identityx", "payssage", "univents", "informd", "wspr"];
 
 export function isProblemSet(value: string): value is ProblemSet {
   return (PROBLEM_SETS as readonly string[]).includes(value);

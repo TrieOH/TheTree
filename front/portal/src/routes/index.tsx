@@ -57,7 +57,7 @@ function Home() {
       <section class="mb-12">
         <h1 class="font-heading text-[32px] font-semibold leading-tight tracking-tight">TheTree</h1>
         <p class="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-muted-foreground">
-          TrieOH's monorepo: four products, the code they share and the pipeline that ships them. This portal is its
+          TrieOH's monorepo: our products, the code they share and the pipeline that ships them. This portal is its
           open, read-only side, for us and for anyone who wants to read along or contribute.
         </p>
 
@@ -108,16 +108,20 @@ function Home() {
                   <Link to="/services/$service/api" params={{ service: service.id }} class="hover:text-foreground hover:underline">
                     API
                   </Link>
-                  <a href={service.front} {...external} class="hover:text-foreground hover:underline">
-                    App
-                  </a>
+                  <Show when={service.front}>
+                    {(front) => (
+                      <a href={front()} {...external} class="hover:text-foreground hover:underline">
+                        App
+                      </a>
+                    )}
+                  </Show>
                 </span>
               </li>
             )}
           </For>
         </ul>
         <p class="mt-3 text-[13px] text-muted-foreground">
-          Every app signs in through IdentityX, and Univents takes payments through Payssage.
+          Every app signs in through IdentityX except WSPR, which has its own login, and Univents takes payments through Payssage.
         </p>
       </PageSection>
 

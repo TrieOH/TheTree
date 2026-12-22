@@ -60,7 +60,7 @@ function MetricsPage() {
         title="Metrics"
         description={
           <>
-            The four APIs, their Workers and databases, pulled from Cloudflare, Neon and Grafana every 30 minutes.
+            The APIs, their Workers and databases, pulled from Cloudflare, Neon and Grafana every 30 minutes.
             <Show when={data().syncedAt}>{(at) => <> Last pulled {timeAgo(at())}.</>}</Show>
           </>
         }
@@ -221,10 +221,10 @@ function Databases(props: { data: MetricsPayload }) {
         quota reset, not the Cloudflare cycle.
       </p>
       <KpiRow>
-        <DashboardStatCard label="Stored" value={formatBytes(total((p) => p.storageBytes))} hint="all four" />
+        <DashboardStatCard label="Stored" value={formatBytes(total((p) => p.storageBytes))} hint="all databases" />
         <DashboardStatCard label="Asleep" value={formatPercent(asleep(), 1)} hint="of the month, on average" />
         <DashboardStatCard label="Woke up" value={formatCount(total((p) => p.resumes))} hint="times this month" />
-        <DashboardStatCard label="Awake" value={formatHours(total((p) => p.activeSeconds))} hint="compute, all four" />
+        <DashboardStatCard label="Awake" value={formatHours(total((p) => p.activeSeconds))} hint="compute, all databases" />
       </KpiRow>
       <Table
         caption="Neon projects"

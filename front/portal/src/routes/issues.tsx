@@ -29,7 +29,7 @@ const TABS = [
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
-/** A service, "other" for issues outside the four, or everything. */
+/** A service, "other" for issues outside them, or everything. */
 type Filter = ServiceId | "other" | "all";
 
 const FILTERS: ToggleGroupItem<Filter>[] = [
