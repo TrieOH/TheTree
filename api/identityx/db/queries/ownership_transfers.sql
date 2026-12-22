@@ -62,3 +62,15 @@ WHERE status = 'pending'
     OR project_id IN (SELECT p.id FROM projects p WHERE p.organization_id = sqlc.narg('organization_id')::uuid))
 RETURNING id;
 
+
+-- name: CancelTransfersOfBanned :many
+-- Ends what a banned person was offered, and what they offered of their own
+-- projects. An organization they were giving away can still go.
+UPDATE ownership_transfers t
+SET status       = 'cancelled',
+    responded_at = NOW()
+WHERE t.status = 'pending'
+  AND (t.to_owner_id = @actor_id
+    OR (t.from_owner_id = @actor_id AND t.project_id IN (
+        SELECT p.id FROM projects p WHERE p.organization_id IS NULL)))
+RETURNING t.id;

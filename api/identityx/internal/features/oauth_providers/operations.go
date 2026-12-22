@@ -55,8 +55,8 @@ type Deps struct {
 	// (set-password does), but an account handed to its email's real owner
 	// loses the acceptances made before.
 	Legal *legal_documents.Operations
-	// Gate refuses sign-ins and sign-ups to a closed project. Nil lets
-	// everybody through.
+	// Gate refuses sign-ins and sign-ups to the banned, and to a closed
+	// project. Nil lets everybody through.
 	Gate *sessiongate.Gate
 	// Invitations backfills pending invitation notifications when a new
 	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
@@ -196,6 +196,11 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 		if err != nil {
 			return existing, nil, err
 		}
+		// Somebody banned must not come in through another person's account.
+		err = o.Gate.CheckIdentity(ctx, loginState.ProjectID, fetched.provider, info.SubString(), nil)
+		if err != nil {
+			return existing, nil, err
+		}
 		endedSessions, err := o.linkToExistingAccount(ctx, existing, fetched)
 		if err != nil {
 			return existing, nil, err
@@ -208,7 +213,7 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 		return existing, out, err
 	}
 
-	err = o.Gate.CheckSignUp(ctx, loginState.ProjectID)
+	err = o.checkNewPerson(ctx, fetched, loginState.ProjectID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -218,6 +223,23 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 	}
 	out, err = o.Tokens.Mint(ctx, actor)
 	return actor, out, err
+}
+
+// checkNewPerson refuses a sign-up to a closed project, or by somebody banned
+// from the scope.
+func (o *Operations) checkNewPerson(ctx context.Context, fetched *providerAccount, projectID *uuid.UUID) error {
+	err := o.Gate.CheckSignUp(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if fetched.emailVerified {
+		return o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), &fetched.info.Email)
+	}
+	err = o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), nil)
+	if err != nil {
+		return err
+	}
+	return o.Gate.CheckEmail(ctx, projectID, fetched.info.Email)
 }
 
 // providerAccount is what a code exchange learned about the provider

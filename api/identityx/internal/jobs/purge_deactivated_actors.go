@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"IdentityX/internal/audit"
+	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -46,6 +47,10 @@ func (w *PurgeDeactivatedActorsWorker) Work(ctx context.Context, _ PurgeDeactiva
 			return nil
 		}
 		err = w.closeLegalAcceptances(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		err = w.keepBannedOut(ctx, ids)
 		if err != nil {
 			return err
 		}
@@ -105,6 +110,24 @@ func (w *PurgeDeactivatedActorsWorker) closeLegalAcceptances(ctx context.Context
 			hash = new(w.hash.Email(*account.Email))
 		}
 		err = q.CloseLegalAcceptances(ctx, sqlc.CloseLegalAcceptancesParams{ActorID: account.ID, LastEmailHash: hash})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keepBannedOut hashes once more the emails and linked sign-ins of the
+// banned accounts about to go, so that what changed since their ban stays out
+// too. A ban doesn't delay the purge.
+func (w *PurgeDeactivatedActorsWorker) keepBannedOut(ctx context.Context, ids []uuid.UUID) error {
+	store := moderation.NewRepo(w.q)
+	banned, err := store.ActiveUserBans(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for actorID, banID := range banned {
+		err = moderation.KeepIdentities(ctx, store, w.hash, banID, actorID)
 		if err != nil {
 			return err
 		}

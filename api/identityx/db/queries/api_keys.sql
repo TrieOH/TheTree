@@ -83,7 +83,10 @@ WHERE ak.display_prefix = @display_prefix
   AND ak.revoked_at IS NULL
   AND a.deactivated_at IS NULL
   AND (ak.project_id IS NULL OR (p_ak.deleted_at IS NULL AND p_ak.deactivated_at IS NULL))
-  AND (a.project_id IS NULL OR (p_a.deleted_at IS NULL AND p_a.deactivated_at IS NULL));
+  AND (a.project_id IS NULL OR (p_a.deleted_at IS NULL AND p_a.deactivated_at IS NULL))
+  -- A key stops with the project it's for, and with the person it acts as.
+  AND NOT EXISTS (SELECT 1 FROM blocked_projects bp WHERE bp.project_id IN (ak.project_id, a.project_id))
+  AND NOT EXISTS (SELECT 1 FROM bans b WHERE b.actor_id = a.id AND b.kind = 'user' AND b.lifted_at IS NULL);
 
 -- name: SetApiKeyLastUsedAtByPrefix :exec
 UPDATE api_keys

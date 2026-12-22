@@ -458,6 +458,34 @@ components:
       properties:
         data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
         data_access_expires_in: { type: integer, description: "How many seconds it works for." }
+    # A ban (internal/sessiongate, ADR-0033). The caller proved the account,
+    # or the email or provider account the ban names.
+    AccountBanned:
+      x-problem:
+        slug: account-banned
+        status: 403
+        title: Account Banned
+        description: "This person was banned from the project, or from IdentityX itself."
+        error: AccountBannedError
+        detail: 'you were banned, and can''t sign in or sign up here; to answer, or to ask for a copy of your data or its deletion, write to {contact_email}'
+      type: object
+      required: [reason, contact_email]
+      properties:
+        reason: { type: string, description: "Why, in plain text. Never render it as HTML." }
+        contact_email: { type: string, description: "Where to answer, or to ask for a copy of one's data or its deletion." }
+    ProjectBanned:
+      x-problem:
+        slug: project-banned
+        status: 403
+        title: Project Banned
+        description: "IdentityX banned this project, or its owner, and nobody can sign in to it."
+        error: ProjectBannedError
+        detail: "this project is closed by IdentityX; with data_access_token as the bearer token, an account can still download its data (GET /me/export) and deactivate itself (POST /auth/deactivate)"
+      type: object
+      required: [data_access_token, data_access_expires_in]
+      properties:
+        data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
+        data_access_expires_in: { type: integer, description: "How many seconds it works for." }
     OwnerAgreementRequired:
       x-problem:
         slug: owner-agreement-required
@@ -620,6 +648,8 @@ x-shared-errors:
     ErrNotificationNotFound: "notification not found"
     ErrInvitationNotFound: "invitation not found"
     ErrAuditEntryNotFound: "audit entry not found"
+    ErrBanNotFound: "there is no such ban in effect"
+    ErrReportNotFound: "report not found"
   email-not-verified:
     ErrEmailNotVerified: "you must verify your email address before responding to an invitation"
   validation:
@@ -677,6 +707,22 @@ x-shared-errors:
       detail: "a project's description has at most 500 characters"
       constraints: [chk_projects_description]
     ErrDirectorySearchTooLong: "q has at most 100 characters"
+    ErrBanReasonRequired: "reason must say something"
+    ErrWarningDeadlinePassed: "deadline must be in the future"
+    ErrReportTargetRequired: "say what is reported: send project_id or website"
+    ErrInvalidReportFilter: "status must be one of: open, reviewing, resolved, dismissed; reason must be one of: targets_minors, scam, illegal_content, privacy, impersonation, other"
+    ErrInvalidBanKind:
+      detail: "a ban's kind must be one of: project, user"
+      constraints: [chk_bans_kind]
+    ErrInvalidBanTarget:
+      detail: "a ban must name a project, or a person"
+      constraints: [chk_bans_target]
+    ErrInvalidReportReason:
+      detail: "reason must be one of: targets_minors, scam, illegal_content, privacy, impersonation, other"
+      constraints: [chk_project_reports_reason]
+    ErrInvalidReportStatus:
+      detail: "status must be one of: open, reviewing, resolved, dismissed"
+      constraints: [chk_project_reports_status]
     ErrInvalidSupportEmail: "support_email must be an email address, like help@example.com"
     ErrInvalidTaxID: "tax_id must be a valid CPF or CNPJ"
     ErrInvalidTaxIDType:

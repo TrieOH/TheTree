@@ -44,3 +44,23 @@ func TestNewRefusesABadKey(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentity(t *testing.T) {
+	h := newHasher(t, "a")
+	got := h.Identity("google", "12345")
+	for name, other := range map[string]string{
+		"another provider": h.Identity("github", "12345"),
+		"another subject":  h.Identity("google", "12346"),
+		"a shifted split":  h.Identity("google1", "2345"),
+		"an email":         h.Email("12345"),
+	} {
+		if got == other {
+			t.Errorf("%s shares the hash", name)
+		}
+	}
+	// Bans keep these: the value never changes for v1.
+	const want = "v1:9e5610b6ac5ef9809bd7eaa0c7a8f3ba2645426deb15c78b436f35dcbf2bcdad"
+	if got != want {
+		t.Errorf("hash = %s, want %s: stored hashes would stop matching", got, want)
+	}
+}

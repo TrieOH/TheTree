@@ -35,7 +35,7 @@ paths:
             example:
               email: admin@trieoh.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, project-agreement-overdue]
+      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, project-agreement-overdue, project-banned, account-banned]
       responses:
         '201':
           description: First account created; token pair issued
@@ -65,7 +65,10 @@ paths:
         an older major is always refused with 409 legal-version-outdated.
 
         A project whose owner is late in accepting the project agreement takes
-        no sign-ups: 403 project-agreement-overdue.
+        no sign-ups: 403 project-agreement-overdue. Neither does a banned
+        project: 403 project-banned. An email whose owner was banned from the
+        scope answers 409 email-taken-for-scope, like any other taken one, so
+        that a stranger can't tell.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -81,7 +84,7 @@ paths:
               documents:
                 - { document: terms, version: "1.0", accepted: true }
                 - { document: privacy_policy, version: "1.2", accepted: true }
-      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, project-agreement-overdue]
+      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, project-agreement-overdue, project-banned]
       responses:
         '201':
           description: User registered successfully
@@ -201,7 +204,12 @@ paths:
         right credentials answer 403 project-agreement-overdue. The problem
         carries a `data_access_token`, a bearer token that only opens
         `GET /me/export` and `POST /auth/deactivate`, so people can still
-        take their data and leave.
+        take their data and leave. A banned project answers 403
+        project-banned in the same way.
+
+        Right credentials of a banned account answer 403 account-banned, with
+        the reason and an address to write to, and no token. It doesn't count
+        as a failed login. Signing in never lifts a ban.
 
         Failed logins are limited. After 10 on the same account from one
         IP address, that address gets one more try every 30 seconds. After
@@ -226,7 +234,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, rate-limited, not-found, project-agreement-overdue]
+      x-problems: [invalid-credentials, rate-limited, not-found, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: Login succeeded; token pair issued
@@ -329,7 +337,7 @@ paths:
               documents:
                 - { document: terms, version: "1.0", accepted: true }
                 - { document: privacy_policy, version: "1.2", accepted: true }
-      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted, project-agreement-overdue]
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: Password set; a fresh token pair issued
@@ -407,7 +415,7 @@ paths:
         the account and its paused personal projects.
 
         Besides an access token, it takes the `data_access_token` of a 403
-        project-agreement-overdue.
+        project-agreement-overdue or project-banned.
       security:
         - bearerAuth: []
       requestBody:
@@ -436,10 +444,13 @@ paths:
         While the project's owner is late in accepting the project agreement,
         this answers 403 project-agreement-overdue, as a login does. The
         refresh token stays good for when they accept.
+
+        A ban of the account or of its project ends the session: its refresh
+        token answers 401 token-revoked, also after the ban is lifted.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
-      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue]
+      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: New token pair issued

@@ -30,6 +30,9 @@ var (
 
 	//go:embed emails/email_change_new.html
 	emailChangeNewHTML string
+
+	//go:embed emails/moderation.html
+	moderationEmailHTML string
 )
 
 // Defaults are validated at init: a broken embedded template fails boot,
@@ -38,7 +41,7 @@ func init() {
 	for _, src := range []string{
 		verifyEmailHTML, resetEmailHTML, tosEmailHTML,
 		orgInviteEmailHTML, projectInviteEmailHTML,
-		emailChangeOldHTML, emailChangeNewHTML,
+		emailChangeOldHTML, emailChangeNewHTML, moderationEmailHTML,
 	} {
 		template.Must(template.New("default").Parse(src))
 	}
@@ -66,3 +69,7 @@ func EmailChangeOldBody() string { return emailChangeOldHTML }
 // EmailChangeNewBody returns the built-in template sent to the actor's new
 // email address during a dual-confirmation email change.
 func EmailChangeNewBody() string { return emailChangeNewHTML }
+
+// ModerationEmailBody returns the built-in template of an email about a ban
+// or a warning.
+func ModerationEmailBody() string { return moderationEmailHTML }

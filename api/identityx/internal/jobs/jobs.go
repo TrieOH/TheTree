@@ -13,7 +13,9 @@ import (
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
+	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
@@ -61,6 +63,8 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewAppendAuditEntryWorker(audit_log.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewCleanupAuditLogWorker(audit_log.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewCleanupLegalAcceptancesWorker(legal_documents.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, NewSendModerationEmailWorker(d.Email).Work)
+	libjobs.Register(reg, NewCleanupModerationWorker(moderation.NewRepo(d.Queries), reports.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, workPurgeCache)
 	return reg
 }
@@ -94,6 +98,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: PurgeDeactivatedActorsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupAuditLogArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupLegalAcceptancesArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: CleanupModerationArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: LegalDailyArgs{}, Every: LegalDailyInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},

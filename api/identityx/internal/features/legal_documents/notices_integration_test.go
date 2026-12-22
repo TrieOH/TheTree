@@ -566,21 +566,22 @@ func TestDraftsRealDB(t *testing.T) {
 	_, err = f.ops.GetProjectLegalDocument(ctx, f.project.ID, models.LegalTerms)
 	wantErr(t, "a draft isn't published", err, database.ErrNotFound)
 
-	tomorrow := inBrasilia(1)
-	_, err = f.schedule(f.owner, draft.Hash, tomorrow, new(1))
+	// Not soon: the daily run counts a day from an hour before it starts.
+	soon := inBrasilia(2)
+	_, err = f.schedule(f.owner, draft.Hash, soon, new(1))
 	wantErr(t, "a draft that changed since", err, errs.ErrLegalDraftChanged)
-	_, err = f.schedule(admin, edited.Hash, tomorrow, new(1))
+	_, err = f.schedule(admin, edited.Hash, soon, new(1))
 	wantErr(t, "an admin schedules a major", err, libauthz.ErrInsufficientRole)
 	for _, on := range []string{inBrasilia(0), "2020-01-01", "soon"} {
 		_, err = f.schedule(f.owner, edited.Hash, on, new(1))
 		wantErr(t, "on "+on, err, errs.ErrInvalidLegalPublishDay)
 	}
-	_, err = f.schedule(f.owner, edited.Hash, tomorrow, new(5))
+	_, err = f.schedule(f.owner, edited.Hash, soon, new(5))
 	if _, ok := errors.AsType[*errs.LegalAffectedUsersMismatchError](err); !ok {
 		t.Errorf("a wrong number: %v", err)
 	}
-	scheduled, err := f.schedule(f.owner, edited.Hash, tomorrow, new(1))
-	if err != nil || scheduled.PublishOn == nil || *scheduled.PublishOn != tomorrow {
+	scheduled, err := f.schedule(f.owner, edited.Hash, soon, new(1))
+	if err != nil || scheduled.PublishOn == nil || *scheduled.PublishOn != soon {
 		t.Fatalf("schedule: %+v, %v", scheduled, err)
 	}
 	must(t, "daily, a day early", f.ops.RunDaily(ctx))
@@ -593,7 +594,7 @@ func TestDraftsRealDB(t *testing.T) {
 		t.Error("an edited draft must come off its schedule")
 	}
 	again := f.draft(t)
-	_, err = f.schedule(f.owner, again.Hash, tomorrow, new(1))
+	_, err = f.schedule(f.owner, again.Hash, soon, new(1))
 	must(t, "schedule again", err)
 	off, err := f.ops.UnscheduleProjectLegalDraft(as(ctx, admin), f.project.ID, models.LegalTerms)
 	if err != nil || off.PublishOn != nil {

@@ -50,6 +50,18 @@ func page(f models.AuditFilter, list func(limit int) ([]models.AuditEntry, error
 	return out, nil
 }
 
+// withoutAdmins hides which of IdentityX's admins acted on a project from the
+// project itself.
+func withoutAdmins(f models.AuditFilter) func(*models.AuditEntryList, error) (*models.AuditEntryList, error) {
+	return func(list *models.AuditEntryList, err error) (*models.AuditEntryList, error) {
+		if err != nil {
+			return nil, err
+		}
+		list.Items = audit.HideAdmins(list.Items, f.ActorID != nil)
+		return list, nil
+	}
+}
+
 // ListPlatformAuditLog is the platform admins' view: the whole log, only its
 // important entries unless the caller asks for the routine ones too. Asking
 // for one action is asking for it whatever its kind.
@@ -73,9 +85,9 @@ func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationI
 	if err != nil {
 		return nil, err
 	}
-	return page(f, func(limit int) ([]models.AuditEntry, error) {
+	return withoutAdmins(f)(page(f, func(limit int) ([]models.AuditEntry, error) {
 		return o.Entries.ListOrganization(ctx, organizationID, f, limit)
-	})
+	}))
 }
 
 // ListProjectAuditLog is a project's view, for its owner and admins: what
@@ -87,9 +99,9 @@ func (o *Operations) ListProjectAuditLog(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	return page(f, func(limit int) ([]models.AuditEntry, error) {
+	return withoutAdmins(f)(page(f, func(limit int) ([]models.AuditEntry, error) {
 		return o.Entries.ListProject(ctx, projectID, f, limit)
-	})
+	}))
 }
 
 // ListMyAuditLog is the caller's own view.

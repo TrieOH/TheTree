@@ -10,6 +10,7 @@ import (
 
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/botcheck"
 	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/config"
 	"IdentityX/internal/domains"
@@ -24,6 +25,7 @@ import (
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
@@ -31,6 +33,7 @@ import (
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keyedhash"
@@ -68,6 +71,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		emailTemplatesRepo := email_templates.NewRepo(q)
 		invitationsRepo := invitations.NewRepo(q)
 		legalRepo := legal_documents.NewRepo(q)
+		moderationRepo := moderation.NewRepo(q) // also who a ban keeps out
 		notificationsRepo := notifications.NewRepo(q)
 		organizationsRepo := organizations.NewRepo(q)
 		oauthProvidersRepo := oauth_providers.NewRepo(q) // also the login states
@@ -95,23 +99,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			ResetTTL:  cfg.EmailResetTokenTTL,
 		})
 
-		// The Key-lifecycle module owns provisioning, rotation and
-		// retirement of every scope's keys: KeyLifetime stamps the expiry,
-		// RefreshTokenLifetime is the retiring grace period,
-		// RotateKeysJobDuration the proactive lead window and job interval.
-		var tokensMgrRef atomic.Pointer[tokens.Manager]
-		announce := announceJWKSChange(d.Jobs)
-		keysMgr := keys.NewManager(cryptoKeysRepo, projectsRepo, keys.Config{
-			KeyLifetime:    cfg.KeyLifetime,
-			RefreshTTL:     cfg.RefreshTokenLifetime,
-			RotateInterval: cfg.RotateKeysJobDuration,
-			Vault:          vault,
-		}, keys.WithOnChange(func(ctx context.Context) {
-			if tm := tokensMgrRef.Load(); tm != nil {
-				tm.InvalidateKeyCache()
-			}
-			announce(ctx)
-		}), keys.WithTx(d.Tx))
+		keysMgr, useTokens := newKeys(cfg, d, cryptoKeysRepo, projectsRepo, vault)
 
 		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
 		legalOps, legalMailer := newLegal(cfg, d, legal_documents.Deps{
@@ -146,14 +134,16 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return err
 		}
 
-		gate := sessiongate.New(legalOps, actionTokens)
+		gate := sessiongate.New(sessiongate.Deps{
+			Projects: legalOps, Bans: moderationRepo, Hasher: hasher, Tokens: actionTokens, ContactEmail: cfg.ContactEmail,
+		})
 		tokensMgr := tokens.NewManager(cryptoKeysRepo, blacklistRepo, actorsRepo, projectsRepo, tokens.Config{
 			Issuer:     cfg.Issuer,
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
 		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
-		tokensMgrRef.Store(tokensMgr)
+		useTokens(tokensMgr)
 
 		// Setup is complete once any actor exists.
 		setupState := setup.NewState(q.HasAnyActor)
@@ -166,12 +156,12 @@ func Build(cfg config.Config) backend.BuildFunc {
 		})
 		transfersOps := transfers.New(transfers.Deps{
 			Transfers: transfersRepo, Projects: projectsRepo, Orgs: organizationsRepo, Notifications: notificationsRepo,
-			Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
+			Bans: moderationRepo, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 		})
 		ops := operations{
 			actors: actors.New(actors.Deps{
 				Actors: actorsRepo, Export: actorsRepo, AuditLog: auditLogRepo, Profiles: profilesRepo, Projects: projectsRepo,
-				Authz: authzSvc, Audit: auditLog,
+				Authz: authzSvc, Audit: auditLog, Gate: gate,
 			}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
@@ -185,7 +175,12 @@ func Build(cfg config.Config) backend.BuildFunc {
 			emailTemplates: email_templates.New(email_templates.Deps{Templates: emailTemplatesRepo, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
 			legalDocuments: legalOps,
-			notifications:  notifications.New(notifications.Deps{Notifications: notificationsRepo}),
+			moderation: newModeration(cfg, d, moderation.Deps{
+				Moderation: moderationRepo, Identities: moderationRepo, Actors: actorsRepo, EmailChanges: authn.NewEmailChangeRepo(q),
+				Projects: projectsRepo, PlatformRoles: platformRolesRepo, Authz: authzSvc, Hasher: hasher, Transfers: transfersOps,
+				Invitations: invitationsOps, Audit: auditLog,
+			}),
+			notifications: notifications.New(notifications.Deps{Notifications: notificationsRepo}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				Providers: oauthProvidersRepo, LoginStates: oauthProvidersRepo, Projects: projectsRepo,
 				External: authnRepo, Actors: actorsRepo, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate,
@@ -205,6 +200,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 				Domains: projectsRepo, DNS: dns, Directory: projectsRepo, Legal: legalOps, Transfers: transfersOps, Vault: vault,
 			}),
+			reports:   newReports(cfg, d, q, authzSvc, auditLog),
 			transfers: transfersOps,
 		}
 		err = prepare(ctx, ops)
@@ -228,6 +224,42 @@ func platformCredentials(cfg config.Config) map[string]oauth.Credentials {
 		"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
 		"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
 	}
+}
+
+// newKeys builds the Key-lifecycle module, which owns provisioning, rotation
+// and retirement of every scope's keys: KeyLifetime stamps the expiry,
+// RefreshTokenLifetime is the retiring grace period, and
+// RotateKeysJobDuration the proactive lead window and job interval. The token
+// manager comes later, and drops its cached keys whenever they change.
+func newKeys(cfg config.Config, d *backend.Deps, cryptoKeysRepo *crypto_keys.Repo, projectsRepo *projects.Repo, vault *crypto.Vault) (mgr *keys.Manager, useTokens func(*tokens.Manager)) {
+	var tokensMgrRef atomic.Pointer[tokens.Manager]
+	announce := announceJWKSChange(d.Jobs)
+	mgr = keys.NewManager(cryptoKeysRepo, projectsRepo, keys.Config{
+		KeyLifetime:    cfg.KeyLifetime,
+		RefreshTTL:     cfg.RefreshTokenLifetime,
+		RotateInterval: cfg.RotateKeysJobDuration,
+		Vault:          vault,
+	}, keys.WithOnChange(func(ctx context.Context) {
+		if tm := tokensMgrRef.Load(); tm != nil {
+			tm.InvalidateKeyCache()
+		}
+		announce(ctx)
+	}), keys.WithTx(d.Tx))
+	return mgr, tokensMgrRef.Store
+}
+
+// newModeration builds the bans and warnings.
+func newModeration(cfg config.Config, d *backend.Deps, deps moderation.Deps) *moderation.Operations {
+	deps.Jobs, deps.Tx, deps.AppName, deps.ContactEmail = d.Jobs, d.Tx, cfg.AppName, cfg.ContactEmail
+	return moderation.New(deps)
+}
+
+// newReports builds what the public reports, with the bot check when it's
+// configured.
+func newReports(cfg config.Config, d *backend.Deps, q *sqlc.Queries, authzSvc *authz.Service, auditLog *audit.Log) *reports.Operations {
+	return reports.New(reports.Deps{
+		Reports: reports.NewRepo(q), Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey), Tx: d.Tx,
+	})
 }
 
 // newLegal builds the legal documents feature and what sends its emails.

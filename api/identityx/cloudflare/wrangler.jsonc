@@ -82,6 +82,8 @@
 		// ticks (ADR-0030), and blocks accounts that missed a deadline to
 		// accept one (ADR-0031). Off until every front shows both checkboxes.
 		"LEGAL_ACCEPTANCE_REQUIRED": "false",
+		// Where people write about a ban or a warning, or for their data.
+		"CONTACT_EMAIL": "contact@trieoh.com",
 		"IDENTITY_X_KEY_LIFETIME": "168h",
 		"ROTATE_KEYS_JOB_DURATION": "24h",
 		"ACCESS_TOKEN_LIFETIME": "1h",
@@ -101,6 +103,9 @@
 	// Credentials are Worker secrets, set one at a time with
 	// `wrangler secret put NAME` and kept across deploys. Listing them makes
 	// `wrangler types` type them without reading a local .dev.vars/.env.
+	//
+	// TURNSTILE_SECRET_KEY is optional, so it isn't listed: with it, a report
+	// needs a bot check (ADR-0033).
 	"secrets": {
 		"required": [
 			"IDX_POSTGRES_HOST",

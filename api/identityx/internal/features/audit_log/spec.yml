@@ -91,8 +91,9 @@ paths:
       summary: List a project's audit log
       description: |
         Entries about the project, including its users' sign-ups and logins.
-        What a member does elsewhere in IdentityX is never here. The caller
-        must be an admin or owner of the project.
+        What a member does elsewhere in IdentityX is never here. What
+        IdentityX's admins do to the project, like a ban, shows as done by the
+        system. The caller must be an admin or owner of the project.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -225,6 +226,8 @@ components:
         - user.deactivated
         - user.reactivated
         - user.deleted
+        - user.banned
+        - user.unbanned
         - organization.created
         - organization.updated
         - organization.transferred
@@ -250,6 +253,11 @@ components:
         - project.domain_removed
         - project.domain_verified
         - project.domain_unverified
+        - project.banned
+        - project.unbanned
+        - project.warned
+        - report.received
+        - report.handled
         - invitation.created
         - invitation.resent
         - invitation.revoked
@@ -287,7 +295,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: string
-      enum: [user, organization, project, invitation, api_key, oauth_provider, email_template, profile_schema, legal_document]
+      enum: [user, organization, project, invitation, api_key, oauth_provider, email_template, profile_schema, legal_document, report]
 
     AuditOutcome:
       x-go-type: models.AuditOutcome

@@ -29,6 +29,9 @@ type TransferRepo interface {
 	// CancelOf cancels what is pending of a project, or of an organization,
 	// its projects and the projects offered to it, and returns the ids.
 	CancelOf(ctx context.Context, projectID, organizationID *uuid.UUID) ([]uuid.UUID, error)
+	// CancelOfBanned cancels what the person was offered, and what they
+	// offered of their personal projects, and returns the ids.
+	CancelOfBanned(ctx context.Context, actorID uuid.UUID) ([]uuid.UUID, error)
 	// Expire ends what nobody answered in time, and returns the ids.
 	Expire(ctx context.Context) ([]uuid.UUID, error)
 }

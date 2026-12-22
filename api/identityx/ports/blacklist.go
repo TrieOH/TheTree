@@ -16,5 +16,8 @@ type BlacklistRepo interface {
 	GetByTargetAndType(ctx context.Context, target string, entryType models.BlacklistEntryType) (*models.BlacklistEntry, error)
 	// ListActiveForVerify returns active blacklist entries matching any of
 	// tokenTargets (type "token") or actorTarget (type "actor") in one query.
+	// The actor's bans are among them, as type "actor", and those that close
+	// its project as type "project", with the actor as the target. Entries
+	// only have their type, target and time.
 	ListActiveForVerify(ctx context.Context, tokenTargets []string, actorTarget string) ([]models.BlacklistEntry, error)
 }

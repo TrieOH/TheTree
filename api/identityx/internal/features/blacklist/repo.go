@@ -7,6 +7,9 @@ import (
 	"IdentityX/ports"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 
@@ -94,9 +97,15 @@ func (repo *Repo) GetByTargetAndType(ctx context.Context, target string, entryTy
 }
 
 func (repo *Repo) ListActiveForVerify(ctx context.Context, tokenTargets []string, actorTarget string) ([]models.BlacklistEntry, error) {
-	targets := make([]string, 0, len(tokenTargets)+1)
-	targets = append(targets, tokenTargets...)
-	targets = append(targets, actorTarget)
-	sqlcEntries, err := repo.db(ctx).ListActiveBlacklistEntriesForVerify(ctx, targets)
-	return database.Many(sqlcEntries, err, repo.dbe, mapEntry)
+	actorID, err := uuid.Parse(actorTarget)
+	if err != nil {
+		return nil, fmt.Errorf("%w: subject is not an id", errs.ErrInvalidToken)
+	}
+	rows, err := repo.db(ctx).ListActiveBlacklistEntriesForVerify(ctx, sqlc.ListActiveBlacklistEntriesForVerifyParams{
+		Targets: append(slices.Clone(tokenTargets), actorTarget),
+		ActorID: &actorID,
+	})
+	return database.Many(rows, err, repo.dbe, func(src sqlc.ListActiveBlacklistEntriesForVerifyRow) models.BlacklistEntry {
+		return models.BlacklistEntry{Type: models.BlacklistEntryType(src.Type), Target: src.Target, CreatedAt: src.CreatedAt}
+	})
 }

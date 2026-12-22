@@ -59,7 +59,10 @@ paths:
 
         While the project's owner is late in accepting the project agreement,
         this answers 403 project-agreement-overdue, as a login does, and
-        creates no account.
+        creates no account. A banned project does the same with 403
+        project-banned. A banned person gets 403 account-banned, whether the
+        provider account or its email is what the ban names, and even after
+        their account was deleted.
       security: []
       parameters:
         - name: provider
@@ -83,7 +86,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [project-agreement-overdue, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
+      x-problems: [project-agreement-overdue, project-banned, account-banned, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued
@@ -163,7 +166,9 @@ paths:
         provider account. A provider account already linked to another
         account in this scope is refused (409), as is a second account of a
         provider the caller already linked. Linking the provider account
-        the caller already has is a no-op that refreshes its tokens.
+        the caller already has is a no-op that refreshes its tokens. The
+        provider account of somebody banned from the scope answers 403
+        account-banned.
       security:
         - bearerAuth: []
       parameters:
@@ -179,7 +184,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/LinkIdentityRequest'
-      x-problems: [human-only, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, provider-disabled, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, identity-linked-to-another-account, provider-already-linked, external-identity-taken, not-found]
+      x-problems: [human-only, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, provider-disabled, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, identity-linked-to-another-account, provider-already-linked, external-identity-taken, account-banned, not-found]
       responses:
         '201':
           description: Provider linked

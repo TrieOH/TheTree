@@ -54,7 +54,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AcceptTransferRequest'
-      x-problems: [not-found, human-only, transfer-not-pending, legal-acceptance-required, legal-version-outdated, legal-already-accepted, not-org-member, transfer-already-pending]
+      x-problems: [not-found, human-only, transfer-not-pending, legal-acceptance-required, legal-version-outdated, legal-already-accepted, not-org-member, transfer-already-pending, owner-unavailable]
       responses:
         '200':
           description: The transfer, accepted
@@ -227,3 +227,11 @@ components:
         description: "The transfer was answered, cancelled or expired, or it can't be completed any more."
         error: ErrTransferNotPending
         detail: "this transfer doesn't wait for an answer any more; the owner can start another"
+    OwnerUnavailable:
+      x-problem:
+        slug: owner-unavailable
+        status: 409
+        title: Owner Unavailable
+        description: "The person who would own it can't take anything over right now."
+        error: ErrOwnerUnavailable
+        detail: "the person who would own this can't take it over right now; choose somebody else"

@@ -113,7 +113,7 @@ func TestOnlyFailedLoginsCount(t *testing.T) {
 			}
 		}
 	}
-	if len(l.onAccount.used)+len(l.onAny.used)+len(l.failures) != 0 {
+	if l.onAccount.Len()+l.onAny.Len()+len(l.failures) != 0 {
 		t.Error("logins that didn't fail left something behind")
 	}
 }
@@ -141,7 +141,7 @@ func TestOldFailuresAreSwept(t *testing.T) {
 		l.report(stranger, victim)
 		time.Sleep(failuresExpire)
 		login(t, l, owner, victim, nil)
-		if n := len(l.onAccount.used) + len(l.onAny.used) + len(l.failures) + len(l.reported); n != 0 {
+		if n := l.onAccount.Len() + l.onAny.Len() + len(l.failures) + len(l.reported); n != 0 {
 			t.Errorf("%d entries left", n)
 		}
 	})

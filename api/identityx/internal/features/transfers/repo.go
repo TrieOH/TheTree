@@ -81,6 +81,11 @@ func (repo *Repo) CancelOf(ctx context.Context, projectID, organizationID *uuid.
 	return ids, repo.dbe(err)
 }
 
+func (repo *Repo) CancelOfBanned(ctx context.Context, actorID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := repo.db(ctx).CancelTransfersOfBanned(ctx, actorID)
+	return ids, repo.dbe(err)
+}
+
 func (repo *Repo) Expire(ctx context.Context) ([]uuid.UUID, error) {
 	ids, err := repo.db(ctx).ExpireOwnershipTransfers(ctx)
 	return ids, repo.dbe(err)

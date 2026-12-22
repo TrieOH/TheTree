@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/ratebucket"
 
 	"github.com/TrieOH/ts/kit/httpserver"
 )
@@ -28,8 +29,8 @@ import (
 // and a restart forgets it.
 type loginLimit struct {
 	mu        sync.Mutex
-	onAccount buckets[clientAccount]
-	onAny     buckets[string]
+	onAccount *ratebucket.Buckets[clientAccount]
+	onAny     *ratebucket.Buckets[string]
 	failures  map[account]failures
 	// reported is when a refusal was last reported (see report).
 	reported  map[clientAccount]time.Time
@@ -66,8 +67,8 @@ type failures struct {
 
 func newLoginLimit() *loginLimit {
 	return &loginLimit{
-		onAccount: buckets[clientAccount]{size: 10, every: 30 * time.Second, used: map[clientAccount]bucket{}},
-		onAny:     buckets[string]{size: 50, every: 5 * time.Second, used: map[string]bucket{}},
+		onAccount: ratebucket.New[clientAccount](10, 30*time.Second),
+		onAny:     ratebucket.New[string](50, 5*time.Second),
 		failures:  map[account]failures{},
 		reported:  map[clientAccount]time.Time{},
 	}
@@ -102,11 +103,11 @@ func (l *loginLimit) take(key clientAccount) (wait time.Duration, ok bool) {
 	defer l.mu.Unlock()
 	now := time.Now()
 	l.sweep(now)
-	if !l.onAccount.take(key, now) {
+	if !l.onAccount.Take(key, now) {
 		return 0, false
 	}
-	if !l.onAny.take(key.client, now) {
-		l.onAccount.giveBack(key, now)
+	if !l.onAny.Take(key.client, now) {
+		l.onAccount.GiveBack(key, now)
 		return 0, false
 	}
 	f := l.failures[key.account]
@@ -127,7 +128,7 @@ func (l *loginLimit) report(client string, acc account) bool {
 	defer l.mu.Unlock()
 	now := time.Now()
 	key := clientAccount{client: client, account: acc}
-	if l.onAccount.left(key, now) >= 1 {
+	if l.onAccount.Left(key, now) >= 1 {
 		key.account = account{}
 	}
 	last, ok := l.reported[key]
@@ -143,8 +144,8 @@ func (l *loginLimit) done(key clientAccount, err error) {
 	defer l.mu.Unlock()
 	now := time.Now()
 	if !errors.Is(err, errs.ErrInvalidCredentials) {
-		l.onAccount.giveBack(key, now)
-		l.onAny.giveBack(key.client, now)
+		l.onAccount.GiveBack(key, now)
+		l.onAny.GiveBack(key.client, now)
 		return
 	}
 	f := l.failures[key.account]
@@ -161,8 +162,8 @@ func (l *loginLimit) sweep(now time.Time) {
 		return
 	}
 	l.lastSweep = now
-	l.onAccount.sweep(now)
-	l.onAny.sweep(now)
+	l.onAccount.Sweep(now)
+	l.onAny.Sweep(now)
 	for acc, f := range l.failures {
 		if now.Sub(f.last) >= failuresExpire {
 			delete(l.failures, acc)
@@ -171,53 +172,6 @@ func (l *loginLimit) sweep(now time.Time) {
 	for key, at := range l.reported {
 		if now.Sub(at) >= reportEvery {
 			delete(l.reported, key)
-		}
-	}
-}
-
-// buckets holds size attempts per key, refilled one at a time. A key that
-// isn't in used has them all.
-type buckets[K comparable] struct {
-	size  float64
-	every time.Duration
-	used  map[K]bucket
-}
-
-type bucket struct {
-	left float64
-	at   time.Time
-}
-
-func (b *buckets[K]) left(key K, now time.Time) float64 {
-	u, ok := b.used[key]
-	if !ok {
-		return b.size
-	}
-	return min(b.size, u.left+float64(now.Sub(u.at))/float64(b.every))
-}
-
-func (b *buckets[K]) take(key K, now time.Time) bool {
-	left := b.left(key, now)
-	if left < 1 {
-		return false
-	}
-	b.used[key] = bucket{left: left - 1, at: now}
-	return true
-}
-
-func (b *buckets[K]) giveBack(key K, now time.Time) {
-	left := b.left(key, now) + 1
-	if left >= b.size {
-		delete(b.used, key)
-		return
-	}
-	b.used[key] = bucket{left: left, at: now}
-}
-
-func (b *buckets[K]) sweep(now time.Time) {
-	for key := range b.used {
-		if b.left(key, now) >= b.size {
-			delete(b.used, key)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
@@ -27,6 +28,8 @@ type Deps struct {
 	Projects ports.ProjectRepo
 	Authz    *authz.Service
 	Audit    *audit.Log
+	// Gate refuses the email of a banned person. Nil lets everybody through.
+	Gate *sessiongate.Gate
 }
 
 type Operations struct{ Deps }
@@ -57,6 +60,12 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 
 	if payload.Type != models.HumanActorType && payload.AuthMethod == models.PasswordAuthMethod {
 		return nil, errs.ErrPasswordOnlyForHumans
+	}
+	if payload.Type == models.HumanActorType && payload.Email != nil {
+		err = o.Gate.CheckEmail(ctx, payload.ProjectID, *payload.Email)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	actor := models.Actor{

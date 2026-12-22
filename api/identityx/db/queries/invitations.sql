@@ -222,3 +222,11 @@ SET status = 'expired'
 WHERE status = 'pending'
   AND expires_at <= NOW()
 RETURNING id, target_kind;
+
+-- name: RevokeInvitationsSentBy :many
+UPDATE invitations
+SET status       = 'revoked',
+    responded_at = NOW()
+WHERE invited_by = @actor_id
+  AND status = 'pending'
+RETURNING id, target_kind;

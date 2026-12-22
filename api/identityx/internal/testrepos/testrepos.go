@@ -21,6 +21,7 @@ import (
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
@@ -47,6 +48,7 @@ type Repos struct {
 	CryptoKeys         *crypto_keys.Repo
 	EmailTemplates     *email_templates.Repo
 	Invitations        *invitations.Repo
+	Moderation         *moderation.Repo
 	Notifications      *notifications.Repo
 	Organizations      *organizations.Repo
 	OAuthProviders     *oauth_providers.Repo
@@ -72,6 +74,7 @@ func New(q *sqlc.Queries) *Repos {
 		CryptoKeys:         crypto_keys.NewRepo(q),
 		EmailTemplates:     email_templates.NewRepo(q),
 		Invitations:        invitations.NewRepo(q),
+		Moderation:         moderation.NewRepo(q),
 		Notifications:      notifications.NewRepo(q),
 		Organizations:      organizations.NewRepo(q),
 		OAuthProviders:     oauth_providers.NewRepo(q),
@@ -109,7 +112,7 @@ func (r *Repos) LegalOps(tx database.TxRunner, log *audit.Log) *legal_documents.
 func (r *Repos) TransferOps(tx database.TxRunner, log *audit.Log, legal *legal_documents.Operations) *transfers.Operations {
 	return transfers.New(transfers.Deps{
 		Transfers: r.Transfers, Projects: r.Projects, Orgs: r.Organizations, Notifications: r.Notifications,
-		Legal: legal, Authz: authz.New(r.Organizations, r.Projects, r.PlatformRoles), Audit: log, Tx: tx,
+		Bans: r.Moderation, Legal: legal, Authz: authz.New(r.Organizations, r.Projects, r.PlatformRoles), Audit: log, Tx: tx,
 	})
 }
 

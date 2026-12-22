@@ -296,3 +296,10 @@ func (r *Repo) ExpirePending(ctx context.Context) ([]models.ExpiredInvitation, e
 	}
 	return out, nil
 }
+
+func (r *Repo) RevokeSentBy(ctx context.Context, actorID uuid.UUID) ([]models.ExpiredInvitation, error) {
+	rows, err := r.db(ctx).RevokeInvitationsSentBy(ctx, actorID)
+	return database.Many(rows, err, r.dbe, func(src sqlc.RevokeInvitationsSentByRow) models.ExpiredInvitation {
+		return models.ExpiredInvitation{ID: src.ID, TargetKind: models.InvitationTargetKind(src.TargetKind)}
+	})
+}

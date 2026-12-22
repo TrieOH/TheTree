@@ -395,6 +395,7 @@ INNER JOIN organizations o ON o.id = p.organization_id
 LEFT JOIN projects pr
     ON pr.organization_id = o.id
    AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM blocked_projects bp WHERE bp.project_id = pr.id)
 WHERE p.handle = @handle
   AND p.organization_id IS NOT NULL
   AND o.deleted_at IS NULL
@@ -430,6 +431,7 @@ LEFT JOIN projects pr
    AND pr.organization_id IS NULL
    AND pr.show_on_profile
    AND pr.deleted_at IS NULL AND pr.deactivated_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM blocked_projects bp WHERE bp.project_id = pr.id)
 WHERE p.handle = @handle
   AND a.project_id IS NULL
   AND a.deleted_at IS NULL

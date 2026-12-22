@@ -1,0 +1,293 @@
+# The reports feature's operations, and the components and problems only they
+# use: what the public reports about a project (ADR-0033). api-spec.yml
+# imports the paths; tools/problemgen bundles everything into
+# api-spec.gen.yml.
+paths:
+  /reports:
+    post:
+      tags: [moderation]
+      operationId: reportProject
+      summary: Report a project
+      description: |
+        For anybody, without signing in. Name the project by `project_id` or
+        by its `website`. The answer is the same whether or not that is a
+        project of IdentityX. The report goes to IdentityX's admins. The
+        project never learns that it was reported, or by whom.
+
+        A report never bans anything by itself. It's deleted after 2 years,
+        with the contact email.
+
+        Each address can send 5 reports, then one more every 10 minutes. When
+        your server makes this call, all your users share its address: send
+        the user's in `X-Client-IP` and a platform API key in
+        `X-Client-IP-Key`, as for a login to IdentityX. Once IdentityX has a
+        bot check configured, `bot_check_token` is required.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportProjectRequest'
+            example:
+              website: https://shop.example.com
+              reason: scam
+              details: They took my payment and never answered.
+      x-problems: [rate-limited, invalid-domain, bot-check-failed, bot-check-unavailable]
+      responses:
+        '204':
+          description: Received
+    get:
+      tags: [moderation]
+      operationId: listReports
+      x-scope: platform-only
+      summary: List the reports
+      description: |
+        One page of what was reported, newest first, for platform admins.
+        `details`, `website` and `contact_email` are what a stranger typed:
+        show them as plain text, and don't turn them into links.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only reports in this status.
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: reason
+          in: query
+          required: false
+          description: Only reports for this reason.
+          schema:
+            $ref: '#/components/schemas/ReportReason'
+        - name: project_id
+          in: query
+          required: false
+          description: Only reports of this project.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page. Omit for the first.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: limit
+          in: query
+          required: false
+          description: Reports per page (default 50, max 200).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: One page of reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportList'
+
+  /reports/{report_id}:
+    get:
+      tags: [moderation]
+      operationId: getReport
+      x-scope: platform-only
+      summary: Get a report
+      description: For platform admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+    patch:
+      tags: [moderation]
+      operationId: handleReport
+      x-scope: platform-only
+      summary: Set a report's status
+      description: |
+        For platform admins. `note` is for the other admins, and stays as it
+        was when it's left out. To act on the project, warn or ban it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandleReportRequest'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+
+components:
+  parameters:
+    ReportID:
+      name: report_id
+      in: path
+      required: true
+      description: Report ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    ReportReason:
+      x-go-type: models.ReportReason
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [targets_minors, scam, illegal_content, privacy, impersonation, other]
+
+    ReportStatus:
+      x-go-type: models.ReportStatus
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [open, reviewing, resolved, dismissed]
+
+    ReportProjectRequest:
+      type: object
+      required: [reason]
+      properties:
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The project's id, as its public page has it.
+        website:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=2048"
+          type: [ string, "null" ]
+          maxLength: 2048
+          description: A website or a page of it. Only its host is kept.
+        reason:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=targets_minors scam illegal_content privacy impersonation other"
+          $ref: '#/components/schemas/ReportReason'
+        details:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=4000"
+          type: [ string, "null" ]
+          maxLength: 4000
+          description: What happened, in plain text.
+        contact_email:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,email,max=254"
+          x-go-type: string
+          type: [ string, "null" ]
+          format: email
+          maxLength: 254
+          description: Where IdentityX may ask for more. Only its admins see it.
+        bot_check_token:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=2048"
+          type: [ string, "null" ]
+          maxLength: 2048
+          description: The token of the Cloudflare Turnstile widget.
+      description: Request body for a report. One of `project_id` and `website` is required.
+
+    HandleReportRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=open reviewing resolved dismissed"
+          $ref: '#/components/schemas/ReportStatus'
+        note:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=4000"
+          type: [ string, "null" ]
+          maxLength: 4000
+      description: Request body for handling a report.
+
+    Report:
+      x-go-type: models.Report
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, project_id, project_name, website, reason, details, contact_email, status, note, handled_by, handled_at, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: |
+            The project named, or the one whose verified domain the website
+            is. Null when the website matched none.
+        project_name:
+          type: [ string, "null" ]
+          description: Null when there is no such project.
+        website:
+          type: [ string, "null" ]
+          description: The host reported.
+        reason:
+          $ref: '#/components/schemas/ReportReason'
+        details:
+          type: string
+          description: Plain text a stranger typed. Never render it as HTML.
+        contact_email:
+          type: [ string, "null" ]
+          description: What the reporter typed. Nothing proves it's theirs.
+        status:
+          $ref: '#/components/schemas/ReportStatus'
+        note:
+          type: string
+          description: What the admins wrote about it, in plain text.
+        handled_by:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Who set the status last. Null while nobody has.
+        handled_at:
+          type: [ string, "null" ]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      description: A report about a project. Mirrors `models.Report`.
+
+    ReportList:
+      x-go-type: models.ReportList
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Pass it as `cursor` to get the next page; null on the last one.
+      description: One page of reports. Mirrors `models.ReportList`.
+
+    BotCheckFailed:
+      x-problem:
+        slug: bot-check-failed
+        status: 403
+        title: Bot Check Failed
+        description: "The bot check's token is missing, used or expired."
+        error: ErrBotCheckFailed
+        detail: "send the token of a bot check that was just completed as bot_check_token; each token works once, for a few minutes"
+    BotCheckUnavailable:
+      x-problem:
+        slug: bot-check-unavailable
+        status: 503
+        title: Bot Check Unavailable
+        description: "The bot check couldn't be verified right now."
+        error: ErrBotCheckUnavailable
+        detail: "the bot check couldn't be verified right now; try again in a moment"

@@ -468,7 +468,8 @@ func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason s
 }
 
 // CheckSessionsNotEnded refuses a proof of the account from before its
-// sessions were last ended, for a token this manager didn't sign.
+// sessions were last ended, for a token this manager didn't sign. A ban of
+// the account refuses it too, but not one of its project.
 func (m *Manager) CheckSessionsNotEnded(ctx context.Context, actorID uuid.UUID, provenAt time.Time) error {
 	return m.checkRevoked(ctx, nil, actorID, provenAt)
 }
@@ -492,8 +493,8 @@ func (m *Manager) MintAfterSessionEnd(ctx context.Context, actor *models.Actor) 
 }
 
 // ensureNotRevoked checks token revocation (jti, and access_jti for refresh
-// tokens) and actor-wide session cutoffs (EndSessions) in a single database
-// query. iat holds whole seconds, so the actor cutoff is rounded up: every
+// tokens), actor-wide session cutoffs (EndSessions) and bans in a single
+// database query. iat holds whole seconds, so the actor cutoff is rounded up: every
 // token signed in the cutoff's second is rejected, even a login right after
 // the reset, which must sign in again a second later.
 func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error {
@@ -520,6 +521,13 @@ func (m *Manager) checkRevoked(ctx context.Context, tokenTargets []string, actor
 			if slices.Contains(tokenTargets, entry.Target) {
 				return errs.ErrTokenRevoked
 			}
+		case models.BlacklistEntryTypeProject:
+			// The users of a banned project may still take their data and
+			// leave, so this only ends sessions.
+			if tokenTargets == nil {
+				continue
+			}
+			fallthrough
 		case models.BlacklistEntryTypeActor:
 			if entry.Target == actorTarget && !issuedAt.After(entry.CreatedAt.Truncate(time.Second)) {
 				return errs.ErrTokenRevoked

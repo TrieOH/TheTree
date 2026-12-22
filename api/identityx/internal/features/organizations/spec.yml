@@ -168,7 +168,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TransferOrganizationOwnershipRequest'
-      x-problems: [cannot-transfer-to-self, not-org-member, transfer-already-pending, insufficient-role, not-found]
+      x-problems: [cannot-transfer-to-self, not-org-member, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
       responses:
         '200':
           description: Ownership transferred, or offered to the new owner

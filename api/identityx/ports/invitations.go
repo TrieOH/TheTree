@@ -25,6 +25,8 @@ type InvitationRepo interface {
 	Accept(ctx context.Context, id, acceptedBy uuid.UUID) (*models.Invitation, error)
 	Decline(ctx context.Context, id uuid.UUID) (*models.Invitation, error)
 	ListPendingForEmail(ctx context.Context, email string) ([]models.PendingInvitationTarget, error)
+	// RevokeSentBy revokes the pending invitations the actor sent.
+	RevokeSentBy(ctx context.Context, actorID uuid.UUID) ([]models.ExpiredInvitation, error)
 	ExpirePending(ctx context.Context) ([]models.ExpiredInvitation, error)
 }
 
