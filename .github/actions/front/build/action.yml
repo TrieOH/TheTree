@@ -24,7 +24,8 @@ runs:
         DIR: ${{ inputs.dir }}
       run: |
         set -euo pipefail
-        bun --bun run --filter "$PACKAGE" build
+        # Keep Vite on Node for the Cloudflare plugin's build tooling.
+        bun run --filter "$PACKAGE" build
         "$GITHUB_WORKSPACE/.github/scripts/metric" front/build dist_bytes "$(du -sb "$DIR/dist" | cut -f1)"
         # what was built; also keeps the artifact rooted at $DIR when
         # .wrangler/deploy doesn't exist (Pages builds)
