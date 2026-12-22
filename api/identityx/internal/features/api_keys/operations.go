@@ -191,13 +191,29 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action:    models.AuditAPIKeyRevoked,
-			Target:    &key.ID,
-			ProjectID: &projectID,
-			Before:    audit.Fields{"name": key.Name, "subject_id": key.SubjectID},
-		})
+		return o.Audit.Record(ctx, keyRevoked(key, &projectID))
 	})
+}
+
+// keyCreated is a new key of a project, or of the platform when projectID is
+// nil.
+func keyCreated(key *models.APIKey, projectID *uuid.UUID) audit.Event {
+	return audit.Event{
+		Action:    models.AuditAPIKeyCreated,
+		Target:    &key.ID,
+		ProjectID: projectID,
+		After:     audit.Fields{"name": key.Name, "subject_id": key.SubjectID, "expires_at": key.ExpiresAt},
+	}
+}
+
+// keyRevoked is keyCreated's other end.
+func keyRevoked(key *models.APIKey, projectID *uuid.UUID) audit.Event {
+	return audit.Event{
+		Action:    models.AuditAPIKeyRevoked,
+		Target:    &key.ID,
+		ProjectID: projectID,
+		Before:    audit.Fields{"name": key.Name, "subject_id": key.SubjectID},
+	}
 }
 
 // CreatePlatformAPIKey mints a key of the platform itself, for a server of
@@ -235,7 +251,10 @@ func (o *Operations) CreatePlatformAPIKey(ctx context.Context, name string, expi
 			ExpiresAt:     expiresAt,
 			CreatedBy:     ident.Sub.ID,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, keyCreated(created, nil))
 	})
 	if err != nil {
 		return nil, err
@@ -263,8 +282,13 @@ func (o *Operations) RevokePlatformAPIKey(ctx context.Context, apiKeyID uuid.UUI
 	if err != nil {
 		return err
 	}
-	_, err = o.APIKeys.RevokePlatform(ctx, apiKeyID)
-	return err
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		key, err := o.APIKeys.RevokePlatform(ctx, apiKeyID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, keyRevoked(key, nil))
+	})
 }
 
 // requireKeySubject limits whom a key can be minted for besides the caller:
@@ -332,12 +356,7 @@ func (o *Operations) createInternal(ctx context.Context, project models.Project,
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action:    models.AuditAPIKeyCreated,
-			Target:    &created.ID,
-			ProjectID: &project.ID,
-			After:     audit.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt},
-		})
+		return o.Audit.Record(ctx, keyCreated(created, &project.ID))
 	})
 	if err != nil {
 		return nil, nil, err

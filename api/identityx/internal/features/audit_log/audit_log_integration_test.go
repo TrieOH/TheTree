@@ -516,6 +516,54 @@ func TestProjectLifecycleEntriesRealDB(t *testing.T) {
 	}
 }
 
+// TestPlatformKeyEntriesRealDB — a platform key belongs to no project, so
+// only the platform's view shows it.
+func TestPlatformKeyEntriesRealDB(t *testing.T) {
+	f := newFixture(t)
+	admin := f.user(t, "admin", nil)
+	_, err := f.r.PlatformRoles.Give(t.Context(), admin.ID, models.PlatformRoleSuperAdmin, nil)
+	must(t, "make admin", err)
+	created, err := f.apiKeys.CreatePlatformAPIKey(as(t, admin), "website", nil)
+	must(t, "create key", err)
+	must(t, "revoke key", f.apiKeys.RevokePlatformAPIKey(as(t, admin), created.Key.ID))
+
+	got := mustList(t)(f.views.ListPlatformAuditLog(as(t, admin), models.ListPlatformAuditLogInput{}))
+	if want := []models.AuditAction{models.AuditAPIKeyRevoked, models.AuditAPIKeyCreated}; !slices.Equal(actions(got), want) {
+		t.Fatalf("got %v, want %v", actions(got), want)
+	}
+	for _, e := range got.Items {
+		if !e.Important || e.ProjectID != nil || e.ActorID == nil || *e.ActorID != admin.ID || e.TargetID == nil || *e.TargetID != created.Key.ID {
+			t.Errorf("entry = %+v", e)
+		}
+	}
+	var raw string
+	must(t, "dump", f.pool.QueryRow(t.Context(), `SELECT string_agg(a::text, ' ') FROM audit_log a`).Scan(&raw))
+	if !strings.Contains(raw, "website") || strings.Contains(raw, created.RawKey) {
+		t.Fatalf("the entries must name the key and never hold it: %s", raw)
+	}
+
+	// Without its entry, neither change happens.
+	kept, err := f.apiKeys.CreatePlatformAPIKey(as(t, admin), "kept", nil)
+	must(t, "create key", err)
+	_, err = f.pool.Exec(t.Context(), `ALTER TABLE audit_log RENAME TO audit_log_gone`)
+	must(t, "break the log", err)
+	t.Cleanup(func() {
+		_, err := f.pool.Exec(context.WithoutCancel(t.Context()), `ALTER TABLE audit_log_gone RENAME TO audit_log`)
+		must(t, "mend the log", err)
+	})
+	_, err = f.apiKeys.CreatePlatformAPIKey(as(t, admin), "never", nil)
+	if err == nil {
+		t.Error("a key was created without its entry")
+	}
+	err = f.apiKeys.RevokePlatformAPIKey(as(t, admin), kept.Key.ID)
+	if err == nil {
+		t.Error("a key was revoked without its entry")
+	}
+	if _, ok := f.apiKeys.KeyProject(t.Context(), kept.RawKey); !ok {
+		t.Error("the refused revocation stopped the key")
+	}
+}
+
 func TestEntriesSurviveDeletionRealDB(t *testing.T) {
 	f := newFixture(t)
 	admin := f.user(t, "admin", nil)

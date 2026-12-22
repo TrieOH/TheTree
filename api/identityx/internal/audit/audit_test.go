@@ -14,6 +14,7 @@ import (
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
@@ -203,6 +204,31 @@ func TestActorComesFromTheContext(t *testing.T) {
 			same := func(a, b *uuid.UUID) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 			if e.ActorKind != tc.kind || !same(e.ActorID, tc.want) || !same(e.APIKeyID, tc.wantKey) || (e.IP != nil) != tc.wantIP {
 				t.Fatalf("got kind=%s actor=%v key=%v ip=%v", e.ActorKind, e.ActorID, e.APIKeyID, e.IP)
+			}
+		})
+	}
+}
+
+// A project's server names its users' IPs, not those of whoever else acts in
+// the project.
+func TestANamedIPCountsForTheKeysOwnUsers(t *testing.T) {
+	project, id := uuid.New(), uuid.New()
+	request := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.50", Project: project.String(), IP: "198.51.100.4"})
+	as := func(of *uuid.UUID) context.Context {
+		return models.WithIdentity(request, &models.Identity{Sub: models.Subject{ID: id, Type: models.HumanActorType, ProjectID: of}})
+	}
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"a login to the project":     {request, "198.51.100.4"},
+		"the project's user":         {as(&project), "198.51.100.4"},
+		"its admin, of the platform": {as(nil), "192.0.2.50"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := observe(t, tc.ctx, Event{Action: models.AuditUserLogin, ProjectID: &project})
+			if e.IP == nil || *e.IP != tc.want {
+				t.Fatalf("IP = %v, want %s", e.IP, tc.want)
 			}
 		})
 	}

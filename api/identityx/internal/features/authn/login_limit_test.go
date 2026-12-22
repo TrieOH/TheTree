@@ -138,10 +138,39 @@ func TestOldFailuresAreSwept(t *testing.T) {
 		for range 50 {
 			login(t, l, stranger, account{email: uuid.New().String()}, errs.ErrInvalidCredentials)
 		}
+		l.report(stranger, victim)
 		time.Sleep(failuresExpire)
 		login(t, l, owner, victim, nil)
-		if n := len(l.onAccount.used) + len(l.onAny.used) + len(l.failures); n != 0 {
+		if n := len(l.onAccount.used) + len(l.onAny.used) + len(l.failures) + len(l.reported); n != 0 {
 			t.Errorf("%d entries left", n)
+		}
+	})
+}
+
+// Whatever is sent after an address ran out, few refusals are reported.
+func TestFewRefusalsAreReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLoginLimit()
+		reported := func(acc func() account) (n int) {
+			for range 500 {
+				_, refused := login(t, l, stranger, acc(), errs.ErrInvalidCredentials)
+				if refused && l.report(stranger, acc()) {
+					n++
+				}
+			}
+			return n
+		}
+		same := func() account { return victim }
+		anyone := func() account { return account{email: uuid.New().String()} }
+		if n := reported(same); n != 1 {
+			t.Errorf("reported %d refusals on one account, want 1", n)
+		}
+		if n := reported(anyone); n != 1 {
+			t.Errorf("reported %d refusals across accounts, want 1", n)
+		}
+		time.Sleep(reportEvery)
+		if n := reported(same); n != 1 {
+			t.Errorf("reported %d refusals a while later, want 1", n)
 		}
 	})
 }

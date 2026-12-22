@@ -6,6 +6,7 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
+	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/tokens"
@@ -182,9 +183,9 @@ func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordI
 	return out, nil
 }
 
-// PostLogin checks a password and opens a session. Failed logins are held
-// back per address and per account (loginLimit).
-func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (tokens *models.UserTokensOutput, err error) {
+// PostLogin signs a human in with their password. Failed logins are held back
+// per address and per account (loginLimit).
+func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
 	if in.ProjectID != nil {
@@ -197,22 +198,26 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 		return o.login(ctx, in)
 	}
 
-	// A server names its users' IPs with a key of the scope they log in to:
-	// the project, or the platform.
-	acc, scope := account{email: in.Email}, models.PlatformKeyScope
+	acc, client := account{email: in.Email}, clientinfo.LimitKey(ctx, in.ProjectID)
 	if in.ProjectID != nil {
-		acc.project, scope = *in.ProjectID, in.ProjectID.String()
+		acc.project = *in.ProjectID
 	}
-	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(scope), acc)
+	done, err := o.logins.admit(ctx, client, acc)
+	if errors.Is(err, httpserver.ErrRateLimited) && o.Audit != nil && o.logins.report(client, acc) {
+		// Not before answering: looking the account up would slow the refusal
+		// down, and by how much would tell whether it exists.
+		go o.recordRefusedLogin(context.WithoutCancel(ctx), in)
+	}
 	if err != nil {
 		return nil, err
 	}
-	tokens, err = o.login(ctx, in)
+	tokens, err := o.login(ctx, in)
 	done(err)
 	return tokens, err
 }
 
-// login is PostLogin without the limit. in.Email is already normalized.
+// login is PostLogin without the limit, and records the login or the wrong
+// password. in.Email is already normalized.
 func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
 	actor, err := o.Actors.GetByEmail(ctx, in.Email, in.ProjectID)
 	if errors.Is(err, database.ErrNotFound) {
@@ -246,6 +251,23 @@ func failedLogin(accountID, projectID *uuid.UUID) audit.Event {
 		Failed:    true,
 		After:     audit.Fields{"method": models.PasswordAuthMethod},
 	}
+}
+
+// recordRefusedLogin records a login the limit refused, as a failed login of
+// the account it named, if there is one.
+func (o *Operations) recordRefusedLogin(ctx context.Context, in models.IDXLoginInput) {
+	lookup, cancel := context.WithTimeout(ctx, refusedLookupTimeout)
+	defer cancel()
+	var accountID *uuid.UUID
+	actor, err := o.Actors.GetByEmail(lookup, in.Email, in.ProjectID)
+	if err == nil {
+		accountID = &actor.ID
+	} else if !errors.Is(err, database.ErrNotFound) {
+		telemetry.Log().WarnContext(ctx, "refused login recorded without its account", telemetry.Err(err))
+	}
+	event := failedLogin(accountID, in.ProjectID)
+	event.After["reason"] = "rate_limited"
+	o.Audit.Observe(ctx, event)
 }
 
 func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in models.IDXLoginInput) (*models.UserTokensOutput, error) {

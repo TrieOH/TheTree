@@ -230,7 +230,15 @@ func setActor(ctx context.Context, entry *models.AuditEntry, explicit *uuid.UUID
 		entry.ActorKind = models.AuditActorSystem
 		return
 	}
-	client := clientinfo.From(ctx)
+	// A server may name its user's IP only in the scope of whoever acts: the
+	// caller's, or the event's when nobody is signed in.
+	ident, err := models.RequireIdentity(ctx)
+	byCaller := err == nil && (explicit == nil || *explicit == ident.Sub.ID)
+	scope := entry.ProjectID
+	if byCaller {
+		scope = ident.Sub.ProjectID
+	}
+	client := clientinfo.From(ctx, scope)
 	entry.IP = client.IP
 	entry.UserAgent = client.UserAgent
 	if entry.UserAgent != nil {
@@ -239,8 +247,7 @@ func setActor(ctx context.Context, entry *models.AuditEntry, explicit *uuid.UUID
 
 	entry.ActorKind = models.AuditActorHuman
 	entry.ActorID = explicit
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil || (explicit != nil && *explicit != ident.Sub.ID) {
+	if !byCaller {
 		return
 	}
 	entry.ActorID = &ident.Sub.ID
