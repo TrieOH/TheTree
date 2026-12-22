@@ -11,11 +11,11 @@ On Cloudflare, every request to `api.identityx.trieoh.com` reaches the `identity
 | Setting | Value | Where |
 | --- | --- | --- |
 | Size | `lite`, 256 MiB, with `GOMEMLIMIT=200MiB` and `GOGC=400` | `cloudflare/wrangler.jsonc` |
-| Instances | 1 | `max_instances`, and `INSTANCES` in `index.ts` |
-| Region | South America (`SAM`) | `constraints.regions` |
+| Instances | 1 running, plus a free slot for releases | `DO_NAME` in `index.ts`, and `max_instances` |
+| Region | Eastern North America (`ENAM`) | `constraints.regions` |
 | Sleeps after | 2 minutes without requests | `sleepAfter` |
 
-IdentityX keeps no state in memory that another instance would need. To run more instances, raise `max_instances` and `INSTANCES` together.
+Every request goes to one container, so only one runs. During a release the new container starts in the free slot while the old one keeps answering. Then the old one stops, and the Worker holds the requests that arrive meanwhile, usually for a few seconds and at most 30, and sends them to the new one. A free slot costs nothing.
 
 ## What the Worker answers by itself
 
