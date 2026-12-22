@@ -44,25 +44,17 @@ export interface IdentityXBffConfig {
   /** Also per call: the proxy checks the origin of the incoming request. */
   request: () => Request;
   /**
-   * The CLIENT_IP_SECRET our APIs share with this front. With it, each
-   * upstream call names the user's IP (`X-Client-IP`), so the API rate limits
-   * per user instead of every user of the front sharing the Worker's egress
-   * address. Unset, nothing is sent.
+   * This front's IdentityX project API key. With it, each upstream call names
+   * the user's IP (`X-Client-IP`), so the APIs rate limit per user instead of
+   * every user of the front sharing the Worker's egress address. Our own APIs
+   * accept it when it is the same key as their IDENTITY_X_API_KEY. IdentityX
+   * accepts any valid key of the project, or a platform key for its own site. Unset, nothing is sent.
    */
-  clientIPSecret?: string;
+  clientIPKey?: string;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
     logSuccesses?: boolean;
   };
-}
-
-/**
- * A Worker env's CLIENT_IP_SECRET, when it's been set (`wrangler secret put
- * CLIENT_IP_SECRET`). Optional, so a deploy before it's set still works.
- */
-export function clientIPSecret(env: object): string | undefined {
-  const secret = (env as { CLIENT_IP_SECRET?: unknown }).CLIENT_IP_SECRET;
-  return typeof secret === "string" && secret !== "" ? secret : undefined;
 }
 
 type TokenResolution =
@@ -213,11 +205,11 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         headers.set("traceparent", traceparent);
       }
       // Cloudflare sets CF-Connecting-IP on the request the user made; the
-      // API trusts X-Client-IP only alongside the shared secret.
+      // API trusts X-Client-IP only alongside the project's key.
       const clientIP = config.request().headers.get("CF-Connecting-IP");
-      if (config.clientIPSecret && clientIP) {
+      if (config.clientIPKey && clientIP) {
         headers.set("X-Client-IP", clientIP);
-        headers.set("X-Client-IP-Secret", config.clientIPSecret);
+        headers.set("X-Client-IP-Key", config.clientIPKey);
       }
 
       const response = await fetch(url, {
