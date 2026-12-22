@@ -2,6 +2,7 @@
   "name": "@trieoh/identityx-sdk-ts-react",
   "version": "0.17.1",
   "type": "module",
+  "license": "MIT",
   "exports": {
     ".": "./src/index.ts"
   },
