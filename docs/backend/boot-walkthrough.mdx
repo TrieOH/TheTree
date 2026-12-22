@@ -324,7 +324,7 @@ func NewRouter(cfg Config) (*chi.Mux, http.Handler) {
 ```go
 // ts/kit/httpserver/httpserver.go
 mwStack := []func(http.Handler) http.Handler{
-	realIP(cfg.ClientIPSecret),
+	realIP(cfg.ClientIPHeader),
 	requestID,
 	logs(telemetry.Log(), skipLog),
 	metrics(collectors, []string{"/health"}),
