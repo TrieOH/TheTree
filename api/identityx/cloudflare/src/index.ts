@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
 import {
@@ -50,6 +51,21 @@ const PERIODIC: Record<string, string[]> = {
 export class Cached extends CachedEntrypoint<Env> {
 	protected async origin(request: Request): Promise<Response> {
 		return (await instance(this.env)).fetch(request);
+	}
+}
+
+// The entrance for IdentityX's own website, reached only through its service
+// binding: a Worker needs our Cloudflare account to bind to it, so the IP it
+// sends in X-Client-IP needs no key. The container reads the user's IP from
+// CF-Connecting-IP, which Cloudflare sets on public requests but not here.
+export class Website extends WorkerEntrypoint<Env> {
+	override async fetch(request: Request): Promise<Response> {
+		const headers = new Headers(request.headers);
+		const ip = headers.get("X-Client-IP");
+		headers.delete("X-Client-IP");
+		if (ip) headers.set("CF-Connecting-IP", ip);
+		else headers.delete("CF-Connecting-IP");
+		return serve(new Request(request, { headers }), this.env, this.ctx);
 	}
 }
 
@@ -132,18 +148,20 @@ async function forgetJWKS(env: Env): Promise<void> {
 	await Promise.all(keys.map((k) => env.BUDGET.delete(k.name)));
 }
 
+async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	const { pathname } = new URL(request.url);
+	if (!isRoute(pathname, ROUTES)) return notFound();
+	if (pathname === JWKS_PATH && request.method === "GET") {
+		return jwks(request, env, ctx);
+	}
+	if (request.method === "POST" && CREATES_PROJECT.test(pathname)) {
+		ctx.waitUntil(forgetJWKS(env));
+	}
+	return gateway("identityx", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
+}
+
 export default {
-	async fetch(request, env, ctx) {
-		const { pathname } = new URL(request.url);
-		if (!isRoute(pathname, ROUTES)) return notFound();
-		if (pathname === JWKS_PATH && request.method === "GET") {
-			return jwks(request, env, ctx);
-		}
-		if (request.method === "POST" && CREATES_PROJECT.test(pathname)) {
-			ctx.waitUntil(forgetJWKS(env));
-		}
-		return gateway("identityx", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
-	},
+	fetch: serve,
 
 	async queue(batch, env, ctx) {
 		await runJobs(batch, ctx, { deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)) });

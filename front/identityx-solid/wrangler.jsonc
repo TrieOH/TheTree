@@ -48,6 +48,15 @@
       "/api/traces/ingest"
     ]
   },
+  // The IdentityX API's private entrance for this website. The API must be
+  // deployed with that entrypoint before this Worker.
+  "services": [
+    {
+      "binding": "IDENTITYX_API",
+      "service": "identityx-api",
+      "entrypoint": "Website"
+    }
+  ],
   "ai": {
     "binding": "AI",
     "remote": true

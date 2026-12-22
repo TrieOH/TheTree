@@ -9,6 +9,8 @@ export default defineConfig({
       miniflare: {
         // The release pipeline runs tests before building dist/client.
         assets: { directory: "./public", binding: "ASSETS" },
+        // The API Worker isn't part of these tests; each one stubs its answers.
+        serviceBindings: { IDENTITYX_API: () => new Response(null, { status: 502 }) },
         bindings: {
           AUTH_SESSION_PASSWORD: "identityx-test-session-password-32-chars",
           S3_ENDPOINT: "https://storage.example.org",
