@@ -224,3 +224,11 @@ func TestColorsOnlyChangeTheLook(t *testing.T) {
 		require.Equal(t, text, paintHelp(style{}, text))
 	}
 }
+
+func TestTheLogoFitsWithoutFullColor(t *testing.T) {
+	require.Equal(t, logo, style{on: true, full: true}.fit(logo))
+	fitted := style{on: true}.fit(logo)
+	require.NotContains(t, fitted, ";2;")
+	require.Equal(t, "1;38;5;167", style{}.fit("1;38;2;206;70;104"))
+	require.Equal(t, "38;5;88", style{}.fit("38;2;142;31;65"), "dark red, not magenta")
+}

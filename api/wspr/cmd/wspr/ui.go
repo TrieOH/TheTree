@@ -12,12 +12,19 @@ import (
 )
 
 // style colors text for a terminal. The zero one leaves it alone, for pipes,
-// files and people who set NO_COLOR. It uses the terminal's own colors, so it
-// fits light and dark themes.
-type style struct{ on bool }
+// files and people who set NO_COLOR. All but wine red are the terminal's own
+// colors, so they fit light and dark themes.
+type style struct {
+	on   bool
+	full bool // the terminal has 24-bit color
+}
 
 func styleFor(f *os.File) style {
-	return style{on: term.IsTerminal(int(f.Fd())) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"}
+	depth := os.Getenv("COLORTERM")
+	return style{
+		on:   term.IsTerminal(int(f.Fd())) && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
+		full: depth == "truecolor" || depth == "24bit",
+	}
 }
 
 func (s style) wrap(code, text string) string {
@@ -32,7 +39,7 @@ func (s style) dim(text string) string    { return s.wrap("2", text) }
 func (s style) red(text string) string    { return s.wrap("1;31", text) }
 func (s style) green(text string) string  { return s.wrap("32", text) }
 func (s style) cyan(text string) string   { return s.wrap("36", text) }
-func (s style) accent(text string) string { return s.wrap("1;35", text) }
+func (s style) accent(text string) string { return s.wrap(s.fit("1;38;2;206;70;104"), text) } // wine red
 
 // say is for people. It goes to stderr, so stdout has only results.
 func (*app) say(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
@@ -90,10 +97,9 @@ func paintHelp(s style, text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// printHelp puts the name over a help text, on a terminal.
 func printHelp(out io.Writer, s style, text string) error {
 	if s.on {
-		text = "\n" + s.accent("wspr") + "\n" + paintHelp(s, text) + "\n"
+		text = "\n" + paintHelp(s, text) + "\n"
 	}
 	_, err := fmt.Fprint(out, text)
 	return err

@@ -142,6 +142,9 @@ func (a *app) help(command string) error {
 	case "run", "list", "get", "set", "unset", "import", "envs", "keys":
 		text += choosing
 	}
+	if text == usage || text == welcome {
+		text = logoFor(os.Stdout, a.style) + text
+	}
 	return printHelp(a.out, a.style, text)
 }
 
@@ -172,6 +175,10 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		command = name
 	}
 	err := a.start(ctx, command, args)
+	if err == nil && command == "login" {
+		a.say("")
+		fmt.Fprint(os.Stderr, logoFor(os.Stderr, a.err))
+	}
 	if errors.Is(err, errLoggedOut) && term.IsTerminal(int(a.in.Fd())) {
 		a.say("%s", a.err.dim("You're not logged in, so let's do that first."))
 		err = a.start(ctx, "login", []string{"--url", a.target.url})
