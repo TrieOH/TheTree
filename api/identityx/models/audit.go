@@ -74,6 +74,14 @@ const (
 
 	AuditLegalDocumentPublished AuditAction = "legal_document.published"
 	AuditLegalDocumentAccepted  AuditAction = "legal_document.accepted"
+	AuditLegalDocumentWithdrawn AuditAction = "legal_document.withdrawn"
+
+	AuditLegalAcceptancesExported AuditAction = "legal_document.acceptances_exported"
+
+	AuditLegalDraftSaved       AuditAction = "legal_draft.saved"
+	AuditLegalDraftScheduled   AuditAction = "legal_draft.scheduled"
+	AuditLegalDraftUnscheduled AuditAction = "legal_draft.unscheduled"
+	AuditLegalDraftDeleted     AuditAction = "legal_draft.deleted"
 )
 
 type AuditActorKind string

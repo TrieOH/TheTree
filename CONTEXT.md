@@ -21,7 +21,7 @@ An organization's entry in the unified `profiles` table, owning its unique handl
 An offer for an actor to join an organization with a given role. Membership is granted only when the invited actor accepts, not by direct add.
 
 **Notification**:
-An in-app message delivered to an actor for events like an organization invitation.
+An in-app message delivered to an actor for events like an organization invitation or a new version of a legal document.
 
 **Project**:
 A workspace inside an organization. API keys and profiles belong to a project.
@@ -65,6 +65,16 @@ The append-only record of who did what in IdentityX. Entries outlive what they n
 **Legal document**:
 The terms of service or the privacy policy, of the platform or of a project. Its versions are `major.revision`: a **major** needs accepting again, a **revision** doesn't. A published version never changes.
 _Avoid_: ToS
+
+**Draft**:
+A project's legal document in progress, one per document. It can be scheduled for a day. Only the project's owner and admins see it.
+
+**Withdrawal**:
+Taking back a major before it takes effect. Its text stays public and its number is never used again.
+
+**Notice**:
+An email about a major to everyone it concerns, tracked per person: an **announcement** when it's published, a **reminder** 5 days before it takes effect to who hasn't accepted it.
+_Avoid_: notification (that one is in-app)
 
 **Acceptance**:
 The record that a person ticked the box for one version of a legal document. Using the product is never an acceptance. It outlives the account.

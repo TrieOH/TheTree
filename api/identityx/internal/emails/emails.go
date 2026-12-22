@@ -34,6 +34,8 @@ type Data struct {
 	ChangeSummary string
 	EffectiveDate string
 	TosContent    template.HTML
+	// Reminder is set on the second notice, for who hasn't accepted yet.
+	Reminder bool
 }
 
 // Template is a resolved email template: the project override when one
@@ -58,7 +60,7 @@ func DefaultSubject(kind models.EmailTemplateKind) string {
 	case models.ResetEmailTemplateKind:
 		return "Reset your password"
 	case models.TosEmailTemplateKind:
-		return "Changes to our {{.DocumentName}}"
+		return "{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}"
 	default:
 		return ""
 	}

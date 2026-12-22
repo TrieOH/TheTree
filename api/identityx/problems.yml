@@ -426,6 +426,59 @@ components:
       properties:
         document: { type: string, description: "The document, like `terms`." }
         current_version: { type: string, description: "The version to show, like `2.0`." }
+    # The legal gate (internal/app), on every bearer route but its allowlist
+    # (ADR-0031).
+    LegalAcceptanceOverdue:
+      x-problem:
+        slug: legal-acceptance-overdue
+        status: 403
+        title: Legal Acceptance Overdue
+        description: "The account has not accepted a document that is already in effect."
+        error: LegalAcceptanceOverdueError
+        detail: 'accept the current version of these documents to go on: {documents}; the account can still read them, export its data, deactivate itself and log out'
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: { type: string }
+          description: "The documents to accept, like `terms` and `privacy_policy`."
+    LegalAffectedUsersMismatch:
+      x-problem:
+        slug: legal-affected-users-mismatch
+        status: 409
+        title: Legal Affected Users Mismatch
+        description: "A major needs the number of people it reaches, and the one sent is missing or wrong."
+        error: LegalAffectedUsersMismatchError
+        detail: 'this reaches {affected_users} active users; show that number, and send it as affected_users to confirm'
+      type: object
+      required: [affected_users]
+      properties:
+        affected_users: { type: integer, description: "The active users of the project right now." }
+    LegalDocumentInEffect:
+      x-problem:
+        slug: legal-document-in-effect
+        status: 409
+        title: Legal Document In Effect
+        description: "The version already took effect, so it can't be withdrawn."
+        error: ErrLegalDocumentInEffect
+        detail: "this version is already in effect and can't be withdrawn; publish a new version instead"
+    LegalDocumentWithdrawn:
+      x-problem:
+        slug: legal-document-withdrawn
+        status: 409
+        title: Legal Document Withdrawn
+        description: "The version was already withdrawn."
+        error: ErrLegalDocumentWithdrawn
+        detail: "this version was already withdrawn; there's nothing more to do"
+    LegalDraftChanged:
+      x-problem:
+        slug: legal-draft-changed
+        status: 409
+        title: Legal Draft Changed
+        description: "The draft isn't the one the caller read."
+        error: ErrLegalDraftChanged
+        detail: "the draft changed since you read it; read it again, then schedule it with its new hash"
     LegalVersionTaken:
       x-problem:
         slug: legal-version-taken
@@ -529,6 +582,7 @@ x-shared-errors:
     ErrOAuthProviderNotFound: "project oauth provider not found"
     ErrEmailTemplateNotFound: "email template not found"
     ErrLegalDocumentNotFound: "that document, or that version of it, was never published"
+    ErrLegalDraftNotFound: "this document has no draft"
     ErrNotificationNotFound: "notification not found"
     ErrInvitationNotFound: "invitation not found"
     ErrAuditEntryNotFound: "audit entry not found"
@@ -538,17 +592,26 @@ x-shared-errors:
     ErrInvalidAuditAction: "action is not one the audit log records; the API reference lists them under AuditAction"
     ErrInvalidLegalDocumentKind:
       detail: "document must be one of: terms, privacy_policy"
-      constraints: [chk_legal_documents_kind]
+      constraints: [chk_legal_documents_kind, chk_legal_drafts_kind]
     ErrInvalidLegalVersion:
       detail: "a document version is major.revision, like 2.1"
       constraints: [chk_legal_documents_version]
     ErrInvalidLegalChange:
       detail: "change must be one of: major, revision"
-      constraints: [chk_legal_documents_change]
+      constraints: [chk_legal_documents_change, chk_legal_drafts_change]
     ErrLegalDocumentEmpty:
       detail: "a document needs a text and a summary of what changed"
       constraints: [chk_legal_documents_text]
     ErrFirstLegalVersionNotMajor: "the first version of a document is a major; send change: major"
+    ErrLegalNoticeTooShort: "a major takes effect at least 30 days after it's published; send a later effective_at, or leave it out"
+    ErrLegalRevisionEffectiveDate: "a revision applies at once; leave effective_at out"
+    ErrInvalidLegalPublishDay: "publish_on must be a day after today (Brasilia time), like 2027-01-31"
+    ErrInvalidLegalNoticePurpose:
+      detail: "a notice is an announcement or a reminder"
+      constraints: [chk_legal_notices_purpose]
+    ErrInvalidLegalNoticeStatus:
+      detail: "a notice's recipient is one of: pending, sent, failed, skipped"
+      constraints: [chk_legal_notice_recipients_status]
     ErrDuplicateDocumentTick: "each document can be sent only once"
     ErrInvalidLegalAcceptanceSource:
       detail: "acceptance source must be one of: sign_up, set_password, signed_in"

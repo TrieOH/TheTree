@@ -77,7 +77,7 @@ func TestPasswordSetupGateDecisions(t *testing.T) {
 func TestGatePasswordSetupSkipsOnlyTheAllowlist(t *testing.T) {
 	marker := func(next http.Handler) http.Handler { return next }
 	chains := map[string][]func(http.Handler) http.Handler{}
-	for _, id := range append([]string{"getMyDataExport", "listLinkedIdentities"}, passwordSetupAllowlist...) {
+	for _, id := range append([]string{"listMyNotifications", "listLinkedIdentities"}, passwordSetupAllowlist...) {
 		chains[openapispec.GeneratedID(id)] = []func(http.Handler) http.Handler{marker}
 	}
 	err := gatePasswordSetup(chains, func(context.Context, uuid.UUID) (bool, error) { return true, nil })
@@ -89,7 +89,7 @@ func TestGatePasswordSetupSkipsOnlyTheAllowlist(t *testing.T) {
 			t.Fatalf("%s is allowlisted but got the gate (%d middlewares)", id, n)
 		}
 	}
-	for _, id := range []string{"getMyDataExport", "listLinkedIdentities"} {
+	for _, id := range []string{"listMyNotifications", "listLinkedIdentities"} {
 		if n := len(chains[openapispec.GeneratedID(id)]); n != 2 {
 			t.Fatalf("%s must be gated (%d middlewares)", id, n)
 		}

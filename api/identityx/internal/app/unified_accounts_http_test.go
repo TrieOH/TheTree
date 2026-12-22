@@ -25,6 +25,7 @@ import (
 	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
@@ -160,16 +161,15 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	keysMgr := keys.NewManager(r.CryptoKeys, r.Projects, keys.Config{
 		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * 24 * time.Hour, RotateInterval: time.Hour, Vault: testVault,
 	}, keys.WithTx(tx))
-	tokensMgr := tokens.NewManager(r.CryptoKeys, r.Blacklist, r.Actors, r.Projects, tokens.Config{
-		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testVault,
-	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr))
-
 	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 	enq := mock.Mock[emails.Enqueuer](ctrl)
 	legalOps := legal_documents.New(legal_documents.Deps{
 		Legal: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles, Authz: authzSvc,
-		Notifier: emails.NewLegalNotifier(enq), Hasher: testrepos.Hasher(), Audit: r.Audit(), Jobs: enq, Tx: tx,
+		Drafts: r.Legal, Notices: r.Legal, Hasher: testrepos.Hasher(), Audit: r.Audit(), Jobs: enq, Tx: tx,
 	})
+	tokensMgr := tokens.NewManager(r.CryptoKeys, r.Blacklist, r.Actors, r.Projects, tokens.Config{
+		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testVault,
+	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps))
 	actionTokens := tokens.NewActionTokenManager(r.ActionTokens, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
 	})
@@ -204,10 +204,11 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	httpserver.UseOperationProblems(specOps, false)
 	chains, err := httpserver.Chains(specOps, authPrimitives(authenticators(tokensMgr, apiKeysOps), authzSvc))
 	mustNoErrApp(t, "chains", err)
-	mustNoErrApp(t, "gate", gatePasswordSetup(chains, actorHasPassword(r.Actors)))
+	mustNoErrApp(t, "password gate", gatePasswordSetup(chains, actorHasPassword(r.Actors)))
+	mustNoErrApp(t, "legal gate", gateLegalAcceptance(chains, legalOps.CheckAccess))
 	router := chi.NewRouter()
 	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps}), chains)
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, notifications: notifications.New(notifications.Deps{Notifications: r.Notifications})}), chains)
 	f.router = router
 	return f
 }
@@ -587,7 +588,7 @@ func TestPasswordSetupGateAllowlist(t *testing.T) {
 	f.provider.as("google-gated", "gated@example.com")
 	pair := decodeTokens(t, f.oauthSignIn(t, nil), http.StatusCreated)
 
-	wantProblem(t, f.do(t, http.MethodGet, "/me/export", pair.AccessToken, ""), http.StatusForbidden, "password-setup-required")
+	wantProblem(t, f.do(t, http.MethodGet, "/me/notifications", pair.AccessToken, ""), http.StatusForbidden, "password-setup-required")
 	wantProblem(t, f.do(t, http.MethodGet, "/auth/identities", pair.AccessToken, ""), http.StatusForbidden, "password-setup-required")
 	wantProblem(t, f.do(t, http.MethodPost, "/auth/change-password", pair.AccessToken, `{"current_password":"x","new_password":"S3curePassw0rd!"}`), http.StatusForbidden, "password-setup-required")
 

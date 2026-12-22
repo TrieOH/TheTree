@@ -19,8 +19,10 @@ type Repo struct {
 }
 
 var (
-	_ ports.LegalRepo      = (*Repo)(nil)
-	_ ports.LegalRetention = (*Repo)(nil)
+	_ ports.LegalRepo       = (*Repo)(nil)
+	_ ports.LegalRetention  = (*Repo)(nil)
+	_ ports.LegalDraftRepo  = (*Repo)(nil)
+	_ ports.LegalNoticeRepo = (*Repo)(nil)
 )
 
 func NewRepo(q *sqlc.Queries) *Repo {
@@ -44,6 +46,7 @@ func mapDocument(src sqlc.LegalDocument) models.LegalDocument {
 		ContentHash: src.ContentHash,
 		EffectiveAt: src.EffectiveAt,
 		PublishedAt: src.PublishedAt,
+		WithdrawnAt: src.WithdrawnAt,
 		Content:     src.Content,
 	}
 }
@@ -59,6 +62,7 @@ func mapVersion(src sqlc.ListLegalDocumentVersionsRow) models.LegalDocumentVersi
 		ContentHash: src.ContentHash,
 		EffectiveAt: src.EffectiveAt,
 		PublishedAt: src.PublishedAt,
+		WithdrawnAt: src.WithdrawnAt,
 	}
 }
 
@@ -75,6 +79,59 @@ func (repo *Repo) GetCurrent(ctx context.Context, kind models.LegalDocumentKind,
 		ProjectID: projectID,
 	})
 	return database.One(row, err, repo.dbe, mapDocument)
+}
+
+func (repo *Repo) GetLatest(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error) {
+	row, err := repo.db(ctx).GetLatestLegalDocument(ctx, sqlc.GetLatestLegalDocumentParams{
+		Kind:      string(kind),
+		ProjectID: projectID,
+	})
+	return database.One(row, err, repo.dbe, mapDocument)
+}
+
+func (repo *Repo) WithdrawMajor(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, major int) ([]uuid.UUID, error) {
+	ids, err := repo.db(ctx).WithdrawLegalMajor(ctx, sqlc.WithdrawLegalMajorParams{Kind: string(kind), ProjectID: projectID, Major: major})
+	return ids, repo.dbe(err)
+}
+
+func (repo *Repo) Standing(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID, kinds []models.LegalDocumentKind) ([]models.LegalStanding, error) {
+	names := make([]string, len(kinds))
+	for i, kind := range kinds {
+		names[i] = string(kind)
+	}
+	rows, err := repo.db(ctx).ListLegalStatus(ctx, sqlc.ListLegalStatusParams{ActorID: actorID, ProjectID: projectID, Kinds: names})
+	return database.Many(rows, err, repo.dbe, func(src sqlc.ListLegalStatusRow) models.LegalStanding {
+		out := models.LegalStanding{
+			Kind:        models.LegalDocumentKind(src.Kind),
+			Current:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+			EffectiveAt: src.EffectiveAt,
+			DueAt:       src.DueAt,
+		}
+		if src.AcceptedMajor != nil && src.AcceptedRevision != nil {
+			out.AcceptedVersion = &models.LegalVersion{Major: *src.AcceptedMajor, Revision: *src.AcceptedRevision}
+		}
+		return out
+	})
+}
+
+func (repo *Repo) CountActiveUsers(ctx context.Context, projectID *uuid.UUID) (int, error) {
+	n, err := repo.db(ctx).CountActiveHumans(ctx, projectID)
+	return n, repo.dbe(err)
+}
+
+func (repo *Repo) ListVersionStats(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalVersionStats, error) {
+	rows, err := repo.db(ctx).ListLegalVersionStats(ctx, sqlc.ListLegalVersionStatsParams{Kind: string(kind), ProjectID: projectID})
+	return database.Many(rows, err, repo.dbe, func(src sqlc.ListLegalVersionStatsRow) models.LegalVersionStats {
+		return models.LegalVersionStats{
+			Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+			Change:      models.LegalChange(src.Change),
+			PublishedAt: src.PublishedAt,
+			EffectiveAt: src.EffectiveAt,
+			WithdrawnAt: src.WithdrawnAt,
+			Accepted:    src.Accepted,
+			Pending:     src.Pending,
+		}
+	})
 }
 
 func (repo *Repo) GetVersion(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version models.LegalVersion) (*models.LegalDocument, error) {

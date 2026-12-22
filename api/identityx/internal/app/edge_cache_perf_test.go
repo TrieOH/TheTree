@@ -131,12 +131,6 @@ func (c *idxSQLCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.
 }
 func (c *idxSQLCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-type noopLegalNotifier struct{}
-
-func (noopLegalNotifier) NotifyPublished(context.Context, *models.Project, *models.LegalDocument) error {
-	return nil
-}
-
 func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool.Pool) (*idxEdgeProxy, uuid.UUID, uuid.UUID) {
 	tb.Helper()
 	q := sqlc.New(pool)
@@ -211,7 +205,7 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 
 	srv := serverFrom(operations{
 		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemasRepo, Projects: projectsRepo, Authz: az}),
-		legalDocuments: legal_documents.New(legal_documents.Deps{Legal: legalRepo, Projects: projectsRepo, Authz: az, Notifier: noopLegalNotifier{}, Tx: database.NewPGXTxRunner(pool)}),
+		legalDocuments: legal_documents.New(legal_documents.Deps{Legal: legalRepo, Projects: projectsRepo, Authz: az, Drafts: legalRepo, Notices: legalRepo, Tx: database.NewPGXTxRunner(pool)}),
 	})
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
@@ -330,6 +324,6 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 		"/projects/"+projectID.String()+"/profile-schema", `{"schema":{"type":"object","properties":{"proj_v2":{"type":"string"}}},"active":true}`,
 		"/projects/"+projectID.String()+"/profile-schema", "proj_v2")
 	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPost,
-		"/projects/"+projectID.String()+"/legal-documents/terms/versions", `{"change":"major","summary":"New.","content":"Terms v2 updated"}`,
+		"/projects/"+projectID.String()+"/legal-documents/terms/versions", `{"change":"revision","summary":"New.","content":"Terms v2 updated"}`,
 		"/projects/"+projectID.String()+"/legal-documents/terms", "Terms v2 updated")
 }

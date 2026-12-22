@@ -29,26 +29,29 @@ import (
 	"github.com/TrieOH/ts/kit/jobs"
 )
 
-// NoticePeriod is how long after its publication a major takes effect: the
-// notice customary in Brazilian consumer law, and room for the LGPD art. 9
+// NoticePeriod is the least time between a major's publication and its
+// effect, and how long it is when nobody says otherwise: the notice customary in Brazilian consumer law, and room for the LGPD art. 9
 // §6 duty to tell people about a change.
 const NoticePeriod = 30 * 24 * time.Hour
 
 type Deps struct {
 	Legal         ports.LegalRepo
+	Drafts        ports.LegalDraftRepo
+	Notices       ports.LegalNoticeRepo
 	Projects      ports.ProjectRepo
 	Actors        ports.ActorRepo
 	PlatformRoles ports.PlatformRolesRepo
 	Authz         *authz.Service
-	Notifier      ports.LegalNotifier
 	// Hasher keeps a trace of the email on each acceptance.
 	Hasher *keyedhash.Hasher
 	Audit  *audit.Log
-	// Jobs purges the edge cache for a publication outside a request.
+	// Jobs says that there are notices to send, and purges the edge cache for
+	// a publication outside a request.
 	Jobs jobs.Enqueuer
 	Tx   database.TxRunner
-	// Required refuses a sign-up or a first password with a missing tick.
-	// While it's off a tick that is sent is still checked and recorded.
+	// Required refuses a sign-up or a first password with a missing tick, and
+	// blocks who hasn't accepted a major in effect. While it's off, notices
+	// still go out and a tick that is sent is still checked and recorded.
 	Required bool
 }
 
@@ -146,23 +149,35 @@ func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, pr
 
 // PublishProjectLegalDocument publishes the next version of a project's
 // document. The caller says whether it's a major or a revision, and that
-// decides the number. A major takes effect after NoticePeriod and its notice
-// is queued for every user. A revision applies at once and tells nobody.
+// decides the number.
+//
+// A revision applies at once and tells nobody. A major takes effect after
+// NoticePeriod or later and tells every active user, so only the owner in
+// person publishes one, and only knowing how many people that is.
 func (o *Operations) PublishProjectLegalDocument(ctx context.Context, in models.PublishLegalDocumentInput) (*models.LegalDocument, error) {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+	err := o.checkPublisher(ctx, in.ProjectID, in.Kind, in.Change)
 	if err != nil {
 		return nil, err
 	}
-	err = checkKind(in.Kind)
-	if err != nil {
-		return nil, err
+	next := models.LegalDocument{
+		Kind:    in.Kind,
+		Change:  in.Change,
+		Summary: strings.TrimSpace(in.Summary),
+		Content: in.Content,
 	}
-	if in.Change != models.LegalMajor && in.Change != models.LegalRevision {
-		return nil, errs.ErrInvalidLegalChange
-	}
-	in.Summary = strings.TrimSpace(in.Summary)
-	if in.Summary == "" || strings.TrimSpace(in.Content) == "" {
+	if next.Summary == "" || strings.TrimSpace(next.Content) == "" {
 		return nil, errs.ErrLegalDocumentEmpty
+	}
+	err = checkEffectiveAt(in.Change, in.EffectiveAt, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if in.EffectiveAt != nil {
+		next.EffectiveAt = *in.EffectiveAt
+	}
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return nil, err
 	}
 	project, err := o.Projects.GetByID(ctx, in.ProjectID)
 	if err != nil {
@@ -171,66 +186,170 @@ func (o *Operations) PublishProjectLegalDocument(ctx context.Context, in models.
 
 	var published *models.LegalDocument
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		current, err := o.lockCurrent(ctx, in.Kind, &in.ProjectID)
+		var reached int
+		published, reached, err = o.publishNext(ctx, project, next, publication{publisher: &ident.Sub.ID})
 		if err != nil {
 			return err
 		}
-		var latest models.LegalVersion
-		if current != nil {
-			latest = current.Version
-			if current.Content == in.Content {
-				return errs.ErrLegalDocumentUnchanged
-			}
-		} else if in.Change != models.LegalMajor {
-			return errs.ErrFirstLegalVersionNotMajor
+		if in.Change == models.LegalMajor {
+			return confirmAffected(in.AffectedUsers, reached)
 		}
-		published, err = o.publish(ctx, models.LegalDocument{
-			ProjectID: &in.ProjectID,
-			Kind:      in.Kind,
-			Version:   latest.Next(in.Change),
-			Change:    in.Change,
-			Summary:   in.Summary,
-			Content:   in.Content,
-		}, current)
-		if err != nil {
-			return err
-		}
-		if in.Change != models.LegalMajor {
-			return nil
-		}
-		// Queued before the commit, so a version never goes out without its
-		// notice. If the commit fails, the job finds no version and gives up.
-		return o.Notifier.NotifyPublished(ctx, project, published)
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.LegalDocument(&in.ProjectID, in.Kind))
+	if in.Change == models.LegalMajor {
+		o.sendNotice(ctx, published.ID, models.LegalAnnouncement)
+	}
 	return published, nil
 }
 
-// lockCurrent takes the document's publishing lock and returns its newest
-// version, nil when there is none.
-func (o *Operations) lockCurrent(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error) {
+// checkPublisher lets an admin through for a revision, and nobody but the
+// owner in person for a major.
+func (o *Operations) checkPublisher(ctx context.Context, projectID uuid.UUID, kind models.LegalDocumentKind, change models.LegalChange) error {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return err
+	}
+	err = checkKind(kind)
+	if err != nil {
+		return err
+	}
+	switch change {
+	case models.LegalRevision:
+		return nil
+	case models.LegalMajor:
+		return o.Authz.CheckProjectOwner(ctx, projectID)
+	}
+	return errs.ErrInvalidLegalChange
+}
+
+// checkEffectiveAt refuses a date a version published at publishedAt can't
+// have. Nil is always fine.
+func checkEffectiveAt(change models.LegalChange, effectiveAt *time.Time, publishedAt time.Time) error {
+	switch {
+	case effectiveAt == nil:
+		return nil
+	case change != models.LegalMajor:
+		return errs.ErrLegalRevisionEffectiveDate
+	case effectiveAt.Before(publishedAt.Add(NoticePeriod)):
+		return errs.ErrLegalNoticeTooShort
+	}
+	return nil
+}
+
+func confirmAffected(confirmed *int, affected int) error {
+	if confirmed == nil || *confirmed != affected {
+		return &errs.LegalAffectedUsersMismatchError{AffectedUsers: affected}
+	}
+	return nil
+}
+
+// publication is who is behind a version.
+type publication struct {
+	// publisher hears about notices that fail. Nil is the platform.
+	publisher *uuid.UUID
+	// scheduledBy is set when a job publishes for somebody.
+	scheduledBy *uuid.UUID
+}
+
+// publishNext stores the project's next version, in the caller's
+// transaction, and for a major the notices that go with it. It returns how
+// many people a major reached. The rules it checks are checked before it
+// writes anything.
+func (o *Operations) publishNext(ctx context.Context, project *models.Project, next models.LegalDocument, by publication) (*models.LegalDocument, int, error) {
+	now, err := o.lockVersions(ctx, next.Kind, &project.ID)
+	if err != nil {
+		return nil, 0, err
+	}
+	err = now.allow(next.Change, next.Content)
+	if err != nil {
+		return nil, 0, err
+	}
+	next.ProjectID = &project.ID
+	next.Version = now.next(next.Change)
+	published, err := o.publish(ctx, next, now.current, by)
+	if err != nil {
+		return nil, 0, err
+	}
+	err = o.dropPublishedDraft(ctx, published)
+	if err != nil || next.Change != models.LegalMajor {
+		return published, 0, err
+	}
+	reached, err := o.announce(ctx, published, project, by.publisher)
+	return published, reached, err
+}
+
+// versions is where a document's numbering stands.
+type versions struct {
+	// current is what people are asked to accept, nil when there is none.
+	current *models.LegalDocument
+	// latest is the newest version ever published. It's another one than
+	// current when that was withdrawn.
+	latest *models.LegalDocument
+}
+
+// allow reports why a version can't come next.
+func (v versions) allow(change models.LegalChange, content string) error {
+	if v.current == nil {
+		if change != models.LegalMajor {
+			return errs.ErrFirstLegalVersionNotMajor
+		}
+		return nil
+	}
+	if v.current.Content == content {
+		return errs.ErrLegalDocumentUnchanged
+	}
+	return nil
+}
+
+func (v versions) next(change models.LegalChange) models.LegalVersion {
+	if change == models.LegalRevision {
+		return v.current.Version.Next(change)
+	}
+	var latest models.LegalVersion
+	if v.latest != nil {
+		latest = v.latest.Version
+	}
+	return latest.Next(change)
+}
+
+// lockVersions takes the document's publishing lock and reads its versions.
+func (o *Operations) lockVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
 	err := o.Legal.LockPublishing(ctx, kind, projectID)
 	if err != nil {
-		return nil, err
+		return versions{}, err
 	}
-	return o.currentOrNone(ctx, kind, projectID)
+	return o.readVersions(ctx, kind, projectID)
+}
+
+func (o *Operations) readVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
+	latest, err := orNone(o.Legal.GetLatest(ctx, kind, projectID))
+	if err != nil || latest == nil || latest.WithdrawnAt == nil {
+		return versions{current: latest, latest: latest}, err
+	}
+	current, err := o.currentOrNone(ctx, kind, projectID)
+	return versions{current: current, latest: latest}, err
 }
 
 func (o *Operations) currentOrNone(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error) {
-	doc, err := o.Legal.GetCurrent(ctx, kind, projectID)
+	return orNone(o.Legal.GetCurrent(ctx, kind, projectID))
+}
+
+// orNone turns a missing row into nil.
+func orNone[T any](row *T, err error) (*T, error) {
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, nil //nolint:nilnil // none is an answer here
 	}
-	return doc, err
+	return row, err
 }
 
 // publish stores the version and its audit entry, in the caller's
 // transaction. With no EffectiveAt, a major gets NoticePeriod from now, and a
 // revision applies at once, or with its major when that is still to come.
-func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, current *models.LegalDocument) (*models.LegalDocument, error) {
+func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, current *models.LegalDocument, by publication) (*models.LegalDocument, error) {
 	now := time.Now()
 	doc.ContentHash = contentHash(doc.Content)
 	switch {
@@ -246,21 +365,102 @@ func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, curr
 	if err != nil {
 		return nil, err
 	}
+	after := documentFields(published)
+	if by.scheduledBy != nil {
+		after["scheduled_by"] = by.scheduledBy
+	}
 	err = o.Audit.Record(ctx, audit.Event{
 		Action:    models.AuditLegalDocumentPublished,
 		Target:    &published.ID,
 		ProjectID: published.ProjectID,
-		After: audit.Fields{
-			"kind":         published.Kind,
-			"version":      published.Version.String(),
-			"change":       published.Change,
-			"effective_at": published.EffectiveAt.UTC().Format(time.RFC3339),
-		},
+		After:     after,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return published, nil
+}
+
+func documentFields(doc *models.LegalDocument) audit.Fields {
+	return audit.Fields{
+		"kind":         doc.Kind,
+		"version":      doc.Version.String(),
+		"change":       doc.Change,
+		"effective_at": doc.EffectiveAt.UTC().Format(time.RFC3339),
+	}
+}
+
+// ── withdrawing ───────────────────────────────────────────────────────────
+
+// WithdrawProjectLegalDocument takes back a major that isn't in effect yet,
+// with its revisions. The version before it is current again. Only the owner
+// in person may.
+func (o *Operations) WithdrawProjectLegalDocument(ctx context.Context, projectID uuid.UUID, kind models.LegalDocumentKind, version string) (*models.LegalDocument, error) {
+	err := o.Authz.CheckProjectOwner(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	project, err := o.Projects.GetByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return o.withdraw(ctx, kind, project, version)
+}
+
+// WithdrawPlatformLegalDocument is WithdrawProjectLegalDocument for the
+// platform's own document, by a super admin. The file in the repo needs a
+// new major afterwards: the withdrawn one is never published again.
+func (o *Operations) WithdrawPlatformLegalDocument(ctx context.Context, kind models.LegalDocumentKind, version string) (*models.LegalDocument, error) {
+	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleSuperAdmin)
+	if err != nil {
+		return nil, err
+	}
+	return o.withdraw(ctx, kind, nil, version)
+}
+
+func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind, project *models.Project, version string) (*models.LegalDocument, error) {
+	var projectID *uuid.UUID
+	if project != nil {
+		projectID = &project.ID
+	}
+	var doc *models.LegalDocument
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Legal.LockPublishing(ctx, kind, projectID)
+		if err != nil {
+			return err
+		}
+		doc, err = o.find(ctx, kind, projectID, version)
+		if err != nil {
+			return err
+		}
+		// The answer is the same to who asks twice.
+		if doc.WithdrawnAt != nil {
+			return errs.ErrLegalDocumentWithdrawn
+		}
+		if !doc.EffectiveAt.After(time.Now()) {
+			return errs.ErrLegalDocumentInEffect
+		}
+		ids, err := o.Legal.WithdrawMajor(ctx, kind, projectID, doc.Version.Major)
+		if err != nil {
+			return err
+		}
+		doc, err = o.Legal.GetByID(ctx, doc.ID)
+		if err != nil {
+			return err
+		}
+		err = o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditLegalDocumentWithdrawn, Target: &doc.ID, ProjectID: projectID, After: documentFields(doc),
+		})
+		if err != nil {
+			return err
+		}
+		return o.announceWithdrawal(ctx, doc, project, ids)
+	})
+	if err != nil {
+		return nil, err
+	}
+	httpcache.Purge(ctx, cachetags.LegalDocument(projectID, kind))
+	return doc, nil
 }
 
 // contentHash pins the text an acceptance was given for.

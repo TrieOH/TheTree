@@ -65,6 +65,18 @@ func WithTx(tx database.TxRunner) Option {
 	return func(m *Manager) { m.tx = tx }
 }
 
+// LegalDeadlines says when the first legal document an actor hasn't accepted
+// takes effect, nil when there is none.
+type LegalDeadlines interface {
+	AcceptanceDue(ctx context.Context, actor *models.Actor) (*time.Time, error)
+}
+
+// WithLegalDeadlines stamps access tokens with the legal_acceptance_due claim
+// (ADR-0031). Without it, no token carries one.
+func WithLegalDeadlines(l LegalDeadlines) Option {
+	return func(m *Manager) { m.legal = l }
+}
+
 // defaultKeyCacheTTL matches the edge JWKS cache window: signing keys only
 // change on rotation/retirement (which immediately calls InvalidateKeyCache),
 // and the TTL caps staleness if a key is mutated out-of-band.
@@ -93,6 +105,7 @@ type Manager struct {
 	now         func() time.Time
 	tx          database.TxRunner
 	keys        KeyEnsurer
+	legal       LegalDeadlines
 	keyCacheTTL time.Duration
 	keyCacheMu  sync.RWMutex
 	keyCache    map[uuid.UUID]cachedSigningKey
@@ -275,7 +288,12 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 		return nil, err
 	}
 
-	accessPayload, err := m.newAccessToken(*actor, domain, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
+	legalDue, err := m.legalDue(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	accessPayload, err := m.newAccessToken(*actor, domain, legalDue, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
 	if err != nil {
 		return nil, err
 	}
@@ -639,6 +657,19 @@ func (m *Manager) verifiedDomain(ctx context.Context, actor *models.Actor) (*str
 	return project.VerifiedDomain(), nil
 }
 
+// legalDue is the actor's legal deadline, for its access token.
+func (m *Manager) legalDue(ctx context.Context, actor *models.Actor) (*time.Time, error) {
+	if m.legal == nil || actor.Type != models.HumanActorType {
+		//nolint:nilnil // nothing is due: a normal state
+		return nil, nil
+	}
+	due, err := m.legal.AcceptanceDue(ctx, actor)
+	if err != nil || due == nil {
+		return nil, err
+	}
+	return new(due.UTC().Truncate(time.Second)), nil
+}
+
 // audience is who a token is for: its project, or IdentityX itself for
 // platform actors. It never changes for a project, unlike its domain, so
 // apps can pin it in config.
@@ -651,7 +682,7 @@ func (m *Manager) audience(projectID *uuid.UUID) jwt.ClaimStrings {
 
 // newAccessToken builds the signing string (header.payload) of an access
 // token for the actor, stamped with the given jti, kid, and lifetime.
-func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
+func (m *Manager) newAccessToken(actor models.Actor, domain *string, legalDue *time.Time, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
 	claims := models.AccessClaims{
 		Sub: models.AccessSub{
 			ID:         actor.ID,
@@ -663,6 +694,7 @@ func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uu
 			// A human with no password is held by the password-setup gate
 			// until it sets one (ADR-0027).
 			PasswordSetupRequired: actor.Type == models.HumanActorType && actor.PasswordHash == nil,
+			LegalAcceptanceDue:    legalDue,
 		},
 		Audience:  m.audience(actor.ProjectID),
 		ExpiresAt: jwt.NewNumericDate(expiresAt),

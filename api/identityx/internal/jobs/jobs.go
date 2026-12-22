@@ -8,7 +8,6 @@ import (
 
 	"IdentityX/internal/audit"
 	"IdentityX/internal/domains"
-	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
@@ -37,6 +36,7 @@ type Deps struct {
 	DNS          domains.Resolver
 	Audit        *audit.Log
 	Hasher       *keyedhash.Hasher
+	LegalMailer  *LegalMailer
 }
 
 // Registry registers every IdentityX job kind.
@@ -52,7 +52,9 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit, d.Hasher).Work)
 	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit).Work)
-	libjobs.Register(reg, NewSendLegalUpdateWorker(d.Email, legal_documents.NewRepo(d.Queries), actors.NewRepo(d.Queries), email_templates.NewRepo(d.Queries)).Work)
+	libjobs.Register(reg, d.LegalMailer.SendNotice)
+	libjobs.Register(reg, d.LegalMailer.SendTest)
+	libjobs.Register(reg, d.LegalMailer.RunDaily)
 	libjobs.Register(reg, NewAppendAuditEntryWorker(audit_log.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewCleanupAuditLogWorker(audit_log.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewCleanupLegalAcceptancesWorker(legal_documents.NewRepo(d.Queries)).Work)
@@ -63,6 +65,11 @@ func Registry(d Deps) *libjobs.Registry {
 // DomainRecheckInterval is how often verified domains are re-checked:
 // daily, on the same wake-up as the cleanups.
 const DomainRecheckInterval = 24 * time.Hour
+
+// LegalDailyInterval is how often scheduled legal documents are published
+// and reminders written. Both are counted in days, and the Worker's cron
+// fires as a day starts in Brasilia.
+const LegalDailyInterval = 24 * time.Hour
 
 // CleanupInterval is the blacklist and action-token sweep cadence. Lookups
 // already ignore expired rows, so the sweep only bounds table growth; daily
@@ -84,6 +91,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: PurgeDeactivatedActorsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupAuditLogArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupLegalAcceptancesArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: LegalDailyArgs{}, Every: LegalDailyInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}

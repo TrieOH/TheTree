@@ -106,7 +106,7 @@ func ParsePlatformDocument(kind models.LegalDocumentKind, raw []byte) (*Platform
 		if doc.Change != models.LegalMajor {
 			return fail("only a major has an effective_date", nil)
 		}
-		doc.EffectiveAt, err = time.Parse(time.DateOnly, meta.EffectiveDate)
+		doc.EffectiveAt, err = time.ParseInLocation(time.DateOnly, meta.EffectiveDate, models.Brasilia)
 		if err != nil {
 			return fail("effective_date must be a date like 2027-01-31", err)
 		}
@@ -115,8 +115,8 @@ func ParsePlatformDocument(kind models.LegalDocumentKind, raw []byte) (*Platform
 }
 
 // SyncPlatformDocuments publishes the embedded documents that left draft and
-// are newer than what is published. It runs at every boot, tells nobody, and
-// any number of instances may run it at once.
+// are newer than what is published, with the notices of a major. It runs at
+// every boot, and any number of instances may run it at once.
 func (o *Operations) SyncPlatformDocuments(ctx context.Context) error {
 	docs, err := EmbeddedDocuments()
 	if err != nil {
@@ -141,15 +141,20 @@ func (o *Operations) SyncPlatformDocumentsWith(ctx context.Context, docs []Platf
 	if len(purge) == 0 {
 		return nil
 	}
-	// There is no response to carry the purge at boot, so a job does. If it
-	// can't be queued the edge serves the old version until its copy expires
-	// (a week, httpcache.SharedEdge); that isn't worth failing the boot.
-	err := o.Jobs.Enqueue(ctx, cachetags.PurgeArgs{Tags: purge})
-	if err != nil {
-		telemetry.Log().ErrorContext(ctx, "could not purge the edge cache after publishing platform documents",
-			slog.Any("tags", purge), telemetry.Err(err))
-	}
+	o.purgeLater(ctx, purge...)
 	return nil
+}
+
+// purgeLater purges the edge cache through a job, for a boot or a job, which
+// have no response to carry the purge. If it can't be queued the edge serves
+// the old version until its copy expires (a week, httpcache.SharedEdge);
+// that isn't worth failing for.
+func (o *Operations) purgeLater(ctx context.Context, tags ...string) {
+	err := o.Jobs.Enqueue(ctx, cachetags.PurgeArgs{Tags: tags})
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "could not purge the edge cache after publishing legal documents",
+			slog.Any("tags", tags), telemetry.Err(err))
+	}
 }
 
 func (o *Operations) syncPlatformDocument(ctx context.Context, doc PlatformDocument) (published bool, err error) {
@@ -158,36 +163,54 @@ func (o *Operations) syncPlatformDocument(ctx context.Context, doc PlatformDocum
 	}
 	// Most boots find nothing to do, and need neither a transaction nor the
 	// lock to know it.
-	current, err := o.currentOrNone(ctx, doc.Kind, nil)
-	if err != nil || !doc.newerThan(ctx, current) {
+	now, err := o.readVersions(ctx, doc.Kind, nil)
+	if err != nil || !doc.follows(ctx, now) {
 		return false, err
 	}
 	ctx = audit.AsSystem(ctx)
+	var stored *models.LegalDocument
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		// Another instance may have published it while this one waited.
-		current, err := o.lockCurrent(ctx, doc.Kind, nil)
-		if err != nil || !doc.newerThan(ctx, current) {
+		now, err := o.lockVersions(ctx, doc.Kind, nil)
+		if err != nil || !doc.follows(ctx, now) {
 			return err
 		}
-		_, err = o.publish(ctx, doc.toPublish(ctx, current), current)
-		published = err == nil
+		stored, err = o.publish(ctx, doc.toPublish(ctx, now.current), now.current, publication{})
+		if err != nil || stored.Change != models.LegalMajor {
+			return err
+		}
+		_, err = o.announce(ctx, stored, nil, nil)
 		return err
 	})
-	return published && err == nil, err
+	if err != nil || stored == nil {
+		return false, err
+	}
+	if emailed(stored) {
+		o.sendNotice(ctx, stored.ID, models.LegalAnnouncement)
+	}
+	return true, nil
 }
 
-// newerThan reports whether the document is a version after current. An
+// follows reports whether the document comes after everything published. An
 // older one is an old release still running, which changes nothing.
-func (d PlatformDocument) newerThan(ctx context.Context, current *models.LegalDocument) bool {
-	if current == nil {
+func (d PlatformDocument) follows(ctx context.Context, now versions) bool {
+	if now.latest == nil {
 		return true
 	}
-	order := d.Version.Compare(current.Version)
-	if order == 0 && contentHash(d.Content) != current.ContentHash {
+	log := func(problem string) {
+		telemetry.Log().ErrorContext(ctx, problem, slog.String("document", string(d.Kind)), slog.String("version", d.Version.String()))
+	}
+	order := d.Version.Compare(now.latest.Version)
+	if order == 0 && contentHash(d.Content) != now.latest.ContentHash {
 		// The check on published.yml stops this before a release. People
 		// accepted the published text, so it stays.
-		telemetry.Log().ErrorContext(ctx, "a platform document's text differs from the published one of the same version; the published text stays",
-			slog.String("document", string(d.Kind)), slog.String("version", d.Version.String()))
+		log("a platform document's text differs from the published one of the same version; the published text stays")
+	}
+	if order > 0 && now.latest.WithdrawnAt != nil && d.Version.Major == now.latest.Version.Major {
+		// Who accepted the withdrawn text would count as having accepted this
+		// one.
+		log("a platform document revises a withdrawn major, so it isn't published; give it a new major")
+		return false
 	}
 	return order > 0
 }

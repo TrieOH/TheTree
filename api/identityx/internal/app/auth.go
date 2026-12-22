@@ -41,6 +41,7 @@ func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) htt
 			},
 			HasPassword:           !claims.Sub.PasswordSetupRequired,
 			PasswordSetupRequired: claims.Sub.PasswordSetupRequired,
+			LegalAcceptanceDue:    claims.Sub.LegalAcceptanceDue,
 		}
 		return models.WithAccessToken(withCaller(ctx, identity), token), nil
 	}

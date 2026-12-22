@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="x-apple-disable-message-reformatting">
-  <title>Changes to our {{.DocumentName}}</title>
+  <title>{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}</title>
   <style>
     @media screen and (max-width: 480px) {
       .email-shell { padding: 24px 10px !important; }
@@ -43,20 +43,28 @@
           </tr>
           <tr>
             <td class="email-card-content" style="background-color:#ffffff; border-radius:12px; padding:32px 28px; box-shadow:0 1px 3px rgba(17,24,39,0.06);">
-              <h1 style="margin:0 0 18px 0; font-size:24px; line-height:1.3; color:#111827;">Changes to our {{.DocumentName}}</h1>
+              <h1 style="margin:0 0 18px 0; font-size:24px; line-height:1.3; color:#111827;">{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}</h1>
               <p style="margin:0 0 14px 0; font-size:15px; line-height:1.65; color:#374151;">
-                We are writing to inform you, as required by the Brazilian General Data Protection Law (LGPD),
-                about an update to our {{.DocumentName}}. The new version
+                {{if .Reminder}}You have not accepted the current version of our {{.DocumentName}} yet. It{{else}}We have published a new version of our {{.DocumentName}}. It{{end}}
                 <strong style="color:#111827;">takes effect on {{.EffectiveDate}}</strong>.
               </p>
               {{if .ChangeSummary}}<p style="margin:0 0 14px 0; font-size:15px; line-height:1.65; color:#374151;">
                 <strong style="color:#111827;">What changed:</strong> {{.ChangeSummary}}
               </p>{{end}}
               <p style="margin:0 0 14px 0; font-size:15px; line-height:1.65; color:#374151;">
-                <strong style="color:#111827;">What this means for you:</strong>
-                {{if .ProjectName}}{{.ProjectName}}{{else}}the service{{end}} may ask you to accept this version
-                before you keep using it. If you do not agree, you can ask for your account to be closed and your
-                personal data deleted: reply to this email{{if .ProjectDomain}} or reach us through {{.ProjectDomain}}{{end}}.
+                <strong style="color:#111827;">What to do:</strong>
+                sign in{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}}, read the new version and accept it before that date.
+                Nothing counts as accepting it for you.
+              </p>
+              <p style="margin:0 0 14px 0; font-size:15px; line-height:1.65; color:#374151;">
+                <strong style="color:#111827;">If you do not accept it in time:</strong>
+                from that date {{if .ProjectName}}{{.ProjectName}}{{else}}the service{{end}} may block your account until you do.
+                While it is blocked you can still read the document, download a copy of your data and delete your account.
+              </p>
+              <p style="margin:0 0 14px 0; font-size:15px; line-height:1.65; color:#374151;">
+                <strong style="color:#111827;">If you do not agree:</strong>
+                you can download a copy of your data and delete your account at any time, in your account
+                settings{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}} or by replying to this email.
               </p>
               <p style="margin:0 0 18px 0; font-size:15px; line-height:1.65; color:#374151;">
                 The full text follows below.

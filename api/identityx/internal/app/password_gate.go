@@ -17,13 +17,17 @@ import (
 // passwordSetupAllowlist are the authenticated routes a human without a
 // password may still use (ADR-0027): setting the password, reading who it
 // is (has_password tells the client to prompt), and ending or refreshing
-// its sessions.
+// its sessions. Taking its data and leaving stay open too: setting a
+// password asks for the legal documents, and nobody has to accept those to
+// leave (ADR-0031).
 var passwordSetupAllowlist = []string{
 	"postSetPassword",
 	"getIntrospect",
 	"postLogout",
 	"postLogoutAll",
 	"postRefresh",
+	"getMyDataExport",
+	"postDeactivate",
 }
 
 // passwordChecker answers whether the actor has a password now.
@@ -47,15 +51,20 @@ func actorHasPassword(actors ports.ActorRepo) passwordChecker {
 // gate, so public reads stay open to a caller without a password. A renamed
 // allowlisted route fails boot.
 func gatePasswordSetup(chains map[string][]func(http.Handler) http.Handler, check passwordChecker) error {
-	skip := make(map[string]bool, len(passwordSetupAllowlist))
-	for _, id := range passwordSetupAllowlist {
+	return gateOperations(chains, "password setup gate", passwordSetupAllowlist, passwordSetupGate(check))
+}
+
+// gateOperations appends gate to every operation's chain but the allowed
+// ones, which must all exist.
+func gateOperations(chains map[string][]func(http.Handler) http.Handler, name string, allowed []string, gate func(http.Handler) http.Handler) error {
+	skip := make(map[string]bool, len(allowed))
+	for _, id := range allowed {
 		generated := openapispec.GeneratedID(id)
 		if _, ok := chains[generated]; !ok {
-			return fmt.Errorf("password setup gate: operation %q not found in the spec", id)
+			return fmt.Errorf("%s: operation %q not found in the spec", name, id)
 		}
 		skip[generated] = true
 	}
-	gate := passwordSetupGate(check)
 	for id, chain := range chains {
 		if !skip[id] {
 			chains[id] = append(chain, gate)

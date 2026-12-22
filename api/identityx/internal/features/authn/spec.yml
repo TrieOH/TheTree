@@ -429,8 +429,9 @@ paths:
         Returns the identity resolved from the current credential — the
         actor (subject) plus the credential type used (JWT token or API
         key). API keys authenticate with their full raw key. `has_password`
-        says whether the account still has to set a password; this route
-        stays open while it does.
+        says whether the account still has to set a password, and
+        `legal_acceptance_required` whether it's blocked until it accepts the
+        scope's legal documents; this route stays open meanwhile.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -689,7 +690,7 @@ components:
       description: |
         Identity resolved from the current credential (session JWT or API
         key), returned by `/auth/introspect`. Mirrors `models.Identity`.
-      required: [subject, cred, has_password]
+      required: [subject, cred, has_password, legal_acceptance_required]
       properties:
         subject:
           $ref: '#/components/schemas/Subject'
@@ -702,6 +703,12 @@ components:
             signs in with an OAuth provider (other authenticated routes then
             answer 403 password-setup-required until `POST
             /auth/set-password`) and for service and machine actors.
+        legal_acceptance_required:
+          type: boolean
+          description: |
+            Whether the account is blocked until it accepts a legal document
+            in effect: other authenticated routes answer 403
+            legal-acceptance-overdue. Always false while enforcement is off.
 
     Subject:
       x-go-type: models.Subject

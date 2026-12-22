@@ -261,6 +261,12 @@ components:
         - platform_role.granted
         - legal_document.published
         - legal_document.accepted
+        - legal_document.withdrawn
+        - legal_document.acceptances_exported
+        - legal_draft.saved
+        - legal_draft.scheduled
+        - legal_draft.unscheduled
+        - legal_draft.deleted
 
     AuditActorKind:
       x-go-type: models.AuditActorKind

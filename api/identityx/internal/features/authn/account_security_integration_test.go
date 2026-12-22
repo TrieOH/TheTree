@@ -105,7 +105,7 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 			EmailSender:   sender,
 			Legal: legal_documents.New(legal_documents.Deps{
 				Legal: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles, Authz: authzSvc,
-				Notifier: emails.NewLegalNotifier(enq), Hasher: testrepos.Hasher(), Tx: tx,
+				Drafts: r.Legal, Notices: r.Legal, Jobs: enq, Hasher: testrepos.Hasher(), Tx: tx,
 			}),
 			Tx: tx,
 		}),

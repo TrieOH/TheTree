@@ -15,17 +15,14 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/emails"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
-	"IdentityX/ports"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/email"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,25 +31,45 @@ import (
 
 // queue is a mocked enqueuer and what went through it, from any goroutine.
 type queue struct {
-	libjobs.Enqueuer
+	libjobs.DelayedEnqueuer
 
-	mu   sync.Mutex
-	jobs []libjobs.Job
-	err  error // answered instead of queueing
+	mu    sync.Mutex
+	jobs  []libjobs.Job
+	delay time.Duration // of the last delayed job
+	err   error         // answered instead of queueing
 }
 
 func newQueue(t *testing.T) *queue {
 	t.Helper()
-	q := &queue{Enqueuer: mock.Mock[libjobs.Enqueuer](mock.NewMockController(t))}
-	_ = mock.When(q.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenAnswer(func(args []any) []any {
+	q := &queue{DelayedEnqueuer: mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))}
+	answer := func(args []any) []any {
 		q.mu.Lock()
 		defer q.mu.Unlock()
+		if len(args) == 3 {
+			q.delay = args[2].(time.Duration)
+		}
 		if q.err == nil {
 			q.jobs = append(q.jobs, args[1].(libjobs.Job))
 		}
 		return []any{q.err}
-	})
+	}
+	_ = mock.When(q.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenAnswer(answer)
+	_ = mock.When(q.EnqueueAfter(mock.AnyContext(), mock.Any[libjobs.Job](), mock.Any[time.Duration]())).ThenAnswer(answer)
 	return q
+}
+
+// take empties the queue and returns the notices that were in it.
+func (q *queue) take() []legal_documents.SendNoticeArgs {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var out []legal_documents.SendNoticeArgs
+	for _, job := range q.jobs {
+		if notice, ok := job.(legal_documents.SendNoticeArgs); ok {
+			out = append(out, notice)
+		}
+	}
+	q.jobs = nil
+	return out
 }
 
 type fixture struct {
@@ -88,8 +105,8 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) newOps() *legal_documents.Operations {
 	return legal_documents.New(legal_documents.Deps{
 		Legal: f.r.Legal, Projects: f.r.Projects, Actors: f.r.Actors, PlatformRoles: f.r.PlatformRoles,
-		Authz:    authz.New(f.r.Organizations, f.r.Projects, f.r.PlatformRoles),
-		Notifier: emails.NewLegalNotifier(f.queue), Hasher: testrepos.Hasher(), Audit: f.r.Audit(),
+		Authz:  authz.New(f.r.Organizations, f.r.Projects, f.r.PlatformRoles),
+		Drafts: f.r.Legal, Notices: f.r.Legal, Hasher: testrepos.Hasher(), Audit: f.r.Audit(),
 		Jobs: f.queue, Tx: database.NewPGXTxRunner(f.pool),
 	})
 }
@@ -128,8 +145,12 @@ func (f *fixture) publish(t *testing.T, change models.LegalChange, content strin
 }
 
 func (f *fixture) tryPublish(ctx context.Context, change models.LegalChange, content string) (*models.LegalDocument, error) {
+	affected, err := f.r.Legal.CountActiveUsers(ctx, &f.project.ID)
+	if err != nil {
+		return nil, err
+	}
 	return f.ops.PublishProjectLegalDocument(as(ctx, f.owner), models.PublishLegalDocumentInput{
-		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content,
+		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content, AffectedUsers: &affected,
 	})
 }
 
@@ -175,9 +196,10 @@ func TestPublishingRulesRealDB(t *testing.T) {
 	}
 
 	// Only majors tell anyone, even for a project without a domain.
-	told := make([]uuid.UUID, 0, len(f.queue.jobs))
-	for _, job := range f.queue.jobs {
-		told = append(told, job.(emails.SendLegalUpdateArgs).DocumentID)
+	notices := f.queue.take()
+	told := make([]uuid.UUID, 0, len(notices))
+	for _, notice := range notices {
+		told = append(told, notice.DocumentID)
 	}
 	if !slices.Equal(told, []uuid.UUID{v10.ID, v20.ID}) {
 		t.Errorf("notices went out for %v", told)
@@ -220,23 +242,6 @@ func TestPublishingRulesRealDB(t *testing.T) {
 		if err == nil {
 			t.Errorf("a published version is immutable, but this ran: %s", sql)
 		}
-	}
-}
-
-// A notice that can't be queued leaves no version behind.
-func TestPublishWithoutItsNoticeRealDB(t *testing.T) {
-	f := newFixture(t)
-	f.queue.err = errors.New("queue down")
-	_, err := f.tryPublish(t.Context(), models.LegalMajor, "one")
-	if err == nil {
-		t.Fatal("publishing must fail when its notice can't be queued")
-	}
-	_, err = f.ops.GetProjectLegalDocument(t.Context(), f.project.ID, models.LegalTerms)
-	wantErr(t, "nothing published", err, database.ErrNotFound)
-	var entries int
-	must(t, "count", f.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'legal_document.published'`).Scan(&entries))
-	if entries != 0 {
-		t.Error("the audit entry of a version that was never published stayed")
 	}
 }
 
@@ -566,15 +571,20 @@ func TestPlatformSyncRealDB(t *testing.T) {
 		t.Errorf("the first version of a major is what people accept: %+v", v21)
 	}
 
-	// The boot purges the edge cache and never emails anybody.
-	if len(f.queue.jobs) != 3 {
-		t.Errorf("want one purge per published version, got %+v", f.queue.jobs)
-	}
+	// The boot purges the edge cache for each version, and emails only about
+	// a major after the first.
+	purges := 0
 	for _, job := range f.queue.jobs {
 		purge, ok := job.(cachetags.PurgeArgs)
-		if !ok || !slices.Equal(purge.Tags, []string{cachetags.LegalDocument(nil, models.LegalTerms)}) {
-			t.Errorf("the boot queued %+v", job)
+		if ok && slices.Equal(purge.Tags, []string{cachetags.LegalDocument(nil, models.LegalTerms)}) {
+			purges++
 		}
+	}
+	if purges != 3 || len(f.queue.jobs) != 4 {
+		t.Errorf("want 3 purges and a notice, got %+v", f.queue.jobs)
+	}
+	if told := f.queue.take(); len(told) != 1 || told[0].DocumentID != v21.ID {
+		t.Errorf("notices went out for %+v", told)
 	}
 	var bySystem int
 	must(t, "count", f.pool.QueryRow(ctx,
@@ -624,33 +634,5 @@ func TestConcurrentBootSyncRealDB(t *testing.T) {
 	must(t, "count entries", f.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'legal_document.published'`).Scan(&entries))
 	if versions != 2 || entries != 2 {
 		t.Errorf("want each document published once, got %d versions and %d entries", versions, entries)
-	}
-}
-
-func TestLegalUpdateEmailRealDB(t *testing.T) {
-	f := newFixture(t)
-	f.publish(t, models.LegalMajor, "# Rules\n\nBe **nice**.<script>alert(1)</script>")
-	args := f.queue.jobs[0].(emails.SendLegalUpdateArgs)
-
-	ctrl := mock.NewMockController(t)
-	sender := mock.Mock[email.Sender](ctrl)
-	sent := mock.Captor[email.Message]()
-	_ = mock.When(sender.Send(mock.AnyContext(), sent.Capture())).ThenReturn(nil)
-	var documents ports.LegalDocumentReader = f.r.Legal
-	worker := jobs.NewSendLegalUpdateWorker(sender, documents, f.r.Actors, f.r.EmailTemplates)
-	must(t, "send", worker.Work(t.Context(), args))
-
-	messages := sent.Values()
-	if len(messages) != 1 || !slices.Equal(messages[0].To, []string{"user@example.com"}) || messages[0].Subject != "Changes to our Terms of Service" {
-		t.Fatalf("got %+v", messages)
-	}
-	if body := messages[0].Body; !strings.Contains(body, "<strong>nice</strong>") || strings.Contains(body, "<script>") {
-		t.Errorf("the notice must render the Markdown and drop scripts:\n%s", body)
-	}
-
-	args.DocumentID = uuid.New()
-	err := worker.Work(t.Context(), args)
-	if err == nil {
-		t.Error("a version that isn't there yet must be retried")
 	}
 }

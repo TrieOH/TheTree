@@ -48,6 +48,19 @@ type Identity struct {
 	// the password-setup gate holds this caller. False unless a JWT says
 	// so, so an identity built elsewhere is never gated by accident.
 	PasswordSetupRequired bool `json:"-"`
+	// LegalAcceptanceRequired is whether the legal gate holds the caller.
+	// Only introspect fills it in.
+	LegalAcceptanceRequired bool `json:"legal_acceptance_required"`
+	// LegalAcceptanceDue is the token's legal_acceptance_due claim.
+	LegalAcceptanceDue *time.Time `json:"-"`
+}
+
+// LegalAcceptanceOverdue reports whether the identity is a human whose token
+// names a legal deadline that has passed. Whether it still holds is the
+// gate's to check.
+func (i *Identity) LegalAcceptanceOverdue(now time.Time) bool {
+	return i.LegalAcceptanceDue != nil && !now.Before(*i.LegalAcceptanceDue) &&
+		i.Cred.Type == TokenCredentialType && i.Sub.Type == HumanActorType
 }
 
 // NeedsPasswordSetup reports whether the identity is a human signed in

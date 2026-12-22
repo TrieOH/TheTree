@@ -11,7 +11,6 @@ import (
 	"github.com/TrieOH/ts/kit/httpserver"
 
 	"IdentityX/internal/authz"
-	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/tokens"
@@ -48,7 +47,6 @@ func mountLogoutServer(t *testing.T, ctrl *matchers.MockController, key models.C
 			Projects: projects,
 			Actors:   mock.Mock[ports.ActorRepo](ctrl),
 			Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
-			Notifier: emails.NewLegalNotifier(mock.Mock[emails.Enqueuer](ctrl)),
 		}),
 		Tx: database.NoTx{},
 	})

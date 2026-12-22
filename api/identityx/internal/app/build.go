@@ -74,7 +74,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		profilesRepo := profiles.NewRepo(q)
 		projectsRepo := projects.NewRepo(q)
 
-		err := checkRotation(cfg)
+		err := checkLifetimes(cfg)
 		if err != nil {
 			return err
 		}
@@ -110,6 +110,12 @@ func Build(cfg config.Config) backend.BuildFunc {
 			announce(ctx)
 		}), keys.WithTx(d.Tx))
 
+		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
+		legalOps, legalMailer := newLegal(cfg, d, legal_documents.Deps{
+			Legal: legalRepo, Drafts: legalRepo, Notices: legalRepo, Projects: projectsRepo, Actors: actorsRepo,
+			PlatformRoles: platformRolesRepo, Authz: authzSvc, Hasher: hasher, Audit: auditLog,
+		}, emailTemplatesRepo)
+
 		// Jobs are served before the keys are checked: a key EnsureAll
 		// creates or rotates at boot is announced through a job, and an
 		// enqueue before Serve is dropped, which left the Worker's cached
@@ -122,9 +128,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			ActionTokens: actionTokens,
 			Keys:         keysMgr,
 			Email:        d.Email,
-			Projects:     projectsRepo,
-			DNS:          dns,
-			Audit:        auditLog, Hasher: hasher,
+			Projects:     projectsRepo, DNS: dns,
+			Audit: auditLog, Hasher: hasher, LegalMailer: legalMailer,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		// Every scope has keys before the router accepts traffic; the
@@ -143,18 +148,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
-		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr))
+		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps))
 		tokensMgrRef.Store(tokensMgr)
 
 		// Setup is complete once any actor exists.
 		setupState := setup.NewState(q.HasAnyActor)
 
-		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
-		legalOps := legal_documents.New(legal_documents.Deps{
-			Legal: legalRepo, Projects: projectsRepo, Actors: actorsRepo, PlatformRoles: platformRolesRepo, Authz: authzSvc,
-			Notifier: emails.NewLegalNotifier(d.Jobs), Hasher: hasher, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
-		})
 		invitationsOps := invitations.New(invitations.Deps{
 			Invitations: invitationsRepo, Notifications: notificationsRepo, Orgs: organizationsRepo, Projects: projectsRepo,
 			Actors: actorsRepo, Profiles: profilesRepo, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx,
@@ -211,13 +211,23 @@ func Build(cfg config.Config) backend.BuildFunc {
 		}
 
 		auths := authenticators(tokensMgr, ops.apiKeys)
-		chains, err := buildChains(d, auths, authzSvc, setupState, actorHasPassword(actorsRepo))
+		chains, err := buildChains(d, auths, authzSvc, setupState, gates{hasPassword: actorHasPassword(actorsRepo), legal: legalOps.CheckAccess})
 		if err != nil {
 			return err
 		}
 		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// newLegal builds the legal documents feature and what sends its emails.
+func newLegal(cfg config.Config, d *backend.Deps, deps legal_documents.Deps, templates emails.TemplateStore) (*legal_documents.Operations, *jobs.LegalMailer) {
+	deps.Jobs, deps.Tx, deps.Required = d.Jobs, d.Tx, cfg.LegalAcceptanceRequired
+	ops := legal_documents.New(deps)
+	return ops, jobs.NewLegalMailer(jobs.LegalMailerDeps{
+		Ops: ops, Queue: deps.Notices, Projects: deps.Projects, Actors: deps.Actors, Templates: templates,
+		Email: d.Email, Jobs: d.Jobs, AppName: cfg.AppName, AppURL: cfg.AppURL,
+	})
 }
 
 // fromMasterKey builds what comes from the master key: the vault, which seals
@@ -235,25 +245,31 @@ func fromMasterKey(key string) (*crypto.Vault, *keyedhash.Hasher, error) {
 	return vault, hasher, nil
 }
 
-// checkRotation refuses a rotation interval as long as a key's lifetime:
+// checkLifetimes refuses a rotation interval as long as a key's lifetime:
 // rotation starts one interval before a key expires, so every run would
-// rotate every key.
-func checkRotation(cfg config.Config) error {
+// rotate every key. It also refuses an access token that outlives a legal
+// notice: one signed before a version was published would carry no deadline
+// for it, and pass the legal gate after the deadline.
+func checkLifetimes(cfg config.Config) error {
 	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
 		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
 			cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+	}
+	if cfg.AccessTokenLifetime >= legal_documents.NoticePeriod {
+		return fmt.Errorf("ACCESS_TOKEN_LIFETIME (%s) must be shorter than the notice of a legal document (%s)",
+			cfg.AccessTokenLifetime, legal_documents.NoticePeriod)
 	}
 	return nil
 }
 
 // buildChains resolves the spec's chains and adds IdentityX's own
 // middlewares to them.
-func buildChains(d *backend.Deps, auths httpserver.Authenticators, authzSvc *authz.Service, st *setup.State, hasPassword passwordChecker) (map[string][]func(http.Handler) http.Handler, error) {
+func buildChains(d *backend.Deps, auths httpserver.Authenticators, authzSvc *authz.Service, st *setup.State, g gates) (map[string][]func(http.Handler) http.Handler, error) {
 	chains, err := d.Chains(authPrimitives(auths, authzSvc))
 	if err != nil {
 		return nil, err
 	}
-	err = wrapChains(chains, st, hasPassword, auths)
+	err = wrapChains(chains, st, g, auths)
 	if err != nil {
 		return nil, err
 	}
@@ -303,16 +319,26 @@ func syncEmbeddedDefaults(ctx context.Context, ops operations) error {
 	return ops.legalDocuments.SyncPlatformDocuments(ctx)
 }
 
+// gates are what the gates ask before they refuse a caller.
+type gates struct {
+	hasPassword passwordChecker
+	legal       legalChecker
+}
+
 // wrapChains adds IdentityX's own middlewares to the spec chains, in order:
-// the setup guard (before authentication), the password-setup gate (after
-// it), and optional authentication on the public profile routes (after the
-// gate, so those stay open to a caller without a password).
-func wrapChains(chains map[string][]func(http.Handler) http.Handler, st *setup.State, hasPassword passwordChecker, auths httpserver.Authenticators) error {
+// the setup guard (before authentication), the password-setup gate and the
+// legal gate (after it), and optional authentication on the public profile routes (after the
+// gates, so those stay open to a caller they hold).
+func wrapChains(chains map[string][]func(http.Handler) http.Handler, st *setup.State, g gates, auths httpserver.Authenticators) error {
 	err := guardSetup(chains, st)
 	if err != nil {
 		return err
 	}
-	err = gatePasswordSetup(chains, hasPassword)
+	err = gatePasswordSetup(chains, g.hasPassword)
+	if err != nil {
+		return err
+	}
+	err = gateLegalAcceptance(chains, g.legal)
 	if err != nil {
 		return err
 	}

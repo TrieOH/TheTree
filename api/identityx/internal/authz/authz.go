@@ -107,6 +107,43 @@ func (s *Service) CheckProject(ctx context.Context, projectID uuid.UUID, minRole
 	return libauthz.DenyIfNotFound(err)
 }
 
+// ProjectOwner is who owns the project: for an organization's project, the
+// organization's owner.
+func (s *Service) ProjectOwner(ctx context.Context, project *models.Project) (uuid.UUID, error) {
+	if project.OrganizationID == nil {
+		return project.OwnerID, nil
+	}
+	org, err := s.orgs.GetByID(ctx, *project.OrganizationID)
+	if err != nil {
+		return uuid.Nil(), err
+	}
+	return org.OwnerID, nil
+}
+
+// CheckProjectOwner gates what only the project's owner decides, in person:
+// an API key is refused, the owner's own included.
+func (s *Service) CheckProjectOwner(ctx context.Context, projectID uuid.UUID) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
+		return errs.ErrHumanOnly
+	}
+	project, err := s.projects.GetByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	owner, err := s.ProjectOwner(ctx, project)
+	if err != nil {
+		return err
+	}
+	if owner != ident.Sub.ID {
+		return libauthz.ErrInsufficientRole
+	}
+	return nil
+}
+
 // CheckOrg gates an organization-scoped operation; the caller is resolved
 // from the context identity. A missing membership row returns NotFound (404)
 // rather than Forbidden (403), taking the exact same single-query path as a

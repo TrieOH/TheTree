@@ -4,11 +4,11 @@ paths:
     get:
       tags: [notifications]
       operationId: listMyNotifications
-      x-scope: platform-only
       summary: List notifications for the caller
       description: |
-        Lists notifications belonging to the authenticated platform-level
-        actor, ordered newest first, alongside the total unread count.
+        Lists the signed-in account's notifications, ordered newest first,
+        alongside the total unread count. Platform accounts and the users of
+        a project both have them.
       security:
         - bearerAuth: []
       parameters:
@@ -52,11 +52,10 @@ paths:
     post:
       tags: [notifications]
       operationId: markNotificationRead
-      x-scope: platform-only
       summary: Mark a notification as read
       description: |
-        Marks a single notification owned by the authenticated platform-level
-        actor as read. Returns 404 if the notification does not exist or
+        Marks a single notification owned by the signed-in
+        account as read. Returns 404 if the notification does not exist or
         belongs to another actor.
       security:
         - bearerAuth: []
@@ -75,11 +74,10 @@ paths:
     post:
       tags: [notifications]
       operationId: markAllNotificationsRead
-      x-scope: platform-only
       summary: Mark all notifications as read
       description: |
-        Marks every unread notification belonging to the authenticated
-        platform-level actor as read.
+        Marks every unread notification belonging to the signed-in
+        account as read.
       security:
         - bearerAuth: []
       x-problems: []
@@ -110,7 +108,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      description: An in-app notification for a platform actor. Mirrors `models.Notification`.
+      description: An in-app notification. Mirrors `models.Notification`.
       required: [id, actor_id, kind, category, payload, created_at]
       properties:
         id:

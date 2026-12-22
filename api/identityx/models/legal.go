@@ -10,6 +10,10 @@ import (
 	"uuid"
 )
 
+// Brasilia is where the days of legal documents start. Brazil has had no
+// daylight saving time since 2019.
+var Brasilia = time.FixedZone("BRT", -3*60*60)
+
 // LegalDocumentKind is a document people accept. Each kind has its own
 // versions, for the platform and for each project.
 type LegalDocumentKind string
@@ -102,6 +106,9 @@ type LegalDocumentVersion struct {
 	ContentHash string            `json:"content_hash"`
 	EffectiveAt time.Time         `json:"effective_at"`
 	PublishedAt time.Time         `json:"published_at"`
+	// WithdrawnAt is set when the major was taken back before its effective
+	// date. Nobody has to accept it, and its text stays public.
+	WithdrawnAt *time.Time `json:"withdrawn_at"`
 }
 
 // LegalDocument is a published version with its Markdown text.
@@ -162,4 +169,130 @@ type PublishLegalDocumentInput struct {
 	Change    LegalChange
 	Summary   string
 	Content   string
+	// EffectiveAt is only for a major; nil is the notice period from now.
+	EffectiveAt *time.Time
+	// AffectedUsers is how many people the owner was told a major reaches.
+	AffectedUsers *int
 }
+
+// LegalDraft is a project's text in progress, at most one per document.
+type LegalDraft struct {
+	ProjectID   uuid.UUID         `json:"project_id"`
+	Kind        LegalDocumentKind `json:"kind"`
+	Change      LegalChange       `json:"change"`
+	Summary     string            `json:"summary"`
+	Content     string            `json:"content"`
+	EffectiveAt *time.Time        `json:"effective_at"`
+	// PublishOn is the day it's scheduled for, like 2027-01-31, and nil when
+	// it isn't.
+	PublishOn *string   `json:"publish_on"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Hash names exactly this draft: scheduling sends it back, so nobody
+	// approves a text that changed since they read it.
+	Hash string `json:"hash"`
+
+	PublishAt   *time.Time `json:"-"`
+	ScheduledBy *uuid.UUID `json:"-"`
+}
+
+type SaveLegalDraftInput struct {
+	ProjectID   uuid.UUID
+	Kind        LegalDocumentKind
+	Change      LegalChange
+	Summary     *string // nil is still to be written
+	Content     string
+	EffectiveAt *time.Time
+}
+
+type ScheduleLegalDraftInput struct {
+	ProjectID     uuid.UUID
+	Kind          LegalDocumentKind
+	PublishOn     string
+	Hash          string
+	AffectedUsers *int
+}
+
+// LegalStanding is one document as the store sees it for one person. DueAt
+// is when the first version they haven't accepted takes effect, nil when
+// they accepted the current major.
+type LegalStanding struct {
+	Kind            LegalDocumentKind
+	Current         LegalVersion
+	EffectiveAt     time.Time
+	AcceptedVersion *LegalVersion
+	DueAt           *time.Time
+}
+
+// LegalStatus is where the caller stands with one document.
+type LegalStatus struct {
+	Kind            LegalDocumentKind `json:"kind"`
+	CurrentVersion  LegalVersion      `json:"current_version"`
+	EffectiveAt     time.Time         `json:"effective_at"`
+	AcceptedVersion *LegalVersion     `json:"accepted_version"`
+	NeedsAcceptance bool              `json:"needs_acceptance"`
+	Deadline        *time.Time        `json:"deadline"`
+}
+
+// MyLegalDocuments is the caller's status with every document of their scope.
+type MyLegalDocuments struct {
+	Blocked bool          `json:"blocked"`
+	Items   []LegalStatus `json:"items"`
+}
+
+// LegalVersionStats counts, among the active people who have to accept, who
+// a version is accepted by (itself or a later major) and who it isn't.
+type LegalVersionStats struct {
+	Version     LegalVersion `json:"version"`
+	Change      LegalChange  `json:"change"`
+	PublishedAt time.Time    `json:"published_at"`
+	EffectiveAt time.Time    `json:"effective_at"`
+	WithdrawnAt *time.Time   `json:"withdrawn_at"`
+	Accepted    int          `json:"accepted"`
+	Pending     int          `json:"pending"`
+}
+
+type LegalStats struct {
+	ActiveUsers int                 `json:"active_users"`
+	Versions    []LegalVersionStats `json:"versions"`
+}
+
+// LegalNoticePurpose is why an email about a major goes out.
+type LegalNoticePurpose string
+
+const (
+	LegalAnnouncement LegalNoticePurpose = "announcement"
+	LegalReminder     LegalNoticePurpose = "reminder"
+)
+
+// LegalNotice is one email about a major, to everyone it concerns. There is
+// at most one of each purpose per major.
+type LegalNotice struct {
+	DocumentID uuid.UUID
+	Purpose    LegalNoticePurpose
+	// PublisherID hears about failures. Nil is the platform.
+	PublisherID *uuid.UUID
+	FinishedAt  *time.Time
+}
+
+// LegalNoticeRecipient is one person whose email a worker took on.
+type LegalNoticeRecipient struct {
+	ActorID  uuid.UUID
+	Email    string
+	Attempts int
+}
+
+// LegalNoticeProgress is what is left of a notice.
+type LegalNoticeProgress struct {
+	Pending       int
+	Failed        int
+	NextAttemptAt time.Time
+}
+
+// The in-app notifications about legal documents. Their reference is the
+// version that introduced the major.
+const (
+	NotificationLegalPublished    = "legal_document_published"
+	NotificationLegalWithdrawn    = "legal_document_withdrawn"
+	NotificationLegalNoticeFailed = "legal_notice_failed"
+	NotificationLegalUnscheduled  = "legal_draft_unscheduled"
+)

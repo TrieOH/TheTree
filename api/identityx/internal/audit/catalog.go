@@ -86,9 +86,18 @@ var catalog = map[models.AuditAction]rule{
 
 	models.AuditPlatformRoleGranted: {target: models.AuditTargetUser, important: true, fields: allow("role")},
 
-	models.AuditLegalDocumentPublished: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "version", "change", "effective_at")},
+	models.AuditLegalDocumentPublished: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "version", "change", "effective_at", "scheduled_by")},
+	models.AuditLegalDocumentWithdrawn: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "version", "change", "effective_at")},
 	// Routine: legal_acceptances is the record that proves it.
 	models.AuditLegalDocumentAccepted: {target: models.AuditTargetLegalDocument, fields: allow("kind", "version")},
+
+	models.AuditLegalAcceptancesExported: {target: models.AuditTargetLegalDocument, fields: allow("kind", "rows")},
+
+	models.AuditLegalDraftSaved: {target: models.AuditTargetLegalDocument, fields: allow("kind", "change", "publish_on")},
+	// Scheduling is the decision to publish; the job only carries it out.
+	models.AuditLegalDraftScheduled:   {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "change", "publish_on")},
+	models.AuditLegalDraftUnscheduled: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "change", "publish_on")},
+	models.AuditLegalDraftDeleted:     {target: models.AuditTargetLegalDocument, fields: allow("kind")},
 }
 
 // Known reports whether action is one the log records.
