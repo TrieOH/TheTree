@@ -24,11 +24,16 @@ The SDK embeds shared controls from `@trieoh/ui-solid/auth`. Customize them thro
 
 To try a published SDK in this app only, run `bun --cwd front/identityx-solid add @trieoh/identityx-sdk-ts-solid@0.18.0` after that release is available. Keep the workspace dependency for live editing.
 
-The browser accepts source images up to 10 MiB and converts avatars to 256 px squares before upload. The Worker defaults to 512 KiB per compressed multipart request, configurable via `STORAGE_IMAGE_MAX_SIZE_BYTES`.
+The browser accepts source images up to 10 MiB and converts avatars to 256 px squares before upload. The shared upload handler limits each image to 10 MiB by default, configurable via `STORAGE_IMAGE_MAX_SIZE_BYTES`.
 
-Avatar uploads use presigned S3 PUTs after moderation. The bucket must accept
-`x-amz-checksum-sha256` for PutObject and allow the app origin, PUT, and
-`Content-Type`, `Cache-Control`, and `x-amz-checksum-sha256` in its CORS policy.
+IdentityX and Univents use the same moderated upload client and Worker handler
+from `@trieoh/front-core`. The response carries the R2 object key. IdentityX
+adds its `/storage/` prefix before saving the avatar URL.
 Set `STORAGE_IMAGE_ALLOWED_TYPES` to a comma-separated list of
 `image/webp`, `image/png`, or `image/jpeg` (default `image/webp`).
-`STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS` defaults to 300 seconds.
+
+Both Workers mount the upload endpoints with `routeStorageUpload(request, env)`.
+The shared browser helpers are available at `@trieoh/front-core/storage/profile-upload`
+for moderated profile images and `@trieoh/front-core/storage/signed-upload` for direct
+uploads. `STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS` controls direct upload URLs and
+defaults to 300 seconds. Browser-based direct uploads require bucket CORS.
