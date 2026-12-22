@@ -17,6 +17,11 @@
     "./storage/limits": "./src/storage/limits.ts",
     "./storage/browser": "./src/storage/browser.ts",
     "./storage/moderation": "./src/storage/moderation.ts",
+    "./storage/preprocess-image": "./src/storage/preprocess-image.ts",
+    "./storage/profile-upload": "./src/storage/profile-upload.ts",
+    "./storage/signed-upload": "./src/storage/signed-upload.ts",
+    "./storage/types": "./src/storage/types.ts",
+    "./storage/worker": "./src/storage/worker.ts",
     "./storage/routes": "./src/storage/routes.ts",
     "./tracing/browser": "./src/tracing/browser.ts",
     "./tracing/server": "./src/tracing/server.ts",
@@ -25,6 +30,8 @@
     "./vite/wrangler-vars": "./src/vite/wrangler-vars.ts"
   },
   "dependencies": {
+    "aws4fetch": "catalog:",
+    "effect": "catalog:",
     "@trieoh/api-client": "workspace:*",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/core": "catalog:",

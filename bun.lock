@@ -576,6 +576,8 @@
         "@opentelemetry/sdk-trace": "catalog:",
         "@opentelemetry/semantic-conventions": "catalog:",
         "@trieoh/api-client": "workspace:*",
+        "aws4fetch": "catalog:",
+        "effect": "catalog:",
       },
       "devDependencies": {
         "@trieoh/envoy-fetch-ts": "catalog:",
