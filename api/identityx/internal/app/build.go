@@ -35,6 +35,7 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
@@ -102,9 +103,12 @@ func Build(cfg config.Config) backend.BuildFunc {
 		keysMgr, useTokens := newKeys(cfg, d, cryptoKeysRepo, projectsRepo, vault)
 
 		authzSvc := authz.New(organizationsRepo, projectsRepo, platformRolesRepo)
+		verificationOps := newVerification(cfg, d, q, verification.Deps{
+			Contacts: projectsRepo, Projects: projectsRepo, Notifier: moderationRepo, ActionTokens: actionTokens, Authz: authzSvc, Audit: auditLog,
+		})
 		legalOps, legalMailer := newLegal(cfg, d, legal_documents.Deps{
 			Legal: legalRepo, Drafts: legalRepo, Notices: legalRepo, Projects: projectsRepo, Actors: actorsRepo,
-			PlatformRoles: platformRolesRepo, Authz: authzSvc, Hasher: hasher, Audit: auditLog,
+			PlatformRoles: platformRolesRepo, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Verification: verificationOps,
 		}, emailTemplatesRepo)
 
 		// Jobs are served before the keys are checked: a key EnsureAll
@@ -120,7 +124,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Keys:         keysMgr,
 			Email:        d.Email,
 			Projects:     projectsRepo, DNS: dns,
-			Audit: auditLog, Hasher: hasher, LegalMailer: legalMailer, Jobs: d.Jobs,
+			Audit: auditLog, Hasher: hasher, LegalMailer: legalMailer, Verification: verificationOps, Jobs: d.Jobs,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		// Every scope has keys before the router accepts traffic; the
@@ -135,7 +139,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		}
 
 		gate := sessiongate.New(sessiongate.Deps{
-			Projects: legalOps, Bans: moderationRepo, Hasher: hasher, Tokens: actionTokens, ContactEmail: cfg.ContactEmail,
+			Projects: legalOps, Limit: verificationOps, Bans: moderationRepo, Hasher: hasher, Tokens: actionTokens, ContactEmail: cfg.ContactEmail,
 		})
 		tokensMgr := tokens.NewManager(cryptoKeysRepo, blacklistRepo, actorsRepo, projectsRepo, tokens.Config{
 			Issuer:     cfg.Issuer,
@@ -156,12 +160,12 @@ func Build(cfg config.Config) backend.BuildFunc {
 		})
 		transfersOps := transfers.New(transfers.Deps{
 			Transfers: transfersRepo, Projects: projectsRepo, Orgs: organizationsRepo, Notifications: notificationsRepo,
-			Bans: moderationRepo, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
+			Bans: moderationRepo, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx, Verification: verificationOps,
 		})
 		ops := operations{
 			actors: actors.New(actors.Deps{
 				Actors: actorsRepo, Export: actorsRepo, AuditLog: auditLogRepo, Profiles: profilesRepo, Projects: projectsRepo,
-				Authz: authzSvc, Audit: auditLog, Gate: gate,
+				Authz: authzSvc, Audit: auditLog, Gate: gate, Tx: d.Tx,
 			}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
@@ -198,10 +202,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			}),
 			projects: projects.New(projects.Deps{
 				Projects: projectsRepo, Orgs: organizationsRepo, Actors: actorsRepo, Keys: keysMgr, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
-				Domains: projectsRepo, DNS: dns, Directory: projectsRepo, Legal: legalOps, Transfers: transfersOps, Vault: vault,
+				Domains: projectsRepo, DNS: dns, Directory: projectsRepo, Legal: legalOps, Transfers: transfersOps, Vault: vault, Verification: verificationOps,
 			}),
-			reports:   newReports(cfg, d, q, authzSvc, auditLog),
-			transfers: transfersOps,
+			reports:      newReports(cfg, d, q, authzSvc, auditLog),
+			transfers:    transfersOps,
+			verification: verificationOps,
 		}
 		err = prepare(ctx, ops)
 		if err != nil {
@@ -252,6 +257,13 @@ func newKeys(cfg config.Config, d *backend.Deps, cryptoKeysRepo *crypto_keys.Rep
 func newModeration(cfg config.Config, d *backend.Deps, deps moderation.Deps) *moderation.Operations {
 	deps.Jobs, deps.Tx, deps.AppName, deps.ContactEmail = d.Jobs, d.Tx, cfg.AppName, cfg.ContactEmail
 	return moderation.New(deps)
+}
+
+// newVerification builds the verification of projects and the limit on the
+// others.
+func newVerification(cfg config.Config, d *backend.Deps, q *sqlc.Queries, deps verification.Deps) *verification.Operations {
+	deps.Verifications, deps.Jobs, deps.Tx, deps.AppName, deps.AppURL = verification.NewRepo(q), d.Jobs, d.Tx, cfg.AppName, cfg.AppURL
+	return verification.New(deps)
 }
 
 // newReports builds what the public reports, with the bot check when it's
@@ -320,26 +332,28 @@ func buildChains(d *backend.Deps, auths httpserver.Authenticators, authzSvc *aut
 
 // prepare checks the wired operations, then runs what every boot writes.
 func prepare(ctx context.Context, ops operations) error {
-	err := requireAudit(ops)
+	err := requireWiring(ops)
 	if err != nil {
 		return err
 	}
 	return syncEmbeddedDefaults(ctx, ops)
 }
 
-// requireAudit fails the boot when a feature that records has no audit log:
-// a nil one records nothing, so a forgotten line in Build would lose every
-// entry of that feature without a sign.
-func requireAudit(ops operations) error {
+// requireWiring fails the boot when a feature lacks what does nothing while
+// it's nil: the audit log, which would lose every entry of that feature
+// without a sign, or the verification, which wouldn't hear of its changes.
+func requireWiring(ops operations) error {
 	v := reflect.ValueOf(ops)
 	for i := range v.NumField() {
 		feature := v.Field(i)
 		if feature.IsNil() {
 			continue
 		}
-		log := feature.Elem().FieldByName("Audit")
-		if log.IsValid() && log.IsNil() {
-			return fmt.Errorf("the %s feature has no audit log: set Audit in its Deps", v.Type().Field(i).Name)
+		for _, name := range []string{"Audit", "Verification"} {
+			dep := feature.Elem().FieldByName(name)
+			if dep.IsValid() && dep.IsNil() {
+				return fmt.Errorf("the %s feature lacks %s: set it in its Deps", v.Type().Field(i).Name, name)
+			}
 		}
 	}
 	return nil

@@ -16,3 +16,15 @@ func TestClean(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailAddress(t *testing.T) {
+	for in, want := range map[string]bool{
+		"help@example.com": true, " help@example.com\n": true,
+		"": false, "help": false, "Help <help@example.com>": false, "a@example.com, b@example.com": false,
+	} {
+		got, ok := EmailAddress(in)
+		if ok != want || (ok && got != "help@example.com") {
+			t.Errorf("%q: %q, %v", in, got, ok)
+		}
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/verification"
 	"IdentityX/models"
 	"IdentityX/ports"
 
@@ -42,6 +43,9 @@ type Deps struct {
 	Authz *authz.Service
 	Audit *audit.Log
 	Tx    database.TxRunner
+	// Verification looks at a project again once it has another owner: who
+	// answers for it and the agreement were the last one's.
+	Verification *verification.Operations
 }
 
 type Operations struct{ Deps }
@@ -94,6 +98,7 @@ func (o *Operations) StartProject(ctx context.Context, project *models.Project, 
 		return nil, err
 	}
 	purgeMove(ctx, project, toOrgID)
+	o.Verification.Refresh(ctx, project.ID)
 	return &models.TransferredProject{Project: *moved}, nil
 }
 
@@ -136,6 +141,7 @@ func (o *Operations) StartOrganization(ctx context.Context, org *models.Organiza
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.Org(org.ID))
+	o.Verification.RefreshOwned(ctx, newOwnerID)
 	return &models.TransferredOrganization{Organization: *moved}, nil
 }
 
@@ -368,6 +374,8 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID, a
 	} else {
 		httpcache.Purge(ctx, cachetags.Org(*t.OrganizationID))
 	}
+	// All of them, since the agreement they ticked covers the others too.
+	o.Verification.RefreshOwned(ctx, t.ToOwnerID)
 	return o.Transfers.GetByID(ctx, t.ID)
 }
 

@@ -81,7 +81,7 @@ func ByUser(action models.AuditAction, actor *models.Actor) Event {
 }
 
 // Log writes entries. A nil *Log records nothing, for the unit tests that
-// aren't about it; Build refuses to start with one (see app.requireAudit).
+// aren't about it; Build refuses to start with one (see app.requireWiring).
 type Log struct {
 	entries ports.AuditWriter
 	jobs    libjobs.Enqueuer

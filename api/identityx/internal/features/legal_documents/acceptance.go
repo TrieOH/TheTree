@@ -210,6 +210,9 @@ func (o *Operations) accept(ctx context.Context, kind models.LegalDocumentKind, 
 		return nil, err
 	}
 	o.ObserveAcceptances(ctx, actor, recorded)
+	if kind == models.LegalProjectAgreement {
+		o.Verification.RefreshOwned(ctx, actor.ID)
+	}
 	return o.Legal.GetAcceptance(ctx, actor.ID, doc.ID)
 }
 

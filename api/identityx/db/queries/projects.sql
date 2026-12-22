@@ -9,12 +9,16 @@ VALUES (@organization_id, @owner_id, @brand_slug, @name, @description, @domain, 
 RETURNING *;
 
 -- name: UpdateProject :one
+-- Another support email has to be confirmed again.
 UPDATE projects
 SET name            = COALESCE(sqlc.narg('name'), name),
     logo_url        = COALESCE(sqlc.narg('logo_url'), logo_url),
     description     = COALESCE(sqlc.narg('description'), description),
     support_email   = COALESCE(sqlc.narg('support_email'), support_email),
-    show_on_profile = COALESCE(sqlc.narg('show_on_profile'), show_on_profile)
+    show_on_profile = COALESCE(sqlc.narg('show_on_profile'), show_on_profile),
+    support_email_confirmed_at = CASE
+        WHEN COALESCE(sqlc.narg('support_email'), support_email) = support_email THEN support_email_confirmed_at
+    END
 WHERE id = @id
   AND deleted_at IS NULL
   AND deactivated_at IS NULL
@@ -132,7 +136,9 @@ RETURNING *;
 
 -- name: SoftDeleteProject :exec
 UPDATE projects
-SET deleted_at = NOW()
+SET deleted_at = NOW(),
+    data_protection_name = NULL,
+    data_protection_email = NULL
 WHERE id = @id
   AND deleted_at IS NULL
   AND deactivated_at IS NULL;
@@ -195,7 +201,7 @@ WHERE project_id = @project_id;
 -- The public directory, newest first. listed_projects has nothing private in
 -- it, so neither the search nor its answer can show more. @pattern is an
 -- escaped ILIKE pattern, '%' for everything.
-SELECT id, name, description, logo_url, COALESCE(verified_domain, '')::text AS domain
+SELECT id, name, description, logo_url, COALESCE(verified_domain, '')::text AS domain, verified
 FROM listed_projects
 WHERE (name ILIKE @pattern OR description ILIKE @pattern OR verified_domain ILIKE @pattern)
   AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before')::uuid)
@@ -203,7 +209,7 @@ ORDER BY id DESC
 LIMIT @lim::int;
 
 -- name: GetListedProject :one
-SELECT lp.id, lp.name, lp.description, lp.logo_url, COALESCE(lp.verified_domain, '')::text AS domain,
+SELECT lp.id, lp.name, lp.description, lp.logo_url, COALESCE(lp.verified_domain, '')::text AS domain, lp.verified,
        EXISTS (SELECT 1 FROM legal_documents d WHERE d.project_id = lp.id AND d.kind = 'terms' AND d.withdrawn_at IS NULL) AS has_terms,
        EXISTS (SELECT 1 FROM legal_documents d WHERE d.project_id = lp.id AND d.kind = 'privacy_policy' AND d.withdrawn_at IS NULL) AS has_privacy_policy
 FROM listed_projects lp

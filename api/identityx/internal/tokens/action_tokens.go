@@ -66,6 +66,16 @@ func NewActionTokenManager(actionTokens ports.ActionTokenRepo, hmacSecret []byte
 // from platform actors; it also travels on the link URL, but the claim is
 // the source of truth at redemption.
 func (m *ActionTokenManager) Mint(ctx context.Context, purpose models.ActionTokenPurpose, actorID uuid.UUID, projectID *uuid.UUID) (string, time.Duration, error) {
+	return m.mint(ctx, purpose, actorID, projectID, "")
+}
+
+// MintSupportEmail signs the token of the link that confirms email as the
+// project's support address. actorID is who asked for it.
+func (m *ActionTokenManager) MintSupportEmail(ctx context.Context, actorID, projectID uuid.UUID, email string) (string, time.Duration, error) {
+	return m.mint(ctx, models.SupportEmailConfirmActionTokenPurpose, actorID, &projectID, email)
+}
+
+func (m *ActionTokenManager) mint(ctx context.Context, purpose models.ActionTokenPurpose, actorID uuid.UUID, projectID *uuid.UUID, email string) (string, time.Duration, error) {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.ActionTokenMint")
 	defer span.End()
 
@@ -84,6 +94,7 @@ func (m *ActionTokenManager) Mint(ctx context.Context, purpose models.ActionToke
 		IssuedAt:  jwt.NewNumericDate(now),
 		Purpose:   string(purpose),
 		ProjectID: projectID,
+		Email:     email,
 	}, m.hmacSecret)
 	if err != nil {
 		return "", 0, err
@@ -110,11 +121,33 @@ func (m *ActionTokenManager) Mint(ctx context.Context, purpose models.ActionToke
 // on used/expired errors — the signature verified, so the caller already
 // knows who the token was for and can apply actor-state policy.
 func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTokenPurpose, tokenStr string) (uuid.UUID, error) {
+	return m.redeem(ctx, purpose, tokenStr, &models.ActionTokenClaims{})
+}
+
+// RedeemSupportEmail is Redeem for a MintSupportEmail token, and returns the
+// project and the address it proves. Like Redeem, it returns them with
+// errs.ErrActionTokenUsed too.
+func (m *ActionTokenManager) RedeemSupportEmail(ctx context.Context, tokenStr string) (projectID uuid.UUID, email string, err error) {
+	claims := &models.ActionTokenClaims{}
+	_, err = m.redeem(ctx, models.SupportEmailConfirmActionTokenPurpose, tokenStr, claims)
+	if err != nil && !errors.Is(err, errs.ErrActionTokenUsed) {
+		return uuid.Nil(), "", err
+	}
+	if claims.ProjectID == nil || claims.Email == "" {
+		return uuid.Nil(), "", errs.ErrActionTokenInvalid
+	}
+	return *claims.ProjectID, claims.Email, err
+}
+
+func (m *ActionTokenManager) redeem(ctx context.Context, purpose models.ActionTokenPurpose, tokenStr string, claims *models.ActionTokenClaims) (uuid.UUID, error) {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.ActionTokenRedeem")
 	defer span.End()
 
-	claims := &models.ActionTokenClaims{}
 	_, err := crypto.ParseHMACJWT(tokenStr, claims, m.hmacSecret)
+	if errors.Is(err, jwt.ErrTokenExpired) && claims.Purpose == string(purpose) {
+		// Its signature was checked first, so it is one of ours.
+		return uuid.Nil(), errs.ErrActionTokenExpired
+	}
 	if err != nil {
 		return uuid.Nil(), errs.ErrActionTokenInvalid
 	}
@@ -153,6 +186,10 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 	}
 	return actorID, nil
 }
+
+// supportEmailTTL is long because the address is often a shared inbox that
+// somebody else reads.
+const supportEmailTTL = 48 * time.Hour
 
 // dataAccessTTL is long enough to sign in, download the data and close the
 // account.
@@ -206,6 +243,8 @@ func (m *ActionTokenManager) ttlFor(purpose models.ActionTokenPurpose) (time.Dur
 		return m.cfg.VerifyTTL, nil
 	case models.PasswordResetActionTokenPurpose:
 		return m.cfg.ResetTTL, nil
+	case models.SupportEmailConfirmActionTokenPurpose:
+		return supportEmailTTL, nil
 	default:
 		return 0, fmt.Errorf("unknown action token purpose: %s", purpose)
 	}

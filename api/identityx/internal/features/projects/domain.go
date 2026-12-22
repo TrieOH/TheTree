@@ -59,6 +59,7 @@ func (o *Operations) replaceDomain(ctx context.Context, action models.AuditActio
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.Directory)
+	o.Verification.Refresh(ctx, project.ID)
 	return updated, nil
 }
 
@@ -112,7 +113,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 		return nil, errs.ErrDomainNotVerified
 	}
 
-	var verified *models.Project
+	var verified, loser *models.Project
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		holder, err := o.Domains.GetVerifiedDomainHolder(ctx, domain)
 		switch {
@@ -127,6 +128,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 			if err != nil {
 				return err
 			}
+			loser = holder
 			// The other project learns that it lost the domain, not who
 			// proved it.
 			err = o.Audit.Record(audit.AsSystem(ctx), audit.Event{
@@ -149,5 +151,9 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 	}
 	// The project that may have lost the domain is on these pages too.
 	httpcache.Purge(ctx, cachetags.Directory)
+	if loser != nil {
+		o.Verification.RefreshSince(ctx, loser.ID, loser.DomainCheckFailedAt)
+	}
+	o.Verification.Refresh(ctx, project.ID)
 	return verified, nil
 }

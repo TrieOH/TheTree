@@ -486,6 +486,14 @@ components:
       properties:
         data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
         data_access_expires_in: { type: integer, description: "How many seconds it works for." }
+    SignUpsClosed:
+      x-problem:
+        slug: sign-ups-closed
+        status: 403
+        title: Sign-ups Closed
+        description: "The project isn't taking new accounts for now. Whoever has one still signs in."
+        error: ErrSignUpsClosed
+        detail: "this project isn't taking new accounts right now; if you already have one, sign in to it, or ask the people behind the project"
     OwnerAgreementRequired:
       x-problem:
         slug: owner-agreement-required
@@ -724,6 +732,15 @@ x-shared-errors:
       detail: "status must be one of: open, reviewing, resolved, dismissed"
       constraints: [chk_project_reports_status]
     ErrInvalidSupportEmail: "support_email must be an email address, like help@example.com"
+    ErrSupportEmailUnset:
+      detail: "a support email can't be confirmed without one"
+      constraints: [chk_projects_support_email_confirmed]
+    ErrInvalidDataProtectionContact:
+      detail: "a data protection contact needs a name of at most 200 characters and an email address, like privacy@example.com"
+      constraints: [chk_projects_data_protection_contact]
+    ErrInvalidGraceReason:
+      detail: "a grace's reason must be one of: existing_project, requirement_lost"
+      constraints: [chk_project_verifications_grace_reason, chk_project_verifications_grace]
     ErrInvalidTaxID: "tax_id must be a valid CPF or CNPJ"
     ErrInvalidTaxIDType:
       detail: "a tax id is a cpf or a cnpj"
@@ -764,7 +781,7 @@ x-shared-errors:
       detail: "terms acceptance source must be clickwrap or continued_use"
       constraints: [chk_tos_acceptances_source]
     ErrInvalidActionTokenPurpose:
-      detail: "action token purpose must be one of: email_verify, password_reset"
+      detail: "action token purpose must be one of: email_verify, password_reset, support_email_confirm"
       constraints: [chk_action_tokens_purpose]
     ErrInvalidBlacklistType:
       detail: "blacklist entry type must be one of: actor, token, api_key, email, ip"

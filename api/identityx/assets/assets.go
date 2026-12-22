@@ -33,6 +33,9 @@ var (
 
 	//go:embed emails/moderation.html
 	moderationEmailHTML string
+
+	//go:embed emails/verification.html
+	verificationEmailHTML string
 )
 
 // Defaults are validated at init: a broken embedded template fails boot,
@@ -41,7 +44,7 @@ func init() {
 	for _, src := range []string{
 		verifyEmailHTML, resetEmailHTML, tosEmailHTML,
 		orgInviteEmailHTML, projectInviteEmailHTML,
-		emailChangeOldHTML, emailChangeNewHTML, moderationEmailHTML,
+		emailChangeOldHTML, emailChangeNewHTML, moderationEmailHTML, verificationEmailHTML,
 	} {
 		template.Must(template.New("default").Parse(src))
 	}
@@ -73,3 +76,7 @@ func EmailChangeNewBody() string { return emailChangeNewHTML }
 // ModerationEmailBody returns the built-in template of an email about a ban
 // or a warning.
 func ModerationEmailBody() string { return moderationEmailHTML }
+
+// VerificationEmailBody returns the built-in template of an email about a
+// project's verification.
+func VerificationEmailBody() string { return verificationEmailHTML }

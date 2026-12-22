@@ -810,8 +810,13 @@ func (o *Operations) registerNewIdentity(
 	// The account and its external identity commit together: no
 	// half-registered actor.
 	var actor *models.Actor
-	var txErr error
+	var place sessiongate.Place
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var txErr error
+		place, txErr = o.Gate.TakePlace(ctx, projectID)
+		if txErr != nil {
+			return txErr
+		}
 		actor, txErr = o.Actors.Register(ctx, models.Actor{
 			ProjectID:  projectID,
 			AuthMethod: models.AuthMethod(provider),
@@ -841,6 +846,7 @@ func (o *Operations) registerNewIdentity(
 	event := audit.ByUser(models.AuditUserSignedUp, actor)
 	event.After = audit.Fields{"method": provider}
 	o.Audit.Observe(ctx, event)
+	place.Taken(ctx)
 	o.backfillInvitations(ctx, actor)
 	return actor, nil
 }

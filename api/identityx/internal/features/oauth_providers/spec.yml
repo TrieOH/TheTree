@@ -62,7 +62,8 @@ paths:
         creates no account. A banned project does the same with 403
         project-banned. A banned person gets 403 account-banned, whether the
         provider account or its email is what the ban names, and even after
-        their account was deleted.
+        their account was deleted. A project that takes no new accounts
+        answers 403 sign-ups-closed to somebody who has none there.
       security: []
       parameters:
         - name: provider
@@ -86,7 +87,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [project-agreement-overdue, project-banned, account-banned, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
+      x-problems: [project-agreement-overdue, project-banned, account-banned, sign-ups-closed, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued

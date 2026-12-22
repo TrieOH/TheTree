@@ -69,6 +69,11 @@ paths:
         project: 403 project-banned. An email whose owner was banned from the
         scope answers 409 email-taken-for-scope, like any other taken one, so
         that a stranger can't tell.
+
+        A project that isn't verified takes a limited number of accounts.
+        Beyond it, every sign-up answers 403 sign-ups-closed, also with an
+        email that has an account. Show that the project takes no new accounts
+        for now, and keep the way to sign in.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -84,7 +89,7 @@ paths:
               documents:
                 - { document: terms, version: "1.0", accepted: true }
                 - { document: privacy_policy, version: "1.2", accepted: true }
-      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, project-agreement-overdue, project-banned]
+      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, project-agreement-overdue, project-banned, sign-ups-closed]
       responses:
         '201':
           description: User registered successfully

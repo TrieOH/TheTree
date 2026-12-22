@@ -9,11 +9,13 @@ import (
 	"IdentityX/ports"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/jackc/pgx/v5"
 )
 
 type Repo struct {
@@ -25,6 +27,7 @@ var (
 	_ ports.ProjectRepo          = (*Repo)(nil)
 	_ ports.ProjectDirectoryRepo = (*Repo)(nil)
 	_ ports.ProjectDomainRepo    = (*Repo)(nil)
+	_ ports.ProjectContactRepo   = (*Repo)(nil)
 )
 
 func NewRepo(q *sqlc.Queries) *Repo {
@@ -46,14 +49,18 @@ func derefUUID(id *uuid.UUID) uuid.UUID {
 
 func mapProject(src sqlc.Project) models.Project {
 	return models.Project{
-		ID:                  src.ID,
-		OrganizationID:      src.OrganizationID,
-		OwnerID:             derefUUID(src.OwnerID),
-		Name:                src.Name,
-		Description:         src.Description,
-		LogoURL:             src.LogoUrl,
-		SupportEmail:        src.SupportEmail,
-		ShowOnProfile:       src.ShowOnProfile,
+		ID:             src.ID,
+		OrganizationID: src.OrganizationID,
+		OwnerID:        derefUUID(src.OwnerID),
+		Name:           src.Name,
+		Description:    src.Description,
+		LogoURL:        src.LogoUrl,
+		SupportEmail:   src.SupportEmail,
+		ShowOnProfile:  src.ShowOnProfile,
+
+		SupportEmailConfirmedAt: src.SupportEmailConfirmedAt,
+		DataProtectionContact:   dataProtectionContact(src.DataProtectionName, src.DataProtectionEmail),
+
 		Domain:              src.Domain,
 		BrandSlug:           src.BrandSlug,
 		DomainVerifiedAt:    src.DomainVerifiedAt,
@@ -66,6 +73,13 @@ func mapProject(src sqlc.Project) models.Project {
 		DeactivatedAt:       src.DeactivatedAt,
 		DeletedAt:           src.DeletedAt,
 	}
+}
+
+func dataProtectionContact(name, email *string) *models.DataProtectionContact {
+	if name == nil || email == nil {
+		return nil
+	}
+	return &models.DataProtectionContact{Name: *name, Email: *email}
 }
 
 func domainRecord(domain, token *string) *models.DomainRecord {
@@ -288,7 +302,7 @@ func (repo *Repo) DeleteLegalIdentity(ctx context.Context, projectID uuid.UUID) 
 }
 
 func mapListed(src sqlc.ListListedProjectsRow) models.ListedProject {
-	out := models.ListedProject{ID: src.ID, Name: src.Name, Description: src.Description, LogoURL: src.LogoUrl}
+	out := models.ListedProject{ID: src.ID, Name: src.Name, Description: src.Description, LogoURL: src.LogoUrl, Verified: src.Verified}
 	if src.Domain != "" {
 		out.Domain = &src.Domain
 	}
@@ -310,7 +324,7 @@ func (repo *Repo) GetListed(ctx context.Context, id uuid.UUID) (*models.ListedPr
 	return database.One(row, err, repo.dbe, func(src sqlc.GetListedProjectRow) models.ListedProjectPage {
 		documents := "/projects/" + src.ID.String() + "/legal-documents/"
 		page := models.ListedProjectPage{ListedProject: mapListed(sqlc.ListListedProjectsRow{
-			ID: src.ID, Name: src.Name, Description: src.Description, LogoUrl: src.LogoUrl, Domain: src.Domain,
+			ID: src.ID, Name: src.Name, Description: src.Description, LogoUrl: src.LogoUrl, Domain: src.Domain, Verified: src.Verified,
 		})}
 		if src.HasTerms {
 			page.TermsPath = new(documents + string(models.LegalTerms))
@@ -358,4 +372,28 @@ func (repo *Repo) RecordDomainCheck(ctx context.Context, id uuid.UUID, checkedAt
 	return repo.dbe(repo.db(ctx).RecordProjectDomainCheck(ctx, sqlc.RecordProjectDomainCheckParams{
 		ID: id, CheckedAt: &checkedAt, CheckFailedAt: failedAt,
 	}))
+}
+
+func (repo *Repo) ConfirmSupportEmail(ctx context.Context, projectID uuid.UUID, email string) (bool, error) {
+	n, err := repo.db(ctx).ConfirmSupportEmail(ctx, sqlc.ConfirmSupportEmailParams{ProjectID: projectID, Email: email})
+	return n > 0, repo.dbe(err)
+}
+
+func (repo *Repo) SetDataProtectionContact(ctx context.Context, projectID uuid.UUID, contact *models.DataProtectionContact) (*models.Project, error) {
+	in := sqlc.SetDataProtectionContactParams{ProjectID: projectID}
+	if contact != nil {
+		in.Name, in.Email = &contact.Name, &contact.Email
+	}
+	row, err := repo.db(ctx).SetDataProtectionContact(ctx, in)
+	return database.One(row, err, repo.dbe, mapProject)
+}
+
+func (repo *Repo) PublicDataProtectionContact(ctx context.Context, projectID uuid.UUID) (*models.DataProtectionContact, error) {
+	row, err := repo.db(ctx).GetPublicDataProtectionContact(ctx, projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // no contact is an answer here
+	}
+	return database.One(row, err, repo.dbe, func(src sqlc.GetPublicDataProtectionContactRow) models.DataProtectionContact {
+		return models.DataProtectionContact(src)
+	})
 }

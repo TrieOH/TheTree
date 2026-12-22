@@ -17,6 +17,7 @@ import (
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
@@ -40,6 +41,7 @@ type Deps struct {
 	Audit        *audit.Log
 	Hasher       *keyedhash.Hasher
 	LegalMailer  *LegalMailer
+	Verification *verification.Operations
 	// Jobs purges the edge cache after a job changed something public.
 	Jobs libjobs.Enqueuer
 }
@@ -56,7 +58,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries), transfers.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit, d.Hasher).Work)
-	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit, d.Jobs).Work)
+	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit, d.Jobs, d.Verification).Work)
 	libjobs.Register(reg, d.LegalMailer.SendNotice)
 	libjobs.Register(reg, d.LegalMailer.SendTest)
 	libjobs.Register(reg, d.LegalMailer.RunDaily)
@@ -65,6 +67,10 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewCleanupLegalAcceptancesWorker(legal_documents.NewRepo(d.Queries)).Work)
 	libjobs.Register(reg, NewSendModerationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupModerationWorker(moderation.NewRepo(d.Queries), reports.NewRepo(d.Queries)).Work)
+	mailer := NewVerificationMailer(d.Email)
+	libjobs.Register(reg, mailer.SendNotice)
+	libjobs.Register(reg, mailer.SendConfirmation)
+	libjobs.Register(reg, NewCheckVerificationsWorker(d.Verification).Work)
 	libjobs.Register(reg, workPurgeCache)
 	return reg
 }
@@ -77,6 +83,10 @@ const DomainRecheckInterval = 24 * time.Hour
 // and reminders written. Both are counted in days, and the Worker's cron
 // fires as a day starts in Brasilia.
 const LegalDailyInterval = 24 * time.Hour
+
+// VerificationInterval is how often every project's verification is looked at
+// again. Graces are counted in days.
+const VerificationInterval = 24 * time.Hour
 
 // CleanupInterval is the blacklist and action-token sweep cadence. Lookups
 // already ignore expired rows, so the sweep only bounds table growth; daily
@@ -100,6 +110,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: CleanupLegalAcceptancesArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupModerationArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: LegalDailyArgs{}, Every: LegalDailyInterval, RunOnStart: true},
+		{Job: CheckVerificationsArgs{}, Every: VerificationInterval, RunOnStart: true},
 		{Job: RotateKeysArgs{}, Every: rotateKeysEvery, RunOnStart: false},
 		{Job: RecheckDomainsArgs{}, Every: DomainRecheckInterval, RunOnStart: false},
 	}

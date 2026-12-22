@@ -282,6 +282,9 @@ paths:
         when none was published. Show it next to the checkbox, and send its
         `version` back as the version accepted. A new major is already the
         current version before `effective_at`: new sign-ups accept it at once.
+
+        A privacy policy comes with the project's `data_protection_contact`, a
+        name and an email that are public here.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
@@ -1033,6 +1036,12 @@ components:
         content:
           type: string
           description: The full text, in Markdown. Sanitize it if you render it to HTML.
+        data_protection_contact:
+          $ref: '../../../api-spec.yml#/components/schemas/DataProtectionContact'
+          description: |
+            Whom to ask about the project's data, as it is today. Only on a
+            project's privacy policy, in any version, once the project set one.
+            It's public, and not part of the version's text.
       description: A published version with its text. Mirrors `models.LegalDocument`.
 
     LegalAcceptanceSource:

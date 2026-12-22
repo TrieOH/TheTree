@@ -25,5 +25,6 @@ export const ROUTES: ReadonlySet<string> = new Set([
 	"profiles:batch",
 	"projects",
 	"reports",
+	"support-email:confirm",
 	"transfers",
 ]);

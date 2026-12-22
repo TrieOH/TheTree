@@ -16,6 +16,7 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/jobs"
 	"IdentityX/models"
 
@@ -57,15 +58,20 @@ func TestWorkerRunsEveryPeriodicJob(t *testing.T) {
 	}
 }
 
-// TestBuildRefusesAFeatureWithoutAuditLog — a nil audit log records
-// nothing, so forgetting it must not go unnoticed.
-func TestBuildRefusesAFeatureWithoutAuditLog(t *testing.T) {
-	err := requireAudit(operations{projects: projects.New(projects.Deps{})})
-	if err == nil || !strings.Contains(err.Error(), "projects") {
-		t.Fatalf("err = %v, want it to name the feature", err)
+// TestBuildRefusesAHalfWiredFeature — a nil audit log records nothing, and a
+// nil verification hears of nothing, so forgetting one must not go unnoticed.
+func TestBuildRefusesAHalfWiredFeature(t *testing.T) {
+	log, verifications := audit.New(nil, nil), verification.New(verification.Deps{})
+	for lacks, deps := range map[string]projects.Deps{
+		"Audit":        {Verification: verifications},
+		"Verification": {Audit: log},
+	} {
+		err := requireWiring(operations{projects: projects.New(deps)})
+		if err == nil || !strings.Contains(err.Error(), "projects feature lacks "+lacks) {
+			t.Fatalf("err = %v, want it to name the feature and %s", err, lacks)
+		}
 	}
-	err = requireAudit(operations{projects: projects.New(projects.Deps{Audit: audit.New(nil, nil)})})
-	mustNoErrApp(t, "with a log", err)
+	mustNoErrApp(t, "with both", requireWiring(operations{projects: projects.New(projects.Deps{Audit: log, Verification: verifications})}))
 }
 
 func (f *unifiedFixture) auditLog(t *testing.T, path, bearer string) models.AuditEntryList {

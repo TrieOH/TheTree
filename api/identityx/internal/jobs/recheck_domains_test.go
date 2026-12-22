@@ -42,7 +42,7 @@ func recheck(t *testing.T, p models.Project, dns txt, now time.Time, losesIt boo
 	repo := mock.Mock[ports.ProjectDomainRepo](ctrl)
 	purges := mock.Mock[libjobs.Enqueuer](ctrl)
 	mock.When(repo.ListVerifiedDomains(mock.AnyContext())).ThenReturn([]models.Project{p}, nil)
-	w := NewRecheckDomainsWorker(repo, resolver(ctrl, *p.Domain, dns), database.NoTx{}, nil, purges)
+	w := NewRecheckDomainsWorker(repo, resolver(ctrl, *p.Domain, dns), database.NoTx{}, nil, purges, nil)
 	w.now = func() time.Time { return now }
 	err := w.Work(context.Background(), RecheckDomainsArgs{})
 	if err != nil {

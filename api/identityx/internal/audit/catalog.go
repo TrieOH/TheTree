@@ -80,6 +80,13 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditProjectUnbanned:          {target: models.AuditTargetProject, important: true, byPlatform: true, fields: allow("ban_id")},
 	models.AuditProjectWarned:            {target: models.AuditTargetProject, important: true, byPlatform: true, fields: allow("warning_id", "deadline")},
 
+	models.AuditProjectVerified:         {target: models.AuditTargetProject, important: true},
+	models.AuditProjectVerificationLost: {target: models.AuditTargetProject, important: true, fields: allow("missing", "grace_ends_at")},
+	// Never the address, nor the contact's name.
+	models.AuditProjectSupportEmailConfirmed:        {target: models.AuditTargetProject, important: true},
+	models.AuditProjectDataProtectionContactSet:     {target: models.AuditTargetProject, important: true},
+	models.AuditProjectDataProtectionContactRemoved: {target: models.AuditTargetProject, important: true},
+
 	// A project must never learn of a report, so these carry neither its id
 	// nor its organization's. Nor do they have anything the reporter typed.
 	models.AuditReportReceived: {target: models.AuditTargetReport, important: true, fields: allow("reason")},

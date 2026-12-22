@@ -2,6 +2,7 @@
 package plaintext
 
 import (
+	"net/mail"
 	"strings"
 	"unicode"
 )
@@ -20,4 +21,12 @@ func Clean(s string) string {
 		}
 		return r
 	}, s))
+}
+
+// EmailAddress is s trimmed, and whether it's a bare email address. The
+// parser also reads `Help <help@example.com>`, which isn't one.
+func EmailAddress(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	addr, err := mail.ParseAddress(s)
+	return s, err == nil && addr.Address == s
 }

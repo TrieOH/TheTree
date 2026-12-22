@@ -33,6 +33,7 @@ import (
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
@@ -151,6 +152,10 @@ type unifiedFixture struct {
 	backfills  *backfillRecorder
 	project    *models.Project
 	jobs       *jobRecorder
+
+	verifications *verification.Operations
+	// now moves the clock of verification.
+	now func() time.Time
 }
 
 // jobRecorder keeps the jobs of the features that queue through it.
@@ -186,23 +191,29 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	}, keys.WithTx(tx))
 	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 	enq := mock.Mock[emails.Enqueuer](ctrl)
-	legalOps := legal_documents.New(legal_documents.Deps{
-		Legal: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles, Authz: authzSvc,
-		Drafts: r.Legal, Notices: r.Legal, Hasher: testrepos.Hasher(), Audit: r.Audit(), Jobs: enq, Tx: tx,
-	})
 	actionTokens := tokens.NewActionTokenManager(r.ActionTokens, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
 	})
+	provider := newFakeProvider(t)
+	backfills := &backfillRecorder{}
+	f := &unifiedFixture{pool: pool, r: r, provider: provider, backfills: backfills, jobs: &jobRecorder{}, now: time.Now}
+	f.verifications = verification.New(verification.Deps{
+		Verifications: verification.NewRepo(q), Contacts: r.Projects, Projects: r.Projects, Notifier: r.Moderation, ActionTokens: actionTokens,
+		Authz: authzSvc, Audit: r.Audit(), Jobs: f.jobs, Tx: tx, AppName: "IdentityX", AppURL: "https://idx.test",
+		Now: func() time.Time { return f.now() },
+	})
+	legalOps := legal_documents.New(legal_documents.Deps{
+		Verification: f.verifications,
+		Legal:        r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles, Authz: authzSvc,
+		Drafts: r.Legal, Notices: r.Legal, Hasher: testrepos.Hasher(), Audit: r.Audit(), Jobs: enq, Tx: tx,
+	})
 	gate := sessiongate.New(sessiongate.Deps{
-		Projects: legalOps, Bans: r.Moderation, Hasher: testrepos.Hasher(), Tokens: actionTokens, ContactEmail: "contact@idx.test",
+		Projects: legalOps, Limit: f.verifications, Bans: r.Moderation, Hasher: testrepos.Hasher(), Tokens: actionTokens, ContactEmail: "contact@idx.test",
 	})
 	tokensMgr := tokens.NewManager(r.CryptoKeys, r.Blacklist, r.Actors, r.Projects, tokens.Config{
 		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testVault,
 	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
-	provider := newFakeProvider(t)
-	backfills := &backfillRecorder{}
-
-	f := &unifiedFixture{pool: pool, r: r, provider: provider, legalOps: legalOps, backfills: backfills, jobs: &jobRecorder{}}
+	f.legalOps = legalOps
 	f.authnOps = authn.New(authn.Deps{
 		Actors: r.Actors, Projects: r.Projects, Orgs: r.Organizations, PlatformRoles: r.PlatformRoles,
 		EmailChanges: r.EmailChanges, Tokens: tokensMgr, ActionTokens: actionTokens,
@@ -218,7 +229,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 			"github": {ClientID: "plat-github", ClientSecret: "s"},
 		},
 	})
-	actorsOps := actors.New(actors.Deps{Actors: r.Actors, Export: r.Actors, AuditLog: r.AuditLog, Profiles: r.Profiles, Projects: r.Projects, Authz: authzSvc, Audit: r.Audit(), Gate: gate})
+	actorsOps := actors.New(actors.Deps{Actors: r.Actors, Export: r.Actors, AuditLog: r.AuditLog, Profiles: r.Profiles, Projects: r.Projects, Authz: authzSvc, Audit: r.Audit(), Gate: gate, Tx: tx})
 	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), Actors: r.Actors, APIKeys: r.APIKeys, Projects: r.Projects, Authz: authzSvc, Audit: r.Audit(), Tx: tx})
 
 	f.project = f.seedProject(t)
@@ -235,9 +246,10 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	mustNoErrApp(t, "optional auth", attachOptionalAuth(chains, authenticators(tokensMgr, apiKeysOps)))
 	mustNoErrApp(t, "data access", acceptDataAccess(chains, dataAccessOpener(actionTokens, tokensMgr, r.Actors)))
 	transferOps := r.TransferOps(tx, r.Audit(), legalOps)
+	transferOps.Verification = f.verifications
 	f.projectOps = projects.New(projects.Deps{
 		Keys: keysMgr, Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Authz: authzSvc, Audit: r.Audit(), Tx: tx,
-		Legal: legalOps, Transfers: transferOps, Directory: r.Projects, Vault: testVault, Domains: r.Projects,
+		Legal: legalOps, Transfers: transferOps, Directory: r.Projects, Vault: testVault, Domains: r.Projects, Verification: f.verifications,
 	})
 	orgOps := organizations.New(organizations.Deps{
 		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Audit: r.Audit(),
@@ -259,7 +271,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	})
 	reportOps := reports.New(reports.Deps{Reports: reports.NewRepo(q), Authz: authzSvc, Audit: r.Audit(), Tx: tx})
 	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{Notifications: r.Notifications}), moderation: moderationOps, reports: reportOps, invitations: invitationOps}), chains)
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{Notifications: r.Notifications}), moderation: moderationOps, reports: reportOps, invitations: invitationOps, verification: f.verifications}), chains)
 	f.router = router
 	return f
 }

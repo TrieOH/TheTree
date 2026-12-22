@@ -116,7 +116,8 @@ paths:
         Updates the fields that are sent. Requires an admin or owner of the
         project (directly or through its organization). `show_on_profile` is
         the owner's own choice: only they can change it, signed in, and only
-        for a personal project.
+        for a personal project. Another `support_email` has to be confirmed
+        again.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -673,7 +674,7 @@ components:
           description: The verified domain, null without one.
         verified:
           type: boolean
-          description: Whether the project itself is verified. None is yet.
+          description: Whether the project meets every requirement of verification, and not only the one of its domain.
       description: All that is public of a project.
 
     ListedProjectPage:

@@ -3,7 +3,8 @@
 // social login, a refresh, a first password), and so does a sign-up. A
 // banned person is refused, and so is everybody in a project that is closed:
 // banned, by itself or with its owner (ADR-0033), or whose owner is late with
-// the project agreement (ADR-0032).
+// the project agreement (ADR-0032). A project that isn't verified only takes
+// so many people (ADR-0034).
 //
 // A closed project must not trap anybody's data. Whoever proves an account
 // gets a data access token with the refusal: it isn't a session, no other
@@ -29,8 +30,15 @@ type ProjectChecker interface {
 	ProjectClosed(ctx context.Context, projectID uuid.UUID) (bool, error)
 }
 
+// SignUpLimit holds back a project that isn't verified (ADR-0034).
+type SignUpLimit interface {
+	TakePlace(ctx context.Context, projectID uuid.UUID) (warn bool, err error)
+	Refresh(ctx context.Context, projectIDs ...uuid.UUID)
+}
+
 type Deps struct {
 	Projects ProjectChecker
+	Limit    SignUpLimit
 	Bans     ports.BanChecker
 	Hasher   *keyedhash.Hasher
 	Tokens   *tokens.ActionTokenManager
@@ -63,6 +71,34 @@ func (g *Gate) CheckSignUp(ctx context.Context, projectID *uuid.UUID) error {
 		return err
 	}
 	return &errs.ProjectAgreementOverdueError{}
+}
+
+// Place is one more person in a project, once TakePlace gave it.
+type Place struct {
+	limit     SignUpLimit
+	projectID uuid.UUID
+	warn      bool
+}
+
+// Taken is called once the account committed. It warns the project's owner
+// when there are few places left.
+func (p Place) Taken(ctx context.Context) {
+	if p.warn {
+		p.limit.Refresh(ctx, p.projectID)
+	}
+}
+
+// TakePlace refuses one more person in a project that isn't verified and is
+// full. Every way to create a person's account calls it, in the transaction
+// that creates it and before anything there that tells whether the email is
+// free: a full project answers everybody the same. A nil project is the
+// platform, which has no limit.
+func (g *Gate) TakePlace(ctx context.Context, projectID *uuid.UUID) (Place, error) {
+	if g == nil || projectID == nil {
+		return Place{}, nil
+	}
+	warn, err := g.Limit.TakePlace(ctx, *projectID)
+	return Place{limit: g.Limit, projectID: *projectID, warn: warn}, err
 }
 
 // CheckEmail refuses a new account, or a new address for one, with the email

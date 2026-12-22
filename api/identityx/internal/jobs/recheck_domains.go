@@ -9,6 +9,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
+	"IdentityX/internal/features/verification"
 	"IdentityX/models"
 	"IdentityX/ports"
 
@@ -35,11 +36,14 @@ type RecheckDomainsWorker struct {
 	tx       database.TxRunner
 	audit    *audit.Log
 	jobs     libjobs.Enqueuer
-	now      func() time.Time
+	// verification starts the grace of a project that isn't verified without
+	// its domain.
+	verification *verification.Operations
+	now          func() time.Time
 }
 
-func NewRecheckDomainsWorker(projects ports.ProjectDomainRepo, dns domains.Resolver, tx database.TxRunner, log *audit.Log, jobs libjobs.Enqueuer) *RecheckDomainsWorker {
-	return &RecheckDomainsWorker{projects: projects, dns: dns, tx: tx, audit: log, jobs: jobs, now: time.Now}
+func NewRecheckDomainsWorker(projects ports.ProjectDomainRepo, dns domains.Resolver, tx database.TxRunner, log *audit.Log, jobs libjobs.Enqueuer, verifications *verification.Operations) *RecheckDomainsWorker {
+	return &RecheckDomainsWorker{projects: projects, dns: dns, tx: tx, audit: log, jobs: jobs, verification: verifications, now: time.Now}
 }
 
 func (w *RecheckDomainsWorker) Work(ctx context.Context, _ RecheckDomainsArgs) error {
@@ -85,22 +89,29 @@ func (w *RecheckDomainsWorker) recheck(ctx context.Context, p *models.Project) e
 			slog.String("project_id", p.ID.String()),
 			slog.String("domain", *p.Domain),
 		)
-		return w.unverify(audit.AsSystem(ctx), p)
+		return w.unverify(audit.AsSystem(ctx), p, failedAt)
 	}
 	return w.projects.RecordDomainCheck(ctx, p.ID, now, &failedAt)
 }
 
-func (w *RecheckDomainsWorker) unverify(ctx context.Context, p *models.Project) error {
+// unverify ends the domain's own grace. The project's, if it was verified,
+// counts from when the domain started to fail, so that the two don't add up.
+func (w *RecheckDomainsWorker) unverify(ctx context.Context, p *models.Project, failedAt time.Time) error {
 	err := w.tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := w.projects.UnverifyDomain(ctx, p.ID)
 		if err != nil {
 			return err
 		}
-		return w.audit.Record(ctx, audit.Event{
+		err = w.audit.Record(ctx, audit.Event{
 			Action: models.AuditProjectDomainUnverified,
 			Target: &p.ID,
 			Before: audit.Fields{"domain": p.Domain},
 		})
+		if err != nil {
+			return err
+		}
+		_, err = w.verification.RefreshIn(ctx, p.ID, &failedAt)
+		return err
 	})
 	if err != nil {
 		return err

@@ -19,6 +19,11 @@ type Project struct {
 	// SupportEmail is where the project's users can write to. Its members
 	// see it; the directory doesn't show it.
 	SupportEmail *string `json:"support_email"`
+	// SupportEmailConfirmedAt is when somebody who reads that address said so
+	// with the link sent to it. Another address starts without.
+	SupportEmailConfirmedAt *time.Time `json:"support_email_confirmed_at"`
+	// DataProtectionContact is public with the project's privacy policy.
+	DataProtectionContact *DataProtectionContact `json:"data_protection_contact"`
 	// ShowOnProfile puts a personal project on its owner's public profile.
 	ShowOnProfile    bool       `json:"show_on_profile"`
 	Domain           *string    `json:"domain"`
@@ -157,7 +162,7 @@ type ListedProject struct {
 	LogoURL     *string   `json:"logo_url"`
 	// Domain is nil unless it's verified.
 	Domain *string `json:"domain"`
-	// Verified is about the project, not its domain. No project is yet.
+	// Verified is about the project, not its domain (ADR-0034).
 	Verified bool `json:"verified"`
 }
 

@@ -837,10 +837,16 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 	// The account and its acceptances commit together, so neither exists
 	// without the other.
 	var actor *models.Actor
+	var place sessiongate.Place
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		place, err = o.Gate.TakePlace(ctx, in.ProjectID)
+		if err != nil {
+			return err
+		}
 		// Here, and not before the ticks are checked, so that a banned email
 		// answers what a taken one does and as late.
-		err := o.Gate.CheckEmail(ctx, in.ProjectID, in.Email)
+		err = o.Gate.CheckEmail(ctx, in.ProjectID, in.Email)
 		if err != nil {
 			return err
 		}
@@ -863,6 +869,7 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 
 	o.Audit.Observe(ctx, signedUp(actor))
 	o.Legal.ObserveAcceptances(ctx, actor, docs)
+	place.Taken(ctx)
 
 	// Always dispatch a verification email. A failure to enqueue is not
 	// the user's fault (the account exists); log it and let the user

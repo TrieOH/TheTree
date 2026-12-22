@@ -2,7 +2,6 @@ package projects
 
 import (
 	"context"
-	"net/mail"
 	"strings"
 	"unicode/utf8"
 	"uuid"
@@ -11,6 +10,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/plaintext"
 	"IdentityX/internal/taxid"
 	"IdentityX/models"
 
@@ -75,10 +75,8 @@ func checkDescription(s string) (string, error) {
 }
 
 func checkSupportEmail(s string) (*string, error) {
-	s = strings.TrimSpace(s)
-	addr, err := mail.ParseAddress(s)
-	// The parser also reads `Help <help@example.com>`.
-	if err != nil || addr.Address != s {
+	s, ok := plaintext.EmailAddress(s)
+	if !ok {
 		return nil, errs.ErrInvalidSupportEmail
 	}
 	return &s, nil
@@ -224,6 +222,7 @@ func (o *Operations) SetProjectLegalIdentity(ctx context.Context, in models.SetP
 	if err != nil {
 		return nil, err
 	}
+	o.Verification.Refresh(ctx, in.ProjectID)
 	return o.openLegalIdentity(stored)
 }
 
