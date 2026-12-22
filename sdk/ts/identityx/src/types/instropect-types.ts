@@ -16,6 +16,7 @@ export interface IntrospectSubject {
 }
 
 export interface IntrospectResponse {
+  has_password?: boolean;
   cred: IntrospectCredential;
   subject: IntrospectSubject;
 }

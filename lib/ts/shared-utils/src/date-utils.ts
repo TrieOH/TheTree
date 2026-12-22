@@ -1,3 +1,19 @@
+const shortDateFormat = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+})
+
+/**
+ * Format a date string to a short human-readable format (e.g., "Jan 15, 2024").
+ * Returns "—" when empty.
+ */
+export function formatShortDate(value: string): string {
+  if (!value) return "—"
+  const iso = value.length === 10 ? `${value}T00:00:00` : value
+  return shortDateFormat.format(new Date(iso))
+}
+
 /**
  * Format a date string to a human-readable format.
  * Example: "January 15, 2024"

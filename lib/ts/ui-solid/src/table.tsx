@@ -20,6 +20,8 @@ export interface TableProps<T> {
   caption: string;
   /** Shown instead of the table when there are no items. */
   emptyState?: JSX.Element;
+  /** Full-width content before the data rows, outside sorting and pagination. */
+  leadingRow?: JSX.Element;
   density?: "compact" | "default";
   class?: string;
 }
@@ -59,6 +61,11 @@ export function Table<T>(props: TableProps<T>) {
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
+            <Show when={props.leadingRow}>
+              <tr>
+                <td colspan={props.columns.length}>{props.leadingRow}</td>
+              </tr>
+            </Show>
             <For each={props.items}>
               {(item) => (
                 <tr>

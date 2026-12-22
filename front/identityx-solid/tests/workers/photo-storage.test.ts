@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { env as bindings } from "cloudflare:workers";
+import { createCookieBffSession } from "@trieoh/front-core/auth/bff/cookie-session";
+import { afterEach, expect, test, vi } from "vitest";
+import worker from "../../src/server";
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("only approved platform photos reach S3", async () => {
+  let verdict = "unsafe";
+  let imageType = "image/webp";
+  let projectId: string | null = "project";
+  const objects = new Map<string, ArrayBuffer>();
+  const defaultPrompt =
+    "Does this image contain any explicit, violent, or inappropriate content? Reply with only 'safe' or 'unsafe'.";
+  const env: Parameters<typeof worker.fetch>[1] = {
+    ...bindings,
+    S3_ENDPOINT: "https://storage.example.org",
+    S3_BUCKET: "photos",
+    S3_ACCESS_KEY_ID: "test",
+    S3_SECRET_ACCESS_KEY: "mock",
+    STORAGE_IMAGE_MODERATION_MODEL: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    STORAGE_IMAGE_MODERATION_PROMPT: "",
+    AI: {
+      async run(model, input) {
+        assert.equal(model, "@cf/mistralai/mistral-small-3.1-24b-instruct");
+        const content = input.messages[0].content;
+        assert.equal(content[0].type, "text");
+        assert.equal(content[0].text, env.STORAGE_IMAGE_MODERATION_PROMPT || defaultPrompt);
+        assert.equal(content[1].type, "image_url");
+        assert.ok(content[1].image_url.url.startsWith(`data:${imageType};base64,`));
+        if (verdict === "offline") throw new Error("Unavailable");
+        if (verdict === "invalid") return {};
+        return { response: verdict === "safe" ? "safe" : "unsafe" };
+      },
+    },
+  };
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input instanceof URL ? input.href : input, init);
+    if (new URL(request.url).pathname === "/auth/introspect") {
+      return Response.json({ subject: { id: "demo", project_id: projectId } });
+    }
+    assert.equal(request.method, "GET");
+    assert.match(request.headers.get("authorization") ?? "", /^AWS4-HMAC-SHA256 /);
+    const bytes = objects.get(new URL(request.url).pathname);
+    return bytes ? new Response(bytes) : new Response(null, { status: 404 });
+  });
+
+  const origin = "https://app.example.org";
+  const cookieSession = await createCookieBffSession(new Request(origin), {
+    name: "identityx-solid-auth",
+    password: env.AUTH_SESSION_PASSWORD,
+  });
+  const expiresAt = new Date(Date.now() + 300_000).toISOString();
+  await cookieSession.session.write({
+    domain: origin,
+    access_token: "mock-access",
+    refresh_token: "mock-refresh",
+    access_expires_at: expiresAt,
+    refresh_expires_at: expiresAt,
+  });
+  const cookie = cookieSession.applyTo(new Response()).headers.get("Set-Cookie")!.split(";", 1)[0];
+
+  const webp = new Blob(["RIFF1234WEBPVP8 "], { type: "image/webp" });
+  const png = new Blob([Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)], { type: "image/png" });
+
+  const upload = async (includeSession = true, image = webp) => {
+    const form = new FormData();
+    form.append("field", "pfpUrl");
+    form.append("file", image);
+    const request = new Request(origin + "/storage/image/preprocess", {
+      method: "POST",
+      body: form,
+      headers: { Origin: origin, ...(includeSession ? { Cookie: cookie } : {}) },
+    });
+    request.headers.set(
+      "Content-Length",
+      String((await request.clone().arrayBuffer()).byteLength),
+    );
+    return worker.fetch(request, env);
+  };
+
+  assert.equal((await upload(false)).status, 401);
+  projectId = null;
+  env.STORAGE_IMAGE_MAX_SIZE_BYTES = "64";
+  assert.equal((await upload()).status, 413);
+  env.STORAGE_IMAGE_MAX_SIZE_BYTES = "";
+  projectId = "project";
+  assert.equal((await upload()).status, 403);
+  projectId = null;
+  assert.deepEqual(await (await upload()).json(), { approved: false });
+  verdict = "invalid";
+  assert.equal((await upload()).status, 503);
+  verdict = "offline";
+  assert.equal((await upload()).status, 503);
+  assert.equal(objects.size, 0);
+
+  verdict = "safe";
+  env.STORAGE_IMAGE_MODERATION_PROMPT = "Is the image unsafe?";
+  async function signedUpload(image: Blob, expectedExpiry: string) {
+    const result = await (await upload(true, image)).json<{
+      key: string;
+      approved: boolean;
+      uploadUrl: string;
+      headers: Record<string, string>;
+    }>();
+    assert.equal(result.approved, true);
+    const url = new URL(result.uploadUrl);
+    assert.equal(url.host, "storage.example.org");
+    assert.equal(url.searchParams.get("X-Amz-Expires"), expectedExpiry);
+    assert.ok(url.searchParams.get("X-Amz-Signature"));
+    assert.match(url.searchParams.get("X-Amz-SignedHeaders") ?? "", /x-amz-checksum-sha256/);
+    assert.equal(result.headers["Content-Type"], image.type);
+    const bytes = await image.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    assert.equal(result.headers["x-amz-checksum-sha256"], btoa(String.fromCharCode(...digest)));
+
+    // Issuing the URL must not write to S3. Model the later successful PUT
+    // separately before reading the avatar through the Worker.
+    assert.equal((await worker.fetch(new Request(origin + result.key), env)).status, 404);
+    objects.set(url.pathname, bytes);
+    const response = await worker.fetch(new Request(origin + result.key), env);
+    assert.equal(response.headers.get("content-type"), image.type);
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array(bytes));
+    return result.key;
+  }
+
+  const key = await signedUpload(webp, "300");
+  assert.match(key, /^\/storage\/avatars\/[a-f0-9]{64}\.webp$/);
+  assert.equal((await upload(true, png)).status, 415);
+
+  env.STORAGE_IMAGE_ALLOWED_TYPES = "image/png";
+  env.STORAGE_IMAGE_UPLOAD_EXPIRES_SECONDS = "60";
+  const wrongType = await upload();
+  assert.equal(wrongType.status, 415);
+  await expect(wrongType.json()).resolves.toEqual({ allowedTypes: ["image/png"] });
+  imageType = "image/png";
+  const pngKey = await signedUpload(png, "60");
+  assert.match(pngKey, /\.png$/);
+  assert.equal((await worker.fetch(new Request(origin + key), env)).headers.get("content-type"), "image/webp");
+});

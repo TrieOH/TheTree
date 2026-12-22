@@ -1,6 +1,6 @@
 import { shapeClass, type Shape } from "./lib/shape";
 import { Portal, type JSX } from "@solidjs/web";
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, untrack } from "solid-js";
 import ChevronsUpDownIcon from "~icons/lucide/chevrons-up-down";
 import SearchIcon from "~icons/lucide/search";
 import CheckIcon from "~icons/lucide/check";
@@ -50,6 +50,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   let inputRef: HTMLInputElement | undefined;
 
   const isSm = () => props.size === "sm";
+  const listId = createUniqueId();
 
   const updatePosition = () => {
     if (!containerRef) return;
@@ -119,6 +120,13 @@ export function Combobox(props: ComboboxProps): JSX.Element {
       window.addEventListener("scroll", handleScrollOrResize, true);
       window.addEventListener("resize", handleScrollOrResize);
 
+      // Read once on open; the highlight is local state from here on.
+      untrack(() => {
+        if (!showSearch()) {
+          const selected = visible().findIndex((o) => o.value === props.value);
+          setHighlightedIndex(Math.max(0, selected));
+        }
+      });
       setTimeout(() => inputRef?.focus(), 0);
 
       return () => {
@@ -147,6 +155,80 @@ export function Combobox(props: ComboboxProps): JSX.Element {
   const showSearch = () =>
     props.searchable ??
     (props.options.length > 5 || Boolean(props.searchPlaceholder));
+
+  const choose = (option: ComboboxOption | undefined) => {
+    if (!option || option.disabled) return;
+    props.onChange(option.value);
+    setOpen(false);
+    setQuery("");
+  };
+
+  // Without a search box focus stays on the trigger: arrows move the
+  // highlight (aria-activedescendant), letters jump, Enter/Space choose.
+  let typed = "",
+    typedTimer: ReturnType<typeof setTimeout> | undefined,
+    swallowSpaceUp = false;
+  const highlight = (index: number) => {
+    setHighlightedIndex(index);
+    document
+      .getElementById(`${listId}-${index}`)
+      ?.scrollIntoView({ block: "nearest" });
+  };
+  onCleanup(() => clearTimeout(typedTimer));
+  const onTriggerKeyDown = (event: KeyboardEvent) => {
+    if (showSearch()) return;
+    const list = visible();
+    const enabled = list
+      .map((option, index) => (option.disabled ? -1 : index))
+      .filter((index) => index >= 0);
+    if (!enabled.length) return;
+    const move = (step: 1 | -1) => {
+      const at = enabled.indexOf(highlightedIndex());
+      const next =
+        at < 0
+          ? enabled[step === 1 ? 0 : enabled.length - 1]
+          : enabled[(at + step + enabled.length) % enabled.length];
+      highlight(next);
+    };
+    if (!open()) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
+    if (event.key === "ArrowDown") move(1);
+    else if (event.key === "ArrowUp") move(-1);
+    else if (event.key === "Home") highlight(enabled[0]);
+    else if (event.key === "End") highlight(enabled[enabled.length - 1]);
+    else if (event.key === "Enter" || event.key === " ") {
+      swallowSpaceUp = event.key === " ";
+      choose(list[highlightedIndex()]);
+    }
+    else if (event.key === "Tab") {
+      setOpen(false);
+      return;
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+      clearTimeout(typedTimer);
+      typed += event.key.toLocaleLowerCase();
+      typedTimer = setTimeout(() => (typed = ""), 500);
+      const match = enabled.find((index) =>
+        list[index].label.toLocaleLowerCase().startsWith(typed),
+      );
+      if (match !== undefined) highlight(match);
+    } else return;
+    event.preventDefault();
+  };
+  const onTriggerKeyUp = (event: KeyboardEvent) => {
+    if (event.key === " " && swallowSpaceUp) {
+      swallowSpaceUp = false;
+      event.preventDefault();
+    }
+  };
+  const activeId = () =>
+    open() && !showSearch() && visible()[highlightedIndex()]
+      ? `${listId}-${highlightedIndex()}`
+      : undefined;
 
   const underlined = () => props.variant === "underline";
   const triggerCls = createMemo(() =>
@@ -187,8 +269,12 @@ export function Combobox(props: ComboboxProps): JSX.Element {
             aria-label={props["aria-label"] ?? props.placeholder}
             aria-expanded={open() ? "true" : "false"}
             aria-haspopup="listbox"
+            aria-controls={open() ? listId : undefined}
+            aria-activedescendant={activeId()}
             disabled={props.disabled}
             onClick={() => setOpen(!open())}
+            onKeyDown={onTriggerKeyDown}
+            onKeyUp={onTriggerKeyUp}
             class={cn(
               "flex items-center justify-center border border-border bg-background text-foreground transition-colors outline-none",
               "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
@@ -209,8 +295,12 @@ export function Combobox(props: ComboboxProps): JSX.Element {
           aria-label={props["aria-label"] ?? (underlined() ? props.label : undefined)}
           aria-expanded={open() ? "true" : "false"}
           aria-haspopup="listbox"
+          aria-controls={open() ? listId : undefined}
+          aria-activedescendant={activeId()}
           disabled={props.disabled}
           onClick={() => setOpen(!open())}
+          onKeyDown={onTriggerKeyDown}
+          onKeyUp={onTriggerKeyUp}
           class={triggerCls()}
         >
           <span class="flex min-w-0 items-center gap-2 truncate">
@@ -236,10 +326,21 @@ export function Combobox(props: ComboboxProps): JSX.Element {
       </Show>
 
       <Show when={open()}>
-        <Portal>
+        {/* Mounted inside an enclosing dialog (focus containment) and shown in the
+            browser top layer, so a modal's overlay can't cover it. */}
+        <Portal mount={containerRef?.closest('[role="dialog"]') ?? undefined}>
           <div
-            ref={(el) => (dropdownRef = el)}
+            ref={(el) => {
+              dropdownRef = el;
+              queueMicrotask(() => {
+                if (typeof el.showPopover === "function" && el.isConnected) el.showPopover();
+                updatePosition();
+              });
+            }}
+            popover="manual"
             style={{
+              margin: "0",
+              inset: "auto",
               position: "fixed",
               top: `${position().top}px`,
               left: `${position().left}px`,
@@ -273,13 +374,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                       setHighlightedIndex((idx) => Math.max(idx - 1, 0));
                     } else if (event.key === "Enter") {
                       event.preventDefault();
-                      const list = visible();
-                      const item = list[highlightedIndex()];
-                      if (item && !item.disabled) {
-                        props.onChange(item.value);
-                        setOpen(false);
-                        setQuery("");
-                      }
+                      choose(visible()[highlightedIndex()]);
                     }
                   }}
                   class="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
@@ -287,6 +382,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
               </div>
             </Show>
             <ul
+              id={listId}
               role="listbox"
               class="max-h-60 overflow-y-auto p-1 text-popover-foreground"
             >
@@ -301,16 +397,12 @@ export function Combobox(props: ComboboxProps): JSX.Element {
                 <For each={visible()}>
                   {(option, idx) => (
                     <li
+                      id={`${listId}-${idx()}`}
                       role="option"
                       aria-selected={option.value === props.value ? "true" : "false"}
                       aria-disabled={option.disabled ? "true" : undefined}
                       onMouseEnter={() => setHighlightedIndex(idx())}
-                      onClick={() => {
-                        if (option.disabled) return;
-                        props.onChange(option.value);
-                        setOpen(false);
-                        setQuery("");
-                      }}
+                      onClick={() => choose(option)}
                       class={cn(
                         "relative flex w-full items-center justify-between gap-2 rounded-sm cursor-pointer select-none",
                         isSm() ? "px-2 py-1.5 text-xs" : "px-3 py-2 text-sm",

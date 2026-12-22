@@ -78,6 +78,12 @@
   .ix-digital::after {
     animation: ix-scan 6s ease-in-out infinite;
   }
+  /* Forms: one short sweep, then rest. A permanent animation repaints the masks every frame. */
+  .ix-digital-brief::before,
+  .ix-digital-brief::after {
+    animation-iteration-count: 2;
+    animation-fill-mode: both;
+  }
   @keyframes ix-scan {
     from {
       mask-position: 0 0;

@@ -48,11 +48,12 @@ function CopyButton(props: { label: string; text: string; class?: string }) {
       onClick={copy}
       aria-label={`Copy ${props.label}`}
     >
-      {status() === "Copied" ? (
+      <Show
+        when={status() === "Copied"}
+        fallback={<Copy width={16} height={16} />}
+      >
         <Check width={17} height={17} />
-      ) : (
-        <Copy width={16} height={16} />
-      )}
+      </Show>
       <span
         class="absolute right-full rounded-[5px] bg-card px-1.75 py-1 text-[13px] whitespace-nowrap text-foreground empty:hidden"
         role="status"
@@ -292,11 +293,12 @@ export function Quickstart() {
             aria-label={expanded() ? "Show code and preview" : "Expand preview"}
             onClick={() => setExpanded(!expanded())}
           >
-            {expanded() ? (
+            <Show
+              when={expanded()}
+              fallback={<Maximize width={16} height={16} />}
+            >
               <Minimize width={16} height={16} />
-            ) : (
-              <Maximize width={16} height={16} />
-            )}
+            </Show>
           </button>
         </div>
         <div data-slide="form" class="contents min-w-0 home-md:grid">

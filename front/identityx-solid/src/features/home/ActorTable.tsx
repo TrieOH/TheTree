@@ -1,3 +1,5 @@
+import { Show } from "solid-js";
+import { focusIndex } from "./focus";
 import Box from "~icons/lucide/box";
 import Check from "~icons/lucide/check";
 import Ellipsis from "~icons/lucide/ellipsis";
@@ -105,23 +107,8 @@ function moveFilterFocus(
 ) {
   const items = event.currentTarget.querySelectorAll("button");
   const current = Array.from(items).indexOf(event.target as HTMLButtonElement);
-  let next: number;
-  switch (event.key) {
-    case "Home":
-      next = 0;
-      break;
-    case "End":
-      next = items.length - 1;
-      break;
-    case "ArrowDown":
-      next = (current + 1) % items.length;
-      break;
-    case "ArrowUp":
-      next = (current + items.length - 1) % items.length;
-      break;
-    default:
-      return;
-  }
+  const next = focusIndex(event.key, current, items.length);
+  if (next === undefined) return;
   event.preventDefault();
   items[next].focus();
 }
@@ -250,24 +237,30 @@ export function ActorTable() {
               <tr class="h-(--row) hover:bg-foreground/3 *:border-t *:border-border">
                 <th class={cell} scope="row">
                   <div class={cellContent}>
-                    {actor.type === "Human" ? (
-                      <Avatar initials={actor.initials} />
-                    ) : (
-                      <span class={serviceIcon}>
-                        <Box width={17} height={17} aria-hidden="true" />
-                      </span>
-                    )}
+                    <Show
+                      when={actor.type === "Human" && actor.initials}
+                      fallback={
+                        <span class={serviceIcon}>
+                          <Box width={17} height={17} aria-hidden="true" />
+                        </span>
+                      }
+                    >
+                      {(initials) => <Avatar initials={initials()} />}
+                    </Show>
                     {actor.name}
                   </div>
                 </th>
                 <td class={cn(cell, "max-[681px]:hidden")}>{actor.type}</td>
                 <td class={cell}>
                   <div class={cellContent}>
-                    {actor.method === "API key" ? (
-                      <KeyRound width={16} height={16} aria-hidden="true" />
-                    ) : (
-                      <Logo name={actor.method} size={16} />
-                    )}
+                    <Show
+                      when={actor.method !== "API key" && actor.method}
+                      fallback={
+                        <KeyRound width={16} height={16} aria-hidden="true" />
+                      }
+                    >
+                      {(method) => <Logo name={method()} size={16} />}
+                    </Show>
                     {actor.method}
                   </div>
                 </td>

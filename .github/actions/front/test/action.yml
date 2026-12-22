@@ -9,6 +9,7 @@ runs:
   steps:
     - name: Test
       shell: bash
-      run: bun --bun run --if-present --filter "$PACKAGE" test
+      # Vitest's Cloudflare pool starts Miniflare under Node.
+      run: bun run --if-present --filter "$PACKAGE" test
       env:
         PACKAGE: ${{ inputs.package }}

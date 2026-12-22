@@ -9,6 +9,7 @@ import {
   createBffProxyFetchers,
 } from "@trieoh/front-core/auth/bff/client";
 import {
+  AccountGate,
   AuthenticatedPostHogProvider,
   TanStackQueryProvider,
 } from "@trieoh/front-core-solid";
@@ -16,6 +17,7 @@ import type { RouterSession } from "@trieoh/front-core-solid";
 import { initBrowserTracing } from "@trieoh/front-core/tracing/browser";
 import { AuthProvider, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { onSettled, untrack } from "solid-js";
+import { AuthActionPage } from "@/features/auths/ui/AuthActionPage";
 import { bffTransport } from "@/features/auths/api/bff-client";
 import { ThemeProvider } from "@/shared/lib/theme";
 import { appQueryClient } from "@/shared/lib/query-client";
@@ -113,7 +115,7 @@ export default function App() {
               host: import.meta.env.VITE_POSTHOG_HOST,
             }}
           >
-            <RouterHost />
+            <AuthenticatedApp />
           </AuthenticatedPostHogProvider>
         </AuthProvider>
       </ThemeProvider>
@@ -126,13 +128,23 @@ export default function App() {
 // context here makes it visible to the very first `beforeLoad`; otherwise the
 // guards run against `session: undefined` and bounce authenticated users to
 // /auth for a frame before <AuthContextUpdater> catches up.
-function RouterHost() {
-  const auth = useAuth();
-
+function AuthenticatedApp() {
   onSettled(() => {
     document.getElementById("boot")?.remove();
   });
 
+  return (
+    <AccountGate
+      locale="pt"
+      passwordPage={(props) => <AuthActionPage {...props} logoHome={false} />}
+    >
+      <RouterHost />
+    </AccountGate>
+  );
+}
+
+function RouterHost() {
+  const auth = useAuth();
   return (
     <RouterProvider
       router={router}

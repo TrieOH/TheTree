@@ -12,6 +12,7 @@ export interface OAuthProviderDiscoveryItem {
 export type ProfileData = Record<string, JsonValue>;
 
 export interface ActorProfile {
+  visibility?: "public" | "private";
   actor_id: string;
   handle?: string | null;
   pfp_url?: string | null;
@@ -22,6 +23,7 @@ export interface ActorProfile {
 }
 
 export interface UpsertProfileRequest {
+  visibility?: "public" | "private";
   handle?: string | null;
   pfp_url?: string | null;
   profile: ProfileData;

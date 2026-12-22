@@ -1,0 +1,175 @@
+import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
+import { artwork } from "@/features/profiles/model/artwork";
+import { Link } from "@tanstack/solid-router";
+import type { MyOrganization, Project } from "@trieoh/identityx-api/schemas";
+import { Avatar, Button, Card, CopyButton, toast } from "@trieoh/ui-solid";
+import { Show } from "solid-js";
+import Arrow from "~icons/lucide/arrow-up-right";
+import Calendar from "~icons/lucide/calendar-days";
+import Verified from "~icons/lucide/badge-check";
+import Globe from "~icons/lucide/globe";
+import Plus from "~icons/lucide/plus";
+import fingerprint from "@/features/home/fingerprint.svg?url";
+import { organizationLink, projectLink } from "@/shared/lib/workspace-search";
+import { formatShortDate as date } from "@trieoh/shared-utils";
+import "./directory.css";
+
+export function Contour(props: { path: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-16 text-(--ink) opacity-35 mask-[radial-gradient(ellipse_55%_95%_at_100%_0%,black,transparent)]"
+    >
+      <svg viewBox="0 0 320 118" preserveAspectRatio="none" class="size-full">
+        <path
+          d={props.path}
+          stroke="currentColor"
+          fill="none"
+          stroke-width="1.1"
+        />
+      </svg>
+    </div>
+  );
+}
+
+export type Entry = MyOrganization | Project;
+export function slug(item: Entry) {
+  return "slug" in item ? item.slug : item.brand_slug;
+}
+
+export const directoryCardLayout =
+  "grid min-w-0 grid-rows-[minmax(4rem,1fr)_minmax(2.5rem,auto)] overflow-hidden";
+export const directoryCardFooter =
+  "mx-4 flex items-center justify-between gap-2 border-t border-border text-xs text-muted-foreground";
+
+const descriptions = {
+  member: "Grant access to this organization",
+  organization: "Group projects and manage team access",
+  project: "Connect an app to IdentityX",
+};
+
+export function NewEntryCard(props: {
+  kind: "organization" | "project" | "member";
+  onClick: () => void;
+}) {
+  const member = () => props.kind === "member";
+  const label = () => (member() ? "Invite by email" : `New ${props.kind}`);
+  return (
+    <Button
+      variant="outline"
+      aria-label={label()}
+      class="group relative isolate h-auto min-h-26.5 min-w-0 justify-start gap-3 overflow-hidden rounded-xl border-2 border-dashed border-accent/40 bg-card/40 bg-radial-[at_90%_0%] from-accent/13 to-transparent to-80% px-4 py-2 text-left whitespace-normal text-foreground hover:border-accent hover:bg-card"
+      onClick={props.onClick}
+    >
+      <img
+        src={fingerprint}
+        alt=""
+        class="pointer-events-none absolute -right-7 top-1/2 -z-10 w-36 -translate-y-1/2 rotate-22 opacity-20 motion-safe:transition-all motion-safe:duration-500 group-hover:opacity-40 motion-safe:group-hover:rotate-12 sm:-right-10 sm:top-1/2 sm:w-52"
+      />
+      <span class="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground shadow-sm motion-safe:transition-transform motion-safe:duration-200 group-hover:scale-110">
+        <Plus class="size-5" />
+      </span>
+      <span class="flex min-w-0 flex-1 flex-col gap-0.5 wrap-break-word">
+        <span class="font-heading text-base font-semibold tracking-tight sm:text-lg">
+          {label()}
+        </span>
+        <span class="text-xs font-normal leading-snug text-pretty text-muted-foreground sm:text-[13px]">
+          {descriptions[props.kind]}
+        </span>
+      </span>
+    </Button>
+  );
+}
+
+export function renderEntryCard(item: Entry, organizationId?: string) {
+  const org = "slug" in item;
+  const link = org
+    ? organizationLink(item.id)
+    : projectLink(item.id, organizationId ?? item.organization_id);
+  const pattern = artwork(item.id);
+  const domain = org ? null : item.domain;
+  const verified = !org && !!item.domain_verified_at;
+  return (
+    <Card
+      class={
+        directoryCardLayout +
+        " transition-[border-color,box-shadow] duration-180 hover:border-input focus-within:border-input hover:shadow-md focus-within:shadow-md relative isolate rounded-xl"
+      }
+    >
+      <Link
+        {...link}
+        class="ix-entry-main group/entry after:absolute after:inset-0 focus-visible:rounded-xl focus-visible:-outline-offset-3 flex min-w-0 items-center gap-3 px-4 py-2"
+        style={{ "--hue": pattern.hue }}
+        aria-label={item.name}
+      >
+        <Contour path={pattern.d} />
+        <Avatar
+          name={item.name}
+          src={resolveStorageUrl(org ? item.pfp_url : item.logo_url) || undefined}
+          class="ix-monogram size-9 shrink-0 rounded-md font-heading text-base tracking-tight"
+        />
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-col gap-0.5">
+            <h2
+              class="min-w-0 truncate font-heading text-base font-semibold leading-tight tracking-[-0.035em]"
+              title={item.name}
+            >
+              {item.name}
+            </h2>
+            <Show when={!domain}>
+              <span
+                class="truncate font-mono text-xs text-muted-foreground"
+                title={slug(item)}
+              >
+                @{slug(item)}
+              </span>
+            </Show>
+          </div>
+          <Show when={domain}>
+            <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <span title={verified ? "Verified domain" : "Unverified domain"}>
+                <Show when={verified} fallback={<Globe class="size-3.5" />}>
+                  <Verified class="size-4 text-emerald-400 light:text-emerald-700" />
+                </Show>
+              </span>
+              <span class="truncate" title={domain ?? undefined}>
+                {domain}
+              </span>
+            </div>
+          </Show>
+        </div>
+        <span class="relative bg-card/86 transition-[color,transform] group-hover/entry:text-(--ink) group-focus-visible/entry:text-(--ink) motion-safe:group-hover/entry:translate-x-px motion-safe:group-hover/entry:-translate-y-px grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground">
+          <Arrow class="size-4.25" aria-hidden="true" />
+        </span>
+      </Link>
+      <div class={directoryCardFooter}>
+        <span class="flex items-center gap-2">
+          <Show when={!org}>
+            <Calendar class="size-3.5" aria-hidden="true" />
+          </Show>
+          <span>
+            <span class="sr-only">{org ? "Role " : "Created "}</span>
+            {org ? item.role : date(item.created_at)}
+          </span>
+        </span>
+        <div class="flex items-center gap-1 font-mono text-xs">
+          <span title={item.id}>
+            {item.id.length > 12
+              ? item.id.slice(0, 6) + "…" + item.id.slice(-4)
+              : item.id}
+          </span>
+          <CopyButton
+            class="relative -mr-2 size-8 bg-transparent hover:bg-transparent active:bg-transparent hover:text-accent"
+            label={"Copy " + (org ? "organization" : "project") + " ID"}
+            copiedLabel="Copied"
+            text={item.id}
+            onCopied={() =>
+              toast.success((org ? "Organization" : "Project") + " ID copied")
+            }
+            onError={() => toast.error("Could not copy the ID.")}
+          />
+        </div>
+      </div>
+    </Card>
+  );
+}

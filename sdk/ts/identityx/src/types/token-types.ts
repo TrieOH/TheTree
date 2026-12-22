@@ -1,4 +1,5 @@
 export interface AuthTokens {
+  has_password?: boolean;
   access_token: string;
   refresh_token: string;
   access_expires_at: string;
@@ -16,6 +17,7 @@ export type JsonValue =
   | { [key: string]: JsonValue };
 
 export interface TokenSubject {
+  has_password?: boolean;
   id: string;
   project_id: string | null;
   email: string | null;
@@ -27,6 +29,7 @@ export interface TokenSubject {
 }
 
 export interface TokenClaims {
+  password_setup_required?: boolean;
   subject: TokenSubject;
   iss: string;
   /** The project ID the token was minted for (the issuer for platform tokens). */

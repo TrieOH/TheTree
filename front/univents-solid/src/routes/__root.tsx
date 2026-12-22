@@ -22,7 +22,7 @@ import { ServiceStatusBanner } from "@/widgets/ui/ServiceStatusBanner";
 // routes declare in their `head` options (titles here).
 export const Route = createRootRouteWithContext<{ session?: RouterSession }>()({
   beforeLoad: requireConfiguredProfile,
-  head: () => ({ meta: [{ title: "Univents" }] }),
+  head: () => ({ meta: [{ title: import.meta.env.VITE_APP_TITLE || "Univents" }] }),
   component: () => (
     <>
       <HeadContent />

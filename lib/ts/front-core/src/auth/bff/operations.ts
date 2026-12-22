@@ -91,6 +91,7 @@ export const bffOperations: Record<
     const { email, password } = credentials(input);
     return bff.setup(email, password);
   },
+  setPassword: (bff, input) => bff.setPassword(asString(input, "password")),
   login: (bff, input) => {
     const { email, password } = credentials(input);
     return bff.login(email, password);
@@ -124,7 +125,6 @@ export function runBffOperation(
   operation: string,
   input: unknown,
 ): Promise<unknown> {
-  const run = bffOperations[operation];
-  if (!run) throw new BffInputError(`Unknown operation "${operation}"`);
-  return run(bff, input);
+  if (!Object.hasOwn(bffOperations, operation)) throw new BffInputError(`Unknown operation "${operation}"`);
+  return bffOperations[operation](bff, input);
 }

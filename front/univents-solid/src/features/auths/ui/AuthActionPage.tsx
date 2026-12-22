@@ -1,28 +1,37 @@
 import type { JSX } from "@solidjs/web";
 import { Show, type ParentProps } from "solid-js";
+import { AuthLayout, Heading } from "@trieoh/identityx-sdk-ts-solid";
 import Logo from "@/shared/ui/Logo";
 
+// Mirrors the structure ModernAuth renders for /auth (AuthLayout + centred
+// logo + Heading) so every auth action page shares the SDK's look.
 export function AuthActionPage(
-  props: ParentProps<{ title?: string; description?: string }>,
+  props: ParentProps<{ title?: string; description?: string; logoHome?: boolean }>,
 ): JSX.Element {
   return (
-    <main class="relative isolate grid min-h-svh place-items-center px-6 pb-28 pt-10">
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_24rem_19rem_at_50%_42%,color-mix(in_oklab,var(--primary)_7%,transparent),transparent)] sm:bg-[radial-gradient(ellipse_31rem_22rem_at_50%_42%,color-mix(in_oklab,var(--primary)_7%,transparent),transparent)]"
-      />
-      <div class="w-full max-w-sm">
-        <div class="mb-8 w-28 sm:mb-10 sm:w-32">
-          <Logo home variant="complete" priority imgClassName="h-auto" />
+    <div class="*:pb-28">
+      <AuthLayout>
+        <div class="z-10 flex w-full max-w-md flex-col">
+          <div class="text-center">
+            <div class="mx-auto mb-8 w-32 md:w-40">
+              <Logo
+                home={props.logoHome ?? true}
+                variant="complete"
+                priority
+                imgClassName="h-auto max-h-16 md:max-h-20"
+              />
+            </div>
+          </div>
+          <Show when={props.title}>
+            <Heading
+              compact={false}
+              title={props.title ?? ""}
+              subtitle={props.description ?? ""}
+            />
+          </Show>
+          {props.children}
         </div>
-        <Show when={props.title}>
-          <header class="mb-6 space-y-2">
-            <h1 class="text-xl font-semibold tracking-tight sm:text-2xl">{props.title}</h1>
-            <p class="text-sm leading-relaxed text-muted-foreground">{props.description}</p>
-          </header>
-        </Show>
-        {props.children}
-      </div>
-    </main>
+      </AuthLayout>
+    </div>
   );
 }
