@@ -24,6 +24,9 @@ const MAX_AGE_MS = 24 * 3600_000;
 // is a byte.
 const MAX_LENGTH = 1024 * 1024;
 
+// Writes that can't change a bundle. Anything not listed clears them all.
+const HARMLESS = ["/admin/login", "/admin/logout"];
+
 type Kept = { body: string; type: string; at: number };
 type Storage = Pick<DurableObjectStorage, "get" | "put" | "delete" | "list" | "sync">;
 
@@ -36,9 +39,10 @@ export class Bundles {
 
 	// Answers request from the kept bundles when it can. origin asks WSPR.
 	async fetch(request: Request, origin: () => Promise<Response>): Promise<Response> {
-		if (request.method !== "GET" && request.method !== "HEAD") return this.write(origin);
+		const path = new URL(request.url).pathname;
+		if (request.method !== "GET" && request.method !== "HEAD") return HARMLESS.includes(path) ? origin() : this.write(origin);
 		const lookup = request.headers.get("X-API-Key");
-		if (request.method !== "GET" || new URL(request.url).pathname !== "/bundle" || !lookup) return origin();
+		if (request.method !== "GET" || path !== "/bundle" || !lookup) return origin();
 
 		const before = this.changes;
 		const key = PREFIX + (await sha256(lookup));

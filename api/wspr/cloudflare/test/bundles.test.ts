@@ -180,3 +180,11 @@ test("refusals and other routes aren't kept", async () => {
 	await list();
 	expect(asked).toBe(3);
 });
+
+test("logging in or out keeps the answers", async () => {
+	await read();
+	for (const path of ["/admin/login", "/admin/logout"]) {
+		await bundles.fetch(new Request(`https://wspr.test${path}`, { method: "POST" }), async () => new Response());
+	}
+	expect(await value(await read(down))).toBe("old");
+});
