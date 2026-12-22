@@ -167,8 +167,9 @@ An environment's secrets at one version, encrypted for one service key.
 **Root key**:
 The key that encrypts everything WSPR stores. Whoever hosts WSPR holds it, and losing it loses every secret.
 
-**Edge copy**:
-The optional copy of the bundles on Cloudflare, so services can boot while WSPR's API is down. Postgres is still the truth.
+**Kept answer**:
+The last bundle WSPR sent a service, kept in front of its API on Cloudflare so the service can start while WSPR sleeps or is down. Every write wipes them all.
+_Avoid_: edge copy
 
 ## Code
 

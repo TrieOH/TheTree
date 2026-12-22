@@ -1,6 +1,7 @@
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway } from "@trieoh/container-budget/edge";
 import { containerEnv } from "@trieoh/container-budget/jobs";
+import { Bundles } from "./bundles";
 import { ROUTES } from "./routes";
 
 // One instance: the admin login limit is counted in its memory.
@@ -17,10 +18,17 @@ export class WsprContainer extends BudgetedContainer<Env> {
 	defaultPort = 8080;
 	// Idle time before the container sleeps; the next request cold-starts it.
 	sleepAfter = "2m";
+	private readonly bundles = new Bundles(this.ctx.storage);
 
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
 		this.envVars = containerEnv(env, { jobs: false });
+	}
+
+	// The kept bundles come first, so they also work with the container asleep,
+	// broken or over budget.
+	override async fetch(request: Request): Promise<Response> {
+		return this.bundles.fetch(request, () => super.fetch(request));
 	}
 }
 
