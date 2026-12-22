@@ -65,7 +65,7 @@
       },
     },
     "front/identityx": {
-      "name": "identityx",
+      "name": "identityx-legacy",
       "dependencies": {
         "@base-ui/react": "catalog:",
         "@t3-oss/env-core": "catalog:",
@@ -112,11 +112,12 @@
       },
     },
     "front/identityx-solid": {
-      "name": "identityx-solid",
+      "name": "identityx",
       "dependencies": {
         "@solidjs/web": "catalog:solid",
         "@tanstack/query-core": "catalog:",
         "@tanstack/solid-router": "catalog:solid",
+        "@trieoh/front-core": "workspace:*",
         "@trieoh/front-core-solid": "workspace:*",
         "@trieoh/identityx-api": "workspace:*",
         "@trieoh/identityx-sdk-ts": "workspace:*",
@@ -860,7 +861,7 @@
     "dompurify": ">=3.5.0",
     "esbuild": ">=0.28.1",
     "fflate": "0.8.4",
-    "identityx": {
+    "identityx-legacy": {
       "solid-js": "1.9.20",
     },
     "informd": {
@@ -2512,11 +2513,11 @@
 
     "iconv-lite": ["iconv-lite@0.6.3", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw=="],
 
-    "identityx": ["identityx@workspace:front/identityx"],
+    "identityx": ["identityx@workspace:front/identityx-solid"],
 
     "identityx-cloudflare": ["identityx-cloudflare@workspace:api/identityx/cloudflare"],
 
-    "identityx-solid": ["identityx-solid@workspace:front/identityx-solid"],
+    "identityx-legacy": ["identityx-legacy@workspace:front/identityx"],
 
     "ieee754": ["ieee754@1.2.1", "", {}, "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA=="],
 

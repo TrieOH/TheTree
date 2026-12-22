@@ -1,5 +1,5 @@
 {
-  "name": "identityx",
+  "name": "identityx-legacy",
   "private": true,
   "type": "module",
   "scripts": {

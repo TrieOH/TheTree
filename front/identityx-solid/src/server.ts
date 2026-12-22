@@ -53,7 +53,7 @@ const api =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV
     ? "http://localhost:8080"
-    : "https://api.trieauth.trieoh.com");
+    : "https://api.identityx.trieoh.com");
 
 const introspectSchema = Schema.decodeUnknownOption(
   Schema.Struct({

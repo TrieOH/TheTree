@@ -1,5 +1,5 @@
 {
-  "name": "identityx-solid",
+  "name": "identityx",
   "private": true,
   "type": "module",
   "scripts": {
@@ -31,6 +31,7 @@
     "@solidjs/web": "catalog:solid",
     "@tanstack/query-core": "catalog:",
     "@tanstack/solid-router": "catalog:solid",
+    "@trieoh/front-core": "workspace:*",
     "@trieoh/front-core-solid": "workspace:*",
     "@trieoh/identityx-api": "workspace:*",
     "@trieoh/identityx-sdk-ts": "workspace:*",

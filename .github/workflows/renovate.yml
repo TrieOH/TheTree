@@ -96,7 +96,8 @@ jobs:
       matrix:
         include:
           # worker fronts generate the API clients and wrangler types first
-          - { package: identityx, dir: front/identityx, worker: true }
+          - { package: identityx, dir: front/identityx-solid, worker: true }
+          - { package: identityx-legacy, dir: front/identityx, worker: true }
           - { package: informd, dir: front/informd, worker: true }
           - { package: payssage, dir: front/payssage, worker: true }
           - { package: portal, dir: front/portal, worker: true }

@@ -1,12 +1,12 @@
 # IdentityX Solid
 
-The public home runs in Solid 2 with TanStack Router, Tailwind and Cloudflare static assets. Start it from the repository root with `bun identityx-solid dev` and open <http://localhost:3000>.
+The public home runs in Solid 2 with TanStack Router, Tailwind and Cloudflare static assets. Start it from the repository root with `bun identityx dev` and open <http://localhost:3000>.
 
 The home uses the Solid SDK session to link to `/auth` when signed out and `/admin` when signed in. Both links stay on the current origin. The interactive examples use only local state.
 
-Run `bun identityx-solid tsc`, `bun identityx-solid lint` and `bun identityx-solid build` to check the app. The static site is emitted in `front/identityx-solid/dist/client`.
+Run `bun identityx tsc`, `bun identityx lint` and `bun identityx build` to check the app. The static site is emitted in `front/identityx-solid/dist/client`.
 
-To preview the build, stop the dev server and run `bun identityx-solid serve`. Both commands use port 3000 and fail if it is already in use.
+To preview the build, stop the dev server and run `bun identityx serve`. Both commands use port 3000 and fail if it is already in use.
 
 ## SDK and UI development
 

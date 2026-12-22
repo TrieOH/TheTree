@@ -54,7 +54,9 @@ To find the code for a route, find the route in a feature's `spec.yml`. The hand
 
 | Folder | What it is | Built with |
 | --- | --- | --- |
-| `identityx`, `payssage`, `informd` | The product apps | React, TanStack Start |
+| `payssage`, `informd` | The product apps | React, TanStack Start |
+| `identityx-solid` | The IdentityX app | Solid |
+| `identityx` | The legacy IdentityX app, package `identityx-legacy` | React, TanStack Start |
 | `univents-solid` | The Univents app | Solid |
 | `univents` | The old Univents app, replaced by `univents-solid` | React, TanStack Start |
 | `portal` | This portal | Solid |
@@ -62,7 +64,7 @@ To find the code for a route, find the route in a feature's `spec.yml`. The hand
 | `trieoh-style-guide` | The design system, at `styles.trieoh.com` | Solid |
 | `trieoh-components` | A catalog of the shared UI components | Solid |
 
-The package for `front/univents-solid` is named `univents`, so `bun univents dev` runs the Solid app.
+`bun identityx dev` and `bun univents dev` run the Solid apps in `front/identityx-solid` and `front/univents-solid`, respectively.
 
 ## Shared TypeScript packages
 
