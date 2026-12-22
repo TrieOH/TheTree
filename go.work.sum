@@ -357,8 +357,8 @@ github.com/PuerkitoBio/urlesc v0.0.0-20170810143723-de5bf2ad4578/go.mod h1:uGdko
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0 h1:t527LHHE3HmiHrq74QMpNPZpGCIJzTx+apLkMKt4HC0=
 github.com/Shopify/goreferrer v0.0.0-20220729165902-8cddb4f5de06 h1:KkH3I3sJuOLP3TjA/dfr4NAY8bghDwnXiU7cTKxQqo0=
 github.com/Shopify/goreferrer v0.0.0-20220729165902-8cddb4f5de06/go.mod h1:7erjKLwalezA0k99cWs5L11HWOAPNjdUZ6RxH1BXbbM=
-github.com/TrieOH/ts/kit v0.5.0 h1:ISgTFM/JA+GMLxzH54IzG1NiiWWXYLzwaa1TF1hy8kE=
-github.com/TrieOH/ts/kit v0.5.0/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
+github.com/TrieOH/ts/kit v0.6.0 h1:RH0Bw3QUBhFNDR8/+MOKscE0jRuPS3yom7QMZ+OYVYs=
+github.com/TrieOH/ts/kit v0.6.0/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
 github.com/ajstarks/svgo v0.0.0-20211024235047-1546f124cd8b h1:slYM766cy2nI3BwyRiyQj/Ud48djTMtMebDqepE95rw=
 github.com/ajstarks/svgo v0.0.0-20211024235047-1546f124cd8b/go.mod h1:1KcenG0jGWcpt8ov532z81sp/kMMUG485J2InIOyADM=
 github.com/alecthomas/chroma/v2 v2.21.1 h1:FaSDrp6N+3pphkNKU6HPCiYLgm8dbe5UXIXcoBhZSWA=

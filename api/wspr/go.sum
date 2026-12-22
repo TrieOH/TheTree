@@ -13,8 +13,8 @@ github.com/MintzyG/problematic v1.1.0/go.mod h1:k1uy9WZxSNVwb8h6+2Wj4jG9knn2/nHL
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
 github.com/TrieOH/TheTree/sdk/go/IdentityX v0.1.0 h1:8iRiCgmC1tbf1kY4M5KoIvr3xCGaBAATsiMVWfj1UrU=
 github.com/TrieOH/TheTree/sdk/go/IdentityX v0.1.0/go.mod h1:3lpCaxzHAxVuhs2y208TWVyrAQ426auDKr6TFBT+SIU=
-github.com/TrieOH/ts/kit v0.5.0 h1:ISgTFM/JA+GMLxzH54IzG1NiiWWXYLzwaa1TF1hy8kE=
-github.com/TrieOH/ts/kit v0.5.0/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
+github.com/TrieOH/ts/kit v0.6.0 h1:RH0Bw3QUBhFNDR8/+MOKscE0jRuPS3yom7QMZ+OYVYs=
+github.com/TrieOH/ts/kit v0.6.0/go.mod h1:zLyEvpY3ka5zxOMSQY0eiw+mz58gzZC/1a5Zr5LFg8U=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
