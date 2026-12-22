@@ -11,8 +11,8 @@ export interface BffHandlerConfig {
   apiBaseURL: string;
   /** See {@link IdentityXBffConfig.readTimeoutMs}. */
   readTimeoutMs?: number;
-  /** See {@link IdentityXBffConfig.clientIPKey}. */
-  clientIPKey?: string;
+  /** See {@link IdentityXBffConfig.clientIPSecret}. */
+  clientIPSecret?: string;
   session: CookieSessionOptions;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
@@ -54,7 +54,7 @@ export function createBffHandler(config: BffHandlerConfig) {
       identityX: config.identityX,
       apiBaseURL: config.apiBaseURL,
       readTimeoutMs: config.readTimeoutMs,
-      clientIPKey: config.clientIPKey,
+      clientIPSecret: config.clientIPSecret,
       observability: config.observability,
       session: () => cookieSession.session,
       request: () => request,

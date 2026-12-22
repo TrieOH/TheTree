@@ -28,8 +28,9 @@ export const env = createEnv({
   server: {
     SERVER_URL: z.url().optional(),
     AUTH_SESSION_PASSWORD: z.string().min(32),
-    // This site's IdentityX project API key, the same one its API has. The
-    // BFF sends it so the APIs rate limit per user.
+    // Shared with the APIs so they rate limit per user (front-core BFF).
+    // Optional: unset, the BFF sends no client IP.
+    CLIENT_IP_SECRET: z.string().min(32).optional(),
     IDENTITYX_ACCESS_API_KEY: z.string(),
   },
 
@@ -60,6 +61,7 @@ export const env = createEnv({
     ...import.meta.env,
     SERVER_URL: process.env.SERVER_URL,
     AUTH_SESSION_PASSWORD: process.env.AUTH_SESSION_PASSWORD,
+    CLIENT_IP_SECRET: process.env.CLIENT_IP_SECRET,
     IDENTITYX_ACCESS_API_KEY: process.env.IDENTITYX_ACCESS_API_KEY,
   },
 
