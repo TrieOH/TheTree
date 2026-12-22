@@ -16,7 +16,7 @@ import (
 	"golang.org/x/term"
 )
 
-// hostedURL is the WSPR we run, offered at the first login.
+// hostedURL is the WSPR we run, used unless something says otherwise.
 const hostedURL = "https://api.wspr.trieoh.com"
 
 var errNoProjects = errors.New("you have no projects yet; create one with wspr projects create <name>")

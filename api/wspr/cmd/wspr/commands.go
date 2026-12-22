@@ -32,32 +32,31 @@ type app struct {
 }
 
 type command struct {
-	usage string
-	args  int  // how many it takes
-	more  bool // or more than that
-	do    func(a *app, ctx context.Context, args []string) error
-	// anywhere means it also runs before any WSPR is known.
-	anywhere bool
+	args int  // how many it takes
+	more bool // or more than that
+	do   func(a *app, ctx context.Context, args []string) error
+	// loggedOut means it also works without a login.
+	loggedOut bool
 }
 
 var commands = map[string]command{
-	"status":          {usage: "status", do: (*app).status},
-	"login":           {usage: "login [--url <url>]", do: (*app).login, anywhere: true},
-	"logout":          {usage: "logout", do: (*app).logout},
-	"use":             {usage: "use [project] [environment]", more: true, do: (*app).use},
-	"init":            {usage: "init [--project project] [--env environment]", do: (*app).init},
-	"projects list":   {usage: "projects list", do: (*app).listProjects},
-	"projects create": {usage: "projects create <project>", args: 1, do: (*app).createProject},
-	"envs list":       {usage: "envs list", do: (*app).listEnvironments},
-	"envs create":     {usage: "envs create <environment>", args: 1, do: (*app).createEnvironment},
-	"list":            {usage: "list [--values]", do: (*app).listSecrets},
-	"get":             {usage: "get NAME", args: 1, do: (*app).get},
-	"set":             {usage: "set NAME | set NAME=value ...", args: 1, more: true, do: (*app).set},
-	"unset":           {usage: "unset NAME ...", args: 1, more: true, do: (*app).unset},
-	"import":          {usage: "import <file | ->", args: 1, do: (*app).importFile},
-	"keys list":       {usage: "keys list", do: (*app).listKeys},
-	"keys create":     {usage: "keys create <name> [--raw]", args: 1, do: (*app).createKey},
-	"keys revoke":     {usage: "keys revoke <id | name>", args: 1, do: (*app).revokeKey},
+	"status":          {do: (*app).status},
+	"login":           {do: (*app).login, loggedOut: true},
+	"logout":          {do: (*app).logout, loggedOut: true},
+	"use":             {more: true, do: (*app).use},
+	"init":            {do: (*app).init},
+	"projects list":   {do: (*app).listProjects},
+	"projects create": {args: 1, do: (*app).createProject},
+	"envs list":       {do: (*app).listEnvironments},
+	"envs create":     {args: 1, do: (*app).createEnvironment},
+	"list":            {do: (*app).listSecrets},
+	"get":             {args: 1, do: (*app).get},
+	"set":             {args: 1, more: true, do: (*app).set},
+	"unset":           {args: 1, more: true, do: (*app).unset},
+	"import":          {args: 1, do: (*app).importFile},
+	"keys list":       {do: (*app).listKeys},
+	"keys create":     {args: 1, do: (*app).createKey},
+	"keys revoke":     {args: 1, do: (*app).revokeKey},
 }
 
 type items[T any] struct {
@@ -75,7 +74,7 @@ func (a *app) api(ctx context.Context, method, path string, body, out any) error
 	err = client.Client{URL: a.target.url, Token: s.Token}.Call(ctx, method, path, body, out)
 	p, answered := errors.AsType[*client.ProblemError](err)
 	if answered && p.Status == http.StatusUnauthorized {
-		return errors.New("your session has ended; log in again with wspr login")
+		return errLoggedOut
 	}
 	return err
 }
@@ -87,23 +86,13 @@ func (a *app) session() (session, error) {
 	}
 	s, ok := all[a.target.url]
 	if !ok || time.Now().After(s.ExpiresAt) {
-		return session{}, fmt.Errorf("you aren't logged in to %s; run wspr login", a.target.url)
+		return session{}, errLoggedOut
 	}
 	return s, nil
 }
 
 func (a *app) login(ctx context.Context, _ []string) error {
 	in := bufio.NewReader(a.in)
-	if a.target.url == "" {
-		url, err := a.ask(in, "WSPR address ["+hostedURL+"]: ", false)
-		if err != nil {
-			return err
-		}
-		a.target.url, err = client.NormalizeURL(firstOf(strings.TrimSpace(url), hostedURL))
-		if err != nil {
-			return err
-		}
-	}
 	err := client.CheckSafe(a.target.url) // before anyone types a password
 	if err != nil {
 		return err
@@ -159,7 +148,7 @@ func (a *app) logout(ctx context.Context, _ []string) error {
 	}
 	s, ok := all[a.target.url]
 	if !ok {
-		a.say("You weren't logged in to %s.", a.target.url)
+		a.say("You're already logged out.")
 		return nil
 	}
 	err = client.Client{URL: a.target.url, Token: s.Token}.Call(ctx, http.MethodPost, "/admin/logout", nil, nil)
@@ -172,7 +161,7 @@ func (a *app) logout(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Logged out of %s.", a.target.url)
+	a.say("Logged out.")
 	return nil
 }
 
@@ -296,22 +285,36 @@ func (a *app) listSecrets(ctx context.Context, _ []string) error {
 }
 
 func (a *app) get(ctx context.Context, args []string) error {
+	secrets, err := a.secrets(ctx)
+	if err != nil {
+		return err
+	}
+	value, ok := secrets[args[0]]
+	if !ok {
+		return fmt.Errorf("%s has no %s; see wspr list", a.target, args[0])
+	}
+	a.print(value)
+	return a.printErr
+}
+
+// secrets are the environment's, by name.
+func (a *app) secrets(ctx context.Context) (map[string]string, error) {
 	path, err := a.environmentPath(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var secrets items[models.Secret]
-	err = a.api(ctx, http.MethodGet, path+"/secrets?values=true", nil, &secrets)
+	var found items[models.Secret]
+	err = a.api(ctx, http.MethodGet, path+"/secrets?values=true", nil, &found)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, s := range secrets.Items {
-		if s.Name == args[0] && s.Value != nil {
-			a.print(*s.Value)
-			return a.printErr
+	values := map[string]string{}
+	for _, s := range found.Items {
+		if s.Value != nil {
+			values[s.Name] = *s.Value
 		}
 	}
-	return fmt.Errorf("%s has no %s; see wspr list", a.target, args[0])
+	return values, nil
 }
 
 func (a *app) set(ctx context.Context, args []string) error {

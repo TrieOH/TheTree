@@ -11,12 +11,16 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"golang.org/x/term"
 )
 
 const usage = `Keep your services' secrets in one place.
 
 Usage:
   wspr <command>
+
+  run         Start a command with your secrets
 
 Secrets:
   list        Show the names of your secrets
@@ -36,9 +40,18 @@ Other:
   login       Log in
   logout      Log out
   init        Choose the project and environment for this folder
-  run         Start a service with its secrets
 
 For more about one: wspr <command> --help
+`
+
+// welcome is all there is to see while logged out.
+const welcome = `Keep your services' secrets in one place.
+
+To start, log in:
+  wspr login
+
+On your own server:
+  wspr login --url https://wspr.example.com
 `
 
 // details is what wspr <command> --help shows.
@@ -106,10 +119,11 @@ which has no secrets, so you can commit it.
 
   wspr init
 `,
-	"run": `Start a service with its secrets in its environment. It needs the service's
-key in WSPR_KEY, from wspr keys create.
+	"run": `Start a command with your secrets in its environment.
 
-  wspr run -- ./server
+  wspr run -- npm run dev
+
+On a server there's no login. Give it a key from wspr keys create, as WSPR_KEY.
   wspr run --timeout 1m -- ./server    wait longer for WSPR (default 30s)
 `,
 }
@@ -126,7 +140,7 @@ func help(out io.Writer, command string) {
 		text = usage
 	}
 	switch command {
-	case "list", "get", "set", "unset", "import", "envs", "keys":
+	case "run", "list", "get", "set", "unset", "import", "envs", "keys":
 		text += choosing
 	}
 	_, _ = fmt.Fprint(out, text)
@@ -159,11 +173,34 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 		command = name
 	}
 	err := a.start(ctx, command, args)
+	if errors.Is(err, errLoggedOut) && term.IsTerminal(int(a.in.Fd())) {
+		a.say("%s", "You're not logged in, so let's do that first.")
+		err = a.start(ctx, "login", []string{"--url", a.target.url})
+		if err != nil {
+			return err
+		}
+		a.say("")
+		err = a.start(ctx, command, args)
+	}
 	if errors.Is(err, flag.ErrHelp) {
+		if a.loggedOut() {
+			a.print(strings.TrimSuffix(welcome, "\n"))
+			return a.printErr
+		}
 		help(a.out, command)
 		return nil
 	}
 	return err
+}
+
+// loggedOut reports whether there's no login to work with here.
+func (a *app) loggedOut() bool {
+	here, err := target{}.resolve()
+	if err != nil {
+		return errors.Is(err, errLoggedOut)
+	}
+	_, err = (&app{target: here}).session()
+	return errors.Is(err, errLoggedOut)
 }
 
 func (a *app) start(ctx context.Context, command string, args []string) error {
@@ -171,7 +208,7 @@ func (a *app) start(ctx context.Context, command string, args []string) error {
 	case "help", "-h", "--help":
 		return flag.ErrHelp
 	case "run":
-		return runCommand(ctx, args)
+		return a.runCommand(ctx, args)
 	case "projects", "envs", "keys":
 		sub := "list"
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -187,12 +224,19 @@ func (a *app) start(ctx context.Context, command string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) < run.args || (len(rest) > run.args && !run.more) {
-		return fmt.Errorf("usage: wspr %s", run.usage)
-	}
 	a.target, err = a.target.resolve()
-	if err != nil && (!run.anywhere || !errors.Is(err, errNoURL)) {
+	if err != nil {
 		return err
+	}
+	if !run.loggedOut {
+		_, err = a.session()
+		if err != nil {
+			return err
+		}
+	}
+	if len(rest) < run.args || (len(rest) > run.args && !run.more) {
+		name := strings.Fields(command)[0]
+		return fmt.Errorf("here's how to use %s:\n\n%s", name, strings.TrimSpace(details[name]))
 	}
 	return run.do(a, ctx, rest)
 }

@@ -146,9 +146,12 @@ func writeConfig(name string, raw []byte) error {
 // is picked by app.
 type target struct {
 	url, project, environment string
+	// assumed means nothing said which WSPR, so it's ours.
+	assumed bool
 }
 
-var errNoURL = errors.New("you haven't logged in yet; run wspr login")
+// errLoggedOut makes a terminal ask for the login, then go on.
+var errLoggedOut = errors.New("you're not logged in; run wspr login")
 
 func (f target) resolve() (target, error) {
 	dir, err := os.Getwd()
@@ -166,7 +169,7 @@ func (f target) resolve() (target, error) {
 	t := f
 	t.url = firstOf(f.url, os.Getenv("WSPR_URL"), s.URL, mine.URL)
 	if t.url == "" {
-		return f, errNoURL
+		t.url, t.assumed = hostedURL, true
 	}
 	t.url, err = client.NormalizeURL(t.url)
 	if err != nil {

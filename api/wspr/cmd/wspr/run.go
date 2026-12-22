@@ -18,13 +18,15 @@ import (
 
 const keyVariable = "WSPR_KEY"
 
-// runCommand turns this process into the service, with its secrets in the
-// environment. Signals and the exit code are then the service's own. Nothing
-// is written to disk.
-func runCommand(ctx context.Context, args []string) error {
+// runCommand turns this process into the command, with its secrets in the
+// environment. Signals and the exit code are then the command's own. Nothing
+// is written to disk. A service opens its secrets with its key; without one
+// it's a person, with their login.
+func (a *app) runCommand(ctx context.Context, args []string) error {
 	fs := newFlags("run")
-	var t target
-	fs.StringVar(&t.url, "url", "", "")
+	fs.StringVar(&a.target.url, "url", "", "")
+	fs.StringVar(&a.target.project, "project", "", "")
+	fs.StringVar(&a.target.environment, "env", "", "")
 	patience := fs.Duration("timeout", 30*time.Second, "")
 	err := fs.Parse(args) // stops at the command, whose flags are its own
 	if err != nil {
@@ -32,16 +34,9 @@ func runCommand(ctx context.Context, args []string) error {
 	}
 	command := fs.Args()
 	if len(command) == 0 {
-		return errors.New("what should it run? wspr run -- <command>")
+		return flag.ErrHelp
 	}
-	key := os.Getenv(keyVariable)
-	if key == "" {
-		return errors.New("WSPR_KEY isn't set: it's the service's key, from wspr keys create")
-	}
-	t, err = t.resolve()
-	if errors.Is(err, errNoURL) {
-		return errors.New("which WSPR has its secrets? Set WSPR_URL, or pass --url")
-	}
+	a.target, err = a.target.resolve()
 	if err != nil {
 		return err
 	}
@@ -49,11 +44,23 @@ func runCommand(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	secrets, err := client.FetchSecrets(ctx, t.url, key, *patience, func(err error) {
-		fmt.Fprintf(os.Stderr, "wspr: waiting up to %s for WSPR: %v\n", *patience, err)
-	})
+	var secrets map[string]string
+	key := os.Getenv(keyVariable)
+	switch {
+	case key == "":
+		secrets, err = a.secrets(ctx)
+	case a.target.assumed:
+		return errors.New("which WSPR has the secrets of this WSPR_KEY? Set WSPR_URL, or pass --url")
+	default:
+		secrets, err = client.FetchSecrets(ctx, a.target.url, key, *patience, func(err error) {
+			fmt.Fprintf(os.Stderr, "wspr: waiting up to %s for WSPR: %v\n", *patience, err)
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("couldn't get the secrets: %w", err)
+	}
+	if key == "" {
+		a.say("Running with %s from %s.", count(len(secrets), "secret"), a.target)
 	}
 	err = syscall.Exec(path, command, environment(os.Environ(), secrets)) //nolint:gosec // running the command it was given is the point
 	return fmt.Errorf("couldn't start %s: %w", path, err)

@@ -80,7 +80,7 @@ func (r *rig) wspr(input string, args ...string) (string, error) {
 
 func (r *rig) login() {
 	r.t.Helper()
-	_, err := r.wspr(r.url+"\nme@example.com\npassword\n", "login")
+	_, err := r.wspr("me@example.com\npassword\n", "login", "--url", r.url)
 	require.NoError(r.t, err)
 }
 
@@ -112,24 +112,42 @@ func TestStatus(t *testing.T) {
 
 func TestHelp(t *testing.T) {
 	r := newRig(t, full())
+	r.login()
+	r.called = nil
 	require.Equal(t, usage, r.must())
 	require.Equal(t, usage, r.must("--help"))
-	for name := range commands {
-		word, _, _ := strings.Cut(name, " ")
+	for word := range details {
 		require.Contains(t, usage, "\n  "+word+" ")
 		require.Contains(t, r.must(word, "--help"), "\n  wspr "+word)
 		require.Equal(t, r.must(word, "--help"), r.must("help", word))
 	}
-	require.Contains(t, r.must("run", "--help"), "wspr run -- ")
+	for name := range commands {
+		word, _, _ := strings.Cut(name, " ")
+		require.Contains(t, details, word)
+	}
+	_, err := r.wspr("", "get")
+	require.ErrorContains(t, err, "here's how to use get:")
 	require.Empty(t, r.called)
 }
 
-func TestBeforeLoginItSaysToLogIn(t *testing.T) {
+func TestLoggedOutThereIsOnlyTheLogin(t *testing.T) {
 	r := newRig(t, full())
-	for _, command := range []string{"list", "envs", "projects", "use", "status", "logout"} {
-		_, err := r.wspr("", command)
-		require.ErrorIs(t, err, errNoURL, command)
+	for _, args := range [][]string{{}, {"help"}, {"--help"}, {"set", "--help"}, {"help", "set"}, {"run"}} {
+		require.Equal(t, welcome, r.must(args...), args)
 	}
+	for _, args := range [][]string{{"list"}, {"set", "A=1"}, {"set"}, {"status"}, {"use"}, {"init"}, {"run", "true"}} {
+		_, err := r.wspr("", args...)
+		require.ErrorIs(t, err, errLoggedOut, args)
+	}
+	r.must("logout")
+	require.Empty(t, r.called)
+}
+
+func TestAServiceNamesItsWSPR(t *testing.T) {
+	r := newRig(t, full())
+	t.Setenv(keyVariable, "wspr_svc_x")
+	_, err := r.wspr("", "run", "true")
+	require.ErrorContains(t, err, "Set WSPR_URL")
 }
 
 func several() answers {
