@@ -22,7 +22,7 @@ function ConfirmEmailChangePage() {
       >
         <ModernConfirmEmailChange
           token={token}
-          onFailed={async (message) => {
+          onFailed={(message) => {
             toast.error(message);
           }}
           signInRedirect={() =>
