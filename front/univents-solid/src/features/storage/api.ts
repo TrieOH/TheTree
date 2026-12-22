@@ -1,12 +1,11 @@
+import { IMAGE_INPUT_TYPES, isRasterImageType, postImageForModeration } from "@trieoh/front-core/storage/browser";
+import { MAX_IMAGE_INPUT_BYTES } from "@trieoh/front-core/storage/limits";
+import { convertToWebP } from "./api/index";
 import { Data, Effect, Schedule } from "effect";
 
-export const ALLOWED_IMAGE_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-] as const;
+export const ALLOWED_IMAGE_TYPES = IMAGE_INPUT_TYPES;
 
-export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_INPUT_BYTES;
 
 export class InvalidFileTypeError extends Data.TaggedError("InvalidFileTypeError")<{
   readonly fileType: string;
@@ -52,9 +51,7 @@ export const validateImageFile = (
 ): Effect.Effect<File, InvalidFileTypeError | FileSizeExceededError> =>
   Effect.gen(function* () {
     if (
-      !ALLOWED_IMAGE_TYPES.includes(
-        file.type as (typeof ALLOWED_IMAGE_TYPES)[number],
-      )
+      !isRasterImageType(file.type)
     ) {
       return yield* Effect.fail(
         new InvalidFileTypeError({
@@ -96,17 +93,17 @@ export const uploadProfileImageEffect = (
   Effect.gen(function* () {
     yield* validateImageFile(file);
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("field", field);
+    const image = yield* Effect.tryPromise({
+      try: () => convertToWebP(file),
+      catch: (cause) => {
+        const message = cause instanceof Error ? cause.message : "Não foi possível converter a imagem.";
+        return new StorageModerationError({ reason: message, message });
+      },
+    });
 
     const uploadAttempt = Effect.gen(function* () {
       const response = yield* Effect.tryPromise({
-        try: () =>
-          fetch("/storage/image/preprocess", {
-            method: "POST",
-            body: formData,
-          }),
+        try: () => postImageForModeration(image, { field }),
         catch: (cause) =>
           new StorageUploadNetworkError({
             cause,

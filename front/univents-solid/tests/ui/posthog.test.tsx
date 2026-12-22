@@ -35,6 +35,7 @@ vi.mock("@trieoh/identityx-sdk-ts-solid", async () => {
     useAuth: () => ({
       auth: { profile: subject },
       isAuthenticated: () => subject() !== null,
+      isInitializing: () => false,
     }),
   };
 });

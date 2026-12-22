@@ -6,6 +6,7 @@
     "nodejs_compat"
   ],
   "main": "src/server.ts",
+  "upload_source_maps": true,
   // Production config, reviewed with the code. `vite build` inlines the VITE_*
   // ones into the bundle (@trieoh/front-core/vite/wrangler-vars); dev reads .env.
   "vars": {
@@ -44,7 +45,12 @@
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/auth/bff",
+      "/storage/*",
+      "/api/traces/ingest"
+    ]
   },
   "ai": {
     "binding": "AI",
@@ -53,7 +59,19 @@
   "observability": {
     "enabled": true,
     // exported to Grafana Cloud only (persist: false); destinations are account-level (Workers Observability)
-    "traces": { "enabled": true, "destinations": ["grafana-traces"], "persist": false },
-    "logs": { "enabled": true, "destinations": ["grafana-logs"], "persist": false }
+    "traces": {
+      "enabled": true,
+      "destinations": [
+        "grafana-traces"
+      ],
+      "persist": false
+    },
+    "logs": {
+      "enabled": true,
+      "destinations": [
+        "grafana-logs"
+      ],
+      "persist": false
+    }
   }
 }

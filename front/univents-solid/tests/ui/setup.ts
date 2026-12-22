@@ -77,3 +77,12 @@ if (typeof window !== "undefined") {
     // Ignored
   }
 }
+
+// jsdom's UA stylesheet hides [popover] (display: none) but jsdom has no
+// showPopover(), so popover panels never open and queries/focus inside them
+// fail. Show them, as an open popover would be in a browser.
+if (typeof document !== "undefined") {
+  const style = document.createElement("style");
+  style.textContent = "[popover] { display: block; }";
+  document.head.append(style);
+}

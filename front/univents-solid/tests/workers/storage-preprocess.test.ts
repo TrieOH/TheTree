@@ -1,8 +1,8 @@
+import { moderationVerdict } from "@trieoh/front-core/storage/moderation";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   handleStorageImagePreprocess,
-  isSafeModerationOutput,
 } from "../../src/features/storage/api/storage-handlers";
 
 function preprocessRequest(file: File, path = "profiles/images") {
@@ -20,7 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("isSafeModerationOutput", () => {
+describe("moderationVerdict", () => {
   it.each([
     ["safe", true],
     ["Safe", true],
@@ -29,7 +29,7 @@ describe("isSafeModerationOutput", () => {
     ["The image is safe.", false],
     ["", false],
   ])("maps %j to %s", (description, expected) => {
-    expect(isSafeModerationOutput({ description })).toBe(expected);
+    expect(moderationVerdict({ description }) === "safe").toBe(expected);
   });
 });
 
@@ -52,7 +52,7 @@ describe("handleStorageImagePreprocess", () => {
     } as never);
 
     const response = await handleStorageImagePreprocess(
-      preprocessRequest(new File(["pixels"], "pic.png", { type: "image/png" })),
+      preprocessRequest(new File(["pixels"], "pic.webp", { type: "image/webp" })),
       env,
     );
 
@@ -69,7 +69,7 @@ describe("handleStorageImagePreprocess", () => {
       .mockResolvedValue(new Response(null, { status: 200 }));
 
     const response = await handleStorageImagePreprocess(
-      preprocessRequest(new File(["pixels"], "pic.png", { type: "image/png" })),
+      preprocessRequest(new File(["pixels"], "pic.webp", { type: "image/webp" })),
       env,
     );
 

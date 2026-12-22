@@ -17,7 +17,7 @@ const searchSchema = createSchema(
 
 export const Route = createFileRoute("/")({
   staticData: { publicFooter: true },
-  head: () => ({ meta: [{ title: "Univents" }] }),
+  head: () => ({ meta: [{ title: import.meta.env.VITE_APP_TITLE || "Univents" }] }),
   validateSearch: (search) => searchSchema.parse(search),
   beforeLoad: ({ search }) => {
     if (search.as === "host")
