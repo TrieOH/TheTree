@@ -67,7 +67,7 @@ Generated code (sqlc, oapi-codegen, the TS clients, Workers types) is never comm
 
 Git hooks check your work locally, and pushing to `main` runs no CI, so the hooks are the check.
 
-- Commits look like `feat(payssage): add invoice generation`. The scope must be the closest folder that holds everything you changed. The hook tells you the right one.
+- Commits look like `feat: add invoice generation`. The hook adds the scope: `feat(payssage): add invoice generation`.
 - Branches look like `<scope>/<action>/<name>`, for example `payssage/feat/invoices`.
 - Each commit is scanned for secrets, and the code you touched is linted and tested.
 
