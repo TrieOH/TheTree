@@ -27,7 +27,6 @@ type Deps struct {
 	APIKeys    ports.APIKeysRepo
 	Projects   ports.ProjectRepo
 	Authz      *authz.Service
-	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -63,10 +62,9 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 	}, nil
 }
 
-// KeyProject answers the scope a raw API key belongs to: its project's ID, or
-// models.PlatformKeyScope for a platform key. False when the key isn't valid.
-// A server with the key may name its users' IPs for that scope's rate limits
-// (httpserver.KeyProject).
+// KeyProject answers which project a raw API key belongs to, false when the
+// key isn't valid. That project's server may name its users' IPs for rate
+// limits (httpserver.KeyProject).
 func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, bool) {
 	apiKey, actor, err := o.verify(ctx, rawKey)
 	if err != nil {
@@ -76,16 +74,10 @@ func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, boo
 	if project == nil {
 		project = actor.ProjectID // a key from before api_keys.project_id
 	}
-	switch {
-	case project != nil:
-		return project.String(), true
-	case actor.Type != models.HumanActorType:
-		return models.PlatformKeyScope, true
-	default:
-		// A person's key from before api_keys.project_id. Any customer could
-		// have made one, so it doesn't speak for the platform.
+	if project == nil {
 		return "", false
 	}
+	return project.String(), true
 }
 
 // verify finds the row and actor of a raw key, and refuses one that is
@@ -185,73 +177,6 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 		return err
 	}
 	_, err = o.APIKeys.RevokeByProject(ctx, projectID, apiKeyID)
-	return err
-}
-
-// CreatePlatformAPIKey mints a key of the platform itself, for a server of
-// ours that calls IdentityX for no project, like the IdentityX website. Each
-// key gets its own service actor with no role, so it can do no more than a
-// new account could.
-func (o *Operations) CreatePlatformAPIKey(ctx context.Context, name string, expiresAt *time.Time) (*models.CreateAPIKeyResponse, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	err = o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-	generated, err := apikeys.GenerateAPIKey("identityx", models.PlatformKeyScope, o.HmacSecret)
-	if err != nil {
-		return nil, fmt.Errorf("generate api key: %w", err)
-	}
-	var created *models.APIKey
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		subject, err := o.Actors.Register(ctx, models.Actor{
-			AuthMethod: models.APIKeyAuthMethod,
-			Type:       models.ServiceActorType,
-			VerifiedAt: new(time.Now()),
-		})
-		if err != nil {
-			return err
-		}
-		created, err = o.APIKeys.Create(ctx, models.APIKey{
-			SubjectID:     subject.ID,
-			Name:          name,
-			DisplayPrefix: generated.DisplayPrefix,
-			KeyHash:       generated.Hash,
-			ExpiresAt:     expiresAt,
-			CreatedBy:     ident.Sub.ID,
-		})
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &models.CreateAPIKeyResponse{Key: created, RawKey: generated.Raw}, nil
-}
-
-func (o *Operations) ListPlatformAPIKeys(ctx context.Context) ([]models.APIKey, error) {
-	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := o.APIKeys.ListPlatform(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if keys == nil {
-		keys = []models.APIKey{}
-	}
-	return keys, nil
-}
-
-func (o *Operations) RevokePlatformAPIKey(ctx context.Context, apiKeyID uuid.UUID) error {
-	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
-	if err != nil {
-		return err
-	}
-	_, err = o.APIKeys.RevokePlatform(ctx, apiKeyID)
 	return err
 }
 

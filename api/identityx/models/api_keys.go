@@ -21,10 +21,6 @@ type APIKey struct {
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
-// PlatformKeyScope is the scope of a platform key, where a project's key has
-// its project's ID.
-const PlatformKeyScope = "platform"
-
 type CreateAPIKeyInput struct {
 	SubjectID *uuid.UUID `json:"subject_id"`
 	Name      string     `json:"name"`

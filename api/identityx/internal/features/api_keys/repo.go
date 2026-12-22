@@ -116,13 +116,3 @@ func (repo *Repo) RevokeByProject(ctx context.Context, projectID, keyID uuid.UUI
 	})
 	return database.One(row, err, repo.dbe, mapAPIKey)
 }
-
-func (repo *Repo) ListPlatform(ctx context.Context) ([]models.APIKey, error) {
-	rows, err := repo.db(ctx).ListPlatformApiKeys(ctx)
-	return database.Many(rows, err, repo.dbe, mapAPIKey)
-}
-
-func (repo *Repo) RevokePlatform(ctx context.Context, keyID uuid.UUID) (*models.APIKey, error) {
-	row, err := repo.db(ctx).RevokePlatformApiKey(ctx, keyID)
-	return database.One(row, err, repo.dbe, mapAPIKey)
-}
