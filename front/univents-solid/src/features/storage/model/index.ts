@@ -1,19 +1,5 @@
-export interface StorageUploadRequest {
-  filename: string;
-  contentType: string;
-  size: number;
-}
-
-export interface StorageUploadResponse {
-  uploadUrl: string;
-  key: string;
-}
+export type { StoragePreprocessResponse, StorageUploadRequest, StorageUploadResponse } from "@trieoh/front-core/storage/types";
 
 export interface StorageErrorResponse {
   error: string;
-}
-
-export interface StoragePreprocessResponse {
-  approved: boolean;
-  key?: string;
 }
