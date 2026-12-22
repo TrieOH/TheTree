@@ -2,12 +2,18 @@ import { queryOptions } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
+  addProjectMember,
   createProject,
   listProjectMembers,
   listProjects,
   removeProjectMember,
 } from "@trieoh/identityx-api";
-import type { ProjectCreateI, ProjectI, ProjectMemberI } from "../model";
+import type {
+  MemberAddToProjectI,
+  ProjectCreateI,
+  ProjectI,
+  ProjectMemberI,
+} from "../model";
 
 /**
  * Creates a new project on the server.
@@ -46,6 +52,17 @@ export const allProjectsQueryOptions = (orgId?: string) => {
 };
 
 // Members
+
+/**
+ * Adds a new member to a project on the server.
+ * @param project_id - The ID of the project to add the member to.
+ * @param memberData - The data for the new member.
+ * @returns A promise that resolves once the member is added.
+ */
+export const addMemberToProjectFn = createClientOnlyFn(
+  (project_id: string, memberData: MemberAddToProjectI) =>
+    addProjectMember(project_id, memberData).then(orvalData<void>),
+);
 
 /**
  * Removes a member from a project on the server.
