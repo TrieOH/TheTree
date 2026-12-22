@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net"
 	"reflect"
 	"sync/atomic"
@@ -14,7 +16,9 @@ import (
 	"IdentityX/internal/testrepos"
 	"IdentityX/models"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -41,7 +45,7 @@ func (c *tripConn) Read(b []byte) (int, error) {
 	return n, err
 }
 
-func TestStartupLoadsEverythingInTwoRoundTrips(t *testing.T) {
+func TestStartupLoadsEverythingInOneRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	base := testdb.Postgres(t, "../../db/migrations")
 
@@ -75,8 +79,8 @@ func TestStartupLoadsEverythingInTwoRoundTrips(t *testing.T) {
 	trips.Store(0)
 	got, err := loadStartup(ctx, db, repos, time.Now().Add(-time.Hour))
 	mustNoErrApp(t, "loadStartup", err)
-	if n := trips.Load(); n > 2 {
-		t.Errorf("startup took %d round trips, want at most 2", n)
+	if n := trips.Load(); n != 1 {
+		t.Errorf("startup took %d round trips, want 1", n)
 	}
 
 	// The same answers as asking one by one.
@@ -134,5 +138,22 @@ func TestStartupFindsOrgProfilesBehindAndSweepsKeys(t *testing.T) {
 	}
 	if got.keys.Swept != 1 {
 		t.Errorf("swept = %d, want 1", got.keys.Swept)
+	}
+}
+
+func TestStartupRetriesOnlyADatabaseThatIsNotReady(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"connection dropped": {io.ErrUnexpectedEOF, true},
+		"starting up":        {&pgconn.PgError{Code: "57P03"}, true},
+		"too many clients":   {fmt.Errorf("query: %w", &pgconn.PgError{Code: "53300"}), true},
+		"missing column":     {&database.SchemaError{Err: &pgconn.PgError{Code: "42703"}}, false},
+		"broken query":       {&pgconn.PgError{Code: "42601"}, false},
+	} {
+		if got := databaseUnready(c.err); got != c.want {
+			t.Errorf("%s: databaseUnready = %v, want %v", name, got, c.want)
+		}
 	}
 }
