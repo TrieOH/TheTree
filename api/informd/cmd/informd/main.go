@@ -21,11 +21,14 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, problems.Constraints()),
+			// The boot asks the database nothing, so it only has to connect.
+			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
 			identityx.Module(cfg.IdentityX),
 		},
 		Build:    app.Build,
 		Errors:   problems.Mapper(nil),
 		Problems: problems.Docs,
+		// Generated, so a boot doesn't parse the spec.
+		Operations: problems.Operations,
 	}), "informd exited with error")
 }

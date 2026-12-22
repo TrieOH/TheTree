@@ -23,12 +23,15 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, problems.Constraints()),
+			// The boot asks the database nothing, so it only has to connect.
+			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
 			identityx.Module(cfg.IdentityX, identityx.AcceptAPIKeys()),
 			jobs.Module(cfg.Jobs),
 		},
 		Build:    app.Build(cfg),
 		Errors:   problems.Mapper(errmap.Problem),
 		Problems: problems.Docs,
+		// Generated, so a boot doesn't parse the spec.
+		Operations: problems.Operations,
 	}), "payssage exited with error")
 }
