@@ -2,15 +2,24 @@ package jobs
 
 import (
 	"context"
+	"log/slog"
+	"time"
 
 	"IdentityX/internal/features/transfers"
 	"IdentityX/models"
 	"IdentityX/ports"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
+
+// InvitationRetention is how long an invitation is kept after it was
+// accepted, declined, revoked or expired.
+const InvitationRetention = 30 * 24 * time.Hour
 
 // CleanupInvitationsArgs expires pending invitations whose expires_at has
 // passed and resolves their linked in-app notifications as "expired". The
-// ownership transfers nobody answered expire the same way.
+// ownership transfers nobody answered expire the same way. Invitations that
+// ended InvitationRetention ago are deleted.
 type CleanupInvitationsArgs struct{}
 
 func (CleanupInvitationsArgs) Kind() string { return "cleanup_invitations" }
@@ -43,6 +52,13 @@ func (w *CleanupInvitationsWorker) Work(ctx context.Context, _ CleanupInvitation
 		if err != nil {
 			return err
 		}
+	}
+	deleted, err := w.invitations.DeleteEnded(ctx, time.Now().Add(-InvitationRetention))
+	if err != nil {
+		return err
+	}
+	if deleted > 0 {
+		telemetry.Log().InfoContext(ctx, "deleted invitations that ended", slog.Int64("count", deleted))
 	}
 	return transfers.ExpirePending(ctx, w.transfers, w.notifications)
 }

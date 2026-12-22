@@ -2,6 +2,7 @@ package legal_documents
 
 import (
 	"IdentityX/errs"
+	"cmp"
 	"context"
 	"time"
 	"uuid"
@@ -51,6 +52,9 @@ func mapDocument(src sqlc.LegalDocument) models.LegalDocument {
 		PublishedAt: src.PublishedAt,
 		WithdrawnAt: src.WithdrawnAt,
 		Content:     src.Content,
+		Languages: []models.LegalText{{
+			Language: models.LegalPortuguese, Summary: src.Summary, Content: src.Content, ContentHash: src.ContentHash,
+		}},
 	}
 }
 
@@ -209,13 +213,43 @@ func (repo *Repo) Publish(ctx context.Context, doc models.LegalDocument) (*model
 		ContentHash: doc.ContentHash,
 		EffectiveAt: doc.EffectiveAt,
 	})
-	return database.One(row, err, repo.dbe, mapDocument)
+	published, err := database.One(row, err, repo.dbe, mapDocument)
+	if err != nil {
+		return nil, err
+	}
+	for _, text := range doc.Languages {
+		if text.Language == models.LegalPortuguese {
+			continue
+		}
+		err = repo.db(ctx).InsertLegalTranslation(ctx, sqlc.InsertLegalTranslationParams{
+			DocumentID: published.ID, Language: string(text.Language), Summary: text.Summary, Content: text.Content, ContentHash: text.ContentHash,
+		})
+		if err != nil {
+			return nil, repo.dbe(err)
+		}
+		published.Languages = append(published.Languages, text)
+	}
+	return published, nil
+}
+
+func (repo *Repo) AddTranslations(ctx context.Context, doc *models.LegalDocument) error {
+	rows, err := repo.db(ctx).ListLegalTranslations(ctx, doc.ID)
+	if err != nil {
+		return repo.dbe(err)
+	}
+	for _, row := range rows {
+		doc.Languages = append(doc.Languages, models.LegalText{
+			Language: models.LegalLanguage(row.Language), Summary: row.Summary, Content: row.Content, ContentHash: row.ContentHash,
+		})
+	}
+	return nil
 }
 
 func (repo *Repo) RecordAcceptance(ctx context.Context, acceptance models.NewLegalAcceptance) (bool, error) {
 	n, err := repo.db(ctx).InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
 		ActorID:     acceptance.ActorID,
 		DocumentID:  acceptance.DocumentID,
+		Language:    string(cmp.Or(acceptance.Language, models.LegalPortuguese)),
 		ContentHash: acceptance.ContentHash,
 		Source:      string(acceptance.Source),
 		Ip:          acceptance.IP,
@@ -234,6 +268,7 @@ func (repo *Repo) GetAcceptance(ctx context.Context, actorID, documentID uuid.UU
 			ProjectID:   src.ProjectID,
 			Kind:        models.LegalDocumentKind(src.Kind),
 			Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+			Language:    models.LegalLanguage(src.Language),
 			ContentHash: src.ContentHash,
 			Source:      models.LegalAcceptanceSource(src.Source),
 			AcceptedAt:  src.AcceptedAt,
@@ -260,6 +295,7 @@ func (repo *Repo) ListAcceptances(ctx context.Context, kind models.LegalDocument
 			ProjectID:   src.ProjectID,
 			Kind:        models.LegalDocumentKind(src.Kind),
 			Version:     models.LegalVersion{Major: src.Major, Revision: src.Revision},
+			Language:    models.LegalLanguage(src.Language),
 			ContentHash: src.ContentHash,
 			Source:      models.LegalAcceptanceSource(src.Source),
 			AcceptedAt:  src.AcceptedAt,

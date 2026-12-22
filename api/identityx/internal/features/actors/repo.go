@@ -221,6 +221,7 @@ func (repo *Repo) ListExportLegalAcceptances(ctx context.Context, actorID uuid.U
 			ProjectID:   r.ProjectID,
 			Kind:        models.LegalDocumentKind(r.Kind),
 			Version:     models.LegalVersion{Major: r.Major, Revision: r.Revision},
+			Language:    models.LegalLanguage(r.Language),
 			ContentHash: r.ContentHash,
 			Source:      models.LegalAcceptanceSource(r.Source),
 			AcceptedAt:  r.AcceptedAt,

@@ -57,7 +57,9 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, NewSendEmailChangeWorker(d.Email).Work)
 	libjobs.Register(reg, NewSendInvitationEmailWorker(d.Email).Work)
 	libjobs.Register(reg, NewCleanupInvitationsWorker(invitations.NewRepo(d.Queries), notifications.NewRepo(d.Queries), transfers.NewRepo(d.Queries)).Work)
-	libjobs.Register(reg, NewPurgeDeactivatedActorsWorker(d.Queries, d.Tx, d.Audit, d.Hasher).Work)
+	eraser := NewEraser(d.Queries, d.Tx, d.Audit, d.Hasher, d.Jobs)
+	libjobs.Register(reg, eraser.PurgeAccounts)
+	libjobs.Register(reg, eraser.EraseDeleted)
 	libjobs.Register(reg, NewRecheckDomainsWorker(d.Projects, d.DNS, d.Tx, d.Audit, d.Jobs, d.Verification).Work)
 	libjobs.Register(reg, d.LegalMailer.SendNotice)
 	libjobs.Register(reg, d.LegalMailer.SendTest)
@@ -106,6 +108,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: CleanupActionTokensArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupInvitationsArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: PurgeDeactivatedActorsArgs{}, Every: CleanupInterval, RunOnStart: true},
+		{Job: EraseDeletedArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupAuditLogArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupLegalAcceptancesArgs{}, Every: CleanupInterval, RunOnStart: true},
 		{Job: CleanupModerationArgs{}, Every: CleanupInterval, RunOnStart: true},

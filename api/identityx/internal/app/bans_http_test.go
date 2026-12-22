@@ -335,10 +335,10 @@ func TestBanEvasionRealDB(t *testing.T) {
 
 	// The account goes, and comes to nothing.
 	f.exec(t, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, bad.ID)
-	purge := jobs.NewPurgeDeactivatedActorsWorker(sqlc.New(f.pool), database.NewPGXTxRunner(f.pool), f.r.Audit(), testrepos.Hasher())
+	purge := jobs.NewEraser(sqlc.New(f.pool), database.NewPGXTxRunner(f.pool), f.r.Audit(), testrepos.Hasher(), testrepos.NoQueue{})
 	// Something they managed to link after the ban goes in the hashes too.
 	f.exec(t, `INSERT INTO actor_external_identities (actor_id, provider, subject, email) VALUES ($1, 'github', 'gh-bad', 'hub@example.com')`, bad.ID)
-	mustNoErrApp(t, "purge", purge.Work(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
+	mustNoErrApp(t, "purge", purge.PurgeAccounts(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
 	if f.countHumans(t, "bad@example.com", project) != 0 {
 		t.Fatal("a ban must not hold back the purge")
 	}
@@ -401,8 +401,8 @@ func TestBannedAndDeactivatedRealDB(t *testing.T) {
 		t.Error("a refused sign-in brought the account back")
 	}
 	f.exec(t, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, user.ID)
-	purge := jobs.NewPurgeDeactivatedActorsWorker(sqlc.New(f.pool), database.NewPGXTxRunner(f.pool), f.r.Audit(), testrepos.Hasher())
-	mustNoErrApp(t, "purge", purge.Work(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
+	purge := jobs.NewEraser(sqlc.New(f.pool), database.NewPGXTxRunner(f.pool), f.r.Audit(), testrepos.Hasher(), testrepos.NoQueue{})
+	mustNoErrApp(t, "purge", purge.PurgeAccounts(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
 	if f.countHumans(t, "user@example.com", nil) != 0 || f.scalar(t, `SELECT (COUNT(*) > 0)::text FROM ban_identities`) != "true" {
 		t.Error("the account goes on its day, and the hashes stay")
 	}

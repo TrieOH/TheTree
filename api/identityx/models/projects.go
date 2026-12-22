@@ -118,6 +118,8 @@ type CreateProjectInput struct {
 	// AgreementVersion is the version of the project agreement whose box the
 	// caller ticked.
 	AgreementVersion *string
+	// AgreementLanguage is the one they read it in; nil is Portuguese.
+	AgreementLanguage *LegalLanguage
 }
 
 type UpdateProjectInput struct {

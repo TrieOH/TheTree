@@ -668,12 +668,15 @@ x-shared-errors:
     ErrInvalidLegalVersion:
       detail: "a document version is major.revision, like 2.1"
       constraints: [chk_legal_documents_version]
+    ErrLegalLanguageUnavailable:
+      detail: "this version has no text in that language; send one of its languages, or leave language out for Portuguese"
+      constraints: [chk_legal_translations_language, chk_legal_acceptances_language]
     ErrInvalidLegalChange:
       detail: "change must be one of: major, revision"
       constraints: [chk_legal_documents_change, chk_legal_drafts_change]
     ErrLegalDocumentEmpty:
       detail: "a document needs a text and a summary of what changed"
-      constraints: [chk_legal_documents_text]
+      constraints: [chk_legal_documents_text, chk_legal_translations_text]
     ErrFirstLegalVersionNotMajor: "the first version of a document is a major; send change: major"
     ErrLegalNoticeTooShort: "a major takes effect at least 30 days after it's published; send a later effective_at, or leave it out"
     ErrLegalRevisionEffectiveDate: "a revision applies at once; leave effective_at out"

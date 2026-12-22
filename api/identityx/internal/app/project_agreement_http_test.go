@@ -16,6 +16,7 @@ import (
 	"IdentityX/internal/cachetags"
 	"IdentityX/models"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
@@ -105,6 +106,8 @@ func TestCreateProjectSwitchOffRealDB(t *testing.T) {
 		"long description":         {`,"description":"` + strings.Repeat("é", 501) + `"`, "500"},
 		"version never published":  {`,"agreement_version":"7.0"`, "never published"},
 		"version that isn't one":   {`,"agreement_version":"one"`, "major.revision"},
+		"language it doesn't have": {`,"agreement_version":"1.0","agreement_language":"en"`, "no text in that language"},
+		"unknown language":         {`,"agreement_version":"1.0","agreement_language":"fr"`, "no text in that language"},
 	} {
 		rec := f.createProject(t, token, "badproject", c.more)
 		if rec.Code/100 != 4 || !strings.Contains(rec.Body.String(), c.want) {
@@ -602,4 +605,36 @@ func TestDirectoryIsPurgedRealDB(t *testing.T) {
 			t.Errorf("%s leaves the directory as it was: %v", name, rec.Header())
 		}
 	}
+}
+
+// TestAgreementLanguagesRealDB — the agreement is shown and accepted in
+// either language, over HTTP.
+func TestAgreementLanguagesRealDB(t *testing.T) {
+	f := newUnifiedFixture(t)
+	owner, token := f.signUp(t, "maker@example.com")
+	mustNoErrApp(t, "publish", database.NewPGXTxRunner(f.pool).WithinTx(t.Context(), func(ctx context.Context) error {
+		_, err := f.r.Legal.Publish(ctx, models.LegalDocument{
+			Kind: models.LegalProjectAgreement, Version: models.LegalVersion{Major: 1}, Change: models.LegalMajor,
+			Summary: "Primeira.", Content: "Texto", ContentHash: "hash-pt", EffectiveAt: time.Now(),
+			Languages: []models.LegalText{{Language: models.LegalEnglish, Summary: "First.", Content: "Text", ContentHash: "hash-en"}},
+		})
+		return err
+	}))
+	rec := f.do(t, http.MethodGet, "/legal-documents/project_agreement", "", "")
+	wantProblem(t, rec, http.StatusOK, `"content":"Texto"`)
+	wantProblem(t, rec, http.StatusOK, `"languages":[{"language":"pt","summary":"Primeira.","content":"Texto","content_hash":"hash-pt"},{"language":"en","summary":"First.","content":"Text","content_hash":"hash-en"}]`)
+
+	wantProblem(t, f.createProject(t, token, "inenglish", `,"agreement_version":"1.0","agreement_language":"en"`), http.StatusCreated, `"name":"Acme"`)
+	exported, err := f.r.Actors.ListExportLegalAcceptances(t.Context(), owner.ID)
+	mustNoErrApp(t, "export", err)
+	if len(exported) != 1 || exported[0].Language != models.LegalEnglish || exported[0].ContentHash != "hash-en" {
+		t.Errorf("got %+v", exported)
+	}
+
+	_, otherToken := f.signUp(t, "other@example.com")
+	path := "/legal-documents/project_agreement/acceptances"
+	wantProblem(t, f.do(t, http.MethodPost, path, otherToken, `{"version":"1.0","language":"fr"}`), http.StatusBadRequest, "no text in that language")
+	rec = f.do(t, http.MethodPost, path, otherToken, `{"version":"1.0"}`)
+	wantProblem(t, rec, http.StatusOK, `"language":"pt"`)
+	wantProblem(t, rec, http.StatusOK, `"content_hash":"hash-pt"`)
 }

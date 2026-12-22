@@ -16,7 +16,10 @@ import (
 )
 
 func legalDoc(kind models.LegalDocumentKind, major, revision int) *models.LegalDocument {
-	return &models.LegalDocument{ID: uuid.New(), Kind: kind, Version: models.LegalVersion{Major: major, Revision: revision}}
+	return &models.LegalDocument{
+		ID: uuid.New(), Kind: kind, Version: models.LegalVersion{Major: major, Revision: revision},
+		Languages: []models.LegalText{{Language: models.LegalPortuguese, ContentHash: "pt"}},
+	}
 }
 
 // ticksFixture has terms at 2.1 (after 1.0 and 2.0) and a privacy policy at
@@ -43,7 +46,7 @@ func tick(kind models.LegalDocumentKind, version string) models.DocumentTick {
 	return models.DocumentTick{Document: kind, Version: version, Accepted: true}
 }
 
-func versionsOf(docs []models.LegalDocument) []string {
+func versionsOf(docs []models.ReadLegalDocument) []string {
 	out := make([]string, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, string(d.Kind)+" "+d.Version.String())
@@ -83,6 +86,32 @@ func TestCheckTicksOnSignUp(t *testing.T) {
 				t.Fatalf("got %v, %v; want %v", versionsOf(docs), err, c.want)
 			}
 		})
+	}
+}
+
+// The record is of the text that was read, in Portuguese unless it's said.
+func TestCheckTicksInALanguage(t *testing.T) {
+	doc := legalDoc(models.LegalTerms, 1, 0)
+	doc.Languages = append(doc.Languages, models.LegalText{Language: models.LegalEnglish, ContentHash: "en"})
+	repo := mock.Mock[ports.LegalRepo](mock.NewMockController(t))
+	_ = mock.When(repo.GetVersion(mock.AnyContext(), mock.Any[models.LegalDocumentKind](), mock.Any[*uuid.UUID](), mock.Any[models.LegalVersion]())).ThenReturn(doc, nil)
+	_ = mock.When(repo.GetCurrent(mock.AnyContext(), mock.Any[models.LegalDocumentKind](), mock.Any[*uuid.UUID]())).ThenReturn(doc, nil)
+	ops := New(Deps{Legal: repo})
+	for language, want := range map[models.LegalLanguage]string{"": "pt", models.LegalPortuguese: "pt", models.LegalEnglish: "en"} {
+		sent := tick(models.LegalTerms, "1.0")
+		sent.Language = language
+		docs, err := ops.CheckTicks(t.Context(), nil, nil, []models.DocumentTick{sent})
+		if err != nil || len(docs) != 1 || docs[0].Read.ContentHash != want {
+			t.Errorf("%q: got %+v, %v", language, docs, err)
+		}
+	}
+	for _, language := range []models.LegalLanguage{"fr", "EN", "pt-BR"} {
+		sent := tick(models.LegalTerms, "1.0")
+		sent.Language = language
+		_, err := ops.CheckTicks(t.Context(), nil, nil, []models.DocumentTick{sent})
+		if !errors.Is(err, errs.ErrLegalLanguageUnavailable) {
+			t.Errorf("%q: got %v", language, err)
+		}
 	}
 }
 

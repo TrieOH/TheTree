@@ -775,7 +775,7 @@ func TestAcceptancesExportRealDB(t *testing.T) {
 	raw, err := f.ops.ExportProjectLegalAcceptances(as(ctx, f.owner), f.project.ID, models.LegalTerms)
 	must(t, "export", err)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 3 || lines[0] != "acceptance_id,user_id,email,document,version,content_hash,source,accepted_at" ||
+	if len(lines) != 3 || lines[0] != "acceptance_id,user_id,email,document,version,language,content_hash,source,accepted_at" ||
 		!strings.Contains(lines[1], ",'=cmd@example.com,terms,1.0,") || !strings.Contains(lines[2], f.user.ID.String()+",user@example.com,terms,1.0,") {
 		t.Errorf("got\n%s", raw)
 	}

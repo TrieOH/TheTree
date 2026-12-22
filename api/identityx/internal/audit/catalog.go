@@ -56,6 +56,7 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditOrganizationTransferDeclined:  {target: models.AuditTargetOrganization, important: true, fields: allow("owner_id")},
 	models.AuditOrganizationTransferCancelled: {target: models.AuditTargetOrganization, important: true, fields: allow("owner_id")},
 	models.AuditOrganizationDeleted:           {target: models.AuditTargetOrganization, important: true, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
+	models.AuditOrganizationErased:            {target: models.AuditTargetOrganization, important: true, fields: allow("name")},
 	models.AuditOrganizationMemberRoleChanged: {target: models.AuditTargetUser, important: true, fields: allow("role")},
 	models.AuditOrganizationMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role")},
 	models.AuditOrganizationMemberLeft:        {target: models.AuditTargetUser, important: true, fields: allow("role")},
@@ -67,8 +68,10 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditProjectTransferDeclined:  {target: models.AuditTargetProject, important: true, fields: allow("owner_id", "organization_id")},
 	models.AuditProjectTransferCancelled: {target: models.AuditTargetProject, important: true, fields: allow("owner_id", "organization_id")},
 	// Only that it changed, and which kind of tax id it is.
-	models.AuditProjectLegalIdentitySet:  {target: models.AuditTargetProject, important: true, fields: allow("type")},
-	models.AuditProjectDeleted:           {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug", "owner_id")},
+	models.AuditProjectLegalIdentitySet: {target: models.AuditTargetProject, important: true, fields: allow("type")},
+	models.AuditProjectDeleted:          {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug", "owner_id")},
+	// Its data went for good, 30 days after it was deleted.
+	models.AuditProjectErased:            {target: models.AuditTargetProject, important: true, fields: allow("name", "brand_slug")},
 	models.AuditProjectMemberRoleChanged: {target: models.AuditTargetUser, important: true, fields: allow("role")},
 	models.AuditProjectMemberRemoved:     {target: models.AuditTargetUser, important: true, fields: allow("role")},
 	models.AuditProjectMemberLeft:        {target: models.AuditTargetUser, important: true, fields: allow("role")},
@@ -118,7 +121,7 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditLegalDocumentPublished: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "version", "change", "effective_at", "scheduled_by")},
 	models.AuditLegalDocumentWithdrawn: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "version", "change", "effective_at")},
 	// Routine: legal_acceptances is the record that proves it.
-	models.AuditLegalDocumentAccepted: {target: models.AuditTargetLegalDocument, fields: allow("kind", "version")},
+	models.AuditLegalDocumentAccepted: {target: models.AuditTargetLegalDocument, fields: allow("kind", "version", "language")},
 
 	models.AuditLegalAcceptancesExported: {target: models.AuditTargetLegalDocument, fields: allow("kind", "rows")},
 

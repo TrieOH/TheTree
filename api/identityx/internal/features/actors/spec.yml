@@ -329,7 +329,7 @@ components:
         path: IdentityX/models
       type: object
       description: One version of a document the account accepted, and how.
-      required: [project_id, kind, version, content_hash, source, accepted_at]
+      required: [project_id, kind, version, language, content_hash, source, accepted_at]
       properties:
         project_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
@@ -338,6 +338,9 @@ components:
         version:
           type: string
           description: The version accepted, like `2.1`.
+        language:
+          $ref: '../legal_documents/spec.yml#/components/schemas/LegalLanguage'
+          description: The language it was read in.
         content_hash:
           type: string
           description: Hex SHA-256 of the text that was accepted.

@@ -20,8 +20,8 @@ import (
 // refused, an older revision is recorded as shown. An unticked box counts as
 // not sent. When acceptance is Required, every current document the actor has
 // not accepted needs a tick; nothing is asked of a super admin.
-func (o *Operations) CheckTicks(ctx context.Context, projectID *uuid.UUID, actor *models.Actor, ticks []models.DocumentTick) ([]models.LegalDocument, error) {
-	accepted := make([]models.LegalDocument, 0, len(ticks))
+func (o *Operations) CheckTicks(ctx context.Context, projectID *uuid.UUID, actor *models.Actor, ticks []models.DocumentTick) ([]models.ReadLegalDocument, error) {
+	accepted := make([]models.ReadLegalDocument, 0, len(ticks))
 	seen := make(map[models.LegalDocumentKind]bool, len(ticks))
 	ticked := make(map[models.LegalDocumentKind]bool, len(ticks))
 	for _, tick := range ticks {
@@ -37,7 +37,7 @@ func (o *Operations) CheckTicks(ctx context.Context, projectID *uuid.UUID, actor
 		if !tick.Accepted {
 			continue
 		}
-		doc, err := o.acceptable(ctx, tick.Document, projectID, tick.Version)
+		doc, err := o.acceptable(ctx, tick.Document, projectID, tick.Version, tick.Language)
 		if err != nil {
 			return nil, err
 		}
@@ -109,8 +109,9 @@ func (o *Operations) exempt(ctx context.Context, actor *models.Actor) (bool, err
 	return role == models.PlatformRoleSuperAdmin, err
 }
 
-// acceptable returns the version when it can still be accepted.
-func (o *Operations) acceptable(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string) (*models.LegalDocument, error) {
+// acceptable returns the version, as read in the language, when it can still
+// be accepted. No language is Portuguese.
+func (o *Operations) acceptable(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string, language models.LegalLanguage) (*models.ReadLegalDocument, error) {
 	doc, err := o.find(ctx, kind, projectID, version)
 	if err != nil {
 		return nil, err
@@ -122,25 +123,30 @@ func (o *Operations) acceptable(ctx context.Context, kind models.LegalDocumentKi
 	if doc.Version.Major != current.Version.Major {
 		return nil, &errs.LegalVersionOutdatedError{Document: string(kind), CurrentVersion: current.Version.String()}
 	}
-	return doc, nil
+	read, ok := doc.In(language)
+	if !ok {
+		return nil, errs.ErrLegalLanguageUnavailable
+	}
+	return &models.ReadLegalDocument{LegalDocument: *doc, Read: read}, nil
 }
 
 // RecordAcceptances stores that the actor accepted the versions CheckTicks
 // returned. Call it in the transaction that creates the account or sets its
 // password, so neither exists without the other, and ObserveAcceptances once
 // that commits. It returns the versions that weren't on record yet.
-func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor, docs []models.LegalDocument, source models.LegalAcceptanceSource) ([]models.LegalDocument, error) {
+func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor, docs []models.ReadLegalDocument, source models.LegalAcceptanceSource) ([]models.ReadLegalDocument, error) {
 	client := clientinfo.From(ctx, actor.ProjectID)
 	var emailHash *string
 	if actor.Email != nil {
 		emailHash = new(o.Hasher.Email(*actor.Email))
 	}
-	recorded := make([]models.LegalDocument, 0, len(docs))
+	recorded := make([]models.ReadLegalDocument, 0, len(docs))
 	for _, doc := range docs {
 		first, err := o.Legal.RecordAcceptance(ctx, models.NewLegalAcceptance{
 			ActorID:     actor.ID,
 			DocumentID:  doc.ID,
-			ContentHash: doc.ContentHash,
+			Language:    doc.Read.Language,
+			ContentHash: doc.Read.ContentHash,
 			Source:      source,
 			IP:          client.IP,
 			UserAgent:   client.UserAgent,
@@ -157,11 +163,11 @@ func (o *Operations) RecordAcceptances(ctx context.Context, actor *models.Actor,
 }
 
 // ObserveAcceptances writes the audit entries of recorded acceptances.
-func (o *Operations) ObserveAcceptances(ctx context.Context, actor *models.Actor, docs []models.LegalDocument) {
+func (o *Operations) ObserveAcceptances(ctx context.Context, actor *models.Actor, docs []models.ReadLegalDocument) {
 	for _, doc := range docs {
 		event := audit.ByUser(models.AuditLegalDocumentAccepted, actor)
 		event.Target = &doc.ID
-		event.After = audit.Fields{"kind": doc.Kind, "version": doc.Version.String()}
+		event.After = audit.Fields{"kind": doc.Kind, "version": doc.Version.String(), "language": doc.Read.Language}
 		o.Audit.Observe(ctx, event)
 	}
 }
@@ -175,18 +181,26 @@ func (o *Operations) Disown(ctx context.Context, actorID uuid.UUID) error {
 
 // AcceptPlatformLegalDocument records that the signed-in platform human
 // accepts the version shown to them.
-func (o *Operations) AcceptPlatformLegalDocument(ctx context.Context, kind models.LegalDocumentKind, version string) (*models.LegalAcceptance, error) {
-	return o.accept(ctx, kind, nil, version)
+func (o *Operations) AcceptPlatformLegalDocument(ctx context.Context, kind models.LegalDocumentKind, version string, language *models.LegalLanguage) (*models.LegalAcceptance, error) {
+	return o.accept(ctx, kind, nil, version, orPortuguese(language))
 }
 
 // AcceptProjectLegalDocument records that the signed-in user of the project
 // accepts the version shown to them.
-func (o *Operations) AcceptProjectLegalDocument(ctx context.Context, projectID uuid.UUID, kind models.LegalDocumentKind, version string) (*models.LegalAcceptance, error) {
-	return o.accept(ctx, kind, &projectID, version)
+func (o *Operations) AcceptProjectLegalDocument(ctx context.Context, projectID uuid.UUID, kind models.LegalDocumentKind, version string, language *models.LegalLanguage) (*models.LegalAcceptance, error) {
+	return o.accept(ctx, kind, &projectID, version, orPortuguese(language))
+}
+
+// orPortuguese is the language a request names, or the default.
+func orPortuguese(language *models.LegalLanguage) models.LegalLanguage {
+	if language == nil {
+		return models.LegalPortuguese
+	}
+	return *language
 }
 
 // accept answers the first record when the version was already accepted.
-func (o *Operations) accept(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string) (*models.LegalAcceptance, error) {
+func (o *Operations) accept(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string, language models.LegalLanguage) (*models.LegalAcceptance, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, err
@@ -201,11 +215,11 @@ func (o *Operations) accept(ctx context.Context, kind models.LegalDocumentKind, 
 	if !sameScope(actor.ProjectID, projectID) {
 		return nil, errs.ErrActorNotInProject
 	}
-	doc, err := o.acceptable(ctx, kind, projectID, version)
+	doc, err := o.acceptable(ctx, kind, projectID, version, language)
 	if err != nil {
 		return nil, err
 	}
-	recorded, err := o.RecordAcceptances(ctx, actor, []models.LegalDocument{*doc}, models.LegalAcceptedSignedIn)
+	recorded, err := o.RecordAcceptances(ctx, actor, []models.ReadLegalDocument{*doc}, models.LegalAcceptedSignedIn)
 	if err != nil {
 		return nil, err
 	}

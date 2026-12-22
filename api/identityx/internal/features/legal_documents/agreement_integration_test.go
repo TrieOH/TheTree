@@ -88,7 +88,7 @@ func TestAgreementNoticesReachOwnersOnlyRealDB(t *testing.T) {
 	f.exec(t, `UPDATE legal_documents SET effective_at = NOW() + INTERVAL '3 days'`)
 	f.exec(t, `ALTER TABLE legal_documents ENABLE TRIGGER trg_legal_documents_immutable`)
 	must(t, "daily", f.ops.RunDaily(ctx))
-	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, late), models.LegalProjectAgreement, first.Version.String())
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, late), models.LegalProjectAgreement, first.Version.String(), nil)
 	must(t, "accept", err)
 	f.deliver(t, mailer)
 	if got := strings.Join(in.to(), " "); got != "both@example.com" {

@@ -47,6 +47,17 @@ INSERT INTO legal_documents (kind, project_id, major, revision, change, summary,
 VALUES (@kind, sqlc.narg('project_id')::uuid, @major, @revision, @change, @summary, @content, @content_hash, @effective_at)
 RETURNING *;
 
+-- name: InsertLegalTranslation :exec
+-- Only in the transaction that publishes the version.
+INSERT INTO legal_document_translations (document_id, language, summary, content, content_hash)
+VALUES (@document_id, @language, @summary, @content, @content_hash);
+
+-- name: ListLegalTranslations :many
+SELECT *
+FROM legal_document_translations
+WHERE document_id = @document_id
+ORDER BY language;
+
 -- name: WithdrawLegalMajor :many
 -- The major goes with every revision of it. The trigger refuses one that is
 -- already in effect.
@@ -60,8 +71,8 @@ RETURNING id;
 
 -- name: InsertLegalAcceptance :execrows
 -- Accepting a version again changes nothing: the first record stands.
-INSERT INTO legal_acceptances (actor_id, document_id, content_hash, source, ip, user_agent, email_hash)
-VALUES (@actor_id, @document_id, @content_hash, @source, @ip, @user_agent, @email_hash)
+INSERT INTO legal_acceptances (actor_id, document_id, language, content_hash, source, ip, user_agent, email_hash)
+VALUES (@actor_id, @document_id, @language, @content_hash, @source, @ip, @user_agent, @email_hash)
 ON CONFLICT (actor_id, document_id) WHERE disowned_at IS NULL DO NOTHING;
 
 -- name: GetLegalAcceptance :one
@@ -159,20 +170,6 @@ SET disowned_at = NOW()
 WHERE actor_id = @actor_id
   AND disowned_at IS NULL;
 
--- name: ListPurgedActorsWithLegalAcceptances :many
--- The accounts a purge of @actor_ids is about to delete, those of their
--- paused personal projects included, that have acceptances to keep.
-SELECT a.id, a.email
-FROM actors a
-WHERE (a.id = ANY(@actor_ids::uuid[])
-    OR a.project_id IN (
-        SELECT p.id
-        FROM projects p
-        WHERE p.owner_id = ANY(@actor_ids::uuid[])
-          AND p.organization_id IS NULL
-          AND p.deactivated_at IS NOT NULL))
-  AND EXISTS (SELECT 1 FROM legal_acceptances la WHERE la.actor_id = a.id);
-
 -- name: CloseLegalAcceptances :exec
 -- The account is being deleted: its records keep a keyed hash of its last
 -- email, and their retention starts.
@@ -194,7 +191,7 @@ DELETE FROM legal_acceptances
 WHERE account_deleted_at <= @deleted_before;
 
 -- name: ListExportLegalAcceptancesByActorID :many
-SELECT ld.kind, ld.project_id, ld.major, ld.revision, la.content_hash, la.source, la.accepted_at
+SELECT ld.kind, ld.project_id, ld.major, ld.revision, la.language, la.content_hash, la.source, la.accepted_at
 FROM legal_acceptances la
 JOIN legal_documents ld ON ld.id = la.document_id
 WHERE la.actor_id = @actor_id

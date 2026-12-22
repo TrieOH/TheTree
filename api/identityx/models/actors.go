@@ -193,6 +193,7 @@ type ExportedLegalAcceptance struct {
 	ProjectID   *uuid.UUID            `json:"project_id"`
 	Kind        LegalDocumentKind     `json:"kind"`
 	Version     LegalVersion          `json:"version"`
+	Language    LegalLanguage         `json:"language"`
 	ContentHash string                `json:"content_hash"`
 	Source      LegalAcceptanceSource `json:"source"`
 	AcceptedAt  time.Time             `json:"accepted_at"`

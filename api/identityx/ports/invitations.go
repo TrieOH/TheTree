@@ -28,6 +28,9 @@ type InvitationRepo interface {
 	// RevokeSentBy revokes the pending invitations the actor sent.
 	RevokeSentBy(ctx context.Context, actorID uuid.UUID) ([]models.ExpiredInvitation, error)
 	ExpirePending(ctx context.Context) ([]models.ExpiredInvitation, error)
+	// DeleteEnded deletes the invitations that were answered, revoked or
+	// expired by then, with the notifications about them.
+	DeleteEnded(ctx context.Context, before time.Time) (int64, error)
 }
 
 type InvitationBackfiller interface {

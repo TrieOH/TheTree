@@ -204,14 +204,14 @@ func (o *Operations) export(ctx context.Context, kind models.LegalDocumentKind, 
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	rows := make([][]string, 0, len(list)+1)
-	rows = append(rows, []string{"acceptance_id", "user_id", "email", "document", "version", "content_hash", "source", "accepted_at"})
+	rows = append(rows, []string{"acceptance_id", "user_id", "email", "document", "version", "language", "content_hash", "source", "accepted_at"})
 	for _, a := range list {
 		email := ""
 		if a.ActorEmail != nil {
 			email = spreadsheetText(*a.ActorEmail)
 		}
 		rows = append(rows, []string{
-			a.ID.String(), a.ActorID.String(), email, string(a.Kind), a.Version.String(), a.ContentHash,
+			a.ID.String(), a.ActorID.String(), email, string(a.Kind), a.Version.String(), string(a.Language), a.ContentHash,
 			string(a.Source), a.AcceptedAt.UTC().Format(time.RFC3339),
 		})
 	}

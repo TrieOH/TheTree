@@ -98,6 +98,10 @@ func (o *Operations) current(ctx context.Context, kind models.LegalDocumentKind,
 	if err != nil {
 		return nil, err
 	}
+	err = o.Legal.AddTranslations(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
 	err = o.addContact(ctx, doc)
 	if err != nil {
 		return nil, err
@@ -164,6 +168,7 @@ func (o *Operations) addContact(ctx context.Context, doc *models.LegalDocument) 
 	return err
 }
 
+// find is a version with every language it has.
 func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string) (*models.LegalDocument, error) {
 	err := checkKind(kind, projectID)
 	if err != nil {
@@ -173,7 +178,11 @@ func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, pr
 	if err != nil {
 		return nil, errs.ErrInvalidLegalVersion
 	}
-	return o.Legal.GetVersion(ctx, kind, projectID, v)
+	doc, err := o.Legal.GetVersion(ctx, kind, projectID, v)
+	if err != nil {
+		return nil, err
+	}
+	return doc, o.Legal.AddTranslations(ctx, doc)
 }
 
 // ── publishing ────────────────────────────────────────────────────────────
@@ -359,6 +368,9 @@ func (o *Operations) lockVersions(ctx context.Context, kind models.LegalDocument
 
 func (o *Operations) readVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
 	latest, err := orNone(o.Legal.GetLatest(ctx, kind, projectID))
+	if err == nil && latest != nil {
+		err = o.Legal.AddTranslations(ctx, latest)
+	}
 	if err != nil || latest == nil || latest.WithdrawnAt == nil {
 		return versions{current: latest, latest: latest}, err
 	}
@@ -384,6 +396,9 @@ func orNone[T any](row *T, err error) (*T, error) {
 func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, current *models.LegalDocument, by publication) (*models.LegalDocument, error) {
 	now := time.Now()
 	doc.ContentHash = contentHash(doc.Content)
+	for i := range doc.Languages {
+		doc.Languages[i].ContentHash = contentHash(doc.Languages[i].Content)
+	}
 	switch {
 	case doc.Change == models.LegalMajor && doc.EffectiveAt.IsZero():
 		doc.EffectiveAt = now.Add(NoticePeriod)
@@ -477,6 +492,10 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 			return err
 		}
 		doc, err = o.Legal.GetByID(ctx, doc.ID)
+		if err != nil {
+			return err
+		}
+		err = o.Legal.AddTranslations(ctx, doc)
 		if err != nil {
 			return err
 		}

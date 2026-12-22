@@ -186,7 +186,7 @@ paths:
       summary: Download who accepted the platform's document
       description: |
         The list of `/legal-documents/{kind}/acceptances` as a CSV file, for platform admins: `acceptance_id`, `user_id`, `email`,
-        `document`, `version`, `content_hash`, `source`, `accepted_at`. The
+        `document`, `version`, `language`, `content_hash`, `source`, `accepted_at`. The
         export is written to the audit log.
       security:
         - bearerAuth: []
@@ -660,7 +660,7 @@ paths:
       description: |
         The list of `/projects/{project_id}/legal-documents/{kind}/acceptances` as a CSV file, for the
         project's owner and admins: `acceptance_id`, `user_id`, `email`,
-        `document`, `version`, `content_hash`, `source`, `accepted_at`. The
+        `document`, `version`, `language`, `content_hash`, `source`, `accepted_at`. The
         export is written to the audit log.
       security:
         - bearerAuth: []
@@ -735,6 +735,36 @@ components:
             Whether nobody can sign in to the project because of it. Never
             while enforcement is off.
       description: A project's standing with the project agreement.
+
+    LegalLanguage:
+      x-go-type: models.LegalLanguage
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [pt, en]
+      description: |
+        A language a document is written in. Every version has `pt`, which is
+        the default and the one that prevails.
+
+    LegalText:
+      x-go-type: models.LegalText
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [language, summary, content, content_hash]
+      properties:
+        language:
+          $ref: '#/components/schemas/LegalLanguage'
+        summary:
+          type: string
+          description: What changed in this version.
+        content:
+          type: string
+          description: The full text, in Markdown. Sanitize it if you render it to HTML.
+        content_hash:
+          type: string
+          description: Hex SHA-256 of this text. The acceptance of who read it carries it too.
+      description: A version's text in one language.
 
     LegalChange:
       x-go-type: models.LegalChange
@@ -940,6 +970,11 @@ components:
         version:
           type: string
           description: The version that was shown, like `2.1`.
+        language:
+          $ref: '#/components/schemas/LegalLanguage'
+          description: |
+            The language it was shown in, `pt` when left out. One the version
+            doesn't have is refused.
       description: Request body for accepting a document.
 
     DocumentTick:
@@ -957,6 +992,11 @@ components:
         accepted:
           type: boolean
           description: Whether the person ticked the box themselves.
+        language:
+          $ref: '#/components/schemas/LegalLanguage'
+          description: |
+            The language it was shown in, `pt` when left out. One the version
+            doesn't have is refused.
       description: One checkbox, as the person left it.
 
     LegalDocumentVersion:
@@ -1002,7 +1042,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, withdrawn_at, content]
+      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, withdrawn_at, content, languages]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -1035,7 +1075,16 @@ components:
           description: When the major was taken back before it took effect, and null otherwise.
         content:
           type: string
-          description: The full text, in Markdown. Sanitize it if you render it to HTML.
+          description: |
+            The full text in Portuguese, in Markdown. Sanitize it if you
+            render it to HTML. `summary` and `content_hash` are of this text.
+        languages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegalText'
+          description: |
+            The version in each of its languages, Portuguese first. Say which
+            one was shown when it's accepted.
         data_protection_contact:
           $ref: '../../../api-spec.yml#/components/schemas/DataProtectionContact'
           description: |
@@ -1060,7 +1109,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      required: [id, actor_id, project_id, kind, version, content_hash, source, accepted_at]
+      required: [id, actor_id, project_id, kind, version, language, content_hash, source, accepted_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -1073,6 +1122,9 @@ components:
         version:
           type: string
           description: The version accepted, as it was shown.
+        language:
+          $ref: '#/components/schemas/LegalLanguage'
+          description: The language it was read in.
         content_hash:
           type: string
           description: Hex SHA-256 of the text that was accepted.

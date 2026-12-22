@@ -583,7 +583,7 @@ func TestEntriesSurviveDeletionRealDB(t *testing.T) {
 	must(t, "pause projects", f.r.Projects.DeactivatePersonalByOwner(t.Context(), gone.ID))
 	_, err = f.pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, gone.ID)
 	must(t, "backdate", err)
-	must(t, "purge", jobs.NewPurgeDeactivatedActorsWorker(sqlc.New(f.pool), f.tx, f.log, testrepos.Hasher()).Work(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
+	must(t, "purge", jobs.NewEraser(sqlc.New(f.pool), f.tx, f.log, testrepos.Hasher(), testrepos.NoQueue{}).PurgeAccounts(t.Context(), jobs.PurgeDeactivatedActorsArgs{}))
 	var left int
 	must(t, "count", f.pool.QueryRow(t.Context(), `SELECT count(*) FROM actors WHERE id = $1`, gone.ID).Scan(&left))
 	if left != 0 {
@@ -598,7 +598,7 @@ func TestEntriesSurviveDeletionRealDB(t *testing.T) {
 		t.Errorf("the deleted user's entries: %v", got)
 	}
 	byProject := list(models.ListPlatformAuditLogInput{ProjectID: &project.ID})
-	if got := actions(byProject); !slices.Equal(got, []models.AuditAction{models.AuditProjectDeleted, models.AuditProjectCreated}) {
+	if got := actions(byProject); !slices.Equal(got, []models.AuditAction{models.AuditProjectErased, models.AuditProjectDeleted, models.AuditProjectCreated}) {
 		t.Errorf("the deleted project's entries: %v", got)
 	} else if byProject.Items[0].ActorKind != models.AuditActorSystem {
 		t.Errorf("the purge is the system's: %+v", byProject.Items[0])

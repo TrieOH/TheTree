@@ -211,7 +211,7 @@ func (f *fixture) wantOnlyFor(t *testing.T, offered *models.OwnershipTransfer, t
 		if err != nil || len(list) != 0 {
 			t.Errorf("somebody else's: %v %v", list, err)
 		}
-		_, err = f.transfers.AcceptTransfer(as(other), offered.ID, new(version))
+		_, err = f.transfers.AcceptTransfer(as(other), offered.ID, new(version), nil)
 		wantErr(t, "accept somebody else's", err, database.ErrNotFound)
 		_, err = f.transfers.DeclineTransfer(as(other), offered.ID)
 		wantErr(t, "decline somebody else's", err, database.ErrNotFound)
@@ -236,16 +236,16 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	wantErr(t, "a second one", err, errs.ErrTransferAlreadyPending)
 
 	// Accepting takes the person, and a tick for this project.
-	_, err = f.transfers.AcceptTransfer(credential(f.bia, models.APIKeyCredentialType), offered.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(credential(f.bia, models.APIKeyCredentialType), offered.ID, new(version), nil)
 	wantErr(t, "by API key", err, errs.ErrHumanOnly)
-	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, nil)
+	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, nil, nil)
 	if _, ok := errors.AsType[*errs.LegalAcceptanceRequiredError](err); !ok {
 		t.Fatalf("without a tick: %v", err)
 	}
 	if f.owner(t, f.project) != f.ana.ID {
 		t.Fatal("the old owner stays until then")
 	}
-	accepted, err := f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version))
+	accepted, err := f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version), nil)
 	must(t, "accept", err)
 	if accepted.Status != models.TransferAccepted || accepted.RespondedAt == nil || f.owner(t, f.project) != f.bia.ID {
 		t.Fatalf("accepted: %+v", accepted)
@@ -264,7 +264,7 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	if n := f.count(t, `SELECT COUNT(*) FROM audit_log WHERE action IN ('project.transfer_offered', 'project.transferred') AND target_id = $1`, f.project.ID); n != 2 {
 		t.Errorf("%d audit entries", n)
 	}
-	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version), nil)
 	wantErr(t, "again", err, errs.ErrTransferNotPending)
 }
 
@@ -281,14 +281,14 @@ func TestTransferDeclinedCancelledExpiredRealDB(t *testing.T) {
 	offered = f.offer(t, f.project, f.bia)
 	wantErr(t, "cancel by a stranger", f.transfers.CancelProjectTransfer(as(f.bia), f.project.ID), libauthz.ErrInsufficientRole)
 	must(t, "cancel", f.transfers.CancelProjectTransfer(as(f.ana), f.project.ID))
-	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version), nil)
 	wantErr(t, "accept a cancelled one", err, errs.ErrTransferNotPending)
 	wantErr(t, "cancel nothing", f.transfers.CancelProjectTransfer(as(f.ana), f.project.ID), database.ErrNotFound)
 
 	// An expired one can't be accepted, and stands in nobody's way.
 	offered = f.offer(t, f.project, f.bia)
 	f.exec(t, `UPDATE ownership_transfers SET expires_at = NOW() WHERE id = $1`, offered.ID)
-	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), offered.ID, new(version), nil)
 	wantErr(t, "accept an expired one", err, errs.ErrTransferNotPending)
 	again := f.offer(t, f.project, f.caio)
 	f.exec(t, `UPDATE ownership_transfers SET expires_at = NOW() WHERE id = $1`, again.ID)
@@ -367,14 +367,14 @@ func TestTransferToAnOrganizationRealDB(t *testing.T) {
 	// The organization got another owner in between.
 	stale := start()
 	f.exec(t, `UPDATE organizations SET owner_id = $1 WHERE id = $2`, f.caio.ID, biaOrg.ID)
-	_, err := f.transfers.AcceptTransfer(as(f.bia), stale.ID, new(version))
+	_, err := f.transfers.AcceptTransfer(as(f.bia), stale.ID, new(version), nil)
 	wantErr(t, "accept for an organization that isn't theirs", err, errs.ErrTransferNotPending)
 	if n := f.count(t, `SELECT COUNT(*) FROM legal_acceptances`); n != 0 {
 		t.Error("a transfer that fails leaves no acceptance")
 	}
 	f.exec(t, `UPDATE organizations SET owner_id = $1 WHERE id = $2`, f.bia.ID, biaOrg.ID)
 
-	_, err = f.transfers.AcceptTransfer(as(f.bia), stale.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), stale.ID, new(version), nil)
 	must(t, "accept", err)
 	p, err := f.r.Projects.GetByID(t.Context(), f.project.ID)
 	must(t, "project", err)
@@ -416,20 +416,20 @@ func TestOrganizationTransferRealDB(t *testing.T) {
 	res, err = hand(f.org)
 	must(t, "again", err)
 	must(t, "leave", f.r.Organizations.RemoveMember(t.Context(), f.bia.ID, f.org.ID))
-	_, err = f.transfers.AcceptTransfer(as(f.bia), res.PendingTransfer.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), res.PendingTransfer.ID, new(version), nil)
 	wantErr(t, "after leaving", err, errs.ErrNotOrgMember)
 	f.join(t, f.org, f.bia, models.OrganizationRoleAdmin)
 
 	// What the last owner had offered out of the organization goes too.
 	offered := f.offer(t, company, f.caio)
-	_, err = f.transfers.AcceptTransfer(as(f.bia), res.PendingTransfer.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.bia), res.PendingTransfer.ID, new(version), nil)
 	must(t, "accept", err)
 	org, err := f.r.Organizations.GetByID(t.Context(), f.org.ID)
 	must(t, "org", err)
 	if org.OwnerID != f.bia.ID || f.owner(t, person) != f.bia.ID || f.owner(t, company) != f.bia.ID {
 		t.Errorf("not everything moved: %+v", org)
 	}
-	_, err = f.transfers.AcceptTransfer(as(f.caio), offered.ID, new(version))
+	_, err = f.transfers.AcceptTransfer(as(f.caio), offered.ID, new(version), nil)
 	wantErr(t, "the last owner's offer", err, errs.ErrTransferNotPending)
 	if f.count(t, `SELECT COUNT(*) FROM project_legal_identities WHERE tax_id_type = 'cpf'`) != 0 ||
 		f.count(t, `SELECT COUNT(*) FROM project_legal_identities WHERE tax_id_type = 'cnpj'`) != 1 {

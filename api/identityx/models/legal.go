@@ -122,15 +122,58 @@ type LegalDocumentVersion struct {
 	WithdrawnAt *time.Time `json:"withdrawn_at"`
 }
 
+// LegalLanguage is a language a legal document is written in.
+type LegalLanguage string
+
+const (
+	// LegalPortuguese is the language every version has. It's the default,
+	// and the one that prevails.
+	LegalPortuguese LegalLanguage = "pt"
+	LegalEnglish    LegalLanguage = "en"
+)
+
+// LegalTranslations are the languages a version may have besides Portuguese.
+var LegalTranslations = []LegalLanguage{LegalEnglish}
+
+// LegalText is a version as one language has it.
+type LegalText struct {
+	Language    LegalLanguage `json:"language"`
+	Summary     string        `json:"summary"`
+	Content     string        `json:"content"`
+	ContentHash string        `json:"content_hash"`
+}
+
 // LegalDocument is a published version with its Markdown text.
 type LegalDocument struct {
 	LegalDocumentVersion
 
+	// Content is the Portuguese text, for who knows nothing of languages.
 	Content string `json:"content"`
+	// Languages are all of the version's texts, Portuguese first.
+	Languages []LegalText `json:"languages"`
 	// DataProtectionContact is whom to ask about the project's data today. It
 	// comes with every version of a project's privacy policy, and with nothing
 	// else.
 	DataProtectionContact *DataProtectionContact `json:"data_protection_contact,omitempty"`
+}
+
+// In returns the version's text in a language, and Portuguese for "". It's
+// false when the version has no such language.
+func (d *LegalDocument) In(language LegalLanguage) (LegalText, bool) {
+	language = cmp.Or(language, LegalPortuguese)
+	for _, text := range d.Languages {
+		if text.Language == language {
+			return text, true
+		}
+	}
+	return LegalText{}, false
+}
+
+// ReadLegalDocument is a version, and which of its texts somebody read.
+type ReadLegalDocument struct {
+	LegalDocument
+
+	Read LegalText
 }
 
 // LegalAcceptanceSource is how a version was accepted. Each is an explicit
@@ -149,11 +192,13 @@ const (
 // LegalAcceptance is the record that an actor accepted a version. It's
 // append-only, and stays after the account is deleted.
 type LegalAcceptance struct {
-	ID          uuid.UUID             `json:"id"`
-	ActorID     uuid.UUID             `json:"actor_id"`
-	ProjectID   *uuid.UUID            `json:"project_id"`
-	Kind        LegalDocumentKind     `json:"kind"`
-	Version     LegalVersion          `json:"version"`
+	ID        uuid.UUID         `json:"id"`
+	ActorID   uuid.UUID         `json:"actor_id"`
+	ProjectID *uuid.UUID        `json:"project_id"`
+	Kind      LegalDocumentKind `json:"kind"`
+	Version   LegalVersion      `json:"version"`
+	// Language is the one that was read, and ContentHash is of its text.
+	Language    LegalLanguage         `json:"language"`
 	ContentHash string                `json:"content_hash"`
 	Source      LegalAcceptanceSource `json:"source"`
 	AcceptedAt  time.Time             `json:"accepted_at"`
@@ -166,6 +211,7 @@ type LegalAcceptance struct {
 type NewLegalAcceptance struct {
 	ActorID     uuid.UUID
 	DocumentID  uuid.UUID
+	Language    LegalLanguage
 	ContentHash string
 	Source      LegalAcceptanceSource
 	IP          *string
@@ -179,6 +225,8 @@ type DocumentTick struct {
 	Document LegalDocumentKind `json:"document"`
 	Version  string            `json:"version"`
 	Accepted bool              `json:"accepted"`
+	// Language is the one that was shown; empty is Portuguese.
+	Language LegalLanguage `json:"language,omitempty"`
 }
 
 type PublishLegalDocumentInput struct {

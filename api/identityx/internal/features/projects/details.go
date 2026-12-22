@@ -97,19 +97,19 @@ func checkLegalIdentity(legalName, taxID *string) (string, *taxid.ID, error) {
 // project. It's empty when they didn't.
 type consent struct {
 	actor *models.Actor
-	docs  []models.LegalDocument
+	docs  []models.ReadLegalDocument
 }
 
 // checkAgreement checks the tick that came with a new project, and that its
 // owner is covered.
-func (o *Operations) checkAgreement(ctx context.Context, ownerID uuid.UUID, version *string) (*consent, error) {
+func (o *Operations) checkAgreement(ctx context.Context, ownerID uuid.UUID, version *string, language *models.LegalLanguage) (*consent, error) {
 	c := &consent{}
 	if version != nil {
-		actor, doc, err := o.Legal.CheckAgreementTick(ctx, *version)
+		actor, doc, err := o.Legal.CheckAgreementTick(ctx, *version, language)
 		if err != nil {
 			return nil, err
 		}
-		c.actor, c.docs = actor, []models.LegalDocument{*doc}
+		c.actor, c.docs = actor, []models.ReadLegalDocument{*doc}
 	}
 	return c, o.Legal.CheckNewProjectOwner(ctx, ownerID, version != nil)
 }

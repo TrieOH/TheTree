@@ -21,8 +21,13 @@ type LegalRepo interface {
 	GetLatest(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error)
 	GetVersion(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version models.LegalVersion) (*models.LegalDocument, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.LegalDocument, error)
+	// AddTranslations puts the version's other languages in a document that
+	// was just read: reads only have the Portuguese text.
+	AddTranslations(ctx context.Context, doc *models.LegalDocument) error
 	// ListVersions lists every published version, newest first.
 	ListVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalDocumentVersion, error)
+	// Publish stores the version with all of its languages, in the caller's
+	// transaction when it has more than one.
 	Publish(ctx context.Context, doc models.LegalDocument) (*models.LegalDocument, error)
 
 	// WithdrawMajor takes back every version of a major that isn't in effect

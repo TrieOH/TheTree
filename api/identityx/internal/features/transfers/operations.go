@@ -185,7 +185,7 @@ func (o *Operations) offer(ctx context.Context, in ports.NewTransfer) (*models.O
 
 // moveProject gives the project its new owner, in the caller's transaction.
 // accepted is the agreement they ticked for it, if they did.
-func (o *Operations) moveProject(ctx context.Context, project *models.Project, toOrgID *uuid.UUID, newOwnerID uuid.UUID, accepted *models.LegalDocument) (*models.Project, error) {
+func (o *Operations) moveProject(ctx context.Context, project *models.Project, toOrgID *uuid.UUID, newOwnerID uuid.UUID, accepted *models.ReadLegalDocument) (*models.Project, error) {
 	oldOwnerID, err := o.Authz.ProjectOwner(ctx, project)
 	if err != nil {
 		return nil, err
@@ -244,7 +244,7 @@ func (o *Operations) makeOwner(ctx context.Context, project *models.Project, new
 	return err
 }
 
-func (o *Operations) moveOrganization(ctx context.Context, org *models.Organization, newOwnerID uuid.UUID, accepted *models.LegalDocument) (*models.Organization, error) {
+func (o *Operations) moveOrganization(ctx context.Context, org *models.Organization, newOwnerID uuid.UUID, accepted *models.ReadLegalDocument) (*models.Organization, error) {
 	// What was offered to the last owner, or by them, isn't the new one's.
 	err := o.CancelOf(ctx, nil, &org.ID)
 	if err != nil {
@@ -326,16 +326,16 @@ func requireInPerson(ctx context.Context) (*models.Identity, error) {
 
 // AcceptTransfer makes the caller the owner of what they were offered, with
 // the agreement they tick, together.
-func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID, agreementVersion *string) (*models.OwnershipTransfer, error) {
+func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID, agreementVersion *string, agreementLanguage *models.LegalLanguage) (*models.OwnershipTransfer, error) {
 	t, err := o.offeredToCaller(ctx, transferID)
 	if err != nil {
 		return nil, err
 	}
-	actor, agreement, err := o.Legal.CheckTransferConsent(ctx, agreementVersion)
+	actor, agreement, err := o.Legal.CheckTransferConsent(ctx, agreementVersion, agreementLanguage)
 	if err != nil {
 		return nil, err
 	}
-	var ticked []models.LegalDocument
+	var ticked []models.ReadLegalDocument
 	if agreement != nil {
 		ticked = append(ticked, *agreement)
 	}
@@ -382,7 +382,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID, a
 // completeProject returns the project as it was. A lot can change in a week:
 // the project must still be of whoever offered it, and the organization it
 // goes to, the caller's.
-func (o *Operations) completeProject(ctx context.Context, t *models.OwnershipTransfer, agreement *models.LegalDocument) (*models.Project, error) {
+func (o *Operations) completeProject(ctx context.Context, t *models.OwnershipTransfer, agreement *models.ReadLegalDocument) (*models.Project, error) {
 	project, err := o.Projects.GetByID(ctx, *t.ProjectID)
 	if err != nil {
 		return nil, err
@@ -407,7 +407,7 @@ func (o *Operations) completeProject(ctx context.Context, t *models.OwnershipTra
 	return project, err
 }
 
-func (o *Operations) completeOrganization(ctx context.Context, t *models.OwnershipTransfer, agreement *models.LegalDocument) error {
+func (o *Operations) completeOrganization(ctx context.Context, t *models.OwnershipTransfer, agreement *models.ReadLegalDocument) error {
 	org, err := o.Orgs.GetByID(ctx, *t.OrganizationID)
 	if err != nil {
 		return err

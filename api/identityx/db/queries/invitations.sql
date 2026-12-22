@@ -230,3 +230,18 @@ SET status       = 'revoked',
 WHERE invited_by = @actor_id
   AND status = 'pending'
 RETURNING id, target_kind;
+
+-- name: DeleteEndedInvitations :execrows
+-- Every invitation that ended by then, with the notifications that repeat it.
+-- One that expired has no responded_at.
+WITH ended AS (
+    DELETE FROM invitations
+    WHERE status <> 'pending'
+      AND COALESCE(responded_at, expires_at) <= @before::timestamptz
+    RETURNING id
+), notified AS (
+    DELETE FROM notifications
+    WHERE reference_id IN (SELECT id FROM ended)
+      AND kind IN ('org_invitation', 'project_invitation', 'invitation_accepted', 'invitation_declined')
+)
+SELECT id FROM ended;

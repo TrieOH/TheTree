@@ -21,7 +21,7 @@ func (o *Operations) CurrentAgreement(ctx context.Context) (*models.LegalDocumen
 // CheckAgreementTick returns the version of the agreement that the signed-in
 // caller ticked, with their account, to be recorded once they become an
 // owner. An API key can't tick anything.
-func (o *Operations) CheckAgreementTick(ctx context.Context, version string) (*models.Actor, *models.LegalDocument, error) {
+func (o *Operations) CheckAgreementTick(ctx context.Context, version string, language *models.LegalLanguage) (*models.Actor, *models.ReadLegalDocument, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -29,7 +29,7 @@ func (o *Operations) CheckAgreementTick(ctx context.Context, version string) (*m
 	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
 		return nil, nil, errs.ErrHumanOnly
 	}
-	doc, err := o.acceptable(ctx, models.LegalProjectAgreement, nil, version)
+	doc, err := o.acceptable(ctx, models.LegalProjectAgreement, nil, version, orPortuguese(language))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -87,13 +87,13 @@ func (o *Operations) needsAgreement(ctx context.Context, ownerID uuid.UUID) (*mo
 // over: the version they ticked. The tick is asked for each time, though
 // they may have accepted it for another project, since this one is new to
 // them. It's nil, with their account, when there is nothing to accept.
-func (o *Operations) CheckTransferConsent(ctx context.Context, version *string) (*models.Actor, *models.LegalDocument, error) {
+func (o *Operations) CheckTransferConsent(ctx context.Context, version *string, language *models.LegalLanguage) (*models.Actor, *models.ReadLegalDocument, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	if version != nil {
-		return o.CheckAgreementTick(ctx, *version)
+		return o.CheckAgreementTick(ctx, *version, language)
 	}
 	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
 	if err != nil {

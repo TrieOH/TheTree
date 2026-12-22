@@ -297,6 +297,11 @@ func (r *Repo) ExpirePending(ctx context.Context) ([]models.ExpiredInvitation, e
 	return out, nil
 }
 
+func (r *Repo) DeleteEnded(ctx context.Context, before time.Time) (int64, error) {
+	n, err := r.db(ctx).DeleteEndedInvitations(ctx, before)
+	return n, r.dbe(err)
+}
+
 func (r *Repo) RevokeSentBy(ctx context.Context, actorID uuid.UUID) ([]models.ExpiredInvitation, error) {
 	rows, err := r.db(ctx).RevokeInvitationsSentBy(ctx, actorID)
 	return database.Many(rows, err, r.dbe, func(src sqlc.RevokeInvitationsSentByRow) models.ExpiredInvitation {

@@ -291,8 +291,8 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	worker := jobs.NewPurgeDeactivatedActorsWorker(f.q, f.tx, f.r.Audit(), testrepos.Hasher())
-	mustNoErr(t, "PurgeDeactivatedActorsWorker.Work", worker.Work(ctx, jobs.PurgeDeactivatedActorsArgs{}))
+	worker := jobs.NewEraser(f.q, f.tx, f.r.Audit(), testrepos.Hasher(), testrepos.NoQueue{})
+	mustNoErr(t, "PurgeAccounts", worker.PurgeAccounts(ctx, jobs.PurgeDeactivatedActorsArgs{}))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 

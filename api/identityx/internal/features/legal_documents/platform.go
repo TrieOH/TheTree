@@ -9,7 +9,9 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +32,9 @@ type PlatformDocument struct {
 	Summary     string
 	Draft       bool
 	EffectiveAt time.Time // zero without an effective_date
-	Content     string
+	Content     string    // in Portuguese
+	// Translations are its texts in other languages, by language.
+	Translations []models.LegalText
 }
 
 type frontMatter struct {
@@ -41,7 +45,8 @@ type frontMatter struct {
 	EffectiveDate string `yaml:"effective_date"`
 }
 
-// EmbeddedDocuments reads the documents built into the binary.
+// EmbeddedDocuments reads the documents built into the binary: terms.md is
+// the Portuguese text, and terms.en.md the same version in English.
 func EmbeddedDocuments() ([]PlatformDocument, error) {
 	docs := make([]PlatformDocument, 0, len(models.PlatformLegalDocuments))
 	for _, kind := range models.PlatformLegalDocuments {
@@ -52,6 +57,20 @@ func EmbeddedDocuments() ([]PlatformDocument, error) {
 		doc, err := ParsePlatformDocument(kind, raw)
 		if err != nil {
 			return nil, err
+		}
+		for _, language := range models.LegalTranslations {
+			raw, err = embedded.ReadFile("documents/" + string(kind) + "." + string(language) + ".md")
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			text, err := doc.translation(language, raw)
+			if err != nil {
+				return nil, err
+			}
+			doc.Translations = append(doc.Translations, *text)
 		}
 		docs = append(docs, *doc)
 	}
@@ -112,6 +131,37 @@ func ParsePlatformDocument(kind models.LegalDocumentKind, raw []byte) (*Platform
 		}
 	}
 	return doc, nil
+}
+
+// translation reads the document's text in another language. Its front matter
+// says the same as the Portuguese one's, except for the summary: all of a
+// version's languages are published together.
+func (d PlatformDocument) translation(language models.LegalLanguage, raw []byte) (*models.LegalText, error) {
+	other, err := ParsePlatformDocument(d.Kind, raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", language, err)
+	}
+	if other.Version != d.Version || other.Change != d.Change || other.Draft != d.Draft || !other.EffectiveAt.Equal(d.EffectiveAt) {
+		return nil, fmt.Errorf("%s.%s.md: version, change, draft and effective_date must be those of %s.md", d.Kind, language, d.Kind)
+	}
+	return &models.LegalText{
+		Language: language, Summary: other.Summary, Content: other.Content, ContentHash: contentHash(other.Content),
+	}, nil
+}
+
+// sameText reports whether a published version has the document's texts, in
+// the same languages.
+func (d PlatformDocument) sameText(published *models.LegalDocument) bool {
+	if contentHash(d.Content) != published.ContentHash || len(published.Languages) != len(d.Translations)+1 {
+		return false
+	}
+	for _, text := range d.Translations {
+		stored, ok := published.In(text.Language)
+		if !ok || stored.ContentHash != text.ContentHash {
+			return false
+		}
+	}
+	return true
 }
 
 // SyncPlatformDocuments publishes the embedded documents that left draft and
@@ -201,7 +251,7 @@ func (d PlatformDocument) follows(ctx context.Context, now versions) bool {
 		telemetry.Log().ErrorContext(ctx, problem, slog.String("document", string(d.Kind)), slog.String("version", d.Version.String()))
 	}
 	order := d.Version.Compare(now.latest.Version)
-	if order == 0 && contentHash(d.Content) != now.latest.ContentHash {
+	if order == 0 && !d.sameText(now.latest) {
 		// The check on published.yml stops this before a release. People
 		// accepted the published text, so it stays.
 		log("a platform document's text differs from the published one of the same version; the published text stays")
@@ -234,6 +284,7 @@ func (d PlatformDocument) toPublish(ctx context.Context, current *models.LegalDo
 		Change:      change,
 		Summary:     d.Summary,
 		Content:     d.Content,
+		Languages:   slices.Clone(d.Translations),
 		EffectiveAt: effectiveAt,
 	}
 }

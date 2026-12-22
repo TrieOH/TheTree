@@ -88,23 +88,23 @@ func New(q *sqlc.Queries) *Repos {
 	}
 }
 
-// noQueue refuses every job: in these tests an audit entry is written
+// NoQueue refuses every job: in these tests an audit entry is written
 // directly, or the test fails to find it.
-type noQueue struct{}
+type NoQueue struct{}
 
-func (noQueue) Enqueue(context.Context, libjobs.Job) error {
+func (NoQueue) Enqueue(context.Context, libjobs.Job) error {
 	return errors.New("testrepos: no job queue")
 }
 
 // Audit is an audit log over the repos' database.
-func (r *Repos) Audit() *audit.Log { return audit.New(r.AuditLog, noQueue{}) }
+func (r *Repos) Audit() *audit.Log { return audit.New(r.AuditLog, NoQueue{}) }
 
 // LegalOps are the legal documents' operations over the repos' database, with
 // nothing Required.
 func (r *Repos) LegalOps(tx database.TxRunner, log *audit.Log) *legal_documents.Operations {
 	return legal_documents.New(legal_documents.Deps{
 		Legal: r.Legal, Drafts: r.Legal, Notices: r.Legal, Projects: r.Projects, Actors: r.Actors, PlatformRoles: r.PlatformRoles,
-		Authz: authz.New(r.Organizations, r.Projects, r.PlatformRoles), Hasher: Hasher(), Audit: log, Jobs: noQueue{}, Tx: tx,
+		Authz: authz.New(r.Organizations, r.Projects, r.PlatformRoles), Hasher: Hasher(), Audit: log, Jobs: NoQueue{}, Tx: tx,
 	})
 }
 
