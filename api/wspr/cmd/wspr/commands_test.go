@@ -1,0 +1,189 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// answers is a WSPR by its answers: "METHOD /path" to the JSON it sends.
+type answers map[string]string
+
+const (
+	oneProject = `{"items":[{"owner":"rig","slug":"app"}]}`
+	oneEnv     = `{"items":[{"slug":"prod","version":3}]}`
+	twoSecrets = `{"items":[{"name":"A","value":"one"},{"name":"B","value":"two"}]}` //nolint:gosec // made up
+)
+
+func full() answers {
+	return answers{ //nolint:gosec // a made up token
+		"POST /admin/login":                  `{"token":"t","expires_at":"2999-01-01T00:00:00Z"}`,
+		"GET /me":                            `{"handle":"rig"}`,
+		"GET /projects":                      oneProject,
+		"GET /projects/rig/app/environments": oneEnv,
+		"GET /projects/rig/app/environments/prod/secrets":   twoSecrets,
+		"PATCH /projects/rig/app/environments/prod/secrets": `{"version":4}`,
+	}
+}
+
+type rig struct {
+	t      *testing.T
+	url    string
+	called []string
+}
+
+// newRig is a user with an empty home, in an empty folder.
+func newRig(t *testing.T, serve answers) *rig {
+	t.Helper()
+	r := &rig{t: t}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		call := req.Method + " " + req.URL.Path
+		r.called = append(r.called, call)
+		body, ok := serve[call]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]string{"detail": "no " + call})
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+	r.url = server.URL
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("WSPR_URL", "")
+	t.Chdir(t.TempDir())
+	return r
+}
+
+// wspr runs one command with input piped in.
+func (r *rig) wspr(input string, args ...string) (string, error) {
+	r.t.Helper()
+	in, err := os.CreateTemp(r.t.TempDir(), "in")
+	require.NoError(r.t, err)
+	defer func() { _ = in.Close() }()
+	_, err = in.WriteString(input)
+	require.NoError(r.t, err)
+	_, err = in.Seek(0, io.SeekStart)
+	require.NoError(r.t, err)
+	var out bytes.Buffer
+	a := app{in: in, out: &out}
+	err = a.dispatch(r.t.Context(), args)
+	return out.String(), err
+}
+
+func (r *rig) login() {
+	r.t.Helper()
+	_, err := r.wspr(r.url+"\nme@example.com\npassword\n", "login")
+	require.NoError(r.t, err)
+}
+
+func (r *rig) must(args ...string) string {
+	r.t.Helper()
+	out, err := r.wspr("", args...)
+	require.NoError(r.t, err)
+	return out
+}
+
+func TestAfterLoginNothingElseIsNeeded(t *testing.T) {
+	r := newRig(t, full())
+	r.login()
+	require.Equal(t, "A=one\nB=two\n", r.must("list", "--values"))
+	require.Equal(t, "two\n", r.must("get", "B"))
+	require.Equal(t, "prod\n", r.must("envs"))
+	require.Equal(t, r.must("envs", "list"), r.must("env"))
+	r.must("set", "A=three")
+	require.Contains(t, r.called, "PATCH /projects/rig/app/environments/prod/secrets")
+}
+
+func TestWsprAloneShowsEverything(t *testing.T) {
+	r := newRig(t, full())
+	require.Empty(t, r.must()) // the welcome is for people, on stderr
+	require.Empty(t, r.called)
+
+	r.login()
+	out := r.must()
+	require.Contains(t, out, r.url+", as rig until ")
+	require.Contains(t, out, "rig/app\n* prod   2 secrets   version 3\n")
+	require.NotContains(t, out, "one")
+}
+
+func TestBeforeLoginItSaysToLogIn(t *testing.T) {
+	r := newRig(t, full())
+	for _, command := range []string{"list", "envs", "projects", "use", "logout"} {
+		_, err := r.wspr("", command)
+		require.ErrorIs(t, err, errNoURL, command)
+	}
+}
+
+func several() answers {
+	serve := full()
+	serve["GET /projects"] = `{"items":[{"owner":"rig","slug":"app"},{"owner":"rig","slug":"web"}]}`
+	serve["GET /projects/rig/web/environments"] = `{"items":[{"slug":"dev"},{"slug":"prod"}]}`
+	serve["GET /projects/rig/web/environments/dev/secrets"] = `{"items":[{"name":"W"}]}`
+	serve["GET /projects/rig/web/environments/prod/secrets"] = `{"items":[]}`
+	return serve
+}
+
+func TestAScriptIsNeverGuessedFor(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	_, err := r.wspr("", "unset", "A")
+	require.ErrorContains(t, err, "which project? Pass --project, or run wspr use. There are: rig/app, rig/web")
+	_, err = r.wspr("", "unset", "A", "--project", "web")
+	require.ErrorContains(t, err, "which environment? Pass --env, or run wspr use. There are: dev, prod")
+	require.NotContains(t, strings.Join(r.called, " "), "PATCH")
+}
+
+func TestUse(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	_, err := r.wspr("", "use", "web", "nope")
+	require.ErrorContains(t, err, "There are: dev, prod")
+	r.must("use", "web", "dev")
+	require.Equal(t, "W\n", r.must("list"))
+	require.Contains(t, r.must(), "* dev ")
+
+	// Another project's environment isn't assumed to be the one in use.
+	r.called = nil
+	r.must("list", "--project", "app")
+	require.Contains(t, r.called, "GET /projects/rig/app/environments/prod/secrets")
+
+	r.login() // logging in again keeps it
+	require.Equal(t, "W\n", r.must("list"))
+}
+
+func TestAFolderHasItsOwn(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	r.must("use", "web", "dev")
+	r.must("init", "--project", "app", "--env", "prod")
+	require.Equal(t, "two\n", r.must("get", "B"))
+	t.Chdir(t.TempDir())
+	require.Equal(t, "W\n", r.must("list"))
+}
+
+func TestTheProjectInUseIsOnlyForItsOwnWSPR(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	r.must("use", "web", "dev")
+	got, err := target{url: "https://other.example.com"}.resolve()
+	require.NoError(t, err)
+	require.Equal(t, target{url: "https://other.example.com"}, got)
+}
+
+func TestAServiceNeedsNoHomeFolder(t *testing.T) {
+	newRig(t, full())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "")
+	t.Setenv("WSPR_URL", "https://wspr.example.com")
+	got, err := target{}.resolve()
+	require.NoError(t, err)
+	require.Equal(t, "https://wspr.example.com", got.url)
+}

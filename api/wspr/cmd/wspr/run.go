@@ -39,6 +39,9 @@ func runCommand(ctx context.Context, args []string) error {
 		return errors.New("WSPR_KEY isn't set: it's the service's key, from wspr keys create")
 	}
 	t, err = t.resolve()
+	if errors.Is(err, errNoURL) {
+		return errors.New("which WSPR has its secrets? Set WSPR_URL, or pass --url")
+	}
 	if err != nil {
 		return err
 	}

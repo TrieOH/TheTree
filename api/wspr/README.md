@@ -25,10 +25,10 @@ Install the command, then log in and copy Informd's `.env` into WSPR:
 (cd api/wspr && go install ./cmd/wspr)
 
 cd api/informd
-wspr init --url http://localhost:8084 --project <your handle>/informd --env local
-wspr login --admin
+wspr login --url http://localhost:8084
 wspr projects create informd
-wspr envs create local
+wspr envs create local --project informd
+wspr init --project informd --env local
 wspr import .env
 echo "WSPR_KEY=$(wspr keys create informd --raw)" > .wspr.env
 
@@ -39,6 +39,12 @@ just run-with-wspr informd
 Informd's container now gets only `WSPR_KEY` and WSPR's address. Its database container still reads `api/informd/.env`.
 
 After a change, like `wspr set APP_NAME=Forms`, restart the service to pick it up. `just run informd` keeps working without WSPR.
+
+## Use it every day
+
+`wspr login` once, then the commands work from any folder. `wspr` on its own shows everything you have.
+
+If you have several projects or environments, it asks which one. `wspr use` saves your answer, and `wspr init` saves one for the folder you're in, in a `.wspr.toml` you can commit.
 
 ## Hosting it elsewhere
 

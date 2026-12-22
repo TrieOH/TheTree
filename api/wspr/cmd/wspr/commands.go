@@ -36,17 +36,22 @@ type command struct {
 	args  int  // how many it takes
 	more  bool // or more than that
 	do    func(a *app, ctx context.Context, args []string) error
+	// anywhere means it also runs before any WSPR is known.
+	anywhere bool
 }
 
 var commands = map[string]command{
-	"login":           {usage: "login --admin", do: (*app).login},
+	"status":          {usage: "status", do: (*app).status, anywhere: true},
+	"login":           {usage: "login [--url <url>]", do: (*app).login, anywhere: true},
 	"logout":          {usage: "logout", do: (*app).logout},
-	"init":            {usage: "init --url <url> [--project owner/project] [--env environment]", do: (*app).init},
+	"use":             {usage: "use [project] [environment]", more: true, do: (*app).use},
+	"init":            {usage: "init [--project project] [--env environment]", do: (*app).init},
 	"projects list":   {usage: "projects list", do: (*app).listProjects},
 	"projects create": {usage: "projects create <project>", args: 1, do: (*app).createProject},
 	"envs list":       {usage: "envs list", do: (*app).listEnvironments},
 	"envs create":     {usage: "envs create <environment>", args: 1, do: (*app).createEnvironment},
 	"list":            {usage: "list [--values]", do: (*app).listSecrets},
+	"get":             {usage: "get NAME", args: 1, do: (*app).get},
 	"set":             {usage: "set NAME | set NAME=value ...", args: 1, more: true, do: (*app).set},
 	"unset":           {usage: "unset NAME ...", args: 1, more: true, do: (*app).unset},
 	"import":          {usage: "import <file | ->", args: 1, do: (*app).importFile},
@@ -70,7 +75,7 @@ func (a *app) api(ctx context.Context, method, path string, body, out any) error
 	err = client.Client{URL: a.target.url, Token: s.Token}.Call(ctx, method, path, body, out)
 	p, answered := errors.AsType[*client.ProblemError](err)
 	if answered && p.Status == http.StatusUnauthorized {
-		return errors.New("your session has ended; log in again with wspr login --admin")
+		return errors.New("your session has ended; log in again with wspr login")
 	}
 	return err
 }
@@ -82,20 +87,28 @@ func (a *app) session() (session, error) {
 	}
 	s, ok := all[a.target.url]
 	if !ok || time.Now().After(s.ExpiresAt) {
-		return session{}, fmt.Errorf("you aren't logged in to %s; run wspr login --admin", a.target.url)
+		return session{}, fmt.Errorf("you aren't logged in to %s; run wspr login", a.target.url)
 	}
 	return s, nil
 }
 
 func (a *app) login(ctx context.Context, _ []string) error {
-	if !a.admin {
-		return errors.New("this WSPR has no IdentityX, so only the super admin can log in: wspr login --admin")
+	in := bufio.NewReader(a.in)
+	if a.target.url == "" {
+		url, err := a.ask(in, "WSPR address ["+hostedURL+"]: ", false)
+		if err != nil {
+			return err
+		}
+		a.target.url, err = client.NormalizeURL(firstOf(strings.TrimSpace(url), hostedURL))
+		if err != nil {
+			return err
+		}
 	}
 	err := client.CheckSafe(a.target.url) // before anyone types a password
 	if err != nil {
 		return err
 	}
-	in := bufio.NewReader(a.in)
+	a.say("Logging in to %s", a.target.url)
 	email, err := a.ask(in, "Email: ", false)
 	if err != nil {
 		return err
@@ -125,7 +138,17 @@ func (a *app) login(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Logged in to %s as %s.", a.target.url, me.Handle)
+	mine, err := loadDefaults()
+	if err != nil {
+		return err
+	}
+	if mine.URL != a.target.url {
+		err = settings{URL: a.target.url}.saveDefaults()
+		if err != nil {
+			return err
+		}
+	}
+	a.say("Logged in as %s, until %s. Run wspr to see what you have.", me.Handle, day(created.ExpiresAt))
 	return nil
 }
 
@@ -153,7 +176,15 @@ func (a *app) logout(ctx context.Context, _ []string) error {
 	return nil
 }
 
-func (a *app) init(context.Context, []string) error {
+func (a *app) init(ctx context.Context, _ []string) error {
+	_, err := os.Stat(settingsFile)
+	if err == nil {
+		return errors.New(settingsFile + " is already here; edit it instead")
+	}
+	_, err = a.environmentPath(ctx)
+	if err != nil {
+		return err
+	}
 	f, err := os.OpenFile(settingsFile, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644) //nolint:gosec // it holds no secrets and is meant to be committed
 	if errors.Is(err, fs.ErrExist) {
 		return errors.New(settingsFile + " is already here; edit it instead")
@@ -166,7 +197,7 @@ func (a *app) init(context.Context, []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Wrote %s. It has no secrets, so you can commit it.", settingsFile)
+	a.say("In this folder, wspr is now about %s. That's in %s, which has no secrets, so you can commit it.", a.target, settingsFile)
 	return nil
 }
 
@@ -178,6 +209,9 @@ func (a *app) listProjects(ctx context.Context, _ []string) error {
 	}
 	for _, p := range projects.Items {
 		a.print(p.Owner + "/" + p.Slug)
+	}
+	if len(projects.Items) == 0 {
+		a.say("%v", errNoProjects)
 	}
 	return a.printErr
 }
@@ -199,12 +233,12 @@ func (a *app) createProject(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.say("Created %s/%s.", p.Owner, p.Slug)
+	a.say("Created %s/%s. Next: wspr envs create prod --project %s/%s", p.Owner, p.Slug, p.Owner, p.Slug)
 	return nil
 }
 
 func (a *app) listEnvironments(ctx context.Context, _ []string) error {
-	path, err := a.target.projectPath()
+	path, err := a.projectPath(ctx)
 	if err != nil {
 		return err
 	}
@@ -216,11 +250,14 @@ func (a *app) listEnvironments(ctx context.Context, _ []string) error {
 	for _, e := range environments.Items {
 		a.print(e.Slug)
 	}
+	if len(environments.Items) == 0 {
+		a.say("%s has no environments yet; create one with wspr envs create prod", a.target.project)
+	}
 	return a.printErr
 }
 
 func (a *app) createEnvironment(ctx context.Context, args []string) error {
-	path, err := a.target.projectPath()
+	path, err := a.projectPath(ctx)
 	if err != nil {
 		return err
 	}
@@ -234,7 +271,7 @@ func (a *app) createEnvironment(ctx context.Context, args []string) error {
 }
 
 func (a *app) listSecrets(ctx context.Context, _ []string) error {
-	path, err := a.target.environmentPath()
+	path, err := a.environmentPath(ctx)
 	if err != nil {
 		return err
 	}
@@ -247,6 +284,7 @@ func (a *app) listSecrets(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
+	a.say("%s: %s", a.target, count(len(secrets.Items), "secret"))
 	for _, s := range secrets.Items {
 		if s.Value == nil {
 			a.print(s.Name)
@@ -257,7 +295,30 @@ func (a *app) listSecrets(ctx context.Context, _ []string) error {
 	return a.printErr
 }
 
+func (a *app) get(ctx context.Context, args []string) error {
+	path, err := a.environmentPath(ctx)
+	if err != nil {
+		return err
+	}
+	var secrets items[models.Secret]
+	err = a.api(ctx, http.MethodGet, path+"/secrets?values=true", nil, &secrets)
+	if err != nil {
+		return err
+	}
+	for _, s := range secrets.Items {
+		if s.Name == args[0] && s.Value != nil {
+			a.print(*s.Value)
+			return a.printErr
+		}
+	}
+	return fmt.Errorf("%s has no %s; see wspr list", a.target, args[0])
+}
+
 func (a *app) set(ctx context.Context, args []string) error {
+	_, err := a.environmentPath(ctx) // before asking for a value, so the question says where it goes
+	if err != nil {
+		return err
+	}
 	values := map[string]string{}
 	for _, arg := range args {
 		name, value, given := strings.Cut(arg, "=")
@@ -269,7 +330,6 @@ func (a *app) set(ctx context.Context, args []string) error {
 			if len(args) > 1 {
 				return fmt.Errorf("%s has no value: to be asked for it, set it on its own", name)
 			}
-			var err error
 			value, err = a.readValue(name)
 			if err != nil {
 				return err
@@ -306,7 +366,7 @@ func (a *app) importFile(ctx context.Context, args []string) error {
 }
 
 func (a *app) change(ctx context.Context, body models.ChangeSecretsInput) error {
-	path, err := a.target.environmentPath()
+	path, err := a.environmentPath(ctx)
 	if err != nil {
 		return err
 	}
@@ -315,13 +375,13 @@ func (a *app) change(ctx context.Context, body models.ChangeSecretsInput) error 
 	if err != nil {
 		return err
 	}
-	a.say("Changed %d in %s %s, now at version %d. Services get it when they restart.",
-		len(body.Set)+len(body.Delete), a.target.project, a.target.environment, v.Version)
+	a.say("Changed %d in %s, now at version %d. Services get it when they restart.",
+		len(body.Set)+len(body.Delete), a.target, v.Version)
 	return nil
 }
 
 func (a *app) keys(ctx context.Context) ([]models.ServiceKey, string, error) {
-	path, err := a.target.environmentPath()
+	path, err := a.environmentPath(ctx)
 	if err != nil {
 		return nil, "", err
 	}
@@ -335,6 +395,7 @@ func (a *app) listKeys(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
+	a.say("%s: %s", a.target, count(len(keys), "service key"))
 	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	for _, k := range keys {
 		state := "active"
@@ -347,7 +408,7 @@ func (a *app) listKeys(ctx context.Context, _ []string) error {
 }
 
 func (a *app) createKey(ctx context.Context, args []string) error {
-	path, err := a.target.environmentPath()
+	path, err := a.environmentPath(ctx)
 	if err != nil {
 		return err
 	}
@@ -357,8 +418,8 @@ func (a *app) createKey(ctx context.Context, args []string) error {
 		return err
 	}
 	if !a.raw {
-		a.say("Created %s for %s %s. Give it to the service as WSPR_KEY. It won't be shown again:",
-			key.Name, a.target.project, a.target.environment)
+		a.say("Created %s for %s. Give it to the service as WSPR_KEY. It won't be shown again:",
+			key.Name, a.target)
 	}
 	a.print(key.Key)
 	return a.printErr
@@ -420,7 +481,7 @@ func (a *app) ask(in *bufio.Reader, label string, hidden bool) (string, error) {
 // last line break.
 func (a *app) readValue(name string) (string, error) {
 	if term.IsTerminal(int(a.in.Fd())) {
-		return a.ask(nil, name+": ", true)
+		return a.ask(nil, name+" in "+a.target.String()+": ", true)
 	}
 	raw, err := io.ReadAll(a.in)
 	if err != nil {

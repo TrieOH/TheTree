@@ -14,34 +14,40 @@ import (
 
 const usage = `wspr: secrets for your services
 
-Start a service:
-  wspr run [--timeout 30s] -- <command>    run it with its secrets, using WSPR_KEY
-
-Set up:
-  wspr login --admin                       log in as the super admin
-  wspr logout                              end the session
-  wspr init                                write .wspr.toml, so the flags below are optional
-  wspr projects [list | create <project>]
-  wspr envs [list | create <environment>]
+  wspr                                     where you are, and everything you have
+  wspr login                               log in; it's remembered from then on
+  wspr use [project] [environment]         what the commands below are about
 
 Secrets:
   wspr list [--values]                     names, or values too
+  wspr get NAME                            one value
   wspr set NAME                            asks for the value, or reads it from a pipe
   wspr set NAME=value ...                  stays in your shell's history
   wspr unset NAME ...
   wspr import <file | ->                   every value of a .env file, in one write
 
-Service keys:
+Projects, environments and service keys:
+  wspr projects [list | create <project>]
+  wspr envs [list | create <environment>]
   wspr keys [list | create <name> [--raw] | revoke <id | name>]
 
-Flags, anywhere after the command:
-  --url URL                                or WSPR_URL, or url in .wspr.toml
-  --project owner/project                  or project in .wspr.toml
-  --env environment                        or environment in .wspr.toml
+Start a service:
+  wspr run [--timeout 30s] -- <command>    run it with its secrets, using WSPR_KEY
+
+With one project and one environment, they're used without asking. To pick
+others for one command, add --project and --env. For one folder, run wspr init
+there: it writes .wspr.toml. --url or WSPR_URL picks another WSPR.
+wspr logout ends the session.
 `
 
+// aliases are other words people try first.
+var aliases = map[string]string{
+	"ls": "list", "rm": "unset", "project": "projects", "env": "envs", "key": "keys", "whoami": "status",
+}
+
 func main() {
-	err := dispatch(context.Background(), os.Args[1:])
+	a := app{in: os.Stdin, out: os.Stdout}
+	err := a.dispatch(context.Background(), os.Args[1:])
 	if err == nil {
 		return
 	}
@@ -53,11 +59,14 @@ func main() {
 	os.Exit(1)
 }
 
-func dispatch(ctx context.Context, args []string) error {
+func (a *app) dispatch(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return flag.ErrHelp
+		args = []string{"status"}
 	}
 	command, args := args[0], args[1:]
+	if name, ok := aliases[command]; ok {
+		command = name
+	}
 	switch command {
 	case "help", "-h", "--help":
 		return flag.ErrHelp
@@ -74,7 +83,6 @@ func dispatch(ctx context.Context, args []string) error {
 	if !ok {
 		return fmt.Errorf("unknown command %q; see wspr help", command)
 	}
-	a := app{in: os.Stdin, out: os.Stdout}
 	rest, err := a.parse(command, args)
 	if err != nil {
 		return err
@@ -83,10 +91,10 @@ func dispatch(ctx context.Context, args []string) error {
 		return fmt.Errorf("usage: wspr %s", run.usage)
 	}
 	a.target, err = a.target.resolve()
-	if err != nil {
+	if err != nil && (!run.anywhere || !errors.Is(err, errNoURL)) {
 		return err
 	}
-	return run.do(&a, ctx, rest)
+	return run.do(a, ctx, rest)
 }
 
 // parse reads flags wherever they are, before or after the arguments. Go's
