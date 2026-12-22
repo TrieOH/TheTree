@@ -1,8 +1,10 @@
 import type {
+  AddProjectMemberRequest,
   CreateProjectRequest,
   Project,
   ProjectMember,
 } from "@trieoh/identityx-api/schemas";
+import { ProjectRole } from "@trieoh/identityx-api/schemas";
 import * as z from "zod";
 
 export const projectCreateSchema = z.object({
@@ -20,6 +22,15 @@ export type ProjectI = Project;
 // Members
 
 export type ProjectMemberRoleI = "member" | "admin" | "owner";
+
+export const memberAddToProjectSchema = z.object({
+  actor_email: z.email({ error: "Must be a valid email address" }),
+  role: z.enum([ProjectRole.member, ProjectRole.admin, ProjectRole.owner], {
+    error: "Invalid role",
+  }),
+}) satisfies z.ZodType<AddProjectMemberRequest>;
+
+export type MemberAddToProjectI = AddProjectMemberRequest;
 
 export interface ProjectMemberI extends Omit<ProjectMember, "role"> {
   role: ProjectMemberRoleI;
