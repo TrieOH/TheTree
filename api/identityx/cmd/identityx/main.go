@@ -30,5 +30,7 @@ func main() {
 		Build:    app.Build(cfg),
 		Errors:   problems.Mapper(errmap.Problem),
 		Problems: problems.Docs,
+		// Generated, so a boot doesn't parse the 500 KB spec.
+		Operations: problems.Operations,
 	}), "identityx exited with error")
 }
