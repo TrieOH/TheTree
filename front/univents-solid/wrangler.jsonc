@@ -42,6 +42,12 @@
       "OTEL_EXPORTER_OTLP_PROTOCOL"
     ]
   },
+  // The private entrances of the APIs this website calls. Deploy the APIs
+  // before this Worker: the entrypoints must exist.
+  "services": [
+    { "binding": "IDENTITYX_API", "service": "identityx-api", "entrypoint": "Website" },
+    { "binding": "UNIVENTS_API", "service": "univents-api", "entrypoint": "Website" }
+  ],
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",

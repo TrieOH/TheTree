@@ -1,6 +1,6 @@
 import { useSession, getRequest } from "@tanstack/react-start/server";
 import type { AuthTokens } from "@trieoh/identityx-sdk-ts";
-import { createIdentityXBff, type BffSession } from "@trieoh/front-core/auth/bff/core";
+import { createIdentityXBff, type BffBindings, type BffSession } from "@trieoh/front-core/auth/bff/core";
 import type { IdentityXTransportLogEvent } from "@trieoh/front-core/auth/bff/types";
 
 interface IdentityXSessionData {
@@ -25,8 +25,8 @@ export interface TanStackIdentityXBffConfig {
   };
   runtime?: TanStackIdentityXBffRuntime;
   apiBaseURL: string;
-  /** See `IdentityXBffConfig.clientIPSecret`. */
-  clientIPSecret?: string;
+  /** See `IdentityXBffConfig.bindings`. */
+  bindings?: BffBindings;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
     logSuccesses?: boolean;
@@ -59,7 +59,7 @@ export function createTanStackIdentityXBff(config: TanStackIdentityXBffConfig) {
   return createIdentityXBff({
     identityX: config.identityX,
     apiBaseURL: config.apiBaseURL,
-    clientIPSecret: config.clientIPSecret,
+    bindings: config.bindings,
     observability: config.observability,
     request: () => config.runtime?.getRequest?.() ?? getRequest(),
     session: async (): Promise<BffSession> => {
