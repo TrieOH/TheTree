@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"slices"
@@ -12,9 +13,13 @@ import (
 
 	spec "IdentityX"
 	"IdentityX/internal/audit"
+	"IdentityX/internal/authz"
+	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/jobs"
 	"IdentityX/models"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 // TestAuditActionsMatchSpec — the spec declares every action the log can
@@ -203,5 +208,59 @@ func TestOAuthEventsAreAuditedRealDB(t *testing.T) {
 	mustNoErrApp(t, "entries", err)
 	if len(entries) != 3 || entries[0].Outcome != models.AuditFailure || entries[0].ActorID != nil {
 		t.Fatalf("the refused sign-in isn't recorded: %+v", entries[0])
+	}
+}
+
+// TestRefusedLoginsAreAuditedOnceRealDB — once an address runs out of
+// attempts, the refusal is recorded as a failed login, but only the first of
+// many. The entry has the IP the limit counted by: the user's, as the
+// project's server named it with its API key.
+func TestRefusedLoginsAreAuditedOnceRealDB(t *testing.T) {
+	const email, password, user = "ana@example.com", "S3cure!pass", "198.51.100.4"
+	f := newUnifiedFixture(t)
+	owner, err := f.r.Actors.GetByID(t.Context(), f.project.OwnerID)
+	mustNoErrApp(t, "owner", err)
+	keys := api_keys.New(api_keys.Deps{
+		HmacSecret: []byte("k"), Actors: f.r.Actors, APIKeys: f.r.APIKeys, Projects: f.r.Projects,
+		Authz: authz.New(f.r.Organizations, f.r.Projects, f.r.PlatformRoles), Audit: f.r.Audit(), Tx: database.NewPGXTxRunner(f.pool),
+	})
+	_, err = f.pool.Exec(t.Context(), `INSERT INTO org_members (actor_id, organization_id, role) VALUES ($1, $2, 'owner')`, owner.ID, f.project.OrganizationID)
+	mustNoErrApp(t, "owner's membership", err)
+	_, raw, err := keys.Create(models.WithIdentity(t.Context(), &models.Identity{Sub: models.Subject{ID: owner.ID, Type: owner.Type}}),
+		models.CreateAPIKeyInput{Name: "server", ProjectID: &f.project.ID})
+	mustNoErrApp(t, "create key", err)
+	f.register(t, email, password, &f.project.ID)
+	attempt := func(password string) *httptest.ResponseRecorder {
+		body := `{"email":"` + email + `","password":"` + password + `"}`
+		return f.do(t, http.MethodPost, "/auth/login"+scopeQuery(&f.project.ID), "", body, "X-Client-IP", user, "X-Client-IP-Key", raw)
+	}
+	for range 10 {
+		wantProblem(t, attempt("wrong-Passw0rd!"), http.StatusUnauthorized, "invalid-credentials")
+	}
+	for range 20 {
+		wantProblem(t, attempt(password), http.StatusTooManyRequests, "rate-limited")
+	}
+
+	// The refusal is recorded after its answer.
+	const refusals = `SELECT count(*) FROM audit_log WHERE after->>'reason' = 'rate_limited'`
+	var n int
+	for deadline := time.Now().Add(10 * time.Second); n == 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		mustNoErrApp(t, "count refusals", f.pool.QueryRow(t.Context(), refusals).Scan(&n))
+	}
+	actor := f.actorByEmail(t, email, &f.project.ID)
+	entries, err := f.r.AuditLog.ExportUser(t.Context(), actor.ID)
+	mustNoErrApp(t, "entries", err)
+	failed := 0
+	for _, e := range entries {
+		if e.Action != models.AuditUserLogin {
+			continue
+		}
+		failed++
+		if e.Outcome != models.AuditFailure || e.Important || e.ActorID != nil || e.IP == nil || *e.IP != user {
+			t.Errorf("entry = %+v, IP %v; want a routine failure from %s with no actor", e, e.IP, user)
+		}
+	}
+	if n != 1 || failed != 11 {
+		t.Fatalf("%d refusals among %d failed logins, want 1 among 11", n, failed)
 	}
 }

@@ -205,7 +205,10 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	chains, err := httpserver.Chains(specOps, authPrimitives(authenticators(tokensMgr, apiKeysOps), authzSvc))
 	mustNoErrApp(t, "chains", err)
 	mustNoErrApp(t, "gate", gatePasswordSetup(chains, actorHasPassword(r.Actors)))
-	router := chi.NewRouter()
+	// The kit's own stack, which names the client, as production runs it.
+	router, _ := httpserver.NewRouter(httpserver.Config{
+		AppName: "identityx", ClientIPHeader: "none", RateLimit: httpserver.RateLimit{Disabled: true}, KeyProject: apiKeysOps.KeyProject,
+	})
 	auditOps := audit_log.New(audit_log.Deps{Entries: r.AuditLog, Authz: authzSvc})
 	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps}), chains)
 	f.router = router
