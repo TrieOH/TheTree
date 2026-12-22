@@ -20,21 +20,28 @@ function name(actor: Actor) {
     : actor.email || actor.id;
 }
 
-const methods = {
+const methods: Record<string, string> = {
   password: "Password",
   api_key: "API key",
+  github: "GitHub",
   github_auth: "GitHub",
+  google: "Google",
   google_auth: "Google",
-} as const;
+};
 
-function MethodIcon(props: { method: (typeof methods)[keyof typeof methods] }) {
-  const icons = {
-    "API key": () => <Key class="size-4" />,
-    Password: () => <Lock class="size-4" />,
-    GitHub: () => <Logo name="GitHub" size={16} />,
-    Google: () => <Logo name="Google" size={16} />,
-  };
-  return <>{icons[props.method]()}</>;
+function formatMethod(method: string) {
+  return methods[method] ?? method;
+}
+
+const methodIcons: Record<string, () => unknown> = {
+  "API key": () => <Key class="size-4" />,
+  Password: () => <Lock class="size-4" />,
+  GitHub: () => <Logo name="GitHub" size={16} />,
+  Google: () => <Logo name="Google" size={16} />,
+};
+
+function MethodIcon(props: { method: string }) {
+  return <>{methodIcons[props.method]?.()}</>;
 }
 
 export function Actors(props: {
@@ -139,7 +146,7 @@ export function Actors(props: {
           id: "method",
           header: "Auth method",
           cell: (actor) => {
-            const method = methods[actor.auth_method];
+            const method = formatMethod(actor.auth_method);
             return (
               <div class="flex items-center gap-2 whitespace-nowrap">
                 <MethodIcon method={method} />
@@ -187,7 +194,7 @@ export function Actors(props: {
                 />
               </div>
               <p class="capitalize">
-                {actor.type} · {methods[actor.auth_method]}
+                {actor.type} · {formatMethod(actor.auth_method)}
               </p>
               <p>Created {date(actor.created_at)}</p>
             </Popover>
