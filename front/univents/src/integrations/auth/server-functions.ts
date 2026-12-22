@@ -17,7 +17,7 @@ const bff = createTanStackIdentityXBff({
     secure: import.meta.env.PROD,
   },
   apiBaseURL: env.VITE_API_URL,
-  clientIPKey: env.IDENTITYX_ACCESS_API_KEY,
+  clientIPSecret: env.CLIENT_IP_SECRET,
 });
 
 export const loginServerFn = createServerFn({ method: "POST" })
