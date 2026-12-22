@@ -243,7 +243,7 @@ describe("BFF handler", () => {
 });
 
 describe("BFF client IP", () => {
-  const secret = "c".repeat(40);
+  const key = "idx_v1_test";
   const sent: Headers[] = [];
   const stub = () => {
     sent.length = 0;
@@ -255,12 +255,12 @@ describe("BFF client IP", () => {
       }),
     );
   };
-  const login = (withSecret: boolean) =>
+  const login = (withKey: boolean) =>
     createBffHandler({
       identityX: { baseURL: "https://identityx.test", projectId: "project-1" },
       apiBaseURL: "https://api.test",
       session: { name: "univents-solid-auth", password: PASSWORD, secure: true },
-      ...(withSecret ? { clientIPSecret: secret } : {}),
+      ...(withKey ? { clientIPKey: key } : {}),
     })(
       new Request(`https://app.test${BFF_PATH}`, {
         method: "POST",
@@ -269,17 +269,17 @@ describe("BFF client IP", () => {
       }),
     );
 
-  it("names the user's IP to the API when it has the shared secret", async () => {
+  it("names the user's IP to the API when it has the project's key", async () => {
     stub();
     await login(true);
     expect(sent[0]?.get("X-Client-IP")).toBe("198.51.100.9");
-    expect(sent[0]?.get("X-Client-IP-Secret")).toBe(secret);
+    expect(sent[0]?.get("X-Client-IP-Key")).toBe(key);
   });
 
-  it("sends neither header without the secret", async () => {
+  it("sends neither header without the key", async () => {
     stub();
     await login(false);
     expect(sent[0]?.has("X-Client-IP")).toBe(false);
-    expect(sent[0]?.has("X-Client-IP-Secret")).toBe(false);
+    expect(sent[0]?.has("X-Client-IP-Key")).toBe(false);
   });
 });
