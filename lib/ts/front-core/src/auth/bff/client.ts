@@ -17,6 +17,7 @@ import {
   setActiveSpanAttributes,
   withSpan,
 } from "../../tracing/browser";
+import { BFF_PATH } from "./constants";
 import type {
   BffIntrospectResponse,
   IdentityXTransportLogEvent,
@@ -38,6 +39,35 @@ export interface BffTransport {
   /** Operations this transport implements. Omitted = all of them. */
   has?(op: string): boolean;
 }
+
+/** Same-origin transport for the Worker BFF. The browser sends the cookie itself. */
+export const httpBffTransport: BffTransport = {
+  async call<T>(op: string, input?: unknown): Promise<T> {
+    const traceparent = getTraceparent();
+    const response = await fetch(BFF_PATH, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        ...(traceparent ? { traceparent } : {}),
+      },
+      body: JSON.stringify({ op, input }),
+    });
+    const result = (await response.json()) as T & {
+      code?: number;
+      error_id?: string;
+      has_password?: boolean;
+    };
+    if (
+      typeof window !== "undefined" &&
+      (result.has_password === false ||
+        (result.code === 403 && result.error_id === "password-setup-required"))
+    ) {
+      window.dispatchEvent(new Event("identityx:password-required"));
+    }
+    return result;
+  },
+};
 
 export interface BffClientOptions {
   projectId?: string;

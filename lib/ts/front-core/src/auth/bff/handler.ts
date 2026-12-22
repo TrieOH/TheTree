@@ -13,6 +13,7 @@ export interface BffHandlerConfig {
   readTimeoutMs?: number;
   /** See {@link IdentityXBffConfig.clientIPSecret}. */
   clientIPSecret?: string;
+  allowProxyRequest?: IdentityXBffConfig["allowProxyRequest"];
   session: CookieSessionOptions;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
@@ -28,6 +29,18 @@ function json(body: unknown, status: number): Response {
       "Cache-Control": "no-store",
     },
   });
+}
+
+/** Opens the same session for the JSON endpoint and other Worker routes. */
+export async function openBffSession(request: Request, config: BffHandlerConfig) {
+  const { session, ...bffConfig } = config;
+  const cookie = await createCookieBffSession(request, session);
+  const bff = createIdentityXBff({
+    ...bffConfig,
+    session: () => cookie.session,
+    request: () => request,
+  });
+  return { bff, cookie };
 }
 
 /**
@@ -49,20 +62,11 @@ export function createBffHandler(config: BffHandlerConfig) {
       return json({ success: false, code: 400, message: "Missing operation" }, 400);
     }
 
-    const cookieSession = await createCookieBffSession(request, config.session);
-    const bff = createIdentityXBff({
-      identityX: config.identityX,
-      apiBaseURL: config.apiBaseURL,
-      readTimeoutMs: config.readTimeoutMs,
-      clientIPSecret: config.clientIPSecret,
-      observability: config.observability,
-      session: () => cookieSession.session,
-      request: () => request,
-    });
+    const { bff, cookie } = await openBffSession(request, config);
 
     try {
       const result = await runBffOperation(bff, op, input);
-      return cookieSession.applyTo(json(result, 200));
+      return cookie.applyTo(json(result, 200));
     } catch (error) {
       if (error instanceof BffInputError) {
         return json({ success: false, code: 400, message: error.message }, 400);

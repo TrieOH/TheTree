@@ -50,6 +50,7 @@ export interface IdentityXBffConfig {
    * address. Unset, nothing is sent.
    */
   clientIPSecret?: string;
+  allowProxyRequest?: (input: ServerProxyRequest) => boolean;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
     logSuccesses?: boolean;
@@ -585,6 +586,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         return { success: false, code: 400, message: "Invalid service path" };
       }
 
+      if (config.allowProxyRequest && !config.allowProxyRequest(input)) {
+        return { success: false, code: 403, message: "Unsupported service request" };
+      }
+
       const request = config.request();
       const method = (input.method ?? "GET").toUpperCase();
       if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
@@ -651,6 +656,15 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           response = await send();
         }
         const result = normalize(response, await readAnswer<T>(response));
+        if (
+          result.success &&
+          targetBaseURL === config.identityX.baseURL &&
+          method === "POST" &&
+          ["/auth/change-password", "/auth/deactivate", "/auth/logout-all"].includes(input.path)
+        ) {
+          // These operations revoke the caller's session at IdentityX.
+          await (await session()).clear();
+        }
         if (hasPassword === false) return { ...result, has_password: false };
         return result;
       } catch (error) {

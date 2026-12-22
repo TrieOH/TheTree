@@ -246,6 +246,7 @@ export function initBrowserTracing(
           new RegExp(escapeRegExp(TRACES_INGEST_PATH)),
           /\/__tsd\//,
           /posthog\.com/,
+          /[?&]X-Amz-Signature=/i,
           ...ignoredUrls.map((url) => new RegExp(escapeRegExp(url))),
         ],
         propagateTraceHeaderCorsUrls: [],
