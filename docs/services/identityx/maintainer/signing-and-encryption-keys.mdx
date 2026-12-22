@@ -1,17 +1,12 @@
-# Signing and encryption keys
+# Signing keys
 
 - **Order:** 4
 - **Group:** Keys and tokens
 - **Summary:** Which keys exist, how they rotate, and how the published JWKS follows them.
 
-Each key belongs to a **scope**: either the platform or one project. At any moment each scope has one active key of each type:
+Each key belongs to a **scope**: either the platform or one project. At any moment each scope has one active signing key (Ed25519), which signs its access and refresh tokens. Project OAuth secrets are sealed with the master key instead.
 
-| Type | Algorithm | Used for |
-| --- | --- | --- |
-| Signing | Ed25519 | Signing access and refresh tokens |
-| Encryption | RSA-4096 | Nothing yet |
-
-Nothing uses the encryption keys today. Project OAuth secrets are sealed with the master key instead. The keys exist so a future feature that needs per-project encryption finds them ready ([ADR-0006](/docs/decisions/adr-0006)).
+The `crypto_keys` table can also hold older rows of type `encryption`. IdentityX used to make one per scope, and nothing ever read them ([ADR-0036](/docs/decisions/adr-0036)).
 
 Private keys never reach the database in the clear. The vault in `lib/go/crypto` seals each one with the master key, `ENCRYPTION_KEY`, before it is stored.
 
@@ -41,11 +36,11 @@ Nothing in the code sets `revoked`. It is for a key that must stop working at on
 
 `Ensure` checks one scope; `EnsureAll` runs the same three checks across the platform and every project:
 
-- creates a key of any type that is missing
+- creates the key when it is missing
 - rotates an active key that has at most one `ROTATE_KEYS_JOB_DURATION` of life left, or has no end date (legacy keys created without an expiry)
 - moves `retiring` keys whose grace period is over to `retired`
 
-Each rotation generates the new key pair first (so slow RSA-4096 generation stays outside the transaction), then moves the old key to `retiring` and inserts the new `active` key in one transaction. If inserting the new key fails, the transaction rolls back and the old key stays `active`, so a scope always keeps an active key. With the production settings a key lives 7 days and rotation starts one day early, so a new key arrives about every 6 days.
+Each rotation generates the new key pair first, then moves the old key to `retiring` and inserts the new `active` key in one transaction. If inserting the new key fails, the transaction rolls back and the old key stays `active`, so a scope always keeps an active key. With the production settings a key lives 7 days and rotation starts one day early, so a new key arrives about every 6 days.
 
 When every key is healthy, `EnsureAll` runs three queries no matter how many projects there are: one for every project, one for every active key, and one to sweep retiring keys. Only scopes that need a new or rotated key take extra writes.
 

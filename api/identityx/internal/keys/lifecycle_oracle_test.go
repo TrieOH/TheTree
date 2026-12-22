@@ -64,8 +64,6 @@ package keys
 // against the real managers' answers.
 //
 // Limits:
-//   - Encryption keys use a fixed cheap pair: RSA-4096 takes a second each,
-//     and encryption keys have no consumer.
 //   - CheckMasterKey is a boot check against the vault.
 //   - EnsureAll is also run as a boot runs it (Start), under the same laws.
 //   - The SQL itself (and the migration) is checked against the local
@@ -362,8 +360,6 @@ func (a oracleActors) GetByID(_ context.Context, id uuid.UUID) (*models.Actor, e
 	return nil, &database.NotFoundError{Named: errs.ErrActorNotFound}
 }
 
-var fixedEncryption = &crypto.KeyPair{Public: "enc-pub", EncryptedPrivate: "enc-priv", Algorithm: "RSA-OAEP"}
-
 // ── Model and driver ─────────────────────────────────────────────────────
 
 type minted struct {
@@ -396,9 +392,6 @@ func newKeyHistory(t *rapid.T) *keyHistory {
 	h.store = &oracleStore{now: now}
 	h.projects = &oracleProjects{}
 	gen := func(kt models.CryptoKeyType) (*crypto.KeyPair, error) {
-		if kt == models.EncryptionCryptoKeyType {
-			return fixedEncryption, nil
-		}
 		return okVault.GenerateKeyPair(string(kt))
 	}
 	h.keys = NewManager(h.store, h.projects, Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: okVault},
@@ -431,7 +424,7 @@ func newKeyHistory(t *rapid.T) *keyHistory {
 	return h
 }
 
-var keyTypesAll = []models.CryptoKeyType{models.SigningCryptoKeyType, models.EncryptionCryptoKeyType}
+var keyTypesAll = []models.CryptoKeyType{models.SigningCryptoKeyType}
 
 type slot struct {
 	scope uuid.UUID // uuid.Nil() for the platform

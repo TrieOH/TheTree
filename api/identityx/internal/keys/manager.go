@@ -1,6 +1,6 @@
 // Package keys owns the key lifecycle for IdentityX: every scope — the
-// platform, or a Project — always has active signing (Ed25519) and
-// encryption (RSA-4096) keys with a real lifetime. The Token-lifecycle
+// platform, or a Project — always has an active signing (Ed25519) key
+// with a real lifetime. The Token-lifecycle
 // module verifies against keys but never creates them; projects,
 // organizations, boot, and the periodic rotation worker all cross this
 // seam instead of reaching into the repo.
@@ -78,8 +78,8 @@ func WithTx(tx database.TxRunner) Option {
 }
 
 // WithKeyGen overrides key generation — an internal seam for tests, which
-// inject a cheap fixed pair instead of generating real Ed25519/RSA-4096
-// keys sealed with the master key.
+// inject a cheap fixed pair instead of generating real Ed25519 keys sealed
+// with the master key.
 func WithKeyGen(gen func(models.CryptoKeyType) (*crypto.KeyPair, error)) Option {
 	return func(m *Manager) { m.gen = gen }
 }
@@ -99,11 +99,9 @@ func NewManager(keys ports.CryptoKeysRepo, projects ports.ProjectRepo, cfg Confi
 	return m
 }
 
-// keyTypes are the key types every scope is provisioned with. Encryption
-// keys have no consumer today (OAuth secrets are sealed with the master
-// key) but are kept symmetric so a future envelope-encryption consumer
-// finds a ready lifecycle.
-var keyTypes = []models.CryptoKeyType{models.SigningCryptoKeyType, models.EncryptionCryptoKeyType}
+// keyTypes are the key types every scope is provisioned with. Rows of the
+// encryption type may still exist from before ADR-0036; they are left alone.
+var keyTypes = []models.CryptoKeyType{models.SigningCryptoKeyType}
 
 // Ensure makes the scope's keys healthy: for each key type it creates a
 // fresh active key when none exists, rotates an active key that is
@@ -267,8 +265,8 @@ func (m *Manager) ensureType(ctx context.Context, scope *uuid.UUID, t models.Cry
 	if active != nil && !m.needsRotation(active, now) {
 		return false, nil
 	}
-	// Generate before any write: it is slow (RSA-4096 takes a second) and
-	// touches no database, so the transaction below stays short.
+	// Generate before any write: it touches no database, so the transaction
+	// below stays short.
 	pair, err := m.gen(t)
 	if err != nil {
 		return false, err

@@ -30,7 +30,7 @@ Settings that change behavior:
 | Variable | Value | Effect |
 | --- | --- | --- |
 | `ACCESS_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | Must be set; `1h` and `168h` in production | Token lifetimes |
-| `IDENTITY_X_KEY_LIFETIME` | Must be set; `168h` in production | How long a signing or encryption key lives |
+| `IDENTITY_X_KEY_LIFETIME` | Must be set; `168h` in production | How long a signing key lives |
 | `ROTATE_KEYS_JOB_DURATION` | Must be set; `24h` in production | A key is rotated once at most this much of its life is left. Locally it is also how often `keys.rotate` runs. On Cloudflare the daily cron runs it instead, so keep this at `24h` or more there. Keep it positive and shorter than `IDENTITY_X_KEY_LIFETIME`. |
 | `CORS_ALLOWED_ORIGINS` | Must be set | Which apps may call the API from a browser |
 | `RATE_LIMIT_RPS`, `RATE_LIMIT_BURST` | `400`, `20` | The rate limit for each container |

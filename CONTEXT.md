@@ -66,7 +66,7 @@ A long-lived secret a service uses instead of signing in. It acts as the actor i
 A single-use link token, like the one in a verify or reset email.
 
 **Signing keys**:
-Every project, and the platform, always has signing and encryption keys. They rotate on their own, and new projects get theirs when they're created.
+Every project, and the platform, always has a signing key. It rotates on its own, and a new project gets one when it's created.
 
 ## Univents
 

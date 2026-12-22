@@ -99,7 +99,7 @@ A repo reads its connection with `database.Queries(ctx, ...)`, which uses the tr
 | `actor_profiles` | One profile per actor, with its schema version and an `outdated` flag |
 | `org_members`, `project_members` | Roles in organizations and projects. An organization role also counts in its projects, see [Authorization](/services/identityx/docs/authorization). |
 | `platform_roles` | Roles on IdentityX itself |
-| `crypto_keys` | Every signing and encryption key, sealed with the master key |
+| `crypto_keys` | Every signing key, sealed with the master key |
 | `blacklist_entries` | Ended tokens, and actors whose sessions were all ended |
 | `action_tokens` | One row per email link, so each link works once |
 | `api_keys` | API keys, stored as an HMAC hash and found by their display prefix |
