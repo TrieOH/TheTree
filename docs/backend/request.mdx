@@ -35,7 +35,7 @@ flowchart TD
 | `timeout` | Cancels the request's context after 60 seconds |
 | `maxBodySize` | Refuses bodies over 1 MB |
 | `httpcache.Middleware` | Marks every response `private, no-store`, unless its operation is `x-cache: shared` |
-| Rate limiter | A token bucket per client IP. `DISABLE_RATE_LIMIT` turns it off locally. |
+| Rate limiter | A token bucket per client IP. A server that sends its user's IP in `X-Client-IP` and its project's API key in `X-Client-IP-Key` is counted by project and user IP instead, and each project also has a total limit. `DISABLE_RATE_LIMIT` turns it off locally. |
 | `CORS` | Answers preflights and sets the CORS headers. The backend does this itself, so it still works off Cloudflare. |
 
 The frame also serves three routes of its own: `/health`, `/docs/openapi.yml` and `/problems/{slug}`.
