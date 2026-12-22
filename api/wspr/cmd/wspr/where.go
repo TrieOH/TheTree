@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"wspr/models"
 
@@ -188,36 +187,12 @@ func (a *app) status(ctx context.Context, _ []string) error {
 		a.say("\nNo projects yet. Create one with %s", a.err.rose("wspr projects create <name>"))
 		return a.printErr
 	}
-	current := a.current(ctx, projects.Items)
-	for _, p := range projects.Items {
-		name := p.Owner + "/" + p.Slug
-		a.print("\n" + a.style.accent(name))
-		var environments items[models.Environment]
-		path := "/projects/" + escape(p.Owner) + "/" + escape(p.Slug) + "/environments"
-		err = a.api(ctx, http.MethodGet, path, nil, &environments)
-		if err != nil {
-			return err
-		}
-		if len(environments.Items) == 0 {
-			a.print(a.style.dim("  no environments yet"))
-		}
-		width := 0
-		for _, e := range environments.Items {
-			width = max(width, utf8.RuneCountInString(e.Slug))
-		}
-		for _, e := range environments.Items {
-			var secrets items[models.Secret]
-			err = a.api(ctx, http.MethodGet, path+"/"+escape(e.Slug)+"/secrets", nil, &secrets)
-			if err != nil {
-				return err
-			}
-			dot, mark := a.style.dim("○"), ""
-			if current == (target{project: name, environment: e.Slug}) {
-				dot, mark = a.style.green("●"), "  "+a.style.green("in use")
-			}
-			a.print("  " + dot + " " + a.style.bold(pad(e.Slug, width)) + "  " + count(len(secrets.Items), "secret") + mark)
-		}
+	branches, err := a.branches(ctx, projects.Items)
+	if err != nil {
+		return err
 	}
+	a.print("")
+	a.printErr = errors.Join(a.printErr, tree{current: a.current(ctx, projects.Items)}.draw(a.out, a.style, branches))
 	return a.printErr
 }
 

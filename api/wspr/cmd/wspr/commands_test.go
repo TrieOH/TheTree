@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,7 @@ func full() answers {
 type rig struct {
 	t      *testing.T
 	url    string
+	mu     sync.Mutex
 	called []string
 }
 
@@ -46,7 +48,9 @@ func newRig(t *testing.T, serve answers) *rig {
 	r := &rig{t: t}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		call := req.Method + " " + req.URL.Path
+		r.mu.Lock()
 		r.called = append(r.called, call)
+		r.mu.Unlock()
 		body, ok := serve[call]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -106,7 +110,7 @@ func TestAfterLoginNothingElseIsNeeded(t *testing.T) {
 func TestStatus(t *testing.T) {
 	r := newRig(t, full())
 	r.login()
-	require.Equal(t, "✓ Logged in as rig  "+r.url+"\n\nrig/app\n  ● prod  2 secrets  in use\n", r.must("status"))
+	require.Equal(t, "✓ Logged in as rig  "+r.url+"\n\nrig\n  app\n    prod  2 secrets  ● in use\n", r.must("status"))
 }
 
 func TestHelp(t *testing.T) {
@@ -174,8 +178,8 @@ func TestUse(t *testing.T) {
 	_, err := r.wspr("", "use", "web", "nope")
 	require.ErrorContains(t, err, "There are: dev, prod")
 	r.must("use", "web", "dev")
-	require.Equal(t, "W\n", r.must("list"))
-	require.Regexp(t, `● dev +1 secret +in use`, r.must("status"))
+	require.Regexp(t, `dev +1 secret +● in use`, r.must("list"))
+	require.Regexp(t, `dev +1 secret +● in use`, r.must("status"))
 
 	// Another project's environment isn't assumed to be the one in use.
 	r.called = nil
@@ -183,7 +187,7 @@ func TestUse(t *testing.T) {
 	require.Contains(t, r.called, "GET /projects/rig/app/environments/prod/secrets")
 
 	r.login() // logging in again keeps it
-	require.Equal(t, "W\n", r.must("list"))
+	require.Regexp(t, `dev +1 secret +● in use`, r.must("list"))
 }
 
 func TestAFolderHasItsOwn(t *testing.T) {
@@ -193,7 +197,7 @@ func TestAFolderHasItsOwn(t *testing.T) {
 	r.must("init", "--project", "app", "--env", "prod")
 	require.Equal(t, "two\n", r.must("get", "B"))
 	t.Chdir(t.TempDir())
-	require.Equal(t, "W\n", r.must("list"))
+	require.Regexp(t, `dev +1 secret +● in use`, r.must("list"))
 }
 
 func TestTheProjectInUseIsOnlyForItsOwnWSPR(t *testing.T) {
@@ -231,4 +235,22 @@ func TestTheLogoFitsWithoutFullColor(t *testing.T) {
 	require.NotContains(t, fitted, ";2;")
 	require.Equal(t, "1;38;5;167", style{}.fit("1;38;2;206;70;104"))
 	require.Equal(t, "38;5;88", style{}.fit("38;2;142;31;65"), "dark red, not magenta")
+}
+
+func TestListGoesAsDeepAsAsked(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	require.Equal(t, "rig\n"+
+		"  app\n    prod  2 secrets\n"+
+		"  web\n    dev   1 secret\n    prod  0 secrets\n", r.must("list"))
+	require.Equal(t, "rig\n  web\n    dev   1 secret\n      W\n    prod  0 secrets\n", r.must("list", "web"))
+	require.Equal(t, "W\n", r.must("list", "web", "dev"))
+	require.Equal(t, "W\n", r.must("list", "rig/web", "dev"))
+	require.Equal(t, "W\n", r.must("list", "--project", "web", "--env", "dev"))
+
+	// Values are never spilled for everything at once.
+	_, err := r.wspr("", "list", "--values")
+	require.ErrorContains(t, err, "which project?")
+	r.must("use", "web", "dev")
+	require.Equal(t, "W\n", r.must("list", "--values"))
 }

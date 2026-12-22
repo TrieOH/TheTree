@@ -25,6 +25,7 @@ import (
 // app is one run of a command: its flags, and where it reads and writes.
 type app struct {
 	target             target
+	asked              target // only what the flags said
 	admin, values, raw bool
 	in                 *os.File
 	out                io.Writer
@@ -50,7 +51,7 @@ var commands = map[string]command{
 	"projects create": {args: 1, do: (*app).createProject},
 	"envs list":       {do: (*app).listEnvironments},
 	"envs create":     {args: 1, do: (*app).createEnvironment},
-	"list":            {do: (*app).listSecrets},
+	"list":            {more: true, do: (*app).list},
 	"get":             {args: 1, do: (*app).get},
 	"set":             {args: 1, more: true, do: (*app).set},
 	"unset":           {args: 1, more: true, do: (*app).unset},
@@ -260,34 +261,6 @@ func (a *app) createEnvironment(ctx context.Context, args []string) error {
 	}
 	a.done("Created %s in %s.", a.err.bold(e.Slug), a.err.accent(a.target.project))
 	return nil
-}
-
-func (a *app) listSecrets(ctx context.Context, _ []string) error {
-	path, err := a.environmentPath(ctx)
-	if err != nil {
-		return err
-	}
-	path += "/secrets"
-	if a.values {
-		path += "?values=true"
-	}
-	var secrets items[models.Secret]
-	err = a.api(ctx, http.MethodGet, path, nil, &secrets)
-	if err != nil {
-		return err
-	}
-	a.heading(count(len(secrets.Items), "secret"))
-	for _, s := range secrets.Items {
-		line := a.style.rose(s.Name)
-		if s.Value != nil {
-			line += strings.TrimPrefix(dotenv.Format(s.Name, *s.Value), s.Name)
-		}
-		if a.style.on {
-			line = "  " + line
-		}
-		a.print(line)
-	}
-	return a.printErr
 }
 
 func (a *app) get(ctx context.Context, args []string) error {

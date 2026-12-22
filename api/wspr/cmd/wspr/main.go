@@ -19,7 +19,7 @@ const usage = `Keep your services' secrets in one place.
   run         Start a command with your secrets
 
 Secrets:
-  list        Show the names of your secrets
+  list        Show your projects, environments and secrets
   get         Print one secret
   set         Add or change a secret
   unset       Remove a secret
@@ -52,10 +52,12 @@ On your own server:
 
 // details is what wspr <command> --help shows.
 var details = map[string]string{
-	"list": `Show the names of your secrets.
+	"list": `Show your projects, environments and secrets.
 
-  wspr list
-  wspr list --values       show their values too
+  wspr list                          everything
+  wspr list informd                  one project
+  wspr list informd prod             one environment
+  wspr list informd prod --values    with the values
 `,
 	"get": `Print one secret.
 
@@ -139,7 +141,7 @@ func (a *app) help(command string) error {
 		text, command = welcome, ""
 	}
 	switch command {
-	case "run", "list", "get", "set", "unset", "import", "envs", "keys":
+	case "run", "get", "set", "unset", "import", "envs", "keys":
 		text += choosing
 	}
 	if text == usage || text == welcome {
@@ -225,6 +227,7 @@ func (a *app) start(ctx context.Context, command string, args []string) error {
 	if err != nil {
 		return err
 	}
+	a.asked = a.target
 	a.target, err = a.target.resolve()
 	if err != nil {
 		return err
