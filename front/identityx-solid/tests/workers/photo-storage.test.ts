@@ -15,6 +15,12 @@ test("only approved platform photos reach S3", async () => {
     "Does this image contain any explicit, violent, or inappropriate content? Reply with only 'safe' or 'unsafe'.";
   const env: Parameters<typeof worker.fetch>[1] = {
     ...bindings,
+    IDENTITYX_API: {
+      async fetch(url) {
+        assert.equal(new URL(url).pathname, "/auth/introspect");
+        return Response.json({ subject: { id: "demo", project_id: projectId } });
+      },
+    },
     S3_ENDPOINT: "https://storage.example.org",
     S3_BUCKET: "photos",
     S3_ACCESS_KEY_ID: "test",
@@ -37,9 +43,6 @@ test("only approved platform photos reach S3", async () => {
   };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input instanceof URL ? input.href : input, init);
-    if (new URL(request.url).pathname === "/auth/introspect") {
-      return Response.json({ subject: { id: "demo", project_id: projectId } });
-    }
     assert.equal(request.method, "GET");
     assert.match(request.headers.get("authorization") ?? "", /^AWS4-HMAC-SHA256 /);
     const bytes = objects.get(new URL(request.url).pathname);

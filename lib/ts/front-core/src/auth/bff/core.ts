@@ -50,6 +50,11 @@ export interface IdentityXBffConfig {
    * address. Unset, nothing is sent.
    */
   clientIPSecret?: string;
+  /**
+   * Makes the upstream calls instead of the global `fetch`, e.g. through a
+   * service binding.
+   */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
   allowProxyRequest?: (input: ServerProxyRequest) => boolean;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
@@ -228,7 +233,7 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         headers.set("X-Client-IP-Secret", config.clientIPSecret);
       }
 
-      const response = await fetch(url, {
+      const response = await (config.fetch ?? fetch)(url, {
         ...init,
         headers,
         ...(timeout && readTimeoutMs > 0 ? { signal: AbortSignal.timeout(readTimeoutMs) } : {}),

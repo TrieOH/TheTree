@@ -13,6 +13,8 @@ export interface BffHandlerConfig {
   readTimeoutMs?: number;
   /** See {@link IdentityXBffConfig.clientIPSecret}. */
   clientIPSecret?: string;
+  /** See {@link IdentityXBffConfig.fetch}. */
+  fetch?: IdentityXBffConfig["fetch"];
   allowProxyRequest?: IdentityXBffConfig["allowProxyRequest"];
   session: CookieSessionOptions;
   observability?: {

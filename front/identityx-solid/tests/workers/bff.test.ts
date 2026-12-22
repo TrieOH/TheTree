@@ -1,9 +1,13 @@
 import { env } from "cloudflare:workers";
 import { BFF_PATH } from "@trieoh/front-core/auth/bff/constants";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import worker from "../../src/server";
 
-afterEach(() => vi.unstubAllGlobals());
+// IdentityX behind the service binding.
+const upstream = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+beforeEach(() => {
+  upstream.mockReset();
+});
 
 const origin = "https://identityx.example";
 
@@ -13,10 +17,11 @@ function call(op: string, input?: unknown, cookie?: string, requestOrigin = orig
     headers: {
       Origin: requestOrigin,
       "Content-Type": "application/json",
+      "CF-Connecting-IP": "198.51.100.9",
       ...(cookie ? { Cookie: cookie } : {}),
     },
     body: JSON.stringify({ op, input }),
-  }), env);
+  }), { ...env, IDENTITYX_API: { fetch: upstream } });
 }
 
 it("keeps the login token pair in an HttpOnly cookie and proxies authenticated requests", async () => {
@@ -24,7 +29,12 @@ it("keeps the login token pair in an HttpOnly cookie and proxies authenticated r
   const subject = { id: "platform-user", project_id: null };
   const claims = btoa(JSON.stringify({ exp: expiration / 1000, subject }));
   const accessToken = `header.${claims}.signature`;
-  const upstream = vi.fn(async (url: string, init?: RequestInit) => {
+  upstream.mockImplementation(async (url, init) => {
+    // Named on every call, so IdentityX limits per user and not per website.
+    const headers = new Headers(init.headers);
+    expect(headers.get("X-Client-IP")).toBe("198.51.100.9");
+    expect(headers.has("X-Client-IP-Secret")).toBe(false);
+    expect(headers.has("X-Client-IP-Key")).toBe(false);
     if (new URL(url).pathname === "/auth/login") {
       return Response.json({
         access_token: accessToken,
@@ -34,12 +44,11 @@ it("keeps the login token pair in an HttpOnly cookie and proxies authenticated r
       });
     }
 
-    expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${accessToken}`);
+    expect(headers.get("Authorization")).toBe(`Bearer ${accessToken}`);
     if (new URL(url).pathname === "/auth/logout-all") return new Response(null, { status: 204 });
     expect(new URL(url).pathname).toBe("/projects");
     return Response.json({ items: [] });
   });
-  vi.stubGlobal("fetch", upstream);
 
   const login = await call("login", { email: "user@example.org", password: "sample" });
   const setCookie = login.headers.get("Set-Cookie");
@@ -61,9 +70,6 @@ it("keeps the login token pair in an HttpOnly cookie and proxies authenticated r
 });
 
 it("blocks credential endpoints on the generic proxy and rejects cross-origin requests", async () => {
-  const upstream = vi.fn();
-  vi.stubGlobal("fetch", upstream);
-
   const rawLogin = await call("request", { path: "/auth/login", method: "POST" });
   await expect(rawLogin.json()).resolves.toMatchObject({ code: 403 });
   const crossOrigin = await call("logout", undefined, undefined, "https://other.example");

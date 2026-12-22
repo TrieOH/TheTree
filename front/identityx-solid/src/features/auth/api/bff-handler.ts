@@ -1,9 +1,10 @@
-import { clientIPSecret } from "@trieoh/front-core/auth/bff/core";
 import { createBffHandler, openBffSession } from "@trieoh/front-core/auth/bff/handler";
 import type { ServerProxyRequest } from "@trieoh/front-core/auth/bff/types";
 
 export interface BffEnv {
   AUTH_SESSION_PASSWORD: string;
+  /** The IdentityX API's `Website` entrypoint (service binding). */
+  IDENTITYX_API: { fetch(url: string, init: RequestInit): Promise<Response> };
 }
 
 const authPaths = new Set([
@@ -49,11 +50,26 @@ export function isSameOrigin(request: Request): boolean {
   return request.headers.get("Origin") === new URL(request.url).origin;
 }
 
+/**
+ * Calls IdentityX over the service binding, naming the user's IP so logins
+ * are limited per user. Only our own Workers can reach that entrypoint, so
+ * the API trusts the IP without a key.
+ */
+function identityXFetch(request: Request, env: BffEnv) {
+  return (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    const ip = request.headers.get("CF-Connecting-IP");
+    if (ip) headers.set("X-Client-IP", ip);
+    return env.IDENTITYX_API.fetch(url, { ...init, headers });
+  };
+}
+
 function bffConfig(request: Request, env: BffEnv, apiURL: string) {
   return {
     identityX: { baseURL: apiURL },
     apiBaseURL: apiURL,
-    clientIPSecret: clientIPSecret(env),
+    // `vite dev` has no API Worker to bind to: it calls VITE_API_URL.
+    ...(import.meta.env.MODE === "development" ? {} : { fetch: identityXFetch(request, env) }),
     allowProxyRequest,
     session: {
       name: "identityx-solid-auth",
