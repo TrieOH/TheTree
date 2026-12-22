@@ -157,7 +157,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			actors: actors.New(actors.Deps{Actors: actorsRepo, Export: actorsRepo, Profiles: profilesRepo, Projects: projectsRepo, Authz: authzSvc}),
 			apiKeys: api_keys.New(api_keys.Deps{
 				HmacSecret: []byte(cfg.HmacSecret), Actors: actorsRepo, APIKeys: apiKeysRepo,
-				Projects: projectsRepo, Authz: authzSvc,
+				Projects: projectsRepo, Authz: authzSvc, Tx: d.Tx,
 			}),
 			authn: authn.New(authn.Deps{
 				Actors: actorsRepo, Projects: projectsRepo, Orgs: organizationsRepo, PlatformRoles: platformRolesRepo, EmailChanges: authn.NewEmailChangeRepo(q),
@@ -202,6 +202,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return fmt.Errorf("sync organization profile schema: %w", err)
 		}
 
+		d.KeyProject = ops.apiKeys.KeyProject
 		auths := authenticators(tokensMgr, ops.apiKeys)
 		chains, err := d.Chains(authPrimitives(auths, authzSvc))
 		if err != nil {

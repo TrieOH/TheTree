@@ -194,11 +194,13 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 		return o.login(ctx, in)
 	}
 
-	acc, project := account{email: in.Email}, ""
+	// A server names its users' IPs with a key of the scope they log in to:
+	// the project, or the platform.
+	acc, scope := account{email: in.Email}, models.PlatformKeyScope
 	if in.ProjectID != nil {
-		acc.project, project = *in.ProjectID, in.ProjectID.String()
+		acc.project, scope = *in.ProjectID, in.ProjectID.String()
 	}
-	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(project), acc)
+	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(scope), acc)
 	if err != nil {
 		return nil, err
 	}
