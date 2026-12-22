@@ -2,14 +2,12 @@ import { queryOptions } from "@tanstack/react-query";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { orvalData, orvalItems } from "@trieoh/api-client";
 import {
-  addOrganizationMember,
   createOrganization,
+  listMyOrganizations,
   listOrganizationMembers,
-  listOrganizations,
   removeOrganizationMember,
 } from "@trieoh/identityx-api";
 import type {
-  MemberAddToOrganizationI,
   OrganizationCreateI,
   OrganizationI,
   OrganizationMemberI,
@@ -27,11 +25,11 @@ export const createOrganizationFn = createClientOnlyFn(
 );
 
 /**
- * Fetches all organizations from the server.
+ * Fetches the caller's organizations from the server.
  * @returns A promise that resolves to an array of organizations objects.
  */
 export const getAllOrganizationsFn = createClientOnlyFn(() => {
-  return listOrganizations().then(orvalItems<OrganizationI>);
+  return listMyOrganizations().then(orvalItems<OrganizationI>);
 });
 
 /**
@@ -46,20 +44,6 @@ export const allOrganizationsQueryOptions = () => {
 };
 
 // Members
-
-/**
- * Adds a new member to a organization on the server.
- * @param organization_id - The ID of the organization to add the member to.
- * @param memberData - The data for the new member.
- * @returns A promise that resolves to the API response containing the newly created member.
- */
-export const addMemberToOrganizationFn = createClientOnlyFn(
-  (organization_id: string, memberData: MemberAddToOrganizationI) => {
-    return addOrganizationMember(organization_id, memberData).then(
-      orvalData<void>,
-    );
-  },
-);
 
 /**
  * Removes a member from a organization on the server.
