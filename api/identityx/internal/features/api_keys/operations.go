@@ -39,33 +39,12 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // middleware calls this instead of reaching into the repos, so key
 // verification and key minting live in one module.
 func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.Identity, error) {
-	key, err := apikeys.ParseAPIKey(rawKey)
+	apiKey, actor, err := o.verify(ctx, rawKey)
 	if err != nil {
-		telemetry.Log().WarnContext(ctx, "api key parse failed", telemetry.Err(err))
-		return nil, errs.ErrInvalidAPIKey
-	}
-
-	apiKey, actor, err := o.APIKeys.GetWithActorByPrefix(ctx, key.DisplayPrefix)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
-			return nil, errs.ErrInvalidAPIKey
-		}
-		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
 		return nil, err
 	}
 
-	if !apikeys.VerifyAPIKey(rawKey, apiKey.KeyHash, o.HmacSecret) {
-		telemetry.Log().WarnContext(ctx, "api key hmac mismatch", slog.String("prefix", key.DisplayPrefix))
-		return nil, errs.ErrInvalidAPIKey
-	}
-
-	if apiKey.ExpiresAt != nil && apiKey.ExpiresAt.Before(time.Now()) {
-		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", key.DisplayPrefix), slog.Time("expires_at", *apiKey.ExpiresAt))
-		return nil, errs.ErrAPIKeyExpired
-	}
-
-	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix))
+	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", apiKey.DisplayPrefix))
 	return &models.Identity{
 		Sub: models.Subject{
 			ID:        actor.ID,
@@ -81,6 +60,55 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 		},
 		HasPassword: actor.PasswordHash != nil,
 	}, nil
+}
+
+// KeyProject answers which project a raw API key belongs to, false when the
+// key isn't valid. That project's server may name its users' IPs for rate
+// limits (httpserver.KeyProject).
+func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, bool) {
+	apiKey, actor, err := o.verify(ctx, rawKey)
+	if err != nil {
+		return "", false // verify logged it
+	}
+	project := apiKey.ProjectID
+	if project == nil {
+		project = actor.ProjectID // a key from before api_keys.project_id
+	}
+	if project == nil {
+		return "", false
+	}
+	return project.String(), true
+}
+
+// verify finds the row and actor of a raw key, and refuses one that is
+// malformed, unknown, revoked or expired.
+func (o *Operations) verify(ctx context.Context, rawKey string) (*models.APIKey, *models.Actor, error) {
+	key, err := apikeys.ParseAPIKey(rawKey)
+	if err != nil {
+		telemetry.Log().WarnContext(ctx, "api key parse failed", telemetry.Err(err))
+		return nil, nil, errs.ErrInvalidAPIKey
+	}
+
+	apiKey, actor, err := o.APIKeys.GetWithActorByPrefix(ctx, key.DisplayPrefix)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
+			return nil, nil, errs.ErrInvalidAPIKey
+		}
+		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
+		return nil, nil, err
+	}
+
+	if !apikeys.VerifyAPIKey(rawKey, apiKey.KeyHash, o.HmacSecret) {
+		telemetry.Log().WarnContext(ctx, "api key hmac mismatch", slog.String("prefix", key.DisplayPrefix))
+		return nil, nil, errs.ErrInvalidAPIKey
+	}
+
+	if apiKey.ExpiresAt != nil && apiKey.ExpiresAt.Before(time.Now()) {
+		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", key.DisplayPrefix), slog.Time("expires_at", *apiKey.ExpiresAt))
+		return nil, nil, errs.ErrAPIKeyExpired
+	}
+	return apiKey, actor, nil
 }
 
 // CreateAPIKey mints a key through Create; an omitted name or env is empty.

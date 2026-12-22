@@ -2,6 +2,7 @@ package config
 
 import (
 	"time"
+	"uuid"
 
 	libconfig "github.com/TrieOH/ts/kit/config"
 )
@@ -40,6 +41,11 @@ type Config struct {
 	// Domain verification: the DNS-over-HTTPS (JSON) endpoint that looks
 	// up challenge records.
 	DomainDoHURL string `env:"DOMAIN_DOH_URL" envDefault:"https://cloudflare-dns.com/dns-query"`
+
+	// PlatformProjectID is the project whose API keys may name users' IPs on
+	// logins to IdentityX itself, which name no project: our website's server
+	// sends one. Empty, those logins count by the address that made the call.
+	PlatformProjectID *uuid.UUID `env:"PLATFORM_PROJECT_ID"`
 
 	// Action tokens (email verify / password reset links)
 	EmailVerifyTokenTTL time.Duration `env:"EMAIL_VERIFY_TOKEN_TTL" envDefault:"10m"`

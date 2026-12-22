@@ -64,6 +64,9 @@ type Deps struct {
 	Now func() time.Time
 	// DisableLoginLimit lets any number of logins fail (DISABLE_RATE_LIMIT).
 	DisableLoginLimit bool
+	// PlatformProjectID is the project whose server names the users' IPs on
+	// logins to IdentityX itself. Nil, no server does.
+	PlatformProjectID *uuid.UUID
 }
 
 type Operations struct {
@@ -194,9 +197,13 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 		return o.login(ctx, in)
 	}
 
-	acc, project := account{email: in.Email}, ""
+	acc, server := account{email: in.Email}, o.PlatformProjectID
 	if in.ProjectID != nil {
-		acc.project, project = *in.ProjectID, in.ProjectID.String()
+		acc.project, server = *in.ProjectID, in.ProjectID
+	}
+	project := ""
+	if server != nil {
+		project = server.String()
 	}
 	done, err := o.logins.admit(ctx, httpserver.ClientFrom(ctx).Key(project), acc)
 	if err != nil {
