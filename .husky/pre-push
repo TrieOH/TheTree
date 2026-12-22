@@ -1,9 +1,9 @@
 #!/bin/sh
 # pre-push — branch naming + pushed-range scope validation (plan §3.7).
 #
-#   branch name:  SCOPE/ACTION/NAME   (SCOPE must be a discovered scope)
-#   range check:  the closest common ancestor of every change being pushed
-#                 must equal the branch's scope.
+#   branch name:  SCOPE/ACTION/NAME, with the scope of everything on the branch
+#                 (lib/scope.awk). Checked until the branch is on GitHub:
+#                 renaming it after that would close its pull request.
 #   release tag:  the release has its patch note (tools/patch-notes.py; the
 #                 deploy runs it again, for tags made on GitHub).
 #
@@ -49,7 +49,13 @@ fi
 
 # --- branch naming -----------------------------------------------------------
 
-if ! printf '%s\n' "$branch" | grep -Eq "^[A-Za-z0-9][A-Za-z0-9-]*/($ACTIONS)/[a-z0-9][a-z0-9-]*$"; then
+if [ "$remote_oid" != "$ZERO" ]; then
+    printf '✓ Branch: %s — already on the remote, name not checked\n' "$branch"
+    exit 0
+fi
+
+# the scope is optional here so that ACTION/NAME gets the full name suggested
+if ! printf '%s\n' "$branch" | grep -Eq "^([A-Za-z0-9][A-Za-z0-9-]*/)?($ACTIONS)/[a-z0-9][a-z0-9-]*$"; then
     printf '\n'
     printf '❌ Invalid branch name: %s\n' "$branch"
     printf '\n'
@@ -62,30 +68,14 @@ if ! printf '%s\n' "$branch" | grep -Eq "^[A-Za-z0-9][A-Za-z0-9-]*/($ACTIONS)/[a
     printf 'Examples:\n'
     printf '  payssage/feat/add-invoice-generation\n'
     printf '  univents-ui/fix/login-validation\n'
-    printf '  sdk-go-Payssage/feat/add-webhooks\n'
     printf '  lib-go/refactor/http-client\n'
     printf '\n'
     exit 1
 fi
 
-scope=${branch%%/*}
-
-if ! engine_valid_scope "$scope"; then
-    printf '\n'
-    printf '❌ Invalid branch scope: %s\n' "$scope"
-    printf '\n'
-    printf 'Scopes are discovered from the repo layout. Currently valid:\n'
-    engine_all_scopes
-    printf '\n'
-    exit 1
-fi
-
-# --- pushed range must belong to the branch scope ----------------------------
+# --- the scope of everything on the branch -----------------------------------
 #
-# Cumulative, not incremental: the range is merge-base(origin/main, HEAD)..HEAD
-# — the branch's entire content — revalidated on every push. Validating only
-# the new increment would let a branch named for its union fail (or pass)
-# depending on how the work happened to be split into pushes.
+# merge-base(origin/main, HEAD)..HEAD, not only the commits being pushed.
 
 base=$(git merge-base origin/main "$local_oid" 2>/dev/null || true)
 if [ -z "$base" ]; then
@@ -93,26 +83,23 @@ if [ -z "$base" ]; then
     exit 0
 fi
 
-git diff --name-only "$base" "$local_oid" >"$ENGINE_TMP/range" || true
+engine_changed "$base" "$local_oid" >"$ENGINE_TMP/range"
 
-if [ -s "$ENGINE_TMP/range" ]; then
-    correct=$(engine_scope "$ENGINE_TMP/range")
-
-    if [ "$scope" != "$correct" ]; then
-        printf '\n'
-        printf '❌ Branch scope "%s" does not cover the pushed range.\n' "$scope"
-        printf '\n'
-        printf 'Pushed files and the scope each belongs to:\n'
-        engine_offenders "$ENGINE_TMP/range"
-        printf '\n'
-        printf 'Closest common ancestor: %s\n' "$correct"
-        printf 'Fix the branch name (git branch -m) or land the out-of-scope\n'
-        printf 'changes separately.\n'
-        printf '\n'
-        exit 1
-    fi
-
-    printf '✓ Branch: %s — pushed range matches scope (%s)\n' "$branch" "$scope"
-else
+if [ ! -s "$ENGINE_TMP/range" ]; then
     printf '✓ Branch: %s — nothing new to validate\n' "$branch"
+    exit 0
 fi
+
+correct=$(engine_scope "$ENGINE_TMP/range")
+name=$(printf '%s\n' "$branch" | sed -E "s#^[^/]+/(($ACTIONS)/[^/]+)\$#\1#")
+
+if [ "$branch" != "$correct/$name" ]; then
+    printf '\n'
+    printf '❌ This branch should be called %s/%s. To rename and push it:\n' "$correct" "$name"
+    printf '\n'
+    printf '  git branch -m %s/%s && git push -u origin %s/%s\n' "$correct" "$name" "$correct" "$name"
+    printf '\n'
+    exit 1
+fi
+
+printf '✓ Branch: %s — matches what it changes\n' "$branch"

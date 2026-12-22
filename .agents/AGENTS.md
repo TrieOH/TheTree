@@ -98,8 +98,8 @@ Go tests use Mockio (`github.com/ovechkin-dm/mockio/v2`) for test doubles. Don't
 ## Commits & Hooks
 
 Local git hooks in `.husky/` are the primary gate (since pushes to `main` run no CI). Never bypass them with `--no-verify`:
-- Commit format: `<type>(<scope>): <summary>` where `<scope>` is the closest directory covering all changed files (the hook tells you the expected scope).
-- Branch format: `<scope>/<action>/<name>` (e.g. `payssage/feat/invoices`).
+- Commit format: `<type>: <summary>`. The hook adds the scope from the staged files, or corrects a wrong one. A commit that changes several products stops: prefer the split commands it prints, and type the wide scope it offers only when the change makes no sense in parts.
+- Branch format: `<scope>/<action>/<name>` (e.g. `payssage/feat/invoices`). The hook checks it on the first push and prints the rename command.
 - Pre-commit runs gitleaks secret scanning plus lint and tests for changed areas.
 
 ## Domain Docs, Issues & Skills

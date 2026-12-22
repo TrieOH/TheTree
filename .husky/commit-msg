@@ -1,11 +1,10 @@
 #!/bin/sh
-# commit-msg — validate "ACTION(SCOPE): MESSAGE" against the DISCOVERED scope
-# tree, then require SCOPE to be the closest common ancestor of the staged
-# diff (plan §3.7, Q12/Q14).
+# commit-msg — checks "ACTION: MESSAGE" and puts the scope in.
 #
-# Hard fail (Q14): the error lists the offending files, the scope each
-# belongs to, and the computed closest-common-ancestor that should have been
-# used. The hook tells you the correct scope — no guessing.
+# The scope comes from the staged files (lib/scope.awk), never from whoever
+# writes the message: a missing or wrong one is replaced. The exception is a
+# commit that changes several products. That one stops, and shows the two ways
+# out: type the wide scope to keep it whole, or split it.
 
 set -eu
 
@@ -21,7 +20,7 @@ ACTIONS='feat|fix|refactor|perf|style|docs|test|build|ci|chore|revert'
 # regex below — the message text is mandatory
 message=$(head -n 1 "$COMMIT_MSG_FILE" | sed -E 's/[[:space:]]+$//')
 
-# description (body below the subject) is capped at 500 chars — leading and
+# description (body below the subject) is capped at 250 chars — leading and
 # trailing blank lines don't count
 MAX_DESC=250
 desc=$(sed '1d' "$COMMIT_MSG_FILE" | sed '/./,$!d')
@@ -34,53 +33,108 @@ if [ "$(printf '%s' "$desc" | wc -m)" -gt "$MAX_DESC" ]; then
     exit 1
 fi
 
-if ! printf '%s\n' "$message" | grep -Eq "^($ACTIONS)\([A-Za-z0-9][A-Za-z0-9-]*\): .+$"; then
+if ! printf '%s\n' "$message" | grep -Eq "^($ACTIONS)(\([^()]*\))?: .+$"; then
     printf '\n'
     printf '❌ Invalid commit message.\n'
     printf '\n'
-    printf 'Expected:\n'
-    printf '  ACTION(SCOPE): MESSAGE\n'
+    printf 'Expected (the hook adds the scope):\n'
+    printf '  ACTION: MESSAGE\n'
     printf '\n'
     printf 'Actions:\n'
     printf '  feat fix refactor perf style docs test build ci chore revert\n'
     printf '\n'
     printf 'Example:\n'
-    printf '  feat(payssage): add invoice generation\n'
+    printf '  feat: add invoice generation\n'
     printf '\n'
     exit 1
 fi
 
-action=$(printf '%s\n' "$message" | sed -E 's/^([a-z]+)\(.*/\1/')
-scope=$(printf '%s\n' "$message" | sed -E 's/^[a-z]+\(([^)]+)\): .*/\1/')
+action=$(printf '%s\n' "$message" | sed -E 's/^([a-z]+).*/\1/')
+scope=$(printf '%s\n' "$message" | sed -nE 's/^[a-z]+\(([^()]*)\): .*/\1/p')
+text=$(printf '%s\n' "$message" | sed -E 's/^[a-z]+(\([^()]*\))?: //')
 
-if ! engine_valid_scope "$scope"; then
-    printf '\n'
-    printf '❌ Invalid commit scope: %s\n' "$scope"
-    printf '\n'
-    printf 'Scopes are discovered from the repo layout. Currently valid:\n'
+# Is this `git commit --amend`? Git doesn't tell its hooks, so look for the git
+# command above this one. An amend is judged by the whole commit it makes, not
+# only by what it adds.
+amending() {
+    pid=$PPID
+    for _ in 1 2 3 4 5; do
+        args=$(ps -o args= -p "$pid" 2>/dev/null) || return 1
+        # only git itself: a shell's arguments can hold a whole script
+        command=${args%% *}
+        case "${command##*/} $args" in
+            "git "*" commit"*" --amend"*) return 0 ;;
+            "git "*" commit"*) return 1 ;;
+        esac
+        pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+        [ "${pid:-0}" -gt 1 ] || return 1
+    done
+    return 1
+}
+
+base=HEAD
+amend=
+if amending; then
+    amend=" --amend"
+    git rev-parse -q --verify HEAD^ >/dev/null && base=HEAD^
+fi
+git rev-parse -q --verify "$base" >/dev/null || base=$(git hash-object -t tree /dev/null)
+
+# a merge brings in other people's changes, which don't name it
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    : >"$ENGINE_TMP/staged"
+    scope=${scope:-root}
+else
+    engine_changed --cached "$base" >"$ENGINE_TMP/staged"
+fi
+
+if [ -s "$ENGINE_TMP/staged" ]; then
+    correct=$(engine_scope "$ENGINE_TMP/staged")
+    products=$(engine_products "$ENGINE_TMP/staged" | wc -l | tr -d ' ')
+
+    if [ "$products" -gt 1 ] && [ "$scope" != "$correct" ]; then
+        quoted=$(printf '%s' "$text" | sed "s/'/'\\\\''/g")
+        engine_split "$ENGINE_TMP/staged" >"$ENGINE_TMP/split"
+
+        printf '\n✋ This commit changes %s products:\n' "$products"
+        awk -F '\t' '
+            function more() { if (n > 4) printf "      ... and %d more\n", n - 4 }
+            $1 != "" { more(); n = 0; printf "\n  %s\n", $1; next }
+            ++n <= 4 { printf "      %s\n", $2 }
+            END { more() }' "$ENGINE_TMP/split"
+
+        printf '\n1. Keep it as one commit. The scope that fits is "%s":\n\n' "$correct"
+        printf "     git commit%s -m '%s(%s): %s'\n" "$amend" "$action" "$correct" "$quoted"
+
+        printf '\n2. Split it, so each one gets its own scope:\n\n'
+        [ -z "$amend" ] || printf '     git reset --soft HEAD^\n'
+        awk -F '\t' -v action="$action" \
+            '$1 != "" { printf "     git commit -m '\''%s: ...'\'' -- %s\n", action, $2 }' "$ENGINE_TMP/split"
+
+        # `git commit -- folder` takes the folder as it is on disk
+        # shellcheck disable=SC2046
+        if ! git diff --quiet -- $(awk -F '\t' '$1 != "" { print $2 }' "$ENGINE_TMP/split"); then
+            printf '\n   You also have unstaged changes in these folders. These commands\n'
+            printf '   would commit them too.\n'
+        fi
+        printf '\n'
+        exit 1
+    fi
+
+    if [ -n "$scope" ] && [ "$scope" != "$correct" ]; then
+        printf '  scope corrected: %s -> %s\n' "$scope" "$correct"
+    fi
+    scope=$correct
+elif ! engine_valid_scope "$scope"; then
+    # nothing staged to name it by (--allow-empty)
+    printf '\n❌ This commit changes no files, so it needs one of these scopes typed in:\n\n'
     engine_all_scopes
     printf '\n'
     exit 1
 fi
 
-# Ancestor check: the declared scope must be the closest common ancestor of
-# everything staged. (Empty index — --allow-empty, --amend — skips this.)
-git diff --cached --name-only --diff-filter=ACMRD >"$ENGINE_TMP/staged" || true
+subject="$action($scope): $text"
+{ printf '%s\n' "$subject"; sed '1d' "$COMMIT_MSG_FILE"; } >"$ENGINE_TMP/message"
+cat "$ENGINE_TMP/message" >"$COMMIT_MSG_FILE"
 
-if [ -s "$ENGINE_TMP/staged" ]; then
-    correct=$(engine_scope "$ENGINE_TMP/staged")
-
-    if [ "$scope" != "$correct" ]; then
-        printf '\n'
-        printf '❌ Scope "%s" does not match the staged changes.\n' "$scope"
-        printf '\n'
-        printf 'Staged files and the scope each belongs to:\n'
-        engine_offenders "$ENGINE_TMP/staged"
-        printf '\n'
-        printf 'Closest common ancestor (the scope to use): %s\n' "$correct"
-        printf '\n'
-        exit 1
-    fi
-fi
-
-printf '✓ Commit: %s\n' "$message"
+printf '✓ Commit: %s\n' "$subject"
