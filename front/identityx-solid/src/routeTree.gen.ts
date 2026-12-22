@@ -17,6 +17,7 @@ import { Route as ConfirmEmailChangeRouteImport } from './routes/confirm-email-c
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminOrganizationIDRouteImport } from './routes/admin.$organizationID'
+import { Route as AdminIntrospectRouteImport } from './routes/admin.introspect'
 import { Route as AuthIndexRouteImport } from './routes/auth.index'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth.forgot-password'
 import { Route as AuthResendVerificationRouteImport } from './routes/auth.resend-verification'
@@ -79,6 +80,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminOrganizationIDRoute = AdminOrganizationIDRouteImport.update({
   id: '/$organizationID',
   path: '/$organizationID',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminIntrospectRoute = AdminIntrospectRouteImport.update({
+  id: '/introspect',
+  path: '/introspect',
   getParentRoute: () => AdminRoute,
 } as any)
 const AuthIndexRoute = AuthIndexRouteImport.update({
@@ -215,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/invite': typeof InviteRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRoute
+  '/admin/introspect': typeof AdminIntrospectRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/resend-verification': typeof AuthResendVerificationRoute
   '/auth/reset': typeof AuthResetRoute
@@ -246,6 +253,7 @@ export interface FileRoutesByTo {
   '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/invite': typeof InviteRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRoute
+  '/admin/introspect': typeof AdminIntrospectRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/resend-verification': typeof AuthResendVerificationRoute
   '/auth/reset': typeof AuthResetRoute
@@ -279,6 +287,7 @@ export interface FileRoutesById {
   '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/invite': typeof InviteRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRoute
+  '/admin/introspect': typeof AdminIntrospectRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/resend-verification': typeof AuthResendVerificationRoute
   '/auth/reset': typeof AuthResetRoute
@@ -314,6 +323,7 @@ export interface FileRouteTypes {
     | '/confirm-email-change'
     | '/invite'
     | '/admin/$organizationID'
+    | '/admin/introspect'
     | '/auth/forgot-password'
     | '/auth/resend-verification'
     | '/auth/reset'
@@ -345,6 +355,7 @@ export interface FileRouteTypes {
     | '/confirm-email-change'
     | '/invite'
     | '/admin/$organizationID'
+    | '/admin/introspect'
     | '/auth/forgot-password'
     | '/auth/resend-verification'
     | '/auth/reset'
@@ -377,6 +388,7 @@ export interface FileRouteTypes {
     | '/confirm-email-change'
     | '/invite'
     | '/admin/$organizationID'
+    | '/admin/introspect'
     | '/auth/forgot-password'
     | '/auth/resend-verification'
     | '/auth/reset'
@@ -470,6 +482,13 @@ declare module '@tanstack/solid-router' {
       path: '/$organizationID'
       fullPath: '/admin/$organizationID'
       preLoaderRoute: typeof AdminOrganizationIDRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/introspect': {
+      id: '/admin/introspect'
+      path: '/introspect'
+      fullPath: '/admin/introspect'
+      preLoaderRoute: typeof AdminIntrospectRouteImport
       parentRoute: typeof AdminRoute
     }
     '/auth/': {
@@ -670,6 +689,7 @@ const AdminProjectsProjectIDRouteWithChildren =
 
 interface AdminRouteChildren {
   AdminOrganizationIDRoute: typeof AdminOrganizationIDRoute
+  AdminIntrospectRoute: typeof AdminIntrospectRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminProjectsProjectIDRoute: typeof AdminProjectsProjectIDRouteWithChildren
   AdminProjectsIndexRoute: typeof AdminProjectsIndexRoute
@@ -677,6 +697,7 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminOrganizationIDRoute: AdminOrganizationIDRoute,
+  AdminIntrospectRoute: AdminIntrospectRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminProjectsProjectIDRoute: AdminProjectsProjectIDRouteWithChildren,
   AdminProjectsIndexRoute: AdminProjectsIndexRoute,

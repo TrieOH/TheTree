@@ -52,12 +52,14 @@ export function AdminShell(props: ParentProps) {
     const organization = organizations().data?.find(
       (item) => item.id === organizationId,
     )?.name;
+    const pathname = location().pathname.replace(/\/$/, "");
     return {
       activeId:
-        organizationId ||
-        location().pathname.replace(/\/$/, "") === "/admin/projects"
-          ? "projects"
-          : "organizations",
+        pathname === "/admin/introspect"
+          ? "introspect"
+          : organizationId || pathname === "/admin/projects"
+            ? "projects"
+            : "organizations",
       organizationId,
       organization,
     };
