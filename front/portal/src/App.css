@@ -35,6 +35,30 @@
 :root {
   --ok: var(--success);
   --warn: var(--warning);
+  /* The top header and the section header, both sticky on a wide screen. */
+  --shell: 6.5rem;
+}
+
+/* The registry's light theme is gray; the portal's is near white, with ink and
+   accents dark enough for small text. The dark theme is the registry's. */
+:root.light {
+  --background: #fafaf9;
+  --foreground: #171f2d;
+  --card: #ffffff;
+  --card-foreground: #171f2d;
+  --popover: #ffffff;
+  --popover-foreground: #171f2d;
+  --muted: #eceff3;
+  --muted-foreground: #566274;
+  --border: #dce0e6;
+  --input: #acb5c2;
+  --accent: #ae4806;
+  --accent-foreground: #ffffff;
+  --ring: #ae4806;
+  --success: #17774a;
+  --warning: #9a5b00;
+  --destructive: #c22a3a;
+  --code-background: #eceff3;
 }
 
 @layer base {
