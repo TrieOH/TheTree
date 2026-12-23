@@ -7,10 +7,6 @@ import (
 	"time"
 )
 
-// --------------------------------------------------------------------------
-// Config errors — programmer errors at startup
-// --------------------------------------------------------------------------
-
 // ConfigError is returned by NewClient when required configuration is missing
 // or invalid.
 type ConfigError struct {
@@ -21,10 +17,6 @@ type ConfigError struct {
 func (e *ConfigError) Error() string {
 	return fmt.Sprintf("idx: config: %s: %s", e.Field, e.Message)
 }
-
-// --------------------------------------------------------------------------
-// Token validation errors — the token itself is bad
-// --------------------------------------------------------------------------
 
 // InvalidTokenError is returned when a token cannot be parsed or its signature
 // is invalid. Cause carries the underlying jwt error.
@@ -41,7 +33,6 @@ func (e *InvalidTokenError) Error() string {
 
 func (e *InvalidTokenError) Unwrap() error { return e.Cause }
 
-// TokenExpiredError is returned when the token's exp claim is in the past.
 type TokenExpiredError struct {
 	ExpiredAt time.Time
 }
@@ -50,7 +41,6 @@ func (e *TokenExpiredError) Error() string {
 	return "idx: token expired at " + e.ExpiredAt.UTC().Format(time.RFC3339)
 }
 
-// TokenNotYetValidError is returned when the token's nbf claim is in the future.
 type TokenNotYetValidError struct {
 	ValidAt time.Time
 }
@@ -59,8 +49,6 @@ func (e *TokenNotYetValidError) Error() string {
 	return "idx: token not valid until " + e.ValidAt.UTC().Format(time.RFC3339)
 }
 
-// InvalidIssuerError is returned when the token's iss claim does not match
-// the expected value for the project.
 type InvalidIssuerError struct {
 	Got      string
 	Expected string
@@ -70,8 +58,6 @@ func (e *InvalidIssuerError) Error() string {
 	return fmt.Sprintf("idx: invalid token issuer: got %q, expected %q", e.Got, e.Expected)
 }
 
-// InvalidAudienceError is returned when the token's aud claim doesn't name
-// the configured project.
 type InvalidAudienceError struct {
 	Got      []string
 	Expected string
@@ -81,8 +67,6 @@ func (e *InvalidAudienceError) Error() string {
 	return fmt.Sprintf("idx: invalid token audience: got %q, expected %q", e.Got, e.Expected)
 }
 
-// InvalidDomainError is returned when Config.Domain is set and the token's
-// subject.domain doesn't match it.
 type InvalidDomainError struct {
 	Got      string
 	Expected string
@@ -91,10 +75,6 @@ type InvalidDomainError struct {
 func (e *InvalidDomainError) Error() string {
 	return fmt.Sprintf("idx: invalid token domain: got %q, expected %q", e.Got, e.Expected)
 }
-
-// --------------------------------------------------------------------------
-// JWKS / key errors — infra or config problems
-// --------------------------------------------------------------------------
 
 // KeyNotFoundError is returned when the token's kid header has no matching
 // key in the JWKS, which is fetched again for an unknown kid at most once
@@ -117,10 +97,6 @@ type UnsupportedKeyError struct {
 func (e *UnsupportedKeyError) Error() string {
 	return fmt.Sprintf("idx: unsupported key type: kty=%s crv=%s (expected OKP/Ed25519)", e.Kty, e.Crv)
 }
-
-// --------------------------------------------------------------------------
-// API errors — IdentityX answered with a 4xx/5xx
-// --------------------------------------------------------------------------
 
 // APIError is returned when IdentityX responds with a failure status.
 // StatusCode is the HTTP status; the rest is the decoded RFC 9457 problem,

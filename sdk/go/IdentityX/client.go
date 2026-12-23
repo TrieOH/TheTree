@@ -79,7 +79,6 @@ func NewClient(cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// Close releases the underlying HTTP client's resources.
 func (c *Client) Close() error {
 	return c.http.Close()
 }
@@ -107,9 +106,8 @@ func (c *Client) send(req *resty.Request, method, path string) error {
 	return nil
 }
 
-// Bootstrap creates a client and verifies the initial JWKS so the caller can
-// serve requests immediately. It blocks up to the given timeout; on failure it
-// returns the error so the caller decides how to fail fast.
+// Bootstrap creates a client and fetches the initial JWKS (5s timeout) so the
+// caller can verify tokens immediately.
 func Bootstrap(ctx context.Context, cfg Config) (*Client, error) {
 	client, err := NewClient(cfg)
 	if err != nil {

@@ -17,7 +17,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-// Config holds the connection parameters for an S3-compatible object store.
 type Config struct {
 	Endpoint  string
 	AccessKey string
@@ -26,15 +25,11 @@ type Config struct {
 	Region    string
 }
 
-// Client wraps an S3-compatible client.
 type Client struct {
 	s3      *s3.Client
 	presign *s3.PresignClient
 }
 
-// New creates a new Client connected to an S3-compatible endpoint.
-// Passing a context is required to honor cancellation during credential
-// loading; use context.Background() when no deadline is needed.
 func New(ctx context.Context, cfg Config) (*Client, error) {
 	if cfg.Region == "" {
 		cfg.Region = "us-east-1"
@@ -69,7 +64,6 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	}, nil
 }
 
-// RemoveObject deletes an object from a bucket.
 func (c *Client) RemoveObject(ctx context.Context, bucket, key string) error {
 	_, err := c.s3.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(bucket),

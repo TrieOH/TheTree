@@ -6,8 +6,6 @@ import (
 	"uuid"
 )
 
-// Wallet mirrors `models.Wallet` — the Payssage ownership unit for sellers,
-// webhook endpoints, and payment intents.
 type Wallet struct {
 	ID             uuid.UUID  `json:"id"`
 	OwnerID        uuid.UUID  `json:"owner_id"`
@@ -19,8 +17,6 @@ type Wallet struct {
 	CreatedAt      time.Time  `json:"created_at"`
 }
 
-// Seller mirrors `models.Seller` — a provider account (e.g. MercadoPago)
-// bound to a wallet, created by the provider OAuth flow.
 type Seller struct {
 	ID             uuid.UUID  `json:"id"`
 	WalletID       uuid.UUID  `json:"wallet_id"`
@@ -30,7 +26,6 @@ type Seller struct {
 	RevokedAt      *time.Time `json:"revoked_at"`
 }
 
-// Intent mirrors `models.Intent` — a payment attempt (checkout).
 type Intent struct {
 	ID            uuid.UUID        `json:"id"`
 	WalletID      uuid.UUID        `json:"wallet_id"`
@@ -50,7 +45,6 @@ type Intent struct {
 	UpdatedAt     time.Time        `json:"updated_at"`
 }
 
-// IntentStatus mirrors `models.IntentStatus`.
 type IntentStatus string
 
 const (

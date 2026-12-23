@@ -149,7 +149,6 @@ func PublicKeyToJWKS(keyID string, publicKey string) (map[string]any, error) {
 		n := base64.RawURLEncoding.EncodeToString(key.N.Bytes())
 		e := make([]byte, 4)
 		binary.BigEndian.PutUint32(e, uint32(key.E)) //nolint:gosec
-		// trim leading zeros
 		e = bytes.TrimLeft(e, "\x00")
 		return map[string]any{
 			"kty": "RSA",
