@@ -19,14 +19,13 @@ import (
 )
 
 type AccessSub struct {
-	ID         uuid.UUID  `json:"id"`
-	ProjectID  *uuid.UUID `json:"project_id"`
-	Email      *string    `json:"email"`
-	Type       ActorType  `json:"type"`
-	VerifiedAt *time.Time `json:"verified_at"`
-	// Domain is the project's verified domain, nil when it has none.
-	Domain   *string         `json:"domain,omitempty"`
-	Metadata json.RawMessage `json:"metadata"`
+	ID         uuid.UUID       `json:"id"`
+	ProjectID  *uuid.UUID      `json:"project_id"`
+	Email      *string         `json:"email"`
+	Type       ActorType       `json:"type"`
+	VerifiedAt *time.Time      `json:"verified_at"`
+	Domain     *string         `json:"domain,omitempty"`
+	Metadata   json.RawMessage `json:"metadata"`
 }
 
 type AccessClaims struct {
@@ -96,8 +95,6 @@ func (s *TokenService) GetJWKS(ctx context.Context, forceRefresh bool) (*JWKS, e
 		}
 	}
 
-	// Serialize outbound refreshes under refreshMu so concurrent readers
-	// verifying tokens with cached keys never stall on network I/O.
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
@@ -121,7 +118,7 @@ func (s *TokenService) GetJWKS(ctx context.Context, forceRefresh bool) (*JWKS, e
 		fallback := s.jwks
 		s.mu.RUnlock()
 		if fallback != nil {
-			return fallback, nil // stale cache fallback on network error
+			return fallback, nil
 		}
 		return nil, err
 	}
@@ -316,10 +313,7 @@ func (s *TokenService) lookupCachedKey(kid string, allowStale bool) (decodedJWK,
 	return key, true
 }
 
-// checkClaims checks a verified token's claims: expiry, nbf, issuer,
-// audience and, when pinned, domain.
 func (s *TokenService) checkClaims(claims *AccessClaims) error {
-	// Time validation.
 	// A token without exp never expired: it is malformed, and calling it
 	// expired would tell the client to refresh instead of re-authenticating.
 	if claims.ExpiresAt == nil {

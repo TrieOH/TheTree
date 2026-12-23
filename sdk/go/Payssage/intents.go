@@ -6,11 +6,6 @@ import (
 	"uuid"
 )
 
-// CreateIntentRequest is the checkout payload: create a payment intent
-// against a wallet for the given seller, currency, and amount. Mirrors the
-// spec's `CreateIntentRequest` (`checkout_provider_data` is provider-specific
-// and may carry payer info, card tokens, etc.). ExternalID/ExternalGroup are
-// the caller's correlation ids (e.g. univents purchase id / edition id).
 type CreateIntentRequest struct {
 	SellerID             uuid.UUID      `json:"seller_id"`
 	Currency             string         `json:"currency"`
@@ -35,8 +30,6 @@ func (c *Client) Checkout(ctx context.Context, walletID uuid.UUID, req CreateInt
 	return &out, nil
 }
 
-// GetIntent fetches a payment intent by id — the source of truth for a
-// checkout's current state (status, status_detail, provider_data).
 func (c *Client) GetIntent(ctx context.Context, intentID uuid.UUID) (*Intent, error) {
 	var out Intent
 	err := c.do(ctx, "GET", fmt.Sprintf("/intents/%s", intentID), nil, &out)
@@ -46,9 +39,6 @@ func (c *Client) GetIntent(ctx context.Context, intentID uuid.UUID) (*Intent, er
 	return &out, nil
 }
 
-// CancelIntent cancels a pending payment intent and returns its updated
-// state. Only intents still `pending` (or otherwise cancellable) can be
-// cancelled.
 func (c *Client) CancelIntent(ctx context.Context, intentID uuid.UUID) (*Intent, error) {
 	var out Intent
 	err := c.do(ctx, "POST", fmt.Sprintf("/intents/%s/cancel", intentID), nil, &out)
@@ -58,9 +48,8 @@ func (c *Client) CancelIntent(ctx context.Context, intentID uuid.UUID) (*Intent,
 	return &out, nil
 }
 
-// RefundIntent fully refunds a succeeded payment intent (full refund only in
-// v1 — no amount) and returns its updated state. The intent status stays
-// `succeeded` until the payment.refunded webhook confirms.
+// RefundIntent issues a full refund for a succeeded payment intent. Status
+// stays succeeded until the payment.refunded webhook confirms it.
 func (c *Client) RefundIntent(ctx context.Context, intentID uuid.UUID) (*Intent, error) {
 	var out Intent
 	err := c.do(ctx, "POST", fmt.Sprintf("/intents/%s/refund", intentID), nil, &out)

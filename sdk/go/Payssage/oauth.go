@@ -21,10 +21,6 @@ type ConnectProviderRequest struct {
 	FinalRedirectURL string     `json:"final_redirect_url"`
 }
 
-// ConnectProviderPayload is what actually goes over the wire. The provider
-// redirect URI is Payssage's own business (D7) — its backend builds the
-// callback URL from its own config — so callers only supply the flow and the
-// final redirect.
 type ConnectProviderPayload struct {
 	Flow             OAuthFlow  `json:"flow"`
 	WalletID         *uuid.UUID `json:"wallet_id,omitempty"`
@@ -32,12 +28,9 @@ type ConnectProviderPayload struct {
 	FinalRedirectURL string     `json:"final_redirect_url"`
 }
 
-// ConnectProvider starts a payment-provider OAuth connection (flow
-// `collector` or `seller`). It returns the provider consent URL — the caller
-// is responsible for redirecting the user to it. The provider redirect URI is
-// Payssage's own `/callback/{provider}` route (built from its own config, D7),
-// and after the flow completes Payssage redirects the browser to
-// FinalRedirectURL.
+// ConnectProvider starts a provider OAuth flow (collector or seller) and
+// returns the provider consent URL. Payssage handles the provider callback
+// (/providers/{provider}/callback) and redirects to FinalRedirectURL.
 func (c *Client) ConnectProvider(ctx context.Context, provider string, req ConnectProviderRequest) (string, error) {
 	switch provider {
 	case "", ".", "..":

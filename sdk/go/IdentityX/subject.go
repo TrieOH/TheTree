@@ -16,7 +16,8 @@ const (
 	APIKeyCredentialType CredentialType = "api_key"
 )
 
-// Subject represents the full 'sub' claim object
+// Subject is the authenticated actor's identity, derived from an access token's
+// "subject" claim or an API key's actor.
 type Subject struct {
 	ID         uuid.UUID       `json:"id"`
 	ProjectID  *uuid.UUID      `json:"project_id"`
@@ -32,7 +33,7 @@ func SubjectFromAccessSub(sub AccessSub) Subject {
 }
 
 type Credential struct {
-	ID   *uuid.UUID     `json:"id"` // Applicable for stateful credentials like api keys
+	ID   *uuid.UUID     `json:"id"`
 	Type CredentialType `json:"type"`
 	Raw  string         `json:"-"`
 }
@@ -54,7 +55,6 @@ func WithIdentity(ctx context.Context, identity *Identity) context.Context {
 // authenticated. The Backends' error maps answer it with a 401.
 var ErrNoIdentity = errors.New("this operation needs a signed-in caller; send a bearer token or an API key")
 
-// RequireIdentity returns the caller's identity, or ErrNoIdentity.
 func RequireIdentity(ctx context.Context) (*Identity, error) {
 	val := ctx.Value(identityContextKey)
 	if val == nil {
