@@ -132,7 +132,7 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 			const response = await this.send(request);
 			if (!again || Date.now() >= until || !(await missed(response, request.method))) return response;
 			await new Promise((resolve) => setTimeout(resolve, RESEND_MS));
-			request = again;
+			request = again as Request;
 		}
 	}
 

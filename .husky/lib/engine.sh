@@ -55,6 +55,9 @@ engine_targets() {
     : >"$ENGINE_TMP/targets"
 
     add_target() {
+        # the retired IdentityX website uses API routes that are gone, so its
+        # checks can't pass; front/identityx-solid replaced it
+        [ "$1" = ts:front/identityx ] && return 0
         grep -qxF "$1" "$ENGINE_TMP/targets" || printf '%s\n' "$1" >>"$ENGINE_TMP/targets"
     }
 
@@ -89,7 +92,10 @@ engine_targets() {
                 for d in front/*/; do
                     grep -q "\"@trieoh/$name-api\"" "${d}package.json" 2>/dev/null \
                         && add_target "ts:${d%/}"
-                done ;;
+                done
+                # the portal builds its error and API pages from these files
+                add_target "ts:front/portal" ;;
+            api/problems.yml) add_target "ts:front/portal" ;;
             api/*/cloudflare/*)
                 # the Worker fronting the container is TS, not Go
                 rest=${f#api/}; name=${rest%%/*}

@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { getTraceparent, initBrowserTracing, withSpan } from "@trieoh/front-core/tracing/browser";
+import {
+  getTraceparent,
+  initBrowserTracing,
+  withSpan,
+} from "@trieoh/front-core/tracing/browser";
 import { describe, expect, it } from "vitest";
 
 // initBrowserTracing registers the provider, context manager and W3C
