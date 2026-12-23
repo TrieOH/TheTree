@@ -1,5 +1,17 @@
 # Portal
 
+## How MercadoPago really works
+
+- **Date:** 2026-12-23
+- **Tag:** portal-ui/v0.21.2
+- **Type:** new
+- **For:** developers
+
+Payssage's guides have two new pages:
+
+- **How MercadoPago works** covers accounts, tokens, payments, webhooks and refunds, and what MercadoPago's own docs leave out.
+- **Testing MercadoPago** takes you from a fake seller to a fake sale, step by step, without spending money.
+
 ## Graphs you can read on a phone
 
 - **Date:** 2026-12-23
