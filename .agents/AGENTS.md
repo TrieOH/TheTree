@@ -52,7 +52,7 @@ Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal
 - **Payssage** (`api/payssage`) — Payment orchestration: wallets, collectors, sellers (MercadoPago OAuth), intents, tenant webhook endpoints & deliveries (with redrive/dead-letter jobs).
 - **Informd** (`api/informd`) — Forms & responses: multi-tenant namespaces, step/field form definitions, API keys. No background jobs.
 - **Univents** (`api/univents`) — Events: events → editions → programs, check-in, tickets/products/purchases (via Payssage), donations, badges, certificates, signature requests, object storage, background jobs (expiry, gift emails, certificates).
-- **WSPR** (`api/wspr`) — Self-hosted secret manager (ADR-0028). Two binaries: `cmd/wspr-server` (the API) and `cmd/wspr` (the CLI, which must never import `pgx`). It has its own auth and boots without IdentityX.
+- **WSPR** (`api/wspr`) — Self-hosted secret manager (ADR-0028). `cmd/wspr-server` is the API. The `wspr` command is its own module in `cli/go/wspr` (`trieoh.com/wspr`), which must never import `pgx` or the kit; the server uses its `servicekey` package. It has its own auth and boots without IdentityX.
 
 ## Front-End Apps
 

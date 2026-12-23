@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"wspr/internal/seal"
+	"trieoh.com/wspr/servicekey"
 
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +31,7 @@ func newShell(t *testing.T) *shell {
 	t.Helper()
 	home := t.TempDir()
 	bin := filepath.Join(home, "wspr")
-	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "wspr/cmd/wspr").CombinedOutput() //nolint:gosec // a path in the test's own folder
+	out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "trieoh.com/wspr").CombinedOutput() //nolint:gosec // a path in the test's own folder
 	require.NoError(t, err, string(out))
 	return &shell{
 		t: t, bin: bin, home: home, dir: t.TempDir(),
@@ -205,7 +205,7 @@ func TestCLIRunRefusesABadKeyAtOnce(t *testing.T) {
 	start := time.Now()
 	for _, bad := range []struct{ key, want string }{
 		{key, "unknown or revoked"},
-		{seal.NewServiceKey(), "unknown or revoked"},
+		{servicekey.New(), "unknown or revoked"},
 		{"typo", "isn't a WSPR service key"},
 	} {
 		s.env = slices.Concat(base, []string{"WSPR_KEY=" + bad.key})

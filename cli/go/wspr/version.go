@@ -2,27 +2,38 @@ package main
 
 import (
 	"context"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
 )
 
-// version is set when a release is built: -ldflags "-X main.version=1.2.3".
+// version is set when a release is built: -ldflags "-X main.version=v1.2.3".
+// go install says it on its own.
 var version string
 
+// release is a version somebody tagged. Go makes up longer ones for the rest.
+var release = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
 func (a *app) showVersion(_ context.Context, _ []string) error {
-	name := "not a release"
-	if version != "" {
-		name = version
-	}
-	a.print("wspr " + a.style.bold(name))
+	info, _ := debug.ReadBuildInfo()
+	a.print("wspr " + a.style.bold(versionOf(version, info)))
 	if a.detailed {
-		info, _ := debug.ReadBuildInfo()
 		for _, d := range buildDetails(info) {
 			a.print("  " + a.style.dim(pad(d[0], 7)) + "  " + d[1])
 		}
 	}
 	return a.printErr
+}
+
+func versionOf(set string, info *debug.BuildInfo) string {
+	if set == "" && info != nil {
+		set = info.Main.Version
+	}
+	if !release.MatchString(set) {
+		return "not a release"
+	}
+	return strings.TrimPrefix(set, "v")
 }
 
 // buildDetails is what it was built from and for, as names and values.

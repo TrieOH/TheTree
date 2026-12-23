@@ -20,6 +20,7 @@ COPY api/informd/go.mod api/informd/go.sum ./api/informd/
 COPY api/payssage/go.mod api/payssage/go.sum ./api/payssage/
 COPY api/univents/go.mod api/univents/go.sum ./api/univents/
 COPY api/wspr/go.mod api/wspr/go.sum ./api/wspr/
+COPY cli/go/wspr/go.mod cli/go/wspr/go.sum ./cli/go/wspr/
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     go mod download
 # --- Source layer ---
@@ -46,10 +47,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /healthcheck tools/healthcheck
 # The wspr command, only for the with-wspr target below.
 FROM builder AS wspr-client
 WORKDIR /app
-COPY api/wspr/ ./api/wspr/
+COPY cli/go/wspr/ ./cli/go/wspr/
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=go-build,target=/root/.cache/go-build,sharing=locked \
-    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /wspr wspr/cmd/wspr
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /wspr trieoh.com/wspr
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runtime
 WORKDIR /app

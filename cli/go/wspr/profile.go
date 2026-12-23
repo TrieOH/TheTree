@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"wspr/internal/client"
+	"trieoh.com/wspr/internal/client"
 )
 
 // profile switches to another one, or adds or removes one.

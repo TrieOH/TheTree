@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"wspr/models"
+	"trieoh.com/wspr/internal/models"
 )
 
 // keys lists an environment's service keys, revokes one, or deletes revoked

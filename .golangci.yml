@@ -16,6 +16,8 @@ run:
       path: api/univents
     - module: wspr
       path: api/wspr
+    - module: trieoh.com/wspr
+      path: cli/go/wspr
     - module: lib
       path: lib/go
     - module: IdentityXSDK

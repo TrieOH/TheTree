@@ -12,6 +12,8 @@ import (
 	"wspr/internal/seal"
 	"wspr/models"
 	"wspr/ports"
+
+	"trieoh.com/wspr/servicekey"
 )
 
 type Deps struct {
@@ -38,8 +40,8 @@ func (o *Operations) CreateServiceKey(ctx context.Context, owner, project, envir
 	if err != nil {
 		return nil, err
 	}
-	raw, id := seal.NewServiceKey(), uuid.New()
-	derived, err := seal.DeriveServiceKey(raw)
+	raw, id := servicekey.New(), uuid.New()
+	derived, err := servicekey.Derive(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +112,7 @@ func (o *Operations) GetBundle(ctx context.Context) (*models.Bundle, error) {
 			return nil, err
 		}
 	}
-	ciphertext, err := seal.SealBundle(bundleKey, key.KeyID, key.Version, secrets)
+	ciphertext, err := servicekey.Seal(bundleKey, key.KeyID, key.Version, secrets)
 	if err != nil {
 		return nil, err
 	}

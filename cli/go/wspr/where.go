@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"wspr/models"
+	"trieoh.com/wspr/internal/models"
 )
 
 // hostedURL is the WSPR we run, used unless something says otherwise.
