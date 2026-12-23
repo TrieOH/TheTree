@@ -75,8 +75,8 @@ The Go workspace runs Go 1.27 (pinned in `tools.versions`). Do not flag these as
 
 Run `just` with no arguments to list all recipes. Key commands:
 - `just setup` — install pinned Go/security tools from `tools.versions`
-- `just up` / `just down` — start/stop databases (migrated) and the Compose stack
-- `just run <svc>` — run one backend in Compose along with backends it depends on
+- `just run <svc>` — run one backend in Compose with its database (migrated) and what it needs. Informd takes its settings from the terminal first, so `wspr run -- just run informd` works; a new setting goes in its list in `compose.yml`
+- `just down` — stop the Compose stack
 - `just db <svc>` / `just migrate <svc> [up|status]` — start/migrate a backend's DB
 - `just gen [svcs]` — run `ts gen`, `just gen-ts` (orval clients), and `just gen-cf` (Wrangler types)
 - `just ts <args...>` — run the pinned `TrieOH/ts` CLI in the current directory
