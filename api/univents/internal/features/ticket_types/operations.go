@@ -60,6 +60,8 @@ func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]
 	return o.TicketTypes.ListByEdition(ctx, editionID)
 }
 
+// Patch updates the ticket type. An optional field the payload leaves out
+// keeps its value, and one sent as null is cleared.
 func (o *Operations) Patch(ctx context.Context, payload models.PatchTicketTypeInput) (*models.TicketType, error) {
 	existing, err := o.TicketTypes.GetByID(ctx, payload.TicketTypeID)
 	if err != nil {
@@ -78,10 +80,10 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchTicketTypeIn
 
 	ticketType := &models.TicketType{
 		Name:        payload.Name,
-		Description: payload.Description,
+		Description: payload.Description.Or(existing.Description),
 		AccessLevel: payload.AccessLevel,
 		PriceCents:  payload.PriceCents,
-		MaxQuantity: payload.MaxQuantity,
+		MaxQuantity: payload.MaxQuantity.Or(existing.MaxQuantity),
 	}
 
 	return o.TicketTypes.Patch(ctx, payload.TicketTypeID, ticketType)

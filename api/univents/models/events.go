@@ -77,12 +77,12 @@ type CreateEventInput struct {
 type PatchEventInput struct {
 	EventID      uuid.UUID
 	FullName     string
-	Acronym      *string
+	Acronym      PatchField[string]
 	Slug         string
-	Description  *string
-	LogoURL      *string
-	BannerURL    *string
-	ContactEmail *string
+	Description  PatchField[string]
+	LogoURL      PatchField[string]
+	BannerURL    PatchField[string]
+	ContactEmail PatchField[string]
 }
 
 type AddEventMemberInput struct {

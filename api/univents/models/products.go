@@ -98,10 +98,10 @@ type PatchProductVariantInput struct {
 	VariantID   uuid.UUID
 	VendorCode  string
 	Name        string
-	Description *string
+	Description PatchField[string]
 	Price       int64
-	Stock       *int
-	GalleryURLs json.RawMessage
+	Stock       PatchField[int]
+	GalleryURLs *[]string // nil keeps them
 }
 
 // CreateInitialProductRequest is the createInitialProduct route's input as
@@ -116,19 +116,6 @@ type CreateInitialProductRequest struct {
 	Description          *string
 	Price                int64
 	Stock                *int
-}
-
-// PatchProductVariantRequest is the patchProductVariant route's input as the
-// request carries it; Operations.PatchProductVariant encodes the gallery URLs
-// into a PatchProductVariantInput.
-type PatchProductVariantRequest struct {
-	VariantID   uuid.UUID
-	VendorCode  string
-	Name        string
-	Description *string
-	Price       int64
-	Stock       *int
-	GalleryURLs *[]string
 }
 
 // StoreStockItem is one purchasable item's stock position, as

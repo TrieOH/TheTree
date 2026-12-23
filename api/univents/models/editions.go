@@ -44,14 +44,14 @@ type PatchEditionInput struct {
 	EditionID           uuid.UUID
 	Name                string
 	Slug                string
-	Tagline             *string
-	Description         *string
-	RegistrationOpensAt *time.Time
+	Tagline             PatchField[string]
+	Description         PatchField[string]
+	RegistrationOpensAt PatchField[time.Time]
 	StartsAt            time.Time
 	EndsAt              time.Time
-	LocationName        *string
-	LocationDescription *string
-	LogoURL             *string
-	BannerURL           *string
-	ContactEmail        *string
+	LocationName        PatchField[string]
+	LocationDescription PatchField[string]
+	LogoURL             PatchField[string]
+	BannerURL           PatchField[string]
+	ContactEmail        PatchField[string]
 }

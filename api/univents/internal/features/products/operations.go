@@ -221,6 +221,8 @@ func (o *Operations) patchProduct(ctx context.Context, payload models.PatchProdu
 	return o.Products.PatchProduct(ctx, payload.ProductID, product)
 }
 
+// PatchVariant updates the variant. An optional field the payload leaves out
+// keeps its value, and one sent as null is cleared.
 func (o *Operations) PatchVariant(ctx context.Context, payload models.PatchProductVariantInput) (*models.ProductVariant, error) {
 	existing, err := o.Products.GetVariantByID(ctx, payload.VariantID)
 	if err != nil {
@@ -237,13 +239,21 @@ func (o *Operations) PatchVariant(ctx context.Context, payload models.PatchProdu
 		return nil, err
 	}
 
+	gallery := existing.GalleryURLs
+	if payload.GalleryURLs != nil {
+		gallery, err = json.Marshal(payload.GalleryURLs)
+		if err != nil {
+			return nil, errs.ErrInvalidGalleryURLs
+		}
+	}
+
 	variant := &models.ProductVariant{
 		VendorCode:  payload.VendorCode,
 		Name:        payload.Name,
-		Description: payload.Description,
+		Description: payload.Description.Or(existing.Description),
 		Price:       payload.Price,
-		Stock:       payload.Stock,
-		GalleryURLs: payload.GalleryURLs,
+		Stock:       payload.Stock.Or(existing.Stock),
+		GalleryURLs: gallery,
 	}
 
 	return o.Products.PatchVariant(ctx, existing.ID, variant)
@@ -307,22 +317,10 @@ func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProdu
 	return product, nil
 }
 
-// PatchProductVariant is the patchProductVariant route: it encodes the gallery
-// URLs, patches the variant through PatchVariant, and purges its cached reads.
-func (o *Operations) PatchProductVariant(ctx context.Context, req models.PatchProductVariantRequest) (*models.ProductVariant, error) {
-	gallery, err := json.Marshal(req.GalleryURLs)
-	if err != nil {
-		return nil, errs.ErrInvalidGalleryURLs
-	}
-	variant, err := o.PatchVariant(ctx, models.PatchProductVariantInput{
-		VariantID:   req.VariantID,
-		VendorCode:  req.VendorCode,
-		Name:        req.Name,
-		Description: req.Description,
-		Price:       req.Price,
-		Stock:       req.Stock,
-		GalleryURLs: gallery,
-	})
+// PatchProductVariant is the patchProductVariant route: PatchVariant, then a
+// purge of the variant's cached reads.
+func (o *Operations) PatchProductVariant(ctx context.Context, payload models.PatchProductVariantInput) (*models.ProductVariant, error) {
+	variant, err := o.PatchVariant(ctx, payload)
 	if err != nil {
 		return nil, err
 	}

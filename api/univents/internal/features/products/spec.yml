@@ -262,8 +262,9 @@ paths:
       operationId: patchProductVariant
       summary: Update a product variant
       description: |
-        Updates variant details. The actor must be an owner or admin of
-        the event.
+        Updates variant details. An optional field you leave out keeps
+        its value; send `null` to clear it, or `[]` for `gallery_urls`.
+        The actor must be an owner or admin of the event.
       security:
         - bearerAuth: []
       parameters:
@@ -477,6 +478,10 @@ components:
           type: string
           minLength: 2
         description:
+          x-go-type: models.PatchField[string]
+          x-go-type-import:
+            path: univents/models
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         price:
           x-oapi-codegen-extra-tags:
@@ -485,6 +490,10 @@ components:
           format: int64
           minimum: 0
         stock:
+          x-go-type: models.PatchField[int]
+          x-go-type-import:
+            path: univents/models
+          x-go-type-skip-optional-pointer: true
           type: [ integer, "null" ]
           minimum: 0
         gallery_urls:

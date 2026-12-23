@@ -2,6 +2,7 @@ package programs_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"uuid"
 
@@ -9,6 +10,7 @@ import (
 
 	"net/http"
 
+	"univents/errs"
 	"univents/models"
 )
 
@@ -113,7 +115,8 @@ func TestCheckIn_NoTicket403(t *testing.T) {
 	}
 }
 
-func TestCheckIn_PendingTicket403(t *testing.T) {
+func TestCheckIn_PendingTicket409(t *testing.T) {
+	// Staff can tell an unpaid ticket from no ticket at all.
 	h := newHarness(t)
 	occ := occurrence(uuid.New(), uuid.New(), nil)
 	reg := confirmedRegistration(uuid.New(), occ.EditionID)
@@ -126,8 +129,8 @@ func TestCheckIn_PendingTicket403(t *testing.T) {
 	mock.When(h.registrations.GetActiveByEditionAndAttendee(mock.AnyContext(), mock.Equal(occ.EditionID), mock.Equal(*reg.AttendeeUserID))).ThenReturn(reg, nil)
 
 	_, err := h.ops.CheckIn(context.Background(), occ.ID, *reg.AttendeeUserID, staffID)
-	if err == nil || statusOf(err) != http.StatusForbidden {
-		t.Fatalf("want 403, got %v", err)
+	if !errors.Is(err, errs.ErrTicketPaymentPending) || statusOf(err) != http.StatusConflict {
+		t.Fatalf("want 409 ErrTicketPaymentPending, got %v", err)
 	}
 }
 
