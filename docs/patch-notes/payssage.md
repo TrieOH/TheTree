@@ -1,5 +1,16 @@
 # Payssage
 
+## More accurate card messages
+
+- **Date:** 2026-12-23
+- **Tag:** payssage/v0.26.1
+- **Type:** fixed
+- **For:** users, developers
+
+When a card can't be processed and the bank gives no reason, Payssage no longer says the card has expired.
+
+For developers: these payments now have `other` as their `status_detail`, instead of `expired_card`.
+
 ## Smoother payments and safer teams
 
 - **Date:** 2026-12-23
