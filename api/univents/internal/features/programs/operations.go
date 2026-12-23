@@ -389,6 +389,8 @@ func (o *Operations) patchOccurrence(ctx context.Context, payload models.PatchPr
 	return o.Occurrences.PatchOccurrence(ctx, payload.OccurrenceID, occurrence)
 }
 
+// patchProgram updates the program. Left out, the access level, staff_only and
+// the banner keep their values; the description is cleared.
 func (o *Operations) patchProgram(ctx context.Context, payload models.PatchProgramInput) (*models.Program, error) {
 	existing, err := o.Programs.GetByID(ctx, payload.ProgramID)
 	if err != nil {
@@ -405,13 +407,18 @@ func (o *Operations) patchProgram(ctx context.Context, payload models.PatchProgr
 		return nil, err
 	}
 
+	staffOnly := existing.StaffOnly
+	if payload.StaffOnly != nil {
+		staffOnly = *payload.StaffOnly
+	}
+
 	program := &models.Program{
 		Kind:           payload.Kind,
 		Name:           payload.Name,
 		Description:    payload.Description,
-		MinAccessLevel: payload.MinAccessLevel,
-		StaffOnly:      payload.StaffOnly,
-		BannerURL:      payload.BannerURL,
+		MinAccessLevel: payload.MinAccessLevel.Or(existing.MinAccessLevel),
+		StaffOnly:      staffOnly,
+		BannerURL:      payload.BannerURL.Or(existing.BannerURL),
 	}
 
 	return o.Programs.Patch(ctx, payload.ProgramID, program)
@@ -570,23 +577,10 @@ func (o *Operations) CreateProgram(ctx context.Context, req models.CreateProgram
 	return program, nil
 }
 
-// PatchProgram is the patchProgram route: it defaults staff_only to false
-// (an omitted staff_only clears the flag), patches the program through
-// patchProgram, then purges the edition's programs.
-func (o *Operations) PatchProgram(ctx context.Context, req models.PatchProgramRequest) (*models.Program, error) {
-	staffOnly := false
-	if req.StaffOnly != nil {
-		staffOnly = *req.StaffOnly
-	}
-	program, err := o.patchProgram(ctx, models.PatchProgramInput{
-		ProgramID:      req.ProgramID,
-		Kind:           req.Kind,
-		Name:           req.Name,
-		Description:    req.Description,
-		MinAccessLevel: req.MinAccessLevel,
-		StaffOnly:      staffOnly,
-		BannerURL:      req.BannerURL,
-	})
+// PatchProgram is the patchProgram route: patchProgram, then a purge of the
+// program and the edition's programs.
+func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgramInput) (*models.Program, error) {
+	program, err := o.patchProgram(ctx, payload)
 	if err != nil {
 		return nil, err
 	}

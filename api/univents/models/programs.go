@@ -119,13 +119,15 @@ type CreateProgramInput struct {
 }
 
 type PatchProgramInput struct {
-	ProgramID      uuid.UUID
-	Kind           ProgramKind
-	Name           string
+	ProgramID uuid.UUID
+	Kind      ProgramKind
+	Name      string
+	// Description is cleared when left out: Univents' program form clears it
+	// that way. Once the form sends null, make it a PatchField.
 	Description    *string
-	MinAccessLevel *int
-	StaffOnly      bool
-	BannerURL      *string
+	MinAccessLevel PatchField[int]
+	StaffOnly      *bool // nil keeps it
+	BannerURL      PatchField[string]
 }
 
 // CreateProgramRequest is the createProgram route's input as the request
@@ -140,19 +142,6 @@ type CreateProgramRequest struct {
 	StaffOnly      *bool
 }
 
-// PatchProgramRequest is the patchProgram route's input as the request
-// carries it; Operations.PatchProgram defaults StaffOnly into a
-// PatchProgramInput.
-type PatchProgramRequest struct {
-	ProgramID      uuid.UUID
-	Kind           ProgramKind
-	Name           string
-	Description    *string
-	MinAccessLevel *int
-	StaffOnly      *bool
-	BannerURL      *string
-}
-
 type CreateProgramOccurrenceInput struct {
 	ProgramID   uuid.UUID
 	StartsAt    time.Time
@@ -164,5 +153,7 @@ type PatchProgramOccurrenceInput struct {
 	OccurrenceID uuid.UUID
 	StartsAt     time.Time
 	EndsAt       time.Time
-	MaxCapacity  *int
+	// MaxCapacity is cleared (unlimited) when left out: Univents' session
+	// form clears it that way. Once the form sends null, make it a PatchField.
+	MaxCapacity *int
 }

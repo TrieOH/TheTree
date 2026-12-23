@@ -88,8 +88,10 @@ paths:
       operationId: patchProgram
       summary: Update a program
       description: |
-        Updates program details. The actor must be an owner or admin of
-        the event.
+        Updates program details. An optional field you leave out keeps
+        its value, except `description`, which is cleared; send `null` to
+        clear the others. The actor must be an owner or admin of the
+        event.
       security:
         - bearerAuth: []
       parameters:
@@ -257,8 +259,9 @@ paths:
       operationId: patchOccurrence
       summary: Update an occurrence
       description: |
-        Updates occurrence times and capacity. The actor must be an
-        owner or admin of the event.
+        Updates occurrence times and capacity. Leaving `max_capacity` out
+        makes it unlimited. The actor must be an owner or admin of the
+        event.
       security:
         - bearerAuth: []
       parameters:
@@ -604,11 +607,19 @@ components:
         description:
           type: [ string, "null" ]
         min_access_level:
+          x-go-type: models.PatchField[int]
+          x-go-type-import:
+            path: univents/models
+          x-go-type-skip-optional-pointer: true
           type: [ integer, "null" ]
           minimum: 0
         staff_only:
           type: boolean
         banner_url:
+          x-go-type: models.PatchField[string]
+          x-go-type-import:
+            path: univents/models
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: uri
 

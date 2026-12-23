@@ -30,8 +30,8 @@ type CreateTicketTypeInput struct {
 type PatchTicketTypeInput struct {
 	TicketTypeID uuid.UUID
 	Name         string
-	Description  *string
+	Description  PatchField[string]
 	AccessLevel  int
 	PriceCents   int64
-	MaxQuantity  *int
+	MaxQuantity  PatchField[int]
 }
