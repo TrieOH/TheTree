@@ -87,7 +87,15 @@ The project ID is in the page's address, after `/projects/`. Copy the key as soo
 
 ## 5. Make Univents' wallet
 
-Univents takes every payment through one Payssage wallet, owned by Payssage's service actor. Start Payssage:
+Univents takes every payment through one Payssage wallet, owned by Payssage's service actor.
+
+Payssage only sends webhooks to public addresses unless you allow others. Allow Univents in `api/payssage/.env`:
+
+```sh
+WEBHOOK_TRUSTED_HOSTS=univents
+```
+
+Then start Payssage:
 
 ```sh
 just run payssage
