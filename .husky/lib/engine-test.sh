@@ -51,7 +51,7 @@ check "another site"             "trieoh-ui"   "$(scope_of front/trieoh/a.ts doc
 
 # infra, portal, docs, workspace files
 check "infra: .github + docs"    "infra"       "$(scope_of .github/workflows/deploy.yml docs/x.md)"
-check "infra: compose"           "infra"       "$(scope_of compose.yml compose.wspr.yml)"
+check "infra: compose"           "infra"       "$(scope_of compose.yml compose.dev.yml)"
 check "infra: a script"          "infra"       "$(scope_of tools/patch-notes.py)"
 check "e2e"                      "e2e"         "$(scope_of e2e/a.robot docs/x.md)"
 check "e2e + infra"              "infra"       "$(scope_of e2e/a.robot justfile)"

@@ -1,7 +1,7 @@
 # Local setup
 
 - **Order:** 3
-- **Summary:** Install the tools, start the five APIs, and run an app against them.
+- **Summary:** Install the tools, start an API, and run an app against it.
 
 ## 1. Install the tools
 
@@ -47,7 +47,7 @@ Fill these in now. For secrets, `openssl rand -hex 32` prints a good value.
 | `api/identityx/.env` | `POSTGRES_PASSWORD` and `IDX_POSTGRES_PASSWORD`: the same value. `ENCRYPTION_KEY`, `HMAC_SECRET`: secrets. |
 | `api/univents/.env` | `HMAC_SECRET`: a secret |
 | `api/payssage/.env` | `POSTGRES_PASSWORD` and `PAYSSAGE_POSTGRES_PASSWORD`: the same value |
-| `api/informd/.env` | `POSTGRES_PASSWORD` and `INFORMD_POSTGRES_PASSWORD`: the same value. `IDENTITY_X_URL=http://identityx:8080`. |
+| `api/informd/.env` | `INFORMD_POSTGRES_PASSWORD`: any value. `IDENTITY_X_URL=http://identityx:8080`. |
 | `api/wspr/.env` | `WSPR_POSTGRES_PASSWORD`: any value. `WSPR_ROOT_KEY`: a secret. |
 | `front/identityx/.env` | `AUTH_SESSION_PASSWORD`: a secret |
 
@@ -122,19 +122,17 @@ Put these in `api/univents/.env`:
 
 The webhook URL uses `univents`, not `localhost`, because Payssage calls it from inside Docker. If you ever drop Payssage's database, the wallet goes with it, so you'd redo this step.
 
-## 6. Start everything
+## 6. Run an API
 
-Stop the running commands, then:
+Stop the running commands, then start the API you want to work on:
 
 ```sh
-just up
+just run univents
 ```
 
-`just up` starts a Postgres for each API and migrates it. Then it starts the five APIs, the file storage, and Mailpit.
+`just run` starts the API with its database, migrated, and everything it needs: the APIs it calls, Mailpit and the file storage. `just run univents` starts the most, because Univents calls IdentityX and Payssage.
 
-Check that it worked: `just ps` lists the containers, and `curl localhost:8080/health` answers from IdentityX.
-
-To work on one API, run `just run <api>` instead, for example `just run univents`. It also starts the APIs that one calls.
+Check that it worked: `just ps` lists the containers, and `curl localhost:8080/health` answers from IdentityX. `just down` stops them all.
 
 ## 7. Run an app
 

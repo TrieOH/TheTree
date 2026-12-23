@@ -24,20 +24,16 @@ Install the command, then log in and copy Informd's `.env` into WSPR:
 ```sh
 (cd cli/go/wspr && go install .)
 
-cd api/informd
 wspr profile add local http://localhost:8084
 wspr login
 wspr create project informd    # call its first environment local
-wspr import .env
-echo "WSPR_KEY=$(wspr create key informd --raw)" > .wspr.env
-
-cd ../..
-just run-with-wspr informd
+wspr import api/informd/.env
+wspr run -- just run informd
 ```
 
-Informd's container now gets only `WSPR_KEY` and WSPR's address. Its database container still reads `api/informd/.env`.
+`wspr` puts the secrets in the terminal's environment. Informd's container gets the ones listed in `compose.yml`, and its database and migrations read them there too. They win over `api/informd/.env`, so after the import you can delete that file.
 
-After a change, like `wspr set APP_NAME=Forms`, restart the service to pick it up. `just run informd` keeps working without WSPR.
+After a change, like `wspr set APP_NAME=Forms`, stop it and run it again. `just run informd` alone uses only the `.env`.
 
 ## Use it every day
 

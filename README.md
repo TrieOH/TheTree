@@ -40,8 +40,8 @@ done
 
 bun install     # packages and git hooks
 just gen        # generated code
-just up         # databases, the five APIs, file storage, Mailpit
-bun univents dev
+just run univents   # with the APIs, databases and storage it needs
+bun univents dev    # in another terminal
 ```
 
 The env files need a few values filled in first. [Local setup](https://portal.trieoh.com/docs/onboarding/local-setup) lists them, along with the ports.
@@ -52,8 +52,8 @@ The env files need a few values filled in first. [Local setup](https://portal.tr
 
 | To | Run |
 | --- | --- |
-| Start or stop everything | `just up` / `just down` |
-| Run one API (and the ones it calls) | `just run <api>` |
+| Run one API (and what it needs) | `just run <api>` |
+| Stop everything | `just down` |
 | Run one app | `bun <app> dev` |
 | Migrate a database | `just migrate <api>` |
 | Rebuild generated code | `just gen` |

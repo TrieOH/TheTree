@@ -92,8 +92,10 @@ services:
     image: postgres:19
     container_name: ${CONTAINER_PREFIX:-}informd-db
     restart: unless-stopped
-    env_file:
-      - api/informd/.env
+    environment:
+      POSTGRES_DB: ${INFORMD_POSTGRES_DB:-}
+      POSTGRES_USER: ${INFORMD_POSTGRES_USER:-}
+      POSTGRES_PASSWORD: ${INFORMD_POSTGRES_PASSWORD:-}
     ports:
       - "5435:5432"
     volumes:
@@ -145,6 +147,8 @@ services:
     depends_on:
       identityx-pooler:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     env_file:
       - .env
       - api/identityx/.env
@@ -166,6 +170,10 @@ services:
     depends_on:
       univents-db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+      rustfs:
+        condition: service_started
     env_file:
       - .env
       - api/univents/.env
@@ -213,7 +221,27 @@ services:
         condition: service_healthy
     env_file:
       - .env
-      - api/informd/.env
+    # From the terminal, or else from api/informd/.env (`just run informd`).
+    environment:
+      - APP_NAME
+      - API_URL
+      - APP_URL
+      - CORS_ALLOWED_ORIGINS
+      - CORS_ALLOWED_HEADERS
+      - DEBUG_MODE
+      - DISABLE_RATE_LIMIT
+      - PROFILE_PORT
+      - IDENTITY_X_PROJECT_ID
+      - IDENTITY_X_URL
+      - IDENTITY_X_API_KEY
+      - INFORMD_POSTGRES_HOST
+      - INFORMD_POSTGRES_PORT
+      - INFORMD_POSTGRES_DB
+      - INFORMD_POSTGRES_USER
+      - INFORMD_POSTGRES_PASSWORD
+      - INFORMD_POSTGRES_SSLMODE
+      - INFORMD_POSTGRES_CHANNEL_BINDING
+      - INFORMD_POSTGRES_SSL_NEGOTIATION
 
   mailpit:
     # Pinned 2026-08-18 (latest stable).

@@ -23,13 +23,6 @@ default:
 
 # ── Dev stack ─────────────────────────────────────────────────────────────
 
-# Start every database (migrated) and the whole compose stack.
-up:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for svc in {{services}}; do just db "$svc"; done
-    docker compose up --remove-orphans
-
 down:
     docker compose down
 
@@ -44,26 +37,26 @@ run SVC:
       *" {{SVC}} "*) ;;
       *) echo "unknown service: {{SVC}} (use one of: {{services}})" >&2; exit 2 ;;
     esac
+    env=$(just _env "{{SVC}}")
     # A backend with the auth part calls IdentityX; univents also calls Payssage.
     deps=""
     if [ "{{SVC}}" != identityx ] && grep -rq 'identityx\.Module(' "api/{{SVC}}/cmd"; then deps="identityx"; fi
     if [ "{{SVC}}" = univents ]; then deps="$deps payssage"; fi
     for svc in $deps {{SVC}}; do just db "$svc"; done
     for svc in $deps; do docker compose up --build --remove-orphans --detach "$svc"; done
-    docker compose up --build --remove-orphans "{{SVC}}"
+    docker compose --env-file "$env" up --build --remove-orphans "{{SVC}}"
 
-# Like `run`, but the backend gets its settings and secrets from the local
-# WSPR (compose.wspr.yml). Its own .env is still there for its database.
-#
-# Run one backend with its secrets from WSPR (api/wspr/README.md).
-run-with-wspr SVC:
+# Where a backend's settings are when the terminal doesn't have them: its .env,
+# or nowhere, which is fine with `wspr run`.
+[private]
+_env SVC:
     #!/usr/bin/env bash
     set -euo pipefail
-    grep -q "^  {{SVC}}:" compose.wspr.yml || { echo "{{SVC}} isn't set up for WSPR yet: compose.wspr.yml has no {{SVC}}" >&2; exit 2; }
-    [ -f "api/{{SVC}}/.wspr.env" ] || { echo "api/{{SVC}}/.wspr.env is missing: put the service's WSPR_KEY=... in it (api/wspr/README.md)" >&2; exit 2; }
-    just db wspr
-    docker compose up --build --detach --wait wspr
-    COMPOSE_FILE=compose.yml:compose.wspr.yml just run "{{SVC}}"
+    [ ! -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env"; exit 0; }
+    user=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER' "api/{{SVC}}/.example.env" | head -1)
+    [ -z "${!user:-}" ] || { echo /dev/null; exit 0; }
+    echo "{{SVC}} has no settings: run this through wspr, or cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2
+    exit 2
 
 # Start one backend's database (compose's <svc>-db, and <svc>-pooler when
 # there is one), then migrate it. A backend without the db part (no db/) has
@@ -79,13 +72,14 @@ db SVC:
     grep -q "^  {{SVC}}-db:" compose.yml || { echo "compose.yml has no {{SVC}}-db service" >&2; exit 2; }
     containers="{{SVC}}-db"
     if grep -q "^  {{SVC}}-pooler:" compose.yml; then containers="$containers {{SVC}}-pooler"; fi
-    [ -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env is missing: cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2; exit 2; }
-    docker compose up --detach --wait $containers
+    env=$(just _env "{{SVC}}")
+    docker compose --env-file "$env" up --detach --wait $containers
     just migrate "{{SVC}}" up
 
 # Goose takes advisory locks, which need a session, not a transaction-mode
-# pooler, hence the direct (unpooled) endpoint. Credentials come from
-# api/<svc>/.env (<PREFIX>_POSTGRES_*). The host and port are, in order:
+# pooler, hence the direct (unpooled) endpoint. Credentials come from the
+# terminal, or else api/<svc>/.env (<PREFIX>_POSTGRES_*). The host and port
+# are, in order:
 # <PREFIX>_DB_HOST/PORT (point the helper at another database, e.g. an
 # isolated test one), <PREFIX>_POSTGRES_DIRECT_HOST/PORT, then the local
 # compose database (the host port compose.yml maps for <svc>-db). The
@@ -109,13 +103,15 @@ migrate SVC ACTION="up":
       echo "no migrations in api/{{SVC}}/db/migrations yet"
       exit 0
     fi
-    [ -f "api/{{SVC}}/.env" ] || { echo "api/{{SVC}}/.env is missing: cp api/{{SVC}}/.example.env api/{{SVC}}/.env and fill it in" >&2; exit 2; }
+    env=$(just _env "{{SVC}}")
     prefix=$(grep -oE '^[A-Z0-9]+_POSTGRES_USER=' "api/{{SVC}}/.example.env" | head -1 | sed 's/_POSTGRES_USER=$//')
     [ -n "$prefix" ] || { echo "api/{{SVC}}/.example.env has no <PREFIX>_POSTGRES_USER" >&2; exit 2; }
     local_port=$(awk -v svc="  {{SVC}}-db:" '$0 == svc { f = 1; next } f && /^  [^ ]/ { exit } f && match($0, /[0-9]+:5432"/) { print substr($0, RSTART, RLENGTH - 6); exit }' compose.yml)
+    mine=$(export -p | grep "^declare -x ${prefix}_" || true) # the terminal's win
     set -a
-    source "api/{{SVC}}/.env"
+    source "$env"
     set +a
+    eval "$mine"
     var() { local name="${prefix}_$1"; printf '%s' "${!name:-}"; }
     db_host="$(var DB_HOST)"; db_host="${db_host:-$(var POSTGRES_DIRECT_HOST)}"; db_host="${db_host:-localhost}"
     db_port="$(var DB_PORT)"; db_port="${db_port:-$(var POSTGRES_DIRECT_PORT)}"; db_port="${db_port:-$local_port}"
