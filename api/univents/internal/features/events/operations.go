@@ -189,6 +189,8 @@ func (o *Operations) ListPublic(ctx context.Context) ([]models.Event, error) {
 	return events, nil
 }
 
+// Patch updates the event's details. An optional field the payload leaves out
+// keeps its value, and one sent as null is cleared.
 func (o *Operations) Patch(ctx context.Context, payload models.PatchEventInput) (*models.Event, error) {
 	existing, err := o.Events.GetByID(ctx, payload.EventID)
 	if err != nil {
@@ -202,12 +204,12 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchEventInput) 
 
 	event := &models.Event{
 		FullName:     payload.FullName,
-		Acronym:      payload.Acronym,
+		Acronym:      payload.Acronym.Or(existing.Acronym),
 		Slug:         payload.Slug,
-		Description:  payload.Description,
-		LogoURL:      payload.LogoURL,
-		BannerURL:    payload.BannerURL,
-		ContactEmail: payload.ContactEmail,
+		Description:  payload.Description.Or(existing.Description),
+		LogoURL:      payload.LogoURL.Or(existing.LogoURL),
+		BannerURL:    payload.BannerURL.Or(existing.BannerURL),
+		ContactEmail: payload.ContactEmail.Or(existing.ContactEmail),
 	}
 
 	return o.Events.Patch(ctx, payload.EventID, event)

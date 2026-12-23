@@ -99,6 +99,8 @@ func (o *Operations) ListPublic(ctx context.Context, eventID uuid.UUID) ([]model
 	return o.Editions.ListPublic(ctx, event.ID)
 }
 
+// Patch updates the edition's details. An optional field the payload leaves
+// out keeps its value, and one sent as null is cleared.
 func (o *Operations) Patch(ctx context.Context, payload models.PatchEditionInput) (*models.Edition, error) {
 	existing, err := o.Editions.GetByID(ctx, payload.EditionID)
 	if err != nil {
@@ -118,16 +120,16 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchEditionInput
 	edition := &models.Edition{
 		Name:                payload.Name,
 		Slug:                payload.Slug,
-		Tagline:             payload.Tagline,
-		Description:         payload.Description,
-		RegistrationOpensAt: payload.RegistrationOpensAt,
+		Tagline:             payload.Tagline.Or(existing.Tagline),
+		Description:         payload.Description.Or(existing.Description),
+		RegistrationOpensAt: payload.RegistrationOpensAt.Or(existing.RegistrationOpensAt),
 		StartsAt:            payload.StartsAt,
 		EndsAt:              payload.EndsAt,
-		LocationName:        payload.LocationName,
-		LocationAddress:     payload.LocationDescription,
-		LogoURL:             payload.LogoURL,
-		BannerURL:           payload.BannerURL,
-		ContactEmail:        payload.ContactEmail,
+		LocationName:        payload.LocationName.Or(existing.LocationName),
+		LocationAddress:     payload.LocationDescription.Or(existing.LocationAddress),
+		LogoURL:             payload.LogoURL.Or(existing.LogoURL),
+		BannerURL:           payload.BannerURL.Or(existing.BannerURL),
+		ContactEmail:        payload.ContactEmail.Or(existing.ContactEmail),
 	}
 
 	return o.Editions.Patch(ctx, existing.ID, edition)
