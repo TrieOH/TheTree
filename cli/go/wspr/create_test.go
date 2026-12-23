@@ -1,16 +1,19 @@
 package main
 
 import (
+	"strings"
 	"testing"
-
-	"wspr/internal/names"
 
 	"github.com/stretchr/testify/require"
 )
 
+// The server's rule is CheckSlug in api/wspr/internal/names.
 func TestNamesFollowTheServersRule(t *testing.T) {
-	for _, name := range []string{"ab", "my-app_2", "a", "", "-ab", "ab-", "My Shop", "a/b", "ab\n", "café"} {
-		require.Equal(t, names.CheckSlug(name) == nil, checkName(name) == nil, "%q", name)
+	for _, good := range []string{"ab", "my-app_2", "0x", strings.Repeat("a", 39)} {
+		require.NoError(t, checkName(good), good)
+	}
+	for _, bad := range []string{"a", "", "-ab", "ab-", "My Shop", "a/b", "ab\n", "café", strings.Repeat("a", 40)} {
+		require.Error(t, checkName(bad), "%q", bad)
 	}
 	require.ErrorContains(t, checkName("My Shop!"), ", like my-shop")
 	require.NotContains(t, checkName("é").Error(), "like")

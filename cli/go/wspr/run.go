@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"wspr/internal/client"
+	"trieoh.com/wspr/internal/client"
 )
 
 const keyVariable = "WSPR_KEY"

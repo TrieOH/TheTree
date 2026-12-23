@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"wspr/internal/client"
-	"wspr/models"
+	"trieoh.com/wspr/internal/client"
+	"trieoh.com/wspr/internal/models"
 )
 
 // nameError is a name that can't be used, so another one might.

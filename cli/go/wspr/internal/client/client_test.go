@@ -10,8 +10,8 @@ import (
 	"time"
 	"uuid"
 
-	"wspr/internal/seal"
-	"wspr/models"
+	"trieoh.com/wspr/internal/models"
+	"trieoh.com/wspr/servicekey"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +20,7 @@ import (
 // wsprAPI answers a bundle for raw after failing with each status in turn.
 func wsprAPI(t *testing.T, raw string, secrets map[string]string, failures ...int) (url string, calls *atomic.Int32) {
 	t.Helper()
-	key, err := seal.DeriveServiceKey(raw)
+	key, err := servicekey.Derive(raw)
 	require.NoError(t, err)
 	calls = new(atomic.Int32)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +39,7 @@ func wsprAPI(t *testing.T, raw string, secrets map[string]string, failures ...in
 			return
 		}
 		id := uuid.New()
-		sealed, err := seal.SealBundle(key.BundleKey, id, 3, secrets)
+		sealed, err := servicekey.Seal(key.BundleKey, id, 3, secrets)
 		assert.NoError(t, err)
 		_ = json.NewEncoder(w).Encode(models.Bundle{KeyID: id, Version: 3, Ciphertext: sealed})
 	}))
@@ -48,7 +48,7 @@ func wsprAPI(t *testing.T, raw string, secrets map[string]string, failures ...in
 }
 
 func TestFetchWaitsForAColdWSPR(t *testing.T) {
-	raw := seal.NewServiceKey()
+	raw := servicekey.New()
 	url, calls := wsprAPI(t, raw, map[string]string{"A": "1"}, 503, 429)
 	warnings := 0
 	secrets, err := FetchSecrets(t.Context(), url, raw, 10*time.Second, func(error) { warnings++ })
@@ -59,7 +59,7 @@ func TestFetchWaitsForAColdWSPR(t *testing.T) {
 }
 
 func TestFetchFailsAtOnceOnARefusedKey(t *testing.T) {
-	raw := seal.NewServiceKey()
+	raw := servicekey.New()
 	url, calls := wsprAPI(t, raw, nil, 401)
 	_, err := FetchSecrets(t.Context(), url, raw, time.Minute, func(error) { t.Error("it waited") })
 	require.EqualError(t, err, "no luck")
@@ -67,7 +67,7 @@ func TestFetchFailsAtOnceOnARefusedKey(t *testing.T) {
 }
 
 func TestFetchGivesUpAndSaysWhy(t *testing.T) {
-	raw := seal.NewServiceKey()
+	raw := servicekey.New()
 	url, _ := wsprAPI(t, raw, nil, 500, 500, 500, 500, 500, 500)
 	_, err := FetchSecrets(t.Context(), url, raw, 600*time.Millisecond, func(error) {})
 	require.ErrorContains(t, err, "gave up")
@@ -79,7 +79,7 @@ func TestFetchGivesUpAndSaysWhy(t *testing.T) {
 
 func TestFetchRefusesAMalformedKeyBeforeCalling(t *testing.T) {
 	_, err := FetchSecrets(t.Context(), "http://127.0.0.1:1", "nope", time.Minute, func(error) { t.Error("it called") })
-	require.ErrorIs(t, err, seal.ErrMalformedKey)
+	require.ErrorIs(t, err, servicekey.ErrMalformed)
 }
 
 func TestRedirectsAreNotFollowed(t *testing.T) {
@@ -88,7 +88,7 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 	server := httptest.NewServer(http.RedirectHandler(elsewhere.URL, http.StatusTemporaryRedirect))
 	defer server.Close()
 
-	_, err := FetchSecrets(t.Context(), server.URL, seal.NewServiceKey(), time.Minute, func(error) {})
+	_, err := FetchSecrets(t.Context(), server.URL, servicekey.New(), time.Minute, func(error) {})
 	require.Error(t, err)
 	require.Error(t, Client{URL: server.URL, Token: "x"}.Call(t.Context(), http.MethodGet, "/me", nil, nil))
 }

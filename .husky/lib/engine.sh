@@ -63,6 +63,7 @@ engine_targets() {
         [ -d lib/go ] && add_target "go:lib/go"
         for d in sdk/go/*/; do [ -d "$d" ] && add_target "go:${d%/}"; done
         [ -d tools/go ] && add_target "go:tools/go"
+        for d in cli/go/*/; do [ -d "$d" ] && add_target "go:${d%/}"; done
     fi
     if grep -Eq '^(bun\.lock|bunfig\.toml|package\.json|patches/.*)$' "$list"; then   # root-ts
         for d in front/*/; do
@@ -98,6 +99,11 @@ engine_targets() {
                 [ -d "api/$name" ] && add_target "go:api/$name" ;;
             lib/go/*) [ -d lib/go ] && add_target "go:lib/go" ;;
             tools/go/*) [ -d tools/go ] && add_target "go:tools/go" ;;
+            cli/go/*)
+                rest=${f#cli/go/}; name=${rest%%/*}
+                [ -d "cli/go/$name" ] && add_target "go:cli/go/$name"
+                # its backend has the end-to-end tests, and may share code
+                [ -d "api/$name" ] && add_target "go:api/$name" ;;
             sdk/go/*)
                 rest=${f#sdk/go/}; name=${rest%%/*}
                 [ -d "sdk/go/$name" ] && add_target "go:sdk/go/$name" ;;

@@ -231,12 +231,13 @@ _go-pkgs TARGET="":
     case "{{TARGET}}" in
       "") pkgs=""
           for svc in {{services}}; do pkgs="$pkgs ./api/$svc/..."; done
-          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/..." ;;
+          echo "${pkgs# } ./lib/go/... ./sdk/go/IdentityX/... ./sdk/go/Payssage/... ./tools/go/... ./cli/go/wspr/..." ;;
       lib) echo "./lib/go/..." ;;
       sdk) echo "./sdk/go/IdentityX/... ./sdk/go/Payssage/..." ;;
       tools) echo "./tools/go/..." ;;
+      cli) echo "./cli/go/wspr/..." ;;
       *)  if [ -f "api/{{TARGET}}/api-spec.yml" ]; then echo "./api/{{TARGET}}/..."; exit 0; fi
-          echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools)" >&2; exit 2 ;;
+          echo "unknown target: {{TARGET}} (use one of: {{services}} lib sdk tools cli)" >&2; exit 2 ;;
     esac
 
 # ── End-to-end tests (Robot Framework, e2e/) ──────────────────────────────

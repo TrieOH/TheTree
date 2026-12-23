@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"wspr/internal/seal"
-	"wspr/models"
+	"trieoh.com/wspr/internal/models"
+	"trieoh.com/wspr/servicekey"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 // until patience runs out; a refused key fails at once. waiting is called
 // once, on the first failure.
 func FetchSecrets(ctx context.Context, base, rawKey string, patience time.Duration, waiting func(error)) (map[string]string, error) {
-	key, err := seal.DeriveServiceKey(rawKey)
+	key, err := servicekey.Derive(rawKey)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func FetchSecrets(ctx context.Context, base, rawKey string, patience time.Durati
 	for pause := firstPause; ; pause = min(2*pause, longestWait) {
 		bundle, err := fetchBundle(ctx, base, key.Lookup)
 		if err == nil {
-			return seal.OpenBundle(key.BundleKey, bundle.KeyID, bundle.Version, bundle.Ciphertext)
+			return servicekey.Open(key.BundleKey, bundle.KeyID, bundle.Version, bundle.Ciphertext)
 		}
 		if !worthRetrying(err) {
 			return nil, err

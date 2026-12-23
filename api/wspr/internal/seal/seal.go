@@ -1,91 +1,27 @@
-// Package seal is WSPR's cryptography: service keys, the bundles they open,
-// and what the root key encrypts. The client uses it too, so it imports only
-// the standard library.
+// Package seal is what the root key encrypts: the secrets and the bundle keys
+// WSPR stores. What services see is in trieoh.com/wspr/servicekey.
 package seal
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 	"uuid"
 )
 
-const (
-	servicePrefix = "wspr_svc_"
-	lookupPrefix  = "wspr_lookup_"
-	keySize       = 32
-)
+const keySize = 32
 
-var (
-	ErrMalformedKey  = errors.New("this isn't a WSPR service key: they start with " + servicePrefix)
-	errUndecryptable = errors.New("can't decrypt: it was changed, or this is the wrong key")
-)
-
-// NewServiceKey is a fresh service key. Only the service keeps it.
-func NewServiceKey() string {
-	return servicePrefix + base64.RawURLEncoding.EncodeToString(randomKey())
-}
-
-// ServiceKey is the two values derived from a service key. Neither gives
-// away the other, or the key.
-type ServiceKey struct {
-	// Lookup is what the service sends to find its bundle. Whoever sees it
-	// can fetch the bundle, but not open it.
-	Lookup string
-	// BundleKey encrypts the bundle.
-	BundleKey []byte
-}
-
-func DeriveServiceKey(raw string) (ServiceKey, error) {
-	encoded, ok := strings.CutPrefix(raw, servicePrefix)
-	secret, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
-	if !ok || err != nil || len(secret) != keySize {
-		return ServiceKey{}, ErrMalformedKey
-	}
-	return ServiceKey{
-		Lookup:    lookupPrefix + base64.RawURLEncoding.EncodeToString(derive(secret, "wspr:lookup:v1", keySize)),
-		BundleKey: derive(secret, "wspr:bundle:v1", keySize),
-	}, nil
-}
+var errUndecryptable = errors.New("can't decrypt: it was changed, or this is the wrong key")
 
 // HashLookup is how a lookup value is stored, so the database can't be used
 // to fetch bundles. It needs no salt: a lookup value is 32 random bytes.
 func HashLookup(lookup string) []byte {
 	sum := sha256.Sum256([]byte(lookup))
 	return sum[:]
-}
-
-// SealBundle encrypts an environment's secrets for one service key. The
-// key's ID and the version are bound to it, so neither can be swapped.
-func SealBundle(bundleKey []byte, keyID uuid.UUID, version int64, secrets map[string]string) ([]byte, error) {
-	plaintext, err := json.Marshal(secrets)
-	if err != nil {
-		return nil, err
-	}
-	return encrypt(aead(bundleKey), plaintext, bundleData(keyID, version)), nil
-}
-
-func OpenBundle(bundleKey []byte, keyID uuid.UUID, version int64, ciphertext []byte) (map[string]string, error) {
-	plaintext, err := aead(bundleKey).Open(nil, nil, ciphertext, bundleData(keyID, version))
-	if err != nil {
-		return nil, errUndecryptable
-	}
-	var secrets map[string]string
-	err = json.Unmarshal(plaintext, &secrets)
-	return secrets, err
-}
-
-func bundleData(keyID uuid.UUID, version int64) []byte {
-	return []byte("wspr:bundle:v1|" + keyID.String() + "|" + strconv.FormatInt(version, 10))
 }
 
 // Vault encrypts what WSPR stores, under the root key.
@@ -175,10 +111,4 @@ func derive(secret []byte, info string, size int) []byte {
 		panic(err) // only for sizes over 8 KiB
 	}
 	return key
-}
-
-func randomKey() []byte {
-	b := make([]byte, keySize)
-	_, _ = rand.Read(b) // never fails: it crashes the process instead
-	return b
 }

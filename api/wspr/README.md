@@ -5,7 +5,7 @@ WSPR (Whisper) keeps a service's secrets and hands them over when it starts. The
 The design and the reasons for it are in [ADR-0028](../../docs/adr/ADR-0028.md).
 
 - `cmd/wspr-server` is the API, plus the admin commands
-- `cmd/wspr` is the command people and services use
+- [`cli/go/wspr`](../../cli/go/wspr) is the `wspr` command people and services use, a module of its own
 
 ## Start it
 
@@ -22,7 +22,7 @@ If you forget the password, use `admin reset-password` in place of `admin create
 Install the command, then log in and copy Informd's `.env` into WSPR:
 
 ```sh
-(cd api/wspr && go install ./cmd/wspr)
+(cd cli/go/wspr && go install .)
 
 cd api/informd
 wspr profile add local http://localhost:8084

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"wspr/internal/dotenv"
-	"wspr/models"
+	"trieoh.com/wspr/internal/dotenv"
+	"trieoh.com/wspr/internal/models"
 
 	"golang.org/x/sync/errgroup"
 )

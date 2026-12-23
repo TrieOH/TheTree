@@ -21,6 +21,8 @@ import (
 	"wspr/internal/sqlc"
 	"wspr/models"
 
+	"trieoh.com/wspr/servicekey"
+
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -66,11 +68,11 @@ func (a *api) bundle(apiKey string) answer {
 // open does what wspr run does: fetch the bundle and decrypt it.
 func (a *api) open(raw string) (values map[string]string, version int64) {
 	a.t.Helper()
-	key, err := seal.DeriveServiceKey(raw)
+	key, err := servicekey.Derive(raw)
 	require.NoError(a.t, err)
 	var b models.Bundle
 	a.bundle(key.Lookup).into(http.StatusOK, &b)
-	values, err = seal.OpenBundle(key.BundleKey, b.KeyID, b.Version, b.Ciphertext)
+	values, err = servicekey.Open(key.BundleKey, b.KeyID, b.Version, b.Ciphertext)
 	require.NoError(a.t, err)
 	return values, b.Version
 }
@@ -129,7 +131,7 @@ func TestAWriteHappensWhollyOrNotAtAll(t *testing.T) {
 func TestOnlyTheLookupValueGetsABundle(t *testing.T) {
 	a, token := newProd(t)
 	key := a.newKey(token)
-	derived, err := seal.DeriveServiceKey(key.Key)
+	derived, err := servicekey.Derive(key.Key)
 	require.NoError(t, err)
 
 	a.bundle("").problem(http.StatusUnauthorized, "unauthenticated")
@@ -143,7 +145,7 @@ func TestOnlyTheLookupValueGetsABundle(t *testing.T) {
 func TestARevokedKeyStopsForGood(t *testing.T) {
 	a, token := newProd(t)
 	revoked, kept := a.newKey(token), a.newKey(token)
-	derived, err := seal.DeriveServiceKey(revoked.Key)
+	derived, err := servicekey.Derive(revoked.Key)
 	require.NoError(t, err)
 
 	for range 2 { // revoking twice is fine
@@ -193,7 +195,7 @@ func TestOnlyRevokedKeysAreDeleted(t *testing.T) {
 	require.Len(t, all.Items, 1)
 	require.Equal(t, kept.ID, all.Items[0].ID)
 	a.open(kept.Key)
-	derived, err := seal.DeriveServiceKey(revoked.Key)
+	derived, err := servicekey.Derive(revoked.Key)
 	require.NoError(t, err)
 	a.bundle(derived.Lookup).problem(http.StatusUnauthorized, "invalid-api-key")
 }
@@ -277,7 +279,7 @@ func keysOf(m map[int64]string) func(func(int64) bool) {
 func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 	a, token := newProd(t)
 	key := a.newKey(token)
-	derived, err := seal.DeriveServiceKey(key.Key)
+	derived, err := servicekey.Derive(key.Key)
 	require.NoError(t, err)
 	a.change(token, models.ChangeSecretsInput{Set: map[string]string{"A": "very-secret-value"}})
 

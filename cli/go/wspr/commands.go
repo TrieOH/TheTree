@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"wspr/internal/client"
-	"wspr/internal/dotenv"
-	"wspr/models"
+	"trieoh.com/wspr/internal/client"
+	"trieoh.com/wspr/internal/dotenv"
+	"trieoh.com/wspr/internal/models"
 
 	"golang.org/x/term"
 )

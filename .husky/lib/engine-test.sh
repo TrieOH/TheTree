@@ -44,6 +44,7 @@ check "api folder's own files"   "payssage "   "$(products_of api/payssage/a.go 
 check "lib-go"                   "lib-go"      "$(scope_of lib/go/errx/e.go go.work)"
 check "lib-ts"                   "lib-ts"      "$(scope_of lib/ts/front-core/i.ts lib/ts/ui-solid/b.ts)"
 check "lib go + ts"              "libs"        "$(scope_of lib/go/e.go lib/ts/ui-solid/b.ts)"
+check "a product's command"      "wspr"        "$(scope_of cli/go/wspr/main.go api/wspr/a.go go.work)"
 check "tools-go + infra"         "tools-go"    "$(scope_of tools/go/healthcheck/main.go justfile)"
 check "tools-go + lib-go"        "root"        "$(scope_of tools/go/a.go lib/go/b.go)"
 check "another site"             "trieoh-ui"   "$(scope_of front/trieoh/a.ts docs/x.md)"
@@ -64,7 +65,7 @@ echo "$t" | grep -q '^go:api/payssage$'      && echo "ok   broad-go hits api"   
 echo "$t" | grep -q '^go:lib/go$'            && echo "ok   broad-go hits lib/go" || { echo "FAIL broad-go lib/go"; fail=1; }
 echo "$t" | grep -q '^ts:'                   && echo "FAIL broad-go leaked ts"   || echo "ok   broad-go has no ts"
 echo "$t" | grep -q '^go:tools/go$'          && echo "ok   broad-go hits tools/go" || { echo "FAIL broad-go tools/go"; fail=1; }
-want=$(ls -d api/*/ sdk/go/*/ lib/go tools/go | wc -l)
+want=$(ls -d api/*/ sdk/go/*/ cli/go/*/ lib/go tools/go | wc -l)
 [ "$(echo "$t" | grep -c '^go:')" -eq "$want" ] && echo "ok   broad-go = every go member" || { echo "FAIL broad-go count: $(echo "$t"|grep -c '^go:')"; fail=1; }
 
 t=$(targets_of bun.lock)

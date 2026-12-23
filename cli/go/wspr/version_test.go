@@ -12,10 +12,16 @@ func TestVersion(t *testing.T) {
 	require.Equal(t, "wspr not a release\n", r.must("version"))
 	require.Equal(t, r.must("version"), r.must("--version"))
 	require.Regexp(t, `(?m)^  system   \w+/\w+$`, r.must("version", "--detailed"))
+}
 
-	version = "0.2.0"
-	t.Cleanup(func() { version = "" })
-	require.Equal(t, "wspr 0.2.0\n", r.must("version"))
+func TestVersionOf(t *testing.T) {
+	installed := func(v string) *debug.BuildInfo { return &debug.BuildInfo{Main: debug.Module{Version: v}} }
+	require.Equal(t, "1.0.0", versionOf("", installed("v1.0.0"))) // go install
+	require.Equal(t, "1.2.3", versionOf("v1.2.3", installed("(devel)")))
+	for _, v := range []string{"", "(devel)", "v0.0.0-20261223015527-97ac975cbea9+dirty", "v1.0.1-0.20261223015527-97ac975cbea9", "v1.0.0+dirty"} {
+		require.Equal(t, "not a release", versionOf("", installed(v)), v)
+	}
+	require.Equal(t, "not a release", versionOf("", nil))
 }
 
 func TestBuildDetails(t *testing.T) {

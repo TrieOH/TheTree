@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"wspr/internal/client"
+	"trieoh.com/wspr/internal/client"
 
 	"github.com/BurntSushi/toml"
 )
