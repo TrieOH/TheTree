@@ -32,7 +32,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func derefUUID(id *uuid.UUID) uuid.UUID {
@@ -287,7 +286,6 @@ func (repo *Repo) RecordDomainCheck(ctx context.Context, id uuid.UUID, checkedAt
 	}))
 }
 
-// QueueListAll is ListAll in a batch, keeping only the ids.
 func (repo *Repo) QueueListAll(b *pgx.Batch, ids *[]uuid.UUID) {
 	b.Queue(sqlc.ListProjects).Query(func(rows pgx.Rows) error {
 		projects, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlc.Project])

@@ -35,7 +35,6 @@ type SendEmailChangeArgs struct {
 
 func (SendEmailChangeArgs) Kind() string { return "email_change.send" }
 
-// EmailChangeData holds the template variables for email-change confirmation emails.
 type EmailChangeData struct {
 	ActionURL   string
 	OldEmail    string

@@ -1,5 +1,3 @@
-// Package profiles is the profiles feature: its repo, handlers and
-// operations. Build wires it.
 package profiles
 
 import (
@@ -262,15 +260,11 @@ func (o *Operations) migrateActorProfile(ctx context.Context, profile *models.Ac
 		return profile, nil
 	}
 
-	// fast path: the document already validates against the new schema,
-	// only the version pointer needs bumping
 	err := jsonschema.Validate(schema.Schema, profile.Profile)
 	if err == nil {
 		return o.Profiles.SetMigrationState(ctx, profile.ActorID, schema.Version, false)
 	}
 
-	// auto-migrate: drop the fields the new schema forbids, re-validate,
-	// and persist the pruned document at the new version
 	pruned, perr := pruneToSchema(schema.Schema, profile.Profile)
 	if perr == nil {
 		err := jsonschema.Validate(schema.Schema, pruned)
@@ -287,8 +281,6 @@ func (o *Operations) migrateActorProfile(ctx context.Context, profile *models.Ac
 		}
 	}
 
-	// cannot auto-migrate (e.g. a new required field): keep the current
-	// version and flag the profile for admin resolution
 	if profile.Outdated {
 		return profile, nil
 	}
@@ -388,8 +380,8 @@ func pruneNode(sch, inst any) (any, error) {
 	return out, nil
 }
 
-// UpsertPlatformProfile upserts a platform-scoped actor's profile (project_id is NULL).
-// Only the actor themselves can edit; validates against the platform schema.
+// UpsertPlatformProfile upserts the caller's profile against the platform
+// schema; only the actor themselves can edit.
 func (o *Operations) UpsertPlatformProfile(ctx context.Context, payload models.UpsertProfileInput) (*models.ActorProfile, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
@@ -451,7 +443,6 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 		return nil, err
 	}
 
-	// self or project admin
 	if ident.Sub.ID != payload.ActorID {
 		err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 		if err != nil {
@@ -504,8 +495,6 @@ func (o *Operations) UpsertProfile(ctx context.Context, payload models.UpsertPro
 	})
 }
 
-// GetProjectProfile reads a project actor's profile and tags public responses
-// for the edge cache while marking private responses no-store.
 func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID uuid.UUID) (*models.ActorProfile, error) {
 	profile, err := o.GetProfile(ctx, actorID, projectID)
 	if err != nil {
@@ -601,8 +590,6 @@ func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid
 	return out, nil
 }
 
-// UpsertProjectProfile writes a project actor's profile and purges its
-// cached reads.
 func (o *Operations) UpsertProjectProfile(ctx context.Context, payload models.UpsertProfileInput, projectID uuid.UUID) (*models.ActorProfile, error) {
 	profile, err := o.UpsertProfile(ctx, payload, projectID)
 	if err != nil {
@@ -612,14 +599,10 @@ func (o *Operations) UpsertProjectProfile(ctx context.Context, payload models.Up
 	return profile, nil
 }
 
-// ListOutdatedPlatformProfiles lists platform-scoped actor profiles that
-// failed to migrate to the active platform schema version.
 func (o *Operations) ListOutdatedPlatformProfiles(ctx context.Context) ([]models.ActorProfile, error) {
 	return o.ListOutdatedProfiles(ctx, nil)
 }
 
-// ListOutdatedProjectProfiles lists the project's actor profiles that
-// failed to migrate to the active project schema version.
 func (o *Operations) ListOutdatedProjectProfiles(ctx context.Context, projectID uuid.UUID) ([]models.ActorProfile, error) {
 	return o.ListOutdatedProfiles(ctx, &projectID)
 }

@@ -10,9 +10,7 @@ import (
 )
 
 // TosNotifier enqueues the ToS-change notification job: one job per
-// update, fanned out to the project's users by the worker. It is the ToS
-// module's only contact with the queue; the token-minting Sender stays
-// untouched because ToS notifications carry no action token.
+// update, fanned out to the project's users by the worker.
 type TosNotifier struct {
 	enqueuer Enqueuer
 }

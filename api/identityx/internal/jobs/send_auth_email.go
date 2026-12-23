@@ -15,8 +15,7 @@ import (
 // SendAuthEmailWorker renders and sends the async verify/reset email.
 // The action token is minted and persisted in the request path, so a
 // retry after a send failure reuses the same token (single-use
-// semantics stay intact). Send errors are returned so the carrier retries
-// it; the email client is only ever touched here.
+// semantics stay intact). Send errors are returned so the carrier retries.
 type SendAuthEmailWorker struct {
 	emailClient email.Sender
 	templates   ports.EmailTemplateRepo

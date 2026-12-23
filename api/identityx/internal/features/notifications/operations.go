@@ -1,5 +1,3 @@
-// Package notifications is the notifications feature: its repo, handlers and
-// operations. Build wires it.
 package notifications
 
 import (

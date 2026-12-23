@@ -11,11 +11,12 @@ type ProjectRepo interface {
 	Create(ctx context.Context, project models.Project) (*models.Project, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Project, error)
 	Update(ctx context.Context, in models.UpdateProjectInput) (*models.Project, error)
-	// ListAll returns every project, platform or tenant — the Key-lifecycle
-	// module's EnsureAll crosses it to provision every scope.
+	// ListAll returns every active project; keys.Manager.EnsureAll pairs it with
+	// the nil platform scope to provision every scope.
 	ListAll(ctx context.Context) ([]models.Project, error)
 	ListByOrganization(ctx context.Context, orgID uuid.UUID) ([]models.Project, error)
 	ListJoined(ctx context.Context, userID uuid.UUID) ([]models.Project, error)
+	// ListOwned returns personal (non-organization) projects owned by userID.
 	ListOwned(ctx context.Context, userID uuid.UUID) ([]models.Project, error)
 	AddMember(ctx context.Context, toCreate models.ProjectMember) error
 	UpsertMemberRole(ctx context.Context, toUpsert models.ProjectMember) error

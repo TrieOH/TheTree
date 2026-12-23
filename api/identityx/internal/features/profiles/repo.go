@@ -27,7 +27,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (r *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, r.q) }
 
 func mapActorProfile(src sqlc.Profile) models.ActorProfile {
@@ -266,8 +265,8 @@ func (r *Repo) ListOrgProfilesBehindVersion(ctx context.Context, version int) ([
 	return database.Many(results, err, r.dbe, mapOrgProfile)
 }
 
-// QueueListOrgProfilesBehind lists, in a batch, the organization profiles
-// behind the organization schema as the batch leaves it.
+// QueueListOrgProfilesBehind queues a query for org profiles behind the active
+// org schema version written earlier in the same batch.
 func (r *Repo) QueueListOrgProfilesBehind(b *pgx.Batch, out *[]models.OrganizationProfile) {
 	b.Queue(sqlc.ListOrgProfilesBehindActive).Query(func(rows pgx.Rows) error {
 		behind, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlc.Profile])

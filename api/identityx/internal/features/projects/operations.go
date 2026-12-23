@@ -1,5 +1,3 @@
-// Package projects is the projects feature: its repo, handlers and
-// operations. Build wires it.
 package projects
 
 import (
@@ -23,21 +21,14 @@ import (
 )
 
 type Deps struct {
-	// Keys owns the Key-lifecycle: project creation crosses its Ensure
-	// seam so every project ships with a signing key.
 	Keys     *keys.Manager
 	Projects ports.ProjectRepo
-	// Orgs answers for a project inside an organization: who owns it,
-	// and who is a member of it through the organization.
-	Orgs   ports.OrganizationRepo
-	Actors ports.ActorRepo
-	Authz  *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
-	// Domains and DNS verify the project's domain.
-	Domains ports.ProjectDomainRepo
-	DNS     domains.Resolver
+	Orgs     ports.OrganizationRepo
+	Actors   ports.ActorRepo
+	Authz    *authz.Service
+	Tx       database.TxRunner
+	Domains  ports.ProjectDomainRepo
+	DNS      domains.Resolver
 }
 
 type Operations struct{ Deps }
@@ -92,8 +83,6 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 			return err
 		}
 
-		// The Key-lifecycle module provisions the project's signing key
-		// inside the same tx, so every project ships with one.
 		err = o.Keys.Ensure(ctx, &created.ID)
 		if err != nil {
 			return err
@@ -143,8 +132,6 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 	return updated, nil
 }
 
-// ListProjects lists an organization's projects when organizationID is
-// set, and otherwise the caller's own projects and those they joined.
 func (o *Operations) ListProjects(ctx context.Context, organizationID *uuid.UUID) ([]models.Project, error) {
 	if organizationID != nil {
 		err := o.Authz.CheckOrg(ctx, *organizationID, models.OrganizationRoleMember)
@@ -281,7 +268,6 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, payload models.Rem
 		return errs.ErrNotProjectMember
 	}
 
-	// Removing an admin or an owner takes an owner.
 	if member.Role != models.ProjectRoleMember {
 		err = o.Authz.CheckProject(ctx, payload.ProjectID, models.ProjectRoleOwner)
 		if err != nil {

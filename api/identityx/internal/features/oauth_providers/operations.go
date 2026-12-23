@@ -1,13 +1,3 @@
-// Package oauth_providers is the oauth providers feature: its repo, handlers
-// and operations. Build wires it.
-//
-// The operations own everything about OAuth providers: the
-// configured/enabled policy (CRUD, discovery), provider credential
-// resolution, and the login flow (connect, callback, one-time login state,
-// userinfo fetch, identity linking) at one interface. authn crosses it for
-// the flow; handlers cross it for policy. Provider metadata and the HTTP
-// client are injected at construction, so tests point both at a local
-// server and never mutate a global registry.
 package oauth_providers
 
 import (
@@ -40,33 +30,19 @@ import (
 )
 
 type Deps struct {
-	Providers   ports.ProjectOAuthProvidersRepo
-	LoginStates ports.OAuthLoginStatesRepo
-	Projects    ports.ProjectRepo
-	External    ports.ExternalIdentitiesRepo
-	Actors      ports.ActorRepo
-	Authz       *authz.Service
-	// Tokens owns the JWT lifecycle; the callback crosses it to mint the
-	// session pair for a signed-in actor.
-	Tokens *tokens.Manager
-	// Tos owns the terms documents and the consent ledger; connect gates
-	// on it and first-time registrations pin the acceptance row through it.
-	Tos *tos.Operations
-	// Invitations backfills pending invitation notifications when a new
-	// platform actor signs up via OAuth. Optional (nil-safe in unit tests).
-	Invitations ports.InvitationBackfiller
-	// Client and meta are the HTTP seam: the token exchange and userinfo
-	// calls go through the injected resty client, and provider metadata
-	// (endpoints, userinfo URL) comes from the injected registry.
-	Client *resty.Client
-	Meta   map[string]oauth.Provider
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
-	// Vault seals the project client secrets and provider tokens at rest.
-	Vault *crypto.Vault
-	// PlatformCreds are IdentityX's own client credentials per provider,
-	// used for logins with no project scope.
+	Providers     ports.ProjectOAuthProvidersRepo
+	LoginStates   ports.OAuthLoginStatesRepo
+	Projects      ports.ProjectRepo
+	External      ports.ExternalIdentitiesRepo
+	Actors        ports.ActorRepo
+	Authz         *authz.Service
+	Tokens        *tokens.Manager
+	Tos           *tos.Operations
+	Invitations   ports.InvitationBackfiller
+	Client        *resty.Client
+	Meta          map[string]oauth.Provider
+	Tx            database.TxRunner
+	Vault         *crypto.Vault
 	PlatformCreds map[string]oauth.Credentials
 }
 
@@ -189,8 +165,6 @@ type providerAccount struct {
 	tokenExpiresAt   *time.Time
 }
 
-// identityRow is the external identity row for the account, linked to
-// actorID.
 func (p *providerAccount) identityRow(actorID uuid.UUID) models.ActorExternalIdentities {
 	return models.ActorExternalIdentities{
 		ActorID:               actorID,
@@ -203,8 +177,6 @@ func (p *providerAccount) identityRow(actorID uuid.UUID) models.ActorExternalIde
 	}
 }
 
-// fetchProviderAccount exchanges the code, reads the userinfo and seals the
-// provider tokens.
 func (o *Operations) fetchProviderAccount(ctx context.Context, provider string, creds oauth.Credentials, code string) (*providerAccount, error) {
 	info, providerToken, verified, err := o.fetchUserInfo(ctx, provider, creds, code)
 	if err != nil {
@@ -323,11 +295,10 @@ func (o *Operations) stampTosUse(ctx context.Context, actor *models.Actor) {
 	}
 }
 
-// Connect starts an OAuth login: it resolves the scope's provider
-// credentials, records a one-time login state, and returns the provider's
-// authorization URL for the caller to redirect to. Provider policy lives
-// in this module, so this is the flow's only contact with "is this
-// provider configured/enabled".
+// Connect starts an OAuth login: it checks provider configuration, records a
+// one-time login state, and returns the provider's authorization URL. Disabled
+// providers are allowed through here so existing linked identities can still
+// sign in; Callback rejects new sign-ups/links on disabled providers.
 //
 // acceptedTos is the clickwrap consent flag: a project with terms only
 // starts flows whose caller agreed to them, so the consent screen precedes
@@ -424,12 +395,10 @@ func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uu
 // the login modal renders buttons in this order.
 var providerOrder = []string{"google", "github"}
 
-// ListEnabledProviders is the public discovery route: the providers a
-// project (or IdentityX itself, when projectID is nil) currently accepts
-// logins with. Disabled providers are hidden so the frontend modal never
-// offers a login that would be rejected.
-// GetOAuthProviders lists the providers the scope accepts logins with, one
-// item each.
+// GetOAuthProviders is the public discovery route: returns the enabled
+// providers for a project (or the platform when projectID is nil). Disabled
+// providers are hidden so login UIs don't offer new sign-ups that Callback
+// would reject.
 func (o *Operations) GetOAuthProviders(ctx context.Context, projectID *uuid.UUID) ([]models.OAuthProviderDiscoveryItem, error) {
 	providers, err := o.ListEnabledProviders(ctx, projectID)
 	if err != nil {
@@ -472,9 +441,6 @@ func (o *Operations) ListEnabledProviders(ctx context.Context, projectID *uuid.U
 	return out, nil
 }
 
-// requireProjectAdmin gates a write on the authenticated actor holding an
-// admin or owner role in the provider's project. The caller is resolved
-// by the Access-check module from the context identity.
 func (o *Operations) requireProjectAdmin(ctx context.Context, projectID uuid.UUID) error {
 	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 }
@@ -840,9 +806,8 @@ func (o *Operations) fetchUserInfo(ctx context.Context, provider string, creds o
 	return info, providerToken, verified, nil
 }
 
-// fetchGitHubEmail resolves a GitHub user's verified primary email. GitHub
-// does not include email in the userinfo payload, so it must be fetched
-// separately; it uses the same injected client as the rest of the flow.
+// fetchGitHubEmail is the fallback for GitHub users with private emails
+// (omitted from /user); returns the verified primary address.
 func (o *Operations) fetchGitHubEmail(ctx context.Context, accessToken string) (string, error) {
 	resp, err := o.Client.R().SetContext(ctx).
 		SetHeader("Authorization", "Bearer "+accessToken).
@@ -867,12 +832,10 @@ func (o *Operations) fetchGitHubEmail(ctx context.Context, accessToken string) (
 	return "", fmt.Errorf("%w: no verified primary email found", errs.ErrOAuthGitHubEmail)
 }
 
-// EnableOAuthProvider turns a project's provider on.
 func (o *Operations) EnableOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) (*models.ProjectOAuthProviders, error) {
 	return o.SetEnabled(ctx, oauthProviderID, true)
 }
 
-// DisableOAuthProvider turns a project's provider off.
 func (o *Operations) DisableOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) (*models.ProjectOAuthProviders, error) {
 	return o.SetEnabled(ctx, oauthProviderID, false)
 }

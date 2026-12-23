@@ -1,8 +1,3 @@
-// Package email_templates is the email templates feature: its repo, handlers
-// and operations. Build wires it.
-//
-// The handlers serve the project-scoped email template overrides
-// (list/get/put/delete).
 package email_templates
 
 import (
@@ -27,9 +22,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// authorizeAdmin gates a write on the authenticated actor holding an
-// admin or owner role on the project; unknown projects surface as 404
-// (CheckProject passes the project lookup through).
 func (o *Operations) authorizeAdmin(ctx context.Context, projectID uuid.UUID) error {
 	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 }
@@ -71,9 +63,9 @@ func (o *Operations) GetEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 	}, nil
 }
 
-// ListEmailTemplates returns the effective templates for both kinds — the project's
-// override when present, otherwise the baked-in default — each tagged with
-// its source.
+// ListEmailTemplates returns the effective templates for all kinds — the
+// project's override when present, otherwise the baked-in default — each
+// tagged with its source.
 func (o *Operations) ListEmailTemplates(ctx context.Context, projectID uuid.UUID) ([]models.EffectiveEmailTemplate, error) {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {
@@ -111,9 +103,8 @@ func (o *Operations) ListEmailTemplates(ctx context.Context, projectID uuid.UUID
 	return out, nil
 }
 
-// PutEmailTemplate saves a project's override for a kind, enforcing the template
-// contract (renders, and {{.ActionURL}} appears in the body at least once)
-// before anything is written.
+// PutEmailTemplate saves a project's override for a kind after enforcing
+// emails.Validate (must render; verify/reset bodies must include {{.ActionURL}}).
 func (o *Operations) PutEmailTemplate(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind, subject, body string) (*models.EffectiveEmailTemplate, error) {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {

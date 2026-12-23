@@ -43,7 +43,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func derefUUID(id *uuid.UUID) uuid.UUID {
@@ -89,6 +88,9 @@ func (repo *Repo) GetByPrefix(ctx context.Context, prefix string) (*models.APIKe
 	return database.One(row, err, repo.dbe, mapAPIKey)
 }
 
+// GetWithActorByPrefix caches verified lookups for apiKeyCacheTTL (30s) in
+// process memory; revocations on another instance or actor/project
+// deactivations may remain accepted until the entry expires.
 func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*models.APIKey, *models.Actor, error) {
 	now := time.Now()
 	repo.mu.RLock()

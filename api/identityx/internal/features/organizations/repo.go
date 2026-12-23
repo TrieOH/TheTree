@@ -28,7 +28,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func buildOrganization(id, ownerID uuid.UUID, name string, slug, pfpURL *string, visibility string, metadata *json.RawMessage, createdAt time.Time, deletedAt *time.Time) models.Organization {

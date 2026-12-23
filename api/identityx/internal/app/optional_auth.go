@@ -25,7 +25,7 @@ var optionalAuthOperations = []string{
 }
 
 // attachOptionalAuth appends optional authentication and private-cache override
-// support to the public handle-resolution routes.
+// support to the public routes in optionalAuthOperations.
 func attachOptionalAuth(chains map[string][]func(http.Handler) http.Handler, auths httpserver.Authenticators) error {
 	mw := optionalAuthMiddleware(auths)
 	for _, id := range optionalAuthOperations {
@@ -39,6 +39,9 @@ func attachOptionalAuth(chains map[string][]func(http.Handler) http.Handler, aut
 	return nil
 }
 
+// optionalAuthMiddleware authenticates when valid credentials are present and
+// silently falls back to anonymous otherwise. X-API-Key takes precedence over
+// Bearer (an invalid API key does not fall back to Bearer).
 func optionalAuthMiddleware(auths httpserver.Authenticators) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

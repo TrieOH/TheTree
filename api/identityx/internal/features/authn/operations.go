@@ -1,5 +1,3 @@
-// Package authn is the authn feature: its repo, handlers and operations.
-// Build wires it.
 package authn
 
 import (
@@ -29,43 +27,25 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// Operations owns the session and account lifecycle: password login,
-// registration, refresh, logout, setup, JWKS, and the verify/reset email
-// flows. OAuth login lives in the oauth_providers module — authn crosses
-// its Connect/Callback interface and touches no OAuth state itself.
 type Deps struct {
-	Actors        ports.ActorRepo
-	Projects      ports.ProjectRepo
-	Orgs          ports.OrganizationRepo
-	PlatformRoles ports.PlatformRolesRepo
-	EmailChanges  ports.EmailChangeRepo
-	// Tokens owns the token lifecycle (verify/mint/rotate/revoke); login,
-	// refresh, logout cross it instead of touching keys, blacklist, or
-	// token claims directly.
-	Tokens *tokens.Manager
-	// ActionTokens owns the single-use action-token lifecycle; verify and
-	// reset links are redeemed through it instead of touching the HMAC
-	// secret or the anti-replay repo directly.
-	ActionTokens *tokens.ActionTokenManager
-	EmailSender  ports.EmailSender
-	// Tos owns the terms documents and the consent ledger; registration
-	// gates on it and pins the acceptance row through it.
-	Tos *tos.Operations
-	// Invitations backfills pending invitation notifications when a platform
-	// actor verifies their email. Optional (nil-safe in unit tests).
-	Invitations ports.InvitationBackfiller
-	// SetupState says whether setup has completed; the setup routes read
-	// it and PostSetup closes it.
-	SetupState *setup.State
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
-	// Now overrides time.Now when non-nil (used in tests).
-	Now func() time.Time
-	// DisableLoginLimit lets any number of logins fail (DISABLE_RATE_LIMIT).
+	Actors            ports.ActorRepo
+	Projects          ports.ProjectRepo
+	Orgs              ports.OrganizationRepo
+	PlatformRoles     ports.PlatformRolesRepo
+	EmailChanges      ports.EmailChangeRepo
+	Tokens            *tokens.Manager
+	ActionTokens      *tokens.ActionTokenManager
+	EmailSender       ports.EmailSender
+	Tos               *tos.Operations
+	Invitations       ports.InvitationBackfiller
+	SetupState        *setup.State
+	Tx                database.TxRunner
+	Now               func() time.Time
 	DisableLoginLimit bool
 }
 
+// Operations owns the session and account lifecycle (login, registration,
+// refresh, logout, setup, JWKS, password/email management, and deactivation).
 type Operations struct {
 	Deps
 
@@ -98,16 +78,11 @@ func GenerateEmailChangeToken() (raw, hash string, err error) {
 	return raw, HashEmailChangeToken(raw), nil
 }
 
-// HashEmailChangeToken returns the hex-encoded SHA-256 digest of a raw
-// email-change confirmation token.
 func HashEmailChangeToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }
 
-// GetJWKS publishes the project's public signing keys, the keys of a JWKS
-// document. The tokens module owns key policy: scope validation and the key
-// read live there, not here.
 func (o *Operations) GetJWKS(ctx context.Context, projectID *uuid.UUID) (*[]map[string]any, error) {
 	keys, err := o.Tokens.JWKS(ctx, projectID)
 	if err != nil {
@@ -662,13 +637,9 @@ func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPas
 	return nil
 }
 
-// PostResetPassword redeems a single-use reset link through the token module:
-// validates the HMAC JWT (signature, purpose, expiry), consumes the jti
-// anti-replay record, replaces the actor's password hash, and ends every
-// session the actor had, in one transaction: whoever held the old password
-// may hold a session too. Unlike verification, reset is never idempotent —
-// a consumed token is dead, and the user requests a new link if they need
-// another reset.
+// PostResetPassword consumes the single-use reset link and hashes the new
+// password, then updates the password hash and revokes all active sessions in
+// one transaction. Unlike verification, reset is never idempotent.
 func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPasswordInput) error {
 	hashed, actorID, err := o.redeemReset(ctx, in)
 	if err != nil {
@@ -719,8 +690,6 @@ func (o *Operations) redeemReset(ctx context.Context, in models.ResetPasswordInp
 	return hashed, actorID, err
 }
 
-// PostRegister registers a password account. A missing acceptedTos is no
-// consent.
 func (o *Operations) PostRegister(ctx context.Context, email, password string, acceptedTos *bool, projectID *uuid.UUID) error {
 	return o.Register(ctx, models.IDXRegisterInput{
 		Email:       email,
@@ -800,8 +769,6 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 	return nil
 }
 
-// GetSetup answers whether setup is still open: nil until it completes,
-// then ErrSetupComplete.
 func (o *Operations) GetSetup(ctx context.Context) error {
 	done, err := o.SetupState.Check(ctx)
 	if err != nil {
@@ -813,8 +780,6 @@ func (o *Operations) GetSetup(ctx context.Context) error {
 	return nil
 }
 
-// PostSetup creates the first platform admin, signs them in and closes
-// setup.
 func (o *Operations) PostSetup(ctx context.Context, email, password string) (*models.UserTokensOutput, error) {
 	err := o.GetSetup(ctx)
 	if err != nil {

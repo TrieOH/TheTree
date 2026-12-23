@@ -1,5 +1,3 @@
-// Package organizations is the organizations feature: its repo, handlers and
-// operations. Build wires it.
 package organizations
 
 import (
@@ -27,9 +25,7 @@ type Deps struct {
 	Profiles ports.ProfileRepo
 	Schemas  ports.ProfileSchemaRepo
 	Authz    *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	Tx       database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -231,7 +227,6 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 		return errs.ErrNotOrgMember
 	}
 
-	// Removing an admin or an owner takes an owner.
 	if member.Role != models.OrganizationRoleMember {
 		err = o.Authz.CheckOrg(ctx, org.ID, models.OrganizationRoleOwner)
 		if err != nil {

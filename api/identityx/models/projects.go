@@ -129,6 +129,8 @@ type UpdateProjectMemberRoleInput struct {
 	Role      ProjectRole `json:"role"`
 }
 
+// TransferProjectInput targets either an organization or a personal owner;
+// exactly one of TargetOrganizationID or TargetActorID must be set.
 type TransferProjectInput struct {
 	ProjectID            uuid.UUID  `json:"project_id"`
 	TargetOrganizationID *uuid.UUID `json:"target_organization_id"`

@@ -22,7 +22,6 @@ import (
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
-// Deps are what the handlers need.
 type Deps struct {
 	Queries      *sqlc.Queries
 	Tx           database.TxRunner
@@ -33,7 +32,6 @@ type Deps struct {
 	DNS          domains.Resolver
 }
 
-// Registry registers every IdentityX job kind.
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
 	libjobs.Register(reg, NewCleanupBlacklistWorker(d.Queries).Work)
@@ -54,9 +52,9 @@ func Registry(d Deps) *libjobs.Registry {
 // daily, on the same wake-up as the cleanups.
 const DomainRecheckInterval = 24 * time.Hour
 
-// CleanupInterval is the blacklist and action-token sweep cadence. Lookups
-// already ignore expired rows, so the sweep only bounds table growth; daily
-// keeps the Cloudflare container asleep the rest of the day.
+// CleanupInterval is the shared daily maintenance cadence (sweeps, invitation
+// expiry, LGPD purge). Running daily keeps the Cloudflare container asleep the
+// rest of the day.
 const CleanupInterval = 24 * time.Hour
 
 // Periodic declares the recurring jobs. The in-process runner runs them on

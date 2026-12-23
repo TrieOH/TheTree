@@ -25,7 +25,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapExternalIdentity(src sqlc.ActorExternalIdentity) models.ActorExternalIdentities {
@@ -93,7 +92,6 @@ func (repo *Repo) DeleteByActorAndProvider(ctx context.Context, actorID uuid.UUI
 	return n > 0, nil
 }
 
-// EmailChangeRepo persists dual-confirmation email change requests.
 type EmailChangeRepo struct {
 	q   *sqlc.Queries
 	dbe database.ErrorHandler

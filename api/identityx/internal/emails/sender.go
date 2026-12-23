@@ -12,15 +12,11 @@ import (
 	"github.com/TrieOH/ts/kit/jobs"
 )
 
-// Enqueuer is the background-work seam the Sender depends on: the
-// in-process runner and the HTTP carrier both satisfy it, and tests mock it.
 type Enqueuer = jobs.Enqueuer
 
-// Sender dispatches verify/reset emails: it mints the single-use action
-// token through the ActionTokenManager and enqueues the async email job
-// carrying it. Construction happens once at startup; the TTLs and HMAC
-// secret live in the ActionTokenManager, so the Sender only knows where
-// links point and how to enqueue.
+// Sender dispatches verify, password-reset, and dual-confirmation email-change
+// jobs. For verify/reset it mints the single-use action token through
+// ActionTokenManager before enqueueing.
 type Sender struct {
 	actionTokens *tokens.ActionTokenManager
 	appURL       string

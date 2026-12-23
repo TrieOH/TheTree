@@ -1,5 +1,3 @@
-// Package actors is the actors feature: its repo, handlers and operations.
-// Build wires it.
 package actors
 
 import (

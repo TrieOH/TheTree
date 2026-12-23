@@ -11,8 +11,8 @@ import (
 	"IdentityX/models"
 )
 
-// SetProjectDomain registers raw as the project's domain, unverified, with a new
-// challenge token. The same domain again is a no-op, so a retried request
+// SetProjectDomain registers domain as the project's domain, unverified, with a
+// new challenge token. The same domain again is a no-op, so a retried request
 // doesn't invalidate a record the project already published.
 func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, domain string) (*models.Project, error) {
 	host, err := domains.Normalize(domain)
@@ -34,7 +34,6 @@ func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, 
 	return o.Domains.SetDomain(ctx, projectID, &host, token)
 }
 
-// RemoveProjectDomain clears the project's domain and its verification.
 func (o *Operations) RemoveProjectDomain(ctx context.Context, projectID uuid.UUID) error {
 	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {

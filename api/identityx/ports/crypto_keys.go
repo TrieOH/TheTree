@@ -11,6 +11,8 @@ import (
 type CryptoKeysRepo interface {
 	GetActive(ctx context.Context, keyType models.CryptoKeyType, projectID *uuid.UUID) (*models.CryptoKey, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.CryptoKey, error)
+	// GetActiveSigningKeys returns signing keys valid for verification (both active
+	// and retiring) for the scope (nil = platform).
 	GetActiveSigningKeys(ctx context.Context, projectID *uuid.UUID) ([]models.ActiveSigningKey, error)
 	// Create persists a fresh key for the scope. expiresAt stamps the key's
 	// lifetime (nil stamps none); the Key-lifecycle module is the only
