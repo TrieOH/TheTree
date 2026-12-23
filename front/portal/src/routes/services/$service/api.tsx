@@ -1,12 +1,12 @@
 import { Drawer, cn } from "@trieoh/ui-solid";
-import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
+import { Link, createFileRoute, notFound, useLocation } from "@tanstack/solid-router";
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import BoxIcon from "~icons/lucide/box";
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 import ChevronIcon from "~icons/lucide/chevron-right";
 import { findService } from "@/features/catalog/services";
 import { createFilter } from "@/features/api-reference/filter";
-import { loadApi, operationAnchor, schemaAnchor, tagAnchor, type ApiModel, type ApiOperation } from "@/features/api-reference/model";
+import { loadApi, openModel, operationAnchor, schemaAnchor, tagAnchor, type ApiModel, type ApiOperation } from "@/features/api-reference/model";
 import { ApiNav } from "@/features/api-reference/ui/ApiNav";
 import { Fold } from "@/features/api-reference/ui/Fold";
 import { METHOD_TEXT } from "@/features/api-reference/ui/MethodBadge";
@@ -49,6 +49,7 @@ const toggled = (set: ReadonlySet<string>, key: string, on = !set.has(key)) => {
 
 function Reference(props: { api: ApiModel }) {
   const data = Route.useLoaderData();
+  const location = useLocation();
   const filter = createFilter();
   const operations = createMemo(() => props.api.tags.flatMap((tag) => tag.operations));
   const [openOps, setOpenOps] = createSignal<ReadonlySet<string>>(new Set(), { name: "api-open-ops" });
@@ -150,6 +151,18 @@ function Reference(props: { api: ApiModel }) {
         ?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }),
     );
   };
+  // A link to one endpoint or schema opens it, wherever it came from.
+  createEffect(
+    () => location().hash,
+    (hash) => {
+      const op = operations().find((candidate) => operationAnchor(candidate) === hash);
+      const model = Object.keys(props.api.schemas).find((name) => schemaAnchor(name) === hash);
+      if (op) goTo(op);
+      if (!model) return;
+      openModel(model);
+      requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));
+    },
+  );
   const all = (open: boolean) => {
     if (open) setShutTags(new Set<string>());
     setOpenOps((set) => {

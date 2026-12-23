@@ -11,6 +11,7 @@ import ExternalIcon from "~icons/lucide/arrow-up-right";
 import MoonIcon from "~icons/lucide/moon";
 import RocketIcon from "~icons/lucide/rocket";
 import SunIcon from "~icons/lucide/sun";
+import { Search } from "@/features/search/ui/Search";
 import { centerIn } from "@/shared/lib/row-scroll";
 import { useTheme } from "@/shared/lib/theme";
 import { Mark } from "@/shared/ui/mark";
@@ -106,8 +107,9 @@ export function AppShell(props: { children: JSX.Element }) {
 
   return (
     <div class="min-h-dvh max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
-      <header class="sticky top-0 z-30 flex h-14 items-center gap-5 border-b border-border bg-background px-4 sm:px-5">
-        <Link to="/" class={cn("flex items-center gap-2.5 rounded-md font-heading text-[18px] font-bold tracking-[-0.045em]", focus)}>
+      {/* Above the bottom bar, since the search opens from here and covers everything. */}
+      <header class="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-border bg-background px-4 sm:px-5 lg:gap-3">
+        <Link to="/" class={cn("mr-2 flex items-center gap-2.5 rounded-md font-heading text-[18px] font-bold tracking-[-0.045em]", focus)}>
           <Mark class="size-[26px]" />
           Portal
         </Link>
@@ -129,6 +131,7 @@ export function AppShell(props: { children: JSX.Element }) {
           </For>
         </nav>
         <span class="ml-auto" />
+        <Search />
         <ThemeToggle />
       </header>
 

@@ -46,6 +46,8 @@
   --svc-shared: #7c8797;
   /* Chart lines, quieter than --border. */
   --grid: color-mix(in oklab, var(--border) 55%, transparent);
+  /* The dots of the paper the search tree grows on. */
+  --dots: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
 }
 
 /* The registry's light theme is gray; the portal's is near white, with ink and
