@@ -1,12 +1,15 @@
 name: Wait for container rollout
 description: >
-  Waits until the service really answers from this version, and fails if the
-  rollout fails or that never happens. `wrangler deploy` returns once the
-  Worker is up, before the container moves to the new image, and Cloudflare
-  can call the rollout done while the new container is still starting. So this
-  first follows the rollout, then asks the app itself: /health must answer,
-  and the spec it serves must carry this version, several times in a row. That
-  starts the container if it was asleep.
+  Waits until Cloudflare has the new version's containers ready and none left
+  on the old one, and fails if the rollout fails or that never happens.
+  `wrangler deploy` returns before that, and Cloudflare can call a rollout
+  done while the new container is still starting, so this also waits until
+  none is starting.
+  It only reads Cloudflare's API and must never send a request to the app:
+  that would wake its container and its database, and one app waking others
+  is what blew the budget in docs/incidents/2026-11-02-cloudflare-spend.md.
+  An app that was asleep stays asleep, and its next request starts this
+  version, which the boot smoke test already started.
 inputs:
   service:
     description: the service, e.g. identityx
@@ -40,26 +43,12 @@ runs:
         APP=$(api applications | jq -r --arg p "$SERVICE-api-" '.result[] | select(.name | startswith($p)) | .id' | head -1)
         [ -n "$APP" ] || { echo "::error::no Container application named $SERVICE-api-*"; exit 1; }
 
-        # The first route in the Worker's config, e.g. api.identityx.trieoh.com
-        HOST=$(grep -oP '"routes":\s*\[\{\s*"pattern":\s*"\K[^"]+' "api/$SERVICE/cloudflare/wrangler.jsonc" | head -1)
-        [ -n "$HOST" ] || { echo "::error::no route in api/$SERVICE/cloudflare/wrangler.jsonc"; exit 1; }
-
-        # The version in the spec comes from the image, so it tells which
-        # container answered. A query nobody used before skips the edge cache.
-        answering() {
-          curl -fsS -m 45 -o /dev/null "https://$HOST/health" || return 1
-          curl -fsS -m 45 "https://$HOST/docs/openapi.yml?release=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$RANDOM$RANDOM" -o "$RUNNER_TEMP/spec.yml" || return 1
-          live=$(sed -nE "s/^  version: ['\"]?([^'\" ]+).*/\1/p" "$RUNNER_TEMP/spec.yml" | head -1)
-          [ "$live" = "${VERSION#v}" ]
-        }
-
         deadline=$(( $(date +%s) + TIMEOUT ))
-        streak=0
         while :; do
           app=$(api "applications/$APP")
           image=$(jq -r '.result.configuration.image' <<<"$app")
           rollout=$(jq -r '.result.active_rollout_id // empty' <<<"$app")
-          status=none target= assigned= left= moved= live=
+          status=none target= assigned= left= moved=
           if [ -n "$rollout" ]; then
             # A rollout that finishes between the app read and this one is
             # gone (404); read the app again on the next pass.
@@ -78,22 +67,21 @@ runs:
             completed | none) moved=1 ;;
             failed | stopped | reverted) echo "::error title=$SERVICE rollout $status::Cloudflare's rollout to $VERSION ended as $status"; exit 1 ;;
             progressing)
-              # A sleeping app stays here until a request starts it.
+              # A sleeping app can stay here until a request starts it.
               if [ "$assigned" = "100" ] && [ "$left" = "0" ]; then moved=1; fi
               ;;
             esac
           fi
-          if [ -n "$moved" ] && answering; then
-            streak=$((streak + 1))
-            echo "[rollout] $HOST answers from $VERSION ($streak of 5)"
-            if [ "$streak" -ge 5 ]; then exit 0; fi
-            sleep 2
-            continue
+          # ready: containers that can serve; pending: not there yet, or broken.
+          read -r ready pending < <(jq -r '.result.health.instances
+            | "\((.active // 0) + (.assigned // 0) + (.healthy // 0)) \((.starting // 0) + (.scheduling // 0) + (.failed // 0))"' <<<"$app")
+          echo "[rollout] containers ready=$ready pending=$pending"
+          if [ -n "$moved" ] && [ "$ready" -gt 0 ] && [ "$pending" -eq 0 ]; then
+            echo "[rollout] $SERVICE is on $VERSION and its container is ready"
+            exit 0
           fi
-          [ -z "$moved" ] || echo "[rollout] $HOST is not answering from $VERSION yet (got ${live:-no answer})"
-          streak=0
           if [ "$(date +%s)" -ge "$deadline" ]; then
-            echo "::error title=$SERVICE rollout not done::after ${TIMEOUT}s $HOST does not answer from $VERSION (rollout status $status, target ${target##*:}, app image ${image##*:}, answering: ${live:-nothing})"
+            echo "::error title=$SERVICE rollout not done::after ${TIMEOUT}s the container is not ready on $VERSION (rollout status $status, target ${target##*:}, app image ${image##*:}, ready $ready, pending $pending)"
             exit 1
           fi
           sleep 5
