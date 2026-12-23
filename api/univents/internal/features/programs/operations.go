@@ -115,8 +115,9 @@ func (o *Operations) CheckIn(ctx context.Context, occurrenceID, attendeeID, acto
 		}
 		return nil, err
 	}
+	// An active registration that isn't confirmed is waiting for its payment.
 	if reg.Status != models.RegistrationStatusConfirmed {
-		return nil, errs.ErrTicketRequiredForCheckpoint
+		return nil, errs.ErrTicketPaymentPending
 	}
 	err = o.checkProgramAccess(ctx, occ, program, reg, attendeeID)
 	if err != nil {
