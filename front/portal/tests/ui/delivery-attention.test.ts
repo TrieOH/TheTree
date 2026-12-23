@@ -57,6 +57,20 @@ describe("needsAttention", () => {
     expect(needsAttention({ ...base, ci }, now)).toEqual([]);
   });
 
+  it("goes by the last try of a run, in whatever order they come", () => {
+    const failed = run("wspr/v0.2.0", "2026-11-21T20:22:02Z", 2, { runId: 7, status: "failure" });
+    const retried = run("wspr/v0.2.0", "2026-11-21T20:22:02Z", 6, { runId: 7, attempt: 2 });
+    expect(needsAttention({ ...base, ci: { ...base.ci, runs: [failed, retried] } }, now)).toEqual([]);
+    const again = { ...retried, status: "failure" as const };
+    expect(needsAttention({ ...base, ci: { ...base.ci, runs: [failed, again] } }, now)).toHaveLength(1);
+  });
+
+  it("expects no release run from things that are only a tag", () => {
+    const tag = { component: "cli/go/wspr", name: "cli/go/wspr/v1.0.0", version: "v1.0.0", sha: "a", message: null, createdAt: "2026-11-21T20:30:00Z" };
+    const ci = { ...base.ci, runs: [run("wspr/v0.2.0", "2026-11-21T20:22:02Z", 2)] };
+    expect(needsAttention({ ...base, ci, tags: [tag] }, now)).toEqual([]);
+  });
+
   it("flags a component stuck on a failed release, a silent tag, a slow step and a PR left waiting, worst first", () => {
     const items = needsAttention(
       {
@@ -79,7 +93,7 @@ describe("needsAttention", () => {
     );
 
     expect(items.map((i) => [i.tone, i.tab, i.text])).toEqual([
-      ["destructive", "releases", "identityx v0.49.0 was blocked at checks 3 h ago, and nothing newer has shipped."],
+      ["destructive", "releases", "IdentityX v0.49.0 was blocked at checks 3 h ago, and nothing newer has shipped."],
       ["warning", "releases", "payssage/v0.21.0 was tagged 3 h ago but no release run reported back."],
       ["warning", "pipelines", "Build & push image took 61 s in the last service release, against a usual 22 s."],
       ["warning", "pulls", "#132 “bump checkout” has waited 2 days for a review."],

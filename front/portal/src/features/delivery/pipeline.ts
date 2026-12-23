@@ -13,9 +13,9 @@ export function stepLabel(step: string): string {
   return name.replace(/^Run (\S+\/\S+)$/, "$1");
 }
 
-/** A step whose last run took at least twice its median and 20 s more. */
+/** A step whose last run took at least twice its median and 20 s more. One that is usually skipped has no usual time. */
 export function isSlowLastRun(step: CiStepStat): boolean {
-  return step.runs >= 5 && step.lastMs >= 2 * step.medianMs && step.lastMs - step.medianMs >= 20_000;
+  return step.runs >= 5 && step.medianMs > 0 && step.lastMs >= 2 * step.medianMs && step.lastMs - step.medianMs >= 20_000;
 }
 
 const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;

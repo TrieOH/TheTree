@@ -44,8 +44,9 @@ export function needsAttention(data: MetricsPayload, now = new Date()): Attentio
       items.push({
         id: `degraded-${service.id}`,
         tone: "destructive",
-        text: `${name(service.id)} is degraded: ${service.errors24h ?? 0} server errors and a p95 of ${formatMs(service.p95Ms24h)} in the last 24 hours.`,
+        text: `${name(service.id)} is degraded: ${service.errors24h ?? 0} server errors in the last 24 hours, and 1 in 20 calls takes over ${formatMs(service.p95Ms24h)}.`,
         tab: "services",
+        service: service.id,
       });
     } else if ((service.errors24h ?? 0) > 0) {
       const errors = service.errors24h!;
@@ -54,6 +55,7 @@ export function needsAttention(data: MetricsPayload, now = new Date()): Attentio
         tone: "warning",
         text: `${name(service.id)} answered ${errors} ${errors === 1 ? "request" : "requests"} with a server error in the last 24 hours.`,
         tab: "services",
+        service: service.id,
       });
     }
   }
@@ -66,6 +68,7 @@ export function needsAttention(data: MetricsPayload, now = new Date()): Attentio
         tone: week.failed / week.count > 0.5 ? "destructive" : "warning",
         text: `${name(service.id)} had ${week.failed} of ${week.count} cold starts fail in the last 7 days.`,
         tab: "cold-starts",
+        service: service.id,
       });
     }
   }
@@ -77,8 +80,9 @@ export function needsAttention(data: MetricsPayload, now = new Date()): Attentio
       items.push({
         id: `worker-${worker.script}`,
         tone: "warning",
-        text: `The ${worker.script} Worker threw on ${formatPercent(share, 1)} of its requests (${formatCount(worker.errors)} of ${formatCount(worker.requests)}) this cycle.`,
+        text: `${formatPercent(share, 1)} of the requests to the ${worker.script} Worker failed this billing cycle (${formatCount(worker.errors)} of ${formatCount(worker.requests)}).`,
         tab: "workers",
+        service: worker.service ?? undefined,
       });
     }
   }
@@ -101,8 +105,9 @@ export function needsAttention(data: MetricsPayload, now = new Date()): Attentio
       items.push({
         id: `slow-${endpoint.service}-${endpoint.method}-${endpoint.route}`,
         tone: "warning",
-        text: `${endpoint.method} ${endpoint.route} on ${name(endpoint.service)} takes ${formatMs(endpoint.p95Ms)} at p95.`,
+        text: `1 in 20 calls to ${endpoint.method} ${endpoint.route} on ${name(endpoint.service)} takes over ${formatMs(endpoint.p95Ms)}.`,
         tab: "latency",
+        service: endpoint.service,
       });
     }
   }

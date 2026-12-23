@@ -103,7 +103,7 @@ export function AppShell(props: { children: JSX.Element }) {
   const section = createMemo(() => sectionOf(path()), { name: "shell-section" });
   const api = () => /^\/services\/[^/]+\/api\/?$/.test(path());
   // These lay out their own width and padding, up to the edges.
-  const edge = () => /^\/(usage|services(\/[^/]+)?|(shipping|issues)(\/[^/]+)?)\/?$/.test(path());
+  const edge = () => /^\/(usage|services(\/[^/]+)?|(shipping|issues)(\/[^/]+)?)?\/?$/.test(path());
   // Dashboards compare across columns and need more room than reading pages.
   const dashboard = () => /^\/metrics\/?$/.test(path());
 
