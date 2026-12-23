@@ -12,5 +12,5 @@ func (p *Provider) BuildAuthURL(state string) string {
 	params.Set("platform_id", "mp")
 	params.Set("state", state)
 	params.Set("redirect_uri", p.cfg.MpRedirectURI)
-	return "https://auth.mercadopago.com/authorization?" + params.Encode()
+	return p.cfg.MpAuthURL + "/authorization?" + params.Encode()
 }

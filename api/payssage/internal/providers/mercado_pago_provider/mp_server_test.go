@@ -158,13 +158,12 @@ func newProvider(t *testing.T, mp *mpServer, d deps) *Provider {
 		d.wallets = mock.Mock[ports.WalletRepo](ctrl)
 	}
 	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN", MpClientID: "cid", MpClientSecret: "csecret"},
+		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN", MpClientID: "cid", MpClientSecret: "csecret", MpAPIURL: mp.url},
 		intents:    d.intents,
 		collectors: d.collectors,
 		sellers:    d.sellers,
 		wallets:    d.wallets,
 		httpClient: resty.New(),
-		baseURL:    mp.url,
 	}
 }
 

@@ -3,10 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"payssage/internal/authz"
 	"payssage/internal/config"
+	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/intents"
 	"payssage/internal/features/oauth"
@@ -39,84 +41,102 @@ const httpTimeout = 15 * time.Second
 // Build wires Payssage onto the kit (ADR-0014, ADR-0015).
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
-		httpClient := resty.New().SetTimeout(httpTimeout)
-		trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
-		if err != nil {
-			return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
-		}
-
-		q := sqlc.New(d.DB)
-		orgsRepo := orgs.NewRepo(q)
-		walletsRepo := wallets.NewRepo(q)
-		oauthRepo := oauth.NewRepo(q)
-		collectorsRepo := collectors.NewRepo(q)
-		sellersRepo := sellers.NewRepo(q)
-		intentsRepo := intents.NewRepo(q)
-		endpointsRepo := webhook_endpoints.NewRepo(q)
-		deliveriesRepo := webhook_deliveries.NewRepo(q)
-		eventsRepo := webhook_events.NewRepo(q)
-		az := authz.New(orgsRepo, walletsRepo)
-
-		mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient)
-		registry := providers.PaymentProviders{
-			OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
-			Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},
-			Webhooks: map[providers.AvailableProviders]ports.WebhookProvider{providers.MercadoPagoProvider: mp},
-		}
-
-		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			Deliveries: deliveriesRepo,
-			Events:     eventsRepo,
-			Endpoints:  endpointsRepo,
-			HTTPClient: trusted.NewClient(httpTimeout),
-			Enqueuer:   d.Jobs,
-		}), jobs.Periodic()...)
-
-		srv := newServer(
-			collectors.NewHandlers(collectors.New(collectors.Deps{
-				Collectors: collectorsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			intents.NewHandlers(intents.New(intents.Deps{
-				Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
-				Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
-				Tx: d.Tx,
-			})),
-			oauth.NewHandlers(oauth.New(oauth.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
-				Sellers: sellersRepo, Authz: az, Registry: registry,
-			})),
-			orgs.NewHandlers(orgs.New(orgs.Deps{
-				Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
-			})),
-			sellers.NewHandlers(sellers.New(sellers.Deps{
-				Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			wallets.NewHandlers(wallets.New(wallets.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo, Authz: az,
-			})),
-			webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
-				Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
-				Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-				Trusted: trusted,
-			})),
-			webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
-				Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				Jobs: d.Jobs, Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo,
-				Authz: az, Registry: registry, Tx: d.Tx,
-			})),
-		)
-
-		chains, err := d.Chains(d.IDX.Auth)
-		if err != nil {
-			return err
-		}
-		// Capture raw body before strict-server decoding so webhook handlers see
-		// the exact bytes for signature verification.
-		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))
-		return nil
+		return mount(cfg, d, r, d.Chains)
 	}
+}
+
+type chains = map[string][]func(http.Handler) http.Handler
+
+// mount serves every route on r. Tests pass their own resolve, so they serve
+// the same routes.
+func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpserver.Primitives) (chains, error)) error {
+	err := cfg.ResolveProviders()
+	if err != nil {
+		return err
+	}
+	if cfg.TestMode {
+		r.Mount(config.FakeMercadoPagoPath, http.StripPrefix(config.FakeMercadoPagoPath, mercadopago.New(mercadopago.App{
+			ClientID: cfg.MpClientID, ClientSecret: cfg.MpClientSecret, RedirectURI: cfg.MpRedirectURI,
+			WebhookURL: cfg.LocalURL() + "/webhooks/mercadopago", WebhookSecret: cfg.MpWebhookSecret,
+		})))
+	}
+	httpClient := resty.New().SetTimeout(httpTimeout)
+	trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
+	if err != nil {
+		return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
+	}
+
+	q := sqlc.New(d.DB)
+	orgsRepo := orgs.NewRepo(q)
+	walletsRepo := wallets.NewRepo(q)
+	oauthRepo := oauth.NewRepo(q)
+	collectorsRepo := collectors.NewRepo(q)
+	sellersRepo := sellers.NewRepo(q)
+	intentsRepo := intents.NewRepo(q)
+	endpointsRepo := webhook_endpoints.NewRepo(q)
+	deliveriesRepo := webhook_deliveries.NewRepo(q)
+	eventsRepo := webhook_events.NewRepo(q)
+	az := authz.New(orgsRepo, walletsRepo)
+
+	mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient)
+	registry := providers.PaymentProviders{
+		OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
+		Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},
+		Webhooks: map[providers.AvailableProviders]ports.WebhookProvider{providers.MercadoPagoProvider: mp},
+	}
+
+	d.Jobs.Serve(jobs.Registry(jobs.Deps{
+		Deliveries: deliveriesRepo,
+		Events:     eventsRepo,
+		Endpoints:  endpointsRepo,
+		HTTPClient: trusted.NewClient(httpTimeout),
+		Enqueuer:   d.Jobs,
+	}), jobs.Periodic()...)
+
+	srv := newServer(
+		collectors.NewHandlers(collectors.New(collectors.Deps{
+			Collectors: collectorsRepo, Orgs: orgsRepo, Authz: az,
+		})),
+		intents.NewHandlers(intents.New(intents.Deps{
+			Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
+			Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
+			Tx: d.Tx,
+		})),
+		oauth.NewHandlers(oauth.New(oauth.Deps{
+			Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
+			Sellers: sellersRepo, Authz: az, Registry: registry,
+		})),
+		orgs.NewHandlers(orgs.New(orgs.Deps{
+			Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
+		})),
+		sellers.NewHandlers(sellers.New(sellers.Deps{
+			Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+		})),
+		wallets.NewHandlers(wallets.New(wallets.Deps{
+			Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo, Authz: az,
+		})),
+		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
+			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+		})),
+		webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
+			Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+			Trusted: trusted,
+		})),
+		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
+			Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+		})),
+		webhooks.NewHandlers(webhooks.New(webhooks.Deps{
+			Jobs: d.Jobs, Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo,
+			Authz: az, Registry: registry, Tx: d.Tx,
+		})),
+	)
+
+	auth, err := resolve(d.IDX.Auth)
+	if err != nil {
+		return err
+	}
+	// Capture raw body before strict-server decoding so webhook handlers see
+	// the exact bytes for signature verification.
+	openapi.Mount(r, srv, auth, httpserver.CaptureRawBody("/webhooks/"))
+	return nil
 }

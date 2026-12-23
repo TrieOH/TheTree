@@ -1,0 +1,39 @@
+{
+  "id": 9000000022,
+  "payment_id": 9000000009,
+  "amount": 20,
+  "metadata": {
+    "status_detail": null
+  },
+  "source": {
+    "id": "9000000002",
+    "name": "mCRB TeWr eVst",
+    "type": "collector"
+  },
+  "date_created": "2026-12-23T19:42:44.219-04:00",
+  "expiration_date": null,
+  "unique_sequence_number": null,
+  "refund_mode": "standard",
+  "adjustment_amount": 0,
+  "status": "approved",
+  "reason": null,
+  "labels": [],
+  "amount_refunded_to_payer": 20.2,
+  "additional_data": null,
+  "e2e_id": null,
+  "request_id": "5f308be2-98a6-41cd-b1d1-b4ae09bee2d5",
+  "charges_details": [
+    {
+      "id": "9000000009-001",
+      "amount": 0.2,
+      "external_charge_id": "01MAJMHD4YFSB47ETDEKFD524H"
+    },
+    {
+      "id": "9000000009-002",
+      "amount": 0.6,
+      "external_charge_id": "01MAJMHD4YSEKA64KH8J1ZFQ06"
+    }
+  ],
+  "partition_details": [],
+  "transaction_references": []
+}

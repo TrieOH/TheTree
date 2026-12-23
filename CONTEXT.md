@@ -126,6 +126,14 @@ A tenant's URL that Payssage sends payment events to.
 **Webhook delivery**:
 One try at sending one event to one endpoint. The delivery row is the truth about whether it arrived.
 
+**Test mode**:
+A whole Payssage server for local development, CI and tests: every provider address is a fake. Never on in production.
+_Avoid_: sandbox, which is about one wallet
+
+**Fake provider**:
+An HTTP server that answers like a provider's API, so Payssage's real provider code runs against it.
+_Avoid_: mock
+
 ## Informd
 
 **Form**:

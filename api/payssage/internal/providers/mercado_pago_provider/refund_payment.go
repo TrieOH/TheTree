@@ -52,7 +52,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 
 	// MP requires X-Idempotency-Key on refunds (error 4292 otherwise).
 	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
-		p.baseURL+"/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
+		p.cfg.MpAPIURL+"/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
 	if err != nil {
 		return nil, fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

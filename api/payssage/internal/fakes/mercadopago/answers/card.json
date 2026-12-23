@@ -1,0 +1,202 @@
+{
+  "id": 9000000009,
+  "date_created": "2026-12-23T19:42:15.232-04:00",
+  "date_approved": "2026-12-23T19:42:15.557-04:00",
+  "date_last_updated": "2026-12-23T19:42:15.557-04:00",
+  "date_of_expiration": null,
+  "money_release_date": "2026-12-23T19:42:15.557-04:00",
+  "money_release_status": "released",
+  "operation_type": "regular_payment",
+  "issuer_id": "12749",
+  "payment_method_id": "master",
+  "payment_type_id": "credit_card",
+  "payment_method": {
+    "id": "master",
+    "type": "credit_card",
+    "issuer_id": "12749",
+    "data": {
+      "routing_data": {
+        "merchant_account_id": "103"
+      }
+    }
+  },
+  "status": "approved",
+  "status_detail": "accredited",
+  "currency_id": "BRL",
+  "description": "Student ticket",
+  "live_mode": false,
+  "sponsor_id": null,
+  "authorization_code": "301299",
+  "money_release_schema": null,
+  "taxes_amount": 0,
+  "counter_currency": null,
+  "brand_id": null,
+  "shipping_amount": 0,
+  "build_version": "3.194.0-rc-1",
+  "idempotency_key": "idempotencyKeyPostPay_4f46b601-1331-4e00-b0fb-acb7e090cc46_9000000000000001",
+  "pos_id": null,
+  "store_id": null,
+  "integrator_id": null,
+  "platform_id": null,
+  "corporation_id": null,
+  "charges_execution_info": {
+    "internal_execution": {
+      "date": "2026-12-23T19:42:15.212-04:00",
+      "execution_id": "01MAJMHD3EK8A6KRFB1TYCMKJZ"
+    }
+  },
+  "payer": {
+    "identification": {
+      "number": "32659430",
+      "type": "DNI"
+    },
+    "entity_type": null,
+    "phone": {
+      "number": null,
+      "extension": null,
+      "area_code": null
+    },
+    "last_name": null,
+    "id": "9000000010",
+    "type": null,
+    "first_name": null,
+    "email": "buyer@example.com"
+  },
+  "collector_id": 9000000002,
+  "marketplace_owner": null,
+  "metadata": {},
+  "additional_info": {
+    "nsu_processadora": "30121999",
+    "iso_response_code": "00",
+    "tracking_id": "platform:v1-whitelabel,so:ALL,type:N/A,security:none"
+  },
+  "order": {},
+  "external_reference": "intent-1",
+  "transaction_amount": 50,
+  "transaction_amount_refunded": 0,
+  "coupon_amount": 0,
+  "differential_pricing_id": null,
+  "financing_group": null,
+  "deduction_schema": null,
+  "installments": 1,
+  "transaction_details": {
+    "payment_method_reference_id": null,
+    "acquirer_reference": null,
+    "net_received_amount": 46,
+    "total_paid_amount": 50.5,
+    "overpaid_amount": 0,
+    "external_resource_url": null,
+    "installment_amount": 50.5,
+    "financial_institution": null,
+    "payable_deferral_period": null
+  },
+  "fee_details": [
+    {
+      "type": "mercadopago_fee",
+      "amount": 1.5,
+      "fee_payer": "collector"
+    },
+    {
+      "type": "application_fee",
+      "amount": 2.5,
+      "fee_payer": "collector"
+    }
+  ],
+  "charges_details": [
+    {
+      "id": "9000000009-001",
+      "name": "processing_fee",
+      "type": "fee",
+      "accounts": {
+        "from": "payer",
+        "to": "mp"
+      },
+      "client_id": 0,
+      "date_created": "2026-12-23T19:42:15.236-04:00",
+      "last_updated": "2026-12-23T19:42:15.236-04:00",
+      "amounts": {
+        "original": 0.5,
+        "refunded": 0
+      },
+      "metadata": {
+        "source": "proc-svc-charges",
+        "source_detail": "processing_fee_payer_charge"
+      },
+      "reserve_id": null,
+      "refund_charges": [],
+      "external_charge_id": "01MAJMHD4YFSB47ETDEKFD524H",
+      "update_charges": []
+    },
+    {
+      "id": "9000000009-002",
+      "name": "mercadopago_fee",
+      "type": "fee",
+      "accounts": {
+        "from": "collector",
+        "to": "mp"
+      },
+      "client_id": 0,
+      "date_created": "2026-12-23T19:42:15.236-04:00",
+      "last_updated": "2026-12-23T19:42:15.236-04:00",
+      "amounts": {
+        "original": 1.5,
+        "refunded": 0
+      },
+      "metadata": {
+        "reason": "",
+        "source": "proc-svc-charges",
+        "source_detail": "processing_fee_charge"
+      },
+      "reserve_id": null,
+      "refund_charges": [],
+      "external_charge_id": "01MAJMHD4YSEKA64KH8J1ZFQ06",
+      "rate": 2.99,
+      "base_amount": 50,
+      "update_charges": []
+    }
+  ],
+  "captured": true,
+  "binary_mode": false,
+  "call_for_authorize_id": null,
+  "statement_descriptor": "Mercadopago*fake",
+  "card": {
+    "id": null,
+    "first_six_digits": "548083",
+    "last_four_digits": "3311",
+    "expiration_month": 11,
+    "expiration_year": 2030,
+    "date_created": "2026-12-23T19:42:15.000-04:00",
+    "date_last_updated": "2026-12-23T19:42:15.000-04:00",
+    "country": "BRA",
+    "tags": [
+      "credit",
+      "debit"
+    ],
+    "cardholder": {
+      "name": "APRO",
+      "identification": {
+        "number": "12345678909",
+        "type": "CPF"
+      }
+    }
+  },
+  "notification_url": "https://payssage.example.com/hook",
+  "refunds": [],
+  "processing_mode": "aggregator",
+  "merchant_account_id": null,
+  "merchant_number": null,
+  "acquirer_reconciliation": [],
+  "point_of_interaction": {
+    "type": "UNSPECIFIED",
+    "business_info": {
+      "unit": "online_payments",
+      "sub_unit": "default",
+      "branch": "Merchant Services"
+    },
+    "transaction_data": {}
+  },
+  "accounts_info": null,
+  "release_info": null,
+  "tags": null,
+  "tenant_context": "mp"
+}

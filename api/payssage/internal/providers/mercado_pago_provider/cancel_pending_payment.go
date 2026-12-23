@@ -51,7 +51,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 		SetBody(body).
 		SetResult(&mpResp).
 		SetResultError(&mpErr).
-		Put(p.baseURL + "/v1/payments/" + providerData.TransactionID)
+		Put(p.cfg.MpAPIURL + "/v1/payments/" + providerData.TransactionID)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago cancel payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

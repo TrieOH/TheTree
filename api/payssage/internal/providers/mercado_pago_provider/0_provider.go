@@ -12,10 +12,6 @@ import (
 
 var _ ports.PaymentAbstractionLayer = (*Provider)(nil)
 
-// apiURL is MercadoPago's API. Tests point a Provider at an httptest server
-// instead.
-const apiURL = "https://api.mercadopago.com"
-
 type Provider struct {
 	cfg        config.MercadoPagoConfig
 	intents    ports.IntentRepo
@@ -23,7 +19,6 @@ type Provider struct {
 	sellers    ports.SellerRepo
 	wallets    ports.WalletRepo
 	httpClient *resty.Client
-	baseURL    string
 }
 
 func NewProvider(
@@ -44,6 +39,5 @@ func NewProvider(
 		sellers:    sellers,
 		wallets:    wallets,
 		httpClient: httpClient,
-		baseURL:    apiURL,
 	}
 }

@@ -167,7 +167,7 @@ func (p *Provider) fetchPayment(ctx context.Context, accessToken, paymentID stri
 		SetHeader("Authorization", "Bearer "+accessToken).
 		SetResult(&mpResp).
 		SetResultError(&mpErr).
-		Get(p.baseURL + "/v1/payments/" + paymentID)
+		Get(p.cfg.MpAPIURL + "/v1/payments/" + paymentID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: mercadopago fetch payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
