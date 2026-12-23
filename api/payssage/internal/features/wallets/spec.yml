@@ -138,8 +138,10 @@ paths:
       summary: Bind a collector to a wallet
       description: |
         Binds the wallet's payment collector (the provider account that
-        receives funds) after an OAuth connect. The actor must own the
-        wallet.
+        receives funds) after an OAuth connect. The collector must belong
+        to the wallet's organization, or to the same person when the
+        wallet is a personal one. The actor must own the wallet. To
+        change a wallet's collector, unbind the current one first.
       security:
         - bearerAuth: []
       parameters:
@@ -152,7 +154,7 @@ paths:
               $ref: '#/components/schemas/BindCollectorRequest'
             example:
               collector_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [insufficient-role, not-resource-owner, not-found]
+      x-problems: [insufficient-role, not-resource-owner, not-found, collector-revoked, wallet-has-collector]
       responses:
         '204':
           description: Collector bound
@@ -174,6 +176,24 @@ paths:
 
 components:
   schemas:
+    CollectorRevoked:
+      x-problem:
+        slug: collector-revoked
+        status: 409
+        title: Collector Revoked
+        description: "The collector's provider account was disconnected."
+        error: ErrCollectorRevoked
+        detail: "that collector's provider account was disconnected; connect it again and bind the new collector"
+
+    WalletHasCollector:
+      x-problem:
+        slug: wallet-has-collector
+        status: 409
+        title: Wallet Has Collector
+        description: "The wallet already has another collector."
+        error: ErrWalletHasCollector
+        detail: "this wallet already has another collector; unbind it first, then bind this one"
+
     Wallet:
       x-go-type: models.Wallet
       x-go-type-import:

@@ -96,7 +96,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 			})),
 			wallets.NewHandlers(wallets.New(wallets.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+				Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo, Authz: az,
 			})),
 			webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
 				Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,

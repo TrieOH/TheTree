@@ -41,11 +41,15 @@ func mapWallet(src sqlc.Wallet) models.Wallet {
 	}
 }
 
-func (repo *Repo) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) error {
-	return repo.dbe(repo.db(ctx).BindCollector(ctx, sqlc.BindCollectorParams{
+func (repo *Repo) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) (bool, error) {
+	n, err := repo.db(ctx).BindCollector(ctx, sqlc.BindCollectorParams{
 		ID:          walletID,
 		CollectorID: &collectorID,
-	}))
+	})
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return n == 1, nil
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Wallet) (*models.Wallet, error) {

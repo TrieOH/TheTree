@@ -14,9 +14,10 @@ import (
 )
 
 type Deps struct {
-	Wallets ports.WalletRepo
-	Orgs    ports.OrganizationRepo
-	Authz   *authz.Service
+	Wallets    ports.WalletRepo
+	Orgs       ports.OrganizationRepo
+	Collectors ports.CollectorRepo
+	Authz      *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -47,7 +48,36 @@ func (o *Operations) BindCollector(ctx context.Context, walletID, collectorID uu
 		return errs.ErrNotResourceOwner
 	}
 
-	return o.Wallets.BindCollector(ctx, walletID, collectorID)
+	collector, err := o.Collectors.GetByID(ctx, collectorID)
+	if err != nil {
+		return err
+	}
+	// Someone else's collector answers like a missing one, so its ID can't be
+	// checked for.
+	if !sameAccount(wallet, collector) {
+		return errs.ErrCollectorNotFound
+	}
+	if collector.RevokedAt != nil {
+		return errs.ErrCollectorRevoked
+	}
+
+	bound, err := o.Wallets.BindCollector(ctx, walletID, collectorID)
+	if err != nil {
+		return err
+	}
+	if !bound {
+		return errs.ErrWalletHasCollector
+	}
+	return nil
+}
+
+// sameAccount reports whether a wallet and a collector belong to the same
+// organization, or are both personal ones of the same person.
+func sameAccount(wallet *models.Wallet, collector *models.Collector) bool {
+	if wallet.OrganizationID == nil || collector.OrganizationID == nil {
+		return wallet.OrganizationID == nil && collector.OrganizationID == nil && wallet.OwnerID == collector.OwnerID
+	}
+	return *wallet.OrganizationID == *collector.OrganizationID
 }
 
 func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
