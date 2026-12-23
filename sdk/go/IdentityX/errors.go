@@ -97,7 +97,8 @@ func (e *InvalidDomainError) Error() string {
 // --------------------------------------------------------------------------
 
 // KeyNotFoundError is returned when the token's kid header has no matching
-// key in the JWKS, even after a forced refresh.
+// key in the JWKS, which is fetched again for an unknown kid at most once
+// every 30 seconds.
 type KeyNotFoundError struct {
 	Kid string
 }
