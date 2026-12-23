@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 	"uuid"
 
 	"payssage/errs"
@@ -20,6 +21,7 @@ import (
 	"payssage/ports"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
 )
 
@@ -80,6 +82,7 @@ func newPayments(t *testing.T) *payments {
 		Collectors: collectors.NewRepo(q),
 		Sellers:    sellers.NewRepo(q),
 		Authz:      authz.New(orgsRepo, walletsRepo),
+		Tx:         database.NewPGXTxRunner(pool),
 		Registry: providers.PaymentProviders{
 			Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: p.provider},
 		},
@@ -161,10 +164,10 @@ func (p *payments) request() models.CheckoutRequest {
 }
 
 // charge answers a checkout the way a provider does after creating a payment.
-func charge(status models.IntentStatus, transactionID string) func(context.Context, *models.Intent) error {
+func charge(status models.IntentStatus) func(context.Context, *models.Intent) error {
 	return func(_ context.Context, intent *models.Intent) error {
 		intent.Status = status
-		intent.ProviderData = json.RawMessage(`{"transaction_id":"` + transactionID + `"}`)
+		intent.ProviderData = json.RawMessage(`{"transaction_id":"42"}`)
 		return nil
 	}
 }
@@ -173,7 +176,7 @@ func charge(status models.IntentStatus, transactionID string) func(context.Conte
 // provider data yet, and the column takes no null.
 func TestCheckout_SavesTheIntentAndItsPayment(t *testing.T) {
 	p := newPayments(t)
-	p.provider.checkout = charge(models.IntentStatusPending, "42")
+	p.provider.checkout = charge(models.IntentStatusPending)
 
 	got, err := p.ops.Checkout(p.ctx, p.request())
 	if err != nil {
@@ -202,5 +205,190 @@ func TestCheckout_MarksARefusedIntentFailed(t *testing.T) {
 	}
 	if got.Status != models.IntentStatusFailed {
 		t.Errorf("status = %q, want failed", got.Status)
+	}
+}
+
+func (p *payments) orderRequest() models.CheckoutRequest {
+	req := p.request()
+	req.ExternalID = new("order-1")
+	return req
+}
+
+// One order is charged once, however many times its checkout is retried
+// while its payment is open or paid.
+func TestCheckout_RetryReturnsTheSameIntent(t *testing.T) {
+	for _, status := range []models.IntentStatus{
+		models.IntentStatusPending, models.IntentStatusProcessing, models.IntentStatusSucceeded,
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			p := newPayments(t)
+			charges := 0
+			p.provider.checkout = func(ctx context.Context, intent *models.Intent) error {
+				charges++
+				return charge(status)(ctx, intent)
+			}
+			first, err := p.ops.Checkout(p.ctx, p.orderRequest())
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := p.ops.Checkout(p.ctx, p.orderRequest())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if second.ID != first.ID || charges != 1 {
+				t.Errorf("retry gave intent %s after %d charges, want %s after 1", second.ID, charges, first.ID)
+			}
+		})
+	}
+}
+
+// An order whose payment didn't go through, or was given back, can be paid
+// again.
+func TestCheckout_NewAttemptAfterAFinishedOne(t *testing.T) {
+	for _, status := range []models.IntentStatus{
+		models.IntentStatusRejected, models.IntentStatusCancelled, models.IntentStatusFailed, models.IntentStatusRefunded,
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			p := newPayments(t)
+			p.provider.checkout = charge(status)
+			first, err := p.ops.Checkout(p.ctx, p.orderRequest())
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := p.ops.Checkout(p.ctx, p.orderRequest())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if second.ID == first.ID {
+				t.Error("the finished intent was returned, want a new one")
+			}
+		})
+	}
+}
+
+// When the provider's answer is lost, a retry sends the same intent, whose
+// id is the provider's idempotency key. Even a refusal leaves it open, as
+// the lost attempt may have charged.
+func TestCheckout_RetryAfterALostAnswerSendsTheSameIntent(t *testing.T) {
+	p := newPayments(t)
+	var sent []uuid.UUID
+	answers := []error{errs.ErrProviderRequestFailed, &errs.ProviderError{Status: 400}, nil}
+	p.provider.checkout = func(ctx context.Context, intent *models.Intent) error {
+		answer := answers[len(sent)]
+		sent = append(sent, intent.ID)
+		if answer != nil {
+			return answer
+		}
+		return charge(models.IntentStatusSucceeded)(ctx, intent)
+	}
+
+	for range 2 {
+		_, err := p.ops.Checkout(p.ctx, p.orderRequest())
+		if err == nil {
+			t.Fatal("want the provider's error")
+		}
+	}
+	got, err := p.ops.Checkout(p.ctx, p.orderRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent[1] != sent[0] || sent[2] != sent[0] || got.Status != models.IntentStatusSucceeded {
+		t.Errorf("sent intents %v and got %s, want one intent, succeeded", sent, got.Status)
+	}
+}
+
+func TestCheckout_ExternalIDInUse(t *testing.T) {
+	p := newPayments(t)
+	p.provider.checkout = charge(models.IntentStatusPending)
+	first, err := p.ops.Checkout(p.ctx, p.orderRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other := p.orderRequest()
+	other.AmountCents++
+	_, err = p.ops.Checkout(p.ctx, other)
+	var inUse *errs.ExternalIDInUseError
+	if !errors.As(err, &inUse) || inUse.IntentID != first.ID {
+		t.Fatalf("err = %v, want external-id-in-use for %s", err, first.ID)
+	}
+}
+
+// Without an external id there is nothing to match a retry by.
+func TestCheckout_NoExternalID(t *testing.T) {
+	p := newPayments(t)
+	p.provider.checkout = charge(models.IntentStatusPending)
+	first, err := p.ops.Checkout(p.ctx, p.request())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := p.ops.Checkout(p.ctx, p.request())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID == first.ID {
+		t.Error("two checkouts without an external id shared an intent")
+	}
+}
+
+// A checkout that arrives while another one of the same order is still
+// saving its intent waits for it, and then uses that intent.
+func TestCheckout_WaitsForASimultaneousOne(t *testing.T) {
+	p := newPayments(t)
+	p.provider.checkout = charge(models.IntentStatusSucceeded)
+	req := p.orderRequest()
+
+	var first *models.Intent
+	second := make(chan *models.Intent, 1)
+	err := p.ops.Tx.WithinTx(p.ctx, func(ctx context.Context) error {
+		err := p.repo.LockExternalID(ctx, p.walletID, *req.ExternalID)
+		if err != nil {
+			return err
+		}
+		first, err = p.repo.Create(ctx, models.Intent{
+			ID: uuid.NewV7(), WalletID: p.walletID, SellerID: p.sellerID, AmountCents: req.AmountCents, Currency: req.Currency,
+			Provider: "mercadopago", Status: models.IntentStatusPending, ProviderData: json.RawMessage(`{}`), ExternalID: req.ExternalID,
+		})
+		if err != nil {
+			return err
+		}
+
+		go func() {
+			got, err := p.ops.Checkout(p.ctx, req)
+			if err != nil {
+				t.Error(err)
+			}
+			second <- got
+		}()
+		select {
+		case <-second:
+			t.Error("the second checkout didn't wait for the first")
+			second <- nil
+		case <-time.After(300 * time.Millisecond):
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := <-second; got == nil || got.ID != first.ID {
+		t.Errorf("the second checkout got %v, want intent %s", got, first.ID)
+	}
+}
+
+// A refusal must not undo a payment that a retry or a webhook recorded.
+func TestFailUncharged_KeepsARecordedPayment(t *testing.T) {
+	p := newPayments(t)
+	charged := p.saved(t, models.IntentStatusPending, `{"transaction_id":"42"}`)
+	err := p.repo.FailUncharged(p.ctx, charged.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.repo.GetByID(p.ctx, charged.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != models.IntentStatusPending {
+		t.Errorf("status = %q, want pending", got.Status)
 	}
 }

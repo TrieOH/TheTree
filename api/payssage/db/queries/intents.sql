@@ -70,3 +70,23 @@ SELECT *
 FROM intents
 WHERE provider = @provider
   AND provider_data->>'transaction_id' = @transaction_id::text;
+
+-- name: LockIntentExternalID :exec
+-- Held until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended(@order_key::text, 0));
+
+-- name: GetActiveIntentByExternalID :one
+SELECT *
+FROM intents
+WHERE wallet_id = @wallet_id
+  AND external_id = @external_id::text
+  AND status IN ('pending', 'processing', 'succeeded')
+ORDER BY (status = 'succeeded') DESC, created_at DESC
+LIMIT 1;
+
+-- name: FailUnchargedIntent :exec
+UPDATE intents
+SET status = 'failed', updated_at = NOW()
+WHERE id = @id
+  AND status = 'pending'
+  AND provider_data->>'transaction_id' IS NULL;

@@ -13,6 +13,14 @@ type IntentRepo interface {
 	// MergeProviderData adds the patch's keys to the stored provider data and
 	// leaves the rest of the intent alone.
 	MergeProviderData(ctx context.Context, id uuid.UUID, patch json.RawMessage) (*models.Intent, error)
+	// LockExternalID makes transactions on one order take turns. The lock ends
+	// with the transaction.
+	LockExternalID(ctx context.Context, walletID uuid.UUID, externalID string) error
+	// GetActiveByExternalID finds the order's intent that is still open or paid.
+	GetActiveByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error)
+	// FailUncharged marks a pending intent failed, unless a payment was
+	// recorded on it in the meantime.
+	FailUncharged(ctx context.Context, id uuid.UUID) error
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error)
 	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error)

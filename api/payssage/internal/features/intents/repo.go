@@ -93,6 +93,19 @@ func (repo *Repo) GetByProviderTransactionID(ctx context.Context, provider strin
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 
+func (repo *Repo) LockExternalID(ctx context.Context, walletID uuid.UUID, externalID string) error {
+	return repo.dbe(repo.db(ctx).LockIntentExternalID(ctx, walletID.String()+":"+externalID))
+}
+
+func (repo *Repo) GetActiveByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).GetActiveIntentByExternalID(ctx, sqlc.GetActiveIntentByExternalIDParams{WalletID: walletID, ExternalID: externalID})
+	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) FailUncharged(ctx context.Context, id uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).FailUnchargedIntent(ctx, id))
+}
+
 func (repo *Repo) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByOrg(ctx, &orgID)
 	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
