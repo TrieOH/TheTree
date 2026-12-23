@@ -10,6 +10,10 @@ SELECT * FROM service_keys WHERE environment_id = @environment_id ORDER BY creat
 UPDATE service_keys SET revoked_at = coalesce(revoked_at, now())
 WHERE id = @id AND environment_id = @environment_id;
 
+-- name: DeleteRevokedServiceKey :execrows
+DELETE FROM service_keys
+WHERE id = @id AND environment_id = @environment_id AND revoked_at IS NOT NULL;
+
 -- name: GetActiveKeyID :one
 SELECT id FROM service_keys WHERE lookup_hash = @lookup_hash AND revoked_at IS NULL;
 

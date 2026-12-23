@@ -84,7 +84,7 @@ func send(ctx context.Context, method, target string, header http.Header, body i
 	req.Header = header
 	res, err := httpClient.Do(req)
 	if err != nil {
-		return err
+		return &unreachableError{req.URL.Scheme + "://" + req.URL.Host, err}
 	}
 	defer func() { _ = res.Body.Close() }()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
@@ -108,7 +108,11 @@ func problem(res *http.Response, body []byte) error {
 	var p struct{ Detail string }
 	err := json.Unmarshal(body, &p)
 	if err != nil || p.Detail == "" {
-		p.Detail = fmt.Sprintf("%s answered %s", res.Request.URL.Host, res.Status)
+		p.Detail = fmt.Sprintf("WSPR couldn't answer: %s from %s", res.Status, res.Request.URL.Host)
+		said := strings.TrimSpace(string(body)) // a proxy or Cloudflare, not WSPR
+		if said != "" && len(said) < 200 && !strings.ContainsAny(said, "<\n") {
+			p.Detail += "\n  It said: " + said
+		}
 	}
 	return &ProblemError{Status: res.StatusCode, Detail: p.Detail}
 }

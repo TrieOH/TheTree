@@ -19,7 +19,8 @@ import (
 	"golang.org/x/term"
 )
 
-const adminUsage = `usage:
+const usage = `usage:
+  migrate                 create or update the database's tables
   admin create            make the super admin (only once)
   admin reset-password    set a new password and end every session`
 
@@ -27,7 +28,7 @@ var errPasswordsDiffer = errors.New("the passwords are different")
 
 func runAdmin(ctx context.Context, args []string) error {
 	if len(args) != 1 || (args[0] != "create" && args[0] != "reset-password") {
-		return errors.New(adminUsage)
+		return errors.New(usage)
 	}
 	cfg := libconfig.Load[config.Config]()
 	pool, err := database.SetupDB(ctx, libconfig.DBConnectionConfig(cfg.Postgres), problems.Constraints())

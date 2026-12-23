@@ -55,6 +55,14 @@ func (r *Repo) Revoke(ctx context.Context, environmentID, keyID uuid.UUID) error
 	return r.dbe(err)
 }
 
+func (r *Repo) DeleteRevoked(ctx context.Context, environmentID, keyID uuid.UUID) error {
+	n, err := r.db(ctx).DeleteRevokedServiceKey(ctx, sqlc.DeleteRevokedServiceKeyParams{ID: keyID, EnvironmentID: environmentID})
+	if err == nil && n == 0 {
+		return errs.ErrServiceKeyNotFound
+	}
+	return r.dbe(err)
+}
+
 func (r *Repo) FindActive(ctx context.Context, lookupHash []byte) (uuid.UUID, error) {
 	id, err := r.db(ctx).GetActiveKeyID(ctx, lookupHash)
 	return id, r.dbe(err, errs.ErrInvalidServiceKey)

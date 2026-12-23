@@ -73,7 +73,7 @@
 		"OTEL_SERVICE_NAME": "informd-container",
 	},
 	// The rest (its database, its IdentityX key, its Grafana token) comes from WSPR when the container starts: the prod environment of its informd project.
-	// This key opens it: `wspr keys create`, then `wrangler secret put WSPR_KEY`.
+	// This key opens it: `wspr create key`, then `wrangler secret put WSPR_KEY`.
 	"secrets": {
 		"required": [
 			"WSPR_KEY",

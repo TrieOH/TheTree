@@ -1,0 +1,17 @@
+Using more than one WSPR, or more than one login.
+
+A profile is a WSPR's address, your login there and the project you're using.
+Your first login makes one. Most people never need another.
+
+Add one and log in:
+  wspr profile add local http://localhost:8084
+  wspr login
+
+Switch between them:
+  wspr profile
+  wspr profile local
+
+Use another one just once:
+  wspr list --profile local
+
+With more than one, commands say which profile they used.
