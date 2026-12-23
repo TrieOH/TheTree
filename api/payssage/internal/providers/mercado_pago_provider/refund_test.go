@@ -23,7 +23,7 @@ func refundTestIntent(walletID uuid.UUID) *models.Intent {
 
 // TestRefund_SendsFullRefund pins the refund op: it POSTs to the MP refunds
 // endpoint with the seller token + idempotency key and an empty body (full
-// refund — no amount in v1), records the refund object in provider_data, and
+// refund — no amount in v1), returns the refund object to merge into provider_data, and
 // leaves the intent status untouched (the payment.refunded webhook confirms).
 func TestRefund_SendsFullRefund(t *testing.T) {
 	walletID := uuid.New()
@@ -31,7 +31,7 @@ func TestRefund_SendsFullRefund(t *testing.T) {
 	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
 
 	intent := refundTestIntent(walletID)
-	err := p.Refund(context.Background(), intent)
+	patch, err := p.Refund(context.Background(), intent)
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}
@@ -52,9 +52,9 @@ func TestRefund_SendsFullRefund(t *testing.T) {
 		t.Errorf("intent status = %q, want succeeded (webhook confirms the flip)", intent.Status)
 	}
 	var got models.MercadoPagoIntentData
-	err = json.Unmarshal(intent.ProviderData, &got)
+	err = json.Unmarshal(patch, &got)
 	if err != nil {
-		t.Fatalf("unmarshal provider data: %v", err)
+		t.Fatalf("unmarshal the refund data: %v", err)
 	}
 	if got.RefundID == nil || *got.RefundID != "987654321" {
 		t.Errorf("refund_id = %v, want 987654321", got.RefundID)
@@ -76,7 +76,7 @@ func TestRefund_NoTransactionIDConflicts(t *testing.T) {
 	// Valid provider_data JSON but no transaction id — the real pre-checkout
 	// shape for an intent that never reached the provider.
 	intent.ProviderData = json.RawMessage(`{}`)
-	err := p.Refund(context.Background(), intent)
+	_, err := p.Refund(context.Background(), intent)
 	if !errors.Is(err, errs.ErrNoTransactionToRefund) {
 		t.Fatalf("expected conflict for missing transaction id, got %v", err)
 	}
@@ -93,7 +93,7 @@ func TestRefund_RevokedSellerConflicts(t *testing.T) {
 	mp := newMP(t, created("{}"))
 	p := newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
 
-	err := p.Refund(context.Background(), refundTestIntent(walletID))
+	_, err := p.Refund(context.Background(), refundTestIntent(walletID))
 	if !errors.As(err, new(*errs.SellerRevokedError)) {
 		t.Fatalf("expected conflict for revoked seller, got %v", err)
 	}

@@ -354,7 +354,7 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, errs.ErrProviderNotImplemented
 	}
 
-	err = provider.Refund(ctx, intent)
+	refund, err := provider.Refund(ctx, intent)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error refunding payment",
 			slog.String("provider", intent.Provider),
@@ -364,12 +364,9 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	updated, err := o.Intents.Update(ctx, *intent)
-	if err != nil {
-		return nil, err
-	}
-
-	return updated, nil
+	// Only the refund's fields: the payment.refunded webhook may have
+	// updated the intent since it was read above.
+	return o.Intents.MergeProviderData(ctx, intent.ID, refund)
 }
 
 // TestmodeRefundIntent simulates a provider refund (only when TestMode is on, and

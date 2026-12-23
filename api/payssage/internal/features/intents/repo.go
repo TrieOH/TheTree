@@ -2,6 +2,7 @@ package intents
 
 import (
 	"context"
+	"encoding/json"
 	"payssage/errs"
 	"payssage/internal/sqlc"
 	"payssage/models"
@@ -105,6 +106,11 @@ func (repo *Repo) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.
 func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByWallet(ctx, walletID)
 	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) MergeProviderData(ctx context.Context, id uuid.UUID, patch json.RawMessage) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).MergeIntentProviderData(ctx, sqlc.MergeIntentProviderDataParams{ID: id, Patch: patch})
+	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 
 func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.Intent, error) {
