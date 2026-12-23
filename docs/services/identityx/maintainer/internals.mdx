@@ -45,7 +45,7 @@ When something fails, the code returns a named error from `errs/`. `internal/pro
 | `internal/app` | The wiring: `build.go` builds every part, `auth.go` and `auth_guard.go` add the checks above. |
 | `internal/features/<name>` | One folder per feature: `spec.yml` (its routes and problems), `handlers.go`, `operations.go`, `repo.go`. |
 | `internal/authz` | The access check and the `platform-only` scope. |
-| `internal/keys` | Signing and encryption keys: creating, rotating, retiring. |
+| `internal/keys` | Signing keys: creating, rotating, retiring. |
 | `internal/tokens` | Access and refresh tokens, and the single-use tokens in emails. |
 | `internal/setup` | Whether the first setup is done. |
 | `internal/emails`, `internal/jobs` | Email content and the background jobs. |

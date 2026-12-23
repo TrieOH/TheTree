@@ -24,7 +24,6 @@ Rules:
 | 13 | Libs | Webhook HMAC into `lib/go/crypto` | S | 3 hand-rolled `hmac.New` (payssage MP verify, payssage deliver, univents receive) | — |
 | 14 | Libs | `aws-sdk-go-v2` → `minio-go` | M | 18 module lines for the S3 calls in `lib/go/objectstorage` | — |
 | 15 | Libs | Config: print env errors one per line | XS | `env` already collects them all, but they come out as one unreadable line | — |
-| 16 | Backend | Revisit ADR-0006 (per-project encryption keys with no consumer) | M | Could delete a whole module; a decision first | — |
 | 17 | Backend | Audit 30 `nolint` and 36 TODO/FIXME | XS | Dead suppressions and stale comments (many TODOs are rows 1 and 6) | — |
 | 19 | CI | Drop the testcontainers fallback from `ts/kit/testdb` | S | CI and `just test-all` use the shared test database (`tools/test-db.sh`) now; only plain `go test` without `TEST_DATABASE_URL` still needs it, and it pulls in ~26 indirect modules | — |
 | 20 | CI | OpenAPI spec linting | S | The specs are the contract for oapi-codegen and orval | — |

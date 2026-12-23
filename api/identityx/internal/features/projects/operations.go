@@ -24,7 +24,7 @@ import (
 
 type Deps struct {
 	// Keys owns the Key-lifecycle: project creation crosses its Ensure
-	// seam so every project ships with signing and encryption keys.
+	// seam so every project ships with a signing key.
 	Keys     *keys.Manager
 	Projects ports.ProjectRepo
 	// Orgs answers for a project inside an organization: who owns it,
@@ -92,9 +92,8 @@ func (o *Operations) CreateProject(ctx context.Context, in models.CreateProjectI
 			return err
 		}
 
-		// The Key-lifecycle module provisions the project's signing and
-		// encryption keys inside the same tx, so every project ships with
-		// keys.
+		// The Key-lifecycle module provisions the project's signing key
+		// inside the same tx, so every project ships with one.
 		err = o.Keys.Ensure(ctx, &created.ID)
 		if err != nil {
 			return err

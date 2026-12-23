@@ -20,8 +20,8 @@ import (
 )
 
 // TestCreateOrgProjectRealDB pins org project creation against a real
-// Postgres (testcontainers): the project ships with signing and encryption
-// keys in the same transaction, belongs to the org's owner, and gets no
+// Postgres (testcontainers): the project ships with its signing key
+// in the same transaction, belongs to the org's owner, and gets no
 // member rows, since org members reach it through their org role.
 func TestCreateOrgProjectRealDB(t *testing.T) {
 	pool := testdb.Postgres(t, "../../../db/migrations")
@@ -89,14 +89,12 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 		t.Fatalf("CreateProject: %v", err)
 	}
 
-	for _, typ := range []models.CryptoKeyType{models.SigningCryptoKeyType, models.EncryptionCryptoKeyType} {
-		key, err := r.CryptoKeys.GetActive(ctx, typ, &created.ID)
-		if err != nil {
-			t.Fatalf("project %s has no active %s key after org creation: %v", created.ID, typ, err)
-		}
-		if key.ExpiresAt == nil {
-			t.Fatalf("%s key has no expiry — the Key-lifecycle module must stamp a lifetime", typ)
-		}
+	key, err := r.CryptoKeys.GetActive(ctx, models.SigningCryptoKeyType, &created.ID)
+	if err != nil {
+		t.Fatalf("project %s has no active signing key after org creation: %v", created.ID, err)
+	}
+	if key.ExpiresAt == nil {
+		t.Fatal("signing key has no expiry — the Key-lifecycle module must stamp a lifetime")
 	}
 
 	if created.OrganizationID == nil || *created.OrganizationID != org.ID {

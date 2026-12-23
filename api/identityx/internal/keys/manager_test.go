@@ -124,7 +124,7 @@ func projectsWith(ids ...uuid.UUID) []models.Project {
 
 // ── Ensure: creation ─────────────────────────────────────────────────────
 
-func TestEnsureCreatesBothTypesWhenMissing(t *testing.T) {
+func TestEnsureCreatesTheKeyWhenMissing(t *testing.T) {
 	f := newFixture(t)
 	scope := new(uuid.New())
 
