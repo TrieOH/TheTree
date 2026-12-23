@@ -161,6 +161,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		Sandbox:       wallet.Sandbox,
 		Provider:      seller.Provider,
 		Status:        models.IntentStatusPending,
+		ProviderData:  json.RawMessage(`{}`), // the column is NOT NULL
 		Metadata:      payload.Metadata,
 		ExternalID:    payload.ExternalID,
 		ExternalGroup: payload.ExternalGroup,

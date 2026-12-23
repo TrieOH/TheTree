@@ -3,9 +3,11 @@ package intents_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"uuid"
 
+	"payssage/errs"
 	"payssage/internal/authz"
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/intents"
@@ -25,7 +27,12 @@ import (
 type scriptedProvider struct {
 	ports.PaymentAbstractionLayer
 
-	refund func(ctx context.Context, intent *models.Intent) (json.RawMessage, error)
+	checkout func(ctx context.Context, intent *models.Intent) error
+	refund   func(ctx context.Context, intent *models.Intent) (json.RawMessage, error)
+}
+
+func (p *scriptedProvider) Checkout(ctx context.Context, intent *models.Intent, _ json.RawMessage) error {
+	return p.checkout(ctx, intent)
 }
 
 func (p *scriptedProvider) Refund(ctx context.Context, intent *models.Intent) (json.RawMessage, error) {
@@ -146,5 +153,54 @@ func TestUpdate_KeepsProviderDataWrittenSinceTheRead(t *testing.T) {
 	data := providerData(t, got)
 	if data.RefundID == nil || data.TransactionID != "42" {
 		t.Errorf("provider_data = %s, want the refund id kept", got.ProviderData)
+	}
+}
+
+func (p *payments) request() models.CheckoutRequest {
+	return models.CheckoutRequest{WalletID: p.walletID, SellerID: p.sellerID, Currency: "BRL", AmountCents: 1000}
+}
+
+// charge answers a checkout the way a provider does after creating a payment.
+func charge(status models.IntentStatus, transactionID string) func(context.Context, *models.Intent) error {
+	return func(_ context.Context, intent *models.Intent) error {
+		intent.Status = status
+		intent.ProviderData = json.RawMessage(`{"transaction_id":"` + transactionID + `"}`)
+		return nil
+	}
+}
+
+// Checkout saves the intent before the provider answers, when it has no
+// provider data yet, and the column takes no null.
+func TestCheckout_SavesTheIntentAndItsPayment(t *testing.T) {
+	p := newPayments(t)
+	p.provider.checkout = charge(models.IntentStatusPending, "42")
+
+	got, err := p.ops.Checkout(p.ctx, p.request())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != models.IntentStatusPending || providerData(t, got).TransactionID != "42" {
+		t.Errorf("intent = %s %s, want pending with the payment's id", got.Status, got.ProviderData)
+	}
+}
+
+func TestCheckout_MarksARefusedIntentFailed(t *testing.T) {
+	p := newPayments(t)
+	var id uuid.UUID
+	p.provider.checkout = func(_ context.Context, intent *models.Intent) error {
+		id = intent.ID
+		return &errs.ProviderError{Provider: "mercadopago", Status: 400, Message: "bad token"}
+	}
+
+	_, err := p.ops.Checkout(p.ctx, p.request())
+	if !errors.As(err, new(*errs.ProviderError)) {
+		t.Fatalf("err = %v, want the provider's", err)
+	}
+	got, err := p.repo.GetByID(p.ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != models.IntentStatusFailed {
+		t.Errorf("status = %q, want failed", got.Status)
 	}
 }
