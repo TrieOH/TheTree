@@ -328,12 +328,12 @@ func TestReceive_LateApprovalWithoutStockDefersRefund(t *testing.T) {
 	h := newHarness(t)
 	intentID := uuid.New()
 	purchaseID := uuid.New()
-	regID := uuid.New()
+	regID := new(uuid.New())
 	itemID := uuid.New()
 	p := purchase(purchaseID, intentID, models.PurchaseStatusExpired)
 	items := []models.PurchaseItem{{
 		ID: uuid.New(), PurchaseID: purchaseID, ItemType: models.PurchaseItemTypeTicket,
-		ItemID: itemID, Quantity: 2, RegistrationID: &regID,
+		ItemID: itemID, Quantity: 2, RegistrationID: regID,
 	}}
 
 	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)

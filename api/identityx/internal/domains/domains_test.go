@@ -39,8 +39,8 @@ func TestNormalize(t *testing.T) {
 }
 
 func TestRegisterEmptyIsNoDomain(t *testing.T) {
-	blank := "  "
-	for _, in := range []*string{nil, &blank} {
+	blank := new("  ")
+	for _, in := range []*string{nil, blank} {
 		d, tok, err := Register(in)
 		if d != nil || tok != nil || err != nil {
 			t.Fatalf("Register(%v) = %v, %v, %v; want nils", in, d, tok, err)

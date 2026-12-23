@@ -93,8 +93,8 @@ func (r *Repo) Get(ctx context.Context, scope models.ProfileSchemaScope, project
 		if entry.notFoundErr != nil {
 			return nil, entry.notFoundErr
 		}
-		cp := *entry.schema
-		return &cp, nil
+		cp := new(*entry.schema)
+		return cp, nil
 	}
 
 	result, err := r.db(ctx).GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{
@@ -111,9 +111,9 @@ func (r *Repo) Get(ctx context.Context, scope models.ProfileSchemaScope, project
 		return nil, err
 	}
 
-	cp := *mapped
+	cp := new(*mapped)
 	r.mu.Lock()
-	r.cache[key] = cachedSchema{schema: &cp, expiresAt: now.Add(schemaCacheTTL)}
+	r.cache[key] = cachedSchema{schema: cp, expiresAt: now.Add(schemaCacheTTL)}
 	r.mu.Unlock()
 	return mapped, nil
 }

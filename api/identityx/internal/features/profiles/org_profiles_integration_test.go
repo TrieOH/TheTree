@@ -228,7 +228,7 @@ func TestHandleResolutionPublicProjectsAndAvailabilityRealDB(t *testing.T) {
 
 func (f *handleFixture) testByHandleFilter(t *testing.T) {
 	ctx := context.Background()
-	orgTrue, orgFalse := true, false
+	orgTrue, orgFalse := new(true), new(false)
 	gotActor, err := f.ops.GetProfileByHandle(ctx, f.actorHandle, nil)
 	if err != nil || gotActor.Kind != models.ProfileKindActor || gotActor.ActorID == nil || *gotActor.ActorID != f.ownerID {
 		t.Fatalf("actor lookup failed: %+v err=%v", gotActor, err)
@@ -237,11 +237,11 @@ func (f *handleFixture) testByHandleFilter(t *testing.T) {
 	if err != nil || gotPub.Kind != models.ProfileKindOrganization || gotPub.Name == nil || *gotPub.Name != "Public Labs" {
 		t.Fatalf("public org lookup failed: %+v err=%v", gotPub, err)
 	}
-	_, err = f.ops.GetProfileByHandle(ctx, f.actorHandle, &orgTrue)
+	_, err = f.ops.GetProfileByHandle(ctx, f.actorHandle, orgTrue)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("actor with organization=true want 404, got %v", err)
 	}
-	_, err = f.ops.GetProfileByHandle(ctx, "public-labs", &orgFalse)
+	_, err = f.ops.GetProfileByHandle(ctx, "public-labs", orgFalse)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("org with organization=false want 404, got %v", err)
 	}
@@ -249,16 +249,16 @@ func (f *handleFixture) testByHandleFilter(t *testing.T) {
 
 func (f *handleFixture) testPrivateOrgVisibility(t *testing.T) {
 	ctx := context.Background()
-	orgTrue := true
+	orgTrue := new(true)
 	_, err := f.ops.GetProfileByHandle(ctx, "secret-labs", nil)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("anon want 404, got %v", err)
 	}
-	_, err = f.ops.GetProfileByHandle(f.outsiderCtx, "secret-labs", &orgTrue)
+	_, err = f.ops.GetProfileByHandle(f.outsiderCtx, "secret-labs", orgTrue)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("outsider want 404, got %v", err)
 	}
-	gotPriv, err := f.ops.GetProfileByHandle(f.ownerCtx, "secret-labs", &orgTrue)
+	gotPriv, err := f.ops.GetProfileByHandle(f.ownerCtx, "secret-labs", orgTrue)
 	if err != nil || gotPriv.OrganizationID == nil || *gotPriv.OrganizationID != f.privOrgID {
 		t.Fatalf("member lookup failed: %+v err=%v", gotPriv, err)
 	}

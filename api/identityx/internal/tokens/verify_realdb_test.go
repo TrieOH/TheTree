@@ -75,9 +75,9 @@ func newRealDBVerifyEnv(t *testing.T) (*tokens.Manager, *models.UserTokensOutput
 		t.Fatalf("keysMgr.Ensure: %v", err)
 	}
 
-	email := "perf@trieoh.com"
+	email := new("perf@trieoh.com")
 	actor, err := actorsRepo.Register(ctx, models.Actor{
-		Email:        &email,
+		Email:        email,
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: new("test-hash"),
 		Type:         models.HumanActorType,
@@ -87,12 +87,12 @@ func newRealDBVerifyEnv(t *testing.T) (*tokens.Manager, *models.UserTokensOutput
 	}
 
 	// Seed 2,000 realistic blacklist rows so Postgres exercises index scans.
-	expires := time.Now().Add(24 * time.Hour)
+	expires := new(time.Now().Add(24 * time.Hour))
 	for range 2000 {
 		_, err := blRepo.Append(ctx, models.BlacklistEntry{
 			Type:      models.BlacklistEntryTypeToken,
 			Target:    uuid.New().String(),
-			ExpiresAt: &expires,
+			ExpiresAt: expires,
 		})
 		if err != nil {
 			t.Fatalf("seed blacklist: %v", err)
@@ -208,8 +208,8 @@ func BenchmarkVerifyRealDB(b *testing.B) {
 	if err != nil {
 		b.Fatalf("Ensure: %v", err)
 	}
-	email := "bench@trieoh.com"
-	actor, err := actorsRepo.Register(ctx, models.Actor{Email: &email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("test-hash"), Type: models.HumanActorType})
+	email := new("bench@trieoh.com")
+	actor, err := actorsRepo.Register(ctx, models.Actor{Email: email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("test-hash"), Type: models.HumanActorType})
 	if err != nil {
 		b.Fatalf("Register: %v", err)
 	}

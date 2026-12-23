@@ -236,13 +236,13 @@ func TestUpdateProjectMemberRoleAndLeaveGuards(t *testing.T) {
 func TestTransferAndDeleteProjectGuards(t *testing.T) {
 	t.Run("both or neither transfer targets rejected", func(t *testing.T) {
 		ops, _, ctx, project, target := newMemberOps(t, models.ProjectRoleOwner)
-		orgID := uuid.New()
+		orgID := new(uuid.New())
 		_, err := ops.TransferProject(ctx, models.TransferProjectInput{ProjectID: project.ID})
 		if !errors.Is(err, errs.ErrInvalidTransferTarget) {
 			t.Fatalf("neither: want ErrInvalidTransferTarget, got %v", err)
 		}
 		_, err = ops.TransferProject(ctx, models.TransferProjectInput{
-			ProjectID: project.ID, TargetOrganizationID: &orgID, TargetActorID: &target.ID,
+			ProjectID: project.ID, TargetOrganizationID: orgID, TargetActorID: &target.ID,
 		})
 		if !errors.Is(err, errs.ErrInvalidTransferTarget) {
 			t.Fatalf("both: want ErrInvalidTransferTarget, got %v", err)

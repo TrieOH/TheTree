@@ -37,12 +37,12 @@ func TestNotificationsCRUDAndFiltersRealDB(t *testing.T) {
 	r := testrepos.New(sqlc.New(pool))
 	ops := notifications.New(notifications.Deps{Notifications: r.Notifications})
 
-	emailA, emailB := "notif-a@trieoh.com", "notif-b@trieoh.com"
-	actorA, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &emailA, Type: models.HumanActorType})
+	emailA, emailB := new("notif-a@trieoh.com"), new("notif-b@trieoh.com")
+	actorA, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: emailA, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register actorA: %v", err)
 	}
-	actorB, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &emailB, Type: models.HumanActorType})
+	actorB, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: emailB, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register actorB: %v", err)
 	}
@@ -76,14 +76,14 @@ func assertNotificationListFilters(ctxA context.Context, t *testing.T, ops *noti
 		t.Fatalf("want 3 items and 3 unread, got %+v (err=%v)", list, err)
 	}
 
-	kindFilter := "org_invitation"
-	byKind, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Kind: &kindFilter})
+	kindFilter := new("org_invitation")
+	byKind, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Kind: kindFilter})
 	if err != nil || len(byKind.Items) != 2 || byKind.UnreadCount != 3 {
 		t.Fatalf("want 2 org_invitation items and total unread 3, got %+v (err=%v)", byKind, err)
 	}
 
-	lim, off := 1, 1
-	paged, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Limit: &lim, Offset: &off})
+	lim, off := new(1), new(1)
+	paged, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Limit: lim, Offset: off})
 	if err != nil || len(paged.Items) != 1 || paged.Items[0].ID != middleID {
 		t.Fatalf("expected middle item %s, got %+v (err=%v)", middleID, paged, err)
 	}
@@ -101,8 +101,8 @@ func assertNotificationReadTransitions(ctxA, ctxB context.Context, t *testing.T,
 		t.Fatalf("mark n1 read: got %+v (err=%v)", marked, err)
 	}
 
-	unreadOnly := true
-	unreadList, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Unread: &unreadOnly})
+	unreadOnly := new(true)
+	unreadList, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Unread: unreadOnly})
 	if err != nil || len(unreadList.Items) != 2 || unreadList.UnreadCount != 2 {
 		t.Fatalf("want 2 unread items, got %+v (err=%v)", unreadList, err)
 	}
@@ -111,7 +111,7 @@ func assertNotificationReadTransitions(ctxA, ctxB context.Context, t *testing.T,
 	if err != nil {
 		t.Fatalf("mark all read: %v", err)
 	}
-	afterAll, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Unread: &unreadOnly})
+	afterAll, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Unread: unreadOnly})
 	if err != nil || len(afterAll.Items) != 0 || afterAll.UnreadCount != 0 {
 		t.Fatalf("want 0 unread after read-all, got %+v (err=%v)", afterAll, err)
 	}

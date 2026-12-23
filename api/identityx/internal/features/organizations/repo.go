@@ -128,9 +128,9 @@ func (repo *Repo) AddMember(ctx context.Context, toCreate models.OrganizationMem
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Organization) (*models.Organization, error) {
 	q := repo.db(ctx)
-	ownerID := toCreate.OwnerID
+	ownerID := new(toCreate.OwnerID)
 	sqlcOrg, err := q.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
-		OwnerID:  &ownerID,
+		OwnerID:  ownerID,
 		Name:     toCreate.Name,
 		Metadata: toCreate.Metadata,
 	})
@@ -152,8 +152,8 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Organization) (*mo
 		return nil, mapHandleConflict(repo.dbe(err))
 	}
 
-	org := buildOrganization(sqlcOrg.ID, derefUUID(sqlcOrg.OwnerID), sqlcOrg.Name, profile.Handle, profile.PfpUrl, profile.Visibility, sqlcOrg.Metadata, sqlcOrg.CreatedAt, sqlcOrg.DeletedAt)
-	return &org, nil
+	org := new(buildOrganization(sqlcOrg.ID, derefUUID(sqlcOrg.OwnerID), sqlcOrg.Name, profile.Handle, profile.PfpUrl, profile.Visibility, sqlcOrg.Metadata, sqlcOrg.CreatedAt, sqlcOrg.DeletedAt))
+	return org, nil
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Organization, error) {
@@ -176,8 +176,8 @@ func (repo *Repo) Update(ctx context.Context, in models.UpdateOrganizationInput)
 	if in.Slug != nil || in.Visibility != nil || in.PfpURL != nil {
 		var vis *string
 		if in.Visibility != nil {
-			s := string(*in.Visibility)
-			vis = &s
+			s := new(string(*in.Visibility))
+			vis = s
 		}
 		err := q.UpdateOrganizationProfileMeta(ctx, sqlc.UpdateOrganizationProfileMetaParams{
 			OrganizationID: &in.OrganizationID,
@@ -238,9 +238,9 @@ func (repo *Repo) RemoveMember(ctx context.Context, actorID, orgID uuid.UUID) er
 
 func (repo *Repo) TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.UUID) error {
 	q := repo.db(ctx)
-	ownerID := newOwnerID
+	ownerID := new(newOwnerID)
 	err := q.SetOrganizationOwner(ctx, sqlc.SetOrganizationOwnerParams{
-		OwnerID: &ownerID,
+		OwnerID: ownerID,
 		ID:      orgID,
 	})
 	if err != nil {
@@ -255,7 +255,7 @@ func (repo *Repo) TransferOwnership(ctx context.Context, orgID, newOwnerID uuid.
 		return repo.dbe(err)
 	}
 	err = q.TransferOrganizationProjectsOwner(ctx, sqlc.TransferOrganizationProjectsOwnerParams{
-		OwnerID:        &ownerID,
+		OwnerID:        ownerID,
 		OrganizationID: &orgID,
 	})
 	return repo.dbe(err)

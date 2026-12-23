@@ -222,8 +222,8 @@ func TestGet_IntentFetchRetry(t *testing.T) {
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
-	intentID := uuid.New()
-	purchase, _ := seedPurchase(t, r, editionID, purchaserID, models.PurchaseStatusPending, &intentID)
+	intentID := new(uuid.New())
+	purchase, _ := seedPurchase(t, r, editionID, purchaserID, models.PurchaseStatusPending, intentID)
 
 	resume, err := ops.Get(context.Background(), purchase.ID, purchaserID)
 	if err != nil {
@@ -243,8 +243,8 @@ func TestGet_IntentFetchDegrades(t *testing.T) {
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
-	intentID := uuid.New()
-	purchase, _ := seedPurchase(t, r, editionID, purchaserID, models.PurchaseStatusPending, &intentID)
+	intentID := new(uuid.New())
+	purchase, _ := seedPurchase(t, r, editionID, purchaserID, models.PurchaseStatusPending, intentID)
 
 	resume, err := ops.Get(context.Background(), purchase.ID, purchaserID)
 	if err != nil {
@@ -264,8 +264,8 @@ func TestGet_NoIntentFetchWhenNotPending(t *testing.T) {
 	r, q, ops := newResumeOps(t, intents)
 	editionID := seedEdition(t, q)
 	purchaserID := uuid.New()
-	intentID := uuid.New()
-	purchase, _ := seedPurchase(t, r, editionID, purchaserID, models.PurchaseStatusApproved, &intentID)
+	intentID := new(uuid.New())
+	purchase, _ := seedPurchase(t, r, editionID, purchaserID, models.PurchaseStatusApproved, intentID)
 
 	resume, err := ops.Get(context.Background(), purchase.ID, purchaserID)
 	if err != nil {

@@ -67,9 +67,9 @@ func testIdentity() context.Context {
 }
 
 func testIdentityFor(actorID uuid.UUID) context.Context {
-	email := "jane@trieoh.com"
+	email := new("jane@trieoh.com")
 	return models.WithIdentity(context.Background(), &models.Identity{
-		Sub:  models.Subject{ID: actorID, Email: &email, Type: models.HumanActorType},
+		Sub:  models.Subject{ID: actorID, Email: email, Type: models.HumanActorType},
 		Cred: models.Credential{Type: models.TokenCredentialType},
 	})
 }
@@ -471,11 +471,11 @@ func TestUpsertProfileDeniesCrossProjectActor(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	actorID := uuid.New()
 	projectID := uuid.New()
-	otherProject := uuid.New()
+	otherProject := new(uuid.New())
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, ProjectID: &otherProject, Type: models.HumanActorType}, nil)
+		ThenReturn(&models.Actor{ID: actorID, ProjectID: otherProject, Type: models.HumanActorType}, nil)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
@@ -579,16 +579,16 @@ func TestUpsertProfileStampsSchemaVersion(t *testing.T) {
 
 func TestListOutdatedProjectProfiles(t *testing.T) {
 	ctrl := mock.NewMockController(t)
-	projectID := uuid.New()
+	projectID := new(uuid.New())
 	want := []models.ActorProfile{{ActorID: uuid.New(), Profile: json.RawMessage(`{}`), SchemaVersion: 1, Outdated: true}}
 
 	profiles := mock.Mock[ports.ProfileRepo](ctrl)
-	mock.When(profiles.ListOutdated(mock.AnyContext(), mock.Equal(&projectID))).ThenReturn(want, nil)
+	mock.When(profiles.ListOutdated(mock.AnyContext(), mock.Equal(projectID))).ThenReturn(want, nil)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	mockProjectAdmin(projects)
 
-	got, err := testOps(profiles, mock.Mock[ports.ProfileSchemaRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), projects).ListOutdatedProfiles(testIdentity(), &projectID)
+	got, err := testOps(profiles, mock.Mock[ports.ProfileSchemaRepo](ctrl), mock.Mock[ports.ActorRepo](ctrl), projects).ListOutdatedProfiles(testIdentity(), projectID)
 	if err != nil {
 		t.Fatalf("ListOutdatedProfiles: %v", err)
 	}

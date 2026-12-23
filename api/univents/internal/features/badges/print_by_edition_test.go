@@ -28,14 +28,14 @@ func TestPrintByEdition_ActiveOnly(t *testing.T) {
 	mock.When(authzEvents.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleAdmin, nil)
 
-	reason := "cancelled"
+	reason := new("cancelled")
 	mock.When(emissions.ListViewsByEdition(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
 			view(activeID, editionID, uuid.New(), models.BadgeEmissionOriginParticipant, "Ed", time.Now().Add(time.Hour), "Ev", nil, new("Vip")),
 			{
 				ID: revokedID, EditionID: editionID, UserID: uuid.New(),
 				Origin: models.BadgeEmissionOriginParticipant,
-				Status: models.BadgeEmissionStatusRevoked, StatusReason: &reason,
+				Status: models.BadgeEmissionStatusRevoked, StatusReason: reason,
 				EmittedAt:   time.Now(),
 				EditionName: "Ed", EndsAt: time.Now().Add(time.Hour), EventName: "Ev",
 			},

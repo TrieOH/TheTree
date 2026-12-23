@@ -169,14 +169,14 @@ func TestEmitForConfirmedRegistration_NoSecondEmail(t *testing.T) {
 
 	mock.When(registrations.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(reg, nil)
 
-	alreadySent := time.Now()
+	alreadySent := new(time.Now())
 	mock.When(emissions.Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())).
 		ThenAnswer(func(args []any) []any {
 			e := args[1].(*models.BadgeEmission)
 			em := &models.BadgeEmission{
 				ID: uuid.New(), EditionID: e.EditionID, UserID: e.UserID,
 				Origin: e.Origin, RegistrationID: e.RegistrationID,
-				EmailSentAt: &alreadySent,
+				EmailSentAt: alreadySent,
 			}
 			return []any{em, nil}
 		})

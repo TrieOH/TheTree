@@ -28,7 +28,7 @@ func TestListByEdition_IncludesAllStatusesAndDerivesTemplate(t *testing.T) {
 	mock.When(authzEvents.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleAdmin, nil)
 
-	reason := "staff removed"
+	reason := new("staff removed")
 	mock.When(emissions.ListViewsByEdition(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenAnswer(func(_ []any) []any {
 			return []any{[]models.BadgeEmissionView{
@@ -36,7 +36,7 @@ func TestListByEdition_IncludesAllStatusesAndDerivesTemplate(t *testing.T) {
 				{
 					ID: revokedID, EditionID: editionID, UserID: uuid.New(),
 					Origin: models.BadgeEmissionOriginStaff,
-					Status: models.BadgeEmissionStatusRevoked, StatusReason: &reason,
+					Status: models.BadgeEmissionStatusRevoked, StatusReason: reason,
 					EmittedAt:   time.Now(),
 					EditionName: "Ed", EndsAt: time.Now().Add(time.Hour), EventName: "Ev",
 				},

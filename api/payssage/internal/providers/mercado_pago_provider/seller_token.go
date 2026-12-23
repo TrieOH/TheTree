@@ -174,6 +174,6 @@ func expiresAt(expiresIn int64) *time.Time {
 	if expiresIn <= 0 {
 		ttl = mpTokenTTL
 	}
-	t := now().Add(ttl)
-	return &t
+	t := new(now().Add(ttl))
+	return t
 }

@@ -24,9 +24,9 @@ func TestSetupLockAndHasAnyRealDB(t *testing.T) {
 		t.Fatalf("HasAny on an empty database: %v, %v; want false", exists, err)
 	}
 
-	email := "first@trieoh.com"
+	email := new("first@trieoh.com")
 	_, err = r.Actors.Register(ctx, models.Actor{
-		AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType, PasswordHash: new("x"),
+		AuthMethod: models.PasswordAuthMethod, Email: email, Type: models.HumanActorType, PasswordHash: new("x"),
 	})
 	if err != nil {
 		t.Fatalf("Register: %v", err)

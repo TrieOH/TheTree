@@ -49,10 +49,10 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 	})
 
 	// org owner (platform actor) with a member row, so CheckOrg admits them
-	email := "owner@trieoh.com"
+	email := new("owner@trieoh.com")
 	actor, err := r.Actors.Register(ctx, models.Actor{
 		AuthMethod: models.PasswordAuthMethod,
-		Email:      &email,
+		Email:      email,
 		Type:       models.HumanActorType,
 	})
 	if err != nil {

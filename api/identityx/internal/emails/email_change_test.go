@@ -89,8 +89,8 @@ func TestSenderSendEmailChangeEnqueuesBothTargets(t *testing.T) {
 
 	// Project actor resolves BaseDomain from project.Domain.
 	captured = nil
-	domain := "tenant.example.com"
-	proj := &models.Project{ID: uuid.New(), Name: "Tenant", Domain: &domain}
+	domain := new("tenant.example.com")
+	proj := &models.Project{ID: uuid.New(), Name: "Tenant", Domain: domain}
 	err = sender.SendEmailChange(context.Background(), actor, proj, "alice-new@example.com", "pOld", "pNew")
 	if err != nil {
 		t.Fatalf("SendEmailChange(project): %v", err)

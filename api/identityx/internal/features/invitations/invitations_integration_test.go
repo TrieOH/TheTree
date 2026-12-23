@@ -89,27 +89,27 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 	f.owner = seedVerifiedActor(t, r, "inv-owner@trieoh.com")
 	f.invitee = seedVerifiedActor(t, r, "inv-invitee@trieoh.com")
 
-	ownerHandle := "inv-owner"
-	ownerPfp := "https://cdn.example.com/owner.png"
+	ownerHandle := new("inv-owner")
+	ownerPfp := new("https://cdn.example.com/owner.png")
 	_, err := r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: f.owner.ID, Handle: &ownerHandle, PfpURL: &ownerPfp, Visibility: models.ProfileVisibilityPrivate, Profile: json.RawMessage(`{}`),
+		ActorID: f.owner.ID, Handle: ownerHandle, PfpURL: ownerPfp, Visibility: models.ProfileVisibilityPrivate, Profile: json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("upsert owner profile: %v", err)
 	}
 
-	orgPfp := "https://cdn.example.com/org.png"
+	orgPfp := new("https://cdn.example.com/org.png")
 	org, err := f.orgOps.CreateOrganization(actorCtx(f.owner), models.CreateOrganizationInput{
-		Name: "Invite Co", Slug: "invite-co", PfpURL: &orgPfp,
+		Name: "Invite Co", Slug: "invite-co", PfpURL: orgPfp,
 	})
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
 	f.org = org
 
-	projLogo := "https://cdn.example.com/project-logo.png"
+	projLogo := new("https://cdn.example.com/project-logo.png")
 	proj, err := f.projOps.CreateProject(actorCtx(f.owner), models.CreateProjectInput{
-		Name: "Invite Project", BrandSlug: "inviteproj", LogoURL: &projLogo,
+		Name: "Invite Project", BrandSlug: "inviteproj", LogoURL: projLogo,
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
@@ -409,9 +409,9 @@ func (f *invDBFixture) testExpiryCleanup(t *testing.T, newActor *models.Actor, i
 		t.Fatalf("backdate expires_at: %v", err)
 	}
 
-	expiredStatus := models.InvitationStatusExpired
+	expiredStatus := new(models.InvitationStatusExpired)
 	listed, err := f.invOps.ListOrganizationInvitations(actorCtx(f.owner), models.ListOrganizationInvitationsInput{
-		OrganizationID: f.org.ID, Status: &expiredStatus,
+		OrganizationID: f.org.ID, Status: expiredStatus,
 	})
 	if err != nil || len(listed) != 1 || listed[0].Status != models.InvitationStatusExpired {
 		t.Fatalf("expected expired invitation in list, got %+v (err=%v)", listed, err)
@@ -766,9 +766,9 @@ func (f *invDBFixture) testProjectExpiryCleanup(t *testing.T, newActor *models.A
 		t.Fatalf("backdate expires_at: %v", err)
 	}
 
-	expiredStatus := models.InvitationStatusExpired
+	expiredStatus := new(models.InvitationStatusExpired)
 	listed, err := f.invOps.ListProjectInvitations(actorCtx(f.owner), models.ListProjectInvitationsInput{
-		ProjectID: f.project.ID, Status: &expiredStatus,
+		ProjectID: f.project.ID, Status: expiredStatus,
 	})
 	if err != nil || len(listed) != 1 || listed[0].Status != models.InvitationStatusExpired {
 		t.Fatalf("expected expired project invitation in list, got %+v (err=%v)", listed, err)

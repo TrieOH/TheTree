@@ -141,8 +141,8 @@ func TestSendGiftEmail_SkipsClaimedRegistration(t *testing.T) {
 	q := sqlc.New(pool)
 	r := testrepos.New(q)
 
-	claimedID := uuid.New()
-	reg, _ := seedGiftedReg(t, r, &claimedID)
+	claimedID := new(uuid.New())
+	reg, _ := seedGiftedReg(t, r, claimedID)
 	sender, sent := newSender(t, nil)
 	worker := newGiftWorker(t, r, sender)
 

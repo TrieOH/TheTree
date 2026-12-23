@@ -65,12 +65,6 @@ Important front-end rules:
 - **SolidJS 2.x apps**: Read `front/portal/AGENTS.md` or `front/univents-solid/AGENTS.md` before editing Solid code — Solid is not React and ships versioned diagnostic skills in `node_modules`.
 - **Package boundaries**: TS package names encode their framework (`-react`, `-solid`, or no suffix for framework-agnostic). `bun check:boundaries` fails on cross-framework imports.
 
-## Go 1.27 Language Features in Use
-
-The Go workspace runs Go 1.27 (pinned in `tools.versions`). Do not flag these as errors:
-- **`new(EXPR)`** — `new("logout")` returns a `*string` initialized to `"logout"`.
-- **Promoted fields in composite literals** — embedded struct fields can be set directly in a composite literal (enforced by golangci-lint's `modernize` / `embedlit`).
-
 ## Everyday Commands
 
 Run `just` with no arguments to list all recipes. Key commands:

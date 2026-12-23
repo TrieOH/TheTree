@@ -154,14 +154,14 @@ func TestPostDeactivateProjectActorSkipsOrgAndProjectChecks(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	s := newDeactivateStubs(t, ctrl)
 	actorID := uuid.New()
-	projID := uuid.New()
+	projID := new(uuid.New())
 
 	_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, ProjectID: &projID, Type: models.HumanActorType}, nil)
+		ThenReturn(&models.Actor{ID: actorID, ProjectID: projID, Type: models.HumanActorType}, nil)
 	_ = mock.When(s.actors.Deactivate(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(nil)
 	_ = mock.When(s.blacklist.Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).ThenReturn(nil)
 
-	err := s.ops.PostDeactivate(authCtx(actorID, &projID, models.HumanActorType), nil)
+	err := s.ops.PostDeactivate(authCtx(actorID, projID, models.HumanActorType), nil)
 	if err != nil {
 		t.Fatalf("PostDeactivate: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestPostLoginRejectsDeactivatedPastGraceWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hash: %v", err)
 	}
-	pastGrace := time.Now().Add(-31 * 24 * time.Hour)
+	pastGrace := new(time.Now().Add(-31 * 24 * time.Hour))
 
 	_ = mock.When(s.actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).
 		ThenReturn(&models.Actor{
@@ -189,7 +189,7 @@ func TestPostLoginRejectsDeactivatedPastGraceWindow(t *testing.T) {
 			Email:         &email,
 			PasswordHash:  &hash,
 			Type:          models.HumanActorType,
-			DeactivatedAt: &pastGrace,
+			DeactivatedAt: pastGrace,
 		}, nil)
 
 	_, err = s.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: email, Password: password})

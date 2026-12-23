@@ -281,8 +281,8 @@ func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 
 func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	domain := "reusable.example.com"
-	tok := "tok-1"
-	_, err := f.r.Projects.SetDomain(f.ctx, f.proj.ID, &domain, &tok)
+	tok := new("tok-1")
+	_, err := f.r.Projects.SetDomain(f.ctx, f.proj.ID, &domain, tok)
 	if err != nil {
 		t.Fatalf("SetDomain: %v", err)
 	}
@@ -347,8 +347,8 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateProject 2: %v", err)
 	}
-	tok2 := "tok-2"
-	_, err = f.r.Projects.SetDomain(f.ctx, proj2.ID, &domain, &tok2)
+	tok2 := new("tok-2")
+	_, err = f.r.Projects.SetDomain(f.ctx, proj2.ID, &domain, tok2)
 	if err != nil {
 		t.Fatalf("SetDomain on proj2: %v", err)
 	}

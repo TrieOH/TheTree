@@ -119,14 +119,14 @@ func seedHumanActor(t *testing.T, r *testrepos.Repos, email string, projectID *u
 	if err != nil {
 		t.Fatalf("Hash: %v", err)
 	}
-	now := time.Now()
+	now := new(time.Now())
 	actor, err := r.Actors.Register(context.Background(), models.Actor{
 		ProjectID:    projectID,
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: &hash,
 		Email:        &email,
 		Type:         models.HumanActorType,
-		VerifiedAt:   &now,
+		VerifiedAt:   now,
 	})
 	if err != nil {
 		t.Fatalf("Register(%s): %v", email, err)

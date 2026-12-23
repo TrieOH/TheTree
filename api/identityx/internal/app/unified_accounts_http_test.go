@@ -64,8 +64,8 @@ func (p *fakeProvider) as(sub, email string) {
 func (p *fakeProvider) asUnverified(sub, email string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	f := false
-	p.sub, p.email, p.verified = sub, email, &f
+	f := new(false)
+	p.sub, p.email, p.verified = sub, email, f
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -218,8 +218,8 @@ func mustNoErrApp(t *testing.T, label string, err error) {
 func (f *unifiedFixture) seedProject(t *testing.T) *models.Project {
 	t.Helper()
 	ctx := context.Background()
-	ownerEmail := "owner-" + uuid.New().String()[:8] + "@trieoh.com"
-	owner, err := f.r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &ownerEmail, Type: models.HumanActorType})
+	ownerEmail := new("owner-" + uuid.New().String()[:8] + "@trieoh.com")
+	owner, err := f.r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: ownerEmail, Type: models.HumanActorType})
 	mustNoErrApp(t, "owner", err)
 	org, err := f.r.Organizations.Create(ctx, models.Organization{OwnerID: owner.ID, Name: "Org", Slug: "org-" + uuid.New().String()[:8]})
 	mustNoErrApp(t, "org", err)

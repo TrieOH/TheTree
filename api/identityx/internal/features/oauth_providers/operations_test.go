@@ -59,8 +59,8 @@ func newTestOps(t *testing.T, role models.ProjectRole) *testOps {
 }
 
 func ctxWithMember() context.Context {
-	email := "member@trieoh.com"
-	actor := models.Actor{ID: uuid.New(), Email: &email, Type: models.HumanActorType}
+	email := new("member@trieoh.com")
+	actor := models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType}
 	return models.WithIdentity(context.Background(), &models.Identity{
 		Sub:  models.Subject{ID: actor.ID, ProjectID: nil, Email: actor.Email, Type: actor.Type},
 		Cred: models.Credential{Type: models.TokenCredentialType},
@@ -180,9 +180,9 @@ func TestUpdateClientSecretEncrypts(t *testing.T) {
 			return []any{&updated, nil}
 		})
 
-	newSecretValue := "new-secret"
+	newSecretValue := new("new-secret")
 	out, err := o.ops.UpdateOAuthProvider(ctxWithMember(), models.UpdateOAuthProviderInput{
-		OAuthProviderID: id, ClientSecret: &newSecretValue,
+		OAuthProviderID: id, ClientSecret: newSecretValue,
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -209,11 +209,11 @@ func TestUpdateClientSecretEncrypts(t *testing.T) {
 func TestUpdateRequiresAdmin(t *testing.T) {
 	id, projectID := uuid.New(), uuid.New()
 	o := newTestOps(t, models.ProjectRoleMember)
-	row := providerRow(id, projectID, true)
-	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
+	row := new(providerRow(id, projectID, true))
+	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(row, nil)
 
-	clientID := "x"
-	_, err := o.ops.UpdateOAuthProvider(ctxWithMember(), models.UpdateOAuthProviderInput{OAuthProviderID: id, ClientID: &clientID})
+	clientID := new("x")
+	_, err := o.ops.UpdateOAuthProvider(ctxWithMember(), models.UpdateOAuthProviderInput{OAuthProviderID: id, ClientID: clientID})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("want forbidden for member, got %v", err)
 	}
@@ -222,13 +222,13 @@ func TestUpdateRequiresAdmin(t *testing.T) {
 func TestSetEnabledToggles(t *testing.T) {
 	id, projectID := uuid.New(), uuid.New()
 	o := newTestOps(t, models.ProjectRoleAdmin)
-	row := providerRow(id, projectID, true)
-	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
+	row := new(providerRow(id, projectID, true))
+	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(row, nil)
 	mock.When(o.providers.SetEnabled(mock.AnyContext(), mock.Equal(id), mock.Any[bool]())).
 		ThenAnswer(func(args []any) []any {
 			enabled := args[2].(bool)
-			updated := providerRow(id, projectID, enabled)
-			return []any{&updated, nil}
+			updated := new(providerRow(id, projectID, enabled))
+			return []any{updated, nil}
 		})
 
 	disabled, err := o.ops.SetEnabled(ctxWithMember(), id, false)
@@ -250,8 +250,8 @@ func TestSetEnabledToggles(t *testing.T) {
 func TestDeleteHardDeletes(t *testing.T) {
 	id, projectID := uuid.New(), uuid.New()
 	o := newTestOps(t, models.ProjectRoleAdmin)
-	row := providerRow(id, projectID, true)
-	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
+	row := new(providerRow(id, projectID, true))
+	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(row, nil)
 
 	err := o.ops.DeleteOAuthProvider(ctxWithMember(), id)
 	if err != nil {
@@ -263,8 +263,8 @@ func TestDeleteHardDeletes(t *testing.T) {
 func TestDeleteRequiresAdmin(t *testing.T) {
 	id, projectID := uuid.New(), uuid.New()
 	o := newTestOps(t, models.ProjectRoleMember)
-	row := providerRow(id, projectID, true)
-	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(&row, nil)
+	row := new(providerRow(id, projectID, true))
+	mock.When(o.providers.GetByID(mock.AnyContext(), mock.Equal(id))).ThenReturn(row, nil)
 
 	err := o.ops.DeleteOAuthProvider(ctxWithMember(), id)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {

@@ -57,9 +57,9 @@ func newRealDBAuthEnv(tb testing.TB) (*api_keys.Operations, string, *apiKeyQuery
 	orgsRepo := organizations.NewRepo(q)
 	rolesRepo := platform_roles.NewRepo(q)
 
-	email := "svc@acme.test"
+	email := new("svc@acme.test")
 	actor, err := actorsRepo.Register(ctx, models.Actor{
-		Email:        &email,
+		Email:        email,
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: new("hash"),
 		Type:         models.HumanActorType,
@@ -152,9 +152,9 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	orgsRepo := organizations.NewRepo(q)
 	rolesRepo := platform_roles.NewRepo(q)
 
-	email := "revoke-cache@acme.test"
+	email := new("revoke-cache@acme.test")
 	actor, err := actorsRepo.Register(ctx, models.Actor{
-		Email:        &email,
+		Email:        email,
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: new("hash"),
 		Type:         models.HumanActorType,

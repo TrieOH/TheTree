@@ -165,8 +165,8 @@ func encryptedProjectSecret(t *testing.T) string {
 // ── mint helpers (pure crypto, no mocks) ─────────────────────────────────
 
 func testActor() models.Actor {
-	email := "actor@trieoh.com"
-	return models.Actor{ID: uuid.New(), Email: &email, Type: models.HumanActorType}
+	email := new("actor@trieoh.com")
+	return models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType}
 }
 
 // mintPayload builds the signing string (header.payload) of a token, the
@@ -324,8 +324,8 @@ func TestConnectRecordsTosVersionOnState(t *testing.T) {
 	created := mock.Captor[models.OAuthLoginState]()
 	mock.When(r.states.CreateState(mock.AnyContext(), created.Capture())).
 		ThenAnswer(func(args []any) []any {
-			s := args[1].(models.OAuthLoginState)
-			return []any{&s, nil}
+			s := new(args[1].(models.OAuthLoginState))
+			return []any{s, nil}
 		})
 
 	_, err := ops.Connect(context.Background(), "google", &projectID, true)
@@ -350,8 +350,8 @@ func TestConnectDisabledProviderStillReturnsURL(t *testing.T) {
 		ThenReturn(&row, nil)
 	mock.When(r.states.CreateState(mock.AnyContext(), mock.Any[models.OAuthLoginState]())).
 		ThenAnswer(func(args []any) []any {
-			s := args[1].(models.OAuthLoginState)
-			return []any{&s, nil}
+			s := new(args[1].(models.OAuthLoginState))
+			return []any{s, nil}
 		})
 
 	_, err := ops.Connect(context.Background(), "google", &projectID, true)
@@ -415,8 +415,8 @@ func TestCallbackSignupNewIdentity(t *testing.T) {
 		})
 	mock.When(r.external.Create(mock.AnyContext(), mock.Any[models.ActorExternalIdentities]())).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
 		ThenReturn(&pair.key, nil)
@@ -459,8 +459,8 @@ func TestCallbackProjectSignupScopesActorToProject(t *testing.T) {
 		})
 	mock.When(r.external.Create(mock.AnyContext(), mock.Any[models.ActorExternalIdentities]())).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
 		ThenReturn(&pair.key, nil)
@@ -489,8 +489,8 @@ func TestCallbackExistingIdentityLogsIn(t *testing.T) {
 		ThenReturn(&models.ActorExternalIdentities{ID: uuid.New(), ActorID: pair.actor.ID}, nil)
 	mock.When(r.external.UpdateTokens(mock.AnyContext(), mock.Any[models.ActorExternalIdentities](), mock.Equal(state.ProjectID))).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 	mock.When(r.actors.GetByID(mock.AnyContext(), mock.Equal(pair.actor.ID))).ThenReturn(&pair.actor, nil)
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
@@ -605,8 +605,8 @@ func TestCallbackDisabledAllowsExistingLogin(t *testing.T) {
 		ThenReturn(&models.ActorExternalIdentities{ID: uuid.New(), ActorID: pair.actor.ID}, nil)
 	mock.When(r.external.UpdateTokens(mock.AnyContext(), mock.Any[models.ActorExternalIdentities](), mock.Equal(state.ProjectID))).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 	mock.When(r.actors.GetByID(mock.AnyContext(), mock.Equal(pair.actor.ID))).ThenReturn(&pair.actor, nil)
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
@@ -654,8 +654,8 @@ func TestCallbackProjectLoginCreatesProjectActorWhenPlatformIdentityExists(t *te
 		})
 	mock.When(r.external.Create(mock.AnyContext(), mock.Any[models.ActorExternalIdentities]())).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
 		ThenReturn(&pair.key, nil)
@@ -696,8 +696,8 @@ func TestCallbackPlatformLoginCreatesPlatformActorWhenProjectIdentityExists(t *t
 		})
 	mock.When(r.external.Create(mock.AnyContext(), mock.Any[models.ActorExternalIdentities]())).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
 		ThenReturn(&pair.key, nil)
@@ -740,8 +740,8 @@ func stubProjectSignup(t *testing.T, r *oauthRepos, projectID uuid.UUID, seenTos
 		})
 	mock.When(r.external.Create(mock.AnyContext(), mock.Any[models.ActorExternalIdentities]())).
 		ThenAnswer(func(args []any) []any {
-			e := args[1].(models.ActorExternalIdentities)
-			return []any{&e, nil}
+			e := new(args[1].(models.ActorExternalIdentities))
+			return []any{e, nil}
 		})
 }
 
@@ -782,8 +782,8 @@ func TestCallbackSignupRecordsTosSeenAtConnect(t *testing.T) {
 	accepted := mock.Captor[models.TosAcceptance]()
 	mock.When(r.tos.RecordAcceptance(mock.AnyContext(), accepted.Capture())).
 		ThenAnswer(func(args []any) []any {
-			a := args[1].(models.TosAcceptance)
-			return []any{&a, nil}
+			a := new(args[1].(models.TosAcceptance))
+			return []any{a, nil}
 		})
 	mock.When(r.keys.GetActive(mock.AnyContext(), mock.Equal(models.SigningCryptoKeyType), mock.Any[*uuid.UUID]())).
 		ThenReturn(&pair.key, nil)

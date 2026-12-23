@@ -37,10 +37,10 @@ type unitFixture struct {
 func newUnitFixture(t *testing.T, callerRole models.OrganizationRole) *unitFixture {
 	t.Helper()
 	ctrl := mock.NewMockController(t)
-	callerEmail := "admin@trieoh.com"
-	now := time.Now()
+	callerEmail := new("admin@trieoh.com")
+	now := new(time.Now())
 	f := &unitFixture{
-		caller:   &models.Actor{ID: uuid.New(), Email: &callerEmail, VerifiedAt: &now, Type: models.HumanActorType},
+		caller:   &models.Actor{ID: uuid.New(), Email: callerEmail, VerifiedAt: now, Type: models.HumanActorType},
 		org:      &models.Organization{ID: uuid.New(), OwnerID: uuid.New(), Name: "TrieOH"},
 		project:  &models.Project{ID: uuid.New(), OwnerID: uuid.New(), Name: "Core App"},
 		invs:     mock.Mock[ports.InvitationRepo](ctrl),

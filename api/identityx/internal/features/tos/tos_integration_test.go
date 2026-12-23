@@ -56,22 +56,22 @@ func setupTosFixture(t *testing.T) *tosFixture {
 	enqueued := mock.Captor[jobs.Job]()
 	_ = mock.When(enqueuer.Enqueue(mock.AnyContext(), enqueued.Capture())).ThenReturn(nil)
 
-	email := "tos-owner@trieoh.com"
+	email := new("tos-owner@trieoh.com")
 	owner, err := r.Actors.Register(ctx, models.Actor{
 		AuthMethod:   models.PasswordAuthMethod,
-		Email:        &email,
+		Email:        email,
 		Type:         models.HumanActorType,
 		PasswordHash: new("x"),
 	})
 	if err != nil {
 		t.Fatalf("register owner: %v", err)
 	}
-	domain := "https://acme.com.br"
+	domain := new("https://acme.com.br")
 	project, err := r.Projects.Create(ctx, models.Project{
 		OwnerID:     owner.ID,
 		Name:        "Acme",
 		BrandSlug:   "acmetos",
-		Domain:      &domain,
+		Domain:      domain,
 		DomainToken: new("tos-test-token"),
 		Metadata:    json.RawMessage("{}"),
 	})
@@ -277,10 +277,10 @@ func (f *tosFixture) checkOutsider(t *testing.T) {
 	t.Helper()
 
 	ctx := context.Background()
-	outsiderEmail := "outsider@trieoh.com"
+	outsiderEmail := new("outsider@trieoh.com")
 	outsider, err := f.repos.Actors.Register(ctx, models.Actor{
 		AuthMethod:   models.PasswordAuthMethod,
-		Email:        &outsiderEmail,
+		Email:        outsiderEmail,
 		Type:         models.HumanActorType,
 		PasswordHash: new("x"),
 	})

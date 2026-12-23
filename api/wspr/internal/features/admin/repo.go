@@ -52,8 +52,8 @@ func (r *Repo) GetBySession(ctx context.Context, tokenHash []byte) (*models.Admi
 	if err != nil {
 		return nil, r.dbe(err, errs.ErrInvalidToken)
 	}
-	admin := models.Admin(row)
-	return &admin, nil
+	admin := new(models.Admin(row))
+	return admin, nil
 }
 
 func (r *Repo) DeleteSession(ctx context.Context, tokenHash []byte) error {

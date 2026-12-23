@@ -83,8 +83,8 @@ func TestCreateIntroducesV1AndNotifies(t *testing.T) {
 	var created *models.TermsOfService
 	_ = mock.When(tosRepo.Create(mock.AnyContext(), mock.Any[models.TermsOfService]())).
 		ThenAnswer(func(args []any) []any {
-			c := args[1].(models.TermsOfService)
-			created = &c
+			c := new(args[1].(models.TermsOfService))
+			created = c
 			return []any{created, nil}
 		})
 	notified := stubNotify(notifier)
@@ -233,11 +233,11 @@ func TestAcceptRejectsActorOutsideProject(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	projectID := uuid.New()
 	actorID := uuid.New()
-	otherProject := uuid.New()
+	otherProject := new(uuid.New())
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, ProjectID: &otherProject}, nil)
+		ThenReturn(&models.Actor{ID: actorID, ProjectID: otherProject}, nil)
 
 	projects := mock.Mock[ports.ProjectRepo](ctrl)
 	stubProject(projects, projectID)

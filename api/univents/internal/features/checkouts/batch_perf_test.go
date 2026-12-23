@@ -84,12 +84,12 @@ func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
 	ticketIDs := make([]uuid.UUID, 5)
 	variantIDs := make([]uuid.UUID, 5)
 	for i := range 5 {
-		maxQ := 1000
+		maxQ := new(1000)
 		tt, err := r.TicketTypes.Create(ctx, &models.TicketType{
 			EditionID:   fx.editionID,
 			Name:        fmt.Sprintf("Batch Ticket %d", i),
 			PriceCents:  2000,
-			MaxQuantity: &maxQ,
+			MaxQuantity: maxQ,
 		})
 		if err != nil {
 			t.Fatalf("create ticket type %d: %v", i, err)
@@ -103,14 +103,14 @@ func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create product %d: %v", i, err)
 		}
-		stock := 1000
+		stock := new(1000)
 		v, err := r.Products.CreateVariant(ctx, &models.ProductVariant{
 			EditionID:  fx.editionID,
 			ProductID:  prod.ID,
 			VendorCode: fmt.Sprintf("BV-%d", i),
 			Name:       fmt.Sprintf("Batch Variant %d", i),
 			Price:      1500,
-			Stock:      &stock,
+			Stock:      stock,
 		})
 		if err != nil {
 			t.Fatalf("create variant %d: %v", i, err)

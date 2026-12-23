@@ -78,8 +78,8 @@ func TestVerifyEmailSuccess(t *testing.T) {
 
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&rec, nil)
 	used := rec
-	now := time.Now()
-	used.UsedAt = &now
+	now := new(time.Now())
+	used.UsedAt = now
 	_ = mock.When(repo.Consume(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, ctrl, actors, mgr)
@@ -94,8 +94,8 @@ func TestVerifyEmailSuccess(t *testing.T) {
 func TestVerifyEmailIdempotentWhenAlreadyVerified(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	actor := testActor()
-	now := time.Now()
-	actor.VerifiedAt = &now
+	now := new(time.Now())
+	actor.VerifiedAt = now
 
 	repo := mock.Mock[ports.ActionTokenRepo](ctrl)
 	mgr := actionMgr(repo)
@@ -105,7 +105,7 @@ func TestVerifyEmailIdempotentWhenAlreadyVerified(t *testing.T) {
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
 	used := rec
-	used.UsedAt = &now
+	used.UsedAt = now
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, ctrl, actors, mgr)
@@ -126,9 +126,9 @@ func TestVerifyEmailRejectsUsedTokenOnUnverifiedAccount(t *testing.T) {
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
-	now := time.Now()
+	now := new(time.Now())
 	used := rec
-	used.UsedAt = &now
+	used.UsedAt = now
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, ctrl, actors, mgr)
@@ -180,8 +180,8 @@ func TestResetPasswordSuccess(t *testing.T) {
 
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&rec, nil)
 	used := rec
-	now := time.Now()
-	used.UsedAt = &now
+	now := new(time.Now())
+	used.UsedAt = now
 	_ = mock.When(repo.Consume(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	blacklist := mock.Mock[ports.BlacklistRepo](ctrl)
@@ -220,9 +220,9 @@ func TestResetPasswordRejectsUsedToken(t *testing.T) {
 	mgr := actionMgr(repo)
 	token, rec := mintFor(t, mgr, repo, actor.ID, models.PasswordResetActionTokenPurpose)
 
-	now := time.Now()
+	now := new(time.Now())
 	used := rec
-	used.UsedAt = &now
+	used.UsedAt = now
 	_ = mock.When(repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	ops := emailOps(t, ctrl, mock.Mock[ports.ActorRepo](ctrl), mgr)
@@ -271,8 +271,8 @@ func TestResendVerificationSilentNoOps(t *testing.T) {
 	// already verified → 200, nothing dispatched
 	ctrl = mock.NewMockController(t)
 	actor := testActor()
-	now := time.Now()
-	actor.VerifiedAt = &now
+	now := new(time.Now())
+	actor.VerifiedAt = now
 	sender := mock.Mock[ports.EmailSender](ctrl)
 	actors = mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
@@ -287,19 +287,19 @@ func TestResendVerificationSilentNoOps(t *testing.T) {
 func TestResendVerificationDispatches(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	email := "user@example.com"
-	actor := testActor()
+	actor := new(testActor())
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
+	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(actor, nil)
 	sender := mock.Mock[ports.EmailSender](ctrl)
-	_ = mock.When(sender.SendVerify(mock.AnyContext(), mock.Equal(&actor), mock.Any[*models.Project]())).ThenReturn(nil)
+	_ = mock.When(sender.SendVerify(mock.AnyContext(), mock.Equal(actor), mock.Any[*models.Project]())).ThenReturn(nil)
 
 	ops := newOpsWithSender(t, ctrl, actors, sender)
 	err := ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
 	if err != nil {
 		t.Fatalf("ResendVerification: %v", err)
 	}
-	_ = mock.Verify(sender, mock.Times(1)).SendVerify(mock.AnyContext(), mock.Equal(&actor), mock.Any[*models.Project]())
+	_ = mock.Verify(sender, mock.Times(1)).SendVerify(mock.AnyContext(), mock.Equal(actor), mock.Any[*models.Project]())
 }
 
 func TestForgotPasswordSilentNoOps(t *testing.T) {
@@ -307,10 +307,10 @@ func TestForgotPasswordSilentNoOps(t *testing.T) {
 	email := "oauth@example.com"
 
 	// OAuth-only actor (no password) → 200, nothing dispatched
-	actor := testActor()
+	actor := new(testActor())
 	sender := mock.Mock[ports.EmailSender](ctrl)
 	actors := mock.Mock[ports.ActorRepo](ctrl)
-	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
+	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(actor, nil)
 	ops := newOpsWithSender(t, ctrl, actors, sender)
 	err := ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: email})
 	if err != nil {
@@ -323,8 +323,8 @@ func TestForgotPasswordDispatches(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	email := "user@example.com"
 	actor := testActor()
-	hash := "some-hash"
-	actor.PasswordHash = &hash
+	hash := new("some-hash")
+	actor.PasswordHash = hash
 
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)

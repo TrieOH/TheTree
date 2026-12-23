@@ -51,13 +51,13 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	schemasRepo := profile_schemas.NewRepo(q)
 	authzSvc := authz.New(orgsRepo, projectsRepo, platformRolesRepo)
 
-	ownerEmail := "http-owner@trieoh.com"
-	outsiderEmail := "http-outsider@trieoh.com"
-	owner, err := actorsRepo.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &ownerEmail, Type: models.HumanActorType})
+	ownerEmail := new("http-owner@trieoh.com")
+	outsiderEmail := new("http-outsider@trieoh.com")
+	owner, err := actorsRepo.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: ownerEmail, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register owner: %v", err)
 	}
-	outsider, err := actorsRepo.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &outsiderEmail, Type: models.HumanActorType})
+	outsider, err := actorsRepo.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: outsiderEmail, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register outsider: %v", err)
 	}
@@ -74,17 +74,17 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	}
 	_ = orgsRepo.AddMember(ctx, models.OrganizationMember{OrganizationID: privOrg.ID, ActorID: owner.ID, Role: models.OrganizationRoleOwner})
 
-	logo := "https://cdn.example.com/p.png"
-	domain := "pub.example.com"
-	domainToken := "secret-token"
+	logo := new("https://cdn.example.com/p.png")
+	domain := new("pub.example.com")
+	domainToken := new("secret-token")
 	_, err = projectsRepo.Create(ctx, models.Project{
 		OrganizationID: &pubOrg.ID,
 		OwnerID:        owner.ID,
 		Name:           "Public Project",
 		BrandSlug:      "pubproj",
-		LogoURL:        &logo,
-		Domain:         &domain,
-		DomainToken:    &domainToken,
+		LogoURL:        logo,
+		Domain:         domain,
+		DomainToken:    domainToken,
 		Metadata:       json.RawMessage(`{"internal":true}`),
 	})
 	if err != nil {

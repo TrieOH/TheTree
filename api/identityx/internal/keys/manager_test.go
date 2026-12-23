@@ -90,11 +90,11 @@ func (f *fixture) retire(k *models.CryptoKey, rotated bool) {
 // healthy is a fresh active key of every type in each scope, as ListActive
 // returns them.
 func (f *fixture) healthy(scopes ...*uuid.UUID) []models.CryptoKey {
-	far := f.now.Add(testKeyLifetime)
+	far := new(f.now.Add(testKeyLifetime))
 	out := make([]models.CryptoKey, 0, len(keyTypes)*len(scopes))
 	for _, scope := range scopes {
 		for _, typ := range keyTypes {
-			out = append(out, *key(scope, typ, &far))
+			out = append(out, *key(scope, typ, far))
 		}
 	}
 	return out
@@ -102,9 +102,9 @@ func (f *fixture) healthy(scopes ...*uuid.UUID) []models.CryptoKey {
 
 func (f *fixture) verifyCreated(t *testing.T, times int, scope *uuid.UUID, typ models.CryptoKeyType) {
 	t.Helper()
-	expires := f.now.Add(testKeyLifetime)
+	expires := new(f.now.Add(testKeyLifetime))
 	_, _ = mock.Verify(f.keys, mock.Times(times)).
-		Create(mock.AnyContext(), mock.Equal(scope), mock.Any[*crypto.KeyPair](), mock.Equal(string(typ)), mock.Equal(&expires))
+		Create(mock.AnyContext(), mock.Equal(scope), mock.Any[*crypto.KeyPair](), mock.Equal(string(typ)), mock.Equal(expires))
 }
 
 func key(scope *uuid.UUID, typ models.CryptoKeyType, expiresAt *time.Time) *models.CryptoKey {
@@ -147,9 +147,9 @@ func TestEnsureIsIdempotent(t *testing.T) {
 	// a scope whose keys are healthy is left alone: no writes, no notify
 	f := newFixture(t)
 	scope := new(uuid.New())
-	far := f.now.Add(testKeyLifetime)
+	far := new(f.now.Add(testKeyLifetime))
 	for _, typ := range keyTypes {
-		f.active(scope, typ, &far)
+		f.active(scope, typ, far)
 	}
 
 	f.mustEnsure(t, scope)
@@ -166,8 +166,8 @@ func TestEnsureIsIdempotent(t *testing.T) {
 func TestEnsureRotatesExpiredKey(t *testing.T) {
 	f := newFixture(t)
 	scope := new(uuid.New())
-	expired := f.now.Add(-time.Hour)
-	old := f.active(scope, models.SigningCryptoKeyType, &expired)
+	expired := new(f.now.Add(-time.Hour))
+	old := f.active(scope, models.SigningCryptoKeyType, expired)
 	f.retire(old, true)
 
 	f.mustEnsure(t, scope)
@@ -193,8 +193,8 @@ func TestEnsureRotatesLegacyNilExpiry(t *testing.T) {
 func TestEnsureDoesNotRotateFreshKey(t *testing.T) {
 	f := newFixture(t)
 	scope := new(uuid.New())
-	far := f.now.Add(testKeyLifetime)
-	f.active(scope, models.SigningCryptoKeyType, &far)
+	far := new(f.now.Add(testKeyLifetime))
+	f.active(scope, models.SigningCryptoKeyType, far)
 
 	f.mustEnsure(t, scope)
 
@@ -205,8 +205,8 @@ func TestEnsureDoesNotRotateFreshKey(t *testing.T) {
 func TestEnsureRotatesWhenRemainingWithinInterval(t *testing.T) {
 	f := newFixture(t)
 	scope := new(uuid.New())
-	soon := f.now.Add(testRotateInterval - time.Minute)
-	old := f.active(scope, models.SigningCryptoKeyType, &soon)
+	soon := new(f.now.Add(testRotateInterval - time.Minute))
+	old := f.active(scope, models.SigningCryptoKeyType, soon)
 	f.retire(old, true)
 
 	f.mustEnsure(t, scope)
@@ -232,8 +232,8 @@ func TestEnsureSweepsRetiringAfterGrace(t *testing.T) {
 func TestEnsureSkipsCreationWhenRetireLostRace(t *testing.T) {
 	f := newFixture(t)
 	scope := new(uuid.New())
-	expired := f.now.Add(-time.Hour)
-	old := f.active(scope, models.SigningCryptoKeyType, &expired)
+	expired := new(f.now.Add(-time.Hour))
+	old := f.active(scope, models.SigningCryptoKeyType, expired)
 	// a concurrent worker already retired the active key: Retire reports
 	// false, so Ensure must not create a replacement (the other worker did)
 	f.retire(old, false)

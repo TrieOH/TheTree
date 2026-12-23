@@ -120,19 +120,19 @@ func (repo *Repo) UpdateLastLoginAt(ctx context.Context, actorID uuid.UUID) erro
 }
 
 func (repo *Repo) SetVerifiedAt(ctx context.Context, actorID uuid.UUID, at time.Time) error {
-	verifiedAt := at
+	verifiedAt := new(at)
 	err := repo.db(ctx).UpdateActorVerifiedAt(ctx, sqlc.UpdateActorVerifiedAtParams{
 		ActorID:    actorID,
-		VerifiedAt: &verifiedAt,
+		VerifiedAt: verifiedAt,
 	})
 	return repo.dbe(err)
 }
 
 func (repo *Repo) UpdatePasswordHash(ctx context.Context, actorID uuid.UUID, hash string) error {
-	passwordHash := hash
+	passwordHash := new(hash)
 	err := repo.db(ctx).UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{
 		ActorID:      actorID,
-		PasswordHash: &passwordHash,
+		PasswordHash: passwordHash,
 	})
 	return repo.dbe(err)
 }
@@ -153,12 +153,12 @@ func (repo *Repo) ClearPasswordAndVerify(ctx context.Context, actorID uuid.UUID)
 }
 
 func (repo *Repo) UpdateEmail(ctx context.Context, actorID uuid.UUID, email string, verifiedAt time.Time) error {
-	e := email
-	v := verifiedAt
+	e := new(email)
+	v := new(verifiedAt)
 	err := repo.db(ctx).UpdateActorEmail(ctx, sqlc.UpdateActorEmailParams{
 		ActorID:    actorID,
-		Email:      &e,
-		VerifiedAt: &v,
+		Email:      e,
+		VerifiedAt: v,
 	})
 	return repo.dbe(err)
 }

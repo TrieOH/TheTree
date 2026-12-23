@@ -125,10 +125,10 @@ func TestChangePasswordAndLogoutAllRealDB(t *testing.T) {
 	platformCtx := callerCtx(platformUser)
 
 	// OAuth-only actor (no password set)
-	oauthEmail := "oauth-only@trieoh.com"
+	oauthEmail := new("oauth-only@trieoh.com")
 	oauthUser, err := f.r.Actors.Register(ctx, models.Actor{
 		AuthMethod: models.AuthMethod(models.GoogleIdentityProvider),
-		Email:      &oauthEmail,
+		Email:      oauthEmail,
 		Type:       models.HumanActorType,
 	})
 	mustNoErr(t, "Register oauth actor", err)

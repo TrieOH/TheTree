@@ -41,15 +41,15 @@ func applySettlement(providerData *models.MercadoPagoIntentData, resp *mpPayment
 		providerData.FeeDetails = resp.FeeDetails
 	}
 	if resp.TransactionDetails.NetReceivedAmount != 0 {
-		cents := int64(math.Round(resp.TransactionDetails.NetReceivedAmount * 100))
-		providerData.NetReceivedAmountCents = &cents
+		cents := new(int64(math.Round(resp.TransactionDetails.NetReceivedAmount * 100)))
+		providerData.NetReceivedAmountCents = cents
 	}
 	if resp.MoneyReleaseDate != "" {
-		d := resp.MoneyReleaseDate
-		providerData.MoneyReleaseDate = &d
+		d := new(resp.MoneyReleaseDate)
+		providerData.MoneyReleaseDate = d
 	}
 	if resp.MoneyReleaseStatus != "" {
-		s := resp.MoneyReleaseStatus
-		providerData.MoneyReleaseStatus = &s
+		s := new(resp.MoneyReleaseStatus)
+		providerData.MoneyReleaseStatus = s
 	}
 }

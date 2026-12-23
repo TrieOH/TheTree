@@ -93,9 +93,12 @@ run_lint() {
     log="$work/lint.log"
     {
         echo "golangci-lint run ./$dir/..."
-        golangci-lint run "./$dir/..."
+        rc=0
+        golangci-lint run "./$dir/..." || rc=1
+        echo "tools/lint-pointers.sh ./$dir/..."
+        tools/lint-pointers.sh "./$dir/..." || rc=1
     } >"$log" 2>&1
-    echo $? >"$work/lint.status"
+    echo $rc >"$work/lint.status"
 }
 
 run_test() {

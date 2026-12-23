@@ -173,8 +173,8 @@ func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase)
 		}
 
 		if !fullyAvailable(items, availability) {
-			reason := statusReasonRefundedAfterExpiry
-			updated, err := o.Purchases.UpdateStatus(ctx, purchase.ID, models.PurchaseStatusExpired, &reason)
+			reason := new(statusReasonRefundedAfterExpiry)
+			updated, err := o.Purchases.UpdateStatus(ctx, purchase.ID, models.PurchaseStatusExpired, reason)
 			if err != nil {
 				return err
 			}
