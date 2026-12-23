@@ -112,7 +112,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 				Events: eventsRepo, Editions: editionsRepo, Authz: az, Badges: badgesOps,
 			})),
 			events.NewHandlers(events.New(events.Deps{
-				Events: eventsRepo, Obj: storage, IDX: d.IDX.Client, Authz: az, Badges: badgesOps, Tx: d.Tx,
+				Events: eventsRepo, Obj: storage, Actors: actors, Authz: az, Badges: badgesOps, Tx: d.Tx,
 			})),
 			payments.NewHandlers(payments.New(payments.Deps{
 				Events: eventsRepo, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,

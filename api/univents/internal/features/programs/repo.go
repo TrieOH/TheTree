@@ -115,6 +115,7 @@ func mapParticipant(src sqlc.ListProgramParticipationsByOccurrenceRow) models.Pr
 		RegistrationID: src.RegistrationID,
 		Status:         models.ProgramParticipationStatus(src.Status),
 		CreatedAt:      src.ParticipationCreatedAt,
+		UpdatedAt:      src.ParticipationUpdatedAt,
 		AttendeeUserID: src.AttendeeUserID,
 		AttendeeEmail:  src.AttendeeEmail,
 		AttendeeName:   src.AttendeeName,

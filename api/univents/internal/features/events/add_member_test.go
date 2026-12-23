@@ -2,6 +2,9 @@ package events_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"uuid"
 
@@ -9,7 +12,9 @@ import (
 
 	"github.com/ovechkin-dm/mockio/v2/mock"
 
+	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/features/checkouts"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
@@ -56,7 +61,9 @@ func TestAddMember_StaffForbidden(t *testing.T) {
 	}
 }
 
-func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
+// An owner gets past the access check, and an email without an account is
+// told apart from a failed lookup.
+func TestAddMember_NoAccount(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 
 	var repo = mock.Mock[ports.EventRepo](ctrl)
@@ -65,8 +72,17 @@ func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
 	eventID := uuid.New()
 	ownerID := uuid.New()
 
+	// IdentityX's answer for an email it doesn't know.
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	client, err := idx.NewClient(idx.Config{BaseURL: srv.URL, APIKey: "test", ProjectID: uuid.New()})
+	if err != nil {
+		t.Fatalf("idx client: %v", err)
+	}
+
 	cmd := events.New(events.Deps{
 		Events: repo,
+		Actors: checkouts.NewSDKActorResolver(client.Actors),
 		Authz:  authzSvc,
 		Badges: mock.Mock[ports.BadgeStaffOps](ctrl),
 		Tx:     database.NoTx{},
@@ -85,19 +101,13 @@ func TestAddMember_OwnerGetsPastAuth(t *testing.T) {
 	mock.When(repo.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
 		ThenReturn(models.EventMemberRoleOwner, nil)
 
-	// Owner passes CheckEvent via the owner role, then it tries
-	// c.idx.Actors.GetByEmail which is nil — but that's fine,
-	// the test proves authorization logic lets the owner through.
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected panic on nil idx client, but didn't panic")
-		}
-	}()
-
-	_, _ = cmd.AddEventMember(ctx, eventID, models.AddEventMemberInput{
+	_, err = cmd.AddEventMember(ctx, eventID, models.AddEventMemberInput{
 		Email: "someone@example.com",
 		Role:  models.EventMemberRoleStaff,
 	})
+	if !errors.Is(err, errs.ErrMemberAccountNotFound) {
+		t.Fatalf("err = %v, want ErrMemberAccountNotFound", err)
+	}
 }
 
 func TestAddMember_NoIdentity(t *testing.T) {

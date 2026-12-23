@@ -24,7 +24,7 @@ import (
 type Deps struct {
 	Events ports.EventRepo
 	Obj    *objectstorage.Client
-	IDX    *idx.Client
+	Actors ports.ActorResolver
 	Badges ports.BadgeStaffOps
 	Authz  *authz.Service
 	// Tx opens the transactions multi-step writes run in; threaded
@@ -52,7 +52,10 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 		return nil, err
 	}
 
-	actor, err := o.IDX.Actors.GetByEmail(ctx, payload.Email)
+	actor, err := o.Actors.GetByEmail(ctx, payload.Email)
+	if errors.Is(err, ports.ErrActorNotFound) {
+		return nil, errs.ErrMemberAccountNotFound
+	}
 	if err != nil {
 		return nil, err
 	}

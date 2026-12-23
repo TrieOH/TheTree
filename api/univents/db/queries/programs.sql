@@ -8,7 +8,8 @@ RETURNING *;
 -- creating the attended participation on first scan (the row is anchored
 -- to the attendee's edition-ticket registration — checkpoints have no
 -- sign-up of their own) or flipping an existing live row back to
--- attended (idempotent re-scan). The partial unique index
+-- attended. A re-scan changes nothing, so the row keeps the time the
+-- attendee came in. The partial unique index
 -- (uniq_program_participations_active_per_occurrence_attendee) is the
 -- conflict target: a cancelled row is not in the index, so re-checking-in
 -- after a cancel inserts a fresh row (append-only ledger, like register).
@@ -17,7 +18,10 @@ VALUES (@edition_id, @occurrence_id, @registration_id, 'attended')
 ON CONFLICT (occurrence_id, registration_id) WHERE status IN ('registered', 'attended', 'no_show')
 DO UPDATE SET
     status     = 'attended',
-    updated_at = now()
+    updated_at = CASE
+        WHEN program_participations.status = 'attended' THEN program_participations.updated_at
+        ELSE now()
+    END
 RETURNING *;
 
 -- name: GetProgramParticipationByID :one
@@ -50,10 +54,11 @@ RETURNING *;
 -- attended→attended re-mark, allows the no_show→attended staff correction.
 -- 0 rows returned = cancelled (refunded purchase / dropped out) — the
 -- caller maps it to 409.
+-- Marking it the same again keeps the time of the first mark.
 UPDATE program_participations
 SET
     status     = @status,
-    updated_at = now()
+    updated_at = CASE WHEN status = @status THEN updated_at ELSE now() END
 WHERE id = @id
   AND status <> 'cancelled'
 RETURNING *;
@@ -119,6 +124,7 @@ SELECT
     pp.registration_id             AS registration_id,
     pp.status                      AS status,
     pp.created_at                  AS participation_created_at,
+    pp.updated_at                  AS participation_updated_at,
     r.attendee_user_id             AS attendee_user_id,
     r.attendee_email               AS attendee_email,
     r.attendee_name                AS attendee_name
