@@ -1,5 +1,6 @@
 import type { ApiModel } from "@/features/api-reference/model";
 import type { Deploy, PullRequest } from "@/features/delivery/model";
+import type { NeonStats } from "@/features/metrics/model";
 
 // What the service page draws, worked out from the payloads.
 
@@ -68,4 +69,15 @@ export function apiAreas(model: Pick<ApiModel, "tags">): ApiArea[] {
       };
     })
     .sort((a, b) => b.count - a.count);
+}
+
+/**
+ * The month so far in whole hours, and how many of them add up to the time the
+ * database was awake. Any time at all counts as an hour, so it's never hidden.
+ */
+export function databaseHours(stats: Pick<NeonStats, "activeSeconds" | "suspendedShare">): { total: number; awake: number } | null {
+  const { activeSeconds, suspendedShare } = stats;
+  if (activeSeconds === null || suspendedShare === null || suspendedShare >= 1 || activeSeconds <= 0) return null;
+  const total = Math.max(1, Math.round(activeSeconds / 3600 / (1 - suspendedShare)));
+  return { total, awake: Math.min(total, Math.ceil(activeSeconds / 3600)) };
 }

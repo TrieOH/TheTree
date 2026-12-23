@@ -6,6 +6,7 @@ import { apiAreas, mergedFor } from "@/features/catalog/overview";
 import { REPO_URL, findService } from "@/features/catalog/services";
 import { Areas } from "@/features/catalog/ui/service/Areas";
 import { Changed } from "@/features/catalog/ui/service/Changed";
+import { Database } from "@/features/catalog/ui/service/Database";
 import { Month } from "@/features/catalog/ui/service/Month";
 import { OpenIssues } from "@/features/catalog/ui/service/OpenIssues";
 import { Speed } from "@/features/catalog/ui/service/Speed";
@@ -119,9 +120,9 @@ function ServicePage() {
           service={service().id}
           hasSite={!!service().front}
           coldStarts={data().coldStarts}
-          database={data().database}
           deploys={data().deploys}
         />
+        <Show when={data().database}>{(stats) => <Database color={service().color} stats={stats()} />}</Show>
         <Show when={data().merged.length > 0}>
           <Changed pulls={data().merged} />
         </Show>

@@ -86,7 +86,6 @@ export function tabsOf(path: string): SectionTabs {
         ],
         end: [
           link("Plan usage", "/usage", root === "usage"),
-          link("Side by side", "/metrics", root === "metrics"),
           link("Grafana", "https://trieoh.grafana.net/d/trieoh-services"),
         ],
       };

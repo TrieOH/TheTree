@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Deploy } from "@/features/delivery/model";
-import type { ColdStartDay, NeonStats } from "@/features/metrics/model";
+import type { ColdStartDay } from "@/features/metrics/model";
 import { Readout } from "@/shared/charts/Chapter";
 import { createWidth } from "@/shared/charts/width";
 import { formatDurationMs as ms, formatIsoDay } from "@/shared/lib/time";
@@ -43,7 +43,6 @@ export function Month(props: {
   service: string;
   hasSite: boolean;
   coldStarts: readonly ColdStartDay[];
-  database: NeonStats | null;
   deploys: readonly Deploy[];
 }) {
   const { ref, width } = createWidth(420);
@@ -75,14 +74,6 @@ export function Month(props: {
             It sleeps when nobody calls. In 30 days it woke <b>{starts()} times</b>
             <Show when={failed() > 0} fallback=", and every start worked.">
               , and <b class="!text-destructive dark:!text-destructive-foreground">{failed()} failed</b>.
-            </Show>
-            <Show when={props.database?.resumeP50Ms}>
-              {(wake) => (
-                <>
-                  {" "}
-                  Its database wakes in <b>{ms(wake())}</b>.
-                </>
-              )}
             </Show>
           </>
         }

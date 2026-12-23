@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NEEDS, SECRETS, connectedTo } from "@/features/catalog/map";
-import { apiAreas, mergedFor, readPullTitle, releaseDays } from "@/features/catalog/overview";
+import { apiAreas, databaseHours, mergedFor, readPullTitle, releaseDays } from "@/features/catalog/overview";
 import { SERVICES } from "@/features/catalog/services";
 import type { Deploy, PullRequest } from "@/features/delivery/model";
 
@@ -52,6 +52,19 @@ describe("apiAreas", () => {
       { tag: "payment_intents", label: "Payment intents", count: 5 },
       { tag: "authn", label: "Sign-in", count: 2 },
     ]);
+  });
+});
+
+describe("databaseHours", () => {
+  it("turns Neon's numbers into the hours of the month so far", () => {
+    // Awake 7.5 h, asleep 98.5% of the time: 500 hours in all.
+    expect(databaseHours({ activeSeconds: 7.5 * 3600, suspendedShare: 0.985 })).toEqual({ total: 500, awake: 8 });
+    expect(databaseHours({ activeSeconds: 60, suspendedShare: 0.9999 })).toMatchObject({ awake: 1 });
+  });
+
+  it("draws nothing it can't know", () => {
+    expect(databaseHours({ activeSeconds: null, suspendedShare: 0.9 })).toBeNull();
+    expect(databaseHours({ activeSeconds: 0, suspendedShare: 1 })).toBeNull();
   });
 });
 

@@ -1,5 +1,4 @@
 import type { ServiceId } from "@/features/catalog/services";
-import type { ServiceStatus } from "@/widgets/shell/StatusDot";
 
 // Shared by the Worker (which pulls Cloudflare analytics and Neon into D1 and
 // serves GET /api/metrics) and the pages. Nothing here ever calls a service.
@@ -54,6 +53,8 @@ export const DEGRADED_MIN_ERRORS = 3;
  */
 export const DEGRADED_P95_MS = 1500;
 export const DEGRADED_MIN_REQUESTS_FOR_LATENCY = 20;
+
+export type ServiceStatus = "operational" | "degraded" | "idle" | "unknown";
 
 /**
  * Idle when nobody called the API in the window: a sleeping service is not a

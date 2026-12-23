@@ -44,7 +44,7 @@ export function needsALook(metrics: MetricsPayload | null, delivery: DeliveryPay
       tone: item.tone,
       text: item.text,
       service,
-      target: { to: METRICS_PAGE[item.tab] ?? (service ? `/services/${service}` : "/metrics") },
+      target: { to: METRICS_PAGE[item.tab] ?? (service ? `/services/${service}` : "/services") },
     });
   }
   const items = delivery ? deliveryAttention(delivery, now) : [];

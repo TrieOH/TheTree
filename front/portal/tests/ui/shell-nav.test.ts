@@ -25,7 +25,7 @@ describe("portal navigation", () => {
 
   it("keeps the services header, with every service, on each of its pages", () => {
     const names = ["Map", ...SERVICES.map((service) => service.name)];
-    for (const path of ["/services", ...SERVICES.map((service) => `/services/${service.id}`), "/usage", "/metrics"]) {
+    for (const path of ["/services", ...SERVICES.map((service) => `/services/${service.id}`), "/usage"]) {
       expect(tabsOf(path).start.map((tab) => tab.label)).toEqual(names);
       expect(open(path)).toHaveLength(1);
     }
