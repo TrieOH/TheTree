@@ -35,7 +35,7 @@ paths:
             example:
               email: admin@trieoh.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete]
+      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, password-queue-full]
       responses:
         '201':
           description: First account created; token pair issued
@@ -72,7 +72,7 @@ paths:
               email: user@example.com
               password: S3curePassw0rd!
               accepted_tos: true
-      x-problems: [not-found, email-taken-for-scope, tos-already-accepted]
+      x-problems: [not-found, email-taken-for-scope, tos-already-accepted, password-queue-full]
       responses:
         '201':
           description: User registered successfully
@@ -171,7 +171,7 @@ paths:
             example:
               token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...  # gitleaks:allow — a truncated JWT header, not a token
               password: S3curePassw0rd!
-      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted]
+      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted, password-queue-full]
       responses:
         '204':
           description: Password reset
@@ -210,7 +210,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, rate-limited, not-found]
+      x-problems: [invalid-credentials, rate-limited, not-found, password-queue-full]
       responses:
         '200':
           description: Login succeeded; token pair issued
@@ -276,7 +276,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ChangePasswordRequest'
-      x-problems: [human-only, no-password-set, invalid-current-password, not-found, already-blacklisted]
+      x-problems: [human-only, no-password-set, invalid-current-password, not-found, already-blacklisted, password-queue-full]
       responses:
         '204':
           description: Password changed and all sessions revoked
@@ -306,7 +306,7 @@ paths:
               $ref: '#/components/schemas/SetPasswordRequest'
             example:
               password: S3curePassw0rd!
-      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted]
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, password-queue-full]
       responses:
         '200':
           description: Password set; a fresh token pair issued

@@ -69,10 +69,13 @@ type Deps struct {
 type Operations struct {
 	Deps
 
-	logins *loginLimit
+	logins    *loginLimit
+	passwords *passwordQueue
 }
 
-func New(d Deps) *Operations { return &Operations{Deps: d, logins: newLoginLimit()} }
+func New(d Deps) *Operations {
+	return &Operations{Deps: d, logins: newLoginLimit(), passwords: newPasswordQueue()}
+}
 
 func (o *Operations) now() time.Time {
 	if o.Now != nil {
@@ -149,7 +152,7 @@ func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordI
 	if actor.PasswordHash != nil {
 		return nil, errs.ErrPasswordAlreadySet
 	}
-	hashed, err := crypto.Hash(in.Password, crypto.Default)
+	hashed, err := o.passwords.hash(ctx, in.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -223,8 +226,11 @@ func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*model
 	if actor.PasswordHash == nil {
 		return nil, errs.ErrInvalidCredentials
 	}
-	err = crypto.Verify(in.Password, *actor.PasswordHash)
+	right, err := o.passwords.verify(ctx, in.Password, *actor.PasswordHash)
 	if err != nil {
+		return nil, err
+	}
+	if !right {
 		return nil, errs.ErrInvalidCredentials
 	}
 	if actor.DeactivatedAt != nil {
@@ -263,7 +269,7 @@ func (o *Operations) rehash(ctx context.Context, actor *models.Actor, password s
 	if !crypto.NeedsRehash(*actor.PasswordHash, crypto.Default) {
 		return
 	}
-	hashed, err := crypto.Hash(password, crypto.Default)
+	hashed, err := o.passwords.hash(ctx, password)
 	if err == nil {
 		err = o.Actors.UpdatePasswordHash(ctx, actor.ID, hashed)
 	}
@@ -347,11 +353,14 @@ func (o *Operations) PostChangePassword(ctx context.Context, in models.ChangePas
 	if actor.PasswordHash == nil {
 		return errs.ErrNoPasswordSet
 	}
-	err = crypto.Verify(in.CurrentPassword, *actor.PasswordHash)
+	right, err := o.passwords.verify(ctx, in.CurrentPassword, *actor.PasswordHash)
 	if err != nil {
+		return err
+	}
+	if !right {
 		return errs.ErrInvalidCurrentPassword
 	}
-	hashed, err := crypto.Hash(in.NewPassword, crypto.Default)
+	hashed, err := o.passwords.hash(ctx, in.NewPassword)
 	if err != nil {
 		return err
 	}
@@ -661,12 +670,7 @@ func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPas
 // a consumed token is dead, and the user requests a new link if they need
 // another reset.
 func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPasswordInput) error {
-	actorID, err := o.ActionTokens.Redeem(ctx, models.PasswordResetActionTokenPurpose, in.Token)
-	if err != nil {
-		return err
-	}
-
-	hashed, err := crypto.Hash(in.Password, crypto.Default)
+	hashed, actorID, err := o.redeemReset(ctx, in)
 	if err != nil {
 		return err
 	}
@@ -698,6 +702,23 @@ func (o *Operations) PostRefresh(ctx context.Context, refreshToken string) (*mod
 	return tokens, nil
 }
 
+// redeemReset spends the reset link and hashes the new password. It waits for
+// its turn first: a link spent by a request that is then told to retry would
+// be lost.
+func (o *Operations) redeemReset(ctx context.Context, in models.ResetPasswordInput) (hashed string, actorID uuid.UUID, err error) {
+	leave, err := o.passwords.enter(ctx)
+	if err != nil {
+		return "", uuid.Nil(), err
+	}
+	defer leave()
+	actorID, err = o.ActionTokens.Redeem(ctx, models.PasswordResetActionTokenPurpose, in.Token)
+	if err != nil {
+		return "", uuid.Nil(), err
+	}
+	hashed, err = crypto.Hash(in.Password, crypto.Default)
+	return hashed, actorID, err
+}
+
 // PostRegister registers a password account. A missing acceptedTos is no
 // consent.
 func (o *Operations) PostRegister(ctx context.Context, email, password string, acceptedTos *bool, projectID *uuid.UUID) error {
@@ -712,7 +733,7 @@ func (o *Operations) PostRegister(ctx context.Context, email, password string, a
 func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
-	hashedPassword, err := crypto.Hash(in.Password, crypto.Default)
+	hashedPassword, err := o.passwords.hash(ctx, in.Password)
 	if err != nil {
 		return err
 	}
@@ -814,7 +835,7 @@ func (o *Operations) PostSetup(ctx context.Context, email, password string) (*mo
 func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
-	hashedPassword, err := crypto.Hash(in.Password, crypto.Default)
+	hashedPassword, err := o.passwords.hash(ctx, in.Password)
 	if err != nil {
 		return err
 	}
