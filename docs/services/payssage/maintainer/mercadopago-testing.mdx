@@ -1,0 +1,188 @@
+# Testing MercadoPago
+
+- **Order:** 2
+- **Group:** MercadoPago
+- **Summary:** Connect a fake seller and make a split sale, without spending money.
+
+Testing a split sale only works with the right mix of accounts and tokens, and MercadoPago's docs don't say which. This page is a mix that worked in December 2026. New to the words here? Read [How MercadoPago works](/services/payssage/docs/mercadopago) first.
+
+You talk to MercadoPago directly, with `curl`. Payssage doesn't need to be running.
+
+## Use the right token
+
+A fake seller has one access token at a time. It's either normal or test, and each API needs a different one.
+
+| | Payments API | Orders API |
+| --- | --- | --- |
+| Token | Test, starts with `TEST-` | Normal, starts with `APP_USR-` |
+| Pix can be paid | No, it stays pending | Yes, by itself |
+| Payssage uses it | Yes | No |
+
+<Callout type="danger" title="Fake sellers only">Asking for a test token stops the seller's normal token at once. Do it to a real organizer, and their sales stop.</Callout>
+
+## Set up the accounts
+
+Use one browser profile for yourself, one for the fake marketplace and one for the fake seller, so you never sign yourself out.
+
+<Steps>
+
+### Create the test accounts
+
+As yourself, open [Your integrations](https://www.mercadopago.com.br/developers/panel/app), then **Contas de teste** (test accounts). Any MercadoPago account can do this. Create one of each, all in Brazil:
+
+- **Marketplace**, which owns the app
+- **Vendedor**, the seller
+- **Comprador**, the buyer
+
+The page shows each one's user, password and verification code. Use the code if a login asks for one.
+
+### Create the app
+
+In the marketplace's profile, log in as the fake marketplace and create an app for **Checkout Transparente**.
+
+Then open **Credenciais** in the app's menu, and copy the client ID and the client secret. MercadoPago's docs say a test account can't see them, but it can.
+
+### Save a redirect URL
+
+Open the app's settings, then **Configuração avançada** (advanced settings):
+
+- Add a public `https://` URL. The page doesn't need to exist: you only read the code from the address bar.
+- Delete the second, empty URL field if one shows up.
+- Answer **Não** (no) to PKCE, an extra OAuth check we don't use.
+
+### Connect the seller
+
+In the seller's profile, open this URL, log in as the fake seller and choose **Autorizar**:
+
+```
+https://auth.mercadopago.com.br/authorization?client_id=<client ID>&response_type=code&platform_id=mp&state=test&redirect_uri=<redirect URL>
+```
+
+The address bar now ends with `?code=...&state=test`. The code works once, for about 10 minutes.
+
+### Get the seller's token
+
+Put the values in variables first, then exchange the code:
+
+```sh
+read -r CLIENT_ID; read -rs CLIENT_SECRET; read -r CODE; read -r REDIRECT
+curl https://api.mercadopago.com/oauth/token -H 'Content-Type: application/json' -d @- <<JSON
+{ "grant_type": "authorization_code", "client_id": "$CLIENT_ID", "client_secret": "$CLIENT_SECRET",
+  "code": "$CODE", "redirect_uri": "$REDIRECT" }
+JSON
+```
+
+Keep `access_token`, `refresh_token` and `public_key` from the answer.
+
+### Make sure the seller is fake
+
+```sh
+read -rs TOKEN
+curl https://api.mercadopago.com/users/me -H "Authorization: Bearer $TOKEN"
+```
+
+Continue only if `tags` has `test_user`. Real and fake sellers both get tokens that start with `APP_USR-`, so the token itself doesn't tell you.
+
+### Switch to a test token
+
+For the Payments API, renew the token and ask for a test one:
+
+```sh
+read -rs REFRESH_TOKEN
+curl https://api.mercadopago.com/oauth/token -H 'Content-Type: application/json' -d @- <<JSON
+{ "grant_type": "refresh_token", "client_id": "$CLIENT_ID", "client_secret": "$CLIENT_SECRET",
+  "refresh_token": "$REFRESH_TOKEN", "test_token": true }
+JSON
+```
+
+Keep the new three values. To go back to a normal token, renew again without `test_token`.
+
+</Steps>
+
+## Make a sale
+
+### Card, on the Payments API
+
+Turn a test card into a token, using the test `public_key`. Get a card number from the app's home page or from [Test cards](https://www.mercadopago.com.br/developers/pt/docs/your-integrations/test/cards):
+
+```sh
+curl "https://api.mercadopago.com/v1/card_tokens?public_key=$PUBLIC_KEY" -H 'Content-Type: application/json' -d '{
+  "card_number": "<test card>", "expiration_month": 11, "expiration_year": 2030, "security_code": "123",
+  "cardholder": { "name": "APRO", "identification": { "type": "CPF", "number": "12345678909" } }
+}'
+```
+
+Then charge its `id`, with a 5% cut. The buyer's email is the fake buyer's:
+
+```sh
+curl https://api.mercadopago.com/v1/payments -H "Authorization: Bearer $TOKEN" \
+  -H "X-Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{
+  "transaction_amount": 50, "application_fee": 2.5, "token": "<card token>", "installments": 1,
+  "payment_method_id": "master", "external_reference": "test-1", "payer": { "email": "<buyer email>" }
+}'
+```
+
+The status is `approved`, and `fee_details` lists our cut as `application_fee`.
+
+The name on the card decides the result:
+
+| Name | Result |
+| --- | --- |
+| `APRO` | Approved |
+| `CONT` | Held for review |
+| `OTHE` | Declined, no reason |
+| `FUND` | Declined, not enough money |
+| `SECU` | Declined, wrong security code |
+| `EXPI` | Declined, wrong date |
+| `FORM` | Declined, mistake in the form |
+| `CALL` | Declined, the buyer must call the bank |
+
+### Pix, on the Orders API
+
+With a **normal** token and the buyer's `first_name` set to `APRO`, the Pix is paid by itself in about 10 seconds:
+
+```sh
+curl https://api.mercadopago.com/v1/orders -H "Authorization: Bearer $TOKEN" \
+  -H "X-Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{
+  "type": "online", "external_reference": "test-2", "total_amount": "50.00",
+  "payer": { "email": "<buyer email>", "first_name": "APRO" },
+  "transactions": { "payments": [{ "amount": "50.00", "payment_method": { "id": "pix", "type": "bank_transfer" } }] }
+}'
+```
+
+Read it again with `GET /v1/orders/{id}`: the status goes from `action_required` to `processed`. A few of our test Pix were never paid, and we found no reason. Try again before you look for a bug.
+
+On the Payments API, a test Pix stays pending. Cancel it when you're done.
+
+## Receive webhooks
+
+MercadoPago needs a public URL. A [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) gives your machine a temporary one:
+
+```sh
+cloudflared tunnel --url http://localhost:8082
+```
+
+Port 8082 is Payssage on your machine. While the tunnel is open, anyone with the URL can reach it, so close it when you're done.
+
+In the app, open **Configuração de webhooks**. Save the tunnel's URL with `/webhooks/mercadopago` at the end, and choose **Pagamentos** or **Order**, for the API you're testing. Copy the secret from that page to `MP_WEBHOOK_SECRET` in `api/payssage/.env`.
+
+The tunnel's URL changes every time you start it, so save the new one each time.
+
+## What test mode can't show
+
+- **Our cut arriving.** The fake marketplace never receives it. On the Orders API, test mode even accepts a cut larger than the sale.
+- **Disputes.** We found no way to cause one.
+- **How many real cards get approved.** The name on a test card decides the result.
+
+Before a release that touches payments, make a small real sale, check that our cut arrived, and refund it.
+
+## When it doesn't work
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| `Unauthorized use of live credentials` | A normal token on the Payments API | Switch to a test token |
+| `Test credentials are not supported` | A test token on the Orders API | Switch to a normal token |
+| `invalid access token` | The token was replaced by a newer one | Use the newest token |
+| `Revise a URL inserida` | The redirect URL isn't accepted, or the second field is empty | Use a public `https://` URL and delete the empty field |
+| `order_items_total_amount_mismatch` | The items don't add up to the total | Fix the prices or the total |
+| `unsupported_properties` | The Orders API doesn't know a field | Remove the field it names |
