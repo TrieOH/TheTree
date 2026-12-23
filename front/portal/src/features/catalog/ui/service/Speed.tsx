@@ -1,8 +1,9 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { EndpointStats, WorkerStats } from "@/features/metrics/model";
 import { formatCount } from "@/features/metrics/format";
 import { Chapter, Readout } from "@/shared/charts/Chapter";
 import { logShare } from "@/shared/charts/geometry";
+import { createReader } from "@/shared/charts/reader";
 import { createWidth } from "@/shared/charts/width";
 import { formatDurationMs as ms } from "@/shared/lib/time";
 
@@ -20,7 +21,7 @@ interface Row {
 /** The website, the API and its slowest endpoints, all on one scale. */
 export function Speed(props: { color: string; workers: readonly WorkerStats[]; endpoints: readonly EndpointStats[] }) {
   const { ref, width } = createWidth();
-  const [read, setRead] = createSignal<string | null>(null, { name: "speed-read" });
+  const reader = createReader("speed-read");
   const worker = (kind: "front" | "api") => props.workers.find((w) => w.kind === kind && w.wallP50Ms !== null);
   const slowest = createMemo(
     () =>
@@ -99,7 +100,7 @@ export function Speed(props: { color: string; workers: readonly WorkerStats[]; e
         </>
       }
     >
-      <div ref={ref}>
+      <div ref={ref} class="flex flex-col">
         <Show when={rows().length > 0}>
           <svg
             width="100%"
@@ -110,7 +111,7 @@ export function Speed(props: { color: string; workers: readonly WorkerStats[]; e
               .map((row) => row.read)
               .join(". ")}
             class="block text-muted-foreground"
-            onPointerLeave={() => setRead(null)}
+            ref={reader.ref}
           >
             <For each={TICKS}>
               {(tick, i) => (
@@ -132,8 +133,8 @@ export function Speed(props: { color: string; workers: readonly WorkerStats[]; e
               {(row, i) => {
                 const y = () => i() * rowHeight() + (narrow() ? 31 : 17);
                 return (
-                  <g onPointerEnter={() => setRead(row.read)}>
-                    <rect x="0" y={i() * rowHeight()} width={width()} height={rowHeight()} fill="transparent" />
+                  <g data-part={row.read}>
+                    <rect x="0" y={i() * rowHeight()} width={width()} height={rowHeight()} rx="6" fill={reader.part() === row.read ? "var(--reading)" : "transparent"} />
                     <text
                       x="0"
                       y={narrow() ? y() - 13 : y() + 4.5}
@@ -156,7 +157,7 @@ export function Speed(props: { color: string; workers: readonly WorkerStats[]; e
               }}
             </For>
           </svg>
-          <Readout text={read()} idle="The dot is what's typical. The bar reaches the slowest 1 in 100." />
+          <Readout text={reader.part()} idle="The dot is what's typical. The bar reaches the slowest 1 in 100." />
         </Show>
       </div>
     </Chapter>

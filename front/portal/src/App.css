@@ -3,6 +3,8 @@
 @import "@trieoh/ui-solid/tailwind.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* A screen used with a finger, where nothing can hover. */
+@custom-variant touch (@media (hover: none) and (pointer: coarse));
 
 @theme {
   --font-heading: "Space Grotesk", "Geist", sans-serif;
@@ -46,6 +48,8 @@
   --svc-shared: #7c8797;
   /* Chart lines, quieter than --border. */
   --grid: color-mix(in oklab, var(--border) 55%, transparent);
+  /* Behind the part of a chart being read. */
+  --reading: color-mix(in oklab, var(--foreground) 9%, transparent);
   /* The dots of the paper the search tree grows on. */
   --dots: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
 }

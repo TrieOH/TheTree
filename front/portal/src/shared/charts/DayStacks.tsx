@@ -8,6 +8,9 @@ import type { DayStack } from "./days";
 export const SQUARE =
   "relative size-6 rounded-[4px] transition-opacity hover:opacity-100 hover:ring-2 hover:ring-foreground hover:ring-offset-2 hover:ring-offset-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:aspect-square md:size-auto md:w-[calc((100%-9px)/4)] md:rounded-[3px]";
 
+/** The square being read, or open. */
+export const CHOSEN = "ring-2 ring-foreground ring-offset-2 ring-offset-background";
+
 /**
  * Two weeks of squares: one per thing, stacked on the day it happened. On a
  * phone each day is a row instead, newest first, so a square is big enough to

@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/solid-router";
 import { cn } from "@trieoh/ui-solid";
-import { Show, createMemo, createSignal } from "solid-js";
+import { Show, createMemo } from "solid-js";
 import { notesFor } from "@/features/patch-notes/model";
-import { DayStacks, Key, SQUARE } from "@/shared/charts/DayStacks";
+import { CHOSEN, DayStacks, Key, SQUARE } from "@/shared/charts/DayStacks";
+import { createReader } from "@/shared/charts/reader";
 import { formatClock } from "@/shared/lib/time";
 import type { Deploy } from "../../model";
 import { isSite, laneOf, releaseKey, releaseName, shippingDays, type Lane } from "../../shipping";
@@ -24,7 +25,7 @@ const NoteMark = () => <span class="absolute inset-[34%] rounded-full bg-backgro
 
 /** Two weeks of releases: every square is one, stacked on the day it went out. */
 export function Days(props: { deploys: readonly Deploy[]; only: Lane["id"] | null; open: string | null; onOpen: () => void }) {
-  const [pointed, setPointed] = createSignal<string | null>(null, { name: "shipping-read" });
+  const reader = createReader("shipping-read");
   const days = createMemo(() => shippingDays(props.deploys), { name: "shipping-days" });
   const shown = (deploy: Deploy) => props.only === null || laneOf(deploy.component)?.id === props.only;
   const counted = createMemo(() => days().flatMap((d) => d.items).filter(shown), { name: "shipping-counted" });
@@ -37,14 +38,15 @@ export function Days(props: { deploys: readonly Deploy[]; only: Lane["id"] | nul
   };
 
   return (
-    <section class="px-4 pb-9 pt-5 sm:px-8" onPointerLeave={() => setPointed(null)}>
+    <section class="px-4 pb-9 pt-5 sm:px-8">
       <header class="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h2 class="font-heading text-[21px] font-semibold tracking-[-0.03em]">Last two weeks</h2>
         <p class="text-[13.5px] tabular-nums text-muted-foreground" aria-live="polite">
-          {pointed() ?? summary()}
+          {reader.part() ?? summary()}
         </p>
       </header>
 
+      <div ref={reader.ref}>
       <DayStacks days={days()} keyOf={releaseKey} empty="nothing released">
         {(deploy) => (
           <Link
@@ -54,12 +56,11 @@ export function Days(props: { deploys: readonly Deploy[]; only: Lane["id"] | nul
             resetScroll={false}
             aria-label={describe(deploy())}
             aria-current={props.open === releaseKey(deploy()) ? "true" : undefined}
-            onPointerEnter={() => setPointed(describe(deploy()))}
-            onFocus={() => setPointed(describe(deploy()))}
+            data-part={describe(deploy())}
             onClick={props.onOpen}
             class={cn(
               SQUARE,
-              props.open === releaseKey(deploy()) && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
+              props.open === releaseKey(deploy()) && CHOSEN,
               !shown(deploy()) && "opacity-10",
             )}
             style={{ "background-color": paint(deploy()) }}
@@ -70,6 +71,7 @@ export function Days(props: { deploys: readonly Deploy[]; only: Lane["id"] | nul
           </Link>
         )}
       </DayStacks>
+      </div>
 
       <ul class="mt-4 flex flex-wrap gap-x-[18px] gap-y-1.5 text-[13px] text-muted-foreground">
         <Key color="var(--key)">API</Key>

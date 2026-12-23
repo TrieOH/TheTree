@@ -1,13 +1,16 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import { PRIORITY_LABEL, type Issue, type Priority } from "@/features/issues/model";
-import { Chapter, Readout } from "@/shared/charts/Chapter";
+import { IssueReadout } from "@/features/issues/ui/IssueReadout";
+import { Chapter } from "@/shared/charts/Chapter";
+import { createReader } from "@/shared/charts/reader";
 
 const ORDER: readonly Priority[] = [1, 2, 3, 4, 0];
 const STRENGTH: Record<Priority, number> = { 1: 1, 2: 0.95, 3: 0.55, 4: 0.27, 0: 0.7 };
 
 /** One square per open issue, brighter for a higher priority. */
 export function OpenIssues(props: { color: string; issues: readonly Issue[] }) {
-  const [read, setRead] = createSignal<string | null>(null, { name: "issue-read" });
+  const reader = createReader("issue-read", { alone: true });
+  const reading = () => props.issues.find((issue) => issue.id === reader.part()) ?? null;
   const sorted = createMemo(
     () => [...props.issues].sort((a, b) => ORDER.indexOf(a.priority) - ORDER.indexOf(b.priority)),
     { name: "issues-sorted" },
@@ -28,7 +31,7 @@ export function OpenIssues(props: { color: string; issues: readonly Issue[] }) {
         </p>
       }
     >
-      <ul class="grid grid-cols-9 gap-[5px] sm:grid-cols-12 lg:grid-cols-16" onPointerLeave={() => setRead(null)}>
+      <ul class="grid grid-cols-9 gap-[5px] sm:grid-cols-12 lg:grid-cols-16" ref={reader.ref}>
         <For each={sorted()}>
           {(issue) => (
             <li>
@@ -37,9 +40,11 @@ export function OpenIssues(props: { color: string; issues: readonly Issue[] }) {
                 target="_blank"
                 rel="noopener"
                 aria-label={`${issue.identifier}: ${issue.title}`}
-                class="block aspect-[1.45] rounded-[4px] hover:!opacity-100 hover:ring-2 hover:ring-foreground hover:ring-offset-2 hover:ring-offset-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                data-part={issue.id}
+                data-tap-first
+                data-reading={reader.part() === issue.id ? "" : undefined}
+                class="block aspect-[1.45] rounded-[4px] data-reading:!opacity-100 data-reading:ring-2 data-reading:ring-foreground data-reading:ring-offset-2 data-reading:ring-offset-background hover:!opacity-100 hover:ring-2 hover:ring-foreground hover:ring-offset-2 hover:ring-offset-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 style={{ background: fill(issue.priority), opacity: STRENGTH[issue.priority] }}
-                onPointerEnter={() => setRead(`${issue.identifier}  ${issue.title}`)}
               />
             </li>
           )}
@@ -55,7 +60,7 @@ export function OpenIssues(props: { color: string; issues: readonly Issue[] }) {
           )}
         </For>
       </div>
-      <Readout text={read()} />
+      <IssueReadout issue={reading()} idle="Every square is one open issue." />
     </Chapter>
   );
 }

@@ -1,5 +1,6 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import { niceCeil, smoothPath, type Point } from "@/shared/charts/geometry";
+import { createReader } from "@/shared/charts/reader";
 import { createWidth } from "@/shared/charts/width";
 import { formatClock } from "@/shared/lib/time";
 import { formatCount } from "@/features/metrics/format";
@@ -11,7 +12,8 @@ const [TOP, BASE, HEIGHT] = [26, 166, 194];
 /** Requests per hour over the last day, with a diamond where a release went out. */
 export function Traffic(props: { name: string; color: string; hourly: readonly number[]; releases: readonly Deploy[] }) {
   const { ref, width } = createWidth(1000);
-  const [at, setAt] = createSignal<number | null>(null, { name: "traffic-hour" });
+  const reader = createReader("traffic-hour");
+  const at = () => (reader.part() === null ? null : Number(reader.part()));
   const now = Date.now();
   const top = () => niceCeil(Math.max(...props.hourly, 0));
   const step = () => width() / Math.max(1, props.hourly.length);
@@ -27,6 +29,11 @@ export function Traffic(props: { name: string; color: string; hourly: readonly n
   const hourAt = (i: number) => new Date(now - (props.hourly.length - 1 - i) * HOUR);
   const busiest = () => props.hourly.indexOf(Math.max(...props.hourly));
   const shipped = () => props.releases.filter((d) => now - Date.parse(d.at) < props.hourly.length * HOUR);
+  /** What went out in one of the hours; a finger can't hover the diamonds. */
+  const shippedIn = (i: number) =>
+    shipped()
+      .filter((d) => Math.floor(props.hourly.length - (now - Date.parse(d.at)) / HOUR) === i)
+      .map((d) => `${d.tag.replace("/", " ")} ${d.status === "failure" ? "failed" : "went live"}`);
   const labels = () => (width() < 560 ? 6 : 3);
 
   return (
@@ -35,6 +42,7 @@ export function Traffic(props: { name: string; color: string; hourly: readonly n
         <Show when={at() !== null} fallback="Requests per hour, last 24 hours">
           <span class="text-foreground">
             {formatCount(props.hourly[at()!])} {props.hourly[at()!] === 1 ? "request" : "requests"} from {formatClock(hourAt(at()!), "hour")}
+            {shippedIn(at()!).map((text) => `, ${text}`).join("")}
           </span>
         </Show>
       </p>
@@ -45,7 +53,7 @@ export function Traffic(props: { name: string; color: string; hourly: readonly n
         role="img"
         aria-label={`${props.name}: requests per hour over the last 24 hours, ${formatCount(Math.max(...props.hourly, 0))} in the busiest`}
         class="block text-muted-foreground"
-        onPointerLeave={() => setAt(null)}
+        ref={reader.ref}
       >
         <defs>
           <linearGradient id="traffic-fill" x1="0" x2="0" y1="0" y2="1">
@@ -83,7 +91,7 @@ export function Traffic(props: { name: string; color: string; hourly: readonly n
                   {formatClock(hourAt(i), "hour")}
                 </text>
               </Show>
-              <rect x={i * step()} y="0" width={step()} height={HEIGHT} fill="transparent" onPointerEnter={() => setAt(i)} />
+              <rect x={i * step()} y="0" width={step()} height={HEIGHT} fill="transparent" data-part={i} />
             </>
           )}
         </For>

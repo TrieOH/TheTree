@@ -1,7 +1,9 @@
-import { For, createSignal } from "solid-js";
+import { cn } from "@trieoh/ui-solid";
+import { For } from "solid-js";
 import { Chapter, Readout } from "@/shared/charts/Chapter";
+import { createReader } from "@/shared/charts/reader";
 import { formatDurationMs } from "@/shared/lib/time";
-import type { Timeline } from "../../shipping";
+import type { Timeline, TimelineStep } from "../../shipping";
 
 const PHASE_COLOR: Record<string, string> = {
   runner: "var(--svc-shared)",
@@ -12,7 +14,8 @@ const PHASE_COLOR: Record<string, string> = {
 
 /** The release as it happens: each step starts where the one before it ends. */
 export function Steps(props: { timeline: Timeline }) {
-  const [read, setRead] = createSignal<string | null>(null, { name: "steps-read" });
+  const reader = createReader("steps-read");
+  const says = (step: TimelineStep) => `${step.name}: usually ${formatDurationMs(step.medianMs)}, up to ${formatDurationMs(step.p90Ms)} in slow runs`;
   const share = (ms: number) => `${(ms / Math.max(1, props.timeline.totalMs)) * 100}%`;
   return (
     <Chapter
@@ -24,7 +27,8 @@ export function Steps(props: { timeline: Timeline }) {
         </p>
       }
     >
-      <div onPointerLeave={() => setRead(null)}>
+      <div class="flex flex-col">
+        <div ref={reader.ref}>
         <For each={props.timeline.phases} keyed={(phase) => phase.job}>
           {(phase) => (
             <section class="mb-3.5" style={{ "--phase": PHASE_COLOR[phase().job] }}>
@@ -33,10 +37,11 @@ export function Steps(props: { timeline: Timeline }) {
                 <For each={phase().steps}>
                   {(step) => (
                     <li
-                      class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-[3px] text-[13px] sm:grid-cols-[180px_minmax(0,1fr)_74px]"
-                      onPointerEnter={() =>
-                        setRead(`${step.name}: usually ${formatDurationMs(step.medianMs)}, up to ${formatDurationMs(step.p90Ms)} in slow runs`)
-                      }
+                      data-part={says(step)}
+                      class={cn(
+                        "-mx-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-md px-1.5 py-[3px] text-[13px] sm:grid-cols-[180px_minmax(0,1fr)_74px]",
+                        reader.part() === says(step) && "bg-[var(--reading)]",
+                      )}
                     >
                       <span class="truncate">{step.name}</span>
                       <span class="relative h-[9px] rounded-full bg-foreground/[0.06] max-sm:order-3 max-sm:col-span-2 max-sm:mb-1.5 max-sm:h-1.5">
@@ -53,7 +58,8 @@ export function Steps(props: { timeline: Timeline }) {
             </section>
           )}
         </For>
-        <Readout text={read()} idle="Point at a step to see its slow runs." />
+        </div>
+        <Readout text={reader.part()} point="a step" />
       </div>
     </Chapter>
   );
