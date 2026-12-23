@@ -82,7 +82,7 @@
 		"ISSUER": "https://identityx.com.br",
 		"CORS_ALLOWED_ORIGINS": "https://identityx.com.br,https://payssage.trieoh.com,https://informd.trieoh.com,https://univents.com.br,https://portal.trieoh.com",
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,Refresh-Token,X-API-KEY",
-		"DEBUG_MODE": "true",
+		"DEBUG_MODE": "false",
 		"DISABLE_RATE_LIMIT": "false",
 		"PROFILE_PORT": "6060",
 		"IDENTITY_X_KEY_LIFETIME": "168h",

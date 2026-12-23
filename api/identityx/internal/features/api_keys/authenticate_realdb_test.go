@@ -132,8 +132,83 @@ func TestMeasureAPIKeyAuthenticateRealDB(t *testing.T) {
 	slices.Sort(durs)
 	fmt.Printf("APIKEY_AUTH | n=%d | queries/call=%.2f | avg=%v | p50=%v | p95=%v | p99=%v | ops/s=%.1f\n",
 		n, float64(queries)/float64(n), total/time.Duration(n), durs[n/2], durs[n*95/100], durs[n*99/100], float64(n)/total.Seconds())
-	if queries != int64(n) {
-		t.Fatalf("expected 1 SQL query per Authenticate call (%d total), got %d", n, queries)
+	if queries != 0 {
+		t.Fatalf("expected 0 SQL queries on warm cache (%d calls), got %d", n, queries)
+	}
+}
+
+func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping real DB cache invalidation test in -short mode")
+	}
+
+	basePool := testdb.Postgres(t, "../../../db/migrations")
+	ctx := context.Background()
+	q := sqlc.New(basePool)
+
+	actorsRepo := actors.NewRepo(q)
+	apiKeysRepo := api_keys.NewRepo(q)
+	projectsRepo := projects.NewRepo(q)
+	orgsRepo := organizations.NewRepo(q)
+	rolesRepo := platform_roles.NewRepo(q)
+
+	email := "revoke-cache@acme.test"
+	actor, err := actorsRepo.Register(ctx, models.Actor{
+		Email:        &email,
+		AuthMethod:   models.PasswordAuthMethod,
+		PasswordHash: new("hash"),
+		Type:         models.HumanActorType,
+	})
+	if err != nil {
+		t.Fatalf("actorsRepo.Register: %v", err)
+	}
+	proj, err := projectsRepo.Create(ctx, models.Project{
+		OwnerID:   actor.ID,
+		Name:      "Cache Project",
+		BrandSlug: "cacheproj",
+		Metadata:  []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("projectsRepo.Create: %v", err)
+	}
+
+	secret := []byte("benchmark-hmac-secret-32-bytes!!")
+	gen, err := apikeys.GenerateAPIKey("cacheproj", "prod", secret)
+	if err != nil {
+		t.Fatalf("GenerateAPIKey: %v", err)
+	}
+	created, err := apiKeysRepo.Create(ctx, models.APIKey{
+		SubjectID:     actor.ID,
+		ProjectID:     &proj.ID,
+		Name:          "revokable-key",
+		DisplayPrefix: gen.DisplayPrefix,
+		KeyHash:       gen.Hash,
+		CreatedBy:     actor.ID,
+	})
+	if err != nil {
+		t.Fatalf("apiKeysRepo.Create: %v", err)
+	}
+
+	ops := api_keys.New(api_keys.Deps{
+		HmacSecret: secret,
+		Actors:     actorsRepo,
+		APIKeys:    apiKeysRepo,
+		Projects:   projectsRepo,
+		Authz:      authz.New(orgsRepo, projectsRepo, rolesRepo),
+	})
+
+	_, err = ops.Authenticate(ctx, gen.Raw)
+	if err != nil {
+		t.Fatalf("initial Authenticate: %v", err)
+	}
+
+	_, err = apiKeysRepo.RevokeByProject(ctx, proj.ID, created.ID)
+	if err != nil {
+		t.Fatalf("RevokeByProject: %v", err)
+	}
+	_, err = ops.Authenticate(ctx, gen.Raw)
+	if err == nil {
+		t.Fatalf("expected Authenticate to fail immediately after RevokeByProject")
 	}
 }
 

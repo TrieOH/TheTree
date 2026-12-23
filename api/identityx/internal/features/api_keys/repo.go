@@ -6,22 +6,40 @@ import (
 	"IdentityX/models"
 	"IdentityX/ports"
 	"context"
+	"sync"
+	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
+// apiKeyCacheTTL bounds how long verified API-key lookups stay cached in memory.
+// Passive (no background goroutine/ticker), so it never keeps the container awake.
+const (
+	apiKeyCacheTTL     = 30 * time.Second
+	apiKeyCacheMaxSize = 1024
+)
+
+type cachedAPIKey struct {
+	key       models.APIKey
+	actor     models.Actor
+	expiresAt time.Time
+}
+
 type Repo struct {
-	q   *sqlc.Queries
-	dbe database.ErrorHandler
+	q     *sqlc.Queries
+	dbe   database.ErrorHandler
+	mu    sync.RWMutex
+	cache map[string]cachedAPIKey
 }
 
 var _ ports.APIKeysRepo = (*Repo)(nil)
 
 func NewRepo(q *sqlc.Queries) *Repo {
 	return &Repo{
-		q:   q,
-		dbe: database.NewErrorHandler(errs.ErrAPIKeyNotFound),
+		q:     q,
+		dbe:   database.NewErrorHandler(errs.ErrAPIKeyNotFound),
+		cache: make(map[string]cachedAPIKey),
 	}
 }
 
@@ -72,11 +90,21 @@ func (repo *Repo) GetByPrefix(ctx context.Context, prefix string) (*models.APIKe
 }
 
 func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*models.APIKey, *models.Actor, error) {
+	now := time.Now()
+	repo.mu.RLock()
+	entry, ok := repo.cache[prefix]
+	repo.mu.RUnlock()
+	if ok && now.Before(entry.expiresAt) {
+		k := entry.key
+		a := entry.actor
+		return &k, &a, nil
+	}
+
 	row, err := repo.db(ctx).GetApiKeyWithActorByPrefix(ctx, prefix)
 	if err != nil {
 		return nil, nil, repo.dbe(err)
 	}
-	key := &models.APIKey{
+	key := models.APIKey{
 		ID:            row.ID,
 		SubjectID:     row.SubjectID,
 		ProjectID:     row.ProjectID,
@@ -90,7 +118,7 @@ func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*mod
 		CreatedBy:     derefUUID(row.CreatedBy),
 		CreatedAt:     row.CreatedAt,
 	}
-	actor := &models.Actor{
+	actor := models.Actor{
 		ID:         row.ActorID,
 		ProjectID:  row.ActorProjectID,
 		AuthMethod: models.AuthMethod(row.ActorAuthMethod),
@@ -101,7 +129,23 @@ func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*mod
 		CreatedAt:  row.ActorCreatedAt,
 		UpdatedAt:  row.ActorUpdatedAt,
 	}
-	return key, actor, nil
+
+	repo.mu.Lock()
+	if len(repo.cache) >= apiKeyCacheMaxSize {
+		for k, v := range repo.cache {
+			if !now.Before(v.expiresAt) {
+				delete(repo.cache, k)
+			}
+		}
+	}
+	repo.cache[prefix] = cachedAPIKey{
+		key:       key,
+		actor:     actor,
+		expiresAt: now.Add(apiKeyCacheTTL),
+	}
+	repo.mu.Unlock()
+
+	return &key, &actor, nil
 }
 
 func (repo *Repo) ListByProject(ctx context.Context, projectID uuid.UUID) ([]models.APIKey, error) {
@@ -114,5 +158,12 @@ func (repo *Repo) RevokeByProject(ctx context.Context, projectID, keyID uuid.UUI
 		ID:        keyID,
 		ProjectID: &projectID,
 	})
-	return database.One(row, err, repo.dbe, mapAPIKey)
+	mapped, err := database.One(row, err, repo.dbe, mapAPIKey)
+	if err != nil {
+		return nil, err
+	}
+	repo.mu.Lock()
+	delete(repo.cache, mapped.DisplayPrefix)
+	repo.mu.Unlock()
+	return mapped, nil
 }
