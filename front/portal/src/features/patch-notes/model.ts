@@ -1,8 +1,8 @@
 import type { Component } from "solid-js";
 import notes from "virtual:patch-notes";
-import { SHARED_COLOR, findService } from "@/features/catalog/services";
+import { SHARED_COLOR } from "@/features/catalog/services";
 import { versionOf } from "@/features/delivery/releases";
-import { isSite } from "@/features/delivery/shipping";
+import { LANES, isSite } from "@/features/delivery/shipping";
 import type { NoteAudience, NoteHead, NoteType } from "../../../mdx/patch-notes";
 
 export type { NoteAudience, NoteType };
@@ -23,8 +23,9 @@ export const notesFor = (tag: string): readonly Note[] => NOTES.filter((note) =>
 export const findNote = (product: string, slug: string): Note | undefined =>
   NOTES.find((note) => note.product === product && note.slug === slug);
 
-export const productName = (id: string) => findService(id)?.name ?? id;
-export const productColor = (id: string) => findService(id)?.color ?? SHARED_COLOR;
+// The portal ships and has notes like the products, so it is one of the lanes.
+export const productName = (id: string) => LANES.find((lane) => lane.id === id)?.name ?? id;
+export const productColor = (id: string) => LANES.find((lane) => lane.id === id)?.color ?? SHARED_COLOR;
 
 /** The products that have notes. */
 export const NOTE_PRODUCTS: readonly string[] = [...new Set(NOTES.map((note) => note.product))].sort((a, b) =>

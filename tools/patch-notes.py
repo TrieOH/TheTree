@@ -13,8 +13,8 @@ What a release needs, by its version:
     1.0 and up   major: a note    minor: asks    patch: nothing
     -hotfix.N    nothing is checked
 
-A tag whose product has no file in docs/patch-notes (the portal, an SDK, a
-Pages site) needs nothing. "Asks" is a y/N question on the terminal;
+A tag whose product has no file in docs/patch-notes (an SDK, a Pages site)
+needs nothing. "Asks" is a y/N question on the terminal;
 PATCH_NOTE=skip answers it beforehand, and --ci, which can't ask, only warns.
 """
 

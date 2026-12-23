@@ -4,7 +4,7 @@ import { docsIn } from "@/features/docs/catalog";
 import { docComponents } from "@/features/docs/components";
 import { guideSets, pageCount, unwritten } from "@/features/docs/guides";
 import { serviceDocs } from "@/features/docs/service-docs";
-import { NOTES, NOTE_TYPES, filterNotes, findNote } from "@/features/patch-notes/model";
+import { NOTES, NOTE_PRODUCTS, NOTE_TYPES, filterNotes, findNote, noteVersion, productName } from "@/features/patch-notes/model";
 import { SERVICES } from "@/features/catalog/services";
 
 describe("guides", () => {
@@ -32,10 +32,17 @@ describe("patch notes", () => {
     expect(filterNotes(NOTES, {})).toHaveLength(NOTES.length);
   });
 
+  it("includes the portal's own, by name", () => {
+    expect(NOTE_PRODUCTS).toContain("portal");
+    expect(productName("portal")).toBe("Portal");
+    expect(noteVersion(NOTES.find((note) => note.tag === "portal-ui/v0.21.0")!)).toBe("v0.21.0");
+  });
+
   it("knows every kind of note", () => {
     for (const note of NOTES) expect(NOTE_TYPES[note.type]).toBeDefined();
   });
 
+  // Slow once: on a clean checkout this is what compiles every note.
   it("renders every note's text, with its pictures bundled", async () => {
     for (const note of NOTES) {
       expect(findNote(note.product, note.slug)).toBe(note);
@@ -48,5 +55,5 @@ describe("patch notes", () => {
         expect(picture.getAttribute("alt")).not.toBe("");
       }
     }
-  });
+  }, 30_000);
 });
