@@ -1,8 +1,6 @@
-// Package jobs holds the one declaration of Univents' background work: which
-// job kinds exist. The handlers live with their feature
-// (features/checkouts/jobs, features/certifications/jobs); the carrier is
-// chosen by the app wiring, and nothing here knows it. Univents has no
-// periodic jobs: the expiry and gift-email jobs are enqueued with a delay.
+// Package jobs registers Univents' background job handlers, which live under
+// their respective features. Univents has no periodic jobs; delayed jobs are
+// enqueued with EnqueueAfter.
 package jobs
 
 import (
@@ -16,7 +14,6 @@ import (
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
-// Deps are what the handlers need.
 type Deps struct {
 	Certs            ports.CertificationRepo
 	BadgeEmissions   ports.BadgeEmissionRepo
@@ -29,11 +26,10 @@ type Deps struct {
 	Email            *email.Client
 	Notifier         checkouts.Notifier
 	Tx               database.TxRunner
-	AppURL           string // the Univents front, for the links in emails
-	HmacSecret       string // keys the certificates' public verification hashes
+	AppURL           string
+	HmacSecret       string
 }
 
-// Registry registers every Univents job kind.
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
 	libjobs.Register(reg, certs.NewGrantCertsWorker(d.Certs, d.Editions, d.Events, d.Email, d.AppURL, d.HmacSecret).Work)

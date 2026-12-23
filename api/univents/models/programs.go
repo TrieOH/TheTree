@@ -47,8 +47,6 @@ const (
 	ProgramParticipationStatusCancelled  ProgramParticipationStatus = "cancelled"
 )
 
-// Valid reports whether p is one of ProgramParticipationStatus's values: request validation
-// refuses any other before the operation runs.
 func (p ProgramParticipationStatus) Valid() bool {
 	switch p {
 	case ProgramParticipationStatusRegistered,
@@ -60,7 +58,6 @@ func (p ProgramParticipationStatus) Valid() bool {
 	return false
 }
 
-// Values are ProgramParticipationStatus's values, in the spec's order.
 func (ProgramParticipationStatus) Values() []string {
 	return []string{"registered", "attended", "no_show", "cancelled"}
 }
@@ -130,9 +127,6 @@ type PatchProgramInput struct {
 	BannerURL      PatchField[string]
 }
 
-// CreateProgramRequest is the createProgram route's input as the request
-// carries it; Operations.CreateProgram defaults StaffOnly into a
-// CreateProgramInput.
 type CreateProgramRequest struct {
 	EditionID      uuid.UUID
 	Kind           ProgramKind

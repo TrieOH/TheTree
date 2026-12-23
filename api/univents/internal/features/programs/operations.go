@@ -1,5 +1,3 @@
-// Package programs is the programs feature: its repo, handlers and
-// operations. Build wires it.
 package programs
 
 import (
@@ -22,15 +20,10 @@ import (
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
-// Notifier is the LISTEN/NOTIFY publish surface for the store's stock
-// deltas (register/de-register move occurrence availability). Satisfied by
-// *database.Notifier (lib/go/database).
 type Notifier interface {
 	Notify(ctx context.Context, channel, payload string) error
 }
 
-// channelUniventsChanges is the single NOTIFY channel the store publishes
-// on (contract in internal/notify).
 const channelUniventsChanges = notify.Channel
 
 type Deps struct {
@@ -50,9 +43,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// notifyStock publishes the occurrence's stock delta (D10 contract): item
-// ids only — the SSE relay re-queries availability from the DB. A missed
-// notification is a stale snapshot, never data loss.
+// notifyStock publishes the occurrence ID so the SSE relay re-queries availability.
 func (o *Operations) notifyStock(ctx context.Context, editionID, occurrenceID uuid.UUID) {
 	raw, err := json.Marshal(notify.StockNotification{
 		Kind:      notify.KindStock,
@@ -74,17 +65,8 @@ func (o *Operations) notifyStock(ctx context.Context, editionID, occurrenceID uu
 	}
 }
 
-// CheckIn marks an attendee as present at a checkpoint occurrence
-// (staff-only). Checkpoints are pass-through by design — attendees never
-// register for them — so the gate is "can they pass", not "did they sign
-// up": a confirmed edition ticket plus the checkpoint's access rules
-// (staff_only, min_access_level), resolved from the attendee's badge QR.
-// The first scan upserts an attended participation anchored to the
-// attendee's edition-ticket registration; re-scanning is idempotent (an
-// existing live row is flipped to attended, never duplicated — the
-// partial unique index uniq_program_participations_active_per_occurrence_attendee
-// is the backstop). Activities keep the participation-driven
-// mark-attended flow and are rejected here (400).
+// CheckIn marks an attendee present at a checkpoint occurrence. Checkpoints are
+// pass-through (no prior registration); re-scanning is idempotent.
 func (o *Operations) CheckIn(ctx context.Context, occurrenceID, attendeeID, actorID uuid.UUID) (*models.ProgramParticipation, error) {
 	occ, err := o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
 	if err != nil {
@@ -115,7 +97,6 @@ func (o *Operations) CheckIn(ctx context.Context, occurrenceID, attendeeID, acto
 		}
 		return nil, err
 	}
-	// An active registration that isn't confirmed is waiting for its payment.
 	if reg.Status != models.RegistrationStatusConfirmed {
 		return nil, errs.ErrTicketPaymentPending
 	}
@@ -215,11 +196,8 @@ func (o *Operations) deleteProgram(ctx context.Context, id uuid.UUID) (*models.P
 	return o.Programs.Delete(ctx, id)
 }
 
-// Deregister cancels the caller's sign-up for an occurrence (self-service).
-// The spot is locked once attendance is marked: the guarded update flips
-// only 'registered' rows, so an attended/no_show participation (or a racing
-// state change) returns 0 rows → 409. Deregistering is a status flip, never
-// a delete — the participation stays in the ledger as cancelled history.
+// Deregister cancels the caller's occurrence sign-up. Only 'registered' rows
+// can be cancelled; attended or no_show rows return ErrRegistrationLocked.
 func (o *Operations) Deregister(ctx context.Context, occurrenceID, userID uuid.UUID) (*models.ProgramParticipation, error) {
 	occ, err := o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
 	if err != nil {
@@ -289,12 +267,8 @@ func (o *Operations) ListProgramsByEdition(ctx context.Context, editionID uuid.U
 	return o.Programs.ListByEdition(ctx, editionID)
 }
 
-// MarkAttended flips a participation to attended (staff-only). Any event
-// staff (owner/admin/staff) may mark any activity in the edition — the
-// domain's per-program staff assignment is deferred. The guarded update
-// flips any non-cancelled row: re-marking an attended participation is
-// idempotent, a no_show→attended correction is allowed, and a cancelled
-// participation (refunded purchase, or the attendee dropped out) is 409.
+// MarkAttended flips any non-cancelled participation to attended (idempotent;
+// allows no_show→attended). Cancelled participations return ErrParticipationCancelled.
 func (o *Operations) MarkAttended(ctx context.Context, participationID, actorID uuid.UUID) (*models.ProgramParticipation, error) {
 	part, err := o.Participations.GetParticipationByID(ctx, participationID)
 	if err != nil {
@@ -320,11 +294,8 @@ func (o *Operations) MarkAttended(ctx context.Context, participationID, actorID 
 	return updated, nil
 }
 
-// MyParticipations returns the caller's live activity sign-ups in the
-// edition ("my activities"), joined with program + occurrence. Returns
-// (nil, nil) when the caller holds no ticket — no sign-ups is a normal
-// state, like the my-ticket read. Cancelled rows are history and never
-// shown: the append-only ledger's current-state projection.
+// MyParticipations returns the caller's active sign-ups in the edition,
+// or (nil, nil) if the caller holds no active registration.
 func (o *Operations) MyParticipations(ctx context.Context, editionID, userID uuid.UUID) ([]models.MyParticipation, error) {
 	_, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
@@ -334,7 +305,6 @@ func (o *Operations) MyParticipations(ctx context.Context, editionID, userID uui
 	reg, err := o.Registrations.GetActiveByEditionAndAttendee(ctx, editionID, userID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			// no ticket → no sign-ups is a normal state, not an error
 			return nil, nil
 		}
 		return nil, err
@@ -343,9 +313,6 @@ func (o *Operations) MyParticipations(ctx context.Context, editionID, userID uui
 	return o.Participations.ListActiveByEditionAndRegistration(ctx, editionID, reg.ID)
 }
 
-// Participants returns the attendance surface of an occurrence: every live
-// participation with the attendee's identity (staff-only, owner/admin/staff
-// — the same role the mark-attended write requires).
 func (o *Operations) Participants(ctx context.Context, occurrenceID, actorID uuid.UUID) ([]models.ProgramParticipant, error) {
 	occ, err := o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
 	if err != nil {
@@ -424,16 +391,6 @@ func (o *Operations) patchProgram(ctx context.Context, payload models.PatchProgr
 	return o.Programs.Patch(ctx, payload.ProgramID, program)
 }
 
-// checkEligible resolves the caller's confirmed registration in the
-// occurrence's edition and enforces the activity's access rules (D1):
-//
-//   - a confirmed (paid or free) ticket is required — pending/unpaid
-//     reservations cannot hold activity spots;
-//   - staff_only programs additionally require an event staff role
-//     (owner/admin/staff);
-//   - min_access_level gates on the ticket's access level (null = open).
-//
-// Returns the registration and program, or a typed fun error (403).
 func (o *Operations) checkEligible(ctx context.Context, occ *models.ProgramOccurrence, userID uuid.UUID) (*models.Registration, *models.Program, error) {
 	reg, err := o.Registrations.GetActiveByEditionAndAttendee(ctx, occ.EditionID, userID)
 	if err != nil {
@@ -458,12 +415,6 @@ func (o *Operations) checkEligible(ctx context.Context, occ *models.ProgramOccur
 	return reg, program, nil
 }
 
-// checkProgramAccess enforces the program's access rules for an attendee
-// (shared by register and checkpoint check-in):
-//
-//   - staff_only programs additionally require an event staff role
-//     (owner/admin/staff);
-//   - min_access_level gates on the ticket's access level (null = open).
 func (o *Operations) checkProgramAccess(ctx context.Context, occ *models.ProgramOccurrence, program *models.Program, reg *models.Registration, userID uuid.UUID) error {
 	if program.StaffOnly {
 		edition, err := o.Editions.GetByID(ctx, occ.EditionID)
@@ -489,16 +440,8 @@ func (o *Operations) checkProgramAccess(ctx context.Context, occ *models.Program
 	return nil
 }
 
-// Register signs the caller up for an occurrence (self-service). Flow:
-// resolve + permission-check (confirmed ticket, staff_only, access level),
-// refuse checkpoints (attendees never register for them), then inside a
-// tx: row-lock the occurrence
-// (serializes concurrent sign-ups), 409 on double registration, 409 when
-// full, insert. The partial
-// unique index
-// (uniq_program_participations_active_per_occurrence_attendee) is the
-// atomic backstop for two racing inserts. On success the occurrence's stock
-// delta is published so the store's realtime surfaces stay fresh.
+// Register signs the caller up for an activity occurrence, locking the
+// occurrence row to prevent overselling capacity, then publishes a stock delta.
 func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUID) (*models.ProgramParticipation, error) {
 	occ, err := o.Occurrences.GetOccurrenceByID(ctx, occurrenceID)
 	if err != nil {
@@ -515,8 +458,6 @@ func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUI
 
 	var part *models.ProgramParticipation
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		// Lock the occurrence row: two concurrent sign-ups serialize here,
-		// so the count below cannot oversell the last slot.
 		occ, err := o.Occurrences.GetOccurrenceByIDForUpdate(ctx, occurrenceID)
 		if err != nil {
 			return err
@@ -554,9 +495,6 @@ func (o *Operations) Register(ctx context.Context, occurrenceID, userID uuid.UUI
 	return part, nil
 }
 
-// CreateProgram is the createProgram route: it defaults staff_only to false,
-// creates the program through createProgram, then purges the edition's
-// programs.
 func (o *Operations) CreateProgram(ctx context.Context, req models.CreateProgramRequest) (*models.Program, error) {
 	staffOnly := false
 	if req.StaffOnly != nil {
@@ -577,8 +515,6 @@ func (o *Operations) CreateProgram(ctx context.Context, req models.CreateProgram
 	return program, nil
 }
 
-// PatchProgram is the patchProgram route: patchProgram, then a purge of the
-// program and the edition's programs.
 func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgramInput) (*models.Program, error) {
 	program, err := o.patchProgram(ctx, payload)
 	if err != nil {
@@ -588,20 +524,15 @@ func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgr
 	return program, nil
 }
 
-// DeleteProgram is the deleteProgram route: deleteProgram, then a purge of
-// the program, its occurrences, and the edition's lists.
 func (o *Operations) DeleteProgram(ctx context.Context, programID uuid.UUID) (*models.Program, error) {
 	program, err := o.deleteProgram(ctx, programID)
 	if err != nil {
 		return nil, err
 	}
-	// Deleting a program may take its occurrences (and cert template links) with it.
 	httpcache.Purge(ctx, cachetags.Program(program.ID), cachetags.ProgramOccurrences(program.ID), cachetags.EditionPrograms(program.EditionID), cachetags.EditionOccurrences(program.EditionID))
 	return program, nil
 }
 
-// ListEditionPrograms is the listEditionPrograms route: ListProgramsByEdition,
-// tagged with the edition's programs.
 func (o *Operations) ListEditionPrograms(ctx context.Context, editionID uuid.UUID) ([]models.Program, error) {
 	programs, err := o.ListProgramsByEdition(ctx, editionID)
 	if err != nil {
@@ -611,8 +542,6 @@ func (o *Operations) ListEditionPrograms(ctx context.Context, editionID uuid.UUI
 	return programs, nil
 }
 
-// CreateProgramOccurrence is the createProgramOccurrence route:
-// CreateOccurrence, then a purge of the program's and edition's occurrences.
 func (o *Operations) CreateProgramOccurrence(ctx context.Context, payload models.CreateProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
 	occurrence, err := o.CreateOccurrence(ctx, payload)
 	if err != nil {
@@ -622,8 +551,6 @@ func (o *Operations) CreateProgramOccurrence(ctx context.Context, payload models
 	return occurrence, nil
 }
 
-// PatchOccurrence is the patchOccurrence route: patchOccurrence, then a purge
-// of the occurrence, its program's occurrences, and the edition's occurrences.
 func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchProgramOccurrenceInput) (*models.ProgramOccurrence, error) {
 	occurrence, err := o.patchOccurrence(ctx, payload)
 	if err != nil {
@@ -633,8 +560,6 @@ func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchPr
 	return occurrence, nil
 }
 
-// DeleteOccurrence is the deleteOccurrence route: deleteOccurrence, then a
-// purge of the occurrence, its program's occurrences, and the edition's occurrences.
 func (o *Operations) DeleteOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramOccurrence, error) {
 	occurrence, err := o.deleteOccurrence(ctx, occurrenceID)
 	if err != nil {
@@ -644,8 +569,6 @@ func (o *Operations) DeleteOccurrence(ctx context.Context, occurrenceID uuid.UUI
 	return occurrence, nil
 }
 
-// ListEditionOccurrences is the listEditionOccurrences route:
-// ListOccurrencesByEdition, tagged with the edition's occurrences.
 func (o *Operations) ListEditionOccurrences(ctx context.Context, editionID uuid.UUID) ([]models.ProgramOccurrence, error) {
 	occurrences, err := o.ListOccurrencesByEdition(ctx, editionID)
 	if err != nil {
@@ -655,8 +578,6 @@ func (o *Operations) ListEditionOccurrences(ctx context.Context, editionID uuid.
 	return occurrences, nil
 }
 
-// CheckInOccurrence is the checkInOccurrence route: CheckIn with the caller as
-// the actor.
 func (o *Operations) CheckInOccurrence(ctx context.Context, occurrenceID, attendeeID uuid.UUID) (*models.ProgramParticipation, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -665,8 +586,6 @@ func (o *Operations) CheckInOccurrence(ctx context.Context, occurrenceID, attend
 	return o.CheckIn(ctx, occurrenceID, attendeeID, ident.Sub.ID)
 }
 
-// RegisterOccurrence is the registerOccurrence route: Register for the
-// caller.
 func (o *Operations) RegisterOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramParticipation, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -675,8 +594,6 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, occurrenceID uuid.U
 	return o.Register(ctx, occurrenceID, ident.Sub.ID)
 }
 
-// DeregisterOccurrence is the deregisterOccurrence route: Deregister for the
-// caller.
 func (o *Operations) DeregisterOccurrence(ctx context.Context, occurrenceID uuid.UUID) (*models.ProgramParticipation, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -685,8 +602,6 @@ func (o *Operations) DeregisterOccurrence(ctx context.Context, occurrenceID uuid
 	return o.Deregister(ctx, occurrenceID, ident.Sub.ID)
 }
 
-// ListMyParticipations is the listMyParticipations route: MyParticipations
-// for the caller.
 func (o *Operations) ListMyParticipations(ctx context.Context, editionID uuid.UUID) ([]models.MyParticipation, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -695,8 +610,6 @@ func (o *Operations) ListMyParticipations(ctx context.Context, editionID uuid.UU
 	return o.MyParticipations(ctx, editionID, ident.Sub.ID)
 }
 
-// ListOccurrenceParticipants is the listOccurrenceParticipants route:
-// Participants with the caller as the actor.
 func (o *Operations) ListOccurrenceParticipants(ctx context.Context, occurrenceID uuid.UUID) ([]models.ProgramParticipant, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -705,8 +618,6 @@ func (o *Operations) ListOccurrenceParticipants(ctx context.Context, occurrenceI
 	return o.Participants(ctx, occurrenceID, ident.Sub.ID)
 }
 
-// MarkParticipationAttended is the markParticipationAttended route:
-// MarkAttended with the caller as the actor.
 func (o *Operations) MarkParticipationAttended(ctx context.Context, participationID uuid.UUID) (*models.ProgramParticipation, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {

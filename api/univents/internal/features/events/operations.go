@@ -1,5 +1,3 @@
-// Package events is the events feature: its repo, handlers and operations.
-// Build wires it.
 package events
 
 import (
@@ -27,9 +25,7 @@ type Deps struct {
 	Actors ports.ActorResolver
 	Badges ports.BadgeStaffOps
 	Authz  *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	Tx     database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -42,7 +38,6 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 		return nil, err
 	}
 
-	// only an owner grants the owner role
 	minRole := models.EventMemberRoleAdmin
 	if payload.Role == models.EventMemberRoleOwner {
 		minRole = models.EventMemberRoleOwner
@@ -233,8 +228,6 @@ func (o *Operations) Publish(ctx context.Context, eventID uuid.UUID) error {
 	return o.Events.Publish(ctx, eventID)
 }
 
-// RemoveEventMember is the removeEventMember route: it removes userID from
-// the event and revokes their staff badges.
 func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid.UUID) error {
 	event, err := o.Events.GetByID(ctx, eventID)
 	if err != nil {
@@ -279,8 +272,6 @@ func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid
 	return nil
 }
 
-// DiscontinueEvent is the discontinueEvent route: Discontinue, then a purge
-// of the event and the public list.
 func (o *Operations) DiscontinueEvent(ctx context.Context, eventID uuid.UUID) error {
 	err := o.Discontinue(ctx, eventID)
 	if err != nil {
@@ -290,8 +281,6 @@ func (o *Operations) DiscontinueEvent(ctx context.Context, eventID uuid.UUID) er
 	return nil
 }
 
-// GetEventBySlug is the getEventBySlug route: GetBySlug, tagged with the
-// event.
 func (o *Operations) GetEventBySlug(ctx context.Context, eventSlug string) (*models.Event, error) {
 	event, err := o.GetBySlug(ctx, eventSlug)
 	if err != nil {
@@ -301,8 +290,6 @@ func (o *Operations) GetEventBySlug(ctx context.Context, eventSlug string) (*mod
 	return event, nil
 }
 
-// ListPublicEvents is the listPublicEvents route: ListPublic, tagged with the
-// public list.
 func (o *Operations) ListPublicEvents(ctx context.Context) ([]models.Event, error) {
 	events, err := o.ListPublic(ctx)
 	if err != nil {
@@ -312,8 +299,6 @@ func (o *Operations) ListPublicEvents(ctx context.Context) ([]models.Event, erro
 	return events, nil
 }
 
-// PatchEvent is the patchEvent route: Patch, then a purge of the event and
-// the public list.
 func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventInput) (*models.Event, error) {
 	event, err := o.Patch(ctx, payload)
 	if err != nil {
@@ -323,8 +308,6 @@ func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventIn
 	return event, nil
 }
 
-// PublishEvent is the publishEvent route: Publish, then a purge of the event
-// and the public list.
 func (o *Operations) PublishEvent(ctx context.Context, eventID uuid.UUID) error {
 	err := o.Publish(ctx, eventID)
 	if err != nil {

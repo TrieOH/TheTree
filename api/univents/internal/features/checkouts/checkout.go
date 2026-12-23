@@ -18,14 +18,11 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// reservationDuration is how long an unpaid reservation is held: 10:01 (the
-// master plan's expiry budget). The purchase's expires_at and the expiry
-// job's delay share this one value.
+// reservationDuration is the hold window shared by purchase expires_at and the
+// expiry job delay.
 const reservationDuration = 10*time.Minute + time.Second
 
 const currencyBRL = "BRL"
-
-// ── Domain input ──────────────────────────────────────────────────────────
 
 // CheckoutInput is the domain form of the createEditionCheckout request.
 // Prices are never trusted from the client — the server recomputes them
@@ -34,7 +31,7 @@ type CheckoutInput struct {
 	PaymentMethod   models.CheckoutPaymentMethod
 	CardToken       *string
 	PaymentMethodID *string
-	IssuerID        *string // MP issuing bank id from the front's card tokenization; optional, cards only
+	IssuerID        *string
 	Installments    *int
 	Payer           Payer
 	Items           []CheckoutLine
@@ -48,22 +45,15 @@ type Payer struct {
 	IdentificationNumber string
 }
 
-// CheckoutLine is one requested cart line. Ticket lines are one-per-person
-// (quantity 1, one attendee); product lines carry quantity. Programs aren't
-// sold.
 type CheckoutLine struct {
 	ItemType models.PurchaseItemType
 	ItemID   uuid.UUID
 	Quantity int
-	Attendee *Attendee // required for tickets
+	Attendee *Attendee
 }
 
-// Attendee is the person a ticket unit is assigned to — the purchaser
-// themselves or a gifted recipient. Email is always required; UserID is
-// optional: the server resolves the email against IdentityX at checkout,
-// ties the account's actor id when one exists, and leaves it nil for
-// email-only gifts (the recipient has no account yet). When both are sent,
-// the id must belong to the email (verified server-side).
+// Attendee identifies a ticket recipient. Email is required; UserID is
+// resolved against IdentityX at checkout and left nil for email-only gifts.
 type Attendee struct {
 	UserID *uuid.UUID
 	Email  string
@@ -91,19 +81,10 @@ type CheckoutResult struct {
 	WsTokenExpiresAt time.Time
 }
 
-// ── Checkout ──────────────────────────────────────────────────────────────
-
-// Checkout is the money path (split 7): reserve the cart and create the
-// Payssage intent in one request. Synchronous; a single transaction
-// materializes the pending purchase (+ expiry job + ws token) and commits,
-// then the intent is created against the event's seller on the platform
-// wallet, and the intent id is stored back in a second transaction. Only
-// the webhook receiver confirms payment (D3) — checkout never self-approves
-// (cards charge synchronously; the purchase stays pending until the webhook
-// confirms). Free orders (total 0) confirm immediately without an intent.
+// Checkout reserves the cart in a transaction and, for paid orders, creates a
+// Payssage intent and attaches it in a second transaction. Paid purchases stay
+// pending until confirmed by webhook; free orders confirm immediately.
 func (o *Operations) Checkout(ctx context.Context, editionID, purchaserID uuid.UUID, in CheckoutInput) (*CheckoutResult, error) {
-	// 1. Edition + event + payment config (plain reads — the tx only locks
-	//    the item rows).
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
 		return nil, err
@@ -116,37 +97,24 @@ func (o *Operations) Checkout(ctx context.Context, editionID, purchaserID uuid.U
 		return nil, err
 	}
 
-	// 2. Validate the cart (shape errors → 400 listing the offending lines)
-	//    and the payment payload (cards need token + payment_method_id).
 	lines, err := o.validateLines(in.Items)
 	if err != nil {
 		return nil, err
 	}
 
-	// 2b. Resolve every ticket attendee's identity against IdentityX
-	//    (HTTP — outside the tx): tie the account's actor id when the email
-	//    has one, verify id+email pairs, dedupe the cart. Mismatches and
-	//    unknown emails with a claimed id → 400.
 	lines, err = o.resolveAttendees(ctx, purchaserID, lines)
 	if err != nil {
 		return nil, err
 	}
 
-	// 3. Tx 1: lock the item rows, recompute prices, check availability,
-	//    create the purchase + items + materialized rows, schedule the
-	//    expiry job (delayed, enqueued before commit), issue the ws token — commit.
 	res, err := o.reserve(ctx, editionID, purchaserID, lines, in)
 	if err != nil {
 		return nil, err
 	}
 
-	// The reservation is visible — tell the SSE relay to re-read stock
-	// (D10: item_ids only, the relay recomputes from the DB).
 	o.notifyStock(ctx, res.purchase, res.items)
 
 	if res.free {
-		// Free order: already approved + materialized confirmed in the tx.
-		// The hub turns the purchase event into the confirmed frame.
 		o.notifyPurchase(ctx, res.purchase, models.PurchaseStatusApproved)
 		return o.result(res), nil
 	}
@@ -160,29 +128,20 @@ func (o *Operations) Checkout(ctx context.Context, editionID, purchaserID uuid.U
 		return nil, err
 	}
 
-	// 4. Create the Payssage intent (post-commit — no HTTP inside the DB
-	//    tx; if this fails the purchase is reverted so the buyer can retry
-	//    immediately).
 	intent, err := o.Payssage.Checkout(ctx, o.WalletID, o.buildIntentRequest(res.purchase, in, *event.PayssageSellerID, res.priced))
 	if err != nil {
 		o.revert(ctx, res.purchase, res.items)
 		return nil, mapPayssageError(err)
 	}
 
-	// 5. Tx 2: store intent id + seller + QR on the purchase.
 	err = o.attachIntent(ctx, res, intent)
 	if err != nil {
-		// Rare infra failure: best-effort cancel the intent (pix intents are
-		// cancellable; cards already charged can't be). The purchase stays
-		// pending and the expiry worker frees the reservation in 10:01.
 		o.cancelIntentBestEffort(ctx, intent.ID)
 		return nil, err
 	}
 
 	return o.result(res), nil
 }
-
-// ── Result ─────────────────────────────────────────────────────────────────
 
 func (o *Operations) result(res *reservation) *CheckoutResult {
 	return &CheckoutResult{
@@ -204,8 +163,6 @@ func (o *Operations) result(res *reservation) *CheckoutResult {
 	}
 }
 
-// ── Internals ──────────────────────────────────────────────────────────────
-
 type reservation struct {
 	purchase   *models.Purchase
 	items      []models.PurchaseItem
@@ -218,12 +175,10 @@ type reservation struct {
 type pricedLine struct {
 	Line      CheckoutLine
 	UnitPrice int64
-	Base      *int   // the item's base quantity (nil = unlimited), from the locked row
-	Name      string // display name (ticket type / product variant / program) — sent to the provider as the item title
+	Base      *int
+	Name      string
 }
 
-// outOfStockError is the 409 listing the items that cannot be fully
-// satisfied (availability semantics from split 3).
 func outOfStockError(itemIDs []uuid.UUID) error {
 	fields := make([]fielderr.Field, 0, len(itemIDs))
 	for _, id := range itemIDs {
@@ -236,9 +191,7 @@ func itemNotInEditionError(line CheckoutLine) error {
 	return fielderr.On(errs.ErrItemNotInEdition, fmt.Sprintf("items[].%s", line.ItemType), line.ItemID.String())
 }
 
-// mapItemLoadError turns a not-found from the FOR UPDATE reads into the 400
-// item-list contract (unknown item ids are validation, not 404 — the cart
-// the buyer submitted is wrong, the endpoint exists).
+// mapItemLoadError maps missing locked items to a 400 validation error.
 func (o *Operations) mapItemLoadError(err error, line CheckoutLine) error {
 	if errors.Is(err, database.ErrNotFound) {
 		return fielderr.On(errs.ErrUnknownItem, fmt.Sprintf("items[].%s", line.ItemType), line.ItemID.String())
@@ -251,11 +204,7 @@ func (o *Operations) mapItemLoadError(err error, line CheckoutLine) error {
 const giftEmailDelay = 30 * time.Second
 
 // enqueueGiftEmail schedules the gifted-ticket email for an accountless
-// free-order recipient inside the checkout tx (the registration is already
-// confirmed at checkout). The delay keeps the job from running before the
-// confirmation commits; on rollback it finds no registration and no-ops.
-// Account holders are skipped: they see the ticket in my-ticket and get
-// the badge email.
+// recipient inside the confirming transaction. Account holders are skipped.
 func (o *Operations) enqueueGiftEmail(ctx context.Context, reg *models.Registration) {
 	if reg.AttendeeUserID != nil {
 		return
@@ -268,11 +217,8 @@ func (o *Operations) enqueueGiftEmail(ctx context.Context, reg *models.Registrat
 	}
 }
 
-// enqueueExpiry enqueues the purchases.expire job inside the checkout tx,
-// before commit, delayed to the purchase's expires_at. The delay means it
-// cannot run before the purchase is visible; an enqueue failure fails the
-// checkout; a rolled-back checkout leaves a job that finds no purchase and
-// no-ops.
+// enqueueExpiry schedules purchases.expire inside the checkout transaction,
+// delayed to expiresAt.
 func (o *Operations) enqueueExpiry(ctx context.Context, purchaseID uuid.UUID, expiresAt time.Time) error {
 	err := o.Jobs.EnqueueAfter(ctx, jobs.ExpirePurchaseArgs{PurchaseID: purchaseID}, time.Until(expiresAt))
 	if err != nil {
@@ -281,9 +227,7 @@ func (o *Operations) enqueueExpiry(ctx context.Context, purchaseID uuid.UUID, ex
 	return nil
 }
 
-// notifyStock publishes the reservation's stock deltas (D10): item_ids only
-// — the SSE relay re-queries availability from the DB. Fire-and-forget: a
-// missed notification is a stale snapshot, never data loss.
+// notifyStock publishes affected item IDs so the SSE relay refreshes stock.
 func (o *Operations) notifyStock(ctx context.Context, purchase *models.Purchase, items []models.PurchaseItem) {
 	stock := notify.StockNotification{Kind: notify.KindStock, EditionID: purchase.EditionID}
 	for _, item := range items {
@@ -292,8 +236,6 @@ func (o *Operations) notifyStock(ctx context.Context, purchase *models.Purchase,
 	o.publish(ctx, stock)
 }
 
-// notifyPurchase publishes a purchase event (D9) — the free-order confirm
-// and the revert cancel. The WS hub maps the status to the frame.
 func (o *Operations) notifyPurchase(ctx context.Context, purchase *models.Purchase, status models.PurchaseStatus) {
 	o.publish(ctx, notify.PurchaseNotification{
 		Kind:       notify.KindPurchase,
@@ -320,11 +262,8 @@ func (o *Operations) publish(ctx context.Context, payload any) {
 	}
 }
 
-// revert cancels a purchase whose intent could not be created (rejected
-// card, provider down, revoked seller…): guarded pending→cancelled,
-// materialized rows flipped to cancelled (stock freed), NOTIFY. Best-effort:
-// the original payment error is what the buyer sees; failures here are
-// logged (the expiry worker is the backstop).
+// revert best-effort cancels a pending purchase when intent creation fails,
+// freeing its stock.
 func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, items []models.PurchaseItem) {
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		updated, err := o.Purchases.UpdateStatusIf(ctx, purchase.ID,
@@ -333,7 +272,7 @@ func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, item
 			return err
 		}
 		if updated == nil {
-			return nil // already flipped (e.g. a webhook won the race)
+			return nil
 		}
 		return o.flipCancelled(ctx, items)
 	})
@@ -347,8 +286,6 @@ func (o *Operations) revert(ctx context.Context, purchase *models.Purchase, item
 	o.notifyPurchase(ctx, purchase, models.PurchaseStatusCancelled)
 }
 
-// flipCancelled materializes the revert (D4), inside the revert tx:
-// registrations/product_purchases → cancelled.
 func (o *Operations) flipCancelled(ctx context.Context, items []models.PurchaseItem) error {
 	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {

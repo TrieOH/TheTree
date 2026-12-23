@@ -29,12 +29,11 @@ type GrantCertsForOccurrenceArgs struct {
 func (GrantCertsForOccurrenceArgs) Kind() string { return "cert.grant_occurrence" }
 
 type grantCertsDeps struct {
-	certs    ports.CertificationRepo
-	editions ports.EditionRepo
-	events   ports.EventRepo
-	email    *email.Client
-	appURL   string
-	// hmacSecret keys the public verification hashes.
+	certs      ports.CertificationRepo
+	editions   ports.EditionRepo
+	events     ports.EventRepo
+	email      *email.Client
+	appURL     string
 	hmacSecret []byte
 }
 
@@ -121,9 +120,6 @@ func (w *grantCertsDeps) grantEditionAttendanceCerts(ctx context.Context, editio
 	eligible := make([]models.CertEligibleAttendee, 0, len(attendees))
 	for _, a := range attendees {
 		if a.UserID == uuid.Nil() {
-			// Accountless gifted ticket (email-only recipient): no profile
-			// to own the cert yet — skipped until the claim flow ties an
-			// actor id and the grant job re-runs.
 			continue
 		}
 		hasCert, err := w.certs.HasCertForRegistration(ctx, a.RegistrationID, templateID)
@@ -152,9 +148,6 @@ func (w *grantCertsDeps) grantProgramCerts(ctx context.Context, editionID, progr
 	eligible := make([]models.CertEligibleAttendee, 0, len(participants))
 	for _, p := range participants {
 		if p.UserID == uuid.Nil() {
-			// Accountless gifted ticket (email-only recipient): no profile
-			// to own the cert yet — skipped until the claim flow ties an
-			// actor id and the grant job re-runs.
 			continue
 		}
 		hasCert, err := w.certs.HasCertForProgram(ctx, p.UserID, programID)

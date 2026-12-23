@@ -13,13 +13,9 @@ import (
 	"github.com/TrieOH/ts/kit/fielderr"
 )
 
-// reserve is the checkout transaction: locks the item rows in a
-// deterministic order (no deadlocks), recomputes prices from the DB,
-// enforces availability, and materializes the purchase — the purchase row,
-// its purchase_items, the materialized registrations / product_purchases,
-// the delayed expiry job (paid orders), and the
-// one-time ws token — all in one tx. Free orders branch inside: approved +
-// rows confirmed (+ badge emit), no job.
+// reserve locks items in deterministic order, prices and validates stock,
+// creates the purchase and materialized rows, schedules expiry (paid orders),
+// and issues the WS token in a single transaction.
 func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UUID, lines []CheckoutLine, in CheckoutInput) (*reservation, error) {
 	expiresAt := time.Now().UTC().Add(reservationDuration)
 	var res reservation
@@ -43,11 +39,6 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			return outOfStockError(unavailable)
 		}
 
-		// One active ticket per person per edition: reject the cart when any
-		// ticket line's attendee already holds a pending/confirmed
-		// registration here. The partial unique index
-		// (uniq_registrations_active_per_edition_attendee) is the backstop
-		// for concurrent checkouts on the same attendee.
 		err = o.checkOneTicketPerPerson(ctx, editionID, priced)
 		if err != nil {
 			return err
@@ -68,19 +59,17 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			PaymentMethod: new(string(in.PaymentMethod)),
 			ExpiresAt:     expiresAt,
 		}
-		// Payer identity for refunds (refund plan B3): who the provider will
-		// refund. The front sends payment?.payer_email ?? profile.email.
 		if in.Payer.Email != "" {
 			purchase.PayerEmail = new(in.Payer.Email)
 		}
 		if free {
 			purchase.Status = models.PurchaseStatusApproved
-			purchase.PaymentMethod = nil // no payment happened
+			purchase.PaymentMethod = nil
 		}
 
 		created, err := o.Purchases.CreatePurchase(ctx, purchase)
 		if err != nil {
-			return err // unique pending-per-purchaser-edition → 409 via the registry message
+			return err
 		}
 		res.purchase = created
 
@@ -229,8 +218,6 @@ func (o *Operations) checkAvailability(ctx context.Context, editionID uuid.UUID,
 		stock[a.ItemID] = a
 	}
 
-	// Several ticket lines may share a ticket type (one per attendee), so
-	// the cart's demand is summed per item before it is compared to stock.
 	requested := make(map[uuid.UUID]int64, len(priced))
 	var order []uuid.UUID
 	for _, pl := range priced {
@@ -248,7 +235,7 @@ func (o *Operations) checkAvailability(ctx context.Context, editionID uuid.UUID,
 			continue
 		}
 		if a.BaseQuantity == nil {
-			continue // unlimited — never sold out
+			continue
 		}
 		if int64(*a.BaseQuantity)-a.ReservedQuantity < requested[id] {
 			unavailable = append(unavailable, id)
@@ -257,14 +244,9 @@ func (o *Operations) checkAvailability(ctx context.Context, editionID uuid.UUID,
 	return unavailable, nil
 }
 
-// materialize creates the purchase_items rows and the materialized rows
-// (D4), inside the checkout tx: ticket units → one registration each;
-// product lines → one product_purchase (attached to the first ticket's
-// registration when a ticket exists). Tickets are created FIRST regardless of
-// the lock order (lockAndPrice sorts for locking; materialization needs the
-// ticket registration before products attach to it). Free orders
-// create rows directly in their confirmed state (+ badge emit); paid orders
-// create them pending — the webhook receiver flips them on approval.
+// materialize creates registrations, product purchases, and purchase_items
+// inside the checkout transaction. Tickets are created first so products can
+// link to the first ticket's registration.
 func (o *Operations) materialize(ctx context.Context, purchase *models.Purchase, priced []pricedLine, free bool) ([]models.PurchaseItem, error) {
 	var ticketLines, productLines []pricedLine
 	for _, pl := range priced {
@@ -278,14 +260,12 @@ func (o *Operations) materialize(ctx context.Context, purchase *models.Purchase,
 
 	pendingItems := make([]models.PurchaseItem, 0, len(priced))
 
-	// Pass 1: tickets (also seeds firstTicketRegID for the product pass below).
 	ticketItems, firstTicketRegID, err := o.materializeTickets(ctx, purchase, ticketLines, free)
 	if err != nil {
 		return nil, err
 	}
 	pendingItems = append(pendingItems, ticketItems...)
 
-	// Pass 2: products.
 	productItems, err := o.materializeProducts(ctx, purchase, productLines, firstTicketRegID, free)
 	if err != nil {
 		return nil, err
@@ -325,14 +305,10 @@ func (o *Operations) materializeTickets(ctx context.Context, purchase *models.Pu
 			firstTicketRegID = &reg.ID
 		}
 		if free {
-			// A free ticket is confirmed at checkout — emit its badge.
 			_, err := o.Badges.EmitForConfirmedRegistration(ctx, reg.ID)
 			if err != nil {
 				return nil, nil, err
 			}
-			// Email-only free gift: schedule the gifted-ticket email in the
-			// same tx (accountless recipients get the claim instructions;
-			// the badge itself is deferred until they claim).
 			o.enqueueGiftEmail(ctx, reg)
 		}
 		items = append(items, models.PurchaseItem{
@@ -382,9 +358,7 @@ func (o *Operations) materializeProducts(ctx context.Context, purchase *models.P
 }
 
 // activeRegistrationFor returns the attendee's active registration in the
-// edition, or nil when they hold none. The repo returns an absent row as
-// database.ErrNotFound; here, "no ticket" is a normal state — the one-ticket check
-// and the my-ticket read both fall back to it.
+// edition, or (nil, nil) if none exists.
 func (o *Operations) activeRegistrationFor(ctx context.Context, editionID, attendeeID uuid.UUID) (*models.Registration, error) {
 	reg, err := o.Registrations.GetActiveByEditionAndAttendee(ctx, editionID, attendeeID)
 	if err != nil {
@@ -397,15 +371,9 @@ func (o *Operations) activeRegistrationFor(ctx context.Context, editionID, atten
 	return reg, nil
 }
 
-// checkOneTicketPerPerson enforces the one-ticket-per-person rule inside
-// the checkout tx: every ticket line's attendee must not already hold an
-// active (pending or confirmed) registration in the edition — for
-// themselves or as a gifted recipient. Attendees with an account are
-// checked by user id; accountless (email-only) recipients by email. The
-// clean 409 comes from this pre-check; the partial unique indexes
-// (uniq_registrations_active_per_edition_attendee / _email_per_edition)
-// are the backstop that catch two concurrent checkouts racing on the same
-// attendee atomically.
+// checkOneTicketPerPerson rejects ticket lines whose attendee already holds an
+// active registration in the edition (by user ID or email). Partial unique
+// indexes enforce the same invariant under concurrency.
 func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid.UUID, priced []pricedLine) error {
 	var userIDs []uuid.UUID
 	var emails []string
@@ -442,8 +410,6 @@ func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid
 	return nil
 }
 
-// oneTicketPerPersonError is the clean 409 for a cart/DB violation of the
-// one-ticket-per-person rule.
 func oneTicketPerPersonError(field, message string) error {
 	return fielderr.On(errs.ErrPersonHasTicket, field, message)
 }

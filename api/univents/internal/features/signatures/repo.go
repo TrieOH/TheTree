@@ -28,7 +28,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapSignature(src sqlc.Signature) models.Signature {
@@ -137,6 +136,7 @@ func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Signature,
 	return database.One(result, err, repo.dbe, mapSignature)
 }
 
+// GetRequestByID lazily expires stale requests before reading.
 func (repo *Repo) GetRequestByID(ctx context.Context, id uuid.UUID) (*models.SignatureRequest, error) {
 	err := repo.ExpireStaleRequests(ctx)
 	if err != nil {
@@ -146,6 +146,7 @@ func (repo *Repo) GetRequestByID(ctx context.Context, id uuid.UUID) (*models.Sig
 	return database.One(result, err, repo.dbe, mapSignatureRequest)
 }
 
+// GetRequestByIdempotencyKey lazily expires stale requests before reading.
 func (repo *Repo) GetRequestByIdempotencyKey(ctx context.Context, idempotencyKey uuid.UUID) (*models.SignatureRequest, error) {
 	err := repo.ExpireStaleRequests(ctx)
 	if err != nil {
@@ -160,6 +161,7 @@ func (repo *Repo) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]mod
 	return database.Many(results, err, repo.dbe, mapSignature)
 }
 
+// ListRequestsByEdition lazily expires stale requests before reading.
 func (repo *Repo) ListRequestsByEdition(ctx context.Context, editionID uuid.UUID) ([]models.SignatureRequest, error) {
 	err := repo.ExpireStaleRequests(ctx)
 	if err != nil {

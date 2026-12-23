@@ -33,7 +33,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapProgram(src sqlc.Program) models.Program {
@@ -165,9 +164,7 @@ func (repo *Repo) GetOccurrenceByID(ctx context.Context, id uuid.UUID) (*models.
 	return database.One(result, err, repo.dbe, mapProgramOccurrence)
 }
 
-// GetOccurrenceByIDForUpdate is the row-lock variant used inside the
-// checkout tx (split 7): serializes concurrent checkouts on the same
-// occurrence (capacity) before availability is checked.
+// GetOccurrenceByIDForUpdate locks the occurrence row for the enclosing transaction.
 func (repo *Repo) GetOccurrenceByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.ProgramOccurrence, error) {
 	result, err := repo.db(ctx).GetProgramOccurrenceByIDForUpdate(ctx, id)
 	return database.One(result, err, repo.dbe, mapProgramOccurrence)
@@ -188,10 +185,6 @@ func (repo *Repo) ListOccurrencesByEdition(ctx context.Context, editionID uuid.U
 	return database.Many(results, err, repo.dbe, mapProgramOccurrence)
 }
 
-// CreateParticipation registers a program participation at checkout
-// (split 7), attached to the required ticket item's registration — one of
-// the purchase's materialized rows (D4). The self-service feature registers
-// through the same seam.
 func (repo *Repo) CreateParticipation(ctx context.Context, toCreate *models.ProgramParticipation) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).CreateProgramParticipation(ctx, sqlc.CreateProgramParticipationParams{
 		EditionID:      toCreate.EditionID,
@@ -202,9 +195,6 @@ func (repo *Repo) CreateParticipation(ctx context.Context, toCreate *models.Prog
 	return database.One(result, err, repo.dbe, mapParticipation)
 }
 
-// UpdateParticipationStatus flips a participation (registered→cancelled/
-// attended/no_show) — the webhook receiver (split 4) and the expiry worker
-// (split 7) write side.
 func (repo *Repo) UpdateParticipationStatus(ctx context.Context, id uuid.UUID, status models.ProgramParticipationStatus) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).UpdateProgramParticipationStatus(ctx, sqlc.UpdateProgramParticipationStatusParams{
 		ID:     id,
@@ -213,11 +203,7 @@ func (repo *Repo) UpdateParticipationStatus(ctx context.Context, id uuid.UUID, s
 	return database.One(result, err, repo.dbe, mapParticipation)
 }
 
-// UpsertAttended is the checkpoint check-in write: one atomic statement
-// that creates the attended participation on first scan or flips an
-// existing live row to attended (idempotent re-scan). The partial unique
-// index is the conflict target, so a cancelled row is untouched and the
-// insert creates a fresh row (append-only ledger).
+// UpsertAttended inserts an attended participation or flips an existing active row to attended.
 func (repo *Repo) UpsertAttended(ctx context.Context, editionID, occurrenceID, registrationID uuid.UUID) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).UpsertParticipationAttended(ctx, sqlc.UpsertParticipationAttendedParams{
 		EditionID:      editionID,
@@ -227,15 +213,11 @@ func (repo *Repo) UpsertAttended(ctx context.Context, editionID, occurrenceID, r
 	return database.One(result, err, repo.dbe, mapParticipation)
 }
 
-// GetParticipationByID returns one participation by id.
 func (repo *Repo) GetParticipationByID(ctx context.Context, id uuid.UUID) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).GetProgramParticipationByID(ctx, id)
 	return database.One(result, err, repo.dbe, mapParticipation)
 }
 
-// GetActiveByOccurrenceAndRegistration returns the registration's live
-// participation in an occurrence, or database.ErrNotFound when there is
-// none.
 func (repo *Repo) GetActiveByOccurrenceAndRegistration(ctx context.Context, occurrenceID, registrationID uuid.UUID) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
 		OccurrenceID:   occurrenceID,
@@ -244,18 +226,12 @@ func (repo *Repo) GetActiveByOccurrenceAndRegistration(ctx context.Context, occu
 	return database.One(result, err, repo.dbe, mapParticipation)
 }
 
-// CountActiveByOccurrence is the occupancy count (capacity check inside the
-// register tx).
 func (repo *Repo) CountActiveByOccurrence(ctx context.Context, occurrenceID uuid.UUID) (int64, error) {
 	count, err := repo.db(ctx).CountActiveProgramParticipationsByOccurrence(ctx, occurrenceID)
 	return count, repo.dbe(err)
 }
 
-// UpdateParticipationStatusIfRegistered flips only 'registered' rows — the
-// de-registration guard. A nil result (0 rows updated) means the spot is
-// locked (attended/no_show) or a racing state change; the caller maps it to
-// 409. Mirrors the purchases repo's guarded update (pgx.ErrNoRows on a
-// 0-row UPDATE...RETURNING is a guard miss, not a missing row).
+// UpdateParticipationStatusIfRegistered updates status only if currently 'registered', returning (nil, nil) on a guard miss.
 func (repo *Repo) UpdateParticipationStatusIfRegistered(ctx context.Context, id uuid.UUID, status models.ProgramParticipationStatus) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).UpdateProgramParticipationStatusIfRegistered(ctx, sqlc.UpdateProgramParticipationStatusIfRegisteredParams{
 		ID:     id,
@@ -271,10 +247,7 @@ func (repo *Repo) UpdateParticipationStatusIfRegistered(ctx context.Context, id 
 	return new(mapParticipation(result)), nil
 }
 
-// UpdateParticipationStatusIfNotCancelled flips any non-cancelled row — the
-// mark-attended guard (idempotent attended→attended, allows the
-// no_show→attended staff correction). A nil result (0 rows updated) means
-// cancelled; the caller maps it to 409.
+// UpdateParticipationStatusIfNotCancelled updates status only if not 'cancelled', returning (nil, nil) on a guard miss.
 func (repo *Repo) UpdateParticipationStatusIfNotCancelled(ctx context.Context, id uuid.UUID, status models.ProgramParticipationStatus) (*models.ProgramParticipation, error) {
 	result, err := repo.db(ctx).UpdateProgramParticipationStatusIfNotCancelled(ctx, sqlc.UpdateProgramParticipationStatusIfNotCancelledParams{
 		ID:     id,
@@ -290,8 +263,6 @@ func (repo *Repo) UpdateParticipationStatusIfNotCancelled(ctx context.Context, i
 	return new(mapParticipation(result)), nil
 }
 
-// ListActiveByEditionAndRegistration is the "my activities" read: the
-// caller's live participations joined with program + occurrence.
 func (repo *Repo) ListActiveByEditionAndRegistration(ctx context.Context, editionID, registrationID uuid.UUID) ([]models.MyParticipation, error) {
 	rows, err := repo.db(ctx).ListActiveProgramParticipationsByEditionAndRegistration(ctx, sqlc.ListActiveProgramParticipationsByEditionAndRegistrationParams{
 		EditionID:      editionID,
@@ -300,8 +271,6 @@ func (repo *Repo) ListActiveByEditionAndRegistration(ctx context.Context, editio
 	return database.Many(rows, err, repo.dbe, mapMyParticipation)
 }
 
-// ListByOccurrence is the staff attendance surface: live participations
-// with the attendee identity from their registration.
 func (repo *Repo) ListByOccurrence(ctx context.Context, occurrenceID uuid.UUID) ([]models.ProgramParticipant, error) {
 	rows, err := repo.db(ctx).ListProgramParticipationsByOccurrence(ctx, occurrenceID)
 	return database.Many(rows, err, repo.dbe, mapParticipant)

@@ -43,28 +43,22 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return err
 		}
 		pay := SetupPayssage(cfg)
-		// Fail fast on the platform wallet: wrong/missing PAYSSAGE_WALLET_ID
-		// or an unreachable Payssage must stop the boot, not surface at
-		// checkout (D6).
 		if cfg.PayssageVerifyWalletOnBoot {
 			err = VerifyPayssageWallet(ctx, pay, cfg.PayssageWalletID)
 			if err != nil {
 				return err
 			}
 		}
-		// The store's LISTEN/NOTIFY bridge, on the postgres module's
-		// database. Notify opens its own connection per call, so nothing
-		// needs starting here.
 		notifier := database.NewNotifier(d.DB.Config().ConnString())
 
 		q := sqlc.New(d.DB)
 		eventsRepo := events.NewRepo(q)
 		editionsRepo := editions.NewRepo(q)
 		ticketTypesRepo := ticket_types.NewRepo(q)
-		productsRepo := products.NewRepo(q)     // also the product purchases
-		programsRepo := programs.NewRepo(q)     // also the occurrences and participations
-		badgesRepo := badges.NewRepo(q)         // templates and emissions
-		signaturesRepo := signatures.NewRepo(q) // also the signature requests
+		productsRepo := products.NewRepo(q)
+		programsRepo := programs.NewRepo(q)
+		badgesRepo := badges.NewRepo(q)
+		signaturesRepo := signatures.NewRepo(q)
 		certsRepo := certifications.NewRepo(q)
 		registrationsRepo := registrations.NewRepo(q)
 		purchasesRepo := purchases.NewRepo(q)
@@ -88,8 +82,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 			HmacSecret:       cfg.HmacSecret,
 		}))
 
-		// Badges and the WS hub are used by other features, so they are
-		// built first.
 		badgesOps := badges.New(badges.Deps{
 			Repo: badgesRepo, Emissions: badgesRepo, Registrations: registrationsRepo, Editions: editionsRepo,
 			Events: eventsRepo, Actors: actors, Jobs: d.Jobs, Authz: az, AppURL: cfg.AppURL,
@@ -148,10 +140,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		// The raw-request capture runs before the strict server decodes the
-		// body, so the Payssage webhook verifies its signature against the
-		// exact bytes Payssage POSTed (D2). Only paths under /webhooks/ are
-		// captured.
+		// Capture raw body before strict decoding so Payssage webhook signatures
+		// verify against exact bytes.
 		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))
 		mountRaw(r, srv)
 		return nil

@@ -1,5 +1,3 @@
-// Package editions is the editions feature: its repo, handlers and
-// operations. Build wires it.
 package editions
 
 import (
@@ -135,7 +133,6 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchEditionInput
 	return o.Editions.Patch(ctx, existing.ID, edition)
 }
 
-// Publish publishes a draft edition and answers the event it belongs to.
 func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) (eventID uuid.UUID, err error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
@@ -171,8 +168,6 @@ func (o *Operations) Publish(ctx context.Context, editionID uuid.UUID) (eventID 
 	return event.ID, nil
 }
 
-// ListPublicEditions is the listPublicEditions route: ListPublic, tagged so a
-// write to the event's editions purges the cached response.
 func (o *Operations) ListPublicEditions(ctx context.Context, eventID uuid.UUID) ([]models.Edition, error) {
 	editions, err := o.ListPublic(ctx, eventID)
 	if err != nil {
@@ -182,8 +177,6 @@ func (o *Operations) ListPublicEditions(ctx context.Context, eventID uuid.UUID) 
 	return editions, nil
 }
 
-// PublishEdition is the publishEdition route: Publish, then a purge of the
-// edition and its event's editions.
 func (o *Operations) PublishEdition(ctx context.Context, editionID uuid.UUID) error {
 	eventID, err := o.Publish(ctx, editionID)
 	if err != nil {
@@ -193,8 +186,6 @@ func (o *Operations) PublishEdition(ctx context.Context, editionID uuid.UUID) er
 	return nil
 }
 
-// PatchEdition is the patchEdition route: Patch, then a purge of the
-// edition and its event's editions.
 func (o *Operations) PatchEdition(ctx context.Context, payload models.PatchEditionInput) (*models.Edition, error) {
 	edition, err := o.Patch(ctx, payload)
 	if err != nil {

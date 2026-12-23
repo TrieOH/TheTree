@@ -1,5 +1,3 @@
-// Package badges is the badges feature: its repo, handlers and operations.
-// Build wires it.
 package badges
 
 import (
@@ -22,8 +20,6 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// Jobs is the background-work surface: the badge email is enqueued inside
-// the caller's tx with a delay. Satisfied by the lib/jobs carriers.
 type Jobs interface {
 	EnqueueAfter(ctx context.Context, job libjobs.Job, delay time.Duration) error
 }
@@ -37,7 +33,7 @@ type Deps struct {
 	Actors        ports.ActorResolver
 	Jobs          Jobs
 	Authz         *authz.Service
-	AppURL        string // the Univents front, for the profile links on badges
+	AppURL        string
 }
 
 type Operations struct{ Deps }
@@ -178,10 +174,9 @@ func (o *Operations) DeleteBadgeTemplate(ctx context.Context, templateID uuid.UU
 const badgeEmailDelay = 30 * time.Second
 
 // EmitForConfirmedRegistration emits the participant badge for a confirmed
-// registration and enqueues its email (the badges.send_email job sends it
-// exactly once). Called by the checkout feature when a registration is
-// confirmed (paid: webhook approved; free: confirmed at inscription).
-// Non-confirmed registrations are a no-op.
+// registration and enqueues an at-least-once email guarded by email_sent_at.
+// Called by checkout and gift claims; no-ops on unconfirmed or accountless
+// registrations.
 func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrationID uuid.UUID) (*models.BadgeEmission, error) {
 	reg, err := o.Registrations.GetByID(ctx, registrationID)
 	if err != nil {
@@ -192,11 +187,6 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 		return nil, nil
 	}
 	if reg.AttendeeUserID == nil {
-		// Accountless gifted ticket (email-only recipient): there is no
-		// profile to attach the badge to or email it to (the badge email's
-		// QR points at the profile). Emission is deferred until the
-		// recipient claims an account and the registration gets its actor
-		// id — the claim flow re-emits from here.
 		telemetry.Log().InfoContext(ctx, "badge emission deferred: attendee has no account yet",
 			slog.String("registration_id", registrationID.String()))
 		//nolint:nilnil // deferred emission is a normal state, not an error
@@ -319,15 +309,9 @@ func (o *Operations) ListUserBadges(ctx context.Context, userID uuid.UUID) (*mod
 	}, nil
 }
 
-// claimGiftsForUser ties any unclaimed email-only gifts for the user's
-// account email to their id and emits the deferred badges, so a gifted
-// badge appears the moment the recipient's profile loads. A profile
-// requires an account, so the account email deterministically resolves the
-// gifts — no edition-scoped UI visit needed (unlike the my-ticket claim).
-// Only a verified email claims: anyone can sign up with someone else's
-// address, and this read is public, so no middleware checked it.
-// Best-effort: a claim or emit hiccup is logged and never fails the read
-// (badges must render even if IdentityX is flaky).
+// claimGiftsForUser ties unclaimed email-only gifts for the user's verified
+// email to their account and emits deferred badges. Best-effort so profile
+// reads still succeed if IdentityX is unavailable.
 func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 	actor, err := o.Actors.GetByID(ctx, userID)
 	if err != nil {
@@ -606,8 +590,6 @@ func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateBadg
 	return updated, nil
 }
 
-// CreateBadgeTemplate is the createBadgeTemplate route: it encodes the design
-// data, then creates the template through CreateTemplate.
 func (o *Operations) CreateBadgeTemplate(ctx context.Context, editionID uuid.UUID, ticketTypeID *uuid.UUID, origin *models.BadgeTemplateOrigin, name string, designData map[string]any) (*models.BadgeTemplate, error) {
 	design, err := json.Marshal(designData)
 	if err != nil {
@@ -622,8 +604,6 @@ func (o *Operations) CreateBadgeTemplate(ctx context.Context, editionID uuid.UUI
 	})
 }
 
-// UpdateBadgeTemplate is the updateBadgeTemplate route: it encodes the design
-// data when given, then updates the template through UpdateTemplate.
 func (o *Operations) UpdateBadgeTemplate(ctx context.Context, templateID uuid.UUID, name *string, designData *map[string]any) (*models.BadgeTemplate, error) {
 	input := models.UpdateBadgeTemplateInput{TemplateID: templateID}
 
@@ -642,8 +622,6 @@ func (o *Operations) UpdateBadgeTemplate(ctx context.Context, templateID uuid.UU
 	return o.UpdateTemplate(ctx, input)
 }
 
-// GetEditionBadgesPrint is the getEditionBadgesPrint route: a missing
-// emission_ids filter prints every emission.
 func (o *Operations) GetEditionBadgesPrint(ctx context.Context, editionID uuid.UUID, emissionIDs *[]uuid.UUID) ([]models.BadgePrintItem, error) {
 	var ids []uuid.UUID
 	if emissionIDs != nil {

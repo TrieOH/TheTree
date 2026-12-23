@@ -28,7 +28,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapPurchase(src sqlc.Purchase) models.Purchase {
@@ -66,10 +65,7 @@ func mapPurchaseItem(src sqlc.PurchaseItem) models.PurchaseItem {
 	}
 }
 
-// Availability returns the stock position of every purchasable item in the
-// edition (available = base - reserved; nil base = unlimited). It fans out
-// to the three per-type queries so callers can run it inside the checkout
-// tx under the item row locks (split 7); item ids never cross tables.
+// Availability returns stock positions for all purchasable items in the edition (available = base - reserved; nil base = unlimited).
 func (repo *Repo) Availability(ctx context.Context, editionID uuid.UUID) ([]models.ItemAvailability, error) {
 	var out []models.ItemAvailability
 
@@ -239,8 +235,6 @@ func (repo *Repo) ListItemsByPurchases(ctx context.Context, purchaseIDs []uuid.U
 	return out, nil
 }
 
-// ListByEdition returns every purchase of an edition, newest first — the
-// organizer orders read (refund plan B3).
 func (repo *Repo) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.Purchase, error) {
 	rows, err := repo.db(ctx).ListPurchasesByEdition(ctx, editionID)
 	if err != nil {
@@ -262,11 +256,7 @@ func (repo *Repo) UpdateStatus(ctx context.Context, id uuid.UUID, status models.
 	return database.One(result, err, repo.dbe, mapPurchase)
 }
 
-// UpdateStatusIf performs a guarded status transition — the row is only
-// flipped when it is currently in `from` — and returns (nil, nil) when the
-// guard misses. That is the webhook receiver's idempotency mechanism (split
-// 4): a duplicate delivery finds the purchase already flipped and becomes a
-// no-op instead of re-flipping materialized rows.
+// UpdateStatusIf transitions status only when currently in from, returning (nil, nil) on a guard miss.
 func (repo *Repo) UpdateStatusIf(ctx context.Context, id uuid.UUID, from, to models.PurchaseStatus, reason *string) (*models.Purchase, error) {
 	result, err := repo.db(ctx).UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
 		ID:           id,
@@ -284,9 +274,6 @@ func (repo *Repo) UpdateStatusIf(ctx context.Context, id uuid.UUID, from, to mod
 	return new(mapPurchase(result)), nil
 }
 
-// AttachIntent stores the Payssage intent on the purchase after the intent
-// was created (checkout, split 7, post-commit): seller, intent id (the D2
-// correlation key), and the pix QR.
 func (repo *Repo) AttachIntent(ctx context.Context, id uuid.UUID, sellerID, intentID uuid.UUID, qrCode, qrCodeBase64 *string) (*models.Purchase, error) {
 	result, err := repo.db(ctx).AttachIntentToPurchase(ctx, sqlc.AttachIntentToPurchaseParams{
 		ID:               id,

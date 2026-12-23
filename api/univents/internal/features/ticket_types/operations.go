@@ -1,5 +1,3 @@
-// Package ticket_types is the ticket types feature: its repo, handlers and
-// operations. Build wires it.
 package ticket_types
 
 import (
@@ -89,8 +87,6 @@ func (o *Operations) Patch(ctx context.Context, payload models.PatchTicketTypeIn
 	return o.TicketTypes.Patch(ctx, payload.TicketTypeID, ticketType)
 }
 
-// CreateTicketType is the createTicketType route: Create, then a purge of the
-// edition's ticket types.
 func (o *Operations) CreateTicketType(ctx context.Context, payload models.CreateTicketTypeInput) (*models.TicketType, error) {
 	ticketType, err := o.Create(ctx, payload)
 	if err != nil {
@@ -100,8 +96,6 @@ func (o *Operations) CreateTicketType(ctx context.Context, payload models.Create
 	return ticketType, nil
 }
 
-// ListTicketTypes is the listTicketTypes route: ListByEdition, tagged with the
-// edition's ticket types.
 func (o *Operations) ListTicketTypes(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
 	ticketTypes, err := o.ListByEdition(ctx, editionID)
 	if err != nil {
@@ -111,8 +105,6 @@ func (o *Operations) ListTicketTypes(ctx context.Context, editionID uuid.UUID) (
 	return ticketTypes, nil
 }
 
-// PatchTicketType is the patchTicketType route: Patch, then a purge of the
-// ticket type and the edition's ticket types.
 func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTicketTypeInput) (*models.TicketType, error) {
 	ticketType, err := o.Patch(ctx, payload)
 	if err != nil {
