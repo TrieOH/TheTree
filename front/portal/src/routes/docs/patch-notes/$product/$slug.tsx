@@ -1,9 +1,10 @@
 import { Dynamic } from "@solidjs/web";
-import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
+import { createFileRoute, notFound } from "@tanstack/solid-router";
 import { docComponents } from "@/features/docs/components";
 import { Reading } from "@/features/docs/ui/Page";
-import { NOTES, NOTE_TYPES, findNote, noteVersion, productName, type NoteLink } from "@/features/patch-notes/model";
+import { NOTES, NOTE_TYPES, findNote, noteVersion, productName, releaseTarget, type NoteLink } from "@/features/patch-notes/model";
 import { formatIsoDay } from "@/shared/lib/time";
+import { TargetLink } from "@/shared/ui/target-link";
 
 export const Route = createFileRoute("/docs/patch-notes/$product/$slug")({
   loader: async ({ params }) => {
@@ -28,9 +29,9 @@ function PatchNotePage() {
         <>
           {productName(note().product)}, {formatIsoDay(note().date)} {note().date.slice(0, 4)},{" "}
           <span style={{ color: NOTE_TYPES[note().type].color }}>{NOTE_TYPES[note().type].label.toLowerCase()}</span> in{" "}
-          <Link to="/shipping" search={{ release: note().tag }} class="underline decoration-border underline-offset-[3px] hover:text-accent">
+          <TargetLink target={releaseTarget(note())} class="underline decoration-border underline-offset-[3px] hover:text-accent">
             {noteVersion(note())}
-          </Link>
+          </TargetLink>
         </>
       }
       title={note().title}

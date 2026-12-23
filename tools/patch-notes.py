@@ -37,7 +37,8 @@ FIELDS = ("Date", "Tag", "Type", "For")
 # Release days are days in Brazil, wherever this runs (CI is on UTC).
 BRAZIL = datetime.timezone(datetime.timedelta(hours=-3))
 
-TAG = re.compile(r"(?P<product>[a-z0-9]+)(?P<ui>-ui)?/v(?P<version>\d+\.\d+\.\d+)(?P<hotfix>-hotfix\.\d+)?")
+# A command's release counts as its product's: cli/go/wspr/v1.0.0 is WSPR's.
+TAG = re.compile(r"(?:cli/go/)?(?P<product>[a-z0-9]+)(?P<ui>-ui)?/v(?P<version>\d+\.\d+\.\d+)(?P<hotfix>-hotfix\.\d+)?")
 FIELD = re.compile(r"- \*\*(?P<name>[^*:]+):\*\*(?P<value>.*)")
 IMAGE = re.compile(r"!\[(?P<alt>[^\]]*)\]\((?P<path>[^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
@@ -135,7 +136,7 @@ def check_product(rev, product):
         if values.get("Tag"):
             tag = TAG.fullmatch(values["Tag"])
             if not tag or tag["product"] != product:
-                bad(at, f'Tag is one release, {product}/v1.2.3 or {product}-ui/v1.2.3, not "{values["Tag"]}"')
+                bad(at, f'Tag is one release, {product}/v1.2.3, {product}-ui/v1.2.3 or cli/go/{product}/v1.2.3, not "{values["Tag"]}"')
         if values.get("Type") and values["Type"] not in TYPES:
             bad(at, f'Type is one of {", ".join(sorted(TYPES))}, not "{values["Type"]}"')
         if values.get("For"):

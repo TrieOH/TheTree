@@ -4,7 +4,7 @@ import { docsIn } from "@/features/docs/catalog";
 import { docComponents } from "@/features/docs/components";
 import { guideSets, pageCount, unwritten } from "@/features/docs/guides";
 import { serviceDocs } from "@/features/docs/service-docs";
-import { NOTES, NOTE_PRODUCTS, NOTE_TYPES, filterNotes, findNote, noteVersion, productName } from "@/features/patch-notes/model";
+import { NOTES, NOTE_PRODUCTS, NOTE_TYPES, filterNotes, findNote, noteVersion, productName, releaseTarget } from "@/features/patch-notes/model";
 import { SERVICES } from "@/features/catalog/services";
 
 describe("guides", () => {
@@ -36,6 +36,13 @@ describe("patch notes", () => {
     expect(NOTE_PRODUCTS).toContain("portal");
     expect(productName("portal")).toBe("Portal");
     expect(noteVersion(NOTES.find((note) => note.tag === "portal-ui/v0.21.0")!)).toBe("v0.21.0");
+  });
+
+  it("tells a command's release from its server's, and opens it where it exists", () => {
+    const cli = NOTES.find((note) => note.tag === "cli/go/wspr/v1.0.0")!;
+    expect([productName(cli.product), noteVersion(cli)]).toEqual(["WSPR", "CLI v1.0.0"]);
+    expect(releaseTarget(cli)).toEqual({ href: "https://github.com/TrieOH/TheTree/tree/cli/go/wspr/v1.0.0" });
+    expect(releaseTarget(NOTES.find((note) => note.product === "portal")!)).toMatchObject({ to: "/shipping" });
   });
 
   it("knows every kind of note", () => {
