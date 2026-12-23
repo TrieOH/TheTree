@@ -19,8 +19,13 @@ import (
 )
 
 func main() {
+	err := setDefaults()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "wspr-server:", err)
+		os.Exit(1)
+	}
 	if len(os.Args) > 1 {
-		err := run(context.Background(), os.Args[1:])
+		err = run(context.Background(), os.Args[1:])
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "wspr-server:", err)
 			os.Exit(1)
@@ -45,8 +50,11 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	if args[0] != "admin" {
-		return errors.New("with no arguments it runs the API\n" + adminUsage)
+	switch {
+	case args[0] == "admin":
+		return runAdmin(ctx, args[1:])
+	case args[0] == "migrate" && len(args) == 1:
+		return runMigrate(ctx)
 	}
-	return runAdmin(ctx, args[1:])
+	return errors.New("with no arguments it runs the API\n" + usage)
 }

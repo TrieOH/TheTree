@@ -74,6 +74,16 @@ func (o *Operations) RevokeServiceKey(ctx context.Context, owner, project, envir
 	})
 }
 
+// DeleteRevokedKey needs no lock: a revoked key opens nothing, so no bundle
+// changes.
+func (o *Operations) DeleteRevokedKey(ctx context.Context, owner, project, environment string, keyID uuid.UUID) error {
+	env, err := o.managed(ctx, owner, project, environment)
+	if err != nil {
+		return err
+	}
+	return o.Keys.DeleteRevoked(ctx, env.ID, keyID)
+}
+
 func (o *Operations) managed(ctx context.Context, owner, project, environment string) (*models.Environment, error) {
 	return o.Authz.Environment(ctx, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleManage)
 }

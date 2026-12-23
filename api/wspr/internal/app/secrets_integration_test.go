@@ -170,6 +170,34 @@ func TestARevokedKeyStopsForGood(t *testing.T) {
 	a.open(kept.Key)
 }
 
+func TestOnlyRevokedKeysAreDeleted(t *testing.T) {
+	a, token := newProd(t)
+	revoked, kept := a.newKey(token), a.newKey(token)
+	remove := func(environment string, id uuid.UUID) answer {
+		return a.call(token, http.MethodDelete, "/projects/sophia/shop/environments/"+environment+"/revoked-keys/"+id.String(), nil)
+	}
+	remove("prod", revoked.ID).problem(http.StatusNotFound, "not-found") // it still works
+	require.Equal(t, http.StatusNoContent, a.call(token, http.MethodDelete, prod+"/keys/"+revoked.ID.String(), nil).Status)
+
+	a.call(token, http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "dev"}).
+		into(http.StatusCreated, new(models.Environment))
+	remove("dev", revoked.ID).problem(http.StatusNotFound, "not-found") // not through another environment
+	a.call("", http.MethodDelete, prod+"/revoked-keys/"+revoked.ID.String(), nil).problem(http.StatusUnauthorized, "unauthenticated")
+
+	require.Equal(t, http.StatusNoContent, remove("prod", revoked.ID).Status)
+	remove("prod", revoked.ID).problem(http.StatusNotFound, "not-found")
+	remove("prod", kept.ID).problem(http.StatusNotFound, "not-found")
+
+	var all list[models.ServiceKey]
+	a.call(token, http.MethodGet, prod+"/keys", nil).into(http.StatusOK, &all)
+	require.Len(t, all.Items, 1)
+	require.Equal(t, kept.ID, all.Items[0].ID)
+	a.open(kept.Key)
+	derived, err := seal.DeriveServiceKey(revoked.Key)
+	require.NoError(t, err)
+	a.bundle(derived.Lookup).problem(http.StatusUnauthorized, "invalid-api-key")
+}
+
 // Every bundle read while writes are going on must hold exactly the secrets
 // of the version it says it is. Readers keep going until the last writer is
 // done, and a read that starts after a write answered sees that write.
