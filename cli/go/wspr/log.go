@@ -31,7 +31,7 @@ const logLimit = 1 << 20
 // one does nothing.
 type logger struct {
 	mu      sync.Mutex
-	file    io.Writer // nil when there's nowhere to write
+	file    io.Writer
 	path    string
 	id      string // tells apart commands running at once
 	began   time.Time
@@ -63,7 +63,7 @@ func newLogger(s style, args []string) *logger {
 	_, _ = rand.Read(id)
 	l := &logger{id: hex.EncodeToString(id), began: time.Now(), style: s}
 	for _, arg := range args {
-		_, value, _ := strings.Cut(arg, "=") // --env=prod
+		_, value, _ := strings.Cut(arg, "=")
 		l.typed = append(l.typed, arg, value)
 	}
 	if os.Getenv(keyVariable) != "" {
@@ -104,7 +104,6 @@ func (l *logger) add(format string, args ...any) {
 	l.write(line, line)
 }
 
-// without takes out known secrets, in case one got this far.
 func (l *logger) without(line string) string {
 	if l == nil {
 		return line

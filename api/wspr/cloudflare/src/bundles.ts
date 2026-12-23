@@ -37,7 +37,6 @@ export class Bundles {
 
 	constructor(private readonly storage: Storage) {}
 
-	// Answers request from the kept bundles when it can. origin asks WSPR.
 	async fetch(request: Request, origin: () => Promise<Response>): Promise<Response> {
 		const path = new URL(request.url).pathname;
 		if (request.method !== "GET" && request.method !== "HEAD") return HARMLESS.includes(path) ? origin() : this.write(origin);
@@ -56,7 +55,6 @@ export class Bundles {
 			if (kept && this.changes === before) return answer(kept, "stale");
 			throw error;
 		}
-		// An old answer beats none, unless a write came in meanwhile.
 		if (res.status >= 500 && kept && this.changes === before) return answer(kept, "stale");
 		if (res.status !== 200) {
 			if (kept && res.status < 500) await this.storage.delete(key);

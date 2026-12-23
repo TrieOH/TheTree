@@ -1,5 +1,3 @@
-// Package keys is the service keys feature: creating and revoking them, and
-// the bundle each one opens.
 package keys
 
 import (
@@ -121,8 +119,7 @@ func (o *Operations) GetBundle(ctx context.Context) (*models.Bundle, error) {
 
 type keyIDKey struct{}
 
-// Authenticate puts the service key a lookup value belongs to on the
-// context. It gives no owner: a service key opens its bundle, nothing else.
+// Authenticate sets only the key ID, never an owner: a service key opens its bundle and nothing else.
 func (o *Operations) Authenticate(ctx context.Context, lookup string) (context.Context, error) {
 	id, err := o.Keys.FindActive(ctx, seal.HashLookup(lookup))
 	if err != nil {

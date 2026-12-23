@@ -1,5 +1,4 @@
-// Package app wires WSPR's features: Build opens what they
-// need and passes each feature's Handlers to newServer.
+// Package app wires WSPR's features and HTTP routes.
 package app
 
 import (
@@ -27,7 +26,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// chains is each operation's auth middlewares, by operation ID.
 type chains = map[string][]func(http.Handler) http.Handler
 
 func Build(cfg config.Config) backend.BuildFunc {

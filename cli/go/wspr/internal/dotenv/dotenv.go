@@ -1,4 +1,4 @@
-// Package dotenv reads .env files, for wspr import.
+// Package dotenv parses and formats .env files.
 package dotenv
 
 import (
@@ -48,7 +48,7 @@ func Parse(text string) (map[string]string, error) {
 	return values, nil
 }
 
-// readValue reads one value and the rest of its last line.
+// readValue reads one value, consumes the rest of its line, and returns the remaining text.
 func readValue(text string) (value, after string, err error) {
 	if text == "" || (text[0] != '\'' && text[0] != '"') {
 		bare, after, _ := strings.Cut(text, "\n")

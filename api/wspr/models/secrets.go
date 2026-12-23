@@ -6,7 +6,6 @@ import (
 	"wspr/internal/seal"
 )
 
-// StoredSecret is a secret as the database has it.
 type StoredSecret struct {
 	Name      string
 	Sealed    seal.Sealed

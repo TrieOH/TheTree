@@ -36,7 +36,6 @@ func checkName(name string) error {
 	return &nameError{message}
 }
 
-// create makes a project, an environment or a key, asking which if it's not said.
 func (a *app) create(ctx context.Context, args []string) error {
 	if len(args) == 0 && a.canChoose() {
 		what, err := a.choose(menu{question: "Create what?", names: []string{"project", "environment", "key"}})
@@ -95,7 +94,6 @@ func (a *app) askName(in *bufio.Reader, question, standard string, try func(name
 	}
 }
 
-// nameFor tries the name in args, or asks for one.
 func (a *app) nameFor(args []string, try func(name string) error) error {
 	if len(args) > 0 {
 		return try(args[0])

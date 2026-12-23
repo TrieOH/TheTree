@@ -13,9 +13,8 @@ import (
 
 // Caller is the owner a request acts as.
 type Caller struct {
-	OwnerID uuid.UUID
-	Handle  string
-	// SessionHash is the hash of the session token the request carried.
+	OwnerID     uuid.UUID
+	Handle      string
 	SessionHash []byte
 }
 

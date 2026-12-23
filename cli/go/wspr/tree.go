@@ -16,7 +16,6 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// branch is a project with everything in it.
 type branch struct {
 	owner, slug  string
 	environments []leaf
@@ -30,7 +29,7 @@ type leaf struct {
 // tree draws projects under their owner, and environments under their project.
 type tree struct {
 	current target // marked as in use
-	secrets bool   // also draw each environment's
+	secrets bool
 }
 
 func (t tree) draw(w io.Writer, s style, branches []branch) error {
@@ -119,7 +118,6 @@ func (a *app) branches(ctx context.Context, projects []models.Project) ([]branch
 	return all, g.Wait()
 }
 
-// load gets an environment's secrets, with their values if asked to.
 func (a *app) load(ctx context.Context, environmentPath string) ([]models.Secret, error) {
 	path := environmentPath + "/secrets"
 	if a.values {
@@ -130,8 +128,6 @@ func (a *app) load(ctx context.Context, environmentPath string) ([]models.Secret
 	return secrets.Items, err
 }
 
-// list shows everything, one project, or one environment, depending on how
-// much it's told.
 func (a *app) list(ctx context.Context, args []string) error {
 	if len(args) > 2 {
 		return worksLikeThis("list")
@@ -161,7 +157,7 @@ func (a *app) list(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	var all []models.Project // only when it's everything
+	var all []models.Project
 	if project == "" {
 		all = projects
 	}
@@ -176,7 +172,6 @@ func (a *app) list(ctx context.Context, args []string) error {
 	return tree{current: current, secrets: project != "" && len(branches) == 1}.draw(a.out, a.style, branches)
 }
 
-// listed is the projects to list: all of them, or what project can mean.
 func (a *app) listed(ctx context.Context, project string) ([]models.Project, error) {
 	var names []string
 	var err error

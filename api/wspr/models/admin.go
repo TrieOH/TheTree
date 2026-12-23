@@ -23,7 +23,6 @@ type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-// Me is who the caller is.
 type Me struct {
 	Handle string `json:"handle"`
 }

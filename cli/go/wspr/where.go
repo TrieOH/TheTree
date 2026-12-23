@@ -35,7 +35,7 @@ func (a *app) projectPath(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
-	if !strings.Contains(a.target.project, "/") { // one of the user's own
+	if !strings.Contains(a.target.project, "/") {
 		s, err := a.session()
 		if err != nil {
 			return "", err
@@ -102,7 +102,6 @@ func (a *app) findProject(ctx context.Context, name string) (string, error) {
 	return a.pick("project", found, called)
 }
 
-// environmentPath is projectPath for the environment.
 func (a *app) environmentPath(ctx context.Context) (string, error) {
 	path, err := a.projectPath(ctx)
 	if err != nil {
@@ -216,7 +215,6 @@ func (a *app) aim(ctx context.Context, project, environment string) error {
 	return nil
 }
 
-// saveInUse makes the target what commands are about from now on.
 func (a *app) saveInUse() error {
 	c, err := loadConfig()
 	if err != nil {
@@ -239,7 +237,6 @@ func (a *app) saveInUse() error {
 	return err
 }
 
-// status shows the profile, its login, and the project and environment in use.
 func (a *app) status(ctx context.Context, _ []string) error {
 	s, err := a.session()
 	if err != nil {

@@ -20,8 +20,7 @@ type Environment struct {
 	ID   uuid.UUID `json:"id"`
 	Slug string    `json:"slug"`
 	// Version goes up on every write to the environment.
-	Version int64 `json:"version"`
-	// Role is what the caller may do in it.
+	Version   int64     `json:"version"`
 	Role      Role      `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -30,8 +29,6 @@ type CreateEnvironmentInput struct {
 	Slug string `json:"slug" validate:"required"`
 }
 
-// EnvironmentRef names an environment as people write it: owner/project and
-// the environment's slug.
 type EnvironmentRef struct {
 	Owner, Project, Environment string
 }

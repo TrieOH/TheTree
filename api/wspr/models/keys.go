@@ -33,7 +33,6 @@ type CreatedServiceKey struct {
 	Key string `json:"key"`
 }
 
-// KeyWithSecrets is everything a key's bundle is made of, from one moment.
 type KeyWithSecrets struct {
 	KeyID, EnvironmentID uuid.UUID
 	BundleKey            seal.Sealed

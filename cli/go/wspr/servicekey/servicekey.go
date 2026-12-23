@@ -93,7 +93,6 @@ func aead(key []byte) cipher.AEAD {
 	return gcm
 }
 
-// encrypt binds data to the ciphertext: opening it takes the same data.
 func encrypt(a cipher.AEAD, plaintext, data []byte) []byte {
 	return a.Seal(nil, nil, plaintext, data) //nolint:gosec // no fixed nonce: this AEAD makes a random one and refuses any other
 }

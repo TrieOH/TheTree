@@ -1,4 +1,3 @@
-// Package admin is the super admin's account: creating it, and logging in.
 package admin
 
 import (
@@ -66,7 +65,6 @@ func (o *Operations) Create(ctx context.Context, handle, email, password string)
 	return o.Admin.Create(ctx, handle, email, hash)
 }
 
-// ResetPassword sets a new password and ends every session.
 func (o *Operations) ResetPassword(ctx context.Context, password string) error {
 	hash, err := hashPassword(password)
 	if err != nil {
@@ -135,7 +133,6 @@ func (*Operations) GetMe(ctx context.Context) (*models.Me, error) {
 	return &models.Me{Handle: c.Handle}, nil
 }
 
-// Authenticate puts the caller a session token belongs to on the context.
 func (o *Operations) Authenticate(ctx context.Context, token string) (context.Context, error) {
 	if !strings.HasPrefix(token, tokenPrefix) {
 		return nil, errs.ErrInvalidToken

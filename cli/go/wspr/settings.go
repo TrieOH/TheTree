@@ -17,9 +17,9 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// config is the user's config.toml, written by login, profile and use.
+// config is the user's config.toml.
 type config struct {
-	Profile  string              `toml:"profile"` // the one in use
+	Profile  string              `toml:"profile"`
 	Profiles map[string]settings `toml:"profiles"`
 }
 
@@ -107,7 +107,6 @@ type session struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
-// sessions is every login, by profile.
 type sessions map[string]session
 
 func configPath(name string) (string, error) {
@@ -190,7 +189,6 @@ type target struct {
 // errLoggedOut makes a terminal ask for the login, then go on.
 var errLoggedOut = errors.New("you're not logged in; run wspr login")
 
-// noProfileError is a WSPR the user never added.
 type noProfileError struct{ url string }
 
 func (e *noProfileError) Error() string {
