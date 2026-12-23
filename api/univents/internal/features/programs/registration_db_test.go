@@ -320,6 +320,9 @@ func TestCheckpointCheckIn_Lifecycle(t *testing.T) {
 		t.Fatalf("re-check-in status = %s, want attended", again.Status)
 	}
 	assertLedgerRows(t, pool, fx.checkpointOccurrenceID, fx.regA, 1)
+	if !again.CreatedAt.Equal(part.CreatedAt) || again.UpdatedAt != nil {
+		t.Fatalf("re-check-in times = %s, %v, want the first scan's %s", again.CreatedAt, again.UpdatedAt, part.CreatedAt)
+	}
 
 	// The staff attendance surface now shows the checked-in attendee.
 	list, err := ops.Participants(context.Background(), fx.checkpointOccurrenceID, fx.staffID)
@@ -333,6 +336,31 @@ func TestCheckpointCheckIn_Lifecycle(t *testing.T) {
 	// No stock delta: check-in never moves availability.
 	if len(stockPayloads(notified)) != 0 {
 		t.Fatalf("stock payloads = %+v, want none", stockPayloads(notified))
+	}
+}
+
+// Attendance that starts from a sign-up is timed by the first mark or scan.
+// Repeating either keeps that time, and staff see it in the list.
+func TestAttendance_KeepsTheFirstTime(t *testing.T) {
+	r, ops, _, _ := newDB(t)
+	fx := seedActivity(t, r)
+	part := mustRegister(t, ops, fx.occurrenceID, fx.attendeeA)
+
+	first := mustMarkAttended(t, ops, part.ID, fx.staffID)
+	if first.UpdatedAt == nil {
+		t.Fatal("the first mark has no time")
+	}
+	marked := mustMarkAttended(t, ops, part.ID, fx.staffID)
+	scanned, err := r.Programs.UpsertAttended(context.Background(), fx.editionID, fx.occurrenceID, fx.regA)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	listed := participantFor(t, ops, fx.staffID, fx.occurrenceID, fx.regA)
+
+	for name, got := range map[string]*time.Time{"second mark": marked.UpdatedAt, "scan": scanned.UpdatedAt, "staff list": listed.UpdatedAt} {
+		if got == nil || !got.Equal(*first.UpdatedAt) {
+			t.Errorf("%s: time = %v, want the first mark's %s", name, got, first.UpdatedAt)
+		}
 	}
 }
 

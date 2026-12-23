@@ -418,7 +418,9 @@ paths:
         `min_access_level`). The first scan upserts an attended
         participation anchored to the attendee's edition-ticket
         registration; re-scanning the same attendee is idempotent (the
-        live participation is flipped to `attended`, never duplicated).
+        live participation is flipped to `attended`, never duplicated),
+        and keeps the time they came in: `updated_at`, or `created_at`
+        when that is null.
         Only checkpoint occurrences are accepted — activities keep the
         mark-attended flow (400 otherwise).
       security:
@@ -455,7 +457,7 @@ paths:
       description: |
         Staff-only attendance marking: flips the participation to
         `attended`. Re-marking an already-attended participation is
-        idempotent, and a `no_show` → `attended` correction is allowed;
+        idempotent and keeps the time of the first mark, and a `no_show` → `attended` correction is allowed;
         a cancelled participation (refunded purchase, or the attendee
         dropped out) is 409 — a cancelled spot cannot be marked attended.
         Once attended, the attendee's own de-registration is locked (409).
@@ -727,6 +729,13 @@ components:
         created_at:
           type: string
           format: date-time
+        updated_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: |
+            When the status last changed; null when it never did. An
+            `attended` person came in at this time, or at `created_at`
+            when it is null.
         attendee_user_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
         attendee_email:

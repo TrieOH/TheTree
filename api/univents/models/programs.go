@@ -102,6 +102,7 @@ type ProgramParticipant struct {
 	RegistrationID uuid.UUID                  `json:"registration_id"`
 	Status         ProgramParticipationStatus `json:"status"`
 	CreatedAt      time.Time                  `json:"created_at"`
+	UpdatedAt      *time.Time                 `json:"updated_at"`
 
 	AttendeeUserID *uuid.UUID `json:"attendee_user_id"`
 	AttendeeEmail  string     `json:"attendee_email"`
