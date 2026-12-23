@@ -69,12 +69,19 @@ want=$(ls -d api/*/ sdk/go/*/ cli/go/*/ lib/go tools/go | wc -l)
 [ "$(echo "$t" | grep -c '^go:')" -eq "$want" ] && echo "ok   broad-go = every go member" || { echo "FAIL broad-go count: $(echo "$t"|grep -c '^go:')"; fail=1; }
 
 t=$(targets_of bun.lock)
-echo "$t" | grep -q '^ts:front/identityx$'   && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
+echo "$t" | grep -q '^ts:front/payssage$'    && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
 echo "$t" | grep -q 'univents-solid'         && { echo "FAIL broad-ts hit univents-solid"; fail=1; } || echo "ok   broad-ts skips univents-solid"
 echo "$t" | grep -q '^go:'                   && { echo "FAIL broad-ts leaked go"; fail=1; } || echo "ok   broad-ts has no go"
 
 t=$(targets_of front/univents-solid/src/a.ts)
 [ "$t" = "ts:front/univents-solid" ]         && echo "ok   solid direct target"  || { echo "FAIL solid: '$t'"; fail=1; }
+
+# the portal builds pages from the spec files, so they check it too
+for f in api/payssage/internal/features/intents/spec.yml api/payssage/problems.yml api/payssage/api-spec.yml api/problems.yml; do
+    check "portal checked: $f" yes "$(targets_of "$f" | grep -qxF ts:front/portal && echo yes || echo no)"
+done
+check "retired IdentityX website skipped" no "$(targets_of front/identityx/src/a.ts api/identityx/problems.yml | grep -qxF ts:front/identityx && echo yes || echo no)"
+check "portal not checked: Go code" no "$(targets_of api/payssage/x.go | grep -qxF ts:front/portal && echo yes || echo no)"
 
 t=$(targets_of api/payssage/x.go lib/ts/ui-solid/y.ts front/univents-solid/z.ts)
 echo "$t" | sort | tr '\n' ' '; echo

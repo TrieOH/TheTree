@@ -6,6 +6,10 @@ Pushing a tag deploys to production. Create or push tags only when the user asks
 
 Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal/problems`, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, or SQL queries.
 
+Declare errors in the spec, not by hand in Go. See `docs/backend/errors.mdx`.
+
+Commit everything `go mod tidy` changes, even in modules you didn't touch.
+
 ## Front-End Apps
 
 - **SolidJS 2.x apps**: Read `front/portal/AGENTS.md` or `front/univents-solid/AGENTS.md` before editing Solid code — Solid is not React and ships versioned diagnostic skills in `node_modules`.
@@ -14,6 +18,8 @@ Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal
 ## Everyday Commands
 
 Run `just` to list all commands; run front-end scripts with `bun` from the repo root.
+
+Write commands that stop at the first error and show progress as they run. Never stay quiet for minutes: split long work into short steps, and say how background work ended, even when it failed.
 
 ## Testing
 
