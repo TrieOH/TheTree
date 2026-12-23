@@ -1,5 +1,16 @@
 # Univents
 
+## Safer edits and clearer check-ins
+
+- **Date:** 2026-12-23
+- **Tag:** univents/v0.32.0
+- **Type:** improved
+- **For:** users, developers
+
+- **Clearer check-ins**: if someone's ticket is still waiting for payment, your team now sees that right away.
+
+For developers: when you update an event, edition, ticket type, product variant or program, optional fields you leave out now keep their value. Send `null` to clear them. Two fields are still cleared when left out: a program's `description` and an occurrence's `max_capacity`.
+
 ## Clearer check-ins and team invites
 
 - **Date:** 2026-12-23
