@@ -40,6 +40,7 @@ type rig struct {
 	url    string
 	mu     sync.Mutex
 	called []string
+	added  bool // its profile
 }
 
 // newRig is a user with an empty home, in an empty folder.
@@ -85,7 +86,11 @@ func (r *rig) wspr(input string, args ...string) (string, error) {
 
 func (r *rig) login() {
 	r.t.Helper()
-	_, err := r.wspr("me@example.com\npassword\n", "login", "--url", r.url)
+	if !r.added {
+		r.must("profile", "add", "test", r.url)
+		r.added = true
+	}
+	_, err := r.wspr(typedLogin, "login")
 	require.NoError(r.t, err)
 }
 
@@ -96,13 +101,26 @@ func (r *rig) must(args ...string) string {
 	return out
 }
 
+// stderr runs a command and returns what it said there.
+func (r *rig) stderr(args ...string) string {
+	r.t.Helper()
+	f, err := os.CreateTemp(r.t.TempDir(), "err")
+	require.NoError(r.t, err)
+	defer func() { _ = f.Close() }()
+	before := os.Stderr
+	os.Stderr = f
+	defer func() { os.Stderr = before }()
+	r.must(args...)
+	said, err := os.ReadFile(f.Name())
+	require.NoError(r.t, err)
+	return string(said)
+}
+
 func TestAfterLoginNothingElseIsNeeded(t *testing.T) {
 	r := newRig(t, full())
 	r.login()
 	require.Equal(t, "A=one\nB=two\n", r.must("list", "--values"))
 	require.Equal(t, "two\n", r.must("get", "B"))
-	require.Equal(t, "prod\n", r.must("envs"))
-	require.Equal(t, r.must("envs", "list"), r.must("env"))
 	r.must("set", "A=three")
 	require.Contains(t, r.called, "PATCH /projects/rig/app/environments/prod/secrets")
 }
@@ -110,7 +128,13 @@ func TestAfterLoginNothingElseIsNeeded(t *testing.T) {
 func TestStatus(t *testing.T) {
 	r := newRig(t, full())
 	r.login()
-	require.Equal(t, "✓ Logged in as rig  "+r.url+"\n\nrig\n  app\n    prod  2 secrets  ● in use\n", r.must("status"))
+	require.Equal(t, "● Profile test  "+r.url+"\n✓ Logged in as rig\n● Using rig/app prod  2 secrets\n", r.must("status"))
+}
+
+func TestStatusBeforeChoosing(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	require.Equal(t, "● Profile test  "+r.url+"\n✓ Logged in as rig\n", r.must("status"))
 }
 
 func TestHelp(t *testing.T) {
@@ -120,7 +144,11 @@ func TestHelp(t *testing.T) {
 	require.Equal(t, usage, r.must())
 	require.Equal(t, usage, r.must("--help"))
 	for word := range details {
-		require.Contains(t, usage, "\n  "+word+" ")
+		if word == "login" { // they already are
+			require.NotContains(t, usage, "\n  login ")
+		} else {
+			require.Contains(t, usage, "\n  "+word+" ")
+		}
 		require.Contains(t, r.must(word, "--help"), "\n  wspr "+word)
 		require.Equal(t, r.must(word, "--help"), r.must("help", word))
 	}
@@ -133,12 +161,43 @@ func TestHelp(t *testing.T) {
 	require.Empty(t, r.called)
 }
 
+func TestChangesSayWhichSecrets(t *testing.T) {
+	r := newRig(t, full())
+	r.login()
+	for want, args := range map[string][]string{
+		"✓ Saved A in rig/app prod.":           {"set", "A=1"}, // it's there already, but a script isn't asked
+		"✓ Saved A, B and C in rig/app prod.":  {"set", "C=1", "A=1", "B=1"},
+		"✓ Saved 4 secrets in rig/app prod.":   {"set", "C=1", "A=1", "B=1", "D=1"},
+		"✓ Removed B and A from rig/app prod.": {"unset", "B", "A"},
+	} {
+		require.Contains(t, r.stderr(args...), want)
+	}
+}
+
+func TestAnEmptyEnvironmentSaysHowToAddSecrets(t *testing.T) {
+	r := newRig(t, several())
+	r.login()
+	require.Contains(t, r.stderr("list", "web", "prod"), "with wspr import <file> --project rig/web --env prod\n")
+	r.must("use", "web", "prod")
+	require.Contains(t, r.stderr("list", "web", "prod"), "with wspr import <file>\n")
+	require.Contains(t, r.stderr("list", "web", "prod", "--profile", "test"), "with wspr import <file> --profile test\n")
+	require.NotContains(t, r.stderr("list", "web", "dev"), "wspr import")
+	require.Empty(t, r.must("list", "web", "prod"))
+}
+
+func TestRegisterIsNotThereYet(t *testing.T) {
+	r := newRig(t, full())
+	_, err := r.wspr("", "register")
+	require.EqualError(t, err, "wspr register isn't implemented yet")
+	require.NotContains(t, usage+welcome, "register")
+}
+
 func TestLoggedOutThereIsOnlyTheLogin(t *testing.T) {
 	r := newRig(t, full())
 	for _, args := range [][]string{{}, {"help"}, {"--help"}, {"set", "--help"}, {"help", "set"}, {"run"}} {
 		require.Equal(t, welcome, r.must(args...), args)
 	}
-	for _, args := range [][]string{{"list"}, {"set", "A=1"}, {"set"}, {"status"}, {"use"}, {"init"}, {"run", "true"}} {
+	for _, args := range [][]string{{"list"}, {"set", "A=1"}, {"set"}, {"status"}, {"use"}, {"run", "true"}} {
 		_, err := r.wspr("", args...)
 		require.ErrorIs(t, err, errLoggedOut, args)
 	}
@@ -146,11 +205,17 @@ func TestLoggedOutThereIsOnlyTheLogin(t *testing.T) {
 	require.Empty(t, r.called)
 }
 
-func TestAServiceNamesItsWSPR(t *testing.T) {
-	r := newRig(t, full())
-	t.Setenv(keyVariable, "wspr_svc_x")
-	_, err := r.wspr("", "run", "true")
-	require.ErrorContains(t, err, "Set WSPR_URL")
+func TestAServiceAsksOursUnlessTold(t *testing.T) {
+	newRig(t, full())
+	got, err := target{}.resolve()
+	require.NoError(t, err)
+	require.True(t, got.assumed)
+	require.Equal(t, hostedURL, got.url)
+	t.Setenv("WSPR_URL", "https://wspr.example.com")
+	got, err = target{}.resolve()
+	require.NoError(t, err)
+	require.False(t, got.assumed)
+	require.Equal(t, "https://wspr.example.com", got.url)
 }
 
 func several() answers {
@@ -177,9 +242,22 @@ func TestUse(t *testing.T) {
 	r.login()
 	_, err := r.wspr("", "use", "web", "nope")
 	require.ErrorContains(t, err, "There are: dev, prod")
-	r.must("use", "web", "dev")
+	_, err = r.wspr("", "use", "web", "dev", "more")
+	require.ErrorContains(t, err, "wspr use works like this:")
+	r.must("use", "--project", "app", "--env", "prod")
+	require.Contains(t, r.must("status"), "● Using rig/app prod")
+	require.Contains(t, r.stderr("use", "web", "--env", "dev"), "● rig/web is now the project in use, on dev")
+	require.Contains(t, r.stderr("use", "web", "dev"), "● rig/web is already the project in use, on dev")
 	require.Regexp(t, `dev +1 secret +● in use`, r.must("list"))
-	require.Regexp(t, `dev +1 secret +● in use`, r.must("status"))
+	require.Contains(t, r.must("status"), "● Using rig/web dev  1 secret\n")
+
+	// Asking about something doesn't make it, or stop it from being, in use.
+	require.Regexp(t, `dev +1 secret +● in use`, r.must("list", "web"))
+	require.Regexp(t, `dev +1 secret +● in use`, r.must("list", "--project", "web"))
+	require.Contains(t, r.must("status", "--project", "app"), "● Using rig/web dev")
+	require.Contains(t, r.stderr("list", "web", "dev"), "● in use")
+	require.NotContains(t, r.stderr("list", "web", "prod"), "in use")
+	require.NotContains(t, r.stderr("list", "app"), "in use")
 
 	// Another project's environment isn't assumed to be the one in use.
 	r.called = nil
@@ -190,14 +268,46 @@ func TestUse(t *testing.T) {
 	require.Regexp(t, `dev +1 secret +● in use`, r.must("list"))
 }
 
-func TestAFolderHasItsOwn(t *testing.T) {
-	r := newRig(t, several())
+func TestUseFindsTheProjectByName(t *testing.T) {
+	serve := several()
+	serve["GET /projects"] = `{"items":[{"owner":"rig","slug":"app"},{"owner":"rig","slug":"you"},{"owner":"solo","slug":"site"},{"owner":"you","slug":"api"},{"owner":"you","slug":"app"}]}`
+	serve["GET /projects/solo/site/environments"] = oneEnv
+	serve["GET /projects/solo/site/environments/prod/secrets"] = twoSecrets
+	r := newRig(t, serve)
 	r.login()
-	r.must("use", "web", "dev")
-	r.must("init", "--project", "app", "--env", "prod")
-	require.Equal(t, "two\n", r.must("get", "B"))
-	t.Chdir(t.TempDir())
-	require.Regexp(t, `dev +1 secret +● in use`, r.must("list"))
+	for _, name := range []string{"site", "solo", "solo/site"} { // only one it can be
+		r.must("use", "rig/app")
+		r.must("use", name)
+		require.Contains(t, r.must("status"), "● Using solo/site prod", name)
+	}
+
+	_, err := r.wspr("", "use", "app")
+	require.EqualError(t, err, `"app" can be several projects. Write one in full: rig/app, you/app`)
+	_, err = r.wspr("", "use", "you") // a project and an owner
+	require.EqualError(t, err, `"you" can be several projects. Write one in full: rig/you, you/api, you/app`)
+	_, err = r.wspr("", "use", "nope")
+	require.ErrorContains(t, err, `you have no project called "nope". There are:`+"\n  rig/app\n  rig/you\n")
+	require.Contains(t, r.must("status"), "● Using solo/site prod")
+}
+
+func TestListShowsAllANameCanMean(t *testing.T) {
+	serve := several()
+	serve["GET /projects"] = `{"items":[{"owner":"rig","slug":"app"},{"owner":"rig","slug":"you"},{"owner":"you","slug":"api"}]}`
+	for _, p := range []string{"rig/you", "you/api"} {
+		serve["GET /projects/"+p+"/environments"] = oneEnv
+		serve["GET /projects/"+p+"/environments/prod/secrets"] = twoSecrets
+	}
+	r := newRig(t, serve)
+	r.login()
+	require.Equal(t, "rig\n  app\n    prod  2 secrets\n  you\n    prod  2 secrets\n", r.must("list", "rig"))
+	require.Equal(t, "rig\n  you\n    prod  2 secrets\n\nyou\n  api\n    prod  2 secrets\n", r.must("list", "you"))
+	require.Equal(t, "A=one\nB=two\n", r.must("list", "api"))
+	for _, args := range [][]string{{"list", "you", "prod"}, {"list", "you", "--values"}} {
+		_, err := r.wspr("", args...)
+		require.EqualError(t, err, `"you" can be several projects. Write one in full: rig/you, you/api`)
+	}
+	_, err := r.wspr("", "list", "nope")
+	require.ErrorContains(t, err, `you have no project called "nope"`)
 }
 
 func TestTheProjectInUseIsOnlyForItsOwnWSPR(t *testing.T) {
@@ -207,6 +317,8 @@ func TestTheProjectInUseIsOnlyForItsOwnWSPR(t *testing.T) {
 	got, err := target{url: "https://other.example.com"}.resolve()
 	require.NoError(t, err)
 	require.Equal(t, target{url: "https://other.example.com"}, got)
+	_, err = r.wspr("", "list", "--url", "https://other.example.com")
+	require.EqualError(t, err, "you have no profile for https://other.example.com. Add it with wspr profile add")
 }
 
 func TestAServiceNeedsNoHomeFolder(t *testing.T) {

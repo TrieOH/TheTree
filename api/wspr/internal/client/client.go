@@ -84,7 +84,7 @@ func send(ctx context.Context, method, target string, header http.Header, body i
 	req.Header = header
 	res, err := httpClient.Do(req)
 	if err != nil {
-		return err
+		return &unreachableError{req.URL.Scheme + "://" + req.URL.Host, err}
 	}
 	defer func() { _ = res.Body.Close() }()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))

@@ -1,0 +1,19 @@
+How your secrets are organized.
+
+A project is one app, like shop. It belongs to an owner, so its full name
+is owner/project, like alice/shop.
+
+An environment is one place that app runs, like dev or prod. Each has its own
+secrets, so dev and prod can have a different DATABASE_URL.
+
+Commands work on the project and environment in use, so you don't have to type
+them every time.
+
+Choose the one in use, and see which it is:
+  wspr use shop dev
+  wspr status
+
+Another one, just once:
+  wspr list shop prod
+  wspr run shop prod -- ./server
+  wspr set API_KEY --project shop --env prod

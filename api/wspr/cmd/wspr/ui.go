@@ -38,6 +38,7 @@ func (s style) bold(text string) string   { return s.wrap("1", text) }
 func (s style) dim(text string) string    { return s.wrap("2", text) }
 func (s style) red(text string) string    { return s.wrap("1;31", text) }
 func (s style) green(text string) string  { return s.wrap("32", text) }
+func (s style) bright(text string) string { return s.wrap("1;92", text) } // green, for what's now in use
 func (s style) rose(text string) string   { return s.wrap(s.fit("38;2;236;128;156"), text) }
 func (s style) accent(text string) string { return s.wrap(s.fit("1;38;2;206;70;104"), text) } // wine red
 
@@ -49,17 +50,13 @@ func (a *app) done(format string, args ...any) {
 	a.say("%s %s", a.err.green("✓"), fmt.Sprintf(format, args...))
 }
 
-// heading goes above a list, on stderr: where it's from and how long it is.
-func (a *app) heading(size string) {
-	a.say("%s  %s", a.where(), a.err.dim(size))
-	if a.err.on {
-		a.say("")
-	}
-}
-
 // where is the target, for messages.
 func (a *app) where() string {
-	return strings.TrimSpace(a.err.accent(a.target.project) + " " + a.err.bold(a.target.environment))
+	where := strings.TrimSpace(a.err.accent(a.target.project) + " " + a.err.bold(a.target.environment))
+	if a.target.several {
+		where += a.err.dim(" (" + a.target.profile + ")")
+	}
+	return where
 }
 
 // fail is how main shows an error.
@@ -73,8 +70,9 @@ func fail(s style, err error) string {
 }
 
 var (
-	helpEntry   = regexp.MustCompile(`^  ([a-z]+)( {2,})(.*)$`)
-	helpExample = regexp.MustCompile(`^  (wspr .*?)(  +.*)?$`)
+	helpEntry   = regexp.MustCompile(`^  ([A-Za-z_-]+)( {2,})(.*)$`)
+	helpStep    = regexp.MustCompile(`^(  \d\. .*)(wspr .*)$`)
+	helpExample = regexp.MustCompile(`^  (wspr(?:-server)?(?: .*?)?)(  +.*)?$`)
 )
 
 // paintHelp colors a help text: its titles, its commands and its examples.
@@ -86,6 +84,8 @@ func paintHelp(s style, text string) string {
 	for i, line := range lines {
 		if m := helpExample.FindStringSubmatch(line); m != nil {
 			lines[i] = "  " + s.rose(m[1]) + s.dim(m[2])
+		} else if m := helpStep.FindStringSubmatch(line); m != nil {
+			lines[i] = m[1] + s.rose(m[2])
 		} else if m := helpEntry.FindStringSubmatch(line); m != nil {
 			lines[i] = "  " + s.rose(m[1]) + m[2] + m[3]
 		} else if strings.HasPrefix(line, "To ") && !strings.HasSuffix(line, ":") {

@@ -25,12 +25,11 @@ Install the command, then log in and copy Informd's `.env` into WSPR:
 (cd api/wspr && go install ./cmd/wspr)
 
 cd api/informd
-wspr login --url http://localhost:8084
-wspr projects create informd
-wspr envs create local --project informd
-wspr init --project informd --env local
+wspr profile add local http://localhost:8084
+wspr login
+wspr create project informd    # call its first environment local
 wspr import .env
-echo "WSPR_KEY=$(wspr keys create informd --raw)" > .wspr.env
+echo "WSPR_KEY=$(wspr create key informd --raw)" > .wspr.env
 
 cd ../..
 just run-with-wspr informd
@@ -42,9 +41,11 @@ After a change, like `wspr set APP_NAME=Forms`, restart the service to pick it u
 
 ## Use it every day
 
-`wspr login` once, then the commands work from any folder. `wspr run -- <command>` starts anything with your secrets. `wspr status` shows every project and environment you have.
+`wspr login` once, then the commands work from any folder. `wspr run -- <command>` starts anything with your secrets. `wspr list` shows every project and environment you have, and `wspr status` shows your login and which one is in use.
 
-If you have several projects or environments, it asks which one. `wspr use` saves your answer, and `wspr init` saves one for the folder you're in, in a `.wspr.toml` you can commit.
+If you have several projects or environments, it asks which one. `wspr use` saves your answer. `wspr run informd dev -- <command>` says it just once.
+
+Each WSPR you use is a profile, with its own login and project in use. `wspr profile add` adds one, and `wspr profile` switches between them.
 
 ## Hosting it elsewhere
 
