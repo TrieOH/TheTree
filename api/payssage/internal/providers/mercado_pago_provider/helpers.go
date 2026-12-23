@@ -153,13 +153,13 @@ func (p *Provider) MapStatusDetail(statusDetail string) *models.IntentStatusDeta
 		detail = models.StatusDetailInvalidCard
 	case "cc_rejected_card_disabled":
 		detail = models.StatusDetailCardDisabled
-	case "cc_rejected_card_error":
-		detail = models.StatusDetailExpiredCard
 	case "cc_rejected_bad_filled_security_code":
 		detail = models.StatusDetailInvalidSecurityCode
 	case "pending_review_manual", "pending_contingency":
 		detail = models.StatusDetailPendingReview
 	default:
+		// Includes cc_rejected_card_error: the card couldn't be processed,
+		// and MercadoPago doesn't say why.
 		detail = models.StatusDetailOther
 	}
 
