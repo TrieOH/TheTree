@@ -11,11 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DeliveryRouteImport } from './routes/delivery'
-import { Route as IssuesRouteImport } from './routes/issues'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsServicesRouteImport } from './routes/docs/services'
+import { Route as IssuesIndexRouteImport } from './routes/issues/index'
+import { Route as IssuesClosedRouteImport } from './routes/issues/closed'
 import { Route as ServicesIndexRouteImport } from './routes/services/index'
 import { Route as ShippingIndexRouteImport } from './routes/shipping/index'
 import { Route as ShippingPullsRouteImport } from './routes/shipping/pulls'
@@ -39,11 +40,6 @@ const DeliveryRoute = DeliveryRouteImport.update({
   path: '/delivery',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IssuesRoute = IssuesRouteImport.update({
-  id: '/issues',
-  path: '/issues',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const MetricsRoute = MetricsRouteImport.update({
   id: '/metrics',
   path: '/metrics',
@@ -62,6 +58,16 @@ const DocsIndexRoute = DocsIndexRouteImport.update({
 const DocsServicesRoute = DocsServicesRouteImport.update({
   id: '/docs/services',
   path: '/docs/services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IssuesIndexRoute = IssuesIndexRouteImport.update({
+  id: '/issues/',
+  path: '/issues/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IssuesClosedRoute = IssuesClosedRouteImport.update({
+  id: '/issues/closed',
+  path: '/issues/closed',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ServicesIndexRoute = ServicesIndexRouteImport.update({
@@ -129,13 +135,14 @@ const ServicesServiceDocsSlugRoute = ServicesServiceDocsSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/delivery': typeof DeliveryRoute
-  '/issues': typeof IssuesRoute
   '/metrics': typeof MetricsRoute
   '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
+  '/issues/closed': typeof IssuesClosedRoute
   '/shipping/pulls': typeof ShippingPullsRoute
   '/shipping/time': typeof ShippingTimeRoute
   '/docs/': typeof DocsIndexRoute
+  '/issues/': typeof IssuesIndexRoute
   '/services/': typeof ServicesIndexRoute
   '/shipping/': typeof ShippingIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
@@ -150,13 +157,14 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/delivery': typeof DeliveryRoute
-  '/issues': typeof IssuesRoute
   '/metrics': typeof MetricsRoute
   '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
+  '/issues/closed': typeof IssuesClosedRoute
   '/shipping/pulls': typeof ShippingPullsRoute
   '/shipping/time': typeof ShippingTimeRoute
   '/docs': typeof DocsIndexRoute
+  '/issues': typeof IssuesIndexRoute
   '/services': typeof ServicesIndexRoute
   '/shipping': typeof ShippingIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
@@ -172,13 +180,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/delivery': typeof DeliveryRoute
-  '/issues': typeof IssuesRoute
   '/metrics': typeof MetricsRoute
   '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
+  '/issues/closed': typeof IssuesClosedRoute
   '/shipping/pulls': typeof ShippingPullsRoute
   '/shipping/time': typeof ShippingTimeRoute
   '/docs/': typeof DocsIndexRoute
+  '/issues/': typeof IssuesIndexRoute
   '/services/': typeof ServicesIndexRoute
   '/shipping/': typeof ShippingIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
@@ -195,13 +204,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/delivery'
-    | '/issues'
     | '/metrics'
     | '/usage'
     | '/docs/services'
+    | '/issues/closed'
     | '/shipping/pulls'
     | '/shipping/time'
     | '/docs/'
+    | '/issues/'
     | '/services/'
     | '/shipping/'
     | '/docs/$category/$slug'
@@ -216,13 +226,14 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/delivery'
-    | '/issues'
     | '/metrics'
     | '/usage'
     | '/docs/services'
+    | '/issues/closed'
     | '/shipping/pulls'
     | '/shipping/time'
     | '/docs'
+    | '/issues'
     | '/services'
     | '/shipping'
     | '/docs/$category/$slug'
@@ -237,13 +248,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/delivery'
-    | '/issues'
     | '/metrics'
     | '/usage'
     | '/docs/services'
+    | '/issues/closed'
     | '/shipping/pulls'
     | '/shipping/time'
     | '/docs/'
+    | '/issues/'
     | '/services/'
     | '/shipping/'
     | '/docs/$category/$slug'
@@ -259,13 +271,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DeliveryRoute: typeof DeliveryRoute
-  IssuesRoute: typeof IssuesRoute
   MetricsRoute: typeof MetricsRoute
   UsageRoute: typeof UsageRoute
   DocsServicesRoute: typeof DocsServicesRoute
+  IssuesClosedRoute: typeof IssuesClosedRoute
   ShippingPullsRoute: typeof ShippingPullsRoute
   ShippingTimeRoute: typeof ShippingTimeRoute
   DocsIndexRoute: typeof DocsIndexRoute
+  IssuesIndexRoute: typeof IssuesIndexRoute
   ServicesIndexRoute: typeof ServicesIndexRoute
   ShippingIndexRoute: typeof ShippingIndexRoute
   DocsCategorySlugRoute: typeof DocsCategorySlugRoute
@@ -294,13 +307,6 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof DeliveryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/issues': {
-      id: '/issues'
-      path: '/issues'
-      fullPath: '/issues'
-      preLoaderRoute: typeof IssuesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/metrics': {
       id: '/metrics'
       path: '/metrics'
@@ -327,6 +333,20 @@ declare module '@tanstack/solid-router' {
       path: '/docs/services'
       fullPath: '/docs/services'
       preLoaderRoute: typeof DocsServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/issues/': {
+      id: '/issues/'
+      path: '/issues'
+      fullPath: '/issues/'
+      preLoaderRoute: typeof IssuesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/issues/closed': {
+      id: '/issues/closed'
+      path: '/issues/closed'
+      fullPath: '/issues/closed'
+      preLoaderRoute: typeof IssuesClosedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/services/': {
@@ -419,13 +439,14 @@ declare module '@tanstack/solid-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DeliveryRoute: DeliveryRoute,
-  IssuesRoute: IssuesRoute,
   MetricsRoute: MetricsRoute,
   UsageRoute: UsageRoute,
   DocsServicesRoute: DocsServicesRoute,
+  IssuesClosedRoute: IssuesClosedRoute,
   ShippingPullsRoute: ShippingPullsRoute,
   ShippingTimeRoute: ShippingTimeRoute,
   DocsIndexRoute: DocsIndexRoute,
+  IssuesIndexRoute: IssuesIndexRoute,
   ServicesIndexRoute: ServicesIndexRoute,
   ShippingIndexRoute: ShippingIndexRoute,
   DocsCategorySlugRoute: DocsCategorySlugRoute,

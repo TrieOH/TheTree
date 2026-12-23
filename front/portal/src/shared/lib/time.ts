@@ -15,6 +15,14 @@ export const formatDate = (date: Date): string => day.format(date);
 /** `22 Dec` for a YYYY-MM-DD that is already a day, whatever the reader's timezone. */
 export const formatIsoDay = (iso: string): string => utcDay.format(new Date(`${iso}T00:00:00Z`));
 
+/** `12 min`, `5 h`, `3 days`: how long people took, roughly. */
+export function formatSpan(ms: number): string {
+  const minutes = ms / 60_000;
+  if (minutes < 60) return `${Math.max(1, Math.round(minutes))} min`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h`;
+  return `${Math.round(minutes / 1440)} days`;
+}
+
 /** `3 min 30 s`, `62 ms`, `7.8 s`: a duration at the precision people care about. */
 export function formatDurationMs(ms: number): string {
   if (ms < 1) return "under 1 ms";

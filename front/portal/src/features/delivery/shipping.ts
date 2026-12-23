@@ -1,5 +1,6 @@
 import { SERVICES, SHARED_COLOR, type ServiceId } from "@/features/catalog/services";
 import { readPullTitle } from "@/features/catalog/overview";
+import { stackByDay, type DayStack } from "@/shared/charts/days";
 import { versionOf } from "./releases";
 import type { CiRun, CiStepStat, Deploy } from "./model";
 import { stepLabel } from "./pipeline";
@@ -62,28 +63,11 @@ export const liveNow = (production: readonly Deploy[], deploys: readonly Deploy[
   return newest.find((d) => d.component === lane.id) ?? newest[0];
 };
 
-const pad = (n: number) => String(n).padStart(2, "0");
-/** YYYY-MM-DD on the reader's own calendar. */
-const localDay = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-
-export interface ShippingDay {
-  day: string;
-  deploys: Deploy[];
-}
-
-/** The last `days` days, oldest first, each with its releases grouped by product. */
-export function shippingDays(deploys: readonly Deploy[], days = 14, now = new Date()): ShippingDay[] {
-  const byDay = new Map<string, Deploy[]>();
-  for (const deploy of deploys) {
-    if (!laneOf(deploy.component)) continue;
-    const day = localDay(new Date(deploy.at));
-    byDay.set(day, [...(byDay.get(day) ?? []), deploy]);
-  }
-  const rank = (d: Deploy) => LANES.indexOf(laneOf(d.component)!);
-  return Array.from({ length: days }, (_, i) => {
-    const day = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - i)));
-    return { day, deploys: (byDay.get(day) ?? []).sort((a, b) => rank(a) - rank(b) || a.at.localeCompare(b.at)) };
-  });
+/** The last two weeks, each day with its releases grouped by product. */
+export function shippingDays(deploys: readonly Deploy[], count = 14, now = new Date()): DayStack<Deploy>[] {
+  const rank = (deploy: Deploy) => LANES.indexOf(laneOf(deploy.component)!);
+  const followed = deploys.filter((deploy) => laneOf(deploy.component));
+  return stackByDay(followed, (deploy) => deploy.at, { count, now, order: (a, b) => rank(a) - rank(b) });
 }
 
 export const runMs = (run: Pick<CiRun, "startedAt" | "completedAt">): number | null =>

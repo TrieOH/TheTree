@@ -79,7 +79,7 @@ describe("releases", () => {
 
   it("stacks each day by product, quiet days included", () => {
     const days = shippingDays([...deploys, deploy("probe/v1.0.0", "2026-12-23T09:00:00")], 3, new Date("2026-12-23T15:00:00"));
-    expect(days.map((d) => [d.day, d.deploys.map((x) => x.tag)])).toEqual([
+    expect(days.map((d) => [d.day, d.items.map((x) => x.tag)])).toEqual([
       ["2026-12-21", ["wspr/v0.1.0"]],
       ["2026-12-22", ["wspr/v0.1.1"]],
       ["2026-12-23", ["identityx/v0.9.0", "wspr/v0.2.0", "wspr/v0.2.0"]],

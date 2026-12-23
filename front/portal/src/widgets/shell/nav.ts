@@ -113,7 +113,10 @@ export function tabsOf(path: string): SectionTabs {
         end: [link("GitHub", "https://github.com/TrieOH/TheTree")],
       };
     case "issues":
-      return { start: [link("Open", "/issues", true)], end: [link("Linear", "https://linear.app/trieoh")] };
+      return {
+        start: [link("Open", "/issues", name !== "closed"), link("Closed lately", "/issues/closed", name === "closed")],
+        end: [link("Linear", "https://linear.app/trieoh/team/TRI/all")],
+      };
     case "docs": {
       const services = page === "docs" || name === "services";
       const categories = DOC_CATEGORIES.map((c) => link(c.label, `/docs/${c.id}`, root === "docs" && name === c.id));
