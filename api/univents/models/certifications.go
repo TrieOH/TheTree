@@ -74,9 +74,6 @@ type UpdateCertificationTemplateInput struct {
 	DesignData  json.RawMessage
 }
 
-// CreateCertificationTemplateRequest is the createCertificationTemplate
-// route's input as the request carries it; Operations.CreateCertificationTemplate
-// encodes the design data into a CreateCertificationTemplateInput.
 type CreateCertificationTemplateRequest struct {
 	EditionID   uuid.UUID
 	Kind        CertificationTemplateKind
@@ -85,9 +82,6 @@ type CreateCertificationTemplateRequest struct {
 	DesignData  *map[string]any
 }
 
-// UpdateCertificationTemplateRequest is the updateCertificationTemplate
-// route's input as the request carries it; Operations.UpdateCertificationTemplate
-// encodes the design data into an UpdateCertificationTemplateInput.
 type UpdateCertificationTemplateRequest struct {
 	TemplateID  uuid.UUID
 	Kind        CertificationTemplateKind
@@ -96,8 +90,6 @@ type UpdateCertificationTemplateRequest struct {
 	DesignData  *map[string]any
 }
 
-// ProgramCertEmissionResult is the emitProgramCertifications response: the
-// program whose certification grant job was enqueued.
 type ProgramCertEmissionResult struct {
 	ProgramID uuid.UUID `json:"program_id"`
 	Queued    bool      `json:"queued"`

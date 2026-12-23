@@ -16,8 +16,6 @@ type BadgeTemplateRepo interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-// BadgeEmissionRepo persists badge emissions. The design is never stored —
-// it is derived at read time from the edition's badge_templates.
 type BadgeEmissionRepo interface {
 	Upsert(ctx context.Context, emission *models.BadgeEmission) (*models.BadgeEmission, error)
 	Revoke(ctx context.Context, editionID, userID uuid.UUID, origin models.BadgeEmissionOrigin, reason string) error
@@ -28,15 +26,11 @@ type BadgeEmissionRepo interface {
 	ListViewsByEdition(ctx context.Context, editionID uuid.UUID) ([]models.BadgeEmissionView, error)
 }
 
-// BadgeStaffOps is the trigger surface the events feature calls when a member
-// is added or removed.
 type BadgeStaffOps interface {
 	AwardStaffBadgesForUser(ctx context.Context, eventID, userID uuid.UUID) error
 	RevokeStaffBadgesForUser(ctx context.Context, eventID, userID uuid.UUID) error
 }
 
-// BadgeEditionOps is the trigger surface the editions feature calls when an
-// edition is published.
 type BadgeEditionOps interface {
 	AwardStaffBadgesForEdition(ctx context.Context, editionID uuid.UUID) error
 }

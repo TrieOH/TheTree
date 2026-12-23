@@ -27,7 +27,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapWsToken(src sqlc.WsToken) models.WsToken {
@@ -41,9 +40,6 @@ func mapWsToken(src sqlc.WsToken) models.WsToken {
 	}
 }
 
-// Create inserts a ws_tokens row. Transaction-aware: inside a tx (checkout,
-// split 7) the insert joins it via database.Queries — token + purchase
-// commit atomically, no separate in-tx variant.
 func (repo *Repo) Create(ctx context.Context, toCreate *models.WsToken) (*models.WsToken, error) {
 	result, err := repo.db(ctx).CreateWsToken(ctx, sqlc.CreateWsTokenParams{
 		PurchaseID: toCreate.PurchaseID,
@@ -54,11 +50,7 @@ func (repo *Repo) Create(ctx context.Context, toCreate *models.WsToken) (*models
 	return database.One(result, err, repo.dbe, mapWsToken)
 }
 
-// Consume is the one-time handshake consume: marks the token used only when
-// it exists, is unused, and unexpired. Returns (nil, nil) when the guard
-// misses (missing / already used / expired) — the handshake rejects. The
-// update is atomic, so two concurrent handshakes with the same token race
-// on the same row and exactly one wins.
+// Consume atomically marks an unused, unexpired token as used, returning (nil, nil) if missing, used, or expired.
 func (repo *Repo) Consume(ctx context.Context, tokenHash string) (*models.WsToken, error) {
 	result, err := repo.db(ctx).ConsumeWsToken(ctx, tokenHash)
 	if err != nil {

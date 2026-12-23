@@ -1,5 +1,3 @@
-// Package signatures is the signatures feature: its repo, handlers and
-// operations. Build wires it.
 package signatures
 
 import (
@@ -27,7 +25,7 @@ type Deps struct {
 	Requests   ports.SignatureRequestRepo
 	Email      *email.Client
 	HmacSecret string
-	AppURL     string // the Univents front, for the links in emails
+	AppURL     string
 	Authz      *authz.Service
 }
 
@@ -315,10 +313,8 @@ func (o *Operations) sendConfirmationEmail(ctx context.Context, sig *models.Sign
 	}
 }
 
-// CreateSignatureRequest is the createSignatureRequest route: it defaults
-// expires_in_days to 7, then creates the request through CreateRequest.
 func (o *Operations) CreateSignatureRequest(ctx context.Context, req models.CreateSignatureRequestRequest) (*models.SignatureRequest, error) {
-	expiresInDays := 7 // default when omitted
+	expiresInDays := 7
 	if req.ExpiresInDays != nil {
 		expiresInDays = *req.ExpiresInDays
 	}

@@ -14,9 +14,6 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// attachIntent stores the intent on the purchase in a second, short
-// transaction (post-commit): seller, intent id (the D2 correlation key),
-// and the pix QR from the intent's provider_data.
 func (o *Operations) attachIntent(ctx context.Context, res *reservation, intent *payssage.Intent) error {
 	qr, qrB64 := pixQR(intent.ProviderData)
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -29,9 +26,9 @@ func (o *Operations) attachIntent(ctx context.Context, res *reservation, intent 
 	})
 }
 
-// cancelIntentBestEffort cancels a stray intent (Tx 2 failure): pix intents
-// are cancellable; a card already charged comes back non-cancellable and is
-// left for the refund follow-up (D1). Log-only.
+// cancelIntentBestEffort attempts to cancel an orphaned intent after a DB
+// attachment failure. Failures are logged only (charged cards cannot be
+// cancelled).
 func (o *Operations) cancelIntentBestEffort(ctx context.Context, intentID uuid.UUID) {
 	_, err := o.Payssage.CancelIntent(ctx, intentID)
 	if err != nil {
@@ -41,14 +38,8 @@ func (o *Operations) cancelIntentBestEffort(ctx context.Context, intentID uuid.U
 	}
 }
 
-// buildIntentRequest maps the purchase + checkout input to the Payssage
-// create-intent payload. For pix the server derives `payment_method_id` =
-// "pix" (no tokenization exists); for cards the front's tokenization
-// supplies it. `additional_info.items` carries the real product lines (name,
-// quantity, unit price) so the provider's payment screen and risk engine
-// see what the buyer is paying for — an intent without item data surfaces
-// as a nameless product and can be flagged high-risk. Metadata carries
-// purchase_id + edition_id for correlation.
+// buildIntentRequest builds the Payssage intent payload, including
+// additional_info.items so the provider risk engine sees line items.
 func (o *Operations) buildIntentRequest(purchase *models.Purchase, in CheckoutInput, sellerID uuid.UUID, priced []pricedLine) payssage.CreateIntentRequest {
 	providerData := map[string]any{
 		"payer": map[string]any{
@@ -94,17 +85,12 @@ func (o *Operations) buildIntentRequest(purchase *models.Purchase, in CheckoutIn
 			"purchase_id": purchase.ID.String(),
 			"edition_id":  purchase.EditionID.String(),
 		},
-		// First-class correlation (refund plan A7): the caller ids payssage
-		// stores as external_id (purchase) + external_group (edition). The
-		// metadata copy is kept for backward compat.
+		// Metadata copies are kept alongside ExternalID/ExternalGroup for compatibility.
 		ExternalID:    new(purchase.ID.String()),
 		ExternalGroup: new(purchase.EditionID.String()),
 	}
 }
 
-// pixQR extracts the pix QR from the intent's provider_data
-// (`pix_qr_code` / `pix_qr_code_base64` — payssage's MercadoPagoIntentData).
-// Cards carry none — both stay nil.
 func pixQR(providerData json.RawMessage) (qr, qrBase64 *string) {
 	var d struct {
 		PixQRCode       string `json:"pix_qr_code"`

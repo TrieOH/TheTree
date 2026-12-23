@@ -1,5 +1,3 @@
-// Package jobs holds the checkout-side workers (split 7): the
-// purchases.expire job that frees unpaid reservations.
 package jobs
 
 import (
@@ -17,27 +15,21 @@ import (
 	"univents/ports"
 )
 
-// ExpirePurchaseArgs is the `purchases.expire` job: expire one pending
-// purchase at its 10:01 deadline — flip it to `expired`, flip the
-// materialized rows, and notify (stock freed + purchase.expired). Does NOT
-// call Payssage cancel (MP pix self-expires at 30min; cards already charged
-// — late approval is the safety net).
+// ExpirePurchaseArgs expires a pending purchase at its deadline without
+// cancelling the Payssage intent (PIX self-expires; late card approval is
+// handled by webhook).
 type ExpirePurchaseArgs struct {
 	PurchaseID uuid.UUID `json:"purchase_id"`
 }
 
 func (ExpirePurchaseArgs) Kind() string { return "purchases.expire" }
 
-// Notifier is the LISTEN/NOTIFY publish surface. Satisfied by
-// *database.Notifier (lib/go/database).
 type Notifier interface {
 	Notify(ctx context.Context, channel, payload string) error
 }
 
-// ExpirePurchaseWorker expires unpaid purchases. Idempotent: it re-checks
-// the purchase status first, so a purchase already approved, cancelled or
-// expired is a no-op — that is how approval "cancels" the expiry, since a
-// queued message cannot be withdrawn. Double-run safe by the same guard.
+// ExpirePurchaseWorker idempotently expires pending purchases, freeing stock
+// and publishing notifications.
 type ExpirePurchaseWorker struct {
 	purchases        ports.PurchaseRepo
 	registrations    ports.RegistrationRepo
@@ -62,22 +54,15 @@ func NewExpirePurchaseWorker(
 	}
 }
 
-// Work runs the expiry: guarded pending→expired inside a tx, materialized
-// rows flipped (registrations → expired, product_purchases → expired),
-// NOTIFY after commit. Returns nil for already-terminal purchases.
 func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs) error {
 	purchase, err := w.purchases.GetByID(ctx, args.PurchaseID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			// The job is enqueued inside the checkout tx, before commit; a
-			// rolled-back checkout leaves a job for a purchase that never
-			// existed. Nothing to expire.
 			return nil
 		}
-		return err // the database is unreachable — retry
+		return err
 	}
 	if purchase.Status != models.PurchaseStatusPending {
-		// Already approved/cancelled/expired — nothing to do.
 		telemetry.Log().InfoContext(ctx, "expiry: purchase not pending — no-op",
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.String("status", string(purchase.Status)))
@@ -101,7 +86,7 @@ func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs
 			return err
 		}
 		if updated == nil {
-			return nil // guard missed — concurrently approved/expired; nothing to flip
+			return nil
 		}
 		return w.flipExpired(ctx, items)
 	})
@@ -113,8 +98,6 @@ func (w *ExpirePurchaseWorker) Work(ctx context.Context, args ExpirePurchaseArgs
 	return nil
 }
 
-// flipExpired materializes the expiry (D4), inside the expire tx:
-// registrations → expired, product_purchases → expired.
 func (w *ExpirePurchaseWorker) flipExpired(ctx context.Context, items []models.PurchaseItem) error {
 	var regIDs, ppIDs []uuid.UUID
 	for _, item := range items {
@@ -144,9 +127,6 @@ func (w *ExpirePurchaseWorker) flipExpired(ctx context.Context, items []models.P
 	return nil
 }
 
-// notify publishes the freed stock deltas (D10) and the purchase.expired
-// event (D9). Fire-and-forget: a missed notification is a stale snapshot,
-// never data loss.
 func (w *ExpirePurchaseWorker) notify(ctx context.Context, purchase *models.Purchase, stockIDs []uuid.UUID) {
 	stock := notify.StockNotification{Kind: notify.KindStock, EditionID: purchase.EditionID, ItemIDs: stockIDs}
 	w.publish(ctx, stock)

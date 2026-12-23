@@ -39,7 +39,7 @@ type CreateBadgeTemplateInput struct {
 type UpdateBadgeTemplateInput struct {
 	TemplateID uuid.UUID
 	Name       *string
-	DesignData json.RawMessage // nil = unchanged
+	DesignData json.RawMessage
 }
 
 type BadgeEmissionOrigin string
@@ -58,8 +58,8 @@ const (
 
 // BadgeEmission is one badge awarded to a person for an edition. The design is
 // never stored on the emission — it is derived at read time from the current
-// badge_templates of the edition (see templateFor). RegistrationID anchors
-// participant emissions (name, ticket, template); staff emissions keep it nil.
+// badge_templates of the edition. RegistrationID anchors participant emissions
+// (name, ticket, template); staff emissions keep it nil.
 type BadgeEmission struct {
 	ID             uuid.UUID           `json:"id"`
 	EditionID      uuid.UUID           `json:"edition_id"`
@@ -91,16 +91,13 @@ type BadgeOriginGroup struct {
 	Past    []BadgeProfileBadge `json:"past"`
 }
 
-// BadgeProfileGroups is the public profile grouping: two origens, each split
+// BadgeProfileGroups is the public profile grouping: two origins, each split
 // into current (edition ends_at >= now) and past editions, most current first.
 type BadgeProfileGroups struct {
 	Attendant BadgeOriginGroup `json:"attendant"`
 	Staff     BadgeOriginGroup `json:"staff"`
 }
 
-// BadgeProfileBadge is one badge as shown on a profile, self-contained for the
-// front renderer (design + variables). Holder names are derived by the front
-// from IdentityX profiles (getActorProfile) — never exposed here.
 type BadgeProfileBadge struct {
 	EmissionID   uuid.UUID           `json:"emission_id"`
 	EditionID    uuid.UUID           `json:"edition_id"`
@@ -114,8 +111,6 @@ type BadgeProfileBadge struct {
 	ActionURL    string              `json:"action_url"`
 }
 
-// BadgeEditionEmission is an emission as browsed by the edition owner. Holder
-// names are derived by the front from IdentityX profiles — not exposed here.
 type BadgeEditionEmission struct {
 	ID           uuid.UUID           `json:"id"`
 	UserID       uuid.UUID           `json:"user_id"`
@@ -129,9 +124,6 @@ type BadgeEditionEmission struct {
 	UpdatedAt    *time.Time          `json:"updated_at"`
 }
 
-// BadgePrintItem is the per-emission payload the front renders into the print
-// PDF: the design plus the variables resolved from Univents' own data. Holder
-// names are derived by the front from IdentityX profiles — not exposed here.
 type BadgePrintItem struct {
 	EmissionID   uuid.UUID           `json:"emission_id"`
 	UserID       uuid.UUID           `json:"user_id"`

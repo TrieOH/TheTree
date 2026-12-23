@@ -1,11 +1,3 @@
-// Package checkouts is the checkouts feature: its handlers and operations.
-// Build wires it.
-//
-// The operations serve the edition checkout (split 7 — the money path)
-// and the resume read (split 5). Checkout reserves the cart and creates the
-// Payssage intent in one request; the webhook receiver (split 4) and the
-// expiry worker (split 7) own all status changes — checkout never
-// self-approves (D3).
 package checkouts
 
 import (
@@ -37,55 +29,32 @@ const (
 	defaultIntentRetryDelay = 250 * time.Millisecond
 )
 
-// IntentClient is the Payssage intent read seam (resume's `intent_status`).
-// Satisfied by *payssage.Client (sdk/go/Payssage) and faked in tests.
 type IntentClient interface {
 	GetIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
 }
 
-// PayssageClient is the checkout's Payssage write seam: create the intent
-// (post-commit), best-effort cancel it when storing the intent id back
-// fails, and refund it on the organizer refund path. Satisfied by
-// *payssage.Client and faked in tests.
 type PayssageClient interface {
 	Checkout(ctx context.Context, walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
 	CancelIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
 	RefundIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
 }
 
-// TokenIssuer is the one-time WS handshake token seam (split 6). Satisfied
-// by *ws.Operations; transaction-aware through the shared tx runner, so the
-// token + purchase commit atomically inside the checkout tx.
 type TokenIssuer interface {
 	IssueToken(ctx context.Context, purchaseID, userID uuid.UUID) (string, time.Time, error)
 }
 
-// ActorResolver is the IdentityX actor lookup seam (ports.ActorResolver),
-// used by checkout for attendee resolution (gift buying) and the gift claim.
-// Badges is the badge-emission surface the free-order path calls (a free
-// ticket is confirmed at checkout, so the participant badge emits
-// immediately). Satisfied by *badges.Operations.
 type Badges interface {
 	EmitForConfirmedRegistration(ctx context.Context, registrationID uuid.UUID) (*models.BadgeEmission, error)
 }
 
-// Notifier is the LISTEN/NOTIFY publish surface (split 6 subscribes).
-// Satisfied by *database.Notifier (lib/go/database).
 type Notifier interface {
 	Notify(ctx context.Context, channel, payload string) error
 }
 
-// Jobs is the background-work surface: the expiry and gift-email jobs are
-// enqueued inside the checkout tx, before commit, with a delay — the job
-// cannot run before the purchase is visible, a failed enqueue fails the
-// checkout, and a rolled-back checkout leaves a job that finds nothing and
-// no-ops. Satisfied by the lib/jobs carriers.
 type Jobs interface {
 	EnqueueAfter(ctx context.Context, job libjobs.Job, delay time.Duration) error
 }
 
-// channelUniventsChanges is the single NOTIFY channel the store publishes
-// on (contract in internal/notify).
 const channelUniventsChanges = notify.Channel
 
 type Deps struct {
@@ -93,26 +62,24 @@ type Deps struct {
 	Editions         ports.EditionRepo
 	Events           ports.EventRepo
 	TicketTypes      ports.TicketTypeRepo
-	Products         ports.ProductRepo // product variants (variants live on the products repo)
+	Products         ports.ProductRepo
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
 	Badges           Badges
 	Notifier         Notifier
 	Jobs             Jobs
 	Tx               database.TxRunner
-	Intents          IntentClient // resume (split 5)
+	Intents          IntentClient
 	Payssage         PayssageClient
-	WalletID         uuid.UUID // the single platform wallet (D6)
+	WalletID         uuid.UUID
 	Tokens           TokenIssuer
-	Actors           ports.ActorResolver // attendee email → account (gift buying)
-	Authz            *authz.Service      // organizer orders/refund (refund plan B3)
+	Actors           ports.ActorResolver
+	Authz            *authz.Service
 }
 
 type Operations struct {
 	Deps
 
-	// intentAttempts / intentRetryDelay are the resume's GetIntent budget.
-	// Overridable in tests.
 	intentAttempts   int
 	intentRetryDelay time.Duration
 }
@@ -131,26 +98,18 @@ func (o *Operations) SetIntentRetry(attempts int, delay time.Duration) {
 	o.intentRetryDelay = delay
 }
 
-// Resume is the getCheckout payload: the purchase (flat, mirroring the WS
-// snapshot shape) plus its items and the intent's status when relevant.
 type Resume struct {
 	Purchase     models.Purchase
 	Items        []models.PurchaseItem
 	IntentStatus *string
 }
 
-// sdkActors adapts the IdentityX SDK ActorService to the ActorResolver
-// seam (ports.ActorResolver): the SDK surfaces "no account for this email"
-// / "unknown actor" as a 404 APIError, which is mapped to
-// ErrActorNotFound so the checkout logic can branch on "no account yet"
-// (email-only gift) vs "verification failed" (error).
 type sdkActors struct {
 	actors *idx.ActorService
 }
 
-// NewSDKActorResolver wraps the IdentityX actor service for checkout's
-// attendee resolution, gift claim, and the profile-badges gift claim.
-// Lookups are scoped to the univents project (the client's project id).
+// NewSDKActorResolver adapts the IdentityX ActorService to ports.ActorResolver,
+// mapping 404 responses to ports.ErrActorNotFound.
 func NewSDKActorResolver(actors *idx.ActorService) ports.ActorResolver {
 	return &sdkActors{actors: actors}
 }
@@ -177,12 +136,8 @@ func (s *sdkActors) GetByID(ctx context.Context, id uuid.UUID) (*idx.Actor, erro
 	return actor, nil
 }
 
-// GetEditionAttendeeCount returns the number of confirmed attendees of an edition —
-// the public attendee-count read (GET /editions/{id}/attendees/count), the
-// storefront's "N people already registered" number. Only paid
-// registrations count (status confirmed); pending reservations and
-// cancelled/expired rows do not. Unknown editions are NOT_FOUND (the
-// endpoint exists, the edition does not).
+// GetEditionAttendeeCount returns the number of confirmed registrations (paid
+// or free) for an edition.
 func (o *Operations) GetEditionAttendeeCount(ctx context.Context, editionID uuid.UUID) (int64, error) {
 	_, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
@@ -191,11 +146,8 @@ func (o *Operations) GetEditionAttendeeCount(ctx context.Context, editionID uuid
 	return o.Registrations.CountConfirmedByEdition(ctx, editionID)
 }
 
-// Get is the resume read: the purchase owner-scoped (the caller must be the
-// purchase's purchaser_id — anything else is NOT_FOUND via the repo, no
-// existence leak), its items from the availability ledger, and — only when
-// the purchase is still pending and carries an intent — the intent's
-// current status. Never transitions state.
+// Get returns the owner-scoped purchase, its items, and (while pending with an
+// intent) the current Payssage intent status.
 func (o *Operations) Get(ctx context.Context, purchaseID, purchaserID uuid.UUID) (*Resume, error) {
 	purchase, err := o.Purchases.GetByIDForOwner(ctx, purchaseID, purchaserID)
 	if err != nil {
@@ -213,11 +165,8 @@ func (o *Operations) Get(ctx context.Context, purchaseID, purchaserID uuid.UUID)
 	return resume, nil
 }
 
-// intentStatus fetches the intent's status with the retry budget in
-// Operations (up to 3 tries by default), then degrades gracefully: on
-// persistent failure it logs loudly — a resume that cannot reach Payssage
-// still returns the purchase's own state, because the purchases table is
-// the source of truth and `intent_status` is only a supplement.
+// intentStatus fetches the Payssage intent status with retries, degrading to
+// nil on persistent failure so the purchase read still succeeds.
 func (o *Operations) intentStatus(ctx context.Context, intentID uuid.UUID) *string {
 	var lastErr error
 	for attempt := 1; attempt <= o.intentAttempts; attempt++ {
@@ -244,19 +193,10 @@ func (o *Operations) intentStatus(ctx context.Context, intentID uuid.UUID) *stri
 	return nil
 }
 
-// MyTicket returns the caller's active ticket for the edition — their own
-// registration where attendee_user_id = caller and status is pending or
-// confirmed — with its ticket type. Returns (nil, nil) when the caller
-// holds none (cancelled/expired registrations do not count). Read-only;
-// never transitions state. An unknown edition is NOT_FOUND (the endpoint
-// exists, the edition does not).
-//
-// This is also the lazy gift-claim surface: a caller who holds no ticket
-// under their id may be a gifted recipient who just created their account
-// — if their account email matches an email-only gift in this edition, the
-// registration is tied to their id (the claim) and, when confirmed, the
-// deferred badge is emitted (the gift email told them to create the account
-// under that email, so the email is the proof).
+// MyTicket returns the caller's active (pending or confirmed) ticket for the
+// edition, or (nil, nil) when they hold none. If the caller has no ticket
+// under their ID, it lazily claims any matching email-only gift and emits a
+// deferred badge when confirmed.
 func (o *Operations) MyTicket(ctx context.Context, editionID, userID uuid.UUID) (*models.MyTicket, error) {
 	_, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
@@ -289,8 +229,6 @@ func (o *Operations) MyTicket(ctx context.Context, editionID, userID uuid.UUID) 
 	}, nil
 }
 
-// GetEditionMyTicket is the caller's held ticket for the edition through
-// MyTicket; nil when they hold none.
 func (o *Operations) GetEditionMyTicket(ctx context.Context, editionID uuid.UUID) (*models.MyTicket, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -299,14 +237,9 @@ func (o *Operations) GetEditionMyTicket(ctx context.Context, editionID uuid.UUID
 	return o.MyTicket(ctx, editionID, ident.Sub.ID)
 }
 
-// claimGiftByAccountEmail claims the caller's email-only gifted
-// registration in the edition, if any: the caller's account email (from
-// IdentityX) is matched against active gifts (attendee_user_id NULL) and
-// the registration is tied to their actor id. A confirmed claim emits the
-// deferred badge. Idempotent: once claimed, the id is set and the my-ticket
-// read finds the registration directly (this path no longer runs). Only a
-// verified email claims: anyone can sign up with someone else's address. No
-// gift → nil, nil.
+// claimGiftByAccountEmail ties an unclaimed email-only gift in the edition to
+// the caller's ID when their IdentityX email is verified, and emits the
+// deferred badge if confirmed.
 func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, userID uuid.UUID) (*models.Registration, error) {
 	actor, err := o.Actors.GetByID(ctx, userID)
 	if err != nil {
@@ -336,9 +269,6 @@ func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, use
 	}
 
 	if claimed.Status == models.RegistrationStatusConfirmed {
-		// The gift is paid — emit the badge that was deferred at approval
-		// (EmitForConfirmedRegistration skips registrations with no
-		// account; now that the id is tied, it emits + emails).
 		_, err := o.Badges.EmitForConfirmedRegistration(ctx, claimed.ID)
 		if err != nil {
 			return nil, err
@@ -347,26 +277,17 @@ func (o *Operations) claimGiftByAccountEmail(ctx context.Context, editionID, use
 	return claimed, nil
 }
 
-// PurchaseAttendee is one person a ticket line was assigned to — surfaced on
-// the organizer orders read so the admin can see who (besides the payer) the
-// purchase covers. Gifted tickets show the recipient; the payer_email on the
-// purchase identifies who gets the refund.
 type PurchaseAttendee struct {
 	Name  string
 	Email string
 }
 
-// EditionPurchase is the organizer orders read row: the shared purchase
-// shape plus its items and the ticket attendees (from registrations).
 type EditionPurchase struct {
 	Purchase  models.Purchase
 	Items     []models.PurchaseItem
 	Attendees []PurchaseAttendee
 }
 
-// ListEditionPurchasesAs is the organizer orders read (refund plan B3): every
-// purchase of an edition, newest first, with items and attendee names.
-// Owner/admin only — non-members 404, staff 403 (via CheckEvent).
 func (o *Operations) ListEditionPurchasesAs(ctx context.Context, actorID, editionID uuid.UUID) ([]EditionPurchase, error) {
 	edition, err := o.Editions.GetByID(ctx, editionID)
 	if err != nil {
@@ -394,8 +315,6 @@ func (o *Operations) ListEditionPurchasesAs(ctx context.Context, actorID, editio
 		return nil, err
 	}
 
-	// Collect all distinct registration IDs across every ticket item so we
-	// resolve attendee names/emails in one batch query instead of N+1.
 	seenReg := make(map[uuid.UUID]struct{})
 	regIDs := make([]uuid.UUID, 0)
 	for _, items := range itemsByPurchase {
@@ -426,8 +345,6 @@ func (o *Operations) ListEditionPurchasesAs(ctx context.Context, actorID, editio
 	return out, nil
 }
 
-// attendeesFromMap resolves the ticket items' registrations to attendee
-// name/email (deduped — a purchase can have several ticket lines).
 func attendeesFromMap(items []models.PurchaseItem, regsByID map[uuid.UUID]models.Registration) []PurchaseAttendee {
 	var out []PurchaseAttendee
 	seen := make(map[uuid.UUID]bool)
@@ -446,11 +363,9 @@ func attendeesFromMap(items []models.PurchaseItem, regsByID map[uuid.UUID]models
 	return out
 }
 
-// RefundPurchaseAs initiates a full refund of an approved purchase (refund
-// plan B3): owner/admin only. It calls payssage RefundIntent and returns the
-// purchase — which stays `approved` until the payment.refunded webhook flips
-// it (webhook-confirmed, single writer, D-2). An already-refunded purchase
-// is a 409; a pending/expired/cancelled one cannot be refunded.
+// RefundPurchaseAs initiates a full refund of an approved paid purchase
+// (admin/owner only). The purchase remains approved until the payment.refunded
+// webhook transitions it.
 func (o *Operations) RefundPurchaseAs(ctx context.Context, actorID, purchaseID uuid.UUID) (*models.Purchase, error) {
 	purchase, err := o.Purchases.GetByID(ctx, purchaseID)
 	if err != nil {
@@ -467,7 +382,6 @@ func (o *Operations) RefundPurchaseAs(ctx context.Context, actorID, purchaseID u
 
 	switch purchase.Status {
 	case models.PurchaseStatusApproved:
-		// ok
 	case models.PurchaseStatusRefunded:
 		return nil, errs.ErrAlreadyRefunded
 	default:
@@ -481,14 +395,9 @@ func (o *Operations) RefundPurchaseAs(ctx context.Context, actorID, purchaseID u
 	if err != nil {
 		return nil, mapPayssageError(err)
 	}
-	// The webhook flips the purchase to refunded; return the current state.
 	return purchase, nil
 }
 
-// CreateEditionCheckout is the money path (split 7): reserve the cart and
-// create the Payssage intent in one request. The response mirrors the
-// shared Purchase read shape (resume == snapshot == checkout uniform) plus
-// the one-time ws_token so the front can open the socket immediately.
 func (o *Operations) CreateEditionCheckout(ctx context.Context, editionID uuid.UUID, body models.CreateCheckoutRequest) (*models.CheckoutResultView, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -559,10 +468,6 @@ func toCheckoutInput(body *models.CreateCheckoutRequest) CheckoutInput {
 	return in
 }
 
-// GetCheckout is the resume read: the buyer's source of truth for one
-// purchase (owner-scoped — a non-owner gets 404 via Get). The response
-// mirrors the split-6 WS snapshot shape so the front treats
-// resume == snapshot == checkout uniformly.
 func (o *Operations) GetCheckout(ctx context.Context, purchaseID uuid.UUID) (*models.CheckoutView, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -603,9 +508,6 @@ func toItems(items []models.PurchaseItem) []models.PurchaseItemView {
 	return out
 }
 
-// ListEditionPurchases is the organizer orders read (owner/admin): every
-// purchase of an edition with items + attendees, through
-// ListEditionPurchasesAs with the caller as the actor.
 func (o *Operations) ListEditionPurchases(ctx context.Context, editionID uuid.UUID) ([]models.EditionPurchaseView, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -639,10 +541,6 @@ func (o *Operations) ListEditionPurchases(ctx context.Context, editionID uuid.UU
 	return data, nil
 }
 
-// RefundPurchase initiates a full refund of an approved purchase
-// (owner/admin), through RefundPurchaseAs with the caller as the actor. The
-// purchase stays approved until the webhook flips it. The response carries
-// no items.
 func (o *Operations) RefundPurchase(ctx context.Context, purchaseID uuid.UUID) (*models.PurchaseView, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {

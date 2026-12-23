@@ -15,9 +15,7 @@ import { ROUTES } from "./routes";
 // through this entrypoint.
 export { ContainerProxy } from "@cloudflare/containers";
 
-// How many container instances share the traffic. Univents keeps no state
-// between requests that matters across instances (the in-memory rate limit
-// is a per-instance backstop), so any instance can serve any request.
+// Pinned to a single Durable Object in enam, colocated with Neon.
 const DO_NAME = "enam-0";
 const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
@@ -32,7 +30,6 @@ export class UniventsContainer extends BudgetedContainer<Env> {
 	protected readonly app = "univents";
 	protected readonly memoryGiB = 0.25; // lite
 	defaultPort = 8080;
-	// Idle time before the container sleeps; the next request cold-starts it.
 	sleepAfter = "2m";
 
 	// Delayed jobs (purchase expiry) keep their delay on the queue.

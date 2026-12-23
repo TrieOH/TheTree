@@ -1,5 +1,3 @@
-// Package certifications is the certifications feature: its repo, handlers
-// and operations. Build wires it.
 package certifications
 
 import (
@@ -20,10 +18,6 @@ import (
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
-// Jobs is the cert-grant scheduling surface: a plain enqueue outside any tx
-// (the emit endpoint is a fire-and-forget enqueue of the grant job; the job
-// itself re-checks existing certs, so re-emission is safe). Satisfied by
-// the lib/jobs carriers.
 type Jobs interface {
 	Enqueue(ctx context.Context, job libjobs.Job) error
 }
@@ -80,11 +74,8 @@ func (o *Operations) DeleteCertificationTemplate(ctx context.Context, templateID
 	return nil
 }
 
-// EmitCertsForProgram enqueues the cert grant job for a program's
-// participants. The actor must be an owner or admin of the event. The job
-// (cert.grant_occurrence) is idempotent — it only emits certificates for
-// participants without one for the program — so re-enqueuing is safe and
-// acts as a per-program retry for previously failed emissions.
+// EmitCertsForProgram enqueues the idempotent cert grant job for a program's
+// participants (admin/owner only).
 func (o *Operations) EmitCertsForProgram(ctx context.Context, programID uuid.UUID) error {
 	program, err := o.Programs.GetByID(ctx, programID)
 	if err != nil {
@@ -294,8 +285,6 @@ func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateCert
 	return o.Certs.UpdateTemplate(ctx, input)
 }
 
-// CreateCertificationTemplate is the createCertificationTemplate route: it
-// encodes the design data, then creates the template through CreateTemplate.
 func (o *Operations) CreateCertificationTemplate(ctx context.Context, req models.CreateCertificationTemplateRequest) (*models.CertificationTemplate, error) {
 	design, err := json.Marshal(req.DesignData)
 	if err != nil {
@@ -315,9 +304,6 @@ func (o *Operations) CreateCertificationTemplate(ctx context.Context, req models
 	return tpl, nil
 }
 
-// UpdateCertificationTemplate is the updateCertificationTemplate route: it
-// encodes the design data, updates the template through UpdateTemplate, and
-// purges its cached reads.
 func (o *Operations) UpdateCertificationTemplate(ctx context.Context, req models.UpdateCertificationTemplateRequest) (*models.CertificationTemplate, error) {
 	design, err := json.Marshal(req.DesignData)
 	if err != nil {
@@ -337,8 +323,6 @@ func (o *Operations) UpdateCertificationTemplate(ctx context.Context, req models
 	return tpl, nil
 }
 
-// EmitProgramCertifications is the emitProgramCertifications route: it
-// enqueues the program's grant job through EmitCertsForProgram.
 func (o *Operations) EmitProgramCertifications(ctx context.Context, programID uuid.UUID) (*models.ProgramCertEmissionResult, error) {
 	err := o.EmitCertsForProgram(ctx, programID)
 	if err != nil {
@@ -347,8 +331,6 @@ func (o *Operations) EmitProgramCertifications(ctx context.Context, programID uu
 	return &models.ProgramCertEmissionResult{ProgramID: programID, Queued: true}, nil
 }
 
-// ListMyCertifications is the listMyCertifications route: the caller's
-// certifications, through ListCertsByUser.
 func (o *Operations) ListMyCertifications(ctx context.Context) ([]models.Certification, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -357,8 +339,6 @@ func (o *Operations) ListMyCertifications(ctx context.Context) ([]models.Certifi
 	return o.ListCertsByUser(ctx, ident.Sub.ID)
 }
 
-// VerifyCertification is the verifyCertification route: the certification
-// behind a hash, wrapped with its validity.
 func (o *Operations) VerifyCertification(ctx context.Context, hash string) (*models.VerifyCertResponse, error) {
 	cert, err := o.GetCertByHash(ctx, hash)
 	if err != nil {

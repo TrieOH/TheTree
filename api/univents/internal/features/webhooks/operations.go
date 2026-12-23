@@ -1,10 +1,3 @@
-// Package webhooks is the webhooks feature: its handlers and operations.
-// Build wires it.
-//
-// The operations are the Payssage webhook receiver — the only component
-// that confirms payment (D3). It verifies the delivery signature, correlates
-// the intent to a purchase (D2), and flips the purchase + materialized rows
-// on approval, failure, or late approval (D4). Checkout never self-approves.
 package webhooks
 
 import (
@@ -30,58 +23,37 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// Badges is the badge-emission surface the receiver calls on approval and
-// refund. Satisfied by *badges.Operations.
 type Badges interface {
 	EmitForConfirmedRegistration(ctx context.Context, registrationID uuid.UUID) (*models.BadgeEmission, error)
-	// RevokeForRegistration revokes a participant badge when its
-	// registration is cancelled (refund plan slice 3: refunds flip
-	// registrations to cancelled and revoke the emitted badge).
 	RevokeForRegistration(ctx context.Context, registrationID uuid.UUID, reason string) error
 }
 
-// Notifier is the LISTEN/NOTIFY publish surface (split 6 subscribes).
-// Satisfied by *database.Notifier (lib/go/database).
 type Notifier interface {
 	Notify(ctx context.Context, channel, payload string) error
 }
 
-// Jobs is the background-work surface: the gifted-ticket email
-// (gifts.send_email) is enqueued inside the approve tx, before commit, with
-// a delay so it cannot run before the confirmation is visible. Approval
-// does not cancel the purchase's expiry job — a queued message cannot be
-// withdrawn; the expiry worker no-ops on a purchase that is no longer
-// pending. Satisfied by the lib/jobs carriers.
 type Jobs interface {
 	EnqueueAfter(ctx context.Context, job libjobs.Job, delay time.Duration) error
 }
 
-// channelUniventsChanges is the single NOTIFY channel the store publishes
-// on (contract in internal/notify): the WS hub routes
-// kind="purchase" events (D9) and the SSE relay routes kind="stock" deltas
-// (D10), both subscribed in split 6.
 const channelUniventsChanges = notify.Channel
 
 type Deps struct {
 	Purchases        ports.PurchaseRepo
 	Registrations    ports.RegistrationRepo
 	ProductPurchases ports.ProductPurchaseRepo
-	// TicketTypes and Products lock a late-approved purchase's
-	// item rows before its stock is re-checked, the same lock checkout takes.
-	TicketTypes ports.TicketTypeRepo
-	Products    ports.ProductRepo
-	Badges      Badges
-	Notifier    Notifier
-	Jobs        Jobs
-	Tx          database.TxRunner
-	Secret      string
+	TicketTypes      ports.TicketTypeRepo
+	Products         ports.ProductRepo
+	Badges           Badges
+	Notifier         Notifier
+	Jobs             Jobs
+	Tx               database.TxRunner
+	Secret           string
 }
 
 type Operations struct {
 	Deps
 
-	// cardRaceWait is the D3 wait before re-querying a purchase whose
-	// checkout tx may not have committed yet. Overridable in tests.
 	cardRaceWait time.Duration
 }
 
@@ -92,38 +64,29 @@ func New(d Deps) *Operations {
 	}
 }
 
-// SetCardRaceWait overrides the D3 wait between the first miss and the
-// re-query. Test-only (zero makes the race tests instant).
 func (o *Operations) SetCardRaceWait(d time.Duration) { o.cardRaceWait = d }
 
-// ReceiveInput is one Payssage webhook delivery, reduced to what the
-// receiver acts on: correlation key (intent_id), event type, and the raw
-// body + signature header for verification.
 type ReceiveInput struct {
 	IntentID     uuid.UUID
 	EventType    string
 	RawBody      []byte
 	Signature    string
-	StatusReason *string // normalized outcome detail from the payssage envelope (e.g. "high_risk")
+	StatusReason *string
 }
 
 // statusReasonRefundedAfterExpiry marks a late approval that could not be
-// honored (D1): the purchase stays expired and the money is refunded
-// manually, off-band, until the refund endpoint ships.
+// honored because stock was no longer available.
 const statusReasonRefundedAfterExpiry = "refunded_after_expiry"
 
-// approve confirms a purchase paid via the webhook — the only payment
-// confirmation path (D3). Idempotent: a duplicate delivery finds the
-// purchase already approved and becomes a no-op.
 func (o *Operations) approve(ctx context.Context, purchase *models.Purchase) error {
 	switch purchase.Status {
 	case models.PurchaseStatusApproved:
-		return nil // duplicate delivery — already approved
+		return nil
 	case models.PurchaseStatusPending:
 		return o.approvePending(ctx, purchase)
 	case models.PurchaseStatusExpired:
 		return o.lateApprove(ctx, purchase)
-	default: // cancelled — terminal
+	default:
 		telemetry.Log().WarnContext(ctx, "webhook: approval for terminal purchase ignored",
 			slog.String("purchase_id", purchase.ID.String()),
 			slog.String("status", string(purchase.Status)))
@@ -131,10 +94,6 @@ func (o *Operations) approve(ctx context.Context, purchase *models.Purchase) err
 	}
 }
 
-// approvePending is the normal approve path, in a tx: guarded pending→
-// approved flip (idempotency — a concurrent duplicate delivery misses the
-// guard), expiry-job cancellation (best-effort), materialized rows flipped
-// to confirmed (+ badge emit), and NOTIFY (stock deltas + purchase event).
 func (o *Operations) approvePending(ctx context.Context, purchase *models.Purchase) error {
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		updated, err := o.Purchases.UpdateStatusIf(ctx, purchase.ID,
@@ -143,20 +102,15 @@ func (o *Operations) approvePending(ctx context.Context, purchase *models.Purcha
 			return err
 		}
 		if updated == nil {
-			return nil // guard missed — already flipped by a concurrent delivery
+			return nil
 		}
 		return o.flipConfirmed(ctx, updated)
 	})
 }
 
-// lateApprove handles an approval that arrives after the 10:01 expiry (the
-// buyer's socket already closed at expiry; a reconnect shows the resolved
-// state). Re-check availability of every item (split 3 semantics): fully
-// available → honor the order (approve as above); otherwise → refund
-// deferred (D1): keep expired, set status_reason, NOTIFY, and log loudly
-// for manual reconciliation. The item rows are locked and the stock read
-// inside the approve tx, so a concurrent checkout can't take the same last
-// units between the check and the approval.
+// lateApprove handles an approval arriving after expiry: locks item rows,
+// re-checks availability, and either approves the purchase or keeps it expired
+// with statusReasonRefundedAfterExpiry.
 func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase) error {
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
@@ -186,24 +140,20 @@ func (o *Operations) lateApprove(ctx context.Context, purchase *models.Purchase)
 			return nil
 		}
 
-		// Honor the order: approve from expired, same as the pending path.
 		updated, err := o.Purchases.UpdateStatusIf(ctx, purchase.ID,
 			models.PurchaseStatusExpired, models.PurchaseStatusApproved, nil)
 		if err != nil {
 			return err
 		}
 		if updated == nil {
-			return nil // guard missed — concurrently flipped (re-expired or approved)
+			return nil
 		}
 		return o.flipConfirmed(ctx, updated)
 	})
 }
 
-// lockItems locks the purchase's item rows FOR UPDATE in checkout's order
-// (item type, then id — checkouts.lockAndPrice), so a late approval and a
-// checkout on the same items serialize without deadlocking. Each row is
-// locked once even when several items share it (one ticket item per
-// attendee).
+// lockItems locks item rows FOR UPDATE in checkout's order (item type, then ID)
+// to prevent deadlocks with concurrent checkouts.
 func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem) error {
 	sorted := append([]models.PurchaseItem(nil), items...)
 	sort.Slice(sorted, func(i, j int) bool {
@@ -242,9 +192,6 @@ func (o *Operations) lockItems(ctx context.Context, items []models.PurchaseItem)
 	return nil
 }
 
-// flipConfirmed materializes the approval (D4), inside the approve tx:
-// registrations pending→confirmed (+ badge emit — no-op for non-confirmed),
-// product_purchases pending→confirmed. Then NOTIFYs stock deltas and the purchase event.
 func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchase) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 	if err != nil {
@@ -296,16 +243,10 @@ func (o *Operations) flipConfirmed(ctx context.Context, purchase *models.Purchas
 	return nil
 }
 
-// giftEmailDelay holds the gift email back long enough for the approve tx
-// to commit: it is enqueued inside the tx, before commit.
+// giftEmailDelay delays the gift email job until after the approve tx commits.
 const giftEmailDelay = 30 * time.Second
 
-// enqueueGiftEmail schedules the gifted-ticket email for an accountless
-// recipient (attendee_user_id NULL) inside the approve tx — the same tx
-// that just confirmed the registration. The delay keeps the job from
-// running before the confirmation commits; if the tx rolls back, the job
-// finds the registration unconfirmed and no-ops. Account holders are
-// skipped: they see the ticket in my-ticket and get the badge email.
+// enqueueGiftEmail schedules a gift email for accountless recipients (attendee_user_id NULL).
 func (o *Operations) enqueueGiftEmail(ctx context.Context, reg *models.Registration) {
 	if reg.AttendeeUserID != nil {
 		return
@@ -318,17 +259,11 @@ func (o *Operations) enqueueGiftEmail(ctx context.Context, reg *models.Registrat
 	}
 }
 
-// fullyAvailable reports whether every item in the purchase still has stock
-// for its quantity (available = base - reserved; nil base = unlimited). The
-// expired purchase itself is excluded from reserved — availability only
-// counts pending/approved purchases — so this sees other active claims.
 func fullyAvailable(items []models.PurchaseItem, availability []models.ItemAvailability) bool {
 	stock := make(map[uuid.UUID]models.ItemAvailability, len(availability))
 	for _, a := range availability {
 		stock[a.ItemID] = a
 	}
-	// A purchase holds one ticket item per attendee, so several items may
-	// share a ticket type: sum the demand per item before comparing.
 	requested := make(map[uuid.UUID]int64, len(items))
 	for _, item := range items {
 		requested[item.ItemID] += int64(item.Quantity)
@@ -336,10 +271,10 @@ func fullyAvailable(items []models.PurchaseItem, availability []models.ItemAvail
 	for id, qty := range requested {
 		a, ok := stock[id]
 		if !ok {
-			return false // item missing from the availability read — treat as unavailable
+			return false
 		}
 		if a.BaseQuantity == nil {
-			continue // unlimited — never sold out
+			continue
 		}
 		if int64(*a.BaseQuantity)-a.ReservedQuantity < qty {
 			return false
@@ -348,10 +283,7 @@ func fullyAvailable(items []models.PurchaseItem, availability []models.ItemAvail
 	return true
 }
 
-// notify publishes the purchase's stock deltas (D10) and its status event
-// (D9) on univents_changes. Fire-and-forget: the SSE relay re-queries the
-// DB and the WS hub routes on purchase_id, so a missed notification is a
-// stale snapshot, never data loss — errors are logged, not propagated.
+// notify publishes stock delta and purchase status notifications (best-effort).
 func (o *Operations) notify(ctx context.Context, purchase *models.Purchase, items []models.PurchaseItem, status models.PurchaseStatus) {
 	stock := stockNotification(purchase, items)
 	o.publish(ctx, stock)
@@ -363,8 +295,6 @@ func (o *Operations) notify(ctx context.Context, purchase *models.Purchase, item
 	})
 }
 
-// stockNotification builds the stock-delta payload (D10): item_ids only —
-// the SSE relay re-queries availability from the DB.
 func stockNotification(purchase *models.Purchase, items []models.PurchaseItem) notify.StockNotification {
 	stock := notify.StockNotification{Kind: notify.KindStock, EditionID: purchase.EditionID}
 	for _, item := range items {
@@ -397,16 +327,8 @@ func intentIDString(purchase *models.Purchase) string {
 	return purchase.PayssageIntentID.String()
 }
 
-// cancel handles a terminal failure webhook (failed/rejected/cancelled): in
-// a tx, guarded pending→target (a stale failure delivery can't cancel an
-// approved purchase), materialized rows flipped to cancelled, NOTIFY (stock
-// freed + purchase event). Non-pending purchases are left alone and
-// acknowledged.
-//
-// The target status distinguishes why the purchase died (D4): the customer
-// cancelling is "cancelled", a declined payment is "failed" (payment.failed)
-// or "rejected" (payment.rejected — e.g. MP's risk engine). The normalized
-// reason from the delivery envelope lands in status_reason.
+// cancel transitions a pending purchase to a terminal failure status (failed,
+// rejected, or cancelled) and cancels its materialized rows.
 func (o *Operations) cancel(ctx context.Context, purchase *models.Purchase, to models.PurchaseStatus, reason *string) error {
 	if purchase.Status != models.PurchaseStatusPending {
 		telemetry.Log().InfoContext(ctx, "webhook: failure for non-pending purchase ignored",
@@ -421,15 +343,12 @@ func (o *Operations) cancel(ctx context.Context, purchase *models.Purchase, to m
 			return err
 		}
 		if updated == nil {
-			return nil // guard missed — already flipped by a concurrent delivery
+			return nil
 		}
 		return o.flipCancelled(ctx, updated, to)
 	})
 }
 
-// flipCancelled materializes the cancellation (D4), inside the same tx:
-// registrations/product_purchases flipped to cancelled, then
-// NOTIFY with the purchase's target status (stock freed + purchase event).
 func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchase, to models.PurchaseStatus) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 	if err != nil {
@@ -472,10 +391,6 @@ func (o *Operations) flipCancelled(ctx context.Context, purchase *models.Purchas
 	return nil
 }
 
-// webhookEventTypes — the normalized event types payssage delivers
-// (payment.<intent status>; see payssage's NormalizeStatus). MP's own
-// vocabulary never reaches this switch. `payment.approved`/`payment.failed`
-// are accepted for forward-compat with other providers.
 const (
 	eventSucceeded = "payment.succeeded"
 	eventApproved  = "payment.approved"
@@ -486,10 +401,9 @@ const (
 	eventRefunded  = "payment.refunded"
 )
 
-// Receive handles one Payssage webhook delivery: verify the signature,
-// correlate by intent_id (D3 card race), and dispatch on event_type.
-// Returning nil acknowledges with 200 (Payssage stops retrying); returning
-// an error is a non-2xx (Payssage retries).
+// Receive verifies the Payssage webhook signature, correlates the intent to a
+// purchase, and dispatches on event type. Returning nil acknowledges with 204;
+// returning an error triggers Payssage retries.
 func (o *Operations) Receive(ctx context.Context, input ReceiveInput) error {
 	if !o.validSignature(input) {
 		telemetry.Log().WarnContext(ctx, "webhook: invalid signature",
@@ -499,7 +413,7 @@ func (o *Operations) Receive(ctx context.Context, input ReceiveInput) error {
 
 	purchase, err := o.findPurchase(ctx, input.IntentID)
 	if err != nil {
-		return err // non-2xx → Payssage retries (up to 5 attempts ≈ 5s)
+		return err
 	}
 
 	switch input.EventType {
@@ -512,14 +426,8 @@ func (o *Operations) Receive(ctx context.Context, input ReceiveInput) error {
 	case eventCancelled:
 		return o.cancel(ctx, purchase, models.PurchaseStatusCancelled, input.StatusReason)
 	case eventPending:
-		// Non-terminal: pix's first delivery races the checkout commit (D3)
-		// — by the time it resolves the purchase is pending and nothing
-		// needs flipping. Acknowledge.
 		return nil
 	case eventRefunded:
-		// Refund (refund plan slice 3, replaces the D1 deferral): flip the
-		// approved purchase to refunded, cancel the materialized rows, and
-		// revoke emitted badges — webhook-confirmed, like approval.
 		return o.refund(ctx, purchase)
 	default:
 		telemetry.Log().WarnContext(ctx, "webhook: unhandled event type",
@@ -529,20 +437,14 @@ func (o *Operations) Receive(ctx context.Context, input ReceiveInput) error {
 	}
 }
 
-// validSignature verifies X-Payssage-Signature = hex(HMAC-SHA256(secret,
-// raw body)) — the exact bytes payssage POSTed (D2).
 func (o *Operations) validSignature(input ReceiveInput) bool {
 	mac := hmac.New(sha256.New, []byte(o.Secret))
 	mac.Write(input.RawBody)
 	return hmac.Equal([]byte(input.Signature), []byte(hex.EncodeToString(mac.Sum(nil))))
 }
 
-// findPurchase correlates the intent to a purchase (D2). Cards charge
-// synchronously and pix fires its first webhook during the checkout request,
-// so the delivery can beat the checkout tx commit (D3): wait ~1s and re-query
-// once. If it still isn't there, return an error → non-2xx → Payssage
-// retries; persistent failure is logged loudly (genuinely broken, or an
-// unknown intent — e.g. a future donation intent).
+// findPurchase looks up the purchase by intent ID, waiting once for an
+// in-flight checkout commit if not yet visible.
 func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*models.Purchase, error) {
 	purchase, err := o.Purchases.GetByIntentID(ctx, intentID)
 	if err == nil {
@@ -572,12 +474,8 @@ func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*mod
 	return purchase, nil
 }
 
-// refund handles a payment.refunded webhook (refund plan slice 3): in a tx,
-// guarded approved→refunded (a duplicate refund delivery no-ops), materialized
-// rows flipped to cancelled, emitted badges revoked, and stock NOTIFYed (the
-// availability ledger only counts pending/approved, so leaving approved frees
-// the items automatically). Non-approved purchases are left alone and
-// acknowledged.
+// refund transitions an approved purchase to refunded, cancels its materialized
+// rows, and revokes emitted badges.
 func (o *Operations) refund(ctx context.Context, purchase *models.Purchase) error {
 	if purchase.Status != models.PurchaseStatusApproved {
 		telemetry.Log().InfoContext(ctx, "webhook: refund for non-approved purchase ignored",
@@ -592,19 +490,14 @@ func (o *Operations) refund(ctx context.Context, purchase *models.Purchase) erro
 			return err
 		}
 		if updated == nil {
-			return nil // guard missed — already flipped by a concurrent delivery
+			return nil
 		}
 		return o.flipRefunded(ctx, updated)
 	})
 }
 
-// flipRefunded materializes the refund (slice 3), inside the same tx:
-// registrations/product_purchases flipped to cancelled and the
-// ticket badges revoked (a refunded buyer must not keep a badge), then NOTIFY
-// stock deltas (item ids) so the SSE relay re-reads availability. The D9
-// purchase event is deliberately NOT published — the buyer's WS socket closed
-// on approval and the hub's framesFor default logs unknown statuses; there is
-// no subscriber to a refunded purchase frame.
+// flipRefunded cancels materialized rows, revokes ticket badges, and publishes
+// stock deltas without a purchase WS event.
 func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase) error {
 	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
 	if err != nil {
@@ -653,9 +546,6 @@ func (o *Operations) flipRefunded(ctx context.Context, purchase *models.Purchase
 	return nil
 }
 
-// notifyStockOnly publishes the refunded purchase's stock deltas (D10) —
-// item ids only, the SSE relay recomputes from the DB. Unlike approve/cancel
-// there is no purchase event: no subscriber exists for a refunded frame.
 func (o *Operations) notifyStockOnly(ctx context.Context, purchase *models.Purchase, items []models.PurchaseItem) {
 	stock := stockNotification(purchase, items)
 	o.publish(ctx, stock)

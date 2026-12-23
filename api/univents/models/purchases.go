@@ -14,9 +14,7 @@ const (
 	PurchaseStatusCancelled PurchaseStatus = "cancelled"
 	PurchaseStatusFailed    PurchaseStatus = "failed"
 	PurchaseStatusRejected  PurchaseStatus = "rejected"
-	// PurchaseStatusRefunded: an approved order whose payment was reversed
-	// (webhook-confirmed via payment.refunded, refund plan slice 3).
-	PurchaseStatusRefunded PurchaseStatus = "refunded"
+	PurchaseStatusRefunded  PurchaseStatus = "refunded"
 )
 
 type PurchaseItemType string
@@ -29,12 +27,10 @@ const (
 	PurchaseItemTypeProgramOccurrence PurchaseItemType = "program_occurrence"
 )
 
-// Purchase is one Edition-scoped order (tickets and products),
-// created at checkout. `PayssageIntentID` is the correlation key — the
-// webhook receiver matches on it, never on a provider-specific id (D2).
-// `purchase_items` is the availability ledger; materialized rows
-// (registrations/product_purchases) follow it in the
-// same tx (D4) and are flipped on approve/cancel/expire.
+// Purchase is one Edition-scoped order (tickets and products). PayssageIntentID
+// is the webhook correlation key (never a provider-specific ID). purchase_items
+// is the availability ledger; materialized rows (registrations,
+// product_purchases) commit in the same tx and flip on approve/cancel/expire.
 type Purchase struct {
 	ID               uuid.UUID      `json:"id"`
 	EditionID        uuid.UUID      `json:"edition_id"`
@@ -46,16 +42,13 @@ type Purchase struct {
 	PaymentMethod    *string        `json:"payment_method"`
 	PayssageSellerID *uuid.UUID     `json:"payssage_seller_id"`
 	PayssageIntentID *uuid.UUID     `json:"payssage_intent_id"`
-	// PayerEmail is the person the payment provider will refund — the
-	// checkout's payer email (refund plan B3), surfaced by the organizer
-	// orders read. Null for free orders.
-	PayerEmail   *string    `json:"payer_email,omitempty"`
-	QRCode       *string    `json:"qr_code"`
-	QRCodeBase64 *string    `json:"qr_code_base64"`
-	ExpiresAt    time.Time  `json:"expires_at"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    *time.Time `json:"updated_at"`
-	DeletedAt    *time.Time `json:"deleted_at"`
+	PayerEmail       *string        `json:"payer_email,omitempty"`
+	QRCode           *string        `json:"qr_code"`
+	QRCodeBase64     *string        `json:"qr_code_base64"`
+	ExpiresAt        time.Time      `json:"expires_at"`
+	CreatedAt        time.Time      `json:"created_at"`
+	UpdatedAt        *time.Time     `json:"updated_at"`
+	DeletedAt        *time.Time     `json:"deleted_at"`
 }
 
 type PurchaseItem struct {
@@ -69,8 +62,7 @@ type PurchaseItem struct {
 	ProductPurchaseID *uuid.UUID       `json:"product_purchase_id"`
 }
 
-// WsToken is a one-time handshake token for the per-purchase WebSocket
-// (split 6): it proves prior REST auth for this purchase and nothing more.
+// WsToken is a one-time handshake token for the per-purchase WebSocket.
 // Stored as a SHA-256 hash; short-lived (10min) and single-use.
 type WsToken struct {
 	ID         uuid.UUID  `json:"id"`
@@ -81,8 +73,6 @@ type WsToken struct {
 	UsedAt     *time.Time `json:"used_at"`
 }
 
-// WsTokenView is getWsToken's answer: the raw one-time token, returned
-// only this once, and when it expires.
 type WsTokenView struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	Token     string    `json:"token"`
@@ -97,9 +87,6 @@ type ItemAvailability struct {
 	ReservedQuantity int64            `json:"reserved_quantity"`
 }
 
-// CreateCheckoutRequest is the createEditionCheckout body: the cart plus the
-// payment details. It mirrors the spec's CreateCheckoutRequest, validate tags
-// included.
 type CreateCheckoutRequest struct {
 	CardToken       *string                `json:"card_token"`
 	Installments    *int                   `json:"installments"`
@@ -110,7 +97,6 @@ type CreateCheckoutRequest struct {
 	PaymentMethodID *string                `json:"payment_method_id"`
 }
 
-// CheckoutItem is one requested cart line of a CreateCheckoutRequest.
 type CheckoutItem struct {
 	Attendee *CheckoutAttendee `json:"attendee,omitempty"`
 	ItemID   uuid.UUID         `json:"item_id"`
@@ -118,23 +104,18 @@ type CheckoutItem struct {
 	Quantity int               `json:"quantity"           validate:"min=1"`
 }
 
-// CheckoutPayer is the payer identity a CreateCheckoutRequest passes through
-// to the provider.
 type CheckoutPayer struct {
 	Email                string `json:"email"                 validate:"required,email"`
 	IdentificationNumber string `json:"identification_number" validate:"required"`
 	IdentificationType   string `json:"identification_type"   validate:"required"`
 }
 
-// CheckoutAttendee is the person a ticket line of a CreateCheckoutRequest is
-// assigned to.
 type CheckoutAttendee struct {
 	Email  string     `json:"email"   validate:"required,email"`
 	Name   string     `json:"name"    validate:"required"`
 	UserID *uuid.UUID `json:"user_id"`
 }
 
-// PurchaseItemView is one purchase line as the API returns it.
 type PurchaseItemView struct {
 	ItemID         uuid.UUID        `json:"item_id"`
 	ItemType       PurchaseItemType `json:"item_type"`
@@ -142,8 +123,6 @@ type PurchaseItemView struct {
 	UnitPriceCents int64            `json:"unit_price_cents"`
 }
 
-// PurchaseView is a purchase with its items as the API returns it: the
-// shared read shape of listMyPurchases and refundPurchase.
 type PurchaseView struct {
 	CreatedAt        *time.Time         `json:"created_at,omitempty"`
 	Currency         string             `json:"currency"`
@@ -161,8 +140,6 @@ type PurchaseView struct {
 	TotalCents       int64              `json:"total_cents"`
 }
 
-// CheckoutResultView is the createEditionCheckout response: the created
-// purchase plus the one-time WS handshake token.
 type CheckoutResultView struct {
 	CreatedAt        *time.Time         `json:"created_at,omitempty"`
 	Currency         string             `json:"currency"`
@@ -182,8 +159,6 @@ type CheckoutResultView struct {
 	WsTokenExpiresAt *time.Time         `json:"ws_token_expires_at,omitempty"`
 }
 
-// CheckoutView is the getCheckout response: the purchase plus the intent's
-// current status.
 type CheckoutView struct {
 	CreatedAt        *time.Time         `json:"created_at,omitempty"`
 	Currency         string             `json:"currency"`
@@ -202,8 +177,6 @@ type CheckoutView struct {
 	TotalCents       int64              `json:"total_cents"`
 }
 
-// EditionPurchaseView is one purchase in the organizer orders read, with its
-// items and ticket attendees.
 type EditionPurchaseView struct {
 	Attendees        []PurchaseAttendeeView `json:"attendees"`
 	CreatedAt        *time.Time             `json:"created_at,omitempty"`
@@ -219,7 +192,6 @@ type EditionPurchaseView struct {
 	TotalCents       int64                  `json:"total_cents"`
 }
 
-// PurchaseAttendeeView is one person a ticket line was assigned to.
 type PurchaseAttendeeView struct {
 	Email string `json:"email"`
 	Name  string `json:"name"`

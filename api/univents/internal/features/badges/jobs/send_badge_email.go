@@ -1,4 +1,3 @@
-// Package jobs holds the badges feature's background work.
 package jobs
 
 import (
@@ -20,15 +19,10 @@ import (
 	"univents/ports"
 )
 
-// EmailSender is the send seam. Satisfied by *email.Client; mocked in tests.
 type EmailSender interface {
 	SendWithInlineImage(ctx context.Context, msg email.Message, images ...email.InlineImage) error
 }
 
-// SendBadgeEmailArgs is the `badges.send_email` job: email the participant
-// their badge. Enqueued in the same tx that emits the badge (checkout,
-// webhook approval, gift claim), so it never goes out for a rolled-back
-// confirmation.
 type SendBadgeEmailArgs struct {
 	EmissionID     uuid.UUID `json:"emission_id"`
 	RegistrationID uuid.UUID `json:"registration_id"`
@@ -36,8 +30,8 @@ type SendBadgeEmailArgs struct {
 
 func (SendBadgeEmailArgs) Kind() string { return "badges.send_email" }
 
-// SendBadgeEmailWorker sends the badge email exactly once. Send errors are
-// returned so the job carrier retries with backoff.
+// SendBadgeEmailWorker delivers the badge email at-least-once, guarded by
+// email_sent_at. Send errors are returned so the job carrier retries.
 type SendBadgeEmailWorker struct {
 	registrations ports.RegistrationRepo
 	emissions     ports.BadgeEmissionRepo
@@ -65,10 +59,8 @@ func NewSendBadgeEmailWorker(
 	}
 }
 
-// Work sends the email: the QR (profile URL) as an inline image (cid: —
-// email clients render these, unlike data: URIs) plus a link to the badge.
-// A missing, revoked or already-emailed emission, or a registration that
-// is no longer confirmed, is a no-op.
+// Work sends the badge email with an inline cid: QR image and profile link.
+// Missing, revoked, already-emailed, or unconfirmed records are no-ops.
 func (w *SendBadgeEmailWorker) Work(ctx context.Context, args SendBadgeEmailArgs) error {
 	emission, err := w.emissions.GetEmission(ctx, args.EmissionID)
 	if errors.Is(err, database.ErrNotFound) {

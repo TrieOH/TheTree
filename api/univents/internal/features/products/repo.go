@@ -26,7 +26,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapProduct(src sqlc.Product) models.Product {
@@ -126,9 +125,6 @@ func (repo *Repo) GetVariantByID(ctx context.Context, id uuid.UUID) (*models.Pro
 	return database.One(result, err, repo.dbe, mapVariant)
 }
 
-// GetVariantByIDForUpdate is the row-lock variant used inside the checkout
-// tx (split 7): serializes concurrent checkouts on the same variant before
-// availability is checked.
 func (repo *Repo) GetVariantByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.ProductVariant, error) {
 	result, err := repo.db(ctx).GetProductVariantByIDForUpdate(ctx, id)
 	return database.One(result, err, repo.dbe, mapVariant)
@@ -182,8 +178,6 @@ func (repo *Repo) PatchVariant(ctx context.Context, id uuid.UUID, variant *model
 	return database.One(result, err, repo.dbe, mapVariant)
 }
 
-// CreateProductPurchase inserts a pending product purchase at checkout
-// (split 7) — one of the purchase's materialized rows (D4).
 func (repo *Repo) CreateProductPurchase(ctx context.Context, toCreate *models.ProductPurchase) (*models.ProductPurchase, error) {
 	result, err := repo.db(ctx).CreateProductPurchase(ctx, sqlc.CreateProductPurchaseParams{
 		EditionID:        toCreate.EditionID,
@@ -219,9 +213,6 @@ func (repo *Repo) CreateProductPurchases(ctx context.Context, editionID, purchas
 	return database.Many(rows, err, repo.dbe, mapProductPurchase)
 }
 
-// UpdateProductPurchaseStatus flips a product purchase (pending→confirmed/
-// cancelled/expired) — the webhook receiver (split 4) and the expiry worker
-// (split 7) write side.
 func (repo *Repo) UpdateProductPurchaseStatus(ctx context.Context, id uuid.UUID, status models.ProductPurchaseStatus, reason *string) (*models.ProductPurchase, error) {
 	result, err := repo.db(ctx).UpdateProductPurchaseStatus(ctx, sqlc.UpdateProductPurchaseStatusParams{
 		ID:           id,
@@ -243,8 +234,6 @@ func (repo *Repo) UpdateProductPurchaseStatuses(ctx context.Context, ids []uuid.
 	return database.Many(rows, err, repo.dbe, mapProductPurchase)
 }
 
-// GetProductPurchaseByID reads one product purchase (expiry-worker tests and
-// future read surfaces).
 func (repo *Repo) GetProductPurchaseByID(ctx context.Context, id uuid.UUID) (*models.ProductPurchase, error) {
 	result, err := repo.db(ctx).GetProductPurchaseByID(ctx, id)
 	return database.One(result, err, repo.dbe, mapProductPurchase)

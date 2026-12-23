@@ -1,5 +1,3 @@
-// Package products is the products feature: its repo, handlers and
-// operations. Build wires it.
 package products
 
 import (
@@ -21,9 +19,7 @@ type Deps struct {
 	Editions ports.EditionRepo
 	Products ports.ProductRepo
 	Authz    *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	Tx       database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -109,7 +105,6 @@ func (o *Operations) CreateProductVariant(ctx context.Context, payload models.Cr
 	return created, nil
 }
 
-// deleteProduct deletes the product and returns it as it was.
 func (o *Operations) deleteProduct(ctx context.Context, id uuid.UUID) (*models.Product, error) {
 	existing, err := o.Products.GetProductByID(ctx, id)
 	if err != nil {
@@ -259,9 +254,6 @@ func (o *Operations) PatchVariant(ctx context.Context, payload models.PatchProdu
 	return o.Products.PatchVariant(ctx, existing.ID, variant)
 }
 
-// CreateInitialProduct is the createInitialProduct route: it defaults
-// requires_registration to false, creates the product through CreateInitial,
-// then purges the edition's products.
 func (o *Operations) CreateInitialProduct(ctx context.Context, req models.CreateInitialProductRequest) (*models.Product, error) {
 	requiresRegistration := false
 	if req.RequiresRegistration != nil {
@@ -284,8 +276,6 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, req models.Create
 	return product, nil
 }
 
-// DeleteProduct is the deleteProduct route: deleteProduct, then a purge of the
-// product and the edition's products.
 func (o *Operations) DeleteProduct(ctx context.Context, productID uuid.UUID) error {
 	product, err := o.deleteProduct(ctx, productID)
 	if err != nil {
@@ -295,8 +285,6 @@ func (o *Operations) DeleteProduct(ctx context.Context, productID uuid.UUID) err
 	return nil
 }
 
-// ListEditionProducts is the listEditionProducts route: ListProductsByEdition,
-// tagged with the edition's products.
 func (o *Operations) ListEditionProducts(ctx context.Context, editionID uuid.UUID) ([]models.Product, error) {
 	products, err := o.ListProductsByEdition(ctx, editionID)
 	if err != nil {
@@ -306,8 +294,6 @@ func (o *Operations) ListEditionProducts(ctx context.Context, editionID uuid.UUI
 	return products, nil
 }
 
-// PatchProduct is the patchProduct route: patchProduct, then a purge of the
-// product and the edition's products.
 func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProductInput) (*models.Product, error) {
 	product, err := o.patchProduct(ctx, payload)
 	if err != nil {
@@ -317,8 +303,6 @@ func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProdu
 	return product, nil
 }
 
-// PatchProductVariant is the patchProductVariant route: PatchVariant, then a
-// purge of the variant's cached reads.
 func (o *Operations) PatchProductVariant(ctx context.Context, payload models.PatchProductVariantInput) (*models.ProductVariant, error) {
 	variant, err := o.PatchVariant(ctx, payload)
 	if err != nil {

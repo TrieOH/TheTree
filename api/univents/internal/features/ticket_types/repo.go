@@ -25,7 +25,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapTicketType(src sqlc.TicketType) models.TicketType {
@@ -60,10 +59,6 @@ func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.TicketType
 	return database.One(result, err, repo.dbe, mapTicketType)
 }
 
-// GetByIDForUpdate is the row-lock variant used inside the checkout tx
-// (split 7): serializes concurrent checkouts on the same ticket type before
-// availability is checked — no oversell on the last unit. The lock is held
-// until the enclosing tx commits/rolls back.
 func (repo *Repo) GetByIDForUpdate(ctx context.Context, id uuid.UUID) (*models.TicketType, error) {
 	result, err := repo.db(ctx).GetTicketTypeByIDForUpdate(ctx, id)
 	return database.One(result, err, repo.dbe, mapTicketType)

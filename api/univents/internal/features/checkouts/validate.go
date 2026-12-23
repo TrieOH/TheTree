@@ -59,12 +59,6 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 			if line.Attendee == nil {
 				return nil, fielderr.On(errs.ErrTicketNeedsAttendee, field+".attendee", "required")
 			}
-			// One ticket per person per edition — two lines for the same
-			// attendee (e.g. two tickets for yourself, or two gifts to the
-			// same email) are rejected here; a ticket the attendee already
-			// holds is caught in the tx (checkOneTicketPerPerson). The
-			// email key is the pre-resolution pass — resolveAttendees
-			// re-dedupes by the resolved id right after.
 			attendeeKey := "e:" + strings.ToLower(strings.TrimSpace(line.Attendee.Email))
 			if line.Attendee.UserID != nil {
 				attendeeKey = "u:" + line.Attendee.UserID.String()
@@ -86,34 +80,18 @@ func (o *Operations) validateLines(items []CheckoutLine) ([]CheckoutLine, error)
 	return items, nil
 }
 
-// resolveAttendees resolves every ticket attendee's identity against
-// IdentityX (HTTP — outside the checkout tx) and dedupes the cart:
-//
-//   - attendee with the purchaser's own email → the purchaser's ticket, tied
-//     to the purchaser's id (a gift to yourself is not a gift); a different
-//     user_id with that email is a 400.
-//   - attendee with only an email → tie the account's actor id when the
-//     email has one (existing account — the gift is already bound to the
-//     person); otherwise the gift stays email-only (nil user id, the
-//     recipient claims it after creating an account).
-//   - an account whose email isn't verified never gets someone else's
-//     ticket: anyone can sign up with another person's address. The gift
-//     stays email-only, with or without a user id sent, and is claimed once
-//     the address is verified. The purchaser's own line is exempt.
-//   - attendee with both id and email → the email must resolve to that
-//     same actor (GetByEmail + id compare): a different actor, or an email
-//     with no account at all, is a 400 — the pair is inconsistent.
-//   - two lines resolving to the same person (same id, or same email when
-//     accountless) → 400, the one-ticket-per-person cart rule.
-//
-// Emails are normalized (trim + lowercase) to match IdentityX, which stores
-// them lowercased. A failure to reach IdentityX fails the checkout closed:
-// an attendee whose account cannot be verified must not be silently gifted
-// as email-only (they may hold a ticket already).
+// resolveAttendees resolves ticket attendees against IdentityX (outside the
+// checkout tx) and deduplicates the cart:
+//   - Purchaser's own email binds to purchaserID (mismatched UserID -> 400).
+//   - Verified account email binds to its actor ID; unverified or unknown
+//     emails stay email-only (nil UserID).
+//   - Explicit UserID must match the email's actor (unknown/mismatch -> 400).
+//   - Duplicate resolved attendees in the cart -> 400.
+//   - IdentityX errors fail closed.
 func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID, lines []CheckoutLine) ([]CheckoutLine, error) {
 	out := append([]CheckoutLine(nil), lines...)
 	seen := make(map[string]bool, len(out))
-	var purchaserEmail *string // looked up once, on the first ticket line
+	var purchaserEmail *string
 	var err error
 	for i := range out {
 		line := &out[i]
@@ -127,9 +105,6 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 		}
 		line.Attendee.Email = email
 
-		// A line for the purchaser's own email is the purchaser's ticket,
-		// not a gift: tie it to their id whatever GetByEmail would return
-		// (IdentityX may hold a second account with the same email).
 		if purchaserEmail == nil {
 			purchaserEmail, err = o.purchaserEmail(ctx, purchaserID)
 			if err != nil {
@@ -148,9 +123,6 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 			}
 		}
 
-		// Post-resolution dedup: two lines that resolve to the same person
-		// (explicit id, or a resolved account) collide here; email-only
-		// lines collide on the normalized email.
 		key := "e:" + line.Attendee.Email
 		if line.Attendee.UserID != nil {
 			key = "u:" + line.Attendee.UserID.String()
@@ -163,27 +135,15 @@ func (o *Operations) resolveAttendees(ctx context.Context, purchaserID uuid.UUID
 	return out, nil
 }
 
-// resolveByEmail ties an attendee (not the purchaser's own email) to the
-// account its email belongs to, per the rules on resolveAttendees. One
-// lookup per attendee: ErrActorNotFound means the email has no account in
-// the univents identityx project.
 func (o *Operations) resolveByEmail(ctx context.Context, purchaserID uuid.UUID, i int, att *Attendee) error {
 	actor, err := o.Actors.GetByEmail(ctx, att.Email)
 	switch {
 	case err != nil && !errors.Is(err, ports.ErrActorNotFound):
-		// IdentityX unreachable — fail the checkout closed: an attendee
-		// whose account cannot be verified must not be silently gifted
-		// as email-only (they may already hold a ticket).
 		return err
 	case errors.Is(err, ports.ErrActorNotFound) && att.UserID != nil:
-		// A user_id was claimed for an email with no account — the pair
-		// cannot both be true.
 		return fielderr.On(errs.ErrAttendeeEmailUnknown, fmt.Sprintf("items[%d].attendee.email", i), att.Email)
 	case errors.Is(err, ports.ErrActorNotFound):
-		// No account yet — email-only gift; keep the nil user id.
 	case actor.VerifiedAt == nil && actor.ID != purchaserID:
-		// Unverified account — the address isn't proven theirs, so the
-		// gift waits for whoever verifies it.
 		if att.UserID != nil && *att.UserID != actor.ID {
 			return fielderr.On(errs.ErrAttendeeUserMismatch, fmt.Sprintf("items[%d].attendee.user_id", i), att.UserID.String())
 		}
@@ -196,9 +156,6 @@ func (o *Operations) resolveByEmail(ctx context.Context, purchaserID uuid.UUID, 
 	return nil
 }
 
-// purchaserEmail returns the purchaser's normalized account email, or ""
-// when the account has none (or IdentityX no longer knows it). A failure to
-// reach IdentityX fails the checkout closed, like the attendee lookups.
 func (o *Operations) purchaserEmail(ctx context.Context, purchaserID uuid.UUID) (*string, error) {
 	actor, err := o.Actors.GetByID(ctx, purchaserID)
 	switch {
