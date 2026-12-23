@@ -1,5 +1,22 @@
 # Payssage
 
+## Smoother payments and safer teams
+
+- **Date:** 2026-12-23
+- **Tag:** payssage/v0.26.0
+- **Type:** improved
+- **For:** users, developers
+
+Taking payments with Payssage is now more reliable, and you have more control over what your team can see.
+
+- **More reliable checkout**: we fixed a problem that stopped new payments from being created.
+- **One order, one payment**: if a checkout is sent again with the same order ID, Payssage finds the payment already in progress instead of starting another one.
+- **Clearer refunds**: a refunded payment now always shows as refunded.
+- **Private webhook settings**: only the wallet's owner and the organization's admins can see or change them.
+- **Simpler team roles**: new people join your organization as a member or an admin, and it always keeps a single owner.
+
+For developers: send your order's ID as `external_id` to use the one-payment protection.
+
 ## Direct API connection via service bindings
 
 - **Date:** 2026-12-22
