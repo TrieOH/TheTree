@@ -65,10 +65,10 @@ func truncateDescription(s string, limit int) string {
 	}
 	cut := s[:limit]
 	for len(cut) > 0 && !utf8.ValidString(cut) {
-		cut = cut[:len(cut)-1] // back off to a rune boundary (don't split ç, ã, …)
+		cut = cut[:len(cut)-1]
 	}
 	if i := strings.LastIndex(cut, ", "); i > 0 {
-		return cut[:i] // whole-item boundary — drop the tail items, keep them intact
+		return cut[:i]
 	}
 	return cut
 }

@@ -1,5 +1,3 @@
-// Package intents is the intents feature: its repo, handlers and operations.
-// Build wires it.
 package intents
 
 import (
@@ -29,19 +27,14 @@ type Deps struct {
 	Sellers    ports.SellerRepo
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
-	TestMode   bool // allows the /testmode routes
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	TestMode   bool
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// cancellableStatuses is the set of intent statuses that can still be
-// canceled. Anything outside this set has already reached a terminal
-// or provider-settled state and cannot be canceled.
 var cancellableStatuses = map[models.IntentStatus]bool{
 	models.IntentStatusPending:    true,
 	models.IntentStatusProcessing: true,
@@ -88,8 +81,6 @@ func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*mod
 	return updated, nil
 }
 
-// Checkout encodes the request's provider data and metadata, then creates
-// the intent and runs the provider checkout.
 func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
 	checkoutData, err := json.Marshal(req.CheckoutProviderData)
 	if err != nil {
@@ -216,8 +207,6 @@ func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *m
 
 	var opened *models.Intent
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		// Two simultaneous checkouts of one order take turns here, so the
-		// second sees the first's intent.
 		err := o.Intents.LockExternalID(ctx, intent.WalletID, *intent.ExternalID)
 		if err != nil {
 			return err
@@ -283,8 +272,6 @@ func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models
 	return intent, nil
 }
 
-// HardCreateIntent encodes the request's provider data and metadata,
-// defaults Sandbox to false, then inserts the intent through HardCreate.
 func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreateIntentRequest) (*models.Intent, error) {
 	providerData, err := json.Marshal(req.ProviderData)
 	if err != nil {
@@ -379,10 +366,10 @@ func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID) 
 	return o.Intents.ListByWallet(ctx, walletID)
 }
 
-// RefundIntent reverses an approved (succeeded) payment intent — full refund only
-// in v1 (no amount). The provider records the refund in provider_data but
-// the intent status stays `succeeded`; the payment.refunded webhook is what
-// flips it (webhook-only confirmation, mirroring approval, D3).
+// RefundIntent issues a full refund for a succeeded intent and merges the
+// provider's refund marker into provider_data; status stays succeeded until
+// the payment.refunded webhook confirms it. Already-refunded intents are
+// returned as-is.
 func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
@@ -393,9 +380,6 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	// Guard: only succeeded intents are refundable. An already-refunded
-	// intent is an idempotent no-op (duplicate organizer clicks get the
-	// current intent back, never a second refund).
 	if intent.Status == models.IntentStatusRefunded {
 		return intent, nil
 	}
@@ -427,11 +411,9 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 	return o.Intents.MergeProviderData(ctx, intent.ID, refund)
 }
 
-// TestmodeRefundIntent simulates a provider refund (only when TestMode is on, and
-// only for the wallet's admins): flips a succeeded intent to refunded and
-// stamps a fake refund marker in provider_data — no provider is contacted.
-// Mirrors the real refund's postconditions so downstream systems observe
-// the same state the payment.refunded webhook would produce.
+// TestmodeRefundIntent simulates a confirmed refund without contacting a
+// provider, flipping a succeeded intent to refunded and writing a synthetic
+// refund marker in provider_data.
 func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	if !o.TestMode {
 		return nil, errs.ErrTestModeOnly
@@ -445,7 +427,7 @@ func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUI
 		return nil, err
 	}
 	if intent.Status == models.IntentStatusRefunded {
-		return intent, nil // idempotent
+		return intent, nil
 	}
 	if intent.Status != models.IntentStatusSucceeded {
 		return nil, &errs.IntentStatusError{Action: "refunded", IntentStatus: string(intent.Status)}

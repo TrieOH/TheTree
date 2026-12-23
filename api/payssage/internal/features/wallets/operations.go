@@ -1,5 +1,3 @@
-// Package wallets is the wallets feature: its repo, handlers and operations.
-// Build wires it.
 package wallets
 
 import (

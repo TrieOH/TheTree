@@ -1,5 +1,3 @@
-// Package sellers is the sellers feature: its repo, handlers and operations.
-// Build wires it.
 package sellers
 
 import (

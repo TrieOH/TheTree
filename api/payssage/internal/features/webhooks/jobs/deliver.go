@@ -32,11 +32,9 @@ type DeliverWebhookArgs struct {
 
 func (DeliverWebhookArgs) Kind() string { return "webhook.deliver" }
 
-// DeliverWebhookWorker POSTs one delivery to its tenant endpoint. Retries
-// follow the jobs registry's policy, on every carrier: a failed attempt is
-// recorded and returned as an error so the job is retried. When the retries
-// run out, its give-up (webhook.fail) marks the delivery failed. The row is the source of
-// truth, so a duplicate or stale job is a no-op.
+// DeliverWebhookWorker POSTs one delivery to its tenant endpoint. Failed
+// attempts are recorded and returned so the job retries; once retries run out,
+// webhook.fail marks the delivery failed. Duplicate or stale jobs are no-ops.
 type DeliverWebhookWorker struct {
 	deliveries ports.WebhookDeliveryRepo
 	events     ports.WebhookEventRepo
@@ -74,8 +72,6 @@ type webhookEnvelope struct {
 	Payload      json.RawMessage `json:"payload"`
 }
 
-// buildEnvelope wraps a webhook event's raw provider payload in the tenant
-// delivery envelope. The envelope is what gets signed and POSTed.
 func buildEnvelope(event *models.WebhookEvent) ([]byte, error) {
 	return json.Marshal(webhookEnvelope{
 		IntentID:     event.IntentID,
@@ -95,19 +91,17 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 			telemetry.Log().ErrorContext(ctx, "webhook delivery: delivery not found", slog.String("delivery_id", args.DeliveryID.String()), telemetry.Err(err))
 			return nil
 		}
-		return err // the database is unreachable — retry
+		return err
 	}
 
 	if delivery.Status != models.WebhookDeliveryStatusPending {
-		// Already delivered or already given up — a duplicate/stale job,
-		// not an error.
 		return nil
 	}
 
 	event, err := w.events.GetByID(ctx, delivery.EventID)
 	if err != nil {
 		if !errors.Is(err, database.ErrNotFound) {
-			return err // the database is unreachable — retry
+			return err
 		}
 		w.giveUp(ctx, delivery, 0, "", fmt.Sprintf("event not found: %v", err))
 		return nil
@@ -116,7 +110,7 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 	endpoint, err := w.endpoints.GetByID(ctx, delivery.EndpointID)
 	if err != nil {
 		if !errors.Is(err, database.ErrNotFound) {
-			return err // the database is unreachable — retry
+			return err
 		}
 		w.giveUp(ctx, delivery, 0, "", fmt.Sprintf("endpoint not found: %v", err))
 		return nil
@@ -154,7 +148,6 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 	return w.recordAttempt(ctx, delivery, attempts, now, resp.StatusCode(), responseBody)
 }
 
-// recordSuccess marks a delivery as delivered.
 func (w *DeliverWebhookWorker) recordSuccess(
 	ctx context.Context,
 	delivery *models.WebhookDelivery,
@@ -173,7 +166,7 @@ func (w *DeliverWebhookWorker) recordSuccess(
 	})
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "webhook delivery: failed to record success", slog.String("delivery_id", delivery.ID.String()), telemetry.Err(err))
-		return err // genuinely worth retrying — we succeeded but couldn't record it
+		return err
 	}
 	return nil
 }
@@ -209,8 +202,7 @@ func (w *DeliverWebhookWorker) recordAttempt(
 	return fmt.Errorf("webhook delivery attempt %d failed: status %d", attempts, responseStatus)
 }
 
-// giveUp marks a delivery failed immediately, for errors that will never
-// resolve by retrying (missing event/endpoint row).
+// giveUp marks a delivery failed immediately for non-retryable errors.
 func (w *DeliverWebhookWorker) giveUp(ctx context.Context, delivery *models.WebhookDelivery, responseStatus int, responseBody, reason string) {
 	telemetry.Log().ErrorContext(ctx, "webhook delivery: giving up", slog.String("delivery_id", delivery.ID.String()), slog.String("reason", reason))
 	_, _ = w.deliveries.Update(ctx, models.UpdateDeliveryParams{

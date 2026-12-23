@@ -1,5 +1,3 @@
-// Package webhook_endpoints is the webhook endpoints feature: its repo,
-// handlers and operations. Build wires it.
 package webhook_endpoints
 
 import (
@@ -20,8 +18,7 @@ type Deps struct {
 	Wallets   ports.WalletRepo
 	Orgs      ports.OrganizationRepo
 	Authz     *authz.Service
-	// Trusted is the operator's allowlist of internal webhook hosts.
-	Trusted netguard.Trusted
+	Trusted   netguard.Trusted
 }
 
 type Operations struct{ Deps }

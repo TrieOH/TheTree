@@ -13,11 +13,9 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// Refund fully reverses an approved MercadoPago payment (full refund only —
-// no amount, v1). The intent's Status stays `succeeded` on success: the
-// payment.refunded webhook is what flips it (webhook-only confirmation,
-// mirroring approval, D3). The refund id/status it returns is merged into
-// provider_data for observability (and for the fee-on-refund verification, R1).
+// Refund initiates a full refund of an approved MercadoPago payment and
+// returns a provider_data JSON patch with the refund metadata. It does not
+// change intent.Status; the payment.refunded webhook confirms the refund.
 func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawMessage, error) {
 	var providerData models.MercadoPagoIntentData
 	err := json.Unmarshal(intent.ProviderData, &providerData)
@@ -52,9 +50,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 	}
 	var mpErr map[string]any
 
-	// MP requires X-Idempotency-Key on refunds (4292 otherwise). The key is
-	// the intent's, so a retried or repeated refund of the same payment is
-	// answered with the first one instead of being applied twice.
+	// MP requires X-Idempotency-Key on refunds (error 4292 otherwise).
 	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
 		p.baseURL+"/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
 	if err != nil {
@@ -77,8 +73,6 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 		slog.Float64("amount", mpResp.Amount),
 	)
 
-	// The refund POST returns the refund object; the payment itself is still
-	// `approved` until MP processes it (the payment.refunded webhook follows).
 	refund := map[string]any{"refund_id": strconv.FormatInt(mpResp.ID, 10)}
 	if mpResp.Status != "" {
 		refund["refund_status"] = mpResp.Status
