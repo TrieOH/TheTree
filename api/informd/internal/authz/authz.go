@@ -22,9 +22,8 @@ func New(forms ports.FormsRepo, namespaces ports.NamespaceRepo) *Service {
 	return &Service{forms: forms, namespaces: namespaces}
 }
 
-// Form resolves the caller from the identity the auth middleware wrote and
-// checks they hold at least minRole on the form, directly or through its
-// namespace. It returns the caller, so operations don't look it up again.
+// Form verifies the caller holds at least minRole on formID, directly or via
+// its namespace.
 func (s *Service) Form(ctx context.Context, formID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -33,8 +32,6 @@ func (s *Service) Form(ctx context.Context, formID uuid.UUID, minRole libauthz.R
 	return ident, s.checkForm(ctx, ident.Sub.ID, formID, minRole)
 }
 
-// Namespace resolves the caller like Form and checks they hold at least
-// minRole on the namespace.
 func (s *Service) Namespace(ctx context.Context, namespaceID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {

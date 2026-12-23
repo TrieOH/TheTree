@@ -1,5 +1,3 @@
-// Package responses is the responses feature: its repo, handlers and
-// operations. Build wires it.
 package responses
 
 import (
@@ -20,17 +18,13 @@ type Deps struct {
 	Responses  ports.ResponseRepo
 	Answers    ports.AnswerRepo
 	Forms      ports.FormsRepo
-	// Tx opens the transaction the response submit runs in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// SubmitResponse encodes the request's answers, then submits them through
-// Submit.
 func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitResponseInput) error {
 	answers := make([]models.SubmitAnswerInput, 0, len(*req.Answers))
 	for _, a := range *req.Answers {

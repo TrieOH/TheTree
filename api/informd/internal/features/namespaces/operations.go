@@ -1,5 +1,3 @@
-// Package namespaces is the namespaces feature: its repo, handlers and
-// operations. Build wires it.
 package namespaces
 
 import (
@@ -27,9 +25,7 @@ type Deps struct {
 	Responses  ports.ResponseRepo
 	Responders ports.ResponderRepo
 	Authz      *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded from
-	// boot, no package-level runner.
-	Tx database.TxRunner
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -88,7 +84,6 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, payload models.AddN
 		return errs.ErrAddOwnerToNamespace
 	}
 
-	// only an owner grants the owner role
 	minRole := models.NamespaceMemberRoleAdmin
 	if payload.Role == models.NamespaceMemberRoleOwner {
 		minRole = models.NamespaceMemberRoleOwner
@@ -178,7 +173,6 @@ func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.R
 		return errs.ErrNotNamespaceMember
 	}
 
-	// only an owner removes another owner
 	if member.Role == models.NamespaceMemberRoleOwner {
 		_, err = o.Authz.Namespace(ctx, payload.NamespaceID, models.NamespaceMemberRoleOwner)
 		if err != nil {

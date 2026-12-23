@@ -1,5 +1,3 @@
-// Package steps is the steps feature: its repo, handlers and operations.
-// Build wires it.
 package steps
 
 import (
@@ -34,7 +32,6 @@ func (o *Operations) BulkEdit(ctx context.Context, formID uuid.UUID, payload []m
 	return o.Steps.BulkEdit(ctx, steps)
 }
 
-// BulkEditSteps edits the form's steps through BulkEdit.
 func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body []models.UpdateStepRequest) error {
 	payload := make([]models.UpdateFormStepInput, 0, len(body))
 	for _, s := range body {

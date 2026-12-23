@@ -19,9 +19,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// Build wires Informd on the kit (ADR-0014): repos over the postgres
-// module, each feature's operations over the repos (ADR-0015), auth from
-// the identityx module, and the strict server.
 func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
 	q := sqlc.New(d.DB)
 	namespacesRepo := namespaces.NewRepo(q)

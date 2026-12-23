@@ -14,7 +14,6 @@ type Step struct {
 	PositionHint int       `json:"position_hint" validate:"required,gte=1"`
 }
 
-// UpdateStepRequest is one entry of a bulkEditSteps request body.
 type UpdateStepRequest struct {
 	Description  *string   `json:"description"`
 	ID           uuid.UUID `json:"id"            validate:"required"`

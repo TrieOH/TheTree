@@ -1,5 +1,3 @@
-// Package fields is the fields feature: its repo, handlers and operations.
-// Build wires it.
 package fields
 
 import (
@@ -22,9 +20,7 @@ type Deps struct {
 	Fields     ports.FieldsRepo
 	Namespaces ports.NamespaceRepo
 	Authz      *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded from
-	// boot, no package-level runner.
-	Tx database.TxRunner
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -50,8 +46,6 @@ func (o *Operations) BulkEdit(ctx context.Context, formID, stepID uuid.UUID, pay
 	return o.Fields.BulkEdit(ctx, fields)
 }
 
-// BulkEditFields encodes each entry's JSON values, then edits the step's
-// fields through BulkEdit.
 func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUID, body []models.UpdateFieldRequest) error {
 	payload := make([]models.UpdateStepFieldInput, 0, len(body))
 	for _, f := range body {
@@ -73,8 +67,6 @@ func (o *Operations) BulkEditFields(ctx context.Context, formID, stepID uuid.UUI
 	return o.BulkEdit(ctx, formID, stepID, payload)
 }
 
-// CreateField encodes the request's JSON values, then creates the field
-// through Create.
 func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInput) (*models.Field, error) {
 	return o.Create(ctx, models.CreateStepFieldInput{
 		FormID:       req.FormID,
@@ -180,8 +172,6 @@ func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uu
 	return o.Fields.Delete(ctx, fieldID)
 }
 
-// EditSelectConfig encodes the request's options, then replaces the field's
-// select configuration through UpdateSelectConfig.
 func (o *Operations) EditSelectConfig(ctx context.Context, formID, stepID uuid.UUID, req models.EditSelectConfigInput) (*models.FieldSelectConfig, error) {
 	options, err := json.Marshal(req.Options)
 	if err != nil {

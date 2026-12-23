@@ -1,5 +1,3 @@
-// Package forms is the forms feature: its repo, handlers and operations.
-// Build wires it.
 package forms
 
 import (
@@ -27,9 +25,7 @@ type Deps struct {
 	Responses  ports.ResponseRepo
 	Responders ports.ResponderRepo
 	Authz      *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded from
-	// boot, no package-level runner.
-	Tx database.TxRunner
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -55,7 +51,6 @@ func (o *Operations) AddFormMember(ctx context.Context, payload models.AddFormMe
 	if payload.UserID == form.OwnerID {
 		return errs.ErrFormOwnerAlreadyMember
 	}
-	// only an owner grants the owner role
 	minRole := models.FormMemberRoleAdmin
 	if payload.Role == models.FormMemberRoleOwner {
 		minRole = models.FormMemberRoleOwner
@@ -120,8 +115,6 @@ func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.F
 	return o.Forms.Close(ctx, formID)
 }
 
-// CreateForm creates a draft form of the caller's own, or one inside the
-// namespace when namespaceID is set.
 func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID *uuid.UUID) (*models.Form, error) {
 	if namespaceID != nil {
 		return o.createNamespaceForm(ctx, title, *namespaceID)
@@ -208,7 +201,6 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		return nil, err
 	}
 
-	// index fields by step ID
 	fieldsByStep := make(map[uuid.UUID][]models.FieldAnswerable)
 	for _, f := range fields {
 		var selectConfig *models.FieldSelectConfig
@@ -225,7 +217,6 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		})
 	}
 
-	// assemble steps
 	fullSteps := make([]models.StepAnswerable, len(steps))
 	for i, s := range steps {
 		fullSteps[i] = models.StepAnswerable{
@@ -272,19 +263,16 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, err
 	}
 
-	// index responders by ID
 	responderByID := make(map[uuid.UUID]models.Responder, len(responders))
 	for _, r := range responders {
 		responderByID[r.ID] = r
 	}
 
-	// index responses by ID
 	responseByID := make(map[uuid.UUID]models.Response, len(responses))
 	for _, r := range responses {
 		responseByID[r.ID] = r
 	}
 
-	// index answers by field ID
 	answersByField := make(map[uuid.UUID][]models.FullAnswer)
 	for _, a := range answers {
 		email := "anonymous"
@@ -305,7 +293,6 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 		}
 	}
 
-	// index fields by step ID
 	fieldsByStep := make(map[uuid.UUID][]models.FullField)
 	for _, f := range fields {
 		fieldsByStep[f.StepID] = append(fieldsByStep[f.StepID], models.FullField{
@@ -314,7 +301,6 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 		})
 	}
 
-	// assemble steps
 	fullSteps := make([]models.FullStep, len(steps))
 	for i, s := range steps {
 		fullSteps[i] = models.FullStep{
@@ -362,8 +348,6 @@ func (o *Operations) ListFormMembers(ctx context.Context, formID uuid.UUID) ([]m
 	return members, nil
 }
 
-// ListMyForms lists a namespace's forms when namespaceID is set, and
-// otherwise the caller's own; archived forms are left out.
 func (o *Operations) ListMyForms(ctx context.Context, namespaceID *uuid.UUID) (forms []models.Form, err error) {
 	if namespaceID != nil {
 		_, err = o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
@@ -386,8 +370,6 @@ func (o *Operations) ListMyForms(ctx context.Context, namespaceID *uuid.UUID) (f
 	return forms, nil
 }
 
-// ListMyArchivedForms lists a namespace's archived forms when namespaceID
-// is set, and otherwise the caller's own.
 func (o *Operations) ListMyArchivedForms(ctx context.Context, namespaceID *uuid.UUID) (forms []models.Form, err error) {
 	if namespaceID != nil {
 		_, err = o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
@@ -487,7 +469,6 @@ func (o *Operations) RemoveFormMember(ctx context.Context, payload models.Remove
 		return errs.ErrNotFormMember
 	}
 
-	// only an owner removes another owner
 	if member.Role == models.FormMemberRoleOwner {
 		_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleOwner)
 		if err != nil {

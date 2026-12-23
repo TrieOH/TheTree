@@ -12,7 +12,5 @@ type Config struct {
 	IdentityX identityx.Config
 
 	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
-
-	// Feature fields
-	AppURL string `env:"APP_URL,required"`
+	AppURL   string             `env:"APP_URL,required"`
 }
