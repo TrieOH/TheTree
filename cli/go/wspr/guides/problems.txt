@@ -1,0 +1,15 @@
+When something goes wrong.
+
+See what a command does while it runs, like which profile it uses and what
+WSPR answers:
+  wspr list --verbose
+
+wspr also keeps a log of what it did on this computer. To see where it is:
+  wspr version --detailed
+
+You can send us that file. It has the commands you ran, the names of your
+projects and environments, and what WSPR answered. It never has a secret, a
+password, a key, or anything else you typed.
+
+The log starts over when it reaches 1 MB, and the one before is kept next to it.
+On a server that uses a WSPR_KEY there's no log, but --verbose works.

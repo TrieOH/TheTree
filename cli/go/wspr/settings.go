@@ -43,13 +43,22 @@ func loadConfig() (config, error) {
 		return config{}, nil
 	}
 	if err != nil {
-		return config{}, fmt.Errorf("%s: %w", path, err)
+		return config{}, &configError{path, err}
 	}
 	if unknown := meta.Undecoded(); len(unknown) > 0 {
-		return config{}, fmt.Errorf("%s: unknown setting %q", path, unknown[0].String())
+		return config{}, &configError{path, fmt.Errorf("unknown setting %q", unknown[0].String())}
 	}
 	return c, nil
 }
+
+// configError is one of our own files being unreadable.
+type configError struct {
+	path string
+	err  error
+}
+
+func (e *configError) Error() string { return e.path + ": " + e.err.Error() }
+func (e *configError) Unwrap() error { return e.err }
 
 func (c config) save() error {
 	raw, err := toml.Marshal(c)
@@ -121,7 +130,7 @@ func loadSessions() (sessions, error) {
 	all := sessions{}
 	err = json.Unmarshal(raw, &all)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, &configError{path, err}
 	}
 	return all, nil
 }

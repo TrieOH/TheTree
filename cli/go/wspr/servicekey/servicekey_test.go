@@ -67,28 +67,28 @@ func TestBundle(t *testing.T) {
 
 	t.Run("another key", func(t *testing.T) {
 		_, err := Open(newKey(t).BundleKey, id, 5, sealed)
-		require.ErrorIs(t, err, errUndecryptable)
+		require.ErrorIs(t, err, ErrUndecryptable)
 	})
 	t.Run("another key ID", func(t *testing.T) {
 		_, err := Open(key.BundleKey, uuid.New(), 5, sealed)
-		require.ErrorIs(t, err, errUndecryptable)
+		require.ErrorIs(t, err, ErrUndecryptable)
 	})
 	t.Run("another version", func(t *testing.T) {
 		_, err := Open(key.BundleKey, id, 6, sealed)
-		require.ErrorIs(t, err, errUndecryptable)
+		require.ErrorIs(t, err, ErrUndecryptable)
 	})
 	t.Run("any byte changed", func(t *testing.T) {
 		for i := range sealed {
 			changed := bytes.Clone(sealed)
 			changed[i] ^= 1
 			_, err := Open(key.BundleKey, id, 5, changed)
-			require.ErrorIs(t, err, errUndecryptable)
+			require.ErrorIs(t, err, ErrUndecryptable)
 		}
 	})
 	t.Run("cut short", func(t *testing.T) {
 		for i := range sealed {
 			_, err := Open(key.BundleKey, id, 5, sealed[:i])
-			require.ErrorIs(t, err, errUndecryptable)
+			require.ErrorIs(t, err, ErrUndecryptable)
 		}
 	})
 	t.Run("no secrets", func(t *testing.T) {

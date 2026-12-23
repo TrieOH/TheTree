@@ -23,11 +23,7 @@ const keyVariable = "WSPR_KEY"
 // is written to disk. A service opens its secrets with its key; without one
 // it's a person, with their login.
 func (a *app) runCommand(ctx context.Context, args []string) error {
-	fs := newFlags("run")
-	fs.StringVar(&a.target.url, "url", "", "")
-	fs.StringVar(&a.target.profile, "profile", "", "")
-	fs.StringVar(&a.target.project, "project", "", "")
-	fs.StringVar(&a.target.environment, "env", "", "")
+	fs := a.flags("run")
 	patience := fs.Duration("timeout", 30*time.Second, "")
 	list := fs.String("only", "", "")
 	names, command, err := splitRun(fs, args)
@@ -40,8 +36,7 @@ func (a *app) runCommand(ctx context.Context, args []string) error {
 	if len(names) > 2 {
 		return worksLikeThis("run")
 	}
-	asked := a.target
-	a.target, err = a.target.resolve()
+	err = a.settle()
 	if err != nil {
 		return err
 	}
@@ -54,7 +49,7 @@ func (a *app) runCommand(ctx context.Context, args []string) error {
 			return errors.New("WSPR_KEY already says which project and environment; leave their names out, or unset it")
 		}
 		names = append(names, "")
-		err = a.aim(ctx, names[0], firstOf(names[1], asked.environment))
+		err = a.aim(ctx, names[0], firstOf(names[1], a.asked.environment))
 		if err != nil {
 			return err
 		}
@@ -65,6 +60,7 @@ func (a *app) runCommand(ctx context.Context, args []string) error {
 		secrets, err = a.secrets(ctx)
 	} else {
 		secrets, err = client.FetchSecrets(ctx, a.target.url, key, *patience, func(err error) {
+			a.log.add("waiting up to %s for WSPR", *patience)
 			fmt.Fprintf(os.Stderr, "wspr: waiting up to %s for WSPR: %v\n", *patience, err)
 		})
 	}
@@ -74,6 +70,7 @@ func (a *app) runCommand(ctx context.Context, args []string) error {
 		}
 		return fmt.Errorf("couldn't get the secrets: %w", err)
 	}
+	a.log.hide(slices.Collect(maps.Values(secrets))...)
 	if *list != "" {
 		where := "the environment of this WSPR_KEY"
 		if key == "" {
@@ -87,6 +84,7 @@ func (a *app) runCommand(ctx context.Context, args []string) error {
 	if key == "" {
 		a.say("%s Running with %s from %s", a.err.green("▶"), count(len(secrets), "secret"), a.where())
 	}
+	a.log.add("handing over to the command with %s", count(len(secrets), "secret"))
 	err = syscall.Exec(path, command, environment(os.Environ(), secrets)) //nolint:gosec // running the command it was given is the point
 	return fmt.Errorf("couldn't start %s: %w", path, err)
 }

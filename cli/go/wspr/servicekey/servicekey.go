@@ -25,7 +25,7 @@ const (
 
 var (
 	ErrMalformed     = errors.New("this isn't a WSPR service key: they start with " + prefix)
-	errUndecryptable = errors.New("can't decrypt: it was changed, or this is the wrong key")
+	ErrUndecryptable = errors.New("can't decrypt: it was changed, or this is the wrong key")
 )
 
 // New is a fresh service key. Only the service keeps it.
@@ -68,7 +68,7 @@ func Seal(bundleKey []byte, keyID uuid.UUID, version int64, secrets map[string]s
 func Open(bundleKey []byte, keyID uuid.UUID, version int64, ciphertext []byte) (map[string]string, error) {
 	plaintext, err := aead(bundleKey).Open(nil, nil, ciphertext, boundTo(keyID, version))
 	if err != nil {
-		return nil, errUndecryptable
+		return nil, ErrUndecryptable
 	}
 	var secrets map[string]string
 	err = json.Unmarshal(plaintext, &secrets)

@@ -82,10 +82,14 @@ func send(ctx context.Context, method, target string, header http.Header, body i
 		return err
 	}
 	req.Header = header
+	began := time.Now()
 	res, err := httpClient.Do(req)
 	if err != nil {
-		return &unreachableError{req.URL.Scheme + "://" + req.URL.Host, err}
+		err = &UnreachableError{req.URL.Scheme + "://" + req.URL.Host, err}
+		observed(req, nil, began, err)
+		return err
 	}
+	observed(req, res, began, nil)
 	defer func() { _ = res.Body.Close() }()
 	answer, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer))
 	if err != nil {
@@ -99,7 +103,7 @@ func send(ctx context.Context, method, target string, header http.Header, body i
 	}
 	err = json.Unmarshal(answer, out)
 	if err != nil {
-		return fmt.Errorf("%s didn't answer like WSPR: %w", req.URL.Host, err)
+		return &GarbledError{req.URL.Host, err}
 	}
 	return nil
 }

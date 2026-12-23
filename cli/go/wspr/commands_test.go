@@ -63,6 +63,7 @@ func newRig(t *testing.T, serve answers) *rig {
 	t.Cleanup(server.Close)
 	r.url = server.URL
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("WSPR_URL", "")
 	t.Chdir(t.TempDir())
 	return r

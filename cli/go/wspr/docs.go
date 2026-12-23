@@ -11,7 +11,7 @@ import (
 var guides embed.FS
 
 // guideNames is the order they're listed in.
-var guideNames = []string{"setup", "projects", "production", "scripts", "profiles", "wspr-server"}
+var guideNames = []string{"setup", "projects", "production", "scripts", "profiles", "wspr-server", "problems"}
 
 func guide(name string) (string, error) {
 	text, err := guides.ReadFile("guides/" + name + ".txt")
