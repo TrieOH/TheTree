@@ -60,7 +60,6 @@ func (p *Provider) sellerAccessToken(ctx context.Context, seller *models.Seller)
 		return saved.AccessToken, nil
 	}
 
-	// Another call may have refreshed (and rotated) the token first.
 	current, err := p.currentCreds(ctx, seller)
 	if err == nil && current.RefreshToken != creds.RefreshToken && current.AccessToken != "" {
 		return current.AccessToken, nil
@@ -85,8 +84,6 @@ func parseCreds(raw []byte) (models.MercadoPagoCredentials, error) {
 	return creds, nil
 }
 
-// needsRefresh: a refresh token to use, and an expiry that is unknown or
-// inside the refresh window.
 func needsRefresh(creds models.MercadoPagoCredentials) bool {
 	if creds.RefreshToken == "" {
 		return false

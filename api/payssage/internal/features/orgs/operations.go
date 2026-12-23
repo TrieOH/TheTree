@@ -1,5 +1,3 @@
-// Package orgs is the orgs feature: its repo, handlers and operations. Build
-// wires it.
 package orgs
 
 import (
@@ -20,9 +18,7 @@ type Deps struct {
 	Orgs  ports.OrganizationRepo
 	IDX   *idx.Client
 	Authz *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	Tx    database.TxRunner
 }
 
 type Operations struct{ Deps }

@@ -7,10 +7,8 @@ import (
 	"payssage/models"
 )
 
-// mpPaymentResponse is the slice of the MercadoPago /v1/payments response
-// payssage consumes — create, get, and refund all return this shape. Kept in
-// one place so checkout (POST), webhook re-sync (GET), and refund (POST
-// refunds) read identical fields.
+// mpPaymentResponse is the subset of MercadoPago's /v1/payments response
+// shared by checkout (POST) and webhook re-sync (GET).
 type mpPaymentResponse struct {
 	ID                 int64           `json:"id"`
 	Status             string          `json:"status"`
@@ -30,12 +28,8 @@ type mpPaymentResponse struct {
 	} `json:"point_of_interaction"`
 }
 
-// applySettlement captures MP's fee + settlement fields onto the intent's
-// provider data (refund plan Slice 1 — fee observability): the raw
-// fee_details array (entries {type, amount, fee_payer}; type
-// "application_fee" = the marketplace cut), the seller's net received
-// amount, and the money-release date/status (answers "where's my money" —
-// the credit sits a liberar until the release date). Absent fields stay nil.
+// applySettlement copies MercadoPago's fee and settlement fields onto
+// providerData, leaving absent fields nil.
 func applySettlement(providerData *models.MercadoPagoIntentData, resp *mpPaymentResponse) {
 	if len(resp.FeeDetails) > 0 && string(resp.FeeDetails) != "null" {
 		providerData.FeeDetails = resp.FeeDetails

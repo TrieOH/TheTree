@@ -19,11 +19,8 @@ type Intent struct {
 	StatusDetail *IntentStatusDetail `json:"status_detail"`
 	ProviderData json.RawMessage     `json:"provider_data"`
 	Metadata     *json.RawMessage    `json:"metadata"`
-	// ExternalID is the caller's order id (e.g. the univents purchase id).
-	// ExternalGroup groups intents by a caller-side grouping key (e.g. the
-	// univents edition id). Both are counterparty ids — see the naming
-	// invariant in the refund plan (A7): external_* always holds the
-	// counterparty's id, never payssage's own.
+	// ExternalID and ExternalGroup are caller-supplied IDs (order ID and
+	// grouping key), never Payssage's own.
 	ExternalID    *string   `json:"external_id,omitempty"`
 	ExternalGroup *string   `json:"external_group,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -66,9 +63,6 @@ type CreateIntentInput struct {
 	ExternalGroup *string
 }
 
-// CheckoutRequest is the checkout route's input as the request carries it;
-// Operations.Checkout encodes the provider data and metadata into a
-// CreateIntentInput.
 type CheckoutRequest struct {
 	WalletID             uuid.UUID
 	SellerID             uuid.UUID
@@ -80,9 +74,6 @@ type CheckoutRequest struct {
 	ExternalGroup        *string
 }
 
-// HardCreateIntentRequest is the hardCreateIntent route's input as the
-// request carries it; Operations.HardCreateIntent encodes the provider data
-// and metadata and defaults Sandbox into a HardCreateIntentInput.
 type HardCreateIntentRequest struct {
 	WalletID      uuid.UUID
 	SellerID      uuid.UUID

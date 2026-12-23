@@ -30,8 +30,6 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		return nil, fmt.Errorf("%w: decode envelope: %w", errs.ErrWebhookPayloadInvalid, err)
 	}
 
-	// Only "payment" events are handled today. Other MP topics
-	// (merchant_order, chargebacks, etc.) are acknowledged but ignored.
 	if envelope.Type != "payment" {
 		return nil, &errs.UnhandledWebhookEventError{EventType: envelope.Type}
 	}
@@ -84,8 +82,6 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	}, nil
 }
 
-// fetchIntentPayment reads a payment from MercadoPago with the token of the
-// intent's seller.
 func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent, paymentID string) (*mpPaymentResponse, error) {
 	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
 	if err != nil {
@@ -163,7 +159,6 @@ func (p *Provider) resolveByReference(ctx context.Context, mpUserID, paymentID s
 	return intent, mpResp, nil
 }
 
-// fetchPayment GETs a MercadoPago payment.
 func (p *Provider) fetchPayment(ctx context.Context, accessToken, paymentID string, attrs ...any) (*mpPaymentResponse, error) {
 	var mpResp mpPaymentResponse
 	var mpErr map[string]any

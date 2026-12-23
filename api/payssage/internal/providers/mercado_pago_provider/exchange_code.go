@@ -10,8 +10,6 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// tokenRequestBody is the MP token-exchange body. The redirect URI is
-// Payssage's own configured callback (D7) — extracted for testability.
 func (p *Provider) tokenRequestBody(code string) map[string]any {
 	return map[string]any{
 		"grant_type":    "authorization_code",

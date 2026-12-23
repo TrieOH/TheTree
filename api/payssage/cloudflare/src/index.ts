@@ -17,15 +17,13 @@ import { ROUTES } from "./routes";
 // through this entrypoint.
 export { ContainerProxy } from "@cloudflare/containers";
 
-// How many container instances share the traffic. Payssage keeps no state
-// between requests that matters across instances (the in-memory rate limit
-// is a per-instance backstop), so any instance can serve any request.
+// Pinned to a single Durable Object in enam, colocated with Neon.
 const DO_NAME = "enam-0";
 const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
-// Queue names, as in wrangler.jsonc. Retries, backoff and the give-up of a
-// dead webhook.deliver are the container's (internal/jobs); the dead-letter
-// queue only catches jobs the container never answered for.
+// Dead-letter queue name, as in wrangler.jsonc. Retries, backoff and the
+// give-up of a dead webhook.deliver are the container's (internal/jobs); the
+// dead-letter queue only catches jobs the container never answered for.
 const DEAD_LETTER_QUEUE = "payssage-jobs-dlq";
 
 // Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
@@ -75,7 +73,6 @@ export class PayssageContainer extends BudgetedContainer<Env> {
 	protected readonly app = "payssage";
 	protected readonly memoryGiB = 0.25; // lite
 	defaultPort = 8080;
-	// Idle time before the container sleeps; the next request cold-starts it.
 	sleepAfter = "2m";
 
 	// Assigned in a static block, not declared as a static field: the

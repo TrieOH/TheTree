@@ -36,9 +36,7 @@ import (
 // webhook deliveries.
 const httpTimeout = 15 * time.Second
 
-// Build wires Payssage on the kit (ADR-0014): the repos, the provider
-// registry, the webhook jobs, each feature's operations (ADR-0015), and the
-// strict server.
+// Build wires Payssage onto the kit (ADR-0014, ADR-0015).
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
 		httpClient := resty.New().SetTimeout(httpTimeout)
@@ -60,7 +58,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 		az := authz.New(orgsRepo, walletsRepo)
 
 		mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient)
-		// MercadoPago is the only provider and serves all three roles.
 		registry := providers.PaymentProviders{
 			OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
 			Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},
@@ -71,7 +68,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 			Deliveries: deliveriesRepo,
 			Events:     eventsRepo,
 			Endpoints:  endpointsRepo,
-			// Tenant URLs get their own client that only reaches public IPs.
 			HTTPClient: trusted.NewClient(httpTimeout),
 			Enqueuer:   d.Jobs,
 		}), jobs.Periodic()...)
@@ -118,9 +114,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		// The raw-request capture runs before the strict server decodes the
-		// body, so the provider webhook receive verifies signatures against
-		// the exact bytes. Only paths under /webhooks/ are captured.
+		// Capture raw body before strict-server decoding so webhook handlers see
+		// the exact bytes for signature verification.
 		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))
 		return nil
 	}

@@ -14,15 +14,13 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// FailWebhookDeliveryArgs records the give-up of a webhook.deliver job
-// whose retries ran out (FailDelivery), on every carrier.
+// FailWebhookDeliveryArgs is enqueued when a webhook.deliver job exhausts its retries.
 type FailWebhookDeliveryArgs struct {
 	DeliveryID uuid.UUID `json:"delivery_id"`
 }
 
 func (FailWebhookDeliveryArgs) Kind() string { return "webhook.fail" }
 
-// FailDelivery is webhook.deliver's give-up (jobs.GiveUpWith).
 func FailDelivery(job DeliverWebhookArgs) libjobs.Job {
 	return FailWebhookDeliveryArgs(job)
 }

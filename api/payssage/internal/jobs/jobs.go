@@ -15,17 +15,14 @@ import (
 	"resty.dev/v3"
 )
 
-// Deps are what the handlers need.
 type Deps struct {
 	Deliveries ports.WebhookDeliveryRepo
 	Events     ports.WebhookEventRepo
 	Endpoints  ports.WebhookEndpointRepo
 	HTTPClient *resty.Client
-	// Enqueuer is what the redrive job enqueues through.
-	Enqueuer libjobs.Enqueuer
+	Enqueuer   libjobs.Enqueuer
 }
 
-// Registry registers every Payssage job kind.
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
 	libjobs.Register(reg, webhooks.NewDeliverWebhookWorker(d.Deliveries, d.Events, d.Endpoints, d.HTTPClient).Work,

@@ -1,5 +1,3 @@
-// Package webhook_events is the webhook events feature: its repo, handlers
-// and operations. Build wires it.
 package webhook_events
 
 import (
