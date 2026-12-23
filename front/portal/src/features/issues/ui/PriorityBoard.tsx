@@ -1,7 +1,9 @@
 import { cn } from "@trieoh/ui-solid";
-import { For, createSignal } from "solid-js";
+import { For } from "solid-js";
+import { createReader } from "@/shared/charts/reader";
 import { PRIORITY_LABEL, type Issue, type Priority } from "../model";
 import { PRIORITIES, ownerOf } from "../stats";
+import { IssueReadout } from "./IssueReadout";
 
 const ROWS = 7;
 
@@ -12,7 +14,8 @@ export function PriorityBoard(props: {
   priority: Priority;
   onPriority: (priority: Priority) => void;
 }) {
-  const [read, setRead] = createSignal<string | null>(null, { name: "board-read" });
+  const reader = createReader("board-read", { alone: true });
+  const reading = () => props.issues.find((issue) => issue.id === reader.part()) ?? null;
   const groups = () =>
     PRIORITIES.map((priority) => ({ priority, issues: props.issues.filter((issue) => issue.priority === priority) })).filter(
       (group) => group.issues.length > 0,
@@ -21,9 +24,9 @@ export function PriorityBoard(props: {
   const current = (priority: Priority) => props.priority === priority;
 
   return (
-    <div onPointerLeave={() => setRead(null)}>
+    <div>
       {/* A group is as wide as its columns, so a square is the same size everywhere. */}
-      <div class="flex flex-col gap-6 md:flex-row md:items-start">
+      <div ref={reader.ref} class="flex flex-col gap-6 md:flex-row md:items-start">
         <For each={groups()} keyed={(group) => group.priority}>
           {(group) => (
             <section
@@ -54,10 +57,11 @@ export function PriorityBoard(props: {
                         target="_blank"
                         rel="noopener"
                         aria-label={`${issue().identifier}: ${issue().title}`}
-                        onPointerEnter={() => setRead(`${issue().identifier}  ${issue().title}`)}
-                        onFocus={() => setRead(`${issue().identifier}  ${issue().title}`)}
+                        data-part={issue().id}
+                        data-tap-first
+                        data-reading={reader.part() === issue().id ? "" : undefined}
                         class={cn(
-                          "block aspect-square rounded-[4px] transition-opacity hover:opacity-100 hover:ring-2 hover:ring-foreground hover:ring-offset-2 hover:ring-offset-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          "block aspect-square rounded-[4px] transition-opacity data-reading:!opacity-100 data-reading:ring-2 data-reading:ring-foreground data-reading:ring-offset-2 data-reading:ring-offset-background hover:opacity-100 hover:ring-2 hover:ring-foreground hover:ring-offset-2 hover:ring-offset-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                           props.shown(issue()) ? "opacity-[0.82]" : "opacity-[0.13]",
                         )}
                         style={{ "background-color": ownerOf(issue()).color }}
@@ -70,13 +74,7 @@ export function PriorityBoard(props: {
           )}
         </For>
       </div>
-      <p class="mb-1 mt-4 h-5 truncate text-[13px]" aria-live="polite">
-        {read() ?? (
-          <span class="text-muted-foreground">
-            Every square is one open issue. <span class="max-sm:hidden">Point at one to read it, click it to open it in Linear.</span>
-          </span>
-        )}
-      </p>
+      <IssueReadout issue={reading()} idle="Every square is one open issue. Pick one to read it." />
     </div>
   );
 }

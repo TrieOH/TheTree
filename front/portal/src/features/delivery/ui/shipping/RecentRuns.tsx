@@ -1,6 +1,7 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import { SHARED_COLOR } from "@/features/catalog/services";
 import { Chapter, Readout } from "@/shared/charts/Chapter";
+import { createReader } from "@/shared/charts/reader";
 import { createWidth } from "@/shared/charts/width";
 import { formatDurationMs } from "@/shared/lib/time";
 import type { CiRun } from "../../model";
@@ -13,7 +14,9 @@ const MINUTE = 60_000;
 /** One bar per recent release, as tall as it was long. */
 export function RecentRuns(props: { runs: readonly CiRun[] }) {
   const { ref, width } = createWidth(620);
-  const [read, setRead] = createSignal<string | null>(null, { name: "runs-read" });
+  const reader = createReader("runs-read");
+  const says = (bar: { run: CiRun; ms: number }) =>
+    `${releaseName(bar.run)}: ${formatDurationMs(bar.ms)}${bar.run.status === "failure" ? ", failed" : ""}`;
   // Oldest first, and only runs that reported both ends.
   const bars = createMemo(() => props.runs.flatMap((run) => (runMs(run) ? [{ run, ms: runMs(run)! }] : [])).reverse(), { name: "runs-bars" });
   const top = () => Math.max(MINUTE, ...bars().map((b) => b.ms));
@@ -35,6 +38,7 @@ export function RecentRuns(props: { runs: readonly CiRun[] }) {
         </p>
       }
     >
+      <div class="flex flex-col">
       <div ref={ref}>
         <svg
           width="100%"
@@ -43,7 +47,7 @@ export function RecentRuns(props: { runs: readonly CiRun[] }) {
           role="img"
           aria-label={`How long each of the last ${bars().length} releases took`}
           class="block text-muted-foreground"
-          onPointerLeave={() => setRead(null)}
+          ref={reader.ref}
         >
           <For each={lines()}>
             {(minutes) => (
@@ -57,12 +61,8 @@ export function RecentRuns(props: { runs: readonly CiRun[] }) {
           </For>
           <For each={bars()}>
             {(bar, i) => (
-              <g
-                onPointerEnter={() =>
-                  setRead(`${releaseName(bar.run)}: ${formatDurationMs(bar.ms)}${bar.run.status === "failure" ? ", failed" : ""}`)
-                }
-              >
-                <rect x={i() * column()} y="0" width={column()} height={HEIGHT} fill="transparent" />
+              <g data-part={says(bar)}>
+                <rect x={i() * column()} y="0" width={column()} height={HEIGHT} fill={reader.part() === says(bar) ? "var(--reading)" : "transparent"} />
                 <rect
                   x={(i() + 0.16) * column()}
                   y={HEIGHT - tall(bar.ms)}
@@ -82,7 +82,8 @@ export function RecentRuns(props: { runs: readonly CiRun[] }) {
           </text>
         </svg>
       </div>
-      <Readout text={read()} idle="Point at a bar to read it." />
+      <Readout text={reader.part()} point="a bar" />
+      </div>
     </Chapter>
   );
 }

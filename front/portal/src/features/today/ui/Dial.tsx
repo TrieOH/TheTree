@@ -1,8 +1,9 @@
 import { cn } from "@trieoh/ui-solid";
-import { For, Show, createSignal } from "solid-js";
+import { For, Show } from "solid-js";
 import { SERVICES, findService, type ServiceId } from "@/features/catalog/services";
 import type { ServiceMetrics } from "@/features/metrics/model";
 import { arcPath } from "@/shared/charts/arc";
+import { createReader } from "@/shared/charts/reader";
 
 const SIZE = 456;
 const CENTER = SIZE / 2;
@@ -24,7 +25,12 @@ const point = (share: number, radius: number) => ({
  * people called it. Pressing a product keeps only its things on the page.
  */
 export function Dial(props: { services: readonly ServiceMetrics[]; only: ServiceId | null; onOnly: (id: ServiceId | null) => void }) {
-  const [pointed, setPointed] = createSignal<{ count: number; says: string } | null>(null, { name: "dial-hour" });
+  const reader = createReader("dial-hour");
+  /** `<requests>|<what they are>`, from the part being read. */
+  const pointed = () => {
+    const [count, says] = reader.part()?.split("|") ?? [];
+    return says ? { count: Number(count), says } : null;
+  };
   const now = new Date();
   const hour = now.getHours();
   const hand = (hour + now.getMinutes() / 60) / 24;
@@ -45,7 +51,7 @@ export function Dial(props: { services: readonly ServiceMetrics[]; only: Service
           class="block w-full"
           role="img"
           aria-label={`Requests per hour for each product over the last 24 hours, ${total().toLocaleString("en")} in all`}
-          onPointerLeave={() => setPointed(null)}
+          ref={reader.ref}
         >
           <For each={SERVICES}>
             {(service, ring) => {
@@ -56,6 +62,7 @@ export function Dial(props: { services: readonly ServiceMetrics[]; only: Service
                   <For each={hourlyOf(service.id)}>
                     {(count, i) => {
                       const from = () => hourOf(i(), hourlyOf(service.id).length);
+                      const says = () => `${count}|${service.name}, ${from()}h to ${(from() + 1) % 24}h`;
                       return (
                         <Show when={count > 0}>
                           <path
@@ -64,8 +71,9 @@ export function Dial(props: { services: readonly ServiceMetrics[]; only: Service
                             stroke={service.color}
                             stroke-width={3 + weight(count) * 20}
                             opacity={0.35 + weight(count) * 0.65}
-                            class="cursor-pointer hover:stroke-foreground"
-                            onPointerEnter={() => setPointed({ count, says: `${service.name}, ${from()}h to ${(from() + 1) % 24}h` })}
+                            data-part={says()}
+                            data-tap-first
+                            class={cn("cursor-pointer hover:stroke-foreground", reader.part() === says() && "stroke-foreground")}
                             onClick={() => toggle(service.id)}
                           />
                         </Show>

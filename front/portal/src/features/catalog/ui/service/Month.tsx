@@ -1,11 +1,12 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { Deploy } from "@/features/delivery/model";
 import type { ColdStartDay } from "@/features/metrics/model";
 import { Readout } from "@/shared/charts/Chapter";
+import { createReader } from "@/shared/charts/reader";
 import { createWidth } from "@/shared/charts/width";
 import { formatDurationMs as ms, formatIsoDay } from "@/shared/lib/time";
-import { releaseDays } from "../../overview";
+import { releaseDays, type ReleaseDay } from "../../overview";
 
 // Two charts of the same 30 days, side by side, so a release and the cold
 // starts it caused line up.
@@ -19,8 +20,10 @@ function Half(props: { title: string; say: JSX.Element; read: string | null; chi
     <section class="min-w-0">
       <h2 class="mb-1.5 font-heading text-[21px] font-semibold tracking-[-0.035em]">{props.title}</h2>
       <p class="mb-3 min-h-11 text-[14.5px] text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">{props.say}</p>
-      {props.children}
-      <Readout text={props.read} idle="Point at a day to read it." />
+      <div class="flex flex-col">
+        {props.children}
+        <Readout text={props.read} point="a day" />
+      </div>
     </section>
   );
 }
@@ -46,8 +49,8 @@ export function Month(props: {
   deploys: readonly Deploy[];
 }) {
   const { ref, width } = createWidth(420);
-  const [cold, setCold] = createSignal<string | null>(null, { name: "cold-read" });
-  const [release, setRelease] = createSignal<string | null>(null, { name: "release-read" });
+  const cold = createReader("cold-read");
+  const release = createReader("release-read");
   const days = createMemo(() => releaseDays(props.deploys), { name: "month-days" });
   const plot = () => width() - AXIS;
   const column = () => plot() / days().length;
@@ -63,12 +66,20 @@ export function Month(props: {
   const version = (component: string) =>
     props.deploys.find((d) => d.component === component && d.status === "success")?.tag.slice(component.length + 1);
   const isSite = (deploy: Deploy) => deploy.component.endsWith("-ui");
+  const sayCold = (c: ColdStartDay) =>
+    `${formatIsoDay(c.day)}: ${c.count} ${c.count === 1 ? "start" : "starts"}, ${ms(c.p50Ms)} typical, ${ms(c.p95Ms)} slowest${c.failed ? `, ${c.failed} failed` : ""}`;
+  const sayReleases = (day: ReleaseDay) =>
+    `${formatIsoDay(day.day)}: ${
+      day.deploys
+        .map((d) => `${isSite(d) ? "website " : ""}${d.tag.slice(d.component.length + 1)}${d.status === "failure" ? " (failed)" : ""}`)
+        .join(", ") || "nothing released"
+    }`;
 
   return (
     <div class="grid gap-x-10 gap-y-9 pb-11 md:grid-cols-2">
       <Half
         title="Waking up"
-        read={cold()}
+        read={cold.part()}
         say={
           <>
             It sleeps when nobody calls. In 30 days it woke <b>{starts()} times</b>
@@ -86,7 +97,7 @@ export function Month(props: {
             role="img"
             aria-label={`Cold starts per day: ${starts()} in 30 days, ${failed()} failed`}
             class="block text-muted-foreground"
-            onPointerLeave={() => setCold(null)}
+            ref={cold.ref}
           >
             <For each={[0, 5, 10]}>
               {(seconds) => (
@@ -104,14 +115,8 @@ export function Month(props: {
               {(day, i) => (
                 <Show when={mine().get(day.day)}>
                   {(c) => (
-                    <g
-                      onPointerEnter={() =>
-                        setCold(
-                          `${formatIsoDay(day.day)}: ${c().count} ${c().count === 1 ? "start" : "starts"}, ${ms(c().p50Ms)} typical, ${ms(c().p95Ms)} slowest${c().failed ? `, ${c().failed} failed` : ""}`,
-                        )
-                      }
-                    >
-                      <rect x={i() * column()} y="0" width={column()} height={HEIGHT} fill="transparent" />
+                    <g data-part={sayCold(c())}>
+                      <rect x={i() * column()} y="0" width={column()} height={HEIGHT} fill={cold.part() === sayCold(c()) ? "var(--reading)" : "transparent"} />
                       <path
                         d={`M${center(i())} ${y(c().p50Ms)}V${y(c().p95Ms)}`}
                         stroke={props.color}
@@ -135,7 +140,7 @@ export function Month(props: {
 
       <Half
         title="Releases"
-        read={release()}
+        read={release.part()}
         say={
           <>
             <b>{props.deploys.length}</b> in 30 days.
@@ -164,22 +169,18 @@ export function Month(props: {
           role="img"
           aria-label={`Releases per day: ${props.deploys.length} in 30 days`}
           class="block text-muted-foreground"
-          onPointerLeave={() => setRelease(null)}
+          ref={release.ref}
         >
           <For each={days()}>
             {(day, i) => (
-              <g
-                onPointerEnter={() =>
-                  setRelease(
-                    `${formatIsoDay(day.day)}: ${
-                      day.deploys
-                        .map((d) => `${isSite(d) ? "website " : ""}${d.tag.slice(d.component.length + 1)}${d.status === "failure" ? " (failed)" : ""}`)
-                        .join(", ") || "nothing released"
-                    }`,
-                  )
-                }
-              >
-                <rect x={i() * column()} y="0" width={column()} height={HEIGHT} fill="transparent" />
+              <g data-part={sayReleases(day)}>
+                <rect
+                  x={i() * column()}
+                  y="0"
+                  width={column()}
+                  height={HEIGHT}
+                  fill={release.part() === sayReleases(day) ? "var(--reading)" : "transparent"}
+                />
                 <Show when={day.deploys.length > 0} fallback={<circle cx={center(i())} cy={HEIGHT - 8} r="1.5" fill="var(--border)" />}>
                   <For each={day.deploys}>
                     {(deploy, n) => (

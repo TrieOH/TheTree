@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/solid-router";
+import { cn } from "@trieoh/ui-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { median } from "@/features/delivery/stats";
 import { loadIssues } from "@/features/issues/api";
 import { ownerOf, ownersIn, openFor } from "@/features/issues/stats";
-import { DayStacks, Key, SQUARE } from "@/shared/charts/DayStacks";
+import { IssueReadout } from "@/features/issues/ui/IssueReadout";
+import { CHOSEN, DayStacks, Key, SQUARE } from "@/shared/charts/DayStacks";
 import { localDay, stackByDay } from "@/shared/charts/days";
+import { createReader } from "@/shared/charts/reader";
 import { formatIsoDay, formatSpan } from "@/shared/lib/time";
 import { LineList } from "@/shared/ui/line-list";
 
@@ -19,7 +22,15 @@ const LISTED = 40;
 function ClosedPage() {
   const data = Route.useLoaderData();
   const [day, setDay] = createSignal<string | null>(null, { name: "closed-day" });
-  const [read, setRead] = createSignal<string | null>(null, { name: "closed-read" });
+  const reader = createReader("closed-read", { alone: true });
+  const reading = () => done().find((issue) => issue.id === reader.part()) ?? null;
+  /** The square that picked the day: only pressing that one again lets it go. */
+  let picked: string | null = null;
+  const pick = (id: string, on: string) => {
+    const again = picked === id && day() === on;
+    picked = again ? null : id;
+    setDay(again ? null : on);
+  };
   const done = createMemo(
     () =>
       data()
@@ -56,19 +67,18 @@ function ClosedPage() {
       <Show when={usual()}>
         {(ms) => <p class="mt-1 text-muted-foreground">Half of them within {formatSpan(ms())} of being opened.</p>}
       </Show>
-      <p class="mb-3.5 mt-3 h-5 truncate text-[13.5px]" aria-live="polite">
-        {read() ?? <span class="text-muted-foreground">Every square is one closed issue. Click one to see its day.</span>}
-      </p>
-      <div onPointerLeave={() => setRead(null)}>
+      <div class="mb-3.5">
+        <IssueReadout issue={reading()} idle="Every square is one closed issue. Click one to see its day." />
+      </div>
+      <div ref={reader.ref}>
         <DayStacks days={days()} keyOf={(issue) => issue.id} empty="nothing closed" dimmed={(d) => day() !== null && day() !== d}>
           {(issue, on) => (
             <button
               type="button"
               aria-label={`${issue().identifier}: ${issue().title}`}
-              onPointerEnter={() => setRead(`${issue().identifier}  ${issue().title}`)}
-              onFocus={() => setRead(`${issue().identifier}  ${issue().title}`)}
-              onClick={() => setDay(day() === on() ? null : on())}
-              class={SQUARE}
+              data-part={issue().id}
+              onClick={() => pick(issue().id, on())}
+              class={cn(SQUARE, reader.part() === issue().id && CHOSEN)}
               style={{ "background-color": ownerOf(issue()).color }}
             />
           )}
