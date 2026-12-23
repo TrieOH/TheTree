@@ -31,7 +31,7 @@ func (a *app) docs(_ context.Context, args []string) error {
 			if err != nil {
 				return err
 			}
-			about, _, _ := strings.Cut(text, "\n") // a guide's first line says what it's about
+			about, _, _ := strings.Cut(text, "\n")
 			m.notes = append(m.notes, about)
 		}
 		if !a.canChoose() {

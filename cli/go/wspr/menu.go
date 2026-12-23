@@ -10,7 +10,7 @@ import (
 	"golang.org/x/term"
 )
 
-// errCancelled is the user leaving a menu, which needs no message.
+// errCancelled is the user cancelling a prompt or menu, which needs no error message.
 var errCancelled = errors.New("cancelled")
 
 // menu is a list to choose from with the arrow keys.
@@ -19,7 +19,7 @@ type menu struct {
 	names    []string
 	notes    []string // one for each name, or none
 	at       int      // the one the arrow is on
-	inUse    string   // marked, if it's there
+	inUse    string
 }
 
 type choice int

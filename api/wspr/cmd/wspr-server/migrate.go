@@ -39,7 +39,6 @@ func runMigrate(ctx context.Context) error {
 	return nil
 }
 
-// migrate applies the migrations the database doesn't have, and counts them.
 func migrate(ctx context.Context, pool *pgxpool.Pool) (applied int, err error) {
 	files, err := fs.Sub(db.Migrations, "migrations")
 	if err != nil {

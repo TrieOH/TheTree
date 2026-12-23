@@ -39,7 +39,6 @@ func versionOf(set string, info *debug.BuildInfo) string {
 	return strings.TrimPrefix(set, "v")
 }
 
-// buildDetails is what it was built from and for, as names and values.
 func buildDetails(info *debug.BuildInfo) [][2]string {
 	vcs := map[string]string{}
 	if info != nil {

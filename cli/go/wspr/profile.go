@@ -16,7 +16,6 @@ import (
 	"trieoh.com/wspr/internal/client"
 )
 
-// profile switches to another one, or adds or removes one.
 func (a *app) profile(ctx context.Context, args []string) error {
 	switch {
 	case len(args) == 0:
@@ -206,7 +205,6 @@ func (a *app) removeProfile(ctx context.Context, name string) error {
 	return nil
 }
 
-// widest is the length of the longest name.
 func widest(names []string) int {
 	width := 0
 	for _, name := range names {

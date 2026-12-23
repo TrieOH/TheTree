@@ -7,8 +7,8 @@ import "os"
 func setDefaults() error {
 	for name, value := range map[string]string{
 		"APP_NAME":             "WSPR",
-		"CORS_ALLOWED_ORIGINS": os.Getenv("API_URL"),                                // itself, so no other site
-		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-Key", // as in .example.env
+		"CORS_ALLOWED_ORIGINS": os.Getenv("API_URL"), // itself, so no other site
+		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-Key",
 	} {
 		if os.Getenv(name) != "" {
 			continue

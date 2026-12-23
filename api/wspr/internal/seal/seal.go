@@ -24,13 +24,11 @@ func HashLookup(lookup string) []byte {
 	return sum[:]
 }
 
-// Vault encrypts what WSPR stores, under the root key.
 type Vault struct {
 	id   string
 	aead cipher.AEAD
 }
 
-// Sealed is an encrypted value, with the ID of the root key that opens it.
 type Sealed struct {
 	RootKeyID  string
 	Ciphertext []byte
@@ -63,6 +61,8 @@ func (v *Vault) OpenBundleKey(keyID uuid.UUID, s Sealed) ([]byte, error) {
 	return v.open(s, bundleKeyData(keyID))
 }
 
+// Binding each ciphertext's AAD to (environmentID, name) or keyID prevents
+// swapping encrypted rows across environments, names, or keys in the database.
 func secretData(environmentID uuid.UUID, name string) []byte {
 	return []byte("wspr:secret:v1|" + environmentID.String() + "|" + name)
 }
@@ -100,7 +100,6 @@ func aead(key []byte) cipher.AEAD {
 	return gcm
 }
 
-// encrypt binds data to the ciphertext: opening it takes the same data.
 func encrypt(a cipher.AEAD, plaintext, data []byte) []byte {
 	return a.Seal(nil, nil, plaintext, data) //nolint:gosec // no fixed nonce: this AEAD makes a random one and refuses any other
 }

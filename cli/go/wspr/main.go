@@ -1,5 +1,5 @@
 // Command wspr is WSPR's client. It has no database access: the API and the
-// admin commands are in cmd/wspr-server.
+// admin commands are in api/wspr/cmd/wspr-server.
 package main
 
 import (
@@ -43,7 +43,6 @@ To see how one works: wspr <command> --help
 To see what one does: wspr <command> --verbose
 `
 
-// welcome is all there is to see while logged out.
 const welcome = `Keep your services' secrets in one place.
 
 To start, log in:
@@ -53,13 +52,11 @@ On your own server:
   wspr profile add
 `
 
-// another is under it for people with several profiles.
 const another = `
 To use another profile:
   wspr profile
 `
 
-// details is what wspr <command> --help shows.
 var details = map[string]string{
 	"run": `Start your app with its secrets.
 
@@ -205,12 +202,10 @@ To use another WSPR, add a profile: wspr profile add
 `,
 }
 
-// choosing goes under the details of commands about one environment.
 const choosing = `
 To work on another project or environment just once, add --project and --env.
 `
 
-// help prints what is known about command, or the whole list.
 func (a *app) help(command string) error {
 	text, ok := details[command]
 	if !ok {
@@ -233,7 +228,6 @@ func (a *app) help(command string) error {
 	return printHelp(a.out, a.style, text)
 }
 
-// aliases are other words people try first.
 var aliases = map[string]string{
 	"ls": "list", "rm": "unset", "new": "create", "key": "keys", "whoami": "status", "--version": "version", "-v": "version", "profiles": "profile",
 }
@@ -251,11 +245,10 @@ func main() {
 	os.Exit(1)
 }
 
-// dispatch runs the command args say, and logs how it went.
 func (a *app) dispatch(ctx context.Context, args []string) error {
 	a.log = newLogger(a.err, args)
 	ctx = client.Observe(ctx, a.log.exchanged)
-	if len(args) > 0 && args[0] == verboseFlag { // before the command too
+	if len(args) > 0 && args[0] == verboseFlag {
 		a.log.speak()
 		args = args[1:]
 	}
@@ -271,7 +264,7 @@ func (a *app) obey(ctx context.Context, args []string) error {
 		args = []string{"help"}
 	}
 	command, args := args[0], args[1:]
-	if command == "help" && len(args) > 0 { // wspr help set
+	if command == "help" && len(args) > 0 {
 		command, args = args[0], []string{"--help"}
 	}
 	if name, ok := aliases[command]; ok {
@@ -302,7 +295,6 @@ func (a *app) obey(ctx context.Context, args []string) error {
 	return err
 }
 
-// loggedOut reports whether there's no login to work with here.
 func (a *app) loggedOut() bool {
 	here, err := target{}.resolve()
 	if err != nil {
@@ -374,7 +366,6 @@ func (a *app) settle() error {
 	return nil
 }
 
-// worksLikeThis is the error for too few or too many words after command.
 func worksLikeThis(command string) error {
 	return fmt.Errorf("wspr %s works like this:\n\n%s", command, strings.TrimSpace(details[command]))
 }
@@ -402,7 +393,6 @@ func (a *app) parse(command string, args []string) (rest []string, err error) {
 	return append(rest, literal...), err
 }
 
-// flags are the ones every command has.
 func (a *app) flags(command string) *flag.FlagSet {
 	fs := newFlags(command)
 	fs.StringVar(&a.target.url, "url", "", "")

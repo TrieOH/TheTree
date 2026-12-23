@@ -1,4 +1,3 @@
-// Package projects is the projects feature: projects and their environments.
 package projects
 
 import (

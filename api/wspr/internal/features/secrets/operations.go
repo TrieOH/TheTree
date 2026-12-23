@@ -1,5 +1,3 @@
-// Package secrets is the secrets feature: reading and changing an
-// environment's secrets.
 package secrets
 
 import (

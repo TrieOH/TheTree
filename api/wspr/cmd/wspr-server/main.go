@@ -41,10 +41,9 @@ func main() {
 		Modules: []backend.Module{
 			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.Migrations("wspr", db.Migrations)),
 		},
-		Build:    app.Build(cfg),
-		Errors:   problems.Mapper(nil),
-		Problems: problems.Docs,
-		// Generated, so a boot doesn't parse the spec.
+		Build:      app.Build(cfg),
+		Errors:     problems.Mapper(nil),
+		Problems:   problems.Docs,
 		Operations: problems.Operations,
 	}), "wspr-server exited with error")
 }

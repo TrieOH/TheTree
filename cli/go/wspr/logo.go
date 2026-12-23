@@ -20,7 +20,6 @@ const logoWidth = 50
 
 var trueColor = regexp.MustCompile(`([34])8;2;(\d+);(\d+);(\d+)`)
 
-// logoFor is the logo for a terminal, or nothing where it wouldn't look right.
 func logoFor(f *os.File, s style) string {
 	width, _, err := term.GetSize(int(f.Fd()))
 	if !s.on || err != nil || width < logoWidth {

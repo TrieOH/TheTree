@@ -45,12 +45,10 @@ func (s style) accent(text string) string { return s.wrap(s.fit("1;38;2;206;70;1
 // say is for people. It goes to stderr, so stdout has only results.
 func (*app) say(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
 
-// done says something worked.
 func (a *app) done(format string, args ...any) {
 	a.say("%s %s", a.err.green("✓"), fmt.Sprintf(format, args...))
 }
 
-// where is the target, for messages.
 func (a *app) where() string {
 	where := strings.TrimSpace(a.err.accent(a.target.project) + " " + a.err.bold(a.target.environment))
 	if a.target.several {
@@ -59,7 +57,6 @@ func (a *app) where() string {
 	return where
 }
 
-// fail is how main shows an error.
 func fail(s style, err error) string {
 	first, rest, more := strings.Cut(err.Error(), "\n")
 	text := s.red("✗") + " " + first
@@ -75,7 +72,6 @@ var (
 	helpExample = regexp.MustCompile(`^  (wspr(?:-server)?(?: .*?)?)(  +.*)?$`)
 )
 
-// paintHelp colors a help text: its titles, its commands and its examples.
 func paintHelp(s style, text string) string {
 	if !s.on {
 		return text

@@ -12,8 +12,6 @@ import (
 	"trieoh.com/wspr/internal/models"
 )
 
-// keys lists an environment's service keys, revokes one, or deletes revoked
-// ones.
 func (a *app) keys(ctx context.Context, args []string) error {
 	switch {
 	case len(args) == 0:
@@ -33,7 +31,6 @@ func (a *app) keys(ctx context.Context, args []string) error {
 	return a.listKeys(ctx)
 }
 
-// loadKeys also returns their API path.
 func (a *app) loadKeys(ctx context.Context) ([]models.ServiceKey, string, error) {
 	path, err := a.environmentPath(ctx)
 	if err != nil {
@@ -44,13 +41,12 @@ func (a *app) loadKeys(ctx context.Context) ([]models.ServiceKey, string, error)
 	return keys.Items, path + "/keys", err
 }
 
-// listKeys shows the active keys, and with --all the revoked ones too.
 func (a *app) listKeys(ctx context.Context) error {
 	keys, _, err := a.loadKeys(ctx)
 	if err != nil {
 		return err
 	}
-	active, working, width := map[string]int{}, 0, 0 // active is how many have each name
+	active, working, width := map[string]int{}, 0, 0
 	for _, k := range keys {
 		if k.RevokedAt == nil {
 			active[k.Name]++
@@ -147,7 +143,6 @@ func (a *app) revokeKey(ctx context.Context, name string) error {
 	return nil
 }
 
-// deleteKeys deletes the revoked keys with a name or ID, or all of them.
 func (a *app) deleteKeys(ctx context.Context, name []string) error {
 	keys, path, err := a.loadKeys(ctx)
 	if err != nil {

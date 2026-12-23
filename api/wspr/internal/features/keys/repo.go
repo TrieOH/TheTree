@@ -84,7 +84,7 @@ func (r *Repo) WithSecrets(ctx context.Context, keyID uuid.UUID) (*models.KeyWit
 	}
 	for _, row := range rows {
 		if row.SecretName == nil {
-			continue // no secrets yet
+			continue
 		}
 		key.Secrets = append(key.Secrets, models.StoredSecret{
 			Name:   *row.SecretName,

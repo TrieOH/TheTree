@@ -31,15 +31,14 @@ type app struct {
 	in                 *os.File
 	out                io.Writer
 	style, err         style // of out and of stderr
-	printErr           error // what print ran into
+	printErr           error
 	log                *logger
 }
 
 type command struct {
-	args int  // how many it takes
-	more bool // or more than that
-	do   func(a *app, ctx context.Context, args []string) error
-	// loggedOut means it also works without a login.
+	args      int
+	more      bool // or more than that
+	do        func(a *app, ctx context.Context, args []string) error
 	loggedOut bool
 }
 
@@ -96,7 +95,6 @@ func (a *app) session() (session, error) {
 	return s, nil
 }
 
-// login logs in to the profile in use, or the one --profile says.
 func (a *app) login(ctx context.Context, _ []string) error {
 	if a.target.profile == "" {
 		return &noProfileError{a.target.url}
@@ -116,7 +114,7 @@ func (a *app) login(ctx context.Context, _ []string) error {
 	if len(c.Profiles) > 0 {
 		return nil
 	}
-	c = c.with(a.target.profile, settings{URL: a.target.url}) // the first login makes the first profile
+	c = c.with(a.target.profile, settings{URL: a.target.url})
 	c.Profile = a.target.profile
 	return c.save()
 }
@@ -200,7 +198,6 @@ func (a *app) get(ctx context.Context, args []string) error {
 	return a.printErr
 }
 
-// secrets are the environment's, by name.
 func (a *app) secrets(ctx context.Context) (map[string]string, error) {
 	path, err := a.environmentPath(ctx)
 	if err != nil {
@@ -227,7 +224,7 @@ func (a *app) set(ctx context.Context, args []string) error {
 		return err
 	}
 	values := map[string]string{}
-	unasked := "" // the one with no value yet
+	unasked := ""
 	for _, arg := range args {
 		name, value, given := strings.Cut(arg, "=")
 		_, twice := values[name]
@@ -282,7 +279,6 @@ func (a *app) confirmReplacing(ctx context.Context, values map[string]string) er
 	return a.confirm(a.nameThem(there) + has + a.where() + ". Replace " + them + "?")
 }
 
-// savedNames are the environment's secrets, without their values.
 func (a *app) savedNames(ctx context.Context) ([]string, error) {
 	path, err := a.environmentPath(ctx)
 	if err != nil {
@@ -399,7 +395,6 @@ func (a *app) print(line string) {
 	a.printErr = errors.Join(a.printErr, err)
 }
 
-// ask reads one line, without showing it when it's hidden.
 func (a *app) ask(in *bufio.Reader, label string, hidden bool) (string, error) {
 	label = a.err.accent("?") + " " + label
 	fmt.Fprint(os.Stderr, label)
