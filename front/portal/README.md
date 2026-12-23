@@ -9,7 +9,7 @@ The TrieOH dev portal: docs, services and the state of TheTree for the people wh
 Same stack and structure as `front/univents-solid` (Solid 2, TanStack Solid Router, Tailwind 4, `@cloudflare/vite-plugin`).
 
 - `src/server.ts`: `/api/*` (reads D1), `/webhooks/*`, everything else → ASSETS.
-- `src/routes/`: Today, Services, Shipping, Issues, Metrics, Docs.
+- `src/routes/`: Today, Services (with Plan usage and Side by side), Shipping, Issues, Docs.
 - `src/widgets/shell/`: the frame around every page. `nav.ts` holds the six sections of the top header and the second header each one shows; both are drawn from the path, so a new route needs a section there.
 - `src/features/search/`: the search over everything. `entries.ts` lists what can be found and what each thing leads to, `trie.ts` turns what was typed into a tree, `layout.ts` places it. The API data loads the first time someone searches.
 - `src/features/docs/`: docs come from the repo's `docs/` at build time. `docs/adr/*.md` are compiled by MDX (`mdx/remark-adr.ts` lifts the number, title, status and date into `meta`) and rendered through `src/shared/mdx/jsx-runtime.ts`. Patch notes (`docs/patch-notes/*.md`, split by `mdx/patch-notes-plugin.ts`) go the same way, and pictures in any doc are bundled.

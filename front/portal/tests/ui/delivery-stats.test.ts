@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Deploy, PullRequest } from "../../src/features/delivery/model";
 import {
-  changeFailureRate,
-  deploysPerWeek,
+  
+  
   formatMetric,
   formatStepTime,
   prLeadTime,
@@ -23,13 +23,7 @@ const deploy = (component: string, h: number, overrides: Partial<Deploy> = {}): 
   ...overrides,
 });
 
-describe("DORA numbers", () => {
-  it("counts successful deploys per week over 28 days", () => {
-    const deploys = [deploy("a", 1), deploy("a", 24 * 27), deploy("a", 24 * 29), deploy("b", 2, { status: "failure" })];
-
-    expect(deploysPerWeek(deploys, now)).toBe(0.5);
-  });
-
+describe("delivery numbers", () => {
   it("takes the median PR lead time over merged PRs", () => {
     const pull = (openedH: number, mergedH: number | null): PullRequest => ({
       number: openedH,
@@ -43,18 +37,6 @@ describe("DORA numbers", () => {
     });
 
     expect(prLeadTime([pull(10, 8), pull(10, 4), pull(10, 0), pull(5, null)], now)).toBe(6 * 3_600_000);
-  });
-
-  it("counts failed deploys against the change failure rate", () => {
-    const deploys = [
-      deploy("a", 1),
-      deploy("a", 2, { status: "failure" }),
-      deploy("b", 3, { status: "failure" }),
-      deploy("b", 4, { status: "cancelled" }),
-    ];
-
-    expect(changeFailureRate(deploys, now)).toBeCloseTo(2 / 3);
-    expect(changeFailureRate([], now)).toBeNull();
   });
 
   it("measures time to restore from the first failure to the next good deploy", () => {

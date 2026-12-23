@@ -1,6 +1,6 @@
-import type { Deploy, PullRequest, WorkflowRun } from "./model";
+import type { Deploy, PullRequest } from "./model";
 
-// The four DORA numbers over the payload, plus CI durations.
+// Lead time, time to restore, and how durations and recorded numbers read.
 
 const DAY = 86_400_000;
 
@@ -18,11 +18,6 @@ export function isFailed(deploy: Deploy): boolean {
 
 const within = (iso: string, days: number, now: Date) => Date.parse(iso) >= now.getTime() - days * DAY;
 
-/** Successful deploys per week over the last 28 days. */
-export function deploysPerWeek(deploys: readonly Deploy[], now = new Date()): number {
-  return deploys.filter((d) => d.status === "success" && within(d.at, 28, now)).length / 4;
-}
-
 /** Median ms from opening a PR to merging it, over the last 30 days. */
 export function prLeadTime(pulls: readonly PullRequest[], now = new Date()): number | null {
   return median(
@@ -30,12 +25,6 @@ export function prLeadTime(pulls: readonly PullRequest[], now = new Date()): num
       .filter((pr) => pr.mergedAt && within(pr.mergedAt, 30, now))
       .map((pr) => Date.parse(pr.mergedAt!) - Date.parse(pr.openedAt)),
   );
-}
-
-/** Share of the last 30 days' deploys that failed; null without deploys. */
-export function changeFailureRate(deploys: readonly Deploy[], now = new Date()): number | null {
-  const recent = deploys.filter((d) => d.status !== "cancelled" && within(d.at, 30, now));
-  return recent.length ? recent.filter(isFailed).length / recent.length : null;
 }
 
 /**
@@ -55,15 +44,6 @@ export function timeToRestore(deploys: readonly Deploy[], now = new Date()): num
     if (fix) restores.push(Date.parse(fix.at) - Date.parse(deploy.at));
   }
   return median(restores);
-}
-
-/** Median ms a workflow's completed runs took, from start to finish. */
-export function typicalDuration(runs: readonly WorkflowRun[]): number | null {
-  return median(
-    runs
-      .filter((run) => run.startedAt && run.completedAt)
-      .map((run) => Date.parse(run.completedAt!) - Date.parse(run.startedAt!)),
-  );
 }
 
 export function formatDuration(ms: number | null): string {
@@ -107,14 +87,3 @@ export function timeAgo(iso: string, now = new Date()): string {
   return `${Math.round(hours / 24)} d ago`;
 }
 
-/** Successful deploys of a component per UTC day over the last `days` days, oldest first. */
-export function dailyDeploys(deploys: readonly Deploy[], component: string, days = 30, now = new Date()): number[] {
-  const today = Math.floor(now.getTime() / DAY);
-  const counts = Array.from({ length: days }, () => 0);
-  for (const deploy of deploys) {
-    if (deploy.component !== component || deploy.status !== "success") continue;
-    const index = days - 1 - (today - Math.floor(Date.parse(deploy.at) / DAY));
-    if (index >= 0 && index < days) counts[index]++;
-  }
-  return counts;
-}

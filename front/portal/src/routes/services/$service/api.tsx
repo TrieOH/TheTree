@@ -1,6 +1,6 @@
 import { Drawer, cn } from "@trieoh/ui-solid";
 import { Link, createFileRoute, notFound, useLocation } from "@tanstack/solid-router";
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import BoxIcon from "~icons/lucide/box";
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 import ChevronIcon from "~icons/lucide/chevron-right";
@@ -153,11 +153,16 @@ function Reference(props: { api: ApiModel }) {
   };
   // A link to one endpoint or schema opens it, wherever it came from.
   createEffect(
-    () => location().hash,
-    (hash) => {
-      const op = operations().find((candidate) => operationAnchor(candidate) === hash);
-      const model = Object.keys(props.api.schemas).find((name) => schemaAnchor(name) === hash);
-      if (op) goTo(op);
+    () => {
+      const hash = location().hash;
+      return {
+        hash,
+        op: operations().find((candidate) => operationAnchor(candidate) === hash),
+        model: Object.keys(props.api.schemas).find((name) => schemaAnchor(name) === hash),
+      };
+    },
+    ({ hash, op, model }) => {
+      if (op) untrack(() => goTo(op));
       if (!model) return;
       openModel(model);
       requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));

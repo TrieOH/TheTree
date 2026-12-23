@@ -27,13 +27,13 @@ export function ServiceLanes(props: { services: readonly ServiceMetrics[] }) {
           Requests
         </span>
         <span role="columnheader" class="text-right">
-          5xx
+          Failed
         </span>
         <span role="columnheader" class="text-right">
-          p95
+          Slow calls
         </span>
         <span role="columnheader" class="text-right">
-          30-day success
+          Fine, 30 days
         </span>
       </div>
       <For each={props.services}>
@@ -75,7 +75,7 @@ export function ServiceLanes(props: { services: readonly ServiceMetrics[] }) {
                   fill
                   data={service.hourly}
                   height={30}
-                  color="var(--accent)"
+                  color={findService(service.id)?.color}
                   label={`${findService(service.id)?.name}: requests per hour, last 24 hours`}
                   valueFormatter={(value) => `${value} ${value === 1 ? "request" : "requests"}`}
                   class="flex-1"
@@ -87,10 +87,10 @@ export function ServiceLanes(props: { services: readonly ServiceMetrics[] }) {
                 </span>
               </span>
               <Stat label="Requests" value={service.requests24h === null ? "—" : formatCount(service.requests24h)} />
-              <Stat label="5xx" value={service.errors24h ?? "—"} warn={(service.errors24h ?? 0) > 0} />
-              <Stat label="p95" value={formatMs(service.p95Ms24h)} warn={(service.p95Ms24h ?? 0) > DEGRADED_P95_MS} />
+              <Stat label="Failed" value={service.errors24h ?? "—"} warn={(service.errors24h ?? 0) > 0} />
+              <Stat label="Slow calls" value={formatMs(service.p95Ms24h)} warn={(service.p95Ms24h ?? 0) > DEGRADED_P95_MS} />
               <Stat
-                label="30-day success"
+                label="Fine, 30 days"
                 value={formatPercent(service.successRate30d, 1)}
                 warn={service.successRate30d !== null && service.successRate30d < SUCCESS_TARGET}
               />

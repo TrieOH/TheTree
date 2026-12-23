@@ -1,4 +1,4 @@
-import type { AttentionItem } from "@/shared/ui/attention";
+import type { AttentionItem } from "@/shared/lib/attention";
 import type { CiRun, DeliveryPayload } from "./model";
 import { isSlowLastRun, stepLabel } from "./pipeline";
 import { componentName, laneOf, releaseName } from "./shipping";

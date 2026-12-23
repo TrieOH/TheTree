@@ -1,5 +1,5 @@
 import { findService, type ServiceId } from "@/features/catalog/services";
-import type { AttentionItem as Shared } from "@/shared/ui/attention";
+import type { AttentionItem as Shared } from "@/shared/lib/attention";
 import { summarize } from "./cold-starts";
 import { formatCount, formatMs, formatPercent } from "./format";
 import { DEGRADED_P95_MS, PLAN, type MetricsPayload, type Usage } from "./model";

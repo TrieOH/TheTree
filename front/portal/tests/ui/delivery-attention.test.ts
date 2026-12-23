@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { needsAttention } from "../../src/features/delivery/attention";
 import type { CiRun, CiStepStat, DeliveryPayload } from "../../src/features/delivery/model";
 import { pipelineNumbers, stepLabel } from "../../src/features/delivery/pipeline";
-import { groupReleases, releaseOutcome } from "../../src/features/delivery/releases";
 
 const now = new Date("2026-11-21T23:00:00Z");
 
@@ -156,40 +155,5 @@ describe("pipeline", () => {
     expect(numbers.tests).toEqual([{ mode: "short", pass: 132, fail: 0, skip: 85 }]);
     expect(numbers.slowTests.map((t) => t.test)).toEqual(["TestCreate"]);
     expect(numbers.other.map((m) => m.name)).toEqual(["build_cache_bytes"]);
-  });
-});
-
-describe("groupReleases", () => {
-  it("puts the runs of one merge together under its pull request's title", () => {
-    const sha = "f03a958";
-    const runs = [
-      run("identityx-ui/v0.10.0", "2026-11-21T20:34:22Z", 1),
-      run("informd/v0.14.0", "2026-11-21T20:25:07Z", 2),
-      run("identityx/v0.49.1", "2026-11-21T20:22:02Z", 2),
-      run("identityx/v0.49.0", "2026-11-21T20:18:01Z", 1, { status: "failure", stage: "checks" }),
-    ];
-    const tag = (name: string, commit: string, message: string) => ({
-      name,
-      component: name.split("/v")[0],
-      version: name.split("/")[1],
-      sha: commit,
-      message,
-      createdAt: "2026-11-21T20:00:00Z",
-    });
-    const releases = groupReleases({
-      ci: { runs, steps: [], metrics: [] },
-      tags: [
-        tag("identityx/v0.49.1", sha, "Merge pull request #138 from TrieOH/lib-go/fix/validator-first-use"),
-        tag("informd/v0.14.0", sha, "Merge pull request #138 from TrieOH/lib-go/fix/validator-first-use"),
-        tag("identityx/v0.49.0", "3e46a03", "fix(lib-go): rate limit by /64"),
-      ],
-      deploys: [{ component: "identityx-ui", tag: "identityx-ui/v0.10.0", sha, actor: "MintzyG", status: "success", at: "", runId: null }],
-      pulls: [{ number: 138, title: "Build the shared validator on first use", author: "MintzyG", state: "merged", draft: false, reviewState: null, openedAt: "", mergedAt: "" }],
-    });
-
-    expect(releases.map((r) => [r.title, r.pr, r.runs.map((x) => x.component), releaseOutcome(r)])).toEqual([
-      ["Build the shared validator on first use", 138, ["identityx", "informd", "identityx-ui"], "shipped"],
-      ["fix(lib-go): rate limit by /64", null, ["identityx"], "failed"],
-    ]);
   });
 });

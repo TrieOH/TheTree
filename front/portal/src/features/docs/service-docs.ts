@@ -107,14 +107,6 @@ export function groupsOf(service: ServiceId, audience: Audience): DocGroup[] {
   return groups;
 }
 
-/** The docs on either side of one, in the order the service's index lists them. */
-export function serviceNeighbours(doc: ServiceDoc): { previous?: ServiceDocLink; next?: ServiceDocLink } {
-  const service = doc.service as ServiceId;
-  const ordered = AUDIENCES.flatMap((audience) => groupsOf(service, audience.id).flatMap((group) => group.docs));
-  const at = ordered.findIndex((other) => other.slug === doc.slug);
-  return at < 0 ? {} : { previous: ordered[at - 1], next: ordered[at + 1] };
-}
-
 /** ADRs whose scope names the service, like `api/identityx` or `api/{payssage,univents}`. */
 export function decisionsFor(service: ServiceId): DocLink[] {
   return docsIn("decisions").filter((doc) => doc.meta.scope?.some((path) => path.toLowerCase().includes(service)));

@@ -100,11 +100,8 @@ export function AppShell(props: { children: JSX.Element }) {
   const location = useLocation();
   const path = () => location().pathname;
   const section = createMemo(() => sectionOf(path()), { name: "shell-section" });
+  // Pages lay out their own width and padding; the API viewer expects some.
   const api = () => /^\/services\/[^/]+\/api\/?$/.test(path());
-  // Pages lay out their own width and padding, up to the edges. These two still
-  // expect a column.
-  const column = () => (/^\/metrics\/?$/.test(path()) ? "max-w-[1040px]" : path().startsWith("/problems/") ? "max-w-[760px]" : null);
-
   return (
     <div class="min-h-dvh max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
       {/* Above the bottom bar, since the search opens from here and covers everything. */}
@@ -137,10 +134,8 @@ export function AppShell(props: { children: JSX.Element }) {
 
       <SectionBar path={path()} />
 
-      <main id="main-content" class={cn("min-w-0", api() ? "px-4 py-6 lg:p-0" : column() && "px-4 py-8 sm:px-8 lg:py-12")}>
-        <div class={cn("mx-auto w-full", column())}>
-          {props.children}
-        </div>
+      <main id="main-content" class={cn("min-w-0", api() && "px-4 py-6 lg:p-0")}>
+        {props.children}
       </main>
 
       {/* On a phone the sections sit under the thumb. */}

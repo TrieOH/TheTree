@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import { docsIn, findDoc, neighboursOf } from "../../src/features/docs/catalog";
 import {
   decisionsFor,
-  findServiceDoc,
   groupsOf,
   incidentsFor,
-  serviceNeighbours,
 } from "../../src/features/docs/service-docs";
 
 describe("docs catalog", () => {
@@ -46,14 +44,6 @@ describe("service docs", () => {
     expect(groups[0].name).toBe("Start here");
     expect(groups[0].docs.map((doc) => doc.slug)).toEqual(["overview", "concepts"]);
     expect(groups.every((group) => group.docs.every((doc) => doc.audience === "consumer"))).toBe(true);
-  });
-
-  it("pages through a service's docs in the order its index lists them", () => {
-    const concepts = findServiceDoc("identityx", "concepts")!;
-
-    expect(serviceNeighbours(concepts).previous?.slug).toBe("overview");
-    expect(serviceNeighbours(concepts).next?.slug).toBe("sessions-and-tokens");
-    expect(serviceNeighbours(findServiceDoc("identityx", "overview")!).previous).toBeUndefined();
   });
 
   it("finds the decisions and incidents that name a service", () => {

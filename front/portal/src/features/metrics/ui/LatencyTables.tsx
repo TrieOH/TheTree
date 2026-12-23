@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/solid-router";
-import { Meter, Table, type TableColumn } from "@trieoh/ui-solid";
+import { Meter, Table, cn, type TableColumn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import { findService, type ServiceId } from "@/features/catalog/services";
 import { findProblem } from "@/features/problems/model";
@@ -7,7 +7,7 @@ import { StatusPill } from "@/features/problems/ui/ProblemList";
 import { formatCount, formatMs } from "../format";
 import { DEGRADED_P95_MS, type EndpointStats, type ProblemStats } from "../model";
 
-// Slowest endpoints and top error types, on Metrics and on each service page.
+// Slowest endpoints and top error types.
 // Route templates and problem slugs only: never paths, messages or tenants.
 
 const empty = (text: string) => <p class="text-[13px] text-muted-foreground">{text}</p>;
@@ -27,13 +27,13 @@ function P95(props: { ms: number | null; scale: number }) {
     <div class="flex items-center gap-3">
       <Meter
         class="w-28 shrink-0 [&>div]:h-1.5"
-        ariaLabel="p95"
+        ariaLabel="Slow calls"
         value={props.ms ?? 0}
         max={props.scale}
         tone={(props.ms ?? 0) > DEGRADED_P95_MS ? "warning" : "accent"}
         markers={[{ value: DEGRADED_P95_MS, label: `Degraded above ${formatMs(DEGRADED_P95_MS)}` }]}
       />
-      <span class={(props.ms ?? 0) > DEGRADED_P95_MS ? "text-warn" : undefined}>{formatMs(props.ms)}</span>
+      <span class={cn("whitespace-nowrap", (props.ms ?? 0) > DEGRADED_P95_MS && "text-warn")}>{formatMs(props.ms)}</span>
     </div>
   );
 }
@@ -52,7 +52,7 @@ export function EndpointTable(props: { endpoints: EndpointStats[]; showService?:
       ),
     },
     ...(props.showService ? [serviceColumn<EndpointStats>()] : []),
-    { id: "p95", header: "p95, worst day", class: "tabular-nums", cell: (e) => <P95 ms={e.p95Ms} scale={scale()} /> },
+    { id: "p95", header: "Slow calls", class: "tabular-nums", cell: (e) => <P95 ms={e.p95Ms} scale={scale()} /> },
     {
       id: "requests",
       header: "Requests",
@@ -82,7 +82,7 @@ export function ProblemTable(props: { problems: ProblemStats[]; showService?: bo
   const columns = (): TableColumn<ProblemStats>[] => [
     {
       id: "problem",
-      header: "Problem",
+      header: "Error",
       class: "font-mono text-[12.5px]",
       cell: (problem) => (
         <Show when={problemSet(problem)} fallback={problem.problem}>
