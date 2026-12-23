@@ -20,6 +20,15 @@ ACTIONS='feat|fix|refactor|perf|style|docs|test|build|ci|chore|revert'
 # regex below — the message text is mandatory
 message=$(head -n 1 "$COMMIT_MSG_FILE" | sed -E 's/[[:space:]]+$//')
 
+# block AI/Claude attribution trailers or footers in commit messages
+if sed '/^#/d' "$COMMIT_MSG_FILE" | grep -Eiq '(co-authored-by:.*claude|noreply@anthropic\.com|generated with \[?claude)'; then
+    printf '\n'
+    printf '❌ Commit message contains Claude attribution.\n'
+    printf '   Remove any Co-Authored-By / Generated with Claude lines and try again.\n'
+    printf '\n'
+    exit 1
+fi
+
 # description (body below the subject) is capped at 250 chars — leading and
 # trailing blank lines don't count
 MAX_DESC=250
