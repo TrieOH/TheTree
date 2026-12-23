@@ -1,6 +1,7 @@
-import type { AttentionItem } from "@/shared/ui/attention";
-import { parseTag, type DeliveryPayload } from "./model";
+import type { AttentionItem } from "@/shared/lib/attention";
+import type { CiRun, DeliveryPayload } from "./model";
 import { isSlowLastRun, stepLabel } from "./pipeline";
+import { componentName, laneOf, releaseName } from "./shipping";
 import { formatStepTime, timeAgo } from "./stats";
 
 /** Which Delivery tab explains an item. */
@@ -14,6 +15,9 @@ export const REVIEW_WAIT_MS = 2 * DAY;
 const TAG_GRACE_MS = HOUR;
 const TAG_LOOKBACK_MS = 7 * DAY;
 
+/** The components deploy.yml runs for. A CLI or a Go module (`cli/go/wspr`) is only its tag. */
+const RELEASED = /^(pages\/)?[^/]+$/;
+
 const PIPELINE: Record<string, string> = { service: "service", front: "front", sdk: "SDK", pages: "Pages" };
 
 const days = (ms: number) => {
@@ -26,20 +30,23 @@ export function needsAttention(data: DeliveryPayload, now = new Date()): Attenti
   const items: AttentionItem<DeliveryTab>[] = [];
   const at = now.getTime();
 
-  // A component whose newest release run didn't ship. Runs are newest first.
+  // A component whose newest release run didn't ship. Runs are newest first,
+  // but running one again keeps its start, so of its tries the last one counts.
   const seen = new Set<string>();
-  for (const run of data.ci.runs) {
+  const lastTry = (run: CiRun) => !data.ci.runs.some((other) => other.runId === run.runId && other.attempt > run.attempt);
+  for (const run of data.ci.runs.filter(lastTry)) {
     if (seen.has(run.component)) continue;
     seen.add(run.component);
     if (run.status !== "failure") continue;
-    const version = parseTag(run.tag)?.version ?? run.tag;
     const where = run.stage === "publish" ? "failed while publishing" : `was blocked at ${run.stage}`;
     const when = run.startedAt ? ` ${timeAgo(run.startedAt, now)}` : "";
     items.push({
       id: `release-${run.component}`,
       tone: "destructive",
-      text: `${run.component} ${version} ${where}${when}, and nothing newer has shipped.`,
+      text: `${releaseName(run)} ${where}${when}, and nothing newer has shipped.`,
       tab: "releases",
+      service: laneOf(run.component)?.id,
+      ref: run.tag,
     });
   }
   for (const deploy of data.production) {
@@ -47,8 +54,10 @@ export function needsAttention(data: DeliveryPayload, now = new Date()): Attenti
     items.push({
       id: `deploy-${deploy.component}`,
       tone: "destructive",
-      text: `The last deploy of ${deploy.component} failed ${timeAgo(deploy.at, now)}.`,
+      text: `The last release of ${componentName(deploy.component)} failed ${timeAgo(deploy.at, now)}.`,
       tab: "production",
+      service: laneOf(deploy.component)?.id,
+      ref: deploy.tag,
     });
   }
 
@@ -59,12 +68,14 @@ export function needsAttention(data: DeliveryPayload, now = new Date()): Attenti
   const horizon = Math.max(at - TAG_LOOKBACK_MS, starts.length ? Math.min(...starts) : at);
   for (const tag of data.tags) {
     const created = Date.parse(tag.createdAt);
-    if (reported.has(tag.name) || created < horizon || at - created < TAG_GRACE_MS) continue;
+    if (!RELEASED.test(tag.component) || reported.has(tag.name) || created < horizon || at - created < TAG_GRACE_MS) continue;
     items.push({
       id: `tag-${tag.name}`,
       tone: "warning",
       text: `${tag.name} was tagged ${timeAgo(tag.createdAt, now)} but no release run reported back.`,
       tab: "releases",
+      service: laneOf(tag.component)?.id,
+      ref: tag.name,
     });
   }
 
@@ -107,6 +118,7 @@ export function needsAttention(data: DeliveryPayload, now = new Date()): Attenti
       tone: "warning",
       text: `#${pr.number} “${pr.title}” has waited ${days(waited)} for a review.`,
       tab: "pulls",
+      ref: String(pr.number),
     });
   }
 

@@ -73,7 +73,7 @@ export function OperationSection(props: {
   const showBody = createMemo<boolean>((was) => !!was || props.open, { name: "op-built" });
 
   return (
-    <article id={operationAnchor(props.op)} data-operation={props.op.id} class="scroll-mt-4 max-lg:scroll-mt-[108px]">
+    <article id={operationAnchor(props.op)} data-operation={props.op.id} class="scroll-mt-[calc(var(--shell)+1rem)] max-lg:scroll-mt-[108px]">
       <button
         type="button"
         aria-expanded={props.open ? "true" : "false"}

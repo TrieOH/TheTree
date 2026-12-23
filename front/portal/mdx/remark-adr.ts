@@ -94,7 +94,10 @@ function metaExport(meta: Record<string, MetaValue>): MdNode {
 }
 
 export function remarkAdr() {
-  return (tree: MdNode) => {
+  return (tree: MdNode, file: { path?: string }) => {
+    // A patch note's fields are read elsewhere, and its text may open with a
+    // list that looks like them.
+    if (file.path?.includes("/docs/patch-notes/")) return;
     const children = tree.children ?? [];
 
     if (children[0]?.type === "yaml") {

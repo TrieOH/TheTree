@@ -1,21 +1,22 @@
 import { Link, createFileRoute } from "@tanstack/solid-router";
-import { PageSection } from "@trieoh/ui-solid";
-import { For, Show, createMemo } from "solid-js";
-import { SERVICES, findService } from "@/features/catalog/services";
-import { docsIn } from "@/features/docs/catalog";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { readPullTitle } from "@/features/catalog/overview";
+import { findService, type ServiceId } from "@/features/catalog/services";
 import { loadDelivery } from "@/features/delivery/api";
 import type { DeliveryPayload } from "@/features/delivery/model";
-import { pullUrl } from "@/features/delivery/model";
-import { groupReleases, releaseOutcome } from "@/features/delivery/releases";
-import { timeAgo } from "@/features/delivery/stats";
+import { laneOf } from "@/features/delivery/shipping";
 import { loadIssues } from "@/features/issues/api";
 import { isOpen, type IssuesPayload } from "@/features/issues/model";
 import { loadMetrics } from "@/features/metrics/api";
 import type { MetricsPayload } from "@/features/metrics/model";
-import { StatusDot } from "@/widgets/shell/StatusDot";
+import { happenings, needsALook } from "@/features/today/model";
+import { Dial } from "@/features/today/ui/Dial";
+import { Feed } from "@/features/today/ui/Feed";
+import { localDay } from "@/shared/charts/days";
+import { TargetLink } from "@/shared/ui/target-link";
 
 export const Route = createFileRoute("/")({
-  // Home renders whatever loads; a source that fails just leaves its part out.
+  // Today renders whatever loads; a source that fails just leaves its part out.
   loader: async (): Promise<{
     issues: IssuesPayload | null;
     metrics: MetricsPayload | null;
@@ -28,196 +29,102 @@ export const Route = createFileRoute("/")({
     ]);
     return { issues, metrics, delivery };
   },
-  component: Home,
+  component: Today,
 });
 
-const external = { target: "_blank", rel: "noopener" } as const;
+/** Things that need a look before "show more". */
+const LISTED = 6;
 
-function Home() {
+function Today() {
   const data = Route.useLoaderData();
-  const onboarding = docsIn("onboarding").slice(0, 6);
-  const decisions = docsIn("decisions").slice(0, 3);
-  const status = (id: string) => data().metrics?.services.find((s) => s.id === id)?.status ?? "unknown";
-
-  // Only what's actually wrong: an urgent issue or a degraded API. Nothing otherwise.
-  const urgent = () => data().issues?.issues.filter((i) => isOpen(i) && i.priority === 1) ?? [];
-  const degraded = () => data().metrics?.services.filter((s) => s.status === "degraded") ?? [];
-  const shipped = createMemo(
-    () =>
-      data().delivery
-        ? groupReleases(data().delivery!)
-            .filter((r) => releaseOutcome(r) === "shipped")
-            .slice(0, 4)
-        : [],
-    { name: "home-shipped" },
+  const [only, setOnly] = createSignal<ServiceId | null>(null, { name: "today-only" });
+  const [all, setAll] = createSignal(false, { name: "today-all-looks" });
+  const looks = createMemo(() => needsALook(data().metrics, data().delivery).filter((l) => only() === null || l.service === only()), {
+    name: "today-looks",
+  });
+  const lately = createMemo(() => happenings(data()).filter((h) => only() === null || h.service === only()), { name: "today-lately" });
+  const mine = (service: string | null | undefined) => only() === null || service === only();
+  const counts = createMemo(
+    () => {
+      const { issues, delivery } = data();
+      const today = localDay(new Date());
+      return [
+        issues && {
+          to: "/issues",
+          count: issues.issues.filter((i) => isOpen(i) && i.priority === 1 && mine(i.service)).length,
+          one: "urgent issue",
+          many: "urgent issues",
+        },
+        delivery && {
+          to: "/shipping/pulls",
+          count: delivery.pulls.filter((p) => p.state === "open" && mine(laneOf(readPullTitle(p.title).scope ?? "")?.id)).length,
+          one: "pull request open",
+          many: "pull requests open",
+        },
+        delivery && {
+          to: "/shipping",
+          count: delivery.deploys.filter((d) => {
+            const lane = laneOf(d.component);
+            return lane && mine(lane.id) && localDay(new Date(d.at)) === today;
+          }).length,
+          one: "release today",
+          many: "releases today",
+        },
+      ].filter((c) => c !== null);
+    },
+    { name: "today-counts" },
   );
 
   return (
-    <>
-      <section class="mb-12">
-        <h1 class="font-heading text-[32px] font-semibold leading-tight tracking-tight">TheTree</h1>
-        <p class="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-muted-foreground">
-          TrieOH's monorepo: our products, the code they share and the pipeline that ships them. This portal is its
-          open, read-only side, for us and for anyone who wants to read along or contribute.
-        </p>
-
-        <Show when={urgent().length > 0 || degraded().length > 0}>
-          <ul class="mt-6 space-y-1.5 text-[13.5px]">
-            <For each={degraded()}>
-              {(s) => (
-                <li>
-                  <Link to="/services/$service" params={{ service: s.id }} class="inline-flex items-center gap-2 hover:underline">
-                    <StatusDot status="degraded" />
-                    {findService(s.id)?.name} is degraded right now.
-                  </Link>
-                </li>
-              )}
-            </For>
-            <For each={urgent()}>
-              {(issue) => (
-                <li>
-                  <Link to="/issues" class="inline-flex items-baseline gap-2 hover:underline">
-                    <span class="font-medium text-destructive dark:text-destructive-foreground">Urgent</span>
-                    {issue.title}
-                    <span class="font-mono text-[12px] text-muted-foreground">{issue.identifier}</span>
-                  </Link>
-                </li>
-              )}
-            </For>
-          </ul>
+    <div class="lg:grid lg:grid-cols-[468px_minmax(0,1fr)]">
+      <h1 class="sr-only">Today</h1>
+      <div class="px-4 pb-7 pt-3 sm:px-6 lg:sticky lg:top-14 lg:h-[calc(100dvh-3.5rem)] lg:overflow-y-auto lg:[scrollbar-width:thin]">
+        <Show when={data().metrics} fallback={<p class="py-10 text-center text-muted-foreground">Traffic can't be read right now.</p>}>
+          {(metrics) => <Dial services={metrics().services} only={only()} onOnly={setOnly} />}
         </Show>
-      </section>
-
-      <PageSection title="The products">
-        <ul class="divide-y divide-border border-y border-border">
-          <For each={SERVICES}>
-            {(service) => (
-              <li class="flex items-baseline gap-4 py-3.5">
-                <div class="min-w-0 flex-1">
-                  <Link
-                    to="/services/$service"
-                    params={{ service: service.id }}
-                    class="inline-flex items-center gap-2 font-medium hover:underline"
-                  >
-                    <StatusDot status={status(service.id)} />
-                    {service.name}
-                  </Link>
-                  <p class="mt-0.5 pl-3.5 text-[13.5px] text-muted-foreground">{service.description}</p>
-                </div>
-                <span class="flex shrink-0 gap-4 text-[13px] text-muted-foreground">
-                  <Link to="/services/$service/api" params={{ service: service.id }} class="hover:text-foreground hover:underline">
-                    API
-                  </Link>
-                  <Show when={service.front}>
-                    {(front) => (
-                      <a href={front()} {...external} class="hover:text-foreground hover:underline">
-                        App
-                      </a>
-                    )}
-                  </Show>
-                </span>
+        <ul class="mt-3 grid grid-cols-3 divide-x divide-border border-y border-border">
+          <For each={counts()} keyed={(count) => count.to}>
+            {(count) => (
+              <li>
+                <Link to={count().to as never} class="group block px-3 py-2.5 text-[13px] leading-snug text-muted-foreground">
+                  <b class="block font-heading text-[25px] font-semibold leading-tight tracking-[-0.04em] tabular-nums text-foreground group-hover:text-accent">
+                    {count().count}
+                  </b>
+                  {count().count === 1 ? count().one : count().many}
+                </Link>
               </li>
             )}
           </For>
         </ul>
-        <p class="mt-3 text-[13px] text-muted-foreground">
-          Every app signs in through IdentityX except WSPR, which has its own login, and Univents takes payments through Payssage.
-        </p>
-      </PageSection>
-
-      <PageSection
-        title="New here"
-        aside={
-          <Link to="/docs/$category" params={{ category: "onboarding" }} class="hover:underline">
-            All onboarding
-          </Link>
-        }
-      >
-        <ol class="space-y-3">
-          <For each={onboarding}>
-            {(doc, i) => (
-              <li class="flex gap-4">
-                <span class="w-5 shrink-0 pt-px text-right font-mono text-[12.5px] text-muted-foreground">{i() + 1}</span>
-                <span class="min-w-0">
-                  <Link
-                    to="/docs/$category/$slug"
-                    params={{ category: "onboarding", slug: doc.slug }}
-                    class="font-medium hover:underline"
-                  >
-                    {doc.meta.title}
-                  </Link>
-                  <Show when={doc.meta.summary}>
-                    <span class="block text-[13.5px] text-muted-foreground">{doc.meta.summary}</span>
-                  </Show>
-                </span>
-              </li>
-            )}
-          </For>
-        </ol>
-      </PageSection>
-
-      <div class="grid gap-x-12 sm:grid-cols-2">
-        <PageSection
-          title="Recently shipped"
-          aside={
-            <Link to="/delivery" class="hover:underline">
-              Delivery
-            </Link>
-          }
-        >
-          <Show when={shipped().length > 0} fallback={<p class="text-[13px] text-muted-foreground">Nothing recorded yet.</p>}>
-            <ul class="space-y-3">
-              <For each={shipped()}>
-                {(release) => (
-                  <li class="text-[13.5px]">
-                    <Show when={release.pr} fallback={<span class="font-medium">{release.title}</span>}>
-                      {(pr) => (
-                        <a href={pullUrl(pr())} {...external} class="font-medium hover:underline">
-                          {release.title}
-                        </a>
-                      )}
-                    </Show>
-                    <span class="block text-[12.5px] text-muted-foreground">
-                      {release.runs.length === 1 ? release.runs[0].component : `${release.runs.length} components`}
-                      <Show when={release.startedAt}>{(at) => <>, {timeAgo(at())}</>}</Show>
-                    </span>
+        <section class="mt-5">
+          <h2 class="mb-1 font-heading text-[19px] font-semibold tracking-[-0.03em]">Needs a look</h2>
+          <Show when={looks().length > 0} fallback={<p class="py-2 text-muted-foreground">All quiet.</p>}>
+            <ul class="divide-y divide-border">
+              <For each={looks().slice(0, all() ? undefined : LISTED)} keyed={(look) => look.id}>
+                {(look) => (
+                  <li>
+                    <TargetLink target={look().target} class="flex gap-2.5 py-2 leading-snug hover:text-accent">
+                      <i
+                        class="mt-[7px] size-2 shrink-0 rounded-full"
+                        style={{ "background-color": look().tone === "destructive" ? "var(--bad)" : "var(--warn)" }}
+                      />
+                      <span class="min-w-0 [overflow-wrap:anywhere]">{look().text}</span>
+                    </TargetLink>
                   </li>
                 )}
               </For>
             </ul>
+            <Show when={!all() && looks().length > LISTED}>
+              <button type="button" class="mt-1.5 font-medium text-accent hover:underline" onClick={() => setAll(true)}>
+                Show {looks().length - LISTED} more
+              </button>
+            </Show>
           </Show>
-        </PageSection>
-
-        <PageSection
-          title="Recently decided"
-          aside={
-            <Link to="/docs/$category" params={{ category: "decisions" }} class="hover:underline">
-              All decisions
-            </Link>
-          }
-        >
-          <ul class="space-y-3">
-            <For each={decisions}>
-              {(doc) => (
-                <li class="text-[13.5px]">
-                  <Link
-                    to="/docs/$category/$slug"
-                    params={{ category: "decisions", slug: doc.slug }}
-                    class="font-medium hover:underline"
-                  >
-                    {doc.meta.title}
-                  </Link>
-                  <span class="block text-[12.5px] text-muted-foreground">
-                    {doc.meta.number}
-                    <Show when={doc.meta.date}>, {doc.meta.date}</Show>
-                  </span>
-                </li>
-              )}
-            </For>
-          </ul>
-        </PageSection>
+        </section>
       </div>
-    </>
+      <div class="min-h-[calc(100dvh-3.5rem)] border-border bg-card max-lg:border-t lg:border-l">
+        <Feed title={only() ? `${findService(only()!)!.name} lately` : "What happened"} happenings={lately()} />
+      </div>
+    </div>
   );
 }
-

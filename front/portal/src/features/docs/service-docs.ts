@@ -1,6 +1,6 @@
 import type { Component } from "solid-js";
 import type { ServiceId } from "@/features/catalog/services";
-import { docsIn, type DocLink } from "./catalog";
+import { docsIn, repoPath, type DocLink } from "./catalog";
 import type { DocMeta } from "./types";
 
 // A service's own docs: docs/services/<service>/{consumer,maintainer}/*.md(x).
@@ -28,6 +28,8 @@ export interface ServiceDoc {
   audience: Audience;
   slug: string;
   meta: DocMeta;
+  /** Its path in the repo. */
+  file: string;
   load: Loader;
 }
 
@@ -58,6 +60,7 @@ const ALL: ServiceDoc[] = Object.entries(meta)
       audience: audience as Audience,
       slug: file.replace(/\.mdx?$/, "").toLowerCase(),
       meta: docMeta,
+      file: repoPath(path),
       load: content[path] as Loader,
     };
   })
@@ -88,6 +91,7 @@ const link = (doc: ServiceDoc): ServiceDocLink => ({
   audience: doc.audience,
   slug: doc.slug,
   meta: doc.meta,
+  file: doc.file,
 });
 
 /** One audience's docs under their groups, groups in the order their first doc is read. */
@@ -101,14 +105,6 @@ export function groupsOf(service: ServiceId, audience: Audience): DocGroup[] {
     else groups.push({ name, docs: [link(doc)] });
   }
   return groups;
-}
-
-/** The docs on either side of one, in the order the service's index lists them. */
-export function serviceNeighbours(doc: ServiceDoc): { previous?: ServiceDocLink; next?: ServiceDocLink } {
-  const service = doc.service as ServiceId;
-  const ordered = AUDIENCES.flatMap((audience) => groupsOf(service, audience.id).flatMap((group) => group.docs));
-  const at = ordered.findIndex((other) => other.slug === doc.slug);
-  return at < 0 ? {} : { previous: ordered[at - 1], next: ordered[at + 1] };
 }
 
 /** ADRs whose scope names the service, like `api/identityx` or `api/{payssage,univents}`. */

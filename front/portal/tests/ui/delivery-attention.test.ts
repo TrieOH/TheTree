@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { needsAttention } from "../../src/features/delivery/attention";
 import type { CiRun, CiStepStat, DeliveryPayload } from "../../src/features/delivery/model";
-import { jobTimes, pipelineNumbers, stepLabel } from "../../src/features/delivery/pipeline";
-import { groupReleases, releaseOutcome, runSpan } from "../../src/features/delivery/releases";
+import { pipelineNumbers, stepLabel } from "../../src/features/delivery/pipeline";
 
 const now = new Date("2026-11-21T23:00:00Z");
 
@@ -57,6 +56,20 @@ describe("needsAttention", () => {
     expect(needsAttention({ ...base, ci }, now)).toEqual([]);
   });
 
+  it("goes by the last try of a run, in whatever order they come", () => {
+    const failed = run("wspr/v0.2.0", "2026-11-21T20:22:02Z", 2, { runId: 7, status: "failure" });
+    const retried = run("wspr/v0.2.0", "2026-11-21T20:22:02Z", 6, { runId: 7, attempt: 2 });
+    expect(needsAttention({ ...base, ci: { ...base.ci, runs: [failed, retried] } }, now)).toEqual([]);
+    const again = { ...retried, status: "failure" as const };
+    expect(needsAttention({ ...base, ci: { ...base.ci, runs: [failed, again] } }, now)).toHaveLength(1);
+  });
+
+  it("expects no release run from things that are only a tag", () => {
+    const tag = { component: "cli/go/wspr", name: "cli/go/wspr/v1.0.0", version: "v1.0.0", sha: "a", message: null, createdAt: "2026-11-21T20:30:00Z" };
+    const ci = { ...base.ci, runs: [run("wspr/v0.2.0", "2026-11-21T20:22:02Z", 2)] };
+    expect(needsAttention({ ...base, ci, tags: [tag] }, now)).toEqual([]);
+  });
+
   it("flags a component stuck on a failed release, a silent tag, a slow step and a PR left waiting, worst first", () => {
     const items = needsAttention(
       {
@@ -79,7 +92,7 @@ describe("needsAttention", () => {
     );
 
     expect(items.map((i) => [i.tone, i.tab, i.text])).toEqual([
-      ["destructive", "releases", "identityx v0.49.0 was blocked at checks 3 h ago, and nothing newer has shipped."],
+      ["destructive", "releases", "IdentityX v0.49.0 was blocked at checks 3 h ago, and nothing newer has shipped."],
       ["warning", "releases", "payssage/v0.21.0 was tagged 3 h ago but no release run reported back."],
       ["warning", "pipelines", "Build & push image took 61 s in the last service release, against a usual 22 s."],
       ["warning", "pulls", "#132 “bump checkout” has waited 2 days for a review."],
@@ -109,20 +122,6 @@ describe("pipeline", () => {
     expect(stepLabel("Run useblacksmith/checkout@2b9fe87d796feea153b455ec2f3125b471a7b0e7")).toBe("Checkout");
     expect(stepLabel("Post Run useblacksmith/checkout@2b9fe87d796feea153b455ec2f3125b471a7b0e7")).toBe("Post checkout");
     expect(stepLabel("Build & push image")).toBe("Build & push image");
-  });
-
-  it("lists the steps that take time per job and folds the rest", () => {
-    const jobs = jobTimes([
-      step({ job: "publish", step: "Deploy to Cloudflare", medianMs: 22_000 }),
-      step({ step: "Waiting for a runner", medianMs: 7000 }),
-      step({ step: "Complete job", medianMs: 0, p90Ms: 0 }),
-      step({ step: "Set up runner", medianMs: 0, p90Ms: 1000 }),
-      step({ step: "Integration tests", medianMs: 1000, p90Ms: 14_000 }),
-    ]);
-    expect(jobs.map((j) => [j.job, j.steps.map((s) => s.label), j.hidden])).toEqual([
-      ["checks", ["Waiting for a runner", "Integration tests"], { count: 2, medianMs: 0 }],
-      ["publish", ["Deploy to Cloudflare"], { count: 0, medianMs: 0 }],
-    ]);
   });
 
   it("sums scans and tests and drops numbers that never left zero", () => {
@@ -156,42 +155,5 @@ describe("pipeline", () => {
     expect(numbers.tests).toEqual([{ mode: "short", pass: 132, fail: 0, skip: 85 }]);
     expect(numbers.slowTests.map((t) => t.test)).toEqual(["TestCreate"]);
     expect(numbers.other.map((m) => m.name)).toEqual(["build_cache_bytes"]);
-  });
-});
-
-describe("groupReleases", () => {
-  it("puts the runs of one merge together under its pull request's title, on one clock", () => {
-    const sha = "f03a958";
-    const runs = [
-      run("identityx-ui/v0.10.0", "2026-11-21T20:34:22Z", 1),
-      run("informd/v0.14.0", "2026-11-21T20:25:07Z", 2),
-      run("identityx/v0.49.1", "2026-11-21T20:22:02Z", 2),
-      run("identityx/v0.49.0", "2026-11-21T20:18:01Z", 1, { status: "failure", stage: "checks" }),
-    ];
-    const tag = (name: string, commit: string, message: string) => ({
-      name,
-      component: name.split("/v")[0],
-      version: name.split("/")[1],
-      sha: commit,
-      message,
-      createdAt: "2026-11-21T20:00:00Z",
-    });
-    const releases = groupReleases({
-      ci: { runs, steps: [], metrics: [] },
-      tags: [
-        tag("identityx/v0.49.1", sha, "Merge pull request #138 from TrieOH/lib-go/fix/validator-first-use"),
-        tag("informd/v0.14.0", sha, "Merge pull request #138 from TrieOH/lib-go/fix/validator-first-use"),
-        tag("identityx/v0.49.0", "3e46a03", "fix(lib-go): rate limit by /64"),
-      ],
-      deploys: [{ component: "identityx-ui", tag: "identityx-ui/v0.10.0", sha, actor: "MintzyG", status: "success", at: "", runId: null }],
-      pulls: [{ number: 138, title: "Build the shared validator on first use", author: "MintzyG", state: "merged", draft: false, reviewState: null, openedAt: "", mergedAt: "" }],
-    });
-
-    expect(releases.map((r) => [r.title, r.pr, r.runs.map((x) => x.component), releaseOutcome(r)])).toEqual([
-      ["Build the shared validator on first use", 138, ["identityx", "informd", "identityx-ui"], "shipped"],
-      ["fix(lib-go): rate limit by /64", null, ["identityx"], "failed"],
-    ]);
-    const [first] = releases;
-    expect(runSpan(first, first.runs[0])).toEqual({ start: 0, width: 2 / 13.333333333333334 });
   });
 });

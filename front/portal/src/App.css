@@ -35,6 +35,48 @@
 :root {
   --ok: var(--success);
   --warn: var(--warning);
+  --bad: var(--destructive-foreground);
+  /* The top header and the section header, both sticky on a wide screen. */
+  --shell: 6.5rem;
+  --svc-identityx: #ef9f62;
+  --svc-payssage: #f3d36b;
+  --svc-univents: #8db4f2;
+  --svc-informd: #74cf9f;
+  --svc-wspr: #ee7f9d;
+  --svc-shared: #7c8797;
+  /* Chart lines, quieter than --border. */
+  --grid: color-mix(in oklab, var(--border) 55%, transparent);
+  /* The dots of the paper the search tree grows on. */
+  --dots: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
+}
+
+/* The registry's light theme is gray; the portal's is near white, with ink and
+   accents dark enough for small text. The dark theme is the registry's. */
+:root.light {
+  --background: #fafaf9;
+  --foreground: #171f2d;
+  --card: #ffffff;
+  --card-foreground: #171f2d;
+  --popover: #ffffff;
+  --popover-foreground: #171f2d;
+  --muted: #eceff3;
+  --muted-foreground: #566274;
+  --border: #dce0e6;
+  --input: #acb5c2;
+  --accent: #ae4806;
+  --accent-foreground: #ffffff;
+  --ring: #ae4806;
+  --success: #17774a;
+  --warning: #9a5b00;
+  --destructive: #c22a3a;
+  --bad: var(--destructive);
+  --code-background: #eceff3;
+  --svc-identityx: #b3500b;
+  --svc-payssage: #8d6700;
+  --svc-univents: #3566bd;
+  --svc-informd: #1c7f4f;
+  --svc-wspr: #bd3560;
+  --svc-shared: #69747f;
 }
 
 @layer base {
@@ -164,4 +206,11 @@
   background: var(--background);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* The dots that travel along a line on the map. */
+@keyframes map-flow {
+  to {
+    stroke-dashoffset: -26.1;
+  }
 }

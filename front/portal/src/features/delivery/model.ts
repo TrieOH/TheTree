@@ -127,6 +127,4 @@ export function parseTag(name: string): { component: string; version: string } |
 export const REPO = "TrieOH/TheTree";
 export const runUrl = (id: number) => `https://github.com/${REPO}/actions/runs/${id}`;
 export const pullUrl = (number: number) => `https://github.com/${REPO}/pull/${number}`;
-// TrieOH ships tags, not GitHub releases, so a tag links to its tree.
-export const tagUrl = (name: string) => `https://github.com/${REPO}/tree/${name}`;
 export const commitUrl = (sha: string) => `https://github.com/${REPO}/commit/${sha}`;

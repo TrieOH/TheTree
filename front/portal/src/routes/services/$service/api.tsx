@@ -1,12 +1,12 @@
 import { Drawer, cn } from "@trieoh/ui-solid";
-import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { Link, createFileRoute, notFound, useLocation } from "@tanstack/solid-router";
+import { For, Show, createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import BoxIcon from "~icons/lucide/box";
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 import ChevronIcon from "~icons/lucide/chevron-right";
 import { findService } from "@/features/catalog/services";
 import { createFilter } from "@/features/api-reference/filter";
-import { loadApi, operationAnchor, schemaAnchor, tagAnchor, type ApiModel, type ApiOperation } from "@/features/api-reference/model";
+import { loadApi, openModel, operationAnchor, schemaAnchor, tagAnchor, type ApiModel, type ApiOperation } from "@/features/api-reference/model";
 import { ApiNav } from "@/features/api-reference/ui/ApiNav";
 import { Fold } from "@/features/api-reference/ui/Fold";
 import { METHOD_TEXT } from "@/features/api-reference/ui/MethodBadge";
@@ -49,6 +49,7 @@ const toggled = (set: ReadonlySet<string>, key: string, on = !set.has(key)) => {
 
 function Reference(props: { api: ApiModel }) {
   const data = Route.useLoaderData();
+  const location = useLocation();
   const filter = createFilter();
   const operations = createMemo(() => props.api.tags.flatMap((tag) => tag.operations));
   const [openOps, setOpenOps] = createSignal<ReadonlySet<string>>(new Set(), { name: "api-open-ops" });
@@ -150,6 +151,23 @@ function Reference(props: { api: ApiModel }) {
         ?.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }),
     );
   };
+  // A link to one endpoint or schema opens it, wherever it came from.
+  createEffect(
+    () => {
+      const hash = location().hash;
+      return {
+        hash,
+        op: operations().find((candidate) => operationAnchor(candidate) === hash),
+        model: Object.keys(props.api.schemas).find((name) => schemaAnchor(name) === hash),
+      };
+    },
+    ({ hash, op, model }) => {
+      if (op) untrack(() => goTo(op));
+      if (!model) return;
+      openModel(model);
+      requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ block: "start" }));
+    },
+  );
   const all = (open: boolean) => {
     if (open) setShutTags(new Set<string>());
     setOpenOps((set) => {
@@ -265,7 +283,7 @@ function Reference(props: { api: ApiModel }) {
                   <Fold open={shown() > 0}>
                     <section
                       id={tagAnchor(tag.name)}
-                      class={cn("flex scroll-mt-4 flex-col gap-0.5 pb-3.5 max-lg:scroll-mt-[108px]", !first() && "border-t border-border pt-3.5")}
+                      class={cn("flex scroll-mt-[calc(var(--shell)+1rem)] flex-col gap-0.5 pb-3.5 max-lg:scroll-mt-[108px]", !first() && "border-t border-border pt-3.5")}
                     >
                       <h2>
                         <button
@@ -324,11 +342,11 @@ function Reference(props: { api: ApiModel }) {
             </div>
           </Show>
 
-          <section id="models" class="flex scroll-mt-4 flex-col gap-2 max-lg:scroll-mt-[108px]">
+          <section id="models" class="flex scroll-mt-[calc(var(--shell)+1rem)] flex-col gap-2 max-lg:scroll-mt-[108px]">
             <h2 class="mb-1 font-heading text-[20px] font-semibold">Models</h2>
             <For each={Object.entries(props.api.schemas)}>
               {([name, node]) => (
-                <details id={schemaAnchor(name)} class="scroll-mt-4 rounded-xl border border-border max-lg:scroll-mt-[108px]">
+                <details id={schemaAnchor(name)} class="scroll-mt-[calc(var(--shell)+1rem)] rounded-xl border border-border max-lg:scroll-mt-[108px]">
                   <summary class="flex cursor-pointer items-center gap-2 px-3 py-2.5 font-mono text-[13px] font-medium hover:bg-foreground/5">
                     <BoxIcon aria-hidden="true" class="size-3.5 shrink-0 text-accent" />
                     {name}
@@ -351,7 +369,7 @@ function Reference(props: { api: ApiModel }) {
       <aside
         ref={(element) => (rail = element)}
         aria-label="Endpoints"
-        class="sticky top-0 hidden h-dvh flex-col self-start border-l border-border px-3.5 pb-4 pt-6 lg:flex"
+        class="sticky top-(--shell) hidden h-[calc(100dvh-var(--shell))] flex-col self-start border-l border-border px-3.5 pb-4 pt-6 lg:flex"
       >
         {nav(true)}
       </aside>

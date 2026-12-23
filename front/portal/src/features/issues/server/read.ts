@@ -5,6 +5,13 @@ import { serviceForProject } from "../model";
 // and Home all read. Open issues plus the last 30 days of completed ones is a
 // few hundred rows at most.
 
+// The portal is public, so issues labeled Security in Linear are left out here,
+// project counts included. They are still stored: without the row, a late
+// webhook from before the label could bring one back.
+const NOT_SECURITY = `NOT EXISTS (
+  SELECT 1 FROM json_each(i.labels) AS label WHERE lower(trim(label.value)) = 'security'
+)`;
+
 interface IssueRow {
   id: string;
   identifier: string;
@@ -40,8 +47,9 @@ export async function readIssues(db: D1Database, now = new Date()): Promise<Issu
       `SELECT i.id, i.identifier, i.title, i.state, i.state_type, i.priority, i.estimate, i.assignee,
               i.labels, p.name AS project, i.url, i.cycle_id, i.created_at, i.completed_at
        FROM issues i LEFT JOIN projects p ON p.id = i.project_id
-       WHERE i.state_type IN ('triage', 'backlog', 'unstarted', 'started')
-          OR (i.state_type = 'completed' AND i.completed_at >= ?)
+       WHERE (i.state_type IN ('triage', 'backlog', 'unstarted', 'started')
+          OR (i.state_type = 'completed' AND i.completed_at >= ?))
+         AND ${NOT_SECURITY}
        ORDER BY i.priority = 0, i.priority, i.updated_at DESC`,
     ).bind(since),
     db.prepare(
@@ -53,6 +61,7 @@ export async function readIssues(db: D1Database, now = new Date()): Promise<Issu
               COUNT(i.id) AS total,
               COALESCE(SUM(i.state_type = 'completed'), 0) AS done
        FROM projects p LEFT JOIN issues i ON i.project_id = p.id AND i.state_type != 'canceled'
+         AND ${NOT_SECURITY}
        WHERE p.state IS NULL OR p.state NOT IN ('completed', 'canceled')
        GROUP BY p.id ORDER BY p.target_date IS NULL, p.target_date, p.name`,
     ),
