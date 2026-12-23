@@ -66,7 +66,7 @@ function TabLink(props: { tab: Tab }) {
     <Show
       when={isExternal(props.tab.to)}
       fallback={
-        <Link to={props.tab.to as never} class={style()} aria-current={props.tab.active ? "page" : undefined}>
+        <Link to={props.tab.to as never} activeOptions={{ exact: true }} class={style()} aria-current={props.tab.active ? "page" : undefined}>
           {props.tab.label}
         </Link>
       }
@@ -99,9 +99,9 @@ function SectionBar(props: { path: string }) {
         aria-label="In this section"
         class="relative flex h-12 items-center gap-1 overflow-x-auto border-b border-border bg-background px-3 [scrollbar-width:none] sm:px-5 lg:sticky lg:top-14 lg:z-20"
       >
-        <For each={tabs().start}>{(tab) => <TabLink tab={tab} />}</For>
+        <For each={tabs().start} keyed={(tab) => tab.label}>{(tab) => <TabLink tab={tab()} />}</For>
         <span class="min-w-3 flex-1" />
-        <For each={tabs().end}>{(tab) => <TabLink tab={tab} />}</For>
+        <For each={tabs().end} keyed={(tab) => tab.label}>{(tab) => <TabLink tab={tab()} />}</For>
       </nav>
     </Show>
   );
@@ -111,10 +111,11 @@ export function AppShell(props: { children: JSX.Element }) {
   const location = useLocation();
   const path = () => location().pathname;
   const section = createMemo(() => sectionOf(path()), { name: "shell-section" });
-  // The API reference lays out its own columns, up to the edges.
-  const wide = () => /^\/services\/[^/]+\/api\/?$/.test(path());
+  const api = () => /^\/services\/[^/]+\/api\/?$/.test(path());
+  // These lay out their own width and padding, up to the edges.
+  const edge = () => /^\/(usage|services(\/[^/]+)?)\/?$/.test(path());
   // Dashboards compare across columns and need more room than reading pages.
-  const dashboard = () => /^\/(metrics|delivery|services\/[^/]+)\/?$/.test(path());
+  const dashboard = () => /^\/(metrics|delivery)\/?$/.test(path());
 
   return (
     <div class="min-h-dvh max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
@@ -146,8 +147,8 @@ export function AppShell(props: { children: JSX.Element }) {
 
       <SectionBar path={path()} />
 
-      <main id="main-content" class={cn("min-w-0", wide() ? "px-4 py-6 lg:p-0" : "px-4 py-8 sm:px-8 lg:py-12")}>
-        <div class={cn("mx-auto w-full", !wide() && (dashboard() ? "max-w-[1040px]" : "max-w-[760px]"))}>
+      <main id="main-content" class={cn("min-w-0", edge() ? "" : api() ? "px-4 py-6 lg:p-0" : "px-4 py-8 sm:px-8 lg:py-12")}>
+        <div class={cn("mx-auto w-full", !edge() && !api() && (dashboard() ? "max-w-[1040px]" : "max-w-[760px]"))}>
           {props.children}
         </div>
       </main>

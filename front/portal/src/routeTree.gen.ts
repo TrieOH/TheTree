@@ -13,8 +13,10 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DeliveryRouteImport } from './routes/delivery'
 import { Route as IssuesRouteImport } from './routes/issues'
 import { Route as MetricsRouteImport } from './routes/metrics'
+import { Route as UsageRouteImport } from './routes/usage'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsServicesRouteImport } from './routes/docs/services'
+import { Route as ServicesIndexRouteImport } from './routes/services/index'
 import { Route as DocsCategoryIndexRouteImport } from './routes/docs/$category/index'
 import { Route as DocsCategorySlugRouteImport } from './routes/docs/$category/$slug'
 import { Route as ProblemsSetIndexRouteImport } from './routes/problems/$set/index'
@@ -44,6 +46,11 @@ const MetricsRoute = MetricsRouteImport.update({
   path: '/metrics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UsageRoute = UsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsIndexRoute = DocsIndexRouteImport.update({
   id: '/docs/',
   path: '/docs/',
@@ -52,6 +59,11 @@ const DocsIndexRoute = DocsIndexRouteImport.update({
 const DocsServicesRoute = DocsServicesRouteImport.update({
   id: '/docs/services',
   path: '/docs/services',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServicesIndexRoute = ServicesIndexRouteImport.update({
+  id: '/services/',
+  path: '/services/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsCategoryIndexRoute = DocsCategoryIndexRouteImport.update({
@@ -101,8 +113,10 @@ export interface FileRoutesByFullPath {
   '/delivery': typeof DeliveryRoute
   '/issues': typeof IssuesRoute
   '/metrics': typeof MetricsRoute
+  '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
   '/docs/': typeof DocsIndexRoute
+  '/services/': typeof ServicesIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
   '/problems/$set/$slug': typeof ProblemsSetSlugRoute
   '/services/$service/api': typeof ServicesServiceApiRoute
@@ -117,8 +131,10 @@ export interface FileRoutesByTo {
   '/delivery': typeof DeliveryRoute
   '/issues': typeof IssuesRoute
   '/metrics': typeof MetricsRoute
+  '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
   '/docs': typeof DocsIndexRoute
+  '/services': typeof ServicesIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
   '/problems/$set/$slug': typeof ProblemsSetSlugRoute
   '/services/$service/api': typeof ServicesServiceApiRoute
@@ -134,8 +150,10 @@ export interface FileRoutesById {
   '/delivery': typeof DeliveryRoute
   '/issues': typeof IssuesRoute
   '/metrics': typeof MetricsRoute
+  '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
   '/docs/': typeof DocsIndexRoute
+  '/services/': typeof ServicesIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
   '/problems/$set/$slug': typeof ProblemsSetSlugRoute
   '/services/$service/api': typeof ServicesServiceApiRoute
@@ -152,8 +170,10 @@ export interface FileRouteTypes {
     | '/delivery'
     | '/issues'
     | '/metrics'
+    | '/usage'
     | '/docs/services'
     | '/docs/'
+    | '/services/'
     | '/docs/$category/$slug'
     | '/problems/$set/$slug'
     | '/services/$service/api'
@@ -168,8 +188,10 @@ export interface FileRouteTypes {
     | '/delivery'
     | '/issues'
     | '/metrics'
+    | '/usage'
     | '/docs/services'
     | '/docs'
+    | '/services'
     | '/docs/$category/$slug'
     | '/problems/$set/$slug'
     | '/services/$service/api'
@@ -184,8 +206,10 @@ export interface FileRouteTypes {
     | '/delivery'
     | '/issues'
     | '/metrics'
+    | '/usage'
     | '/docs/services'
     | '/docs/'
+    | '/services/'
     | '/docs/$category/$slug'
     | '/problems/$set/$slug'
     | '/services/$service/api'
@@ -201,8 +225,10 @@ export interface RootRouteChildren {
   DeliveryRoute: typeof DeliveryRoute
   IssuesRoute: typeof IssuesRoute
   MetricsRoute: typeof MetricsRoute
+  UsageRoute: typeof UsageRoute
   DocsServicesRoute: typeof DocsServicesRoute
   DocsIndexRoute: typeof DocsIndexRoute
+  ServicesIndexRoute: typeof ServicesIndexRoute
   DocsCategorySlugRoute: typeof DocsCategorySlugRoute
   ProblemsSetSlugRoute: typeof ProblemsSetSlugRoute
   ServicesServiceApiRoute: typeof ServicesServiceApiRoute
@@ -243,6 +269,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof MetricsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/usage': {
+      id: '/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof UsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/': {
       id: '/docs/'
       path: '/docs'
@@ -255,6 +288,13 @@ declare module '@tanstack/solid-router' {
       path: '/docs/services'
       fullPath: '/docs/services'
       preLoaderRoute: typeof DocsServicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/services/': {
+      id: '/services/'
+      path: '/services'
+      fullPath: '/services/'
+      preLoaderRoute: typeof ServicesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs/$category/': {
@@ -321,8 +361,10 @@ const rootRouteChildren: RootRouteChildren = {
   DeliveryRoute: DeliveryRoute,
   IssuesRoute: IssuesRoute,
   MetricsRoute: MetricsRoute,
+  UsageRoute: UsageRoute,
   DocsServicesRoute: DocsServicesRoute,
   DocsIndexRoute: DocsIndexRoute,
+  ServicesIndexRoute: ServicesIndexRoute,
   DocsCategorySlugRoute: DocsCategorySlugRoute,
   ProblemsSetSlugRoute: ProblemsSetSlugRoute,
   ServicesServiceApiRoute: ServicesServiceApiRoute,

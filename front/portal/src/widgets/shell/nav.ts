@@ -31,7 +31,7 @@ const FIRST = SERVICES[0].id;
 
 export const SECTIONS: readonly Section[] = [
   { id: "today", label: "Today", to: "/" },
-  { id: "services", label: "Services", to: `/services/${FIRST}` },
+  { id: "services", label: "Services", to: "/services" },
   { id: "api", label: "API", to: `/services/${FIRST}/api` },
   { id: "shipping", label: "Shipping", to: "/delivery" },
   { id: "issues", label: "Issues", to: "/issues" },
@@ -56,6 +56,7 @@ export function sectionOf(path: string): SectionId | null {
     case "services":
       return page === "api" ? "api" : page === "docs" ? "docs" : "services";
     case "metrics":
+    case "usage":
       return "services";
     case "problems":
       return "api";
@@ -79,8 +80,12 @@ export function tabsOf(path: string): SectionTabs {
   switch (sectionOf(path)) {
     case "services":
       return {
-        start: SERVICES.map((s) => link(s.name, `/services/${s.id}`, root === "services" && name === s.id)),
+        start: [
+          link("Map", "/services", root === "services" && !name),
+          ...SERVICES.map((s) => link(s.name, `/services/${s.id}`, root === "services" && name === s.id)),
+        ],
         end: [
+          link("Plan usage", "/usage", root === "usage"),
           link("Metrics", "/metrics", root === "metrics"),
           link("Grafana", "https://trieoh.grafana.net/d/trieoh-services"),
         ],

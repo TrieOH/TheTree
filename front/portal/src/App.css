@@ -37,6 +37,14 @@
   --warn: var(--warning);
   /* The top header and the section header, both sticky on a wide screen. */
   --shell: 6.5rem;
+  --svc-identityx: #ef9f62;
+  --svc-payssage: #f3d36b;
+  --svc-univents: #8db4f2;
+  --svc-informd: #74cf9f;
+  --svc-wspr: #ee7f9d;
+  --svc-shared: #7c8797;
+  /* Chart lines, quieter than --border. */
+  --grid: color-mix(in oklab, var(--border) 55%, transparent);
 }
 
 /* The registry's light theme is gray; the portal's is near white, with ink and
@@ -59,6 +67,12 @@
   --warning: #9a5b00;
   --destructive: #c22a3a;
   --code-background: #eceff3;
+  --svc-identityx: #b3500b;
+  --svc-payssage: #8d6700;
+  --svc-univents: #3566bd;
+  --svc-informd: #1c7f4f;
+  --svc-wspr: #bd3560;
+  --svc-shared: #69747f;
 }
 
 @layer base {
@@ -188,4 +202,11 @@
   background: var(--background);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* The dots that travel along a line on the map. */
+@keyframes map-flow {
+  to {
+    stroke-dashoffset: -26.1;
+  }
 }

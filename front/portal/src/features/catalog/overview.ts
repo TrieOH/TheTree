@@ -1,51 +1,71 @@
-import type { AttentionItem } from "@/shared/ui/attention";
-import { needsAttention as deliveryAttention } from "@/features/delivery/attention";
-import type { DeliveryPayload } from "@/features/delivery/model";
-import { needsAttention as metricsAttention } from "@/features/metrics/attention";
-import type { ColdStartDay, MetricsPayload } from "@/features/metrics/model";
-import type { Service } from "./services";
+import type { ApiModel } from "@/features/api-reference/model";
+import type { Deploy, PullRequest } from "@/features/delivery/model";
 
-// What a service's own page pulls out of the Metrics and Delivery payloads.
+// What the service page draws, worked out from the payloads.
 
-/** Which page explains an item on a service page. */
-export type OverviewSource = "metrics" | "delivery";
+const DAY = 86_400_000;
 
-/** The Metrics and Delivery items that are about this service, its front or its Workers. */
-export function serviceAttention(
-  service: Service,
-  metrics: MetricsPayload | null,
-  delivery: DeliveryPayload | null,
-  now = new Date(),
-): AttentionItem<OverviewSource>[] {
-  const id = service.id;
-  const workers = [service.analytics.apiWorker, service.analytics.frontWorker];
-  const mine = (itemId: string) =>
-    itemId.endsWith(`-${id}`) ||
-    itemId.endsWith(`-${id}-ui`) ||
-    itemId.startsWith(`slow-${id}-`) ||
-    itemId.startsWith(`tag-${id}/`) ||
-    itemId.startsWith(`tag-${id}-ui/`) ||
-    workers.some((script) => itemId === `worker-${script}`);
-  const items: AttentionItem<OverviewSource>[] = [
-    ...(metrics?.syncedAt ? metricsAttention(metrics, now) : []).filter((i) => mine(i.id)).map((i) => ({ ...i, tab: "metrics" as const })),
-    ...(delivery ? deliveryAttention(delivery, now) : []).filter((i) => mine(i.id)).map((i) => ({ ...i, tab: "delivery" as const })),
-  ];
-  return items.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "destructive" ? -1 : 1));
+/** `feat(payssage): add invoices` → scope `payssage`, text `Add invoices`. */
+export function readPullTitle(title: string): { type: string | null; scope: string | null; text: string } {
+  const match = /^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$/.exec(title);
+  const text = match ? match[3] : title;
+  return { type: match?.[1] ?? null, scope: match?.[2] ?? null, text: text.charAt(0).toUpperCase() + text.slice(1) };
 }
 
-export interface ColdStartBar {
-  /** YYYY-MM-DD */
+/** The newest pull requests merged for a service: its API, website or both. */
+export function mergedFor(pulls: readonly PullRequest[], service: string, limit = 5): PullRequest[] {
+  return pulls
+    .filter((pull) => {
+      const { type, scope } = readPullTitle(pull.title);
+      return pull.mergedAt && type !== "docs" && (scope === service || scope === `${service}-ui`);
+    })
+    .sort((a, b) => Date.parse(b.mergedAt!) - Date.parse(a.mergedAt!))
+    .slice(0, limit);
+}
+
+export interface ReleaseDay {
+  /** YYYY-MM-DD, UTC like the rest of the metrics. */
   day: string;
-  count: number;
-  failed: number;
+  /** Oldest first. */
+  deploys: Deploy[];
 }
 
-/** One bar per UTC day over the last `days` days, oldest first; days without starts are zero. */
-export function coldStartDays(rows: readonly ColdStartDay[], service: string, days = 30, now = new Date()): ColdStartBar[] {
+/** One entry per UTC day over the last `days` days, oldest first. */
+export function releaseDays(deploys: readonly Deploy[], days = 30, now = new Date()): ReleaseDay[] {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return Array.from({ length: days }, (_, i) => {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1 - i)));
-    const day = date.toISOString().slice(0, 10);
-    const row = rows.find((r) => r.service === service && r.day === day);
-    return { day, count: row?.count ?? 0, failed: row?.failed ?? 0 };
+    const day = new Date(today - (days - 1 - i) * DAY).toISOString().slice(0, 10);
+    return { day, deploys: deploys.filter((d) => d.at.startsWith(day)).sort((a, b) => a.at.localeCompare(b.at)) };
   });
+}
+
+export interface ApiArea {
+  tag: string;
+  label: string;
+  count: number;
+}
+
+const AREA_LABEL: Record<string, string> = {
+  apikeys: "API keys",
+  authn: "Sign-in",
+  oauth: "OAuth",
+  oauthproviders: "OAuth providers",
+  orgs: "Organizations",
+  tos: "Terms of service",
+  ws: "Live updates",
+};
+
+/** The API's tags as areas, biggest first, named for people. */
+export function apiAreas(model: Pick<ApiModel, "tags">): ApiArea[] {
+  return model.tags
+    .filter((tag) => tag.operations.length > 0)
+    .map((tag) => {
+      const words = tag.name.replace(/[_-]+/g, " ");
+      return {
+        tag: tag.name,
+        label: AREA_LABEL[tag.name.toLowerCase()] ?? words.charAt(0).toUpperCase() + words.slice(1),
+        count: tag.operations.length,
+      };
+    })
+    .sort((a, b) => b.count - a.count);
 }

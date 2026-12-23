@@ -12,6 +12,10 @@ export interface Service {
   /** Its website, when it has one. */
   front?: string;
   dir: string;
+  /** Its color everywhere in the portal; a CSS variable, since light and dark differ. */
+  color: string;
+  /** What it does for the others and needs from them, in a sentence. */
+  role: string;
   /** Where the analytics come from (never called directly). */
   analytics: {
     /** Cloudflare zone holding the API host. */
@@ -32,6 +36,8 @@ export const SERVICES: readonly Service[] = [
     apiUrl: "https://api.identityx.trieoh.com",
     front: "https://identityx.com.br",
     dir: "api/identityx",
+    color: "var(--svc-identityx)",
+    role: "Signs people in for Univents, Payssage and Informd.",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
       apiHost: "api.identityx.trieoh.com",
@@ -47,6 +53,8 @@ export const SERVICES: readonly Service[] = [
     apiUrl: "https://api.payssage.trieoh.com",
     front: "https://payssage.trieoh.com",
     dir: "api/payssage",
+    color: "var(--svc-payssage)",
+    role: "Takes payments for Univents, and signs people in through IdentityX.",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
       apiHost: "api.payssage.trieoh.com",
@@ -62,6 +70,8 @@ export const SERVICES: readonly Service[] = [
     apiUrl: "https://api.univents.com.br",
     front: "https://univents.com.br",
     dir: "api/univents",
+    color: "var(--svc-univents)",
+    role: "Signs people in through IdentityX, and takes payments through Payssage.",
     analytics: {
       zoneId: "d9faa8d4b3c1255a18993cd7aea4732f",
       apiHost: "api.univents.com.br",
@@ -77,6 +87,8 @@ export const SERVICES: readonly Service[] = [
     apiUrl: "https://api.informd.trieoh.com",
     front: "https://informd.trieoh.com",
     dir: "api/informd",
+    color: "var(--svc-informd)",
+    role: "Signs people in through IdentityX, and gets its secrets from WSPR.",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
       apiHost: "api.informd.trieoh.com",
@@ -91,6 +103,8 @@ export const SERVICES: readonly Service[] = [
     description: "Keeps the services' secrets and hands them over when they start.",
     apiUrl: "https://api.wspr.trieoh.com",
     dir: "api/wspr",
+    color: "var(--svc-wspr)",
+    role: "Keeps passwords and keys, and hands them over when a service starts.",
     analytics: {
       zoneId: "6fa6890c8818fbdec24d20546ab06f08",
       apiHost: "api.wspr.trieoh.com",
@@ -99,6 +113,9 @@ export const SERVICES: readonly Service[] = [
     },
   },
 ];
+
+/** Everything without a service of its own: shared code, CI, the portal. */
+export const SHARED_COLOR = "var(--svc-shared)";
 
 export function findService(id: string): Service | undefined {
   return SERVICES.find((service) => service.id === id);
