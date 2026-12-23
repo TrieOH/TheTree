@@ -15,6 +15,7 @@ import (
 	"payssage/ports"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -29,6 +30,9 @@ type Deps struct {
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
 	TestMode   bool // allows the /testmode routes
+	// Tx opens the transactions multi-step writes run in; threaded
+	// from boot, no package-level runner.
+	Tx database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -150,9 +154,8 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, errs.ErrProviderNotImplemented
 	}
 
-	id := uuid.NewV7()
-	intent := &models.Intent{
-		ID:            id,
+	intent, reused, err := o.openIntent(ctx, models.Intent{
+		ID:            uuid.NewV7(),
 		WalletID:      wallet.ID,
 		SellerID:      seller.ID,
 		CollectorID:   collectorID,
@@ -161,22 +164,25 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		Sandbox:       wallet.Sandbox,
 		Provider:      seller.Provider,
 		Status:        models.IntentStatusPending,
+		ProviderData:  json.RawMessage(`{}`), // the column is NOT NULL
 		Metadata:      payload.Metadata,
 		ExternalID:    payload.ExternalID,
 		ExternalGroup: payload.ExternalGroup,
-	}
-
-	// Save the intent before charging, so a charge never exists without its
-	// intent: the payment webhook finds it, and nothing is lost if the
-	// update below fails.
-	_, err = o.Intents.Create(ctx, *intent)
+	})
 	if err != nil {
 		return nil, err
+	}
+	if reused && !awaitsProvider(intent) {
+		return intent, nil
 	}
 
 	err = provider.Checkout(ctx, intent, payload.CheckoutData)
 	if err != nil {
-		o.failCheckout(ctx, intent, err)
+		// The earlier attempt of a reused intent may have charged, whatever
+		// this one's answer, so that intent stays open.
+		if !reused {
+			o.failCheckout(ctx, intent, err)
+		}
 		return nil, err
 	}
 
@@ -193,17 +199,69 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	return updated, nil
 }
 
+// openIntent saves the intent to charge. It is saved before charging, so a
+// charge never exists without its intent: the payment webhook finds it, and
+// nothing is lost if the update after the charge fails.
+//
+// A caller that retries a checkout sends the same external id. When the
+// wallet has an intent for it that is still open or paid, that one is
+// returned (reused) instead of a second one, which would be charged again.
+// A failed, rejected, cancelled or refunded one doesn't count, so the order
+// can be paid again.
+func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *models.Intent, reused bool, err error) {
+	if intent.ExternalID == nil || *intent.ExternalID == "" {
+		created, err := o.Intents.Create(ctx, intent)
+		return created, false, err
+	}
+
+	var opened *models.Intent
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		// Two simultaneous checkouts of one order take turns here, so the
+		// second sees the first's intent.
+		err := o.Intents.LockExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		if err != nil {
+			return err
+		}
+		opened, err = o.Intents.GetActiveByExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		if errors.Is(err, database.ErrNotFound) {
+			opened, err = o.Intents.Create(ctx, intent)
+			return err
+		}
+		reused = true
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+
+	if reused && (opened.SellerID != intent.SellerID || opened.AmountCents != intent.AmountCents || opened.Currency != intent.Currency) {
+		return nil, false, &errs.ExternalIDInUseError{IntentID: opened.ID}
+	}
+	return opened, reused, nil
+}
+
+// awaitsProvider reports whether a saved intent has no payment on record: its
+// checkout is still running, or its answer was lost. Charging it again is
+// safe, because the provider's idempotency key is the intent's id: a payment
+// it already made is answered again, not made twice.
+func awaitsProvider(intent *models.Intent) bool {
+	var data struct {
+		TransactionID string `json:"transaction_id"`
+	}
+	_ = json.Unmarshal(intent.ProviderData, &data)
+	return intent.Status == models.IntentStatusPending && data.TransactionID == ""
+}
+
 // failCheckout marks a saved intent failed when its checkout surely created
 // no payment. When the outcome is unknown (the request never got an answer,
 // or the provider answered 5xx) the intent stays pending: the provider may
-// have charged, and the payment webhook settles it.
+// have charged, and the payment webhook or a retry settles it.
 func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, cause error) {
 	var perr *errs.ProviderError
 	if errors.Is(cause, errs.ErrProviderRequestFailed) || (errors.As(cause, &perr) && perr.Status >= 500) {
 		return
 	}
-	intent.Status = models.IntentStatusFailed
-	_, err := o.Intents.Update(context.WithoutCancel(ctx), *intent)
+	err := o.Intents.FailUncharged(context.WithoutCancel(ctx), intent.ID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error marking intent failed",
 			slog.String("intent_id", intent.ID.String()),
@@ -354,7 +412,7 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, errs.ErrProviderNotImplemented
 	}
 
-	err = provider.Refund(ctx, intent)
+	refund, err := provider.Refund(ctx, intent)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error refunding payment",
 			slog.String("provider", intent.Provider),
@@ -364,12 +422,9 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	updated, err := o.Intents.Update(ctx, *intent)
-	if err != nil {
-		return nil, err
-	}
-
-	return updated, nil
+	// Only the refund's fields: the payment.refunded webhook may have
+	// updated the intent since it was read above.
+	return o.Intents.MergeProviderData(ctx, intent.ID, refund)
 }
 
 // TestmodeRefundIntent simulates a provider refund (only when TestMode is on, and

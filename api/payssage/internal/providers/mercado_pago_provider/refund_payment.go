@@ -16,32 +16,32 @@ import (
 // Refund fully reverses an approved MercadoPago payment (full refund only —
 // no amount, v1). The intent's Status stays `succeeded` on success: the
 // payment.refunded webhook is what flips it (webhook-only confirmation,
-// mirroring approval, D3). The refund id/status lands in provider_data for
-// observability (and for the fee-on-refund verification, R1).
-func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
+// mirroring approval, D3). The refund id/status it returns is merged into
+// provider_data for observability (and for the fee-on-refund verification, R1).
+func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawMessage, error) {
 	var providerData models.MercadoPagoIntentData
 	err := json.Unmarshal(intent.ProviderData, &providerData)
 	if err != nil {
-		return fmt.Errorf("error mapping mercadopago provider data: %w", err)
+		return nil, fmt.Errorf("error mapping mercadopago provider data: %w", err)
 	}
 	if providerData.TransactionID == "" {
-		return errs.ErrNoTransactionToRefund
+		return nil, errs.ErrNoTransactionToRefund
 	}
 
 	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
 	if err != nil {
-		return fmt.Errorf("resolve seller: %w", err)
+		return nil, fmt.Errorf("resolve seller: %w", err)
 	}
 	if seller.RevokedAt != nil {
-		return &errs.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
+		return nil, &errs.SellerRevokedError{SellerID: seller.ID, Op: "refund"}
 	}
 
 	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if accessToken == "" {
-		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
+		return nil, fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
 
 	var mpResp struct {
@@ -58,11 +58,11 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
 		p.baseURL+"/v1/payments/"+providerData.TransactionID+"/refunds", map[string]any{}, &mpResp, &mpErr)
 	if err != nil {
-		return fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
+		return nil, fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
 
 	if resp.IsStatusFailure() {
-		return mapMPError(ctx, "refund payment", resp.StatusCode(), resp.ResultError(),
+		return nil, mapMPError(ctx, "refund payment", resp.StatusCode(), resp.ResultError(),
 			slog.String("intent_id", intent.ID.String()),
 			slog.String("payment_id", providerData.TransactionID),
 		)
@@ -79,27 +79,20 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) error {
 
 	// The refund POST returns the refund object; the payment itself is still
 	// `approved` until MP processes it (the payment.refunded webhook follows).
-	refundID := strconv.FormatInt(mpResp.ID, 10)
-	providerData.RefundID = &refundID
+	refund := map[string]any{"refund_id": strconv.FormatInt(mpResp.ID, 10)}
 	if mpResp.Status != "" {
-		status := mpResp.Status
-		providerData.RefundStatus = &status
+		refund["refund_status"] = mpResp.Status
 	}
 	if mpResp.StatusDetail != "" {
-		detail := mpResp.StatusDetail
-		providerData.RefundStatusDetail = &detail
+		refund["refund_status_detail"] = mpResp.StatusDetail
 	}
 	if mpResp.Amount != 0 {
-		cents := int64(math.Round(mpResp.Amount * 100))
-		providerData.RefundAmountCents = &cents
+		refund["refund_amount_cents"] = int64(math.Round(mpResp.Amount * 100))
 	}
 
-	providerDataBytes, err := json.Marshal(&providerData)
+	patch, err := json.Marshal(refund)
 	if err != nil {
-		return fmt.Errorf("marshal provider data: %w", err)
+		return nil, fmt.Errorf("marshal refund data: %w", err)
 	}
-	intent.ProviderData = providerDataBytes
-	// Intent status intentionally untouched — the webhook confirms (D3/D-2).
-
-	return nil
+	return patch, nil
 }

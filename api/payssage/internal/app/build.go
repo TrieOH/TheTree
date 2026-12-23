@@ -83,6 +83,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			intents.NewHandlers(intents.New(intents.Deps{
 				Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
 				Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
+				Tx: d.Tx,
 			})),
 			oauth.NewHandlers(oauth.New(oauth.Deps{
 				Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,

@@ -2,6 +2,7 @@ package intents
 
 import (
 	"context"
+	"encoding/json"
 	"payssage/errs"
 	"payssage/internal/sqlc"
 	"payssage/models"
@@ -92,6 +93,19 @@ func (repo *Repo) GetByProviderTransactionID(ctx context.Context, provider strin
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 
+func (repo *Repo) LockExternalID(ctx context.Context, walletID uuid.UUID, externalID string) error {
+	return repo.dbe(repo.db(ctx).LockIntentExternalID(ctx, walletID.String()+":"+externalID))
+}
+
+func (repo *Repo) GetActiveByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).GetActiveIntentByExternalID(ctx, sqlc.GetActiveIntentByExternalIDParams{WalletID: walletID, ExternalID: externalID})
+	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) FailUncharged(ctx context.Context, id uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).FailUnchargedIntent(ctx, id))
+}
+
 func (repo *Repo) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByOrg(ctx, &orgID)
 	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
@@ -105,6 +119,11 @@ func (repo *Repo) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.
 func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByWallet(ctx, walletID)
 	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) MergeProviderData(ctx context.Context, id uuid.UUID, patch json.RawMessage) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).MergeIntentProviderData(ctx, sqlc.MergeIntentProviderDataParams{ID: id, Patch: patch})
+	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 
 func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.Intent, error) {
