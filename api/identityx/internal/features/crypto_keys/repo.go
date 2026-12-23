@@ -31,7 +31,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapKeys(src sqlc.CryptoKey) models.CryptoKey {
@@ -125,14 +124,11 @@ func (repo *Repo) ListActive(ctx context.Context) ([]models.CryptoKey, error) {
 	return database.Many(sqlcKeys, err, repo.dbe, mapKeys)
 }
 
-// SweepAllRetiring retires every scope's keys whose grace period has
-// elapsed, and reports how many it retired.
 func (repo *Repo) SweepAllRetiring(ctx context.Context, before time.Time) (int64, error) {
 	n, err := repo.db(ctx).SweepAllRetiringCryptoKeys(ctx, &before)
 	return n, repo.dbe(err)
 }
 
-// QueueListActive is ListActive in a batch: it fills out when the batch runs.
 func (repo *Repo) QueueListActive(b *pgx.Batch, out *[]models.CryptoKey) {
 	b.Queue(sqlc.ListActiveCryptoKeys).Query(func(rows pgx.Rows) error {
 		keys, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sqlc.CryptoKey])
@@ -141,7 +137,6 @@ func (repo *Repo) QueueListActive(b *pgx.Batch, out *[]models.CryptoKey) {
 	})
 }
 
-// QueueSweepAllRetiring is SweepAllRetiring in a batch.
 func (repo *Repo) QueueSweepAllRetiring(b *pgx.Batch, before time.Time, swept *int64) {
 	b.Queue(sqlc.SweepAllRetiringCryptoKeys, &before).Exec(func(ct pgconn.CommandTag) error {
 		*swept = ct.RowsAffected()

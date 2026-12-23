@@ -22,7 +22,11 @@ type InvitationRepo interface {
 	ExpireStaleForProjectEmail(ctx context.Context, projectID uuid.UUID, email string) ([]uuid.UUID, error)
 	RevokeForProject(ctx context.Context, id, projectID uuid.UUID) (*models.Invitation, error)
 	ResendForProject(ctx context.Context, id, projectID uuid.UUID, tokenHash string, expiresAt time.Time) (*models.Invitation, error)
+	// Accept atomically transitions an unexpired pending invitation to accepted;
+	// returns not-found if already responded to or expired.
 	Accept(ctx context.Context, id, acceptedBy uuid.UUID) (*models.Invitation, error)
+	// Decline atomically transitions an unexpired pending invitation to declined;
+	// returns not-found if already responded to or expired.
 	Decline(ctx context.Context, id uuid.UUID) (*models.Invitation, error)
 	ListPendingForEmail(ctx context.Context, email string) ([]models.PendingInvitationTarget, error)
 	ExpirePending(ctx context.Context) ([]models.ExpiredInvitation, error)

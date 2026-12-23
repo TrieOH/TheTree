@@ -26,10 +26,8 @@ var passwordSetupAllowlist = []string{
 	"postRefresh",
 }
 
-// passwordChecker answers whether the actor has a password now.
 type passwordChecker func(ctx context.Context, actorID uuid.UUID) (bool, error)
 
-// actorHasPassword is the gate's re-check against the actor row.
 func actorHasPassword(actors ports.ActorRepo) passwordChecker {
 	return func(ctx context.Context, actorID uuid.UUID) (bool, error) {
 		actor, err := actors.GetByID(ctx, actorID)

@@ -86,10 +86,8 @@ func Build(cfg config.Config) backend.BuildFunc {
 			ResetTTL:  cfg.EmailResetTokenTTL,
 		})
 
-		// The Key-lifecycle module owns provisioning, rotation and
-		// retirement of every scope's keys: KeyLifetime stamps the expiry,
-		// RefreshTokenLifetime is the retiring grace period,
-		// RotateKeysJobDuration the proactive lead window and job interval.
+		// Breaks the init cycle: keysMgr must start before tokensMgr is created,
+		// but keysMgr's onChange hook invalidates tokensMgr's key cache.
 		var tokensMgrRef atomic.Pointer[tokens.Manager]
 		announce := announceJWKSChange(d.Jobs)
 		keysMgr := keys.NewManager(cryptoKeysRepo, projectsRepo, keys.Config{
@@ -104,10 +102,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 			announce(ctx)
 		}), keys.WithTx(d.Tx))
 
-		// Jobs are served before the keys are checked: a key EnsureAll
-		// creates or rotates at boot is announced through a job, and an
-		// enqueue before Serve is dropped, which left the Worker's cached
-		// JWKS without the new key.
+		// Jobs are served before keysMgr.Start: a key created or rotated at
+		// boot is announced through a job, and an enqueue before Serve is
+		// dropped, which left the Worker's cached JWKS without the new key.
 		dns := domains.NewDoH(cfg.DomainDoHURL)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{

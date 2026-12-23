@@ -45,5 +45,5 @@ const (
 type TosAcceptanceWithActor struct {
 	TosAcceptance
 
-	ActorEmail *string `json:"actor_email,omitempty"` // only on the admin listing
+	ActorEmail *string `json:"actor_email,omitempty"`
 }

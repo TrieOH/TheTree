@@ -28,7 +28,6 @@ type SendInvitationEmailArgs struct {
 
 func (SendInvitationEmailArgs) Kind() string { return "invitation.send" }
 
-// InvitationData holds the template variables for invitation emails.
 type InvitationData struct {
 	ActionURL     string
 	TargetName    string
@@ -48,8 +47,6 @@ func InvitationURL(appURL, rawToken string) string {
 	return strings.TrimRight(appURL, "/") + "/invite?token=" + url.QueryEscape(rawToken)
 }
 
-// RenderInvitation renders the built-in platform invitation template for the
-// given job args.
 func RenderInvitation(args SendInvitationEmailArgs) (subject, body string, err error) {
 	appName := args.AppName
 	if appName == "" {

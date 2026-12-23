@@ -18,14 +18,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// ActionTokenConfig carries the per-purpose lifetimes of single-use action
-// tokens. Resolved once at construction (wire time), exactly like Config.
+// ActionTokenConfig carries the per-purpose lifetimes of single-use action tokens.
 type ActionTokenConfig struct {
-	VerifyTTL time.Duration // email verification links
-	ResetTTL  time.Duration // password reset links
+	VerifyTTL time.Duration
+	ResetTTL  time.Duration
 }
 
-// ActionTokenOption configures an ActionTokenManager at construction.
 type ActionTokenOption func(*ActionTokenManager)
 
 // WithActionTokenClock overrides the ActionTokenManager's clock, so tests
@@ -34,12 +32,9 @@ func WithActionTokenClock(now func() time.Time) ActionTokenOption {
 	return func(m *ActionTokenManager) { m.now = now }
 }
 
-// ActionTokenManager owns the single-use token lifecycle: minting (sign +
-// persist the anti-replay record), redeeming (purpose scope + consume),
-// and sweeping expired records. emails.Sender crosses it to mint the link
-// tokens, authn crosses it to redeem them, and the cleanup job crosses it
-// to keep the anti-replay table bounded. The HMAC secret, the anti-replay
-// repo, and the purpose→TTL policy live here — not in the callers.
+// ActionTokenManager owns the single-use action-token lifecycle: minting (sign
+// + persist anti-replay record), redeeming (purpose scope + consume), and
+// sweeping expired records.
 type ActionTokenManager struct {
 	actionTokens ports.ActionTokenRepo
 	hmacSecret   []byte
@@ -162,8 +157,6 @@ func (m *ActionTokenManager) DeleteExpired(ctx context.Context) error {
 	return m.actionTokens.DeleteExpired(ctx)
 }
 
-// ttlFor resolves the lifetime for a purpose from the construction-time
-// config. An unknown purpose is a programming error, not a runtime one.
 func (m *ActionTokenManager) ttlFor(purpose models.ActionTokenPurpose) (time.Duration, error) {
 	switch purpose {
 	case models.EmailVerifyActionTokenPurpose:

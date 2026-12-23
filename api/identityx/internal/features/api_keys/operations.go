@@ -1,5 +1,3 @@
-// Package api_keys is the api keys feature: its repo, handlers and
-// operations. Build wires it.
 package api_keys
 
 import (
@@ -33,11 +31,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// Authenticate resolves a raw API key into the caller's identity: parse,
-// prefix lookup, HMAC verification, expiry and actor resolution all happen
-// here, behind the same seam the minting side (Create) crosses. The auth
-// middleware calls this instead of reaching into the repos, so key
-// verification and key minting live in one module.
 func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.Identity, error) {
 	apiKey, actor, err := o.verify(ctx, rawKey)
 	if err != nil {
@@ -111,7 +104,6 @@ func (o *Operations) verify(ctx context.Context, rawKey string) (*models.APIKey,
 	return apiKey, actor, nil
 }
 
-// CreateAPIKey mints a key through Create; an omitted name or env is empty.
 func (o *Operations) CreateAPIKey(ctx context.Context, subjectID *uuid.UUID, name, env *string, expiresAt *time.Time, projectID uuid.UUID) (*models.CreateAPIKeyResponse, error) {
 	key, raw, err := o.Create(ctx, models.CreateAPIKeyInput{
 		SubjectID: subjectID,
@@ -204,10 +196,6 @@ func (o *Operations) createInternal(ctx context.Context, project models.Project,
 		return nil, nil, err
 	}
 
-	// Every mint crosses the Access-check seam, self-bound or not: minting
-	// a key for a project demands the caller hold at least admin on it.
-	// CheckProject's org fallback already admits org owners with no
-	// project_members row, so no legitimate path is lost.
 	err = o.Authz.CheckProject(ctx, project.ID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, nil, err

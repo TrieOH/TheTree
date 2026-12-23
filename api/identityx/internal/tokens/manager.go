@@ -1,9 +1,6 @@
-// Package tokens owns the token lifecycle for IdentityX: opening,
-// verifying, minting, rotating, and revoking signed tokens at one
-// interface. The auth middleware (verify), login and OAuth callback
-// (mint), refresh (rotate), and logout (revoke) cross the same seam, so
-// key resolution, blacklist shaping, and entry reasons live in one module
-// instead of being re-derived per caller.
+// Package tokens owns JWT access/refresh tokens (Manager) and single-use HMAC
+// action tokens (ActionTokenManager): minting, verification, rotation, and
+// revocation.
 package tokens
 
 import (
@@ -30,16 +27,13 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// Config carries the token-policy knobs the Manager needs. Resolved once
-// at construction (wire time), not read from the environment per call.
 type Config struct {
 	Issuer     string
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
-	Vault      *crypto.Vault // opens the signing keys
+	Vault      *crypto.Vault
 }
 
-// Option configures a Manager at construction.
 type Option func(*Manager)
 
 // WithClock overrides the Manager's clock, so tests can pin exact token
@@ -124,7 +118,10 @@ func (m *Manager) InvalidateKeyCache() {
 	m.keyCacheMu.Unlock()
 }
 
-// verifyParser is immutable and safe for concurrent use across Verify calls.
+// verifyParser disables built-in claims validation so Verify can check exp
+// against m.now() before key lookup (returning ErrTokenExpired instead of
+// ErrSigningKeyRetired for expired tokens) and enforce required fields in
+// requireShape.
 var verifyParser = jwt.NewParser(
 	jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
 	jwt.WithoutClaimsValidation(),
@@ -132,12 +129,7 @@ var verifyParser = jwt.NewParser(
 
 // Verify opens tokenStr, resolves the signing key by kid (revoked keys are
 // rejected), verifies the signature, and rejects blacklisted tokens and
-// tokens signed before their actor's sessions were ended. The parsed
-// claims are populated into claims.
-//
-// Parsing, expiry check, key resolution, signature verification, and kind
-// validation happen in a single jwt.Parser pass so the JWT payload is only
-// decoded once per request.
+// tokens signed before their actor's sessions were ended.
 func (m *Manager) Verify(ctx context.Context, tokenStr string, claims jwt.Claims) error {
 	wrapped := &verifyClaims{Claims: claims}
 	var keyFuncErr error
@@ -512,8 +504,6 @@ func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) ([]map[string]
 	return jwks, nil
 }
 
-// tokenEntry shapes the blacklist entry that revokes a token. The reason
-// distinguishes rotation ("refresh") from logout ("logout").
 func (m *Manager) tokenEntry(claims any, target, reason string) models.BlacklistEntry {
 	switch c := claims.(type) {
 	case *models.RefreshClaims:

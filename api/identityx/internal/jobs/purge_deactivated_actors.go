@@ -10,14 +10,13 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// PurgeDeactivatedActorsArgs triggers the daily LGPD permanent purge of
-// accounts whose 30-day deactivation grace window has expired.
 type PurgeDeactivatedActorsArgs struct{}
 
 func (PurgeDeactivatedActorsArgs) Kind() string { return "purge_deactivated_actors" }
 
-// PurgeDeactivatedActorsWorker permanently deletes deactivated actors past the
-// 30-day grace period along with their paused personal projects.
+// PurgeDeactivatedActorsWorker runs the daily LGPD purge, permanently deleting
+// deactivated actors past the 30-day grace window and their paused personal
+// projects.
 type PurgeDeactivatedActorsWorker struct {
 	q  *sqlc.Queries
 	tx database.TxRunner

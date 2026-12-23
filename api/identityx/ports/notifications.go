@@ -12,6 +12,7 @@ type NotificationRepo interface {
 	CountUnreadForActor(ctx context.Context, actorID uuid.UUID) (int, error)
 	MarkRead(ctx context.Context, id, actorID uuid.UUID) (*models.Notification, error)
 	MarkAllRead(ctx context.Context, actorID uuid.UUID) error
+	// ResolveByReference sets payload.status on matching notifications and marks them read.
 	ResolveByReference(ctx context.Context, kind string, referenceID uuid.UUID, status string) error
 	ExistsForActorAndReference(ctx context.Context, actorID uuid.UUID, kind string, referenceID uuid.UUID) (bool, error)
 }

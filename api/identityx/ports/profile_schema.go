@@ -6,8 +6,7 @@ import (
 	"uuid"
 )
 
-// ProfileSchemaRepo handles profile schema management across scopes
-// ('actor' or 'organization'). When projectID is nil, the schema is the
+// ProfileSchemaRepo persists profile schemas. A nil projectID is the
 // platform-wide default for that scope.
 type ProfileSchemaRepo interface {
 	Get(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error)

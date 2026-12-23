@@ -17,13 +17,10 @@ import (
 //go:embed organization_profile.schema.json
 var embeddedOrgProfileSchema []byte
 
-// EmbeddedOrganizationProfileSchema returns the embedded organization profile
-// JSON Schema document.
 func EmbeddedOrganizationProfileSchema() json.RawMessage {
 	return json.RawMessage(embeddedOrgProfileSchema)
 }
 
-// OrganizationSchema is the row the embedded organization schema is kept in.
 func OrganizationSchema() models.ProjectProfileSchema {
 	return organizationSchema(EmbeddedOrganizationProfileSchema())
 }
@@ -54,8 +51,6 @@ func (o *Operations) SyncOrganizationSchemaWith(ctx context.Context, rawSchema j
 	return o.MigrateOrgProfiles(ctx, active, behind)
 }
 
-// MigrateOrgProfiles moves the organization profiles behind the active schema
-// to it, and purges their cached reads.
 func (o *Operations) MigrateOrgProfiles(ctx context.Context, active *models.ProjectProfileSchema, behind []models.OrganizationProfile) error {
 	if len(behind) == 0 {
 		return nil
@@ -104,13 +99,11 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 		return profile, nil
 	}
 
-	// fast path: document already validates against the active schema
 	err := jsonschema.Validate(schema.Schema, profile.Profile)
 	if err == nil {
 		return o.Profiles.SetOrgMigrationState(ctx, profile.OrganizationID, schema.Version, false)
 	}
 
-	// auto-migrate: drop forbidden fields, re-validate, and persist
 	pruned, perr := pruneToSchema(schema.Schema, profile.Profile)
 	if perr == nil {
 		verr := jsonschema.Validate(schema.Schema, pruned)
@@ -124,7 +117,6 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 		}
 	}
 
-	// cannot auto-migrate: keep version and flag outdated
 	if profile.Outdated {
 		return profile, nil
 	}

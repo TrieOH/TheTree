@@ -1,5 +1,3 @@
-// Package profile_schemas is the profile schemas feature: its repo, handlers
-// and operations. Build wires it.
 package profile_schemas
 
 import (
@@ -23,15 +21,13 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// GetSchema returns the active profile schema for the scope. Public read:
-// schemas shape public profiles, so anyone may fetch them.
+// GetSchema returns the actor profile schema (active or inactive) for the
+// scope. Public read: schemas shape public profiles, so anyone may fetch them.
 func (o *Operations) GetSchema(ctx context.Context, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
 	return o.Schemas.Get(ctx, models.ProfileSchemaScopeActor, projectID)
 }
 
 func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
-	// Platform schema: a platform-scoped write, so it is gated on the
-	// caller's platform role rather than a project membership.
 	if payload.ProjectID == nil {
 		err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
 		if err != nil {
@@ -58,7 +54,6 @@ func (o *Operations) UpsertSchema(ctx context.Context, payload models.UpsertProf
 	})
 }
 
-// GetPlatformProfileSchema reads the platform's profile schema.
 func (o *Operations) GetPlatformProfileSchema(ctx context.Context) (*models.ProjectProfileSchema, error) {
 	schema, err := o.GetSchema(ctx, nil)
 	if err != nil {
@@ -68,7 +63,6 @@ func (o *Operations) GetPlatformProfileSchema(ctx context.Context) (*models.Proj
 	return schema, nil
 }
 
-// GetProjectProfileSchema reads a project's profile schema.
 func (o *Operations) GetProjectProfileSchema(ctx context.Context, projectID uuid.UUID) (*models.ProjectProfileSchema, error) {
 	schema, err := o.GetSchema(ctx, &projectID)
 	if err != nil {
@@ -78,8 +72,6 @@ func (o *Operations) GetProjectProfileSchema(ctx context.Context, projectID uuid
 	return schema, nil
 }
 
-// UpsertPlatformProfileSchema writes the platform's profile schema and
-// purges the platform schema and platform profiles' cached reads.
 func (o *Operations) UpsertPlatformProfileSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
 	payload.ProjectID = nil
 	schema, err := o.UpsertSchema(ctx, payload)
@@ -90,8 +82,6 @@ func (o *Operations) UpsertPlatformProfileSchema(ctx context.Context, payload mo
 	return schema, nil
 }
 
-// UpsertProjectProfileSchema writes a project's profile schema and purges
-// that project's cached schema and profile reads.
 func (o *Operations) UpsertProjectProfileSchema(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
 	schema, err := o.UpsertSchema(ctx, payload)
 	if err != nil {

@@ -1,17 +1,11 @@
-// Package keys owns the key lifecycle for IdentityX: every scope — the
-// platform, or a Project — always has an active signing (Ed25519) key
-// with a real lifetime. The Token-lifecycle
-// module verifies against keys but never creates them; projects,
-// organizations, boot, and the periodic rotation worker all cross this
-// seam instead of reaching into the repo.
+// Package keys owns signing-key provisioning, proactive rotation, and
+// retirement for every scope (the platform and each Project).
 //
 // Ensure is idempotent and self-healing: it creates missing keys, rotates
-// keys that are expired or carry no expiry (the legacy provisioning path
-// stamped NULL), and sweeps retiring keys once their grace period has
-// passed. Rotation is proactive — a key is replaced when it has at most
-// one worker interval of life left — and a rotation's retire and create
-// are one transaction, so there is never a window with no valid active
-// key. A unique index allows one active key per scope and type.
+// keys that are expired or carry no expiry (legacy NULL), and sweeps retiring
+// keys once their grace period has passed. Rotation replaces a key when it has
+// at most one RotateInterval of life left, retiring and creating in one
+// transaction so there is never a window without an active key.
 package keys
 
 import (
@@ -54,7 +48,6 @@ type Manager struct {
 	tx       database.TxRunner
 }
 
-// Option configures a Manager at construction.
 type Option func(*Manager)
 
 // WithClock overrides the Manager's clock so tests can pin rotation
@@ -324,8 +317,6 @@ func scopeOf(scope *uuid.UUID) uuid.UUID {
 	return *scope
 }
 
-// notify tells the OnChange hook that keys were created, rotated or
-// retired, so copies of the public keys held elsewhere can be dropped.
 func (m *Manager) notify(ctx context.Context) {
 	if m.onChange != nil {
 		m.onChange(ctx)
@@ -345,8 +336,6 @@ func (m *Manager) needsRotation(key *models.CryptoKey, now time.Time) bool {
 	return !now.Add(m.cfg.RotateInterval).Before(*key.ExpiresAt)
 }
 
-// create persists pair as the scope's fresh active key of the type,
-// stamped with the configured lifetime.
 func (m *Manager) create(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, pair *crypto.KeyPair, now time.Time) error {
 	expires := new(now.Add(m.cfg.KeyLifetime))
 	_, err := m.keys.Create(ctx, scope, pair, string(t), expires)

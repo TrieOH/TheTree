@@ -60,7 +60,6 @@ func schemaCacheKey(scope models.ProfileSchemaScope, projectID *uuid.UUID) schem
 	return schemaKey{scope: normalizeScope(scope), projectID: id}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (r *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, r.q) }
 
 func mapProfileSchema(src sqlc.ProjectProfileSchema) models.ProjectProfileSchema {
@@ -75,12 +74,13 @@ func mapProfileSchema(src sqlc.ProjectProfileSchema) models.ProjectProfileSchema
 	}
 }
 
-// mapUpsertedProfileSchema maps the versioned upsert's result row. The two
-// sqlc types share an identical shape, so a plain conversion suffices.
 func mapUpsertedProfileSchema(src sqlc.UpsertProfileSchemaRow) models.ProjectProfileSchema {
 	return mapProfileSchema(sqlc.ProjectProfileSchema(src))
 }
 
+// Get caches both hits and ErrNotFound misses for schemaCacheTTL in process
+// memory, returning a shallow copy on hit. Writes update the cache immediately
+// (not transaction-aware).
 func (r *Repo) Get(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
 	scope = normalizeScope(scope)
 	key := schemaCacheKey(scope, projectID)
@@ -134,7 +134,6 @@ func (r *Repo) Upsert(ctx context.Context, schema models.ProjectProfileSchema) (
 	return mapped, nil
 }
 
-// QueueUpsert is Upsert in a batch.
 func (r *Repo) QueueUpsert(b *pgx.Batch, schema models.ProjectProfileSchema, out *models.ProjectProfileSchema) {
 	scope := normalizeScope(schema.Scope)
 	args := []any{string(scope), schema.ProjectID, schema.Schema, schema.Active}
@@ -149,7 +148,6 @@ func (r *Repo) QueueUpsert(b *pgx.Batch, schema models.ProjectProfileSchema, out
 	})
 }
 
-// remember caches a schema just written.
 func (r *Repo) remember(schema models.ProjectProfileSchema) {
 	r.mu.Lock()
 	r.cache[schemaCacheKey(schema.Scope, schema.ProjectID)] = cachedSchema{schema: &schema, expiresAt: time.Now().Add(schemaCacheTTL)}

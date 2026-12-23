@@ -6,26 +6,21 @@ import (
 	"uuid"
 )
 
-// ProfileRepo handles actor and organization profile CRUD. The profile is a
-// JSONB document validated against a JSON Schema. Each profile carries the
-// schema version it was validated against plus an outdated flag.
 type ProfileRepo interface {
 	Get(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile, error)
-	// GetPlatform returns a platform-scoped actor's profile if visible to caller
-	// in a single SQL statement.
+	// GetPlatform returns a platform-scoped actor's profile if visible to caller,
+	// or ErrProfileNotFound when missing or private.
 	GetPlatform(ctx context.Context, actorID uuid.UUID, caller models.ProfileCaller) (*models.ActorProfile, error)
-	// GetProject returns a project-scoped actor's profile if visible to caller
-	// in a single SQL statement.
+	// GetProject returns a project-scoped actor's profile if visible to caller,
+	// or ErrProfileNotFound when missing or private.
 	GetProject(ctx context.Context, projectID, actorID uuid.UUID, caller models.ProfileCaller) (*models.ActorProfile, error)
 	// GetByHandle resolves a profile by handle across actors and organizations,
-	// applying the optional organization filter and caller visibility check in
-	// a single SQL statement.
+	// applying the optional organization filter and caller visibility check.
 	GetByHandle(ctx context.Context, handle string, organization *bool, caller models.ProfileCaller) (*models.HandleProfile, error)
 	// ListPublicOrgProjectsByHandle returns an organization's public project
 	// DTOs when the handle resolves to a non-deleted organization visible to
 	// callerID (public or member).
 	ListPublicOrgProjectsByHandle(ctx context.Context, handle string, callerID *uuid.UUID) (*models.PublicOrgProjects, error)
-	// HandleExists reports whether any profile currently claims handle.
 	HandleExists(ctx context.Context, handle string) (bool, error)
 	Upsert(ctx context.Context, profile models.ActorProfile) (*models.ActorProfile, error)
 	// SetMigrationState bumps the schema version pointer or toggles the

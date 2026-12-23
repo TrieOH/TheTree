@@ -1,6 +1,6 @@
-// Package emails owns the verify/reset email concern end to end: the
-// baked-in default templates, template rendering and mandate validation,
-// the single-use action token lifecycle, and the async send job payload.
+// Package emails owns IdentityX's email templates, rendering and validation,
+// and async send job payloads/dispatchers (verify, password reset, email
+// change, invitations, and ToS updates).
 package emails
 
 import (
@@ -163,8 +163,8 @@ func Validate(t Template) error {
 	return nil
 }
 
-// sentinelData renders a template with realistic values so conditional
-// template logic (e.g. {{if .ProjectName}}) does not hide the ActionURL.
+// sentinelData provides non-empty sample values so Validate exercises
+// conditional branches when rendering.
 func sentinelData() Data {
 	return Data{
 		ActionURL:     "https://example.com/auth/verify?token=__SENTINEL__",

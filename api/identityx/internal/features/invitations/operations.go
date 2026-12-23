@@ -1,5 +1,3 @@
-// Package invitations is the invitations feature: its repo, handlers and
-// operations. Build wires it.
 package invitations
 
 import (
@@ -28,9 +26,7 @@ import (
 )
 
 const (
-	// InvitationTTL is how long an invitation stays valid before expiring.
-	InvitationTTL = 7 * 24 * time.Hour
-	// MaxPendingInvitations caps concurrent pending invitations per target.
+	InvitationTTL         = 7 * 24 * time.Hour
 	MaxPendingInvitations = 50
 	invitationTokenBytes  = 32
 
@@ -90,7 +86,6 @@ func GenerateToken() (raw, hash string, err error) {
 	return raw, HashToken(raw), nil
 }
 
-// HashToken returns the hex-encoded SHA-256 digest of a raw invitation token.
 func HashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])

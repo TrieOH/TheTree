@@ -1,13 +1,3 @@
-// Package tos is the tos feature: its repo, handlers and operations. Build
-// wires it.
-//
-// The repo persists the terms-of-service documents and their consent
-// ledger; the handlers serve the versioned document (get/post/put) and the
-// consent ledger (accept/list).
-//
-// The operations own the project terms-of-service concern: versioned
-// documents, the consent ledger, registration gating, and the
-// change-notification flow.
 package tos
 
 import (
@@ -45,9 +35,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// authorizeAdmin gates a write on the authenticated actor holding an
-// admin or owner role on the project; unknown projects surface as 404
-// (CheckProject passes the project lookup through).
 func (o *Operations) authorizeAdmin(ctx context.Context, projectID uuid.UUID) error {
 	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 }
@@ -78,12 +65,9 @@ func (o *Operations) GetProjectTos(ctx context.Context, projectID uuid.UUID) (*m
 	return tos, nil
 }
 
-// PostProjectTos introduces a project's first terms (v1). This is the v0 → v1
-// migration the service performs on a live product: every existing user is
-// notified exactly like on any later update, they simply migrate from "no
-// terms" to v1, and their silence until the effective date is consent by
-// continued use. Creating when terms already exist is a conflict — use
-// Update.
+// PostProjectTos introduces a project's first terms (v1). Existing users are
+// notified just like on later updates, migrating from no terms to v1.
+// Creating when terms already exist is a conflict — use PutProjectTos.
 func (o *Operations) PostProjectTos(ctx context.Context, projectID uuid.UUID, content string) (*models.TermsOfService, error) {
 	err := o.authorizeAdmin(ctx, projectID)
 	if err != nil {
@@ -147,13 +131,6 @@ func (o *Operations) PutProjectTos(ctx context.Context, projectID uuid.UUID, con
 	return tos, nil
 }
 
-// Accept records the caller's explicit agreement to the current version —
-// the clickwrap path for existing users re-affirming after an update.
-// Courts enforce clickwrap consent, not silence; the ledger row is the
-// LGPD art. 8 §2 proof artifact. Accepting a version already accepted is
-// idempotent.
-// PostTosAcceptance records the caller's acceptance of the project's
-// current terms, as the accept route answers it.
 func (o *Operations) PostTosAcceptance(ctx context.Context, projectID uuid.UUID) (*models.TosAcceptanceWithActor, error) {
 	acceptance, err := o.Accept(ctx, projectID)
 	if err != nil {
@@ -162,6 +139,9 @@ func (o *Operations) PostTosAcceptance(ctx context.Context, projectID uuid.UUID)
 	return &models.TosAcceptanceWithActor{TosAcceptance: *acceptance}, nil
 }
 
+// Accept records the caller's explicit clickwrap agreement to the current
+// version (LGPD art. 8 §2 proof artifact). Idempotent for a version already
+// accepted.
 func (o *Operations) Accept(ctx context.Context, projectID uuid.UUID) (*models.TosAcceptance, error) {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
