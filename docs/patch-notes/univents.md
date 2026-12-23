@@ -1,5 +1,19 @@
 # Univents
 
+## Clearer check-ins and team invites
+
+- **Date:** 2026-12-23
+- **Tag:** univents/v0.31.0
+- **Type:** improved
+- **For:** users, developers
+
+Running your event with a team is now a little easier.
+
+- **Check-in times you can trust**: each attendee keeps the time they first arrived, even if their badge is scanned again.
+- **Clearer help when adding your team**: if someone doesn't have a Univents account yet, we now tell you, so you can ask them to sign up first.
+
+For developers: the attendance list now includes `updated_at`, and adding a member without an account answers `member-account-not-found`.
+
 ## Email change confirmation, account gate, and infrastructure updates
 
 - **Date:** 2026-12-22
