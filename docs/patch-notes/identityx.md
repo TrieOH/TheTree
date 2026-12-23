@@ -1,5 +1,16 @@
 # IdentityX
 
+## Faster project creation and steadier logins
+
+- **Date:** 2026-12-22
+- **Tag:** identityx/v0.62.3
+- **Type:** improved
+- **For:** users, developers
+
+Creating a project no longer takes several seconds.
+
+When many people sign in at the same moment, logins now wait their turn. If the wait passes 10 seconds, the API answers 503 with `password-queue-full`: retry a few seconds later.
+
 ## New IdentityX website and dashboard
 
 - **Date:** 2026-12-22
