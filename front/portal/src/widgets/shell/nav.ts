@@ -33,7 +33,7 @@ export const SECTIONS: readonly Section[] = [
   { id: "today", label: "Today", to: "/" },
   { id: "services", label: "Services", to: "/services" },
   { id: "api", label: "API", to: `/services/${FIRST}/api` },
-  { id: "shipping", label: "Shipping", to: "/delivery" },
+  { id: "shipping", label: "Shipping", to: "/shipping" },
   { id: "issues", label: "Issues", to: "/issues" },
   { id: "docs", label: "Docs", to: "/docs/onboarding" },
 ];
@@ -60,6 +60,7 @@ export function sectionOf(path: string): SectionId | null {
       return "services";
     case "problems":
       return "api";
+    case "shipping":
     case "delivery":
       return "shipping";
     case "issues":
@@ -103,7 +104,14 @@ export function tabsOf(path: string): SectionTabs {
       };
     }
     case "shipping":
-      return { start: [link("Releases", "/delivery", true)], end: [link("GitHub", "https://github.com/TrieOH/TheTree")] };
+      return {
+        start: [
+          link("Releases", "/shipping", !name),
+          link("How long it takes", "/shipping/time", name === "time"),
+          link("Pull requests", "/shipping/pulls", name === "pulls"),
+        ],
+        end: [link("GitHub", "https://github.com/TrieOH/TheTree")],
+      };
     case "issues":
       return { start: [link("Open", "/issues", true)], end: [link("Linear", "https://linear.app/trieoh")] };
     case "docs": {

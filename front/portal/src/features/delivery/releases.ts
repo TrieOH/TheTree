@@ -65,17 +65,5 @@ export function releaseOutcome(release: Release): ReleaseOutcome {
   return "shipped";
 }
 
-/** Where one run sits on its release's clock, as shares 0–1 of the release's span. */
-export function runSpan(release: Release, run: CiRun): { start: number; width: number } | null {
-  if (!release.startedAt || !release.completedAt || !run.startedAt || !run.completedAt) return null;
-  const from = Date.parse(release.startedAt);
-  const span = Date.parse(release.completedAt) - from;
-  if (span <= 0) return { start: 0, width: 1 };
-  return {
-    start: (Date.parse(run.startedAt) - from) / span,
-    width: (Date.parse(run.completedAt) - Date.parse(run.startedAt)) / span,
-  };
-}
-
 /** `identityx/v0.49.1` → `v0.49.1`, for a run already labelled with its component. */
 export const versionOf = (tag: string) => parseTag(tag)?.version ?? tag;

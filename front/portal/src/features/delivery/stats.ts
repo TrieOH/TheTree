@@ -4,7 +4,7 @@ import type { Deploy, PullRequest, WorkflowRun } from "./model";
 
 const DAY = 86_400_000;
 
-function median(values: number[]): number | null {
+export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);

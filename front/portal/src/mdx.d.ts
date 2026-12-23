@@ -24,6 +24,14 @@ declare module "virtual:problems" {
   export default problems;
 }
 
+declare module "virtual:patch-notes" {
+  import type { NoteHead } from "../mdx/patch-notes";
+
+  /** Newest first. */
+  const notes: NoteHead[];
+  export default notes;
+}
+
 declare module "virtual:api/*" {
   import type { ApiModel } from "../mdx/api-plugin";
 

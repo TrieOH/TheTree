@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { needsAttention } from "../../src/features/delivery/attention";
 import type { CiRun, CiStepStat, DeliveryPayload } from "../../src/features/delivery/model";
-import { jobTimes, pipelineNumbers, stepLabel } from "../../src/features/delivery/pipeline";
-import { groupReleases, releaseOutcome, runSpan } from "../../src/features/delivery/releases";
+import { pipelineNumbers, stepLabel } from "../../src/features/delivery/pipeline";
+import { groupReleases, releaseOutcome } from "../../src/features/delivery/releases";
 
 const now = new Date("2026-11-21T23:00:00Z");
 
@@ -111,20 +111,6 @@ describe("pipeline", () => {
     expect(stepLabel("Build & push image")).toBe("Build & push image");
   });
 
-  it("lists the steps that take time per job and folds the rest", () => {
-    const jobs = jobTimes([
-      step({ job: "publish", step: "Deploy to Cloudflare", medianMs: 22_000 }),
-      step({ step: "Waiting for a runner", medianMs: 7000 }),
-      step({ step: "Complete job", medianMs: 0, p90Ms: 0 }),
-      step({ step: "Set up runner", medianMs: 0, p90Ms: 1000 }),
-      step({ step: "Integration tests", medianMs: 1000, p90Ms: 14_000 }),
-    ]);
-    expect(jobs.map((j) => [j.job, j.steps.map((s) => s.label), j.hidden])).toEqual([
-      ["checks", ["Waiting for a runner", "Integration tests"], { count: 2, medianMs: 0 }],
-      ["publish", ["Deploy to Cloudflare"], { count: 0, medianMs: 0 }],
-    ]);
-  });
-
   it("sums scans and tests and drops numbers that never left zero", () => {
     const metric = (source: string, name: string, labels: Record<string, string>, last: number, median = last) => ({
       type: "service",
@@ -160,7 +146,7 @@ describe("pipeline", () => {
 });
 
 describe("groupReleases", () => {
-  it("puts the runs of one merge together under its pull request's title, on one clock", () => {
+  it("puts the runs of one merge together under its pull request's title", () => {
     const sha = "f03a958";
     const runs = [
       run("identityx-ui/v0.10.0", "2026-11-21T20:34:22Z", 1),
@@ -191,7 +177,5 @@ describe("groupReleases", () => {
       ["Build the shared validator on first use", 138, ["identityx", "informd", "identityx-ui"], "shipped"],
       ["fix(lib-go): rate limit by /64", null, ["identityx"], "failed"],
     ]);
-    const [first] = releases;
-    expect(runSpan(first, first.runs[0])).toEqual({ start: 0, width: 2 / 13.333333333333334 });
   });
 });

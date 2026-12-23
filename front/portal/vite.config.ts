@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import rehypeShiki from "@shikijs/rehype";
 import remarkGfm from "remark-gfm";
 import { apiModels } from "./mdx/api-plugin.ts";
+import { patchNotes } from "./mdx/patch-notes-plugin.ts";
 import { problems } from "./mdx/problems-plugin.ts";
 import { rehypeHeadingIds } from "./mdx/rehype-heading-ids.ts";
 import remarkFrontmatter from "remark-frontmatter";
@@ -48,6 +49,7 @@ export default defineConfig(({ mode }) => ({
       }),
     },
     problems(),
+    patchNotes(),
     apiModels(),
     // Scans src/routes and generates src/routeTree.gen.ts — the typed route
     // tree — on dev and build. Must be registered before solid().

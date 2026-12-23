@@ -12,6 +12,7 @@ import MoonIcon from "~icons/lucide/moon";
 import RocketIcon from "~icons/lucide/rocket";
 import SunIcon from "~icons/lucide/sun";
 import { useTheme } from "@/shared/lib/theme";
+import { Mark } from "@/shared/ui/mark";
 import { SECTIONS, isExternal, sectionOf, tabsOf, type SectionId, type Tab } from "./nav";
 
 const ICONS: Record<SectionId, (props: { class?: string }) => JSX.Element> = {
@@ -24,17 +25,6 @@ const ICONS: Record<SectionId, (props: { class?: string }) => JSX.Element> = {
 };
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-/** Growth rings: the portal's mark, for a repo called TheTree. */
-function Mark() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
-      <circle cx="16" cy="16" r="14" />
-      <circle cx="14.6" cy="17.4" r="8.6" />
-      <circle cx="13.4" cy="18.6" r="3.6" fill="var(--accent)" stroke="none" />
-    </svg>
-  );
-}
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -113,15 +103,15 @@ export function AppShell(props: { children: JSX.Element }) {
   const section = createMemo(() => sectionOf(path()), { name: "shell-section" });
   const api = () => /^\/services\/[^/]+\/api\/?$/.test(path());
   // These lay out their own width and padding, up to the edges.
-  const edge = () => /^\/(usage|services(\/[^/]+)?)\/?$/.test(path());
+  const edge = () => /^\/(usage|services(\/[^/]+)?|shipping(\/[^/]+)?)\/?$/.test(path());
   // Dashboards compare across columns and need more room than reading pages.
-  const dashboard = () => /^\/(metrics|delivery)\/?$/.test(path());
+  const dashboard = () => /^\/metrics\/?$/.test(path());
 
   return (
     <div class="min-h-dvh max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
       <header class="sticky top-0 z-30 flex h-14 items-center gap-5 border-b border-border bg-background px-4 sm:px-5">
         <Link to="/" class={cn("flex items-center gap-2.5 rounded-md font-heading text-[18px] font-bold tracking-[-0.045em]", focus)}>
-          <Mark />
+          <Mark class="size-[26px]" />
           Portal
         </Link>
         <nav aria-label="Portal" class="flex gap-0.5 max-lg:hidden">

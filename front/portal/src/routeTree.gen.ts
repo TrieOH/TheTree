@@ -17,6 +17,9 @@ import { Route as UsageRouteImport } from './routes/usage'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsServicesRouteImport } from './routes/docs/services'
 import { Route as ServicesIndexRouteImport } from './routes/services/index'
+import { Route as ShippingIndexRouteImport } from './routes/shipping/index'
+import { Route as ShippingPullsRouteImport } from './routes/shipping/pulls'
+import { Route as ShippingTimeRouteImport } from './routes/shipping/time'
 import { Route as DocsCategoryIndexRouteImport } from './routes/docs/$category/index'
 import { Route as DocsCategorySlugRouteImport } from './routes/docs/$category/$slug'
 import { Route as ProblemsSetIndexRouteImport } from './routes/problems/$set/index'
@@ -64,6 +67,21 @@ const DocsServicesRoute = DocsServicesRouteImport.update({
 const ServicesIndexRoute = ServicesIndexRouteImport.update({
   id: '/services/',
   path: '/services/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShippingIndexRoute = ShippingIndexRouteImport.update({
+  id: '/shipping/',
+  path: '/shipping/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShippingPullsRoute = ShippingPullsRouteImport.update({
+  id: '/shipping/pulls',
+  path: '/shipping/pulls',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShippingTimeRoute = ShippingTimeRouteImport.update({
+  id: '/shipping/time',
+  path: '/shipping/time',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsCategoryIndexRoute = DocsCategoryIndexRouteImport.update({
@@ -115,8 +133,11 @@ export interface FileRoutesByFullPath {
   '/metrics': typeof MetricsRoute
   '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
+  '/shipping/pulls': typeof ShippingPullsRoute
+  '/shipping/time': typeof ShippingTimeRoute
   '/docs/': typeof DocsIndexRoute
   '/services/': typeof ServicesIndexRoute
+  '/shipping/': typeof ShippingIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
   '/problems/$set/$slug': typeof ProblemsSetSlugRoute
   '/services/$service/api': typeof ServicesServiceApiRoute
@@ -133,8 +154,11 @@ export interface FileRoutesByTo {
   '/metrics': typeof MetricsRoute
   '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
+  '/shipping/pulls': typeof ShippingPullsRoute
+  '/shipping/time': typeof ShippingTimeRoute
   '/docs': typeof DocsIndexRoute
   '/services': typeof ServicesIndexRoute
+  '/shipping': typeof ShippingIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
   '/problems/$set/$slug': typeof ProblemsSetSlugRoute
   '/services/$service/api': typeof ServicesServiceApiRoute
@@ -152,8 +176,11 @@ export interface FileRoutesById {
   '/metrics': typeof MetricsRoute
   '/usage': typeof UsageRoute
   '/docs/services': typeof DocsServicesRoute
+  '/shipping/pulls': typeof ShippingPullsRoute
+  '/shipping/time': typeof ShippingTimeRoute
   '/docs/': typeof DocsIndexRoute
   '/services/': typeof ServicesIndexRoute
+  '/shipping/': typeof ShippingIndexRoute
   '/docs/$category/$slug': typeof DocsCategorySlugRoute
   '/problems/$set/$slug': typeof ProblemsSetSlugRoute
   '/services/$service/api': typeof ServicesServiceApiRoute
@@ -172,8 +199,11 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/usage'
     | '/docs/services'
+    | '/shipping/pulls'
+    | '/shipping/time'
     | '/docs/'
     | '/services/'
+    | '/shipping/'
     | '/docs/$category/$slug'
     | '/problems/$set/$slug'
     | '/services/$service/api'
@@ -190,8 +220,11 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/usage'
     | '/docs/services'
+    | '/shipping/pulls'
+    | '/shipping/time'
     | '/docs'
     | '/services'
+    | '/shipping'
     | '/docs/$category/$slug'
     | '/problems/$set/$slug'
     | '/services/$service/api'
@@ -208,8 +241,11 @@ export interface FileRouteTypes {
     | '/metrics'
     | '/usage'
     | '/docs/services'
+    | '/shipping/pulls'
+    | '/shipping/time'
     | '/docs/'
     | '/services/'
+    | '/shipping/'
     | '/docs/$category/$slug'
     | '/problems/$set/$slug'
     | '/services/$service/api'
@@ -227,8 +263,11 @@ export interface RootRouteChildren {
   MetricsRoute: typeof MetricsRoute
   UsageRoute: typeof UsageRoute
   DocsServicesRoute: typeof DocsServicesRoute
+  ShippingPullsRoute: typeof ShippingPullsRoute
+  ShippingTimeRoute: typeof ShippingTimeRoute
   DocsIndexRoute: typeof DocsIndexRoute
   ServicesIndexRoute: typeof ServicesIndexRoute
+  ShippingIndexRoute: typeof ShippingIndexRoute
   DocsCategorySlugRoute: typeof DocsCategorySlugRoute
   ProblemsSetSlugRoute: typeof ProblemsSetSlugRoute
   ServicesServiceApiRoute: typeof ServicesServiceApiRoute
@@ -297,6 +336,27 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof ServicesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shipping/': {
+      id: '/shipping/'
+      path: '/shipping'
+      fullPath: '/shipping/'
+      preLoaderRoute: typeof ShippingIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shipping/pulls': {
+      id: '/shipping/pulls'
+      path: '/shipping/pulls'
+      fullPath: '/shipping/pulls'
+      preLoaderRoute: typeof ShippingPullsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shipping/time': {
+      id: '/shipping/time'
+      path: '/shipping/time'
+      fullPath: '/shipping/time'
+      preLoaderRoute: typeof ShippingTimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/$category/': {
       id: '/docs/$category/'
       path: '/docs/$category'
@@ -363,8 +423,11 @@ const rootRouteChildren: RootRouteChildren = {
   MetricsRoute: MetricsRoute,
   UsageRoute: UsageRoute,
   DocsServicesRoute: DocsServicesRoute,
+  ShippingPullsRoute: ShippingPullsRoute,
+  ShippingTimeRoute: ShippingTimeRoute,
   DocsIndexRoute: DocsIndexRoute,
   ServicesIndexRoute: ServicesIndexRoute,
+  ShippingIndexRoute: ShippingIndexRoute,
   DocsCategorySlugRoute: DocsCategorySlugRoute,
   ProblemsSetSlugRoute: ProblemsSetSlugRoute,
   ServicesServiceApiRoute: ServicesServiceApiRoute,

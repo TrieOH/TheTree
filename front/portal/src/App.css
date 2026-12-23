@@ -35,6 +35,7 @@
 :root {
   --ok: var(--success);
   --warn: var(--warning);
+  --bad: var(--destructive-foreground);
   /* The top header and the section header, both sticky on a wide screen. */
   --shell: 6.5rem;
   --svc-identityx: #ef9f62;
@@ -66,6 +67,7 @@
   --success: #17774a;
   --warning: #9a5b00;
   --destructive: #c22a3a;
+  --bad: var(--destructive);
   --code-background: #eceff3;
   --svc-identityx: #b3500b;
   --svc-payssage: #8d6700;

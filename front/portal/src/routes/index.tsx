@@ -160,8 +160,8 @@ function Home() {
         <PageSection
           title="Recently shipped"
           aside={
-            <Link to="/delivery" class="hover:underline">
-              Delivery
+            <Link to="/shipping" class="hover:underline">
+              Shipping
             </Link>
           }
         >
