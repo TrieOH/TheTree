@@ -13,6 +13,7 @@ import (
 
 	"univents/errs"
 	"univents/internal/authz"
+	"univents/internal/features/checkouts"
 	events "univents/internal/features/events"
 	"univents/models"
 	"univents/ports"
@@ -59,7 +60,7 @@ func newOwnerRoleEnv(t *testing.T, callerRole, targetRole models.EventMemberRole
 	return ownerRoleEnv{
 		repo: repo,
 		ops: events.New(events.Deps{
-			Events: repo, IDX: client, Authz: authz.New(repo),
+			Events: repo, Actors: checkouts.NewSDKActorResolver(client.Actors), Authz: authz.New(repo),
 			Badges: mock.Mock[ports.BadgeStaffOps](ctrl), Tx: database.NoTx{},
 		}),
 		ctx:      idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: callerID}}),

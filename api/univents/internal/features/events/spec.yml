@@ -225,7 +225,8 @@ paths:
       description: |
         Adds an actor (by email) to the event with the given role. The
         authenticated actor must be an owner or admin, and an owner to
-        grant the `owner` role.
+        grant the `owner` role. The person needs a Univents account
+        first; without one the answer is `member-account-not-found`.
       security:
         - bearerAuth: []
       parameters:
@@ -239,7 +240,7 @@ paths:
             example:
               email: user@example.com
               role: staff
-      x-problems: [insufficient-role, not-found, event-member-exists]
+      x-problems: [insufficient-role, not-found, event-member-exists, member-account-not-found]
       responses:
         '201':
           description: Member added
@@ -415,6 +416,15 @@ components:
         description: "Cannot remove owner of the event."
         error: ErrRemoveEventOwner
         detail: "the event's owner can't be removed from it"
+
+    MemberAccountNotFound:
+      x-problem:
+        slug: member-account-not-found
+        status: 404
+        title: Member Account Not Found
+        description: "No Univents account uses this email."
+        error: ErrMemberAccountNotFound
+        detail: "no Univents account uses this email; ask the person to sign up first, then add them"
 
     EventMemberExists:
       x-problem:
