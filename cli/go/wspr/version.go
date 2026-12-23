@@ -22,6 +22,9 @@ func (a *app) showVersion(_ context.Context, _ []string) error {
 		for _, d := range buildDetails(info) {
 			a.print("  " + a.style.dim(pad(d[0], 7)) + "  " + d[1])
 		}
+		if a.log != nil && a.log.path != "" {
+			a.print("  " + a.style.dim(pad("log", 7)) + "  " + a.log.path)
+		}
 	}
 	return a.printErr
 }

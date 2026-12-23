@@ -32,6 +32,7 @@ type app struct {
 	out                io.Writer
 	style, err         style // of out and of stderr
 	printErr           error // what print ran into
+	log                *logger
 }
 
 type command struct {
@@ -71,6 +72,7 @@ func (a *app) api(ctx context.Context, method, path string, body, out any) error
 	if err != nil {
 		return err
 	}
+	a.log.hide(s.Token)
 	err = client.Client{URL: a.target.url, Token: s.Token}.Call(ctx, method, path, body, out)
 	p, answered := errors.AsType[*client.ProblemError](err)
 	if answered && p.Status == http.StatusUnauthorized {
@@ -213,6 +215,7 @@ func (a *app) secrets(ctx context.Context) (map[string]string, error) {
 	for _, s := range found.Items {
 		if s.Value != nil {
 			values[s.Name] = *s.Value
+			a.log.hide(*s.Value)
 		}
 	}
 	return values, nil
@@ -370,6 +373,8 @@ func (a *app) importFile(ctx context.Context, args []string) error {
 }
 
 func (a *app) change(ctx context.Context, body models.ChangeSecretsInput) error {
+	a.log.hide(slices.Collect(maps.Values(body.Set))...)
+	a.log.add("changing secrets: %d to save, %d to remove", len(body.Set), len(body.Delete))
 	path, err := a.environmentPath(ctx)
 	if err != nil {
 		return err
@@ -405,6 +410,7 @@ func (a *app) ask(in *bufio.Reader, label string, hidden bool) (string, error) {
 			fmt.Fprint(os.Stderr, a.err.dim("••••••••"))
 		}
 		fmt.Fprintln(os.Stderr)
+		a.log.hide(string(text))
 		return string(text), err
 	}
 	text, err := in.ReadString('\n')

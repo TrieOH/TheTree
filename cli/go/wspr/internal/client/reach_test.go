@@ -22,5 +22,5 @@ func TestUnreachableInPlainWords(t *testing.T) {
 	} {
 		require.Equal(t, want, reason(&url.Error{Op: "Get", URL: "https://wspr.example.com/me", Err: cause}))
 	}
-	require.ErrorIs(t, &unreachableError{"x", &url.Error{Err: context.Canceled}}, context.Canceled)
+	require.ErrorIs(t, &UnreachableError{"x", &url.Error{Err: context.Canceled}}, context.Canceled)
 }

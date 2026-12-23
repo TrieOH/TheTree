@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"golang.org/x/term"
+	"trieoh.com/wspr/internal/client"
 )
 
 // usage is for people who are logged in, so it leaves out the login.
@@ -39,6 +40,7 @@ Account:
   version     Show which wspr this is
 
 To see how one works: wspr <command> --help
+To see what one does: wspr <command> --verbose
 `
 
 // welcome is all there is to see while logged out.
@@ -249,7 +251,22 @@ func main() {
 	os.Exit(1)
 }
 
+// dispatch runs the command args say, and logs how it went.
 func (a *app) dispatch(ctx context.Context, args []string) error {
+	a.log = newLogger(a.err, args)
+	ctx = client.Observe(ctx, a.log.exchanged)
+	if len(args) > 0 && args[0] == verboseFlag { // before the command too
+		a.log.speak()
+		args = args[1:]
+	}
+	err := a.obey(ctx, args)
+	a.log.ended(err)
+	return err
+}
+
+const verboseFlag = "--verbose"
+
+func (a *app) obey(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		args = []string{"help"}
 	}
@@ -259,6 +276,11 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 	}
 	if name, ok := aliases[command]; ok {
 		command = name
+	}
+	if _, known := details[command]; known {
+		a.log.started(command)
+	} else {
+		a.log.started("an unknown command")
 	}
 	err := a.start(ctx, command, args)
 	if err == nil && command == "login" {
@@ -308,8 +330,7 @@ func (a *app) start(ctx context.Context, command string, args []string) error {
 	if err != nil {
 		return err
 	}
-	a.asked = a.target
-	a.target, err = a.target.resolve()
+	err = a.settle()
 	if err != nil {
 		return err
 	}
@@ -325,6 +346,34 @@ func (a *app) start(ctx context.Context, command string, args []string) error {
 	return run.do(a, ctx, rest)
 }
 
+// settle turns what the flags said into what the command is about.
+func (a *app) settle() error {
+	a.asked = a.target
+	from := "in use"
+	switch {
+	case a.asked.profile != "":
+		from = "from --profile"
+	case a.asked.url != "":
+		from = "from --url"
+	case os.Getenv("WSPR_URL") != "":
+		from = "from WSPR_URL"
+	}
+	var err error
+	a.target, err = a.target.resolve()
+	if err != nil {
+		return err
+	}
+	if a.target.profile == "" {
+		a.log.add("asking %s, %s", a.target.url, from)
+	} else {
+		a.log.add("profile %s (%s), %s", a.target.profile, a.target.url, from)
+	}
+	if a.target.String() != "" && a.asked.project == "" && a.asked.environment == "" {
+		a.log.add("starting from %s", a.target)
+	}
+	return nil
+}
+
 // worksLikeThis is the error for too few or too many words after command.
 func worksLikeThis(command string) error {
 	return fmt.Errorf("wspr %s works like this:\n\n%s", command, strings.TrimSpace(details[command]))
@@ -332,11 +381,7 @@ func worksLikeThis(command string) error {
 
 // parse reads the flags and arguments of any command but run.
 func (a *app) parse(command string, args []string) (rest []string, err error) {
-	fs := newFlags(command)
-	fs.StringVar(&a.target.url, "url", "", "")
-	fs.StringVar(&a.target.profile, "profile", "", "")
-	fs.StringVar(&a.target.project, "project", "", "")
-	fs.StringVar(&a.target.environment, "env", "", "")
+	fs := a.flags(command)
 	switch command {
 	case "login":
 		fs.BoolVar(&a.admin, "admin", false, "")
@@ -355,6 +400,20 @@ func (a *app) parse(command string, args []string) (rest []string, err error) {
 	}
 	rest, err = parseAll(fs, args)
 	return append(rest, literal...), err
+}
+
+// flags are the ones every command has.
+func (a *app) flags(command string) *flag.FlagSet {
+	fs := newFlags(command)
+	fs.StringVar(&a.target.url, "url", "", "")
+	fs.StringVar(&a.target.profile, "profile", "", "")
+	fs.StringVar(&a.target.project, "project", "", "")
+	fs.StringVar(&a.target.environment, "env", "", "")
+	fs.BoolFunc(strings.TrimLeft(verboseFlag, "-"), "", func(string) error {
+		a.log.speak()
+		return nil
+	})
+	return fs
 }
 
 // parseAll reads flags wherever they are, before or after the arguments. Go's
