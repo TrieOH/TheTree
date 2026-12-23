@@ -69,8 +69,8 @@ describe("doc neighbours", () => {
     const middle = decisions[1];
 
     expect(neighboursOf(middle)).toEqual({
-      previous: { category: "decisions", slug: decisions[0].slug, meta: decisions[0].meta },
-      next: { category: "decisions", slug: decisions[2].slug, meta: decisions[2].meta },
+      previous: { category: "decisions", slug: decisions[0].slug, meta: decisions[0].meta, file: decisions[0].file },
+      next: { category: "decisions", slug: decisions[2].slug, meta: decisions[2].meta, file: decisions[2].file },
     });
     expect(neighboursOf(decisions[0]).previous).toBeUndefined();
     expect(neighboursOf(decisions.at(-1)!).next).toBeUndefined();

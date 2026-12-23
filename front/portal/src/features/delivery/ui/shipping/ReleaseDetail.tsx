@@ -1,5 +1,6 @@
+import { Link } from "@tanstack/solid-router";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js";
-import { notesFor, noteUrl } from "@/features/patch-notes/model";
+import { notesFor } from "@/features/patch-notes/model";
 import { Chapter } from "@/shared/charts/Chapter";
 import { formatClock, formatDate, formatDurationMs } from "@/shared/lib/time";
 import { LineList } from "@/shared/ui/line-list";
@@ -50,7 +51,13 @@ export function ReleaseDetail(props: { deploy: Deploy; deploys: readonly Deploy[
           <article class="mb-6 rounded-lg border border-border bg-card px-4 py-3.5">
             <h3 class="font-heading text-[17px] font-semibold tracking-[-0.015em]">{note().title}</h3>
             <p class="mb-2 mt-1 text-muted-foreground">{note().summary}</p>
-            <OutLink href={noteUrl(note())}>Read the patch note</OutLink>
+            <Link
+              to="/docs/patch-notes/$product/$slug"
+              params={{ product: note().product, slug: note().slug }}
+              class="text-[13.5px] font-medium text-accent hover:underline"
+            >
+              Read the patch note
+            </Link>
           </article>
         )}
       </For>

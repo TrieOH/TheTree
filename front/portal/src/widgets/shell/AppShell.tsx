@@ -11,6 +11,7 @@ import ExternalIcon from "~icons/lucide/arrow-up-right";
 import MoonIcon from "~icons/lucide/moon";
 import RocketIcon from "~icons/lucide/rocket";
 import SunIcon from "~icons/lucide/sun";
+import { centerIn } from "@/shared/lib/row-scroll";
 import { useTheme } from "@/shared/lib/theme";
 import { Mark } from "@/shared/ui/mark";
 import { SECTIONS, isExternal, sectionOf, tabsOf, type SectionId, type Tab } from "./nav";
@@ -75,10 +76,7 @@ function SectionBar(props: { path: string }) {
   let bar: HTMLElement | undefined;
   createEffect(
     () => props.path,
-    () => {
-      const open = bar?.querySelector<HTMLElement>("[aria-current=page]");
-      if (bar && open) bar.scrollLeft = open.offsetLeft - (bar.clientWidth - open.offsetWidth) / 2;
-    },
+    () => centerIn(bar, "[aria-current=page]"),
   );
   return (
     <Show when={tabs().start.length > 0}>
@@ -102,10 +100,9 @@ export function AppShell(props: { children: JSX.Element }) {
   const path = () => location().pathname;
   const section = createMemo(() => sectionOf(path()), { name: "shell-section" });
   const api = () => /^\/services\/[^/]+\/api\/?$/.test(path());
-  // These lay out their own width and padding, up to the edges.
-  const edge = () => /^\/(usage|services(\/[^/]+)?|(shipping|issues)(\/[^/]+)?)?\/?$/.test(path());
-  // Dashboards compare across columns and need more room than reading pages.
-  const dashboard = () => /^\/metrics\/?$/.test(path());
+  // Pages lay out their own width and padding, up to the edges. These two still
+  // expect a column.
+  const column = () => (/^\/metrics\/?$/.test(path()) ? "max-w-[1040px]" : path().startsWith("/problems/") ? "max-w-[760px]" : null);
 
   return (
     <div class="min-h-dvh max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))]">
@@ -137,8 +134,8 @@ export function AppShell(props: { children: JSX.Element }) {
 
       <SectionBar path={path()} />
 
-      <main id="main-content" class={cn("min-w-0", edge() ? "" : api() ? "px-4 py-6 lg:p-0" : "px-4 py-8 sm:px-8 lg:py-12")}>
-        <div class={cn("mx-auto w-full", !edge() && !api() && (dashboard() ? "max-w-[1040px]" : "max-w-[760px]"))}>
+      <main id="main-content" class={cn("min-w-0", api() ? "px-4 py-6 lg:p-0" : column() && "px-4 py-8 sm:px-8 lg:py-12")}>
+        <div class={cn("mx-auto w-full", column())}>
           {props.children}
         </div>
       </main>

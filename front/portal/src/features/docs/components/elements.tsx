@@ -10,7 +10,7 @@ type Props = { id?: string; children?: JSX.Element } & Record<string, unknown>;
 /** h2–h4 get a hover anchor to their id (mdx/rehype-heading-ids.ts). */
 function heading(Tag: "h2" | "h3" | "h4") {
   return (props: Props) => (
-    <Dynamic component={Tag} id={props.id} class="group scroll-mt-20">
+    <Dynamic component={Tag} id={props.id} class="group scroll-mt-20 lg:scroll-mt-32">
       {props.children}
       {props.id ? (
         <a

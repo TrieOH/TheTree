@@ -1,64 +1,48 @@
-import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
-import { PageHeader } from "@trieoh/ui-solid";
-import { NotConnected } from "@/widgets/shell/NotConnected";
-import { For, Show } from "solid-js";
+import { createFileRoute, notFound, redirect } from "@tanstack/solid-router";
+import { Match, Switch } from "solid-js";
 import { docsIn, findCategory } from "@/features/docs/catalog";
-import { DocStatus } from "@/features/docs/DocStatus";
 import { DecisionLog } from "@/features/docs/ui/DecisionLog";
 import { IncidentLog } from "@/features/docs/ui/IncidentLog";
+import { OnboardingPath } from "@/features/docs/ui/OnboardingPath";
+import { DocsPage } from "@/features/docs/ui/Page";
 
 export const Route = createFileRoute("/docs/$category/")({
   loader: ({ params }) => {
     const category = findCategory(params.category);
     if (!category) throw notFound();
+    if (category.id === "backend" || category.id === "runbooks") {
+      throw redirect({ to: "/docs/guides", search: { open: category.id }, replace: true });
+    }
     return category;
   },
   head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.label ?? "Docs"} · TrieOH dev` }] }),
   component: CategoryPage,
 });
 
+const COUNT = ["no pages", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
 function CategoryPage() {
   const category = Route.useLoaderData();
   const docs = () => docsIn(category().id);
+  const count = () => COUNT[docs().length] ?? String(docs().length);
 
   return (
-    <>
-      <PageHeader title={category().label} description={category().description} />
-      <Show
-        when={docs().length > 0}
-        fallback={<NotConnected source="docs/">Nothing here yet. These pages arrive as the docs are converted.</NotConnected>}
-      >
-        <Show when={category().id === "decisions"}>
+    <Switch>
+      <Match when={category().id === "onboarding"}>
+        <DocsPage title={`New here? Start with these ${count()}`} says={category().description}>
+          <OnboardingPath docs={docs()} />
+        </DocsPage>
+      </Match>
+      <Match when={category().id === "decisions"}>
+        <DocsPage title="Why things are this way" says={`${docs().length} decisions, newest first. ${category().description}`}>
           <DecisionLog docs={docs()} />
-        </Show>
-        <Show when={category().id === "incident-reports"}>
+        </DocsPage>
+      </Match>
+      <Match when={category().id === "incident-reports"}>
+        <DocsPage title="What broke" says={category().description}>
           <IncidentLog docs={docs()} />
-        </Show>
-        <Show when={category().id !== "decisions" && category().id !== "incident-reports"}>
-        <ul class="divide-y divide-border border-y border-border">
-          <For each={docs()}>
-            {(doc) => (
-              <li>
-                <Link
-                  to="/docs/$category/$slug"
-                  params={{ category: category().id, slug: doc.slug }}
-                  class="flex items-baseline justify-between gap-4 py-3"
-                >
-                  <span class="min-w-0">
-                    <span class="block font-medium">{doc.meta.title ?? doc.slug}</span>
-                    <span class="mt-0.5 flex items-center gap-2 text-[13px] text-muted-foreground">
-                      <span class="font-mono text-[12px]">{doc.meta.number}</span>
-                      <DocStatus status={doc.meta.status} />
-                    </span>
-                  </span>
-                  <span class="shrink-0 text-[13px] tabular-nums text-muted-foreground">{doc.meta.date}</span>
-                </Link>
-              </li>
-            )}
-          </For>
-        </ul>
-        </Show>
-      </Show>
-    </>
+        </DocsPage>
+      </Match>
+    </Switch>
   );
 }

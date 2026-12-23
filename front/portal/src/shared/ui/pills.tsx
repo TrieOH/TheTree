@@ -1,5 +1,6 @@
 import { cn } from "@trieoh/ui-solid";
-import { For, Show } from "solid-js";
+import { For, Show, createEffect } from "solid-js";
+import { centerIn } from "@/shared/lib/row-scroll";
 
 export interface Pill<T extends string> {
   value: T;
@@ -16,8 +17,20 @@ export function Pills<T extends string>(props: {
   onChange: (value: T) => void;
   class?: string;
 }) {
+  let row: HTMLElement | undefined;
+  createEffect(
+    () => props.value,
+    () => centerIn(row, "[aria-pressed=true]"),
+  );
   return (
-    <div role="group" aria-label={props.label} class={cn("flex gap-1 overflow-x-auto [scrollbar-width:none]", props.class)}>
+    <div
+      ref={(element) => {
+        row = element;
+      }}
+      role="group"
+      aria-label={props.label}
+      class={cn("relative flex gap-1 overflow-x-auto [scrollbar-width:none]", props.class)}
+    >
       <For each={props.items} keyed={(item) => item.value}>
         {(item) => (
           <button

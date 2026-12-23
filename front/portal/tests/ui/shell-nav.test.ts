@@ -38,8 +38,11 @@ describe("portal navigation", () => {
     expect(open("/problems/shared")).toEqual(["Shared errors"]);
   });
 
-  it("marks one docs tab, also for a service's own docs", () => {
+  it("marks one docs tab, with everything that helps you do a thing under Guides", () => {
     expect(open("/docs/decisions/adr-0036")).toEqual(["Decisions"]);
-    expect(open("/services/identityx/docs/concepts")).toEqual(["Services"]);
+    expect(open("/docs/patch-notes/identityx/faster-project-creation")).toEqual(["Patch notes"]);
+    for (const path of ["/docs/guides", "/docs/backend/errors", "/docs/runbooks/deploy", "/services/identityx/docs/concepts"]) {
+      expect(open(path)).toEqual(["Guides"]);
+    }
   });
 });

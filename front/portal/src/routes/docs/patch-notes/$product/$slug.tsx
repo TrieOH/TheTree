@@ -1,0 +1,51 @@
+import { Dynamic } from "@solidjs/web";
+import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
+import { docComponents } from "@/features/docs/components";
+import { Reading } from "@/features/docs/ui/Page";
+import { NOTES, NOTE_TYPES, findNote, noteVersion, productName, type NoteLink } from "@/features/patch-notes/model";
+import { formatIsoDay } from "@/shared/lib/time";
+
+export const Route = createFileRoute("/docs/patch-notes/$product/$slug")({
+  loader: async ({ params }) => {
+    const found = findNote(params.product, params.slug);
+    if (!found) throw notFound();
+    const { load, ...note } = found;
+    const { default: Content } = await load();
+    const same = NOTES.filter((other) => other.product === note.product);
+    const older = same[same.findIndex((other) => other.slug === note.slug) + 1];
+    return { note: note as NoteLink, Content, older: older && { title: older.title, slug: older.slug, date: older.date } };
+  },
+  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.note.title ?? "Patch note"} · TrieOH dev` }] }),
+  component: PatchNotePage,
+});
+
+function PatchNotePage() {
+  const data = Route.useLoaderData();
+  const note = () => data().note;
+  return (
+    <Reading
+      eyebrow={
+        <>
+          {productName(note().product)}, {formatIsoDay(note().date)} {note().date.slice(0, 4)},{" "}
+          <span style={{ color: NOTE_TYPES[note().type].color }}>{NOTE_TYPES[note().type].label.toLowerCase()}</span> in{" "}
+          <Link to="/shipping" search={{ release: note().tag }} class="underline decoration-border underline-offset-[3px] hover:text-accent">
+            {noteVersion(note())}
+          </Link>
+        </>
+      }
+      title={note().title}
+      file={`docs/patch-notes/${note().product}.md`}
+      next={
+        data().older && {
+          label: `Before this: ${data().older!.title}`,
+          note: formatIsoDay(data().older!.date),
+          href: `/docs/patch-notes/${note().product}/${data().older!.slug}`,
+        }
+      }
+    >
+      <article class="prose-doc">
+        <Dynamic component={data().Content} components={docComponents} />
+      </article>
+    </Reading>
+  );
+}

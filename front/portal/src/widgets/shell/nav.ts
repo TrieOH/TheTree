@@ -1,5 +1,4 @@
 import { SERVICES } from "@/features/catalog/services";
-import { DOC_CATEGORIES } from "@/features/docs/catalog";
 
 // The whole navigation: six sections in the top header, and the second header
 // each one shows. The shell draws both from the current path, so a page can't
@@ -75,7 +74,7 @@ export function sectionOf(path: string): SectionId | null {
 const NONE: SectionTabs = { start: [], end: [] };
 
 export function tabsOf(path: string): SectionTabs {
-  const { root, name, page } = parts(path);
+  const { root, name } = parts(path);
   const link = (label: string, to: string, active = false): Tab => ({ label, to, active });
 
   switch (sectionOf(path)) {
@@ -118,10 +117,19 @@ export function tabsOf(path: string): SectionTabs {
         end: [link("Linear", "https://linear.app/trieoh/team/TRI/all")],
       };
     case "docs": {
-      const services = page === "docs" || name === "services";
-      const categories = DOC_CATEGORIES.map((c) => link(c.label, `/docs/${c.id}`, root === "docs" && name === c.id));
-      // Service docs come right after onboarding.
-      return { start: [categories[0], link("Services", "/docs/services", services), ...categories.slice(1)], end: [] };
+      const at = (page: string) => root === "docs" && name === page;
+      const kept = ["onboarding", "decisions", "incident-reports", "patch-notes"];
+      return {
+        start: [
+          link("Onboarding", "/docs/onboarding", at("onboarding")),
+          link("Decisions", "/docs/decisions", at("decisions")),
+          link("Incidents", "/docs/incident-reports", at("incident-reports")),
+          // Backend docs, runbooks and every service's own docs.
+          link("Guides", "/docs/guides", !kept.some(at)),
+          link("Patch notes", "/docs/patch-notes", at("patch-notes")),
+        ],
+        end: [],
+      };
     }
     default:
       return NONE;
