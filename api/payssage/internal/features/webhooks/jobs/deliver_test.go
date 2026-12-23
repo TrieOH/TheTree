@@ -72,14 +72,14 @@ func TestBuildEnvelope(t *testing.T) {
 // get POSTed.
 func TestEnvelopeSignatureCoversEnvelopeBytes(t *testing.T) {
 	secret := "test-secret"
-	statusDetail := "high_risk"
+	statusDetail := new("high_risk")
 	event := &models.WebhookEvent{
 		IntentID:     uuid.New(),
 		WalletID:     uuid.New(),
 		Provider:     "mercado_pago",
 		ExternalID:   "42",
 		EventType:    "payment.rejected",
-		StatusDetail: &statusDetail,
+		StatusDetail: statusDetail,
 		Payload:      json.RawMessage(`{"id":42}`),
 	}
 

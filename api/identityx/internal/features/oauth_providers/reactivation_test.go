@@ -25,11 +25,11 @@ func TestUpdateExistingIdentityReactivatesWithinGraceWindow(t *testing.T) {
 	external := mock.Mock[ports.ExternalIdentitiesRepo](ctrl)
 
 	actorID := uuid.New()
-	withinGrace := time.Now().Add(-5 * 24 * time.Hour)
+	withinGrace := new(time.Now().Add(-5 * 24 * time.Hour))
 	actor := &models.Actor{
 		ID:            actorID,
 		Type:          models.HumanActorType,
-		DeactivatedAt: &withinGrace,
+		DeactivatedAt: withinGrace,
 	}
 	ident := &models.ActorExternalIdentities{
 		ID:       uuid.New(),
@@ -79,11 +79,11 @@ func TestUpdateExistingIdentityRejectsPastGraceWindow(t *testing.T) {
 	external := mock.Mock[ports.ExternalIdentitiesRepo](ctrl)
 
 	actorID := uuid.New()
-	pastGrace := time.Now().Add(-31 * 24 * time.Hour)
+	pastGrace := new(time.Now().Add(-31 * 24 * time.Hour))
 	actor := &models.Actor{
 		ID:            actorID,
 		Type:          models.HumanActorType,
-		DeactivatedAt: &pastGrace,
+		DeactivatedAt: pastGrace,
 	}
 	ident := &models.ActorExternalIdentities{
 		ID:       uuid.New(),

@@ -191,7 +191,7 @@ func TestPostLoginIsLimited(t *testing.T) {
 
 // A project's server names its users' IPs only for logins to that project.
 func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
-	mine, other := uuid.New(), uuid.New()
+	mine, other := uuid.New(), new(uuid.New())
 	cases := []struct {
 		name      string
 		key       uuid.UUID // the project of the key the server sent
@@ -199,7 +199,7 @@ func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
 		separated bool
 	}{
 		{"its own project", mine, &mine, true},
-		{"another project", mine, &other, false},
+		{"another project", mine, other, false},
 		{"IdentityX itself", mine, nil, false},
 	}
 	for _, tc := range cases {

@@ -71,14 +71,14 @@ func mapAPIKey(src sqlc.ApiKey) models.APIKey {
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.APIKey) (*models.APIKey, error) {
-	createdBy := toCreate.CreatedBy
+	createdBy := new(toCreate.CreatedBy)
 	row, err := repo.db(ctx).CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 		SubjectID:     toCreate.SubjectID,
 		ProjectID:     toCreate.ProjectID,
 		Name:          toCreate.Name,
 		DisplayPrefix: toCreate.DisplayPrefix,
 		KeyHash:       toCreate.KeyHash,
-		CreatedBy:     &createdBy,
+		CreatedBy:     createdBy,
 		ExpiresAt:     toCreate.ExpiresAt,
 	})
 	return database.One(row, err, repo.dbe, mapAPIKey)
@@ -95,9 +95,9 @@ func (repo *Repo) GetWithActorByPrefix(ctx context.Context, prefix string) (*mod
 	entry, ok := repo.cache[prefix]
 	repo.mu.RUnlock()
 	if ok && now.Before(entry.expiresAt) {
-		k := entry.key
-		a := entry.actor
-		return &k, &a, nil
+		k := new(entry.key)
+		a := new(entry.actor)
+		return k, a, nil
 	}
 
 	row, err := repo.db(ctx).GetApiKeyWithActorByPrefix(ctx, prefix)

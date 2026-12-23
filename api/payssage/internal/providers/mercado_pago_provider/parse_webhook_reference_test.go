@@ -19,9 +19,9 @@ import (
 )
 
 func refSeller(id uuid.UUID) models.Seller {
-	expires := time.Now().Add(time.Hour)
+	expires := new(time.Now().Add(time.Hour))
 	//nolint:gosec // test fixture, not a real credential
-	creds, _ := json.Marshal(models.MercadoPagoCredentials{AccessToken: "TEST_SELLER_AT", ExpiresAt: &expires})
+	creds, _ := json.Marshal(models.MercadoPagoCredentials{AccessToken: "TEST_SELLER_AT", ExpiresAt: expires})
 	return models.Seller{ID: id, Provider: "mercadopago", ProviderUserID: "555", Credentials: creds}
 }
 
@@ -36,13 +36,13 @@ func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Selle
 
 	intents := mock.Mock[ports.IntentRepo](ctrl)
 	_ = mock.When(intents.GetByProviderTransactionID(mock.AnyContext(), mock.Any[string](), mock.Any[string]())).ThenReturn(nil, notFound)
-	stored := *intent
-	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Equal(intent.ID))).ThenReturn(&stored, nil)
+	stored := new(*intent)
+	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Equal(intent.ID))).ThenReturn(stored, nil)
 	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, notFound)
 	saved := mock.Captor[models.Intent]()
 	_ = mock.When(intents.Update(mock.AnyContext(), saved.Capture())).ThenAnswer(func(args []any) []any {
-		in := args[1].(models.Intent)
-		return []any{&in, nil}
+		in := new(args[1].(models.Intent))
+		return []any{in, nil}
 	})
 
 	sellerRepo := mock.Mock[ports.SellerRepo](ctrl)

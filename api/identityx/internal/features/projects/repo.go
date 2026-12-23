@@ -67,8 +67,8 @@ func domainRecord(domain, token *string) *models.DomainRecord {
 	if domain == nil || token == nil {
 		return nil
 	}
-	r := domains.ChallengeRecord(*domain, *token)
-	return &r
+	r := new(domains.ChallengeRecord(*domain, *token))
+	return r
 }
 
 func mapProjectMember(src sqlc.ProjectMember) models.ProjectMember {
@@ -136,10 +136,10 @@ func (repo *Repo) UpdateMemberRole(ctx context.Context, actorID, projectID uuid.
 }
 
 func (repo *Repo) Create(ctx context.Context, project models.Project) (*models.Project, error) {
-	ownerID := project.OwnerID
+	ownerID := new(project.OwnerID)
 	row, err := repo.db(ctx).CreateProject(ctx, sqlc.CreateProjectParams{
 		OrganizationID: project.OrganizationID,
-		OwnerID:        &ownerID,
+		OwnerID:        ownerID,
 		Name:           project.Name,
 		LogoUrl:        project.LogoURL,
 		Domain:         project.Domain,

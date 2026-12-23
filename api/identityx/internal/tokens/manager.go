@@ -406,8 +406,8 @@ func (m *Manager) Revoke(ctx context.Context, accessToken string) error {
 	}
 
 	entry := m.tokenEntry(accessClaims, accessClaims.ID, "logout")
-	sessionEnd := accessClaims.IssuedAt.Add(m.cfg.RefreshTTL)
-	entry.ExpiresAt = &sessionEnd
+	sessionEnd := new(accessClaims.IssuedAt.Add(m.cfg.RefreshTTL))
+	entry.ExpiresAt = sessionEnd
 	_, err = m.blacklist.Append(ctx, entry)
 	return err
 }
@@ -417,14 +417,14 @@ func (m *Manager) Revoke(ctx context.Context, accessToken string) error {
 // actor entry does it, kept for a refresh token lifetime, after which every
 // token it covers has expired. Calling it again restarts the entry.
 func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason string) error {
-	expires := m.now().Add(m.cfg.RefreshTTL)
+	expires := new(m.now().Add(m.cfg.RefreshTTL))
 	return m.blacklist.Put(ctx, models.BlacklistEntry{
 		CreatedByActorID: &actor.ID,
 		ProjectID:        actor.ProjectID,
 		Type:             models.BlacklistEntryTypeActor,
 		Target:           actor.ID.String(),
 		Reason:           &reason,
-		ExpiresAt:        &expires,
+		ExpiresAt:        expires,
 	})
 }
 

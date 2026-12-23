@@ -65,9 +65,9 @@ func seedStoreOpts(t *testing.T, r *testrepos.Repos, o storeOpts) fixture {
 		t.Fatalf("seed event: %v", err)
 	}
 	if o.paymentConfig {
-		seller := uuid.New()
-		pubKey := "TEST-PUBLIC-KEY"
-		_, err := r.Events.SetPaymentsConfig(ctx, event.ID, &seller, &pubKey)
+		seller := new(uuid.New())
+		pubKey := new("TEST-PUBLIC-KEY")
+		_, err := r.Events.SetPaymentsConfig(ctx, event.ID, seller, pubKey)
 		if err != nil {
 			t.Fatalf("seed payments config: %v", err)
 		}
@@ -328,10 +328,10 @@ func TestCheckout_CardStaysPending(t *testing.T) {
 	fs.seedActor("buyer@example.com", buyerID)
 	in := pixInput(ticketLine(fx.ticketID, selfAttendee(buyerID)))
 	in.PaymentMethod = "credit_card"
-	token := "mp-token-1"
-	methodID := "visa"
-	in.CardToken = &token
-	in.PaymentMethodID = &methodID
+	token := new("mp-token-1")
+	methodID := new("visa")
+	in.CardToken = token
+	in.PaymentMethodID = methodID
 
 	res, err := ops.Checkout(context.Background(), fx.editionID, buyerID, in)
 	if err != nil {

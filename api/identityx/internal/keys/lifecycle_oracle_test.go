@@ -470,8 +470,8 @@ func (h *keyHistory) actorFor(scope *uuid.UUID) *models.Actor {
 	if a, ok := h.actors[id]; ok {
 		return a
 	}
-	email := "user@example.com"
-	a := &models.Actor{ID: uuid.New(), Email: &email, Type: models.HumanActorType, ProjectID: scope}
+	email := new("user@example.com")
+	a := &models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType, ProjectID: scope}
 	h.actors[id] = a
 	return a
 }

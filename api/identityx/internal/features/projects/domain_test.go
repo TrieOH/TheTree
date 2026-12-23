@@ -85,9 +85,9 @@ func TestVerifyDomainUnheld(t *testing.T) {
 	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
 	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Equal("payssage.trieoh.com"))).
 		ThenReturn(nil, errs.ErrProjectNotFound)
-	now := time.Now()
+	now := new(time.Now())
 	mock.When(projects.MarkDomainVerified(mock.AnyContext(), mock.Equal(project.ID), mock.Equal("payssage.trieoh.com"), mock.Any[time.Time]())).
-		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: &now}, nil)
+		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: now}, nil)
 
 	got, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if err != nil || got.DomainVerifiedAt == nil {
@@ -112,9 +112,9 @@ func TestVerifyDomainTakesOverWhenHolderRecordGone(t *testing.T) {
 	holder := &models.Project{ID: uuid.New(), DomainToken: new("theirs")}
 	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Any[string]())).ThenReturn(holder, nil)
 	mock.When(projects.UnverifyDomain(mock.AnyContext(), mock.Equal(holder.ID))).ThenReturn(nil)
-	now := time.Now()
+	now := new(time.Now())
 	mock.When(projects.MarkDomainVerified(mock.AnyContext(), mock.Equal(project.ID), mock.Any[string](), mock.Any[time.Time]())).
-		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: &now}, nil)
+		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: now}, nil)
 
 	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if err != nil {

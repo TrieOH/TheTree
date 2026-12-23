@@ -55,11 +55,11 @@ func TestUpsertPlatformProfileVisibilityValidationAndPassThrough(t *testing.T) {
 		mock.When(schemas.Get(mock.AnyContext(), mock.Equal(models.ProfileSchemaScopeActor), mock.Any[*uuid.UUID]())).
 			ThenReturn(nil, database.ErrNotFound)
 
-		pub := models.ProfileVisibilityPublic
+		pub := new(models.ProfileVisibilityPublic)
 		_, err := testOps(profiles, schemas, mock.Mock[ports.ActorRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl)).
 			UpsertPlatformProfile(testIdentityFor(actorID), models.UpsertProfileInput{
 				ActorID:    actorID,
-				Visibility: &pub,
+				Visibility: pub,
 				Profile:    json.RawMessage(`{"bio":"hi"}`),
 			})
 		if err != nil {
@@ -73,7 +73,7 @@ func TestUpsertPlatformProfileVisibilityValidationAndPassThrough(t *testing.T) {
 	t.Run("invalid visibility rejected", func(t *testing.T) {
 		ctrl := mock.NewMockController(t)
 		actorID := uuid.New()
-		bad := models.ProfileVisibility("friends")
+		bad := new(models.ProfileVisibility("friends"))
 		_, err := testOps(
 			mock.Mock[ports.ProfileRepo](ctrl),
 			mock.Mock[ports.ProfileSchemaRepo](ctrl),
@@ -81,7 +81,7 @@ func TestUpsertPlatformProfileVisibilityValidationAndPassThrough(t *testing.T) {
 			mock.Mock[ports.ProjectRepo](ctrl),
 		).UpsertPlatformProfile(testIdentityFor(actorID), models.UpsertProfileInput{
 			ActorID:    actorID,
-			Visibility: &bad,
+			Visibility: bad,
 			Profile:    json.RawMessage(`{}`),
 		})
 		if !errors.Is(err, errs.ErrInvalidProfileVisibility) {
@@ -97,7 +97,7 @@ func TestUpsertProjectProfileInvalidVisibilityRejected(t *testing.T) {
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	mockProjectActor(actors, actorID, projectID)
 
-	bad := models.ProfileVisibility("secret")
+	bad := new(models.ProfileVisibility("secret"))
 	_, err := testOps(
 		mock.Mock[ports.ProfileRepo](ctrl),
 		mock.Mock[ports.ProfileSchemaRepo](ctrl),
@@ -105,7 +105,7 @@ func TestUpsertProjectProfileInvalidVisibilityRejected(t *testing.T) {
 		mock.Mock[ports.ProjectRepo](ctrl),
 	).UpsertProjectProfile(testIdentityFor(actorID), models.UpsertProfileInput{
 		ActorID:    actorID,
-		Visibility: &bad,
+		Visibility: bad,
 		Profile:    json.RawMessage(`{}`),
 	}, projectID)
 	if !errors.Is(err, errs.ErrInvalidProfileVisibility) {

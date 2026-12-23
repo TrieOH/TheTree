@@ -197,8 +197,8 @@ func (w *grantCertsDeps) findTemplate(ctx context.Context, editionID uuid.UUID, 
 		}
 		for _, tp := range links {
 			if tp.ProgramID == *programID {
-				tmpl := byID[tp.TemplateID]
-				return &tmpl
+				tmpl := new(byID[tp.TemplateID])
+				return tmpl
 			}
 		}
 		return nil

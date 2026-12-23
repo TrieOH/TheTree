@@ -69,22 +69,22 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create project: %v", err)
 	}
-	pEmail := "proj-user@trieoh.com"
-	projUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, &pEmail)
+	pEmail := new("proj-user@trieoh.com")
+	projUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, pEmail)
 
 	// Platform actor insert without visibility -> defaults to private.
-	platHandle := "vis-plat"
+	platHandle := new("vis-plat")
 	p1, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: owner.ID, Handle: &platHandle, Profile: json.RawMessage(`{"bio":"v1"}`),
+		ActorID: owner.ID, Handle: platHandle, Profile: json.RawMessage(`{"bio":"v1"}`),
 	})
 	if err != nil || p1.Visibility != models.ProfileVisibilityPrivate {
 		t.Fatalf("platform default want private, got %+v err=%v", p1, err)
 	}
 
 	// Toggle platform actor to public.
-	pub := models.ProfileVisibilityPublic
+	pub := new(models.ProfileVisibilityPublic)
 	p2, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: owner.ID, Handle: &platHandle, Visibility: &pub, Profile: json.RawMessage(`{"bio":"v2"}`),
+		ActorID: owner.ID, Handle: platHandle, Visibility: pub, Profile: json.RawMessage(`{"bio":"v2"}`),
 	})
 	if err != nil || p2.Visibility != models.ProfileVisibilityPublic {
 		t.Fatalf("platform toggle to public failed: %+v err=%v", p2, err)
@@ -92,25 +92,25 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 
 	// Subsequent upsert omitting visibility MUST preserve public.
 	p3, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: owner.ID, Handle: &platHandle, Profile: json.RawMessage(`{"bio":"v3"}`),
+		ActorID: owner.ID, Handle: platHandle, Profile: json.RawMessage(`{"bio":"v3"}`),
 	})
 	if err != nil || p3.Visibility != models.ProfileVisibilityPublic {
 		t.Fatalf("platform partial upsert must preserve public, got %+v err=%v", p3, err)
 	}
 
 	// Project actor insert without visibility -> defaults to public.
-	projHandle := "vis-proj"
+	projHandle := new("vis-proj")
 	u1, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: projUser.ID, Handle: &projHandle, Profile: json.RawMessage(`{"bio":"v1"}`),
+		ActorID: projUser.ID, Handle: projHandle, Profile: json.RawMessage(`{"bio":"v1"}`),
 	}, proj.ID)
 	if err != nil || u1.Visibility != models.ProfileVisibilityPublic {
 		t.Fatalf("project default want public, got %+v err=%v", u1, err)
 	}
 
 	// Toggle project actor to private.
-	priv := models.ProfileVisibilityPrivate
+	priv := new(models.ProfileVisibilityPrivate)
 	u2, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: projUser.ID, Handle: &projHandle, Visibility: &priv, Profile: json.RawMessage(`{"bio":"v2"}`),
+		ActorID: projUser.ID, Handle: projHandle, Visibility: priv, Profile: json.RawMessage(`{"bio":"v2"}`),
 	}, proj.ID)
 	if err != nil || u2.Visibility != models.ProfileVisibilityPrivate {
 		t.Fatalf("project toggle to private failed: %+v err=%v", u2, err)
@@ -118,7 +118,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 
 	// Subsequent upsert omitting visibility MUST preserve private.
 	u3, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: projUser.ID, Handle: &projHandle, Profile: json.RawMessage(`{"bio":"v3"}`),
+		ActorID: projUser.ID, Handle: projHandle, Profile: json.RawMessage(`{"bio":"v3"}`),
 	}, proj.ID)
 	if err != nil || u3.Visibility != models.ProfileVisibilityPrivate {
 		t.Fatalf("project partial upsert must preserve private, got %+v err=%v", u3, err)
@@ -161,9 +161,9 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 	if err != nil {
 		t.Fatalf("upsert target: %v", err)
 	}
-	pub := models.ProfileVisibilityPublic
+	pub := new(models.ProfileVisibilityPublic)
 	_, err = ops.UpsertPlatformProfile(identCtx(f.pubTarget.ID, nil, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: f.pubTarget.ID, Handle: &f.pubHandle, Visibility: &pub, Profile: json.RawMessage(`{"bio":"open"}`),
+		ActorID: f.pubTarget.ID, Handle: &f.pubHandle, Visibility: pub, Profile: json.RawMessage(`{"bio":"open"}`),
 	})
 	if err != nil {
 		t.Fatalf("upsert pubTarget: %v", err)
@@ -190,8 +190,8 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 	}
 	mustAddProjectMember(t, r, orgProj.ID, f.target.ID)
 
-	projActorEmail := "scoped@trieoh.com"
-	f.projActor = seedProjectActor(t, r, directProj.ID, models.HumanActorType, &projActorEmail)
+	projActorEmail := new("scoped@trieoh.com")
+	f.projActor = seedProjectActor(t, r, directProj.ID, models.HumanActorType, projActorEmail)
 	_, err = ops.UpsertProjectProfile(identCtx(f.projActor.ID, &directProj.ID, models.HumanActorType), models.UpsertProfileInput{
 		ActorID: f.projActor.ID, Profile: json.RawMessage(`{"bio":"project"}`),
 	}, directProj.ID)
@@ -211,8 +211,8 @@ func (f *platformVisFixture) assertPrivateRead(callerCtx context.Context, t *tes
 		t.Fatalf("GetPlatformProfile want 404, got %+v err=%v", got, err)
 	}
 
-	orgFalse := false
-	for _, filter := range []*bool{nil, &orgFalse} {
+	orgFalse := new(false)
+	for _, filter := range []*bool{nil, orgFalse} {
 		hp, err := f.ops.GetProfileByHandle(callerCtx, f.targetHandle, filter)
 		if wantOK && (err != nil || hp.ActorID == nil || *hp.ActorID != f.target.ID) {
 			t.Fatalf("GetProfileByHandle(%v) want 200, got %+v err=%v", filter, hp, err)
@@ -320,24 +320,24 @@ func TestPrivateProjectProfileVisibilityMatrixRealDB(t *testing.T) {
 		t.Fatalf("create otherProj: %v", err)
 	}
 
-	e1, e2, e3 := "u1@app.com", "u2@app.com", "u3@app.com"
-	privUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, &e1)
-	pubUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, &e2)
-	otherUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, &e3)
+	e1, e2, e3 := new("u1@app.com"), new("u2@app.com"), new("u3@app.com")
+	privUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, e1)
+	pubUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, e2)
+	otherUser := seedProjectActor(t, r, proj.ID, models.HumanActorType, e3)
 	svcActor := seedProjectActor(t, r, proj.ID, models.ServiceActorType, nil)
 	otherSvcActor := seedProjectActor(t, r, otherProj.ID, models.ServiceActorType, nil)
 
-	priv := models.ProfileVisibilityPrivate
+	priv := new(models.ProfileVisibilityPrivate)
 	privHandle := "priv-proj-u1"
 	_, err = ops.UpsertProjectProfile(identCtx(privUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: privUser.ID, Handle: &privHandle, Visibility: &priv, Profile: json.RawMessage(`{"bio":"hidden"}`),
+		ActorID: privUser.ID, Handle: &privHandle, Visibility: priv, Profile: json.RawMessage(`{"bio":"hidden"}`),
 	}, proj.ID)
 	if err != nil {
 		t.Fatalf("upsert privUser: %v", err)
 	}
-	pubHandle := "pub-proj-u2"
+	pubHandle := new("pub-proj-u2")
 	_, err = ops.UpsertProjectProfile(identCtx(pubUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
-		ActorID: pubUser.ID, Handle: &pubHandle, Profile: json.RawMessage(`{"bio":"visible"}`),
+		ActorID: pubUser.ID, Handle: pubHandle, Profile: json.RawMessage(`{"bio":"visible"}`),
 	}, proj.ID)
 	if err != nil {
 		t.Fatalf("upsert pubUser: %v", err)

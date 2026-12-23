@@ -121,13 +121,13 @@ func TestPostChangePasswordRejectsWrongCurrentPassword(t *testing.T) {
 }
 
 func TestPostChangePasswordUpdatesHashAndRevokesSessions(t *testing.T) {
-	projID := uuid.New()
+	projID := new(uuid.New())
 	for _, tc := range []struct {
 		name      string
 		projectID *uuid.UUID
 	}{
 		{name: "platform actor", projectID: nil},
-		{name: "project actor", projectID: &projID},
+		{name: "project actor", projectID: projID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := mock.NewMockController(t)
@@ -185,13 +185,13 @@ func TestPostLogoutAllRejectsNonHuman(t *testing.T) {
 }
 
 func TestPostLogoutAllRevokesAllSessions(t *testing.T) {
-	projID := uuid.New()
+	projID := new(uuid.New())
 	for _, tc := range []struct {
 		name      string
 		projectID *uuid.UUID
 	}{
 		{name: "platform actor", projectID: nil},
-		{name: "project actor", projectID: &projID},
+		{name: "project actor", projectID: projID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := mock.NewMockController(t)
@@ -234,9 +234,9 @@ func TestPostChangeEmailValidations(t *testing.T) {
 		ctrl := mock.NewMockController(t)
 		s := newSecurityStubs(t, ctrl)
 		actorID := uuid.New()
-		oldEmail := "alice@example.com"
+		oldEmail := new("alice@example.com")
 		_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-			ThenReturn(&models.Actor{ID: actorID, Email: &oldEmail, Type: models.HumanActorType}, nil)
+			ThenReturn(&models.Actor{ID: actorID, Email: oldEmail, Type: models.HumanActorType}, nil)
 
 		err := s.ops.PostChangeEmail(authCtx(actorID, nil, models.HumanActorType), models.ChangeEmailInput{NewEmail: " ALICE@example.com "})
 		if !errors.Is(err, errs.ErrSameEmail) {
@@ -293,9 +293,9 @@ func TestPostConfirmEmailChangeErrorsAndPartialConfirmation(t *testing.T) {
 	t.Run("already completed", func(t *testing.T) {
 		ctrl := mock.NewMockController(t)
 		s := newSecurityStubs(t, ctrl)
-		done := s.now.Add(-time.Minute)
+		done := new(s.now.Add(-time.Minute))
 		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.AnyString())).
-			ThenReturn(&models.EmailChangeRequest{ID: uuid.New(), CompletedAt: &done, ExpiresAt: s.now.Add(time.Hour)}, nil)
+			ThenReturn(&models.EmailChangeRequest{ID: uuid.New(), CompletedAt: done, ExpiresAt: s.now.Add(time.Hour)}, nil)
 
 		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: "tok"})
 		if !errors.Is(err, errs.ErrEmailChangeAlreadyCompleted) {
@@ -321,7 +321,7 @@ func TestPostConfirmEmailChangeErrorsAndPartialConfirmation(t *testing.T) {
 		reqID := uuid.New()
 		rawOld := "raw-old-token"
 		oldHash := HashEmailChangeToken(rawOld)
-		confirmed := s.now
+		confirmed := new(s.now)
 		req := &models.EmailChangeRequest{
 			ID:           reqID,
 			ActorID:      uuid.New(),
@@ -339,7 +339,7 @@ func TestPostConfirmEmailChangeErrorsAndPartialConfirmation(t *testing.T) {
 			NewEmail:       req.NewEmail,
 			OldTokenHash:   oldHash,
 			NewTokenHash:   req.NewTokenHash,
-			OldConfirmedAt: &confirmed,
+			OldConfirmedAt: confirmed,
 			ExpiresAt:      req.ExpiresAt,
 		}, nil)
 
@@ -360,9 +360,9 @@ func TestPostConfirmEmailChangeSingleUseAndStale(t *testing.T) {
 		s := newSecurityStubs(t, ctrl)
 		raw := "raw-new-token"
 		hash := HashEmailChangeToken(raw)
-		confirmed := s.now.Add(-time.Minute)
+		confirmed := new(s.now.Add(-time.Minute))
 		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.Equal(hash))).ThenReturn(&models.EmailChangeRequest{
-			ID: uuid.New(), OldTokenHash: "other", NewTokenHash: hash, NewConfirmedAt: &confirmed, ExpiresAt: s.now.Add(time.Hour),
+			ID: uuid.New(), OldTokenHash: "other", NewTokenHash: hash, NewConfirmedAt: confirmed, ExpiresAt: s.now.Add(time.Hour),
 		}, nil)
 
 		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: raw})
@@ -378,18 +378,18 @@ func TestPostConfirmEmailChangeSingleUseAndStale(t *testing.T) {
 		raw := "raw-old-token"
 		hash := HashEmailChangeToken(raw)
 		reqID, actorID := uuid.New(), uuid.New()
-		confirmed := s.now.Add(-time.Minute)
+		confirmed := new(s.now.Add(-time.Minute))
 		req := models.EmailChangeRequest{
 			ID: reqID, ActorID: actorID, OldEmail: "old@example.com", NewEmail: "new@example.com",
-			OldTokenHash: hash, NewTokenHash: "other", NewConfirmedAt: &confirmed, ExpiresAt: s.now.Add(time.Hour),
+			OldTokenHash: hash, NewTokenHash: "other", NewConfirmedAt: confirmed, ExpiresAt: s.now.Add(time.Hour),
 		}
 		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.Equal(hash))).ThenReturn(&req, nil)
 		both := req
 		both.OldConfirmedAt = &s.now
 		_ = mock.When(s.emailChanges.ConfirmOld(mock.AnyContext(), mock.Equal(reqID))).ThenReturn(&both, nil)
-		current := "someone-else@example.com"
+		current := new("someone-else@example.com")
 		_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-			ThenReturn(&models.Actor{ID: actorID, Email: &current, Type: models.HumanActorType}, nil)
+			ThenReturn(&models.Actor{ID: actorID, Email: current, Type: models.HumanActorType}, nil)
 
 		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: raw})
 		if !errors.Is(err, errs.ErrInvalidEmailChangeToken) {

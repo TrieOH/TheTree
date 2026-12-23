@@ -393,13 +393,13 @@ func newDriver(t *rapid.T, clock *time.Time) *driver {
 	if err != nil {
 		t.Fatalf("GenerateKeyPair: %v", err)
 	}
-	domain := "app.example.com"
-	verifiedAt := *clock
-	project := models.Project{ID: uuid.New(), Domain: &domain, DomainVerifiedAt: &verifiedAt}
-	alice, bob := "alice@example.com", "bob@example.com"
+	domain := new("app.example.com")
+	verifiedAt := new(*clock)
+	project := models.Project{ID: uuid.New(), Domain: domain, DomainVerifiedAt: verifiedAt}
+	alice, bob := new("alice@example.com"), new("bob@example.com")
 	d := &driver{project: project, clock: clock}
-	d.actors[0] = &models.Actor{ID: uuid.New(), Email: &alice, Type: models.HumanActorType}
-	d.actors[1] = &models.Actor{ID: uuid.New(), Email: &bob, Type: models.HumanActorType, ProjectID: &project.ID}
+	d.actors[0] = &models.Actor{ID: uuid.New(), Email: alice, Type: models.HumanActorType}
+	d.actors[1] = &models.Actor{ID: uuid.New(), Email: bob, Type: models.HumanActorType, ProjectID: &project.ID}
 	d.actorsDB = &oracleActors{byID: map[uuid.UUID]*models.Actor{d.actors[0].ID: d.actors[0], d.actors[1].ID: d.actors[1]}}
 	now := func() time.Time { return *clock }
 	d.bl = &oracleBlacklist{now: now, entries: map[string]models.BlacklistEntry{}}

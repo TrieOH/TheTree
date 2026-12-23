@@ -96,12 +96,12 @@ func TestCheckout_GiftIdEmailMismatch400(t *testing.T) {
 	fx := seedStore(t, r)
 	buyerID := uuid.New()
 	accountID := uuid.New()
-	wrongID := uuid.New()
+	wrongID := new(uuid.New())
 	fs.seedActor("buyer@example.com", buyerID)
 	fs.seedActor("friend@example.com", accountID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &wrongID, Email: "friend@example.com", Name: "John Doe"}),
+		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: wrongID, Email: "friend@example.com", Name: "John Doe"}),
 	))
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("err = %v, want BAD_REQUEST (user_id does not match the email)", err)
@@ -275,11 +275,11 @@ func TestCheckout_OwnEmailIsSelfDespiteDuplicateAccount(t *testing.T) {
 func TestCheckout_OwnEmailWithOtherUserID400(t *testing.T) {
 	r, ops, fs := newOps(t, pixFn)
 	fx := seedStore(t, r)
-	buyerID, otherID := uuid.New(), uuid.New()
+	buyerID, otherID := uuid.New(), new(uuid.New())
 	fs.seedActor("buyer@example.com", buyerID)
 
 	_, err := ops.Checkout(context.Background(), fx.editionID, buyerID, pixInput(
-		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: &otherID, Email: "buyer@example.com", Name: "Jane Doe"}),
+		ticketLine(fx.ticketID, &checkouts.Attendee{UserID: otherID, Email: "buyer@example.com", Name: "Jane Doe"}),
 	))
 	if !errors.Is(err, errs.ErrAttendeeUserMismatch) {
 		t.Fatalf("err = %v, want attendee-user-mismatch", err)

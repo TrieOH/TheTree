@@ -27,8 +27,8 @@ func resolver(ctrl *matchers.MockController, domain string, answer txt) domains.
 }
 
 func verifiedProject(failedAt *time.Time) models.Project {
-	d, tok, now := "payssage.trieoh.com", "tok", time.Now()
-	return models.Project{ID: uuid.New(), Domain: &d, DomainToken: &tok, DomainVerifiedAt: &now, DomainCheckFailedAt: failedAt}
+	d, tok, now := new("payssage.trieoh.com"), new("tok"), new(time.Now())
+	return models.Project{ID: uuid.New(), Domain: d, DomainToken: tok, DomainVerifiedAt: now, DomainCheckFailedAt: failedAt}
 }
 
 func recheck(t *testing.T, p models.Project, dns txt, now time.Time) ports.ProjectDomainRepo {
@@ -47,8 +47,8 @@ func recheck(t *testing.T, p models.Project, dns txt, now time.Time) ports.Proje
 
 func TestRecheckPassingClearsGrace(t *testing.T) {
 	now := time.Now()
-	started := now.Add(-48 * time.Hour)
-	p := verifiedProject(&started)
+	started := new(now.Add(-48 * time.Hour))
+	p := verifiedProject(started)
 	repo := recheck(t, p, txt{values: []string{"idx-verify=tok"}}, now)
 	_ = mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal[*time.Time](nil))
 }
@@ -63,8 +63,8 @@ func TestRecheckMissingStartsGrace(t *testing.T) {
 
 func TestRecheckMissingPastGraceUnverifies(t *testing.T) {
 	now := time.Now()
-	started := now.Add(-DomainGracePeriod)
-	p := verifiedProject(&started)
+	started := new(now.Add(-DomainGracePeriod))
+	p := verifiedProject(started)
 	repo := recheck(t, p, txt{}, now)
 	_ = mock.Verify(repo, mock.Once()).UnverifyDomain(mock.AnyContext(), mock.Equal(p.ID))
 }

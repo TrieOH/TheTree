@@ -50,8 +50,8 @@ func TestStartupLoadsEverythingInOneRoundTrip(t *testing.T) {
 	base := testdb.Postgres(t, "../../db/migrations")
 
 	seed := testrepos.New(sqlc.New(base))
-	email := "owner@startup.test"
-	owner, err := seed.Actors.Register(ctx, models.Actor{Email: &email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("x"), Type: models.HumanActorType})
+	email := new("owner@startup.test")
+	owner, err := seed.Actors.Register(ctx, models.Actor{Email: email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("x"), Type: models.HumanActorType})
 	mustNoErrApp(t, "Register", err)
 	project, err := seed.Projects.Create(ctx, models.Project{OwnerID: owner.ID, Name: "Startup", BrandSlug: "startup", Metadata: []byte("{}")})
 	mustNoErrApp(t, "Create project", err)
@@ -112,8 +112,8 @@ func TestStartupFindsOrgProfilesBehindAndSweepsKeys(t *testing.T) {
 	old.Schema = []byte(`{"type":"object"}`)
 	_, err := r.ProfileSchemas.Upsert(ctx, old)
 	mustNoErrApp(t, "Upsert old schema", err)
-	email := "org@startup.test"
-	owner, err := r.Actors.Register(ctx, models.Actor{Email: &email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("x"), Type: models.HumanActorType})
+	email := new("org@startup.test")
+	owner, err := r.Actors.Register(ctx, models.Actor{Email: email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("x"), Type: models.HumanActorType})
 	mustNoErrApp(t, "Register", err)
 	var org uuid.UUID
 	err = db.QueryRow(ctx, `INSERT INTO organizations (owner_id, name) VALUES ($1, 'Startup') RETURNING id`, owner.ID).Scan(&org)

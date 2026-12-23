@@ -164,10 +164,10 @@ func assertHandleCollisionErrors(t *testing.T, pool *pgxpool.Pool, ownerID uuid.
 	}
 
 	// Upserting an actor profile with a handle already owned by an org returns ErrHandleTaken.
-	takenOrgHandle := "cafe-org"
+	takenOrgHandle := new("cafe-org")
 	_, err = r.Profiles.Upsert(ctx, models.ActorProfile{
 		ActorID:       ownerID,
-		Handle:        &takenOrgHandle,
+		Handle:        takenOrgHandle,
 		Visibility:    models.ProfileVisibilityPrivate,
 		Profile:       []byte(`{}`),
 		SchemaVersion: 1,

@@ -55,9 +55,9 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	ownerCtx, memberCtx, outsiderCtx := actorCtx(owner), actorCtx(member), actorCtx(outsider)
 
 	pfp := "https://cdn.example.com/org.png"
-	visPub := models.ProfileVisibilityPublic
+	visPub := new(models.ProfileVisibilityPublic)
 	created, err := orgOps.CreateOrganization(ownerCtx, models.CreateOrganizationInput{
-		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: &pfp, Visibility: &visPub,
+		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: &pfp, Visibility: visPub,
 	})
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)

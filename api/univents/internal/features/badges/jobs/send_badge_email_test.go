@@ -51,9 +51,9 @@ func setup(t *testing.T, emission *models.BadgeEmission, reg *models.Registratio
 }
 
 func confirmed() (*models.BadgeEmission, *models.Registration) {
-	userID := uuid.New()
+	userID := new(uuid.New())
 	reg := &models.Registration{
-		ID: uuid.New(), EditionID: uuid.New(), AttendeeUserID: &userID,
+		ID: uuid.New(), EditionID: uuid.New(), AttendeeUserID: userID,
 		AttendeeEmail: "attendee@example.com", AttendeeName: "Attendee",
 		Status: models.RegistrationStatusConfirmed,
 	}
@@ -77,8 +77,8 @@ func TestSendBadgeEmail_SendsAndMarks(t *testing.T) {
 
 func TestSendBadgeEmail_AlreadySentIsNoOp(t *testing.T) {
 	emission, reg := confirmed()
-	sentAt := time.Now()
-	emission.EmailSentAt = &sentAt
+	sentAt := new(time.Now())
+	emission.EmailSentAt = sentAt
 	f := setup(t, emission, reg, nil)
 
 	err := f.worker.Work(context.Background(), f.args)

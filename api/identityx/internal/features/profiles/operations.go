@@ -36,12 +36,12 @@ func callerFromContext(ctx context.Context) models.ProfileCaller {
 	if err != nil {
 		return models.ProfileCaller{}
 	}
-	id := ident.Sub.ID
-	typ := ident.Sub.Type
+	id := new(ident.Sub.ID)
+	typ := new(ident.Sub.Type)
 	return models.ProfileCaller{
-		ID:        &id,
+		ID:        id,
 		ProjectID: ident.Sub.ProjectID,
-		Type:      &typ,
+		Type:      typ,
 	}
 }
 

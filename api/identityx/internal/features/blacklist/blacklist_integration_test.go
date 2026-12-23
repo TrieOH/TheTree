@@ -13,8 +13,8 @@ import (
 )
 
 func entry(target string, typ models.BlacklistEntryType) models.BlacklistEntry {
-	expires := time.Now().Add(time.Hour)
-	return models.BlacklistEntry{Type: typ, Target: target, ExpiresAt: &expires}
+	expires := new(time.Now().Add(time.Hour))
+	return models.BlacklistEntry{Type: typ, Target: target, ExpiresAt: expires}
 }
 
 // Append is the claim a rotation makes on a refresh token: only the first

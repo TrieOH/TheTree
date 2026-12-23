@@ -89,8 +89,8 @@ func callerTypeString(t *models.ActorType) *string {
 	if t == nil {
 		return nil
 	}
-	s := string(*t)
-	return &s
+	s := new(string(*t))
+	return s
 }
 
 // GetByHandle resolves a profile by handle across actors and organizations,
@@ -221,8 +221,8 @@ func (r *Repo) SetMigrationState(ctx context.Context, actorID uuid.UUID, schemaV
 func (r *Repo) Upsert(ctx context.Context, profile models.ActorProfile) (*models.ActorProfile, error) {
 	var vis *string
 	if profile.Visibility != "" {
-		s := string(profile.Visibility)
-		vis = &s
+		s := new(string(profile.Visibility))
+		vis = s
 	}
 	result, err := r.db(ctx).UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
 		ActorID:       &profile.ActorID,

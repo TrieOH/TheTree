@@ -155,11 +155,11 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 	}
 
 	t.Run("edition's registration opening", func(t *testing.T) {
-		opens := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+		opens := new(time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC))
 		for _, step := range []struct {
 			field string
 			want  *time.Time
-		}{{`,"registration_opens_at":"2027-01-01T12:00:00Z"`, &opens}, {``, &opens}, {`,"registration_opens_at":null`, nil}} {
+		}{{`,"registration_opens_at":"2027-01-01T12:00:00Z"`, opens}, {``, opens}, {`,"registration_opens_at":null`, nil}} {
 			body := `{"name":"Edition","slug":"edition","starts_at":"2027-03-01T12:00:00Z","ends_at":"2027-03-02T12:00:00Z"` + step.field + `}`
 			_, err := editionsH.PatchEdition(ctx, openapi.PatchEditionRequestObject{EditionId: edition.ID, Body: decode[openapi.PatchEditionJSONRequestBody](t, body)})
 			must(err)

@@ -63,10 +63,10 @@ func TestStartChecksTheLoadedMasterKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	far := time.Now().Add(1000 * time.Hour)
+	far := new(time.Now().Add(1000 * time.Hour))
 	loaded := Loaded{Active: []models.CryptoKey{
-		{Type: models.SigningCryptoKeyType, EncryptedPrivateKey: kp.EncryptedPrivate, ExpiresAt: &far},
-		{Type: models.EncryptionCryptoKeyType, ExpiresAt: &far},
+		{Type: models.SigningCryptoKeyType, EncryptedPrivateKey: kp.EncryptedPrivate, ExpiresAt: far},
+		{Type: models.EncryptionCryptoKeyType, ExpiresAt: far},
 	}}
 	// A nil repo: any query would panic.
 	err = NewManager(nil, nil, Config{Vault: sealer}).Start(context.Background(), loaded)

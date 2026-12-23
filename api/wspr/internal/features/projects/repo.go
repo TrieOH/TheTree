@@ -72,8 +72,8 @@ func (r *Repo) GetEnvironment(ctx context.Context, callerID uuid.UUID, ref model
 	if err != nil {
 		return nil, r.dbe(err, errs.ErrEnvironmentNotFound)
 	}
-	env := mapEnvironment(row)
-	return &env, nil
+	env := new(mapEnvironment(row))
+	return env, nil
 }
 
 func (r *Repo) LockEnvironment(ctx context.Context, id uuid.UUID) (int64, error) {

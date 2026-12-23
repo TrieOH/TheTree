@@ -30,8 +30,8 @@ func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, 
 	if project.Domain != nil && *project.Domain == host {
 		return project, nil
 	}
-	token := domains.NewToken()
-	return o.Domains.SetDomain(ctx, projectID, &host, &token)
+	token := new(domains.NewToken())
+	return o.Domains.SetDomain(ctx, projectID, &host, token)
 }
 
 // RemoveProjectDomain clears the project's domain and its verification.

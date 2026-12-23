@@ -52,8 +52,8 @@ func jsonMarshal(v *map[string]any) *json.RawMessage {
 		return nil
 	}
 	b, _ := json.Marshal(v)
-	raw := json.RawMessage(b)
-	return &raw
+	raw := new(json.RawMessage(b))
+	return raw
 }
 
 func (o *Operations) Submit(ctx context.Context, payload models.SubmitInput) error {

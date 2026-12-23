@@ -267,10 +267,10 @@ func (o *Operations) ListEditionBadgeEmissions(ctx context.Context, editionID uu
 			UpdatedAt:    v.UpdatedAt,
 		}
 		if t := idx.match(v.EditionID, v.TicketTypeID, v.Origin); t != nil {
-			id := t.ID
-			name := t.Name
-			item.TemplateID = &id
-			item.TemplateName = &name
+			id := new(t.ID)
+			name := new(t.Name)
+			item.TemplateID = id
+			item.TemplateName = name
 		}
 		items = append(items, item)
 	}
@@ -413,10 +413,10 @@ func (o *Operations) PrintByEdition(ctx context.Context, editionID uuid.UUID, em
 			ActionURL:   o.profileURL(v.UserID),
 		}
 		if t := idx.match(v.EditionID, v.TicketTypeID, v.Origin); t != nil {
-			id := t.ID
-			name := t.Name
-			item.TemplateID = &id
-			item.TemplateName = &name
+			id := new(t.ID)
+			name := new(t.Name)
+			item.TemplateID = id
+			item.TemplateName = name
 		}
 		items = append(items, item)
 	}
@@ -538,10 +538,10 @@ func (o *Operations) profileBadge(v models.BadgeEmissionView, idx templateIndex)
 		ActionURL:   o.profileURL(v.UserID),
 	}
 	if t != nil {
-		id := t.ID
-		name := t.Name
-		badge.TemplateID = &id
-		badge.TemplateName = &name
+		id := new(t.ID)
+		name := new(t.Name)
+		badge.TemplateID = id
+		badge.TemplateName = name
 		badge.DesignData = t.DesignData
 	}
 	return badge
@@ -628,8 +628,8 @@ func (o *Operations) UpdateBadgeTemplate(ctx context.Context, templateID uuid.UU
 	input := models.UpdateBadgeTemplateInput{TemplateID: templateID}
 
 	if name != nil {
-		nameCopy := *name
-		input.Name = &nameCopy
+		nameCopy := new(*name)
+		input.Name = nameCopy
 	}
 	if designData != nil {
 		design, err := json.Marshal(designData)

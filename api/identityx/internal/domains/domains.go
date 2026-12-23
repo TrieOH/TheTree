@@ -59,8 +59,8 @@ func Register(raw *string) (domain, token *string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	t := NewToken()
-	return &host, &t, nil
+	t := new(NewToken())
+	return &host, t, nil
 }
 
 // Normalize turns user input into the bare hostname stored and verified:

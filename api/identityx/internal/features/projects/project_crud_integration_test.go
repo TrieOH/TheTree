@@ -44,13 +44,13 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 		Tx:       tx,
 	})
 
-	ownerEmail := "proj-owner@trieoh.com"
-	memberEmail := "proj-member@trieoh.com"
-	owner, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &ownerEmail, Type: models.HumanActorType})
+	ownerEmail := new("proj-owner@trieoh.com")
+	memberEmail := new("proj-member@trieoh.com")
+	owner, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: ownerEmail, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register owner: %v", err)
 	}
-	member, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &memberEmail, Type: models.HumanActorType})
+	member, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: memberEmail, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register member: %v", err)
 	}

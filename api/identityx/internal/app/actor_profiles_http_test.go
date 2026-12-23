@@ -108,10 +108,10 @@ func seedProfileHTTPActors(t *testing.T, q *sqlc.Queries) (*actorProfileHTTPFixt
 	f.proj = proj
 	_ = projectsRepo.AddMember(ctx, models.ProjectMember{ProjectID: proj.ID, ActorID: f.projPeer.ID, Role: models.ProjectRoleMember, Metadata: json.RawMessage(`{}`)})
 
-	e1, e2, e3 := "p1@app.com", "p2@app.com", "p3@app.com"
-	f.projPriv = regProj(proj.ID, models.HumanActorType, &e1)
-	f.projPub = regProj(proj.ID, models.HumanActorType, &e2)
-	f.projOther = regProj(proj.ID, models.HumanActorType, &e3)
+	e1, e2, e3 := new("p1@app.com"), new("p2@app.com"), new("p3@app.com")
+	f.projPriv = regProj(proj.ID, models.HumanActorType, e1)
+	f.projPub = regProj(proj.ID, models.HumanActorType, e2)
+	f.projOther = regProj(proj.ID, models.HumanActorType, e3)
 	f.projService = regProj(proj.ID, models.ServiceActorType, nil)
 
 	seeds := []struct {
@@ -126,9 +126,9 @@ func seedProfileHTTPActors(t *testing.T, q *sqlc.Queries) (*actorProfileHTTPFixt
 		{f.projPub.ID, "http-proj-pub", models.ProfileVisibilityPublic, `{"bio":"proj-open"}`},
 	}
 	for _, s := range seeds {
-		h := s.handle
+		h := new(s.handle)
 		_, err = profilesRepo.Upsert(ctx, models.ActorProfile{
-			ActorID: s.id, Handle: &h, Visibility: s.vis, Profile: json.RawMessage(s.bio), SchemaVersion: 1,
+			ActorID: s.id, Handle: h, Visibility: s.vis, Profile: json.RawMessage(s.bio), SchemaVersion: 1,
 		})
 		if err != nil {
 			t.Fatalf("seed profile %s: %v", s.handle, err)

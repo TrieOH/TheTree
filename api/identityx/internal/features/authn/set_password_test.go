@@ -25,8 +25,8 @@ func TestSetPasswordRefusesAnAccountWithAPassword(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	actors := mock.Mock[ports.ActorRepo](ctrl)
 	actor := testActor()
-	hash := "existing"
-	actor.PasswordHash = &hash
+	hash := new("existing")
+	actor.PasswordHash = hash
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 
 	_, err := emailOps(t, ctrl, actors, nil).PostSetPassword(flaggedHumanCtx(actor.ID), models.SetPasswordInput{Password: "S3curePassw0rd!"})
@@ -80,8 +80,8 @@ func TestIntrospectHasPassword(t *testing.T) {
 	}
 	_, _ = mock.Verify(actors, mock.Never()).GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())
 
-	hash := "set-since"
-	actor.PasswordHash = &hash
+	hash := new("set-since")
+	actor.PasswordHash = hash
 	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
 	got, err = ops.GetIntrospect(flaggedHumanCtx(actor.ID))
 	if err != nil || !got.HasPassword {

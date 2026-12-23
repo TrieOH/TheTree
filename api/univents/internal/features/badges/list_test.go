@@ -69,7 +69,7 @@ func TestListByUser_DerivesSpecificOverDefault(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
-	ticketTypeID := uuid.New()
+	ticketTypeID := new(uuid.New())
 	userID := uuid.New()
 
 	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
@@ -77,7 +77,7 @@ func TestListByUser_DerivesSpecificOverDefault(t *testing.T) {
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
-			view(uuid.New(), editionID, userID, models.BadgeEmissionOriginParticipant, "Ed", time.Now().Add(time.Hour), "Ev", &ticketTypeID, new("Vip")),
+			view(uuid.New(), editionID, userID, models.BadgeEmissionOriginParticipant, "Ed", time.Now().Add(time.Hour), "Ev", ticketTypeID, new("Vip")),
 		}, nil)
 
 	defaultTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, Name: "Default", DesignData: []byte(`{}`)}

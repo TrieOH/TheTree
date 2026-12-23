@@ -212,12 +212,13 @@ ts *ARGS:
 test-db ACTION="":
     tools/test-db.sh {{ACTION}}
 
-# golangci-lint. Target: a backend, lib, sdk, tools, or nothing for all.
+# golangci-lint and our newpointer check. Target: a backend, lib, sdk, tools, or nothing for all.
 lint TARGET="":
     #!/usr/bin/env bash
     set -euo pipefail
     pkgs="$(just _go-pkgs "{{TARGET}}")"
     golangci-lint run $pkgs
+    tools/lint-pointers.sh $pkgs
 
 # The Go package patterns for a target.
 [private]

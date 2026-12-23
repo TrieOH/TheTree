@@ -368,14 +368,14 @@ func (o *Operations) materializeProducts(ctx context.Context, purchase *models.P
 	}
 	items := make([]models.PurchaseItem, 0, len(pps))
 	for i := range pps {
-		ppID := pps[i].ID
+		ppID := new(pps[i].ID)
 		items = append(items, models.PurchaseItem{
 			PurchaseID:        purchase.ID,
 			ItemType:          models.PurchaseItemTypeProduct,
 			ItemID:            productLines[i].Line.ItemID,
 			Quantity:          productLines[i].Line.Quantity,
 			UnitPriceCents:    productLines[i].UnitPrice,
-			ProductPurchaseID: &ppID,
+			ProductPurchaseID: ppID,
 		})
 	}
 	return items, nil

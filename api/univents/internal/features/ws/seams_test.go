@@ -52,8 +52,8 @@ func (ps *purchases) seed(p *models.Purchase, items []models.PurchaseItem) {
 	}
 	ps.rows[p.ID] = p
 	row := func([]any) []any {
-		cp := *p
-		return []any{&cp, nil}
+		cp := new(*p)
+		return []any{cp, nil}
 	}
 	_ = mock.When(ps.repo.GetByID(mock.AnyContext(), mock.Equal(p.ID))).ThenAnswer(row)
 	_ = mock.When(ps.repo.GetByIDForOwner(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(p.PurchaserID))).ThenAnswer(row)

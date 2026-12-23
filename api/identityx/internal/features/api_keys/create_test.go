@@ -166,14 +166,14 @@ func TestCreateAPIKeyImpersonationAdminPasses(t *testing.T) {
 // the project's own service and machine actors.
 func TestCreateAPIKeySubjectRefused(t *testing.T) {
 	project := projectFixture()
-	other := uuid.New()
+	other := new(uuid.New())
 	cases := []struct {
 		name    string
 		subject models.Actor
 		want    error
 	}{
 		{"platform actor", models.Actor{Type: models.HumanActorType}, errs.ErrActorOutsideProject},
-		{"another project's service", models.Actor{ProjectID: &other, Type: models.ServiceActorType}, errs.ErrActorOutsideProject},
+		{"another project's service", models.Actor{ProjectID: other, Type: models.ServiceActorType}, errs.ErrActorOutsideProject},
 		{"human of the project", models.Actor{ProjectID: &project.ID, Type: models.HumanActorType}, libauthz.ErrInsufficientRole},
 	}
 	for _, tc := range cases {

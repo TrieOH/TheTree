@@ -57,9 +57,9 @@ func mintedKey(t *testing.T, secret []byte, expiresAt *time.Time) (string, model
 		t.Fatalf("GenerateAPIKey: %v", err)
 	}
 	projectID := uuid.New()
-	email := "svc@acme.example"
+	email := new("svc@acme.example")
 	actor := models.Actor{
-		ID: projectID, ProjectID: &projectID, Email: &email,
+		ID: projectID, ProjectID: &projectID, Email: email,
 		Type: models.MachineActorType,
 	}
 	apiKey := models.APIKey{
@@ -121,8 +121,8 @@ func TestAuthenticateHmacMismatchRejected(t *testing.T) {
 
 func TestAuthenticateExpiredKeyRejected(t *testing.T) {
 	secret := []byte("test-hmac-secret")
-	expiresAt := time.Now().Add(-time.Minute)
-	raw, apiKey, actor := mintedKey(t, secret, &expiresAt)
+	expiresAt := new(time.Now().Add(-time.Minute))
+	raw, apiKey, actor := mintedKey(t, secret, expiresAt)
 	o := newAuthTestOps(t, secret)
 	mock.When(o.apiKeys.GetWithActorByPrefix(mock.AnyContext(), mock.Equal(apiKey.DisplayPrefix))).ThenReturn(&apiKey, &actor, nil)
 
@@ -186,7 +186,7 @@ func TestAuthenticateLookupDBErrorPropagates(t *testing.T) {
 
 func TestKeyProject(t *testing.T) {
 	secret := []byte("test-hmac-secret")
-	past := time.Now().Add(-time.Hour)
+	past := new(time.Now().Add(-time.Hour))
 	other := uuid.New()
 	cases := []struct {
 		name    string
@@ -197,7 +197,7 @@ func TestKeyProject(t *testing.T) {
 		{"the key's project", nil, func(k *models.APIKey, _ *models.Actor) { k.ProjectID = &other }, func(uuid.UUID) string { return other.String() }},
 		{"an old key: its actor's project", nil, func(*models.APIKey, *models.Actor) {}, uuid.UUID.String},
 		{"no project", nil, func(_ *models.APIKey, a *models.Actor) { a.ProjectID = nil }, func(uuid.UUID) string { return "" }},
-		{"expired", &past, func(*models.APIKey, *models.Actor) {}, func(uuid.UUID) string { return "" }},
+		{"expired", past, func(*models.APIKey, *models.Actor) {}, func(uuid.UUID) string { return "" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

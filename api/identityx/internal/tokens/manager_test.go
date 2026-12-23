@@ -57,8 +57,8 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatalf("GenerateKeyPair: %v", err)
 	}
-	email := "actor@trieoh.com"
-	actor := models.Actor{ID: uuid.New(), Email: &email, Type: models.HumanActorType}
+	email := new("actor@trieoh.com")
+	actor := models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType}
 	key := models.CryptoKey{
 		ID: uuid.New(), Type: models.SigningCryptoKeyType, Status: models.CryptoKeyStatusActive,
 		PublicKey: kp.Public, EncryptedPrivateKey: kp.EncryptedPrivate, Algorithm: kp.Algorithm,
@@ -405,8 +405,8 @@ func TestMintAudienceAndDomain(t *testing.T) {
 		t.Fatalf("unverified project token: aud=%v domain=%v; want the project id and no domain", unverified.Audience, unverified.Sub.Domain)
 	}
 
-	now := time.Now()
-	project.DomainVerifiedAt = &now
+	now := new(time.Now())
+	project.DomainVerifiedAt = now
 	verified := openAccess(t, f.mint(t).AccessToken)
 	if verified.Sub.Domain == nil || *verified.Sub.Domain != domain || verified.Issuer != testIssuer {
 		t.Fatalf("verified project token: domain=%v iss=%q; want %q and the issuer", verified.Sub.Domain, verified.Issuer, domain)

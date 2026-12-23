@@ -165,8 +165,8 @@ func (r *Repo) GetPreviewByTokenHash(ctx context.Context, tokenHash string) (*mo
 func (r *Repo) ListByOrganization(ctx context.Context, organizationID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
 	var st *string
 	if status != nil {
-		s := string(*status)
-		st = &s
+		s := new(string(*status))
+		st = s
 	}
 	rows, err := r.db(ctx).ListOrganizationInvitations(ctx, sqlc.ListOrganizationInvitationsParams{
 		OrganizationID: &organizationID,
@@ -216,8 +216,8 @@ func (r *Repo) ResendForOrganization(ctx context.Context, id, organizationID uui
 func (r *Repo) ListByProject(ctx context.Context, projectID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
 	var st *string
 	if status != nil {
-		s := string(*status)
-		st = &s
+		s := new(string(*status))
+		st = s
 	}
 	rows, err := r.db(ctx).ListProjectInvitations(ctx, sqlc.ListProjectInvitationsParams{
 		ProjectID: &projectID,

@@ -64,8 +64,8 @@ func newRefundOps(t *testing.T) (*testrepos.Repos, *checkouts.Operations, *seams
 // stays approved (the payment.refunded webhook flips it, single writer).
 func TestRefundPurchase_OwnerInitiatesRefund(t *testing.T) {
 	r, ops, fs, fx := newRefundOps(t)
-	intentID := uuid.New()
-	purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
+	intentID := new(uuid.New())
+	purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, intentID)
 
 	got, err := ops.RefundPurchaseAs(context.Background(), fx.ownerID, purchase.ID)
 	if err != nil {
@@ -91,8 +91,8 @@ func TestRefundPurchase_OwnerInitiatesRefund(t *testing.T) {
 func TestRefundPurchase_Guards(t *testing.T) {
 	t.Run("already refunded", func(t *testing.T) {
 		r, ops, _, fx := newRefundOps(t)
-		intentID := uuid.New()
-		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusRefunded, &intentID)
+		intentID := new(uuid.New())
+		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusRefunded, intentID)
 		_, err := ops.RefundPurchaseAs(context.Background(), fx.ownerID, purchase.ID)
 		if statusOf(err) != http.StatusConflict {
 			t.Fatalf("expected conflict for refunded purchase, got %v", err)
@@ -100,8 +100,8 @@ func TestRefundPurchase_Guards(t *testing.T) {
 	})
 	t.Run("pending", func(t *testing.T) {
 		r, ops, _, fx := newRefundOps(t)
-		intentID := uuid.New()
-		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusPending, &intentID)
+		intentID := new(uuid.New())
+		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusPending, intentID)
 		_, err := ops.RefundPurchaseAs(context.Background(), fx.ownerID, purchase.ID)
 		if statusOf(err) != http.StatusConflict {
 			t.Fatalf("expected conflict for pending purchase, got %v", err)
@@ -109,8 +109,8 @@ func TestRefundPurchase_Guards(t *testing.T) {
 	})
 	t.Run("stranger forbidden", func(t *testing.T) {
 		r, ops, fs, fx := newRefundOps(t)
-		intentID := uuid.New()
-		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
+		intentID := new(uuid.New())
+		purchase, _ := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, intentID)
 		_, err := ops.RefundPurchaseAs(context.Background(), uuid.New(), purchase.ID)
 		if err == nil {
 			t.Fatal("expected error for non-member")
@@ -126,8 +126,8 @@ func TestRefundPurchase_Guards(t *testing.T) {
 // forbidden/not-found error and sees nothing.
 func TestListEditionPurchases_OwnerSeesPurchases(t *testing.T) {
 	r, ops, _, fx := newRefundOps(t)
-	intentID := uuid.New()
-	purchase, items := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
+	intentID := new(uuid.New())
+	purchase, items := seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, intentID)
 
 	rows, err := ops.ListEditionPurchasesAs(context.Background(), fx.ownerID, fx.editionID)
 	if err != nil {
@@ -146,8 +146,8 @@ func TestListEditionPurchases_OwnerSeesPurchases(t *testing.T) {
 
 func TestListEditionPurchases_StrangerForbidden(t *testing.T) {
 	r, ops, _, fx := newRefundOps(t)
-	intentID := uuid.New()
-	seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, &intentID)
+	intentID := new(uuid.New())
+	seedPurchase(t, r, fx.editionID, uuid.New(), models.PurchaseStatusApproved, intentID)
 
 	_, err := ops.ListEditionPurchasesAs(context.Background(), uuid.New(), fx.editionID)
 	if err == nil {

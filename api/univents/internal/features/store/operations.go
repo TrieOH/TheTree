@@ -175,8 +175,8 @@ func available(a models.ItemAvailability) *int {
 	if a.BaseQuantity == nil {
 		return nil
 	}
-	avail := *a.BaseQuantity - int(a.ReservedQuantity)
-	return &avail
+	avail := new(*a.BaseQuantity - int(a.ReservedQuantity))
+	return avail
 }
 
 // RelayManager owns the stock-delta fan-out: ONE notifier subscription for

@@ -51,8 +51,8 @@ func newActionFixture(t *testing.T) *actionFixture {
 // variant of it (the shape Consume returns when it succeeds).
 func (f *actionFixture) stubLookup(rec models.ActionToken) {
 	used := rec
-	now := time.Now()
-	used.UsedAt = &now
+	now := new(time.Now())
+	used.UsedAt = now
 	_ = mock.When(f.repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&rec, nil)
 	_ = mock.When(f.repo.Consume(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 }
@@ -189,8 +189,8 @@ func TestRedeemUsed(t *testing.T) {
 	token, rec := minted(t, f, models.EmailVerifyActionTokenPurpose, actorID, nil)
 
 	used := rec
-	now := time.Now()
-	used.UsedAt = &now
+	now := new(time.Now())
+	used.UsedAt = now
 	_ = mock.When(f.repo.GetByJTI(mock.AnyContext(), mock.Equal(rec.JTI))).ThenReturn(&used, nil)
 
 	got, err := f.mgr.Redeem(context.Background(), models.EmailVerifyActionTokenPurpose, token)

@@ -74,7 +74,7 @@ func TestConnect_OAuthsOntoPlatformWallet(t *testing.T) {
 	_, _ = mock.Verify(pc, mock.Once()).ConnectProvider(mock.AnyContext(), mock.Exact("mercado_pago"),
 		mock.Equal(payssage.ConnectProviderRequest{
 			Flow:             payssage.OAuthFlowSeller,
-			WalletID:         func() *uuid.UUID { w := platformWalletID(); return &w }(),
+			WalletID:         func() *uuid.UUID { w := new(platformWalletID()); return w }(),
 			FinalRedirectURL: "https://events.test/events/" + eventID.String() + "/payssage/oauth/callback",
 		}))
 }

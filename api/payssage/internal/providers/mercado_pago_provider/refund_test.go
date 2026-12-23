@@ -88,8 +88,8 @@ func TestRefund_NoTransactionIDConflicts(t *testing.T) {
 func TestRefund_RevokedSellerConflicts(t *testing.T) {
 	walletID := uuid.New()
 	seller := testSeller(walletID)
-	revokedAt := time.Now()
-	seller.RevokedAt = &revokedAt
+	revokedAt := new(time.Now())
+	seller.RevokedAt = revokedAt
 	mp := newMP(t, created("{}"))
 	p := newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
 

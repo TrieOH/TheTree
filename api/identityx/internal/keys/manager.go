@@ -348,8 +348,8 @@ func (m *Manager) needsRotation(key *models.CryptoKey, now time.Time) bool {
 // create persists pair as the scope's fresh active key of the type,
 // stamped with the configured lifetime.
 func (m *Manager) create(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, pair *crypto.KeyPair, now time.Time) error {
-	expires := now.Add(m.cfg.KeyLifetime)
-	_, err := m.keys.Create(ctx, scope, pair, string(t), &expires)
+	expires := new(now.Add(m.cfg.KeyLifetime))
+	_, err := m.keys.Create(ctx, scope, pair, string(t), expires)
 	return err
 }
 

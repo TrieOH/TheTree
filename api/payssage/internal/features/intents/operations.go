@@ -453,10 +453,10 @@ func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUI
 
 	var pd models.MercadoPagoIntentData
 	_ = json.Unmarshal(intent.ProviderData, &pd)
-	fakeID := "testmode-refund-" + intent.ID.String()[:8]
-	pd.RefundID = &fakeID
-	status := "approved"
-	pd.RefundStatus = &status
+	fakeID := new("testmode-refund-" + intent.ID.String()[:8])
+	pd.RefundID = fakeID
+	status := new("approved")
+	pd.RefundStatus = status
 	pd.RefundAmountCents = &intent.AmountCents
 	raw, err := json.Marshal(&pd)
 	if err != nil {

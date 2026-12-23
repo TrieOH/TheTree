@@ -14,9 +14,9 @@ import (
 )
 
 func staffTemplate(id, editionID uuid.UUID, name string) models.BadgeTemplate {
-	origin := models.BadgeTemplateOriginStaff
+	origin := new(models.BadgeTemplateOriginStaff)
 	return models.BadgeTemplate{
-		ID: id, EditionID: editionID, Origin: &origin,
+		ID: id, EditionID: editionID, Origin: origin,
 		Name: name, DesignData: json.RawMessage(`{"kind":"staff"}`),
 	}
 }
@@ -90,18 +90,18 @@ func TestListByUser_StaffTemplateDoesNotLeakToAttendant(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
-	ticketTypeID := uuid.New()
+	ticketTypeID := new(uuid.New())
 	userID := uuid.New()
 	staffTpl := staffTemplate(uuid.New(), editionID, "StaffTpl")
 	defaultTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, Name: "Default", DesignData: json.RawMessage(`{}`)}
-	specificTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, TicketTypeID: &ticketTypeID, Name: "VipTpl", DesignData: json.RawMessage(`{}`)}
+	specificTpl := models.BadgeTemplate{ID: uuid.New(), EditionID: editionID, TicketTypeID: ticketTypeID, Name: "VipTpl", DesignData: json.RawMessage(`{}`)}
 
 	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
 	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 
 	mock.When(emissions.ListViewsByUser(mock.AnyContext(), mock.Any[uuid.UUID]())).
 		ThenReturn([]models.BadgeEmissionView{
-			view(uuid.New(), editionID, userID, models.BadgeEmissionOriginParticipant, "Ed", time.Now().Add(time.Hour), "Ev", &ticketTypeID, new("Vip")),
+			view(uuid.New(), editionID, userID, models.BadgeEmissionOriginParticipant, "Ed", time.Now().Add(time.Hour), "Ev", ticketTypeID, new("Vip")),
 			view(uuid.New(), editionID, userID, models.BadgeEmissionOriginParticipant, "Ed", time.Now().Add(time.Hour), "Ev", nil, nil),
 		}, nil)
 	mock.When(templates.ListByEditionIDs(mock.AnyContext(), mock.Any[[]uuid.UUID]())).
@@ -172,14 +172,14 @@ func TestCreateTemplate_RejectsInvalidStaffScope(t *testing.T) {
 	// Validation runs before any repo/authz access, so no mocks are needed.
 	ops := newOps(t, ctrl, nil, nil, nil, nil, nil, nil)
 
-	staffOrigin := models.BadgeTemplateOriginStaff
+	staffOrigin := new(models.BadgeTemplateOriginStaff)
 
 	cases := []struct {
 		name       string
 		origin     *models.BadgeTemplateOrigin
 		ticketType *uuid.UUID
 	}{
-		{"staff with ticket type", &staffOrigin, new(uuid.UUID)},
+		{"staff with ticket type", staffOrigin, new(uuid.UUID)},
 		{"unknown origin", new(models.BadgeTemplateOrigin), nil},
 	}
 	for _, tc := range cases {
@@ -202,7 +202,7 @@ func TestCreateTemplate_AcceptsStaffScope(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 
 	editionID := uuid.New()
-	staffOrigin := models.BadgeTemplateOriginStaff
+	staffOrigin := new(models.BadgeTemplateOriginStaff)
 
 	templates := mock.Mock[ports.BadgeTemplateRepo](ctrl)
 	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
@@ -226,7 +226,7 @@ func TestCreateTemplate_AcceptsStaffScope(t *testing.T) {
 
 	_, err := ops.CreateTemplate(ownerCtx(), models.CreateBadgeTemplateInput{
 		EditionID:  editionID,
-		Origin:     &staffOrigin,
+		Origin:     staffOrigin,
 		Name:       "Staff",
 		DesignData: json.RawMessage(`{}`),
 	})

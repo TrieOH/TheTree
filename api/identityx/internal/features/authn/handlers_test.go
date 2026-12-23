@@ -18,13 +18,13 @@ func TestPostRegisterForwardsAcceptedTos(t *testing.T) {
 	ops, _ := stubRegisterTos(t, ctrl, projectID, current)
 	h := NewHandlers(ops)
 
-	accepted := true
+	accepted := new(true)
 	_, err := h.PostRegister(context.Background(), openapi.PostRegisterRequestObject{
 		Params: openapi.PostRegisterParams{ProjectId: &projectID},
 		Body: &openapi.RegisterRequest{
 			Email:       "user@example.com",
 			Password:    "S3curePassw0rd!",
-			AcceptedTos: &accepted,
+			AcceptedTos: accepted,
 		},
 	})
 	if err != nil {

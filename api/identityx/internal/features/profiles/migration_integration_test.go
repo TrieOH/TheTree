@@ -41,11 +41,11 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 	ops := testOps(r.Profiles, r.ProfileSchemas, r.Actors, r.Projects)
 
 	// platform-scoped actor (project_id NULL), like a Univents member
-	email := "jane@trieoh.com"
+	email := new("jane@trieoh.com")
 	actor, err := q.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  nil,
 		AuthMethod: "password",
-		Email:      &email,
+		Email:      email,
 		Type:       string(models.HumanActorType),
 	})
 	if err != nil {
@@ -140,11 +140,11 @@ func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
 	r := testrepos.New(q)
 	ops := testOps(r.Profiles, r.ProfileSchemas, r.Actors, r.Projects)
 
-	email := "jane@trieoh.com"
+	email := new("jane@trieoh.com")
 	actor, err := q.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  nil,
 		AuthMethod: "password",
-		Email:      &email,
+		Email:      email,
 		Type:       string(models.HumanActorType),
 	})
 	if err != nil {
@@ -208,11 +208,11 @@ func TestUpsertProfilePfpUrlRoundTrips(t *testing.T) {
 	r := testrepos.New(q)
 	ops := testOps(r.Profiles, r.ProfileSchemas, r.Actors, r.Projects)
 
-	email := "jane@trieoh.com"
+	email := new("jane@trieoh.com")
 	actor, err := q.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  nil,
 		AuthMethod: "password",
-		Email:      &email,
+		Email:      email,
 		Type:       string(models.HumanActorType),
 	})
 	if err != nil {
@@ -280,9 +280,9 @@ func testOps(profilesRepo ports.ProfileRepo, schemas ports.ProfileSchemaRepo, ac
 }
 
 func testIdentityFor(actorID uuid.UUID) context.Context {
-	email := "jane@trieoh.com"
+	email := new("jane@trieoh.com")
 	return models.WithIdentity(context.Background(), &models.Identity{
-		Sub:  models.Subject{ID: actorID, Email: &email, Type: models.HumanActorType},
+		Sub:  models.Subject{ID: actorID, Email: email, Type: models.HumanActorType},
 		Cred: models.Credential{Type: models.TokenCredentialType},
 	})
 }

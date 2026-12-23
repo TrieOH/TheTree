@@ -99,6 +99,7 @@ linters:
     - nilnesserr            # nil check on err but returns a different nil value
 
     # --- module hygiene ---
+    - depguard              # blocked imports (settings below)
     - gomoddirectives       # keep go.mod replace/retract/exclude directives clean
 
     # --- code health ---
@@ -122,6 +123,13 @@ linters:
     - testifylint         # common testify mistakes (require vs assert, error comparisons, etc.)
 
   settings:
+    depguard:
+      rules:
+        uuid:
+          list-mode: lax
+          deny:
+            - pkg: github.com/google/uuid
+              desc: use Go's own "uuid" package
     gomoddirectives:
       # The IdentityX Go SDK lives in this repo: the Backends require its
       # release and replace it with its folder, so a change to it builds

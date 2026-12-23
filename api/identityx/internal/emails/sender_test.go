@@ -37,8 +37,8 @@ func stubSender(t *testing.T, ctrl *matchers.MockController, actionTokens ports.
 }
 
 func actorWithEmail() *models.Actor {
-	email := "user@example.com"
-	return &models.Actor{ID: uuid.New(), Email: &email, Type: models.HumanActorType}
+	email := new("user@example.com")
+	return &models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType}
 }
 
 func TestSenderSendVerifyPlatformActor(t *testing.T) {
@@ -48,8 +48,8 @@ func TestSenderSendVerifyPlatformActor(t *testing.T) {
 	actionTokens := mock.Mock[ports.ActionTokenRepo](ctrl)
 	_ = mock.When(actionTokens.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
 		ThenAnswer(func(args []any) []any {
-			token := args[1].(models.ActionToken)
-			return []any{&token, nil}
+			token := new(args[1].(models.ActionToken))
+			return []any{token, nil}
 		})
 
 	sender, enqueued := stubSender(t, ctrl, actionTokens)
@@ -104,14 +104,14 @@ func TestSenderSendResetRequiresDomain(t *testing.T) {
 func TestSenderSendVerifyProjectActorUsesDomain(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	actor := actorWithEmail()
-	domain := "acme.example.com"
-	project := &models.Project{ID: uuid.New(), Name: "Acme", Domain: &domain}
+	domain := new("acme.example.com")
+	project := &models.Project{ID: uuid.New(), Name: "Acme", Domain: domain}
 
 	actionTokens := mock.Mock[ports.ActionTokenRepo](ctrl)
 	_ = mock.When(actionTokens.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
 		ThenAnswer(func(args []any) []any {
-			token := args[1].(models.ActionToken)
-			return []any{&token, nil}
+			token := new(args[1].(models.ActionToken))
+			return []any{token, nil}
 		})
 
 	sender, enqueued := stubSender(t, ctrl, actionTokens)

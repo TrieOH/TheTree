@@ -88,8 +88,8 @@ func TestRegisterRecordsAcceptanceWhenAccepted(t *testing.T) {
 	var recorded *models.TosAcceptance
 	_ = mock.When(tosRepo.RecordAcceptance(mock.AnyContext(), mock.Any[models.TosAcceptance]())).
 		ThenAnswer(func(args []any) []any {
-			r := args[1].(models.TosAcceptance)
-			recorded = &r
+			r := new(args[1].(models.TosAcceptance))
+			recorded = r
 			return []any{recorded, nil}
 		})
 
