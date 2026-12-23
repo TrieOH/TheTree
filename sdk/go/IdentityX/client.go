@@ -74,7 +74,7 @@ func NewClient(cfg Config) (*Client, error) {
 		domain:    cfg.Domain,
 	}
 
-	c.Tokens = &TokenService{client: c, cacheTTL: time.Hour}
+	c.Tokens = &TokenService{client: c, cacheTTL: time.Hour, unknownKeyCooldown: 30 * time.Second}
 	c.Actors = &ActorService{client: c}
 	return c, nil
 }

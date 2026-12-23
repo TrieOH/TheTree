@@ -71,6 +71,12 @@ type TokenService struct {
 	cacheTTL    time.Duration
 	// refreshMu serializes outbound JWKS fetches without blocking readers.
 	refreshMu sync.Mutex
+	// unknownKeyMu protects lastUnknownKey, the last time a token's unknown
+	// key made the JWKS be fetched again. That happens at most once every
+	// unknownKeyCooldown.
+	unknownKeyMu       sync.Mutex
+	lastUnknownKey     time.Time
+	unknownKeyCooldown time.Duration
 }
 
 type decodedJWK struct {
@@ -250,22 +256,53 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 	return claims, nil
 }
 
-// keyFor returns the pre-decoded public key for kid from the cached JWKS, or
-// performs one forced refresh on a miss.
+// keyFor returns the pre-decoded public key for kid from the cached JWKS. A
+// kid it doesn't have may be a new key, so the JWKS is fetched again, within
+// the cooldown.
 func (s *TokenService) keyFor(ctx context.Context, kid string) (any, error) {
 	if key, ok := s.lookupCachedKey(kid, false); ok {
 		return key.pub, key.err
 	}
-	for _, force := range []bool{false, true} {
-		_, err := s.GetJWKS(ctx, force)
-		if err != nil {
-			return nil, err
-		}
-		if key, ok := s.lookupCachedKey(kid, true); ok {
-			return key.pub, key.err
-		}
+	_, err := s.GetJWKS(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	if key, ok := s.lookupCachedKey(kid, true); ok {
+		return key.pub, key.err
+	}
+
+	err = s.refreshForUnknownKey(ctx, kid)
+	if err != nil {
+		return nil, err
+	}
+	if key, ok := s.lookupCachedKey(kid, true); ok {
+		return key.pub, key.err
 	}
 	return nil, &KeyNotFoundError{Kid: kid}
+}
+
+// refreshForUnknownKey fetches the JWKS again for a kid it lacks, unless
+// another unknown kid did so within the cooldown. The kid is read before the
+// signature is checked, so anyone can send tokens with made-up ones, and each
+// would otherwise cost a request to IdentityX.
+func (s *TokenService) refreshForUnknownKey(ctx context.Context, kid string) error {
+	// Tokens with unknown keys wait here for the fetch in progress, as it may
+	// bring theirs. Tokens with a known key never get here.
+	s.unknownKeyMu.Lock()
+	defer s.unknownKeyMu.Unlock()
+
+	if _, ok := s.lookupCachedKey(kid, true); ok {
+		return nil
+	}
+	if !s.lastUnknownKey.IsZero() && time.Since(s.lastUnknownKey) < s.unknownKeyCooldown {
+		return nil
+	}
+	s.lastUnknownKey = time.Now()
+
+	// A caller that hangs up must not use up the cooldown without a fetch.
+	// The HTTP client has its own timeout.
+	_, err := s.GetJWKS(context.WithoutCancel(ctx), true)
+	return err
 }
 
 func (s *TokenService) lookupCachedKey(kid string, allowStale bool) (decodedJWK, bool) {
