@@ -69,6 +69,7 @@ type Intent struct {
 	PaidAt        *time.Time    `json:"paid_at"`
 	Late          bool          `json:"late"`
 	Unfollowed    bool          `json:"unfollowed"`
+	Donation      bool          `json:"donation"`
 	// SandboxURL is the page to pick what happens to a sandbox payment.
 	SandboxURL       string `json:"sandbox_url"`
 	FeeCents         int64  `json:"fee_cents"`

@@ -52,6 +52,7 @@ UPDATE wallets
 SET name = COALESCE(sqlc.narg('name'), name),
     fee_bps = COALESCE(sqlc.narg('fee_bps'), fee_bps),
     refunds_allowed = COALESCE(sqlc.narg('refunds_allowed'), refunds_allowed),
+    donations_allowed = COALESCE(sqlc.narg('donations_allowed'), donations_allowed),
     card_attempt_limit = COALESCE(sqlc.narg('card_attempt_limit'), card_attempt_limit),
     default_deadline_minutes = NULLIF(COALESCE(sqlc.narg('default_deadline_minutes'), default_deadline_minutes), 0)
 WHERE id = @id

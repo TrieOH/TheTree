@@ -115,6 +115,7 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 		Charge:        charge,
 		Metadata:      &metadata,
 		ExpiresAt:     req.ExpiresAt,
+		Donation:      req.Donation != nil && *req.Donation,
 		ExternalID:    req.ExternalID,
 		ExternalGroup: req.ExternalGroup,
 	})
@@ -134,7 +135,14 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	if err != nil {
 		return nil, err
 	}
-	if !own && wallet.FeeBps > 0 {
+	feeBps := wallet.FeeBps
+	if payload.Donation {
+		if !wallet.DonationsAllowed {
+			return nil, errs.ErrDonationsOff
+		}
+		feeBps = 0
+	}
+	if !own && feeBps > 0 {
 		return nil, errs.ErrFeeNeedsCollector
 	}
 	seller, err := o.Sellers.GetByID(ctx, payload.SellerID, app.AppKey)
@@ -176,8 +184,9 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		Metadata:      payload.Metadata,
 		ExternalID:    payload.ExternalID,
 		ExternalGroup: payload.ExternalGroup,
-		FeeBps:        &wallet.FeeBps,
-		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
+		Donation:      payload.Donation,
+		FeeBps:        &feeBps,
+		FeeCents:      feeCents(payload.AmountCents, feeBps),
 		ExpiresAt:     expiresAt,
 		Method:        &payload.Charge.Method,
 	}, payload.Charge)
@@ -282,7 +291,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, inte
 		case errors.Is(err, database.ErrNotFound):
 		case err != nil:
 			return err
-		case opened.SellerID != intent.SellerID || opened.AmountCents != intent.AmountCents || opened.Currency != intent.Currency:
+		case opened.SellerID != intent.SellerID || opened.AmountCents != intent.AmountCents || opened.Currency != intent.Currency || opened.Donation != intent.Donation:
 			return &errs.ExternalIDInUseError{IntentID: opened.ID}
 		case opened.Status.Open() || opened.Status == models.IntentStatusSucceeded:
 			reused = true

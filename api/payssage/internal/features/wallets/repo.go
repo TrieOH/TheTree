@@ -37,6 +37,7 @@ func mapWallet(src sqlc.Wallet) models.Wallet {
 		FeeBps:                 src.FeeBps,
 		CreatedAt:              src.CreatedAt,
 		DefaultDeadlineMinutes: src.DefaultDeadlineMinutes,
+		DonationsAllowed:       src.DonationsAllowed,
 		RefundsAllowed:         src.RefundsAllowed,
 		CardAttemptLimit:       src.CardAttemptLimit,
 	}
@@ -92,7 +93,7 @@ func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wa
 
 func (repo *Repo) UpdateSettings(ctx context.Context, settings models.UpdateWalletSettingsInput) (*models.Wallet, error) {
 	sqlcWallet, err := repo.db(ctx).UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
-		ID: settings.WalletID, Name: settings.Name, FeeBps: settings.FeeBps, RefundsAllowed: settings.RefundsAllowed,
+		ID: settings.WalletID, Name: settings.Name, FeeBps: settings.FeeBps, RefundsAllowed: settings.RefundsAllowed, DonationsAllowed: settings.DonationsAllowed,
 		CardAttemptLimit: settings.CardAttemptLimit, DefaultDeadlineMinutes: settings.DefaultDeadlineMinutes,
 	})
 	return database.One(sqlcWallet, err, repo.dbe, mapWallet)

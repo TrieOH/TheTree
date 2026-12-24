@@ -24,9 +24,11 @@ type CreateIntentRequest struct {
 	//
 	// Deprecated: use Method, Buyer and Card.
 	CheckoutProviderData map[string]any `json:"checkout_provider_data,omitempty"`
-	Metadata             map[string]any `json:"metadata,omitempty"`
-	ExternalID           *string        `json:"external_id,omitempty"`
-	ExternalGroup        *string        `json:"external_group,omitempty"`
+	// Donation is money given with no order behind it: the wallet takes no cut.
+	Donation      bool           `json:"donation,omitempty"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
+	ExternalID    *string        `json:"external_id,omitempty"`
+	ExternalGroup *string        `json:"external_group,omitempty"`
 }
 
 // Checkout starts a checkout: creates a payment intent against the wallet

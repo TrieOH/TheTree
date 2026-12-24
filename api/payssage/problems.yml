@@ -215,6 +215,14 @@ components:
         description: "A wallet without its own collector can't have a fee."
         error: ErrFeeNeedsCollector
         detail: "the provider pays the fee to the owner of the app, so this wallet needs its own collector first; without one it can sell with its fee at 0"
+    DonationsOff:
+      x-problem:
+        slug: donations-off
+        status: 409
+        title: Donations Off
+        description: "The wallet doesn't take donations."
+        error: ErrDonationsOff
+        detail: "this wallet doesn't take donations; an owner or admin can turn them on in its settings"
     SandboxKeysNeeded:
       x-problem:
         slug: sandbox-keys-needed

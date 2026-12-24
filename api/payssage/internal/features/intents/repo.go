@@ -37,6 +37,7 @@ func mapIntent(src sqlc.Intent) models.Intent {
 
 	intent := models.Intent{
 		RefundedCents:    src.RefundedCents,
+		Donation:         src.Donation,
 		Unfollowed:       src.Unfollowed,
 		Method:           (*models.PaymentMethod)(src.Method),
 		SandboxURL:       sandboxURL(src),
@@ -115,6 +116,7 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.I
 		FeeCents:      toCreate.FeeCents,
 		ExpiresAt:     toCreate.ExpiresAt,
 		Method:        (*string)(toCreate.Method),
+		Donation:      toCreate.Donation,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }

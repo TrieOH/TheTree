@@ -18,6 +18,8 @@ type Wallet struct {
 	// RefundsAllowed is the wallet's yes to apps refunding. The key needs its
 	// own.
 	RefundsAllowed bool `json:"refunds_allowed"`
+	// DonationsAllowed is whether it takes donations, which pay no cut.
+	DonationsAllowed bool `json:"donations_allowed"`
 	// CardAttemptLimit is how many cards can be refused in a day for one order
 	// or one buyer.
 	CardAttemptLimit int       `json:"card_attempt_limit"`
@@ -39,6 +41,7 @@ type UpdateWalletSettingsInput struct {
 	Name                   *string
 	FeeBps                 *int
 	RefundsAllowed         *bool
+	DonationsAllowed       *bool
 	CardAttemptLimit       *int
 	DefaultDeadlineMinutes *int // 0 turns it off
 }

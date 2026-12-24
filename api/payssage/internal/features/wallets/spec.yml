@@ -198,7 +198,7 @@ components:
         path: payssage/models
       type: object
       description: A Payssage wallet — ownership unit for intents, sellers, and webhooks. Mirrors `models.Wallet`.
-      required: [id, owner_id, name, sandbox, fee_bps, refunds_allowed, card_attempt_limit, created_at]
+      required: [id, owner_id, name, sandbox, fee_bps, refunds_allowed, donations_allowed, card_attempt_limit, created_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -220,6 +220,9 @@ components:
         refunds_allowed:
           type: boolean
           description: Whether apps may refund. Their key needs to be allowed too.
+        donations_allowed:
+          type: boolean
+          description: Whether the wallet takes donations.
         card_attempt_limit:
           type: integer
           description: How many cards can be refused in a day for one order or one buyer.
@@ -257,6 +260,11 @@ components:
           description: |
             Whether apps may refund. Off stops every key at once. People
             can still refund.
+        donations_allowed:
+          type: boolean
+          description: |
+            Whether the wallet takes donations. The wallet takes no cut of
+            them.
         card_attempt_limit:
           x-oapi-codegen-extra-tags:
             validate: "omitempty,min=1,max=20"

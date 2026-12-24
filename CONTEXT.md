@@ -134,6 +134,9 @@ One line of an order, with its quantity and price. Payssage remembers what was i
 **Refund**:
 Money given back from a payment, by items, by value, or all that's left. A payment only becomes refunded when all of it was given back. Always asked for by a person or an app.
 
+**Donation**:
+Money someone gives with no order behind it. The wallet takes no cut, and reports keep it apart from sales.
+
 **Dispute**:
 A buyer asking their bank for the money back. It's opened, then won or lost by the seller, who answers on the provider's site.
 _Avoid_: chargeback, except for a payment that was charged back, which is a lost one

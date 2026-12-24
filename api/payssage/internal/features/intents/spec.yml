@@ -170,7 +170,7 @@ paths:
                 email: buyer@example.com
                 document: "12345678909"
                 phone: "+5511999998888"
-      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed]
+      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off]
       responses:
         '201':
           description: Intent created
@@ -781,6 +781,9 @@ components:
           description: |
             The seller disconnected while this payment was open, so nobody
             can read how it ended. Look at it on the provider's own site.
+        donation:
+          type: boolean
+          description: Money given with no order behind it. The wallet takes no cut.
         next_steps:
           type: array
           description: |
@@ -872,6 +875,12 @@ components:
             $ref: '#/components/schemas/Item'
         mercadopago:
           $ref: '#/components/schemas/MercadoPagoExtras'
+        donation:
+          type: boolean
+          description: |
+            Money given with no order behind it. The wallet takes no cut,
+            and has to have donations turned on. The provider still takes
+            its own fee.
         checkout_provider_data:
           type: object
           deprecated: true

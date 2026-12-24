@@ -34,6 +34,8 @@ type Intent struct {
 	RefundedCents int64  `json:"refunded_cents"`
 	// Unfollowed is a payment whose seller left while it was open.
 	Unfollowed bool `json:"unfollowed"`
+	// Donation is money given with no order behind it. The wallet takes no cut.
+	Donation bool `json:"donation"`
 	// ProviderRefunds are the refunds the provider lists, on their way to
 	// Settle.
 	ProviderRefunds []ProviderRefund `json:"-"`
@@ -128,6 +130,7 @@ type CreateIntentInput struct {
 	AmountCents   int64
 	Charge        *Charge
 	ExpiresAt     *time.Time
+	Donation      bool
 	Metadata      *json.RawMessage
 	ExternalID    *string
 	ExternalGroup *string
@@ -144,6 +147,7 @@ type CheckoutRequest struct {
 	Card                 *Card
 	Items                *[]Item
 	MercadoPago          *MercadoPagoExtras
+	Donation             *bool
 	Metadata             *map[string]any
 	ExpiresAt            *time.Time
 	ExternalID           *string
