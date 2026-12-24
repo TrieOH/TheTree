@@ -81,10 +81,10 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		authzSvc := authz.New(db)
 		verificationOps := verification.New(verification.Deps{
-			DB: db, ActionTokens: actionTokens, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppName: cfg.AppName, AppURL: cfg.AppURL,
+			DB: db, ActionTokens: actionTokens, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, AppName: cfg.AppName, AppURL: cfg.AppURL,
 		})
 		legalOps := legal_documents.New(legal_documents.Deps{
-			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Verification: verificationOps, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
+			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Verification: verificationOps, Jobs: d.Jobs, Required: cfg.LegalAcceptanceRequired,
 		})
 
 		// Jobs are served before keysMgr.Start: a key created or rotated at
@@ -93,7 +93,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		dns := domains.NewDoH(cfg.DomainDoHURL)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog, Hasher: hasher,
+			DB: db, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog, Hasher: hasher,
 			Legal: legalOps, Verification: verificationOps, Jobs: d.Jobs, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
@@ -117,7 +117,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
-		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
+		}, tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
 		useTokens(tokensMgr)
 
 		// Setup is complete once any actor exists.
@@ -131,42 +131,42 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
 		invitationsOps := invitations.New(invitations.Deps{
-			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
+			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
 		transfersOps := transfers.New(transfers.Deps{
-			DB: db, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx, Verification: verificationOps,
+			DB: db, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Verification: verificationOps,
 		})
-		apiKeys := api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx})
+		apiKeys := api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog})
 		ops := operations{
-			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog, Gate: gate, Tx: d.Tx}),
+			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog, Gate: gate}),
 			apiKeys:  apiKeys,
 			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Gate: gate, Invitations: invitationsOps,
-				SetupState: setupState, Audit: auditLog, Tx: d.Tx, DisableLoginLimit: cfg.DisableRateLimit,
+				SetupState: setupState, Audit: auditLog, DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
 			legalDocuments: legalOps,
 			moderation: moderation.New(moderation.Deps{
 				DB: db, Authz: authzSvc, Hasher: hasher, Transfers: transfersOps, Invitations: invitationsOps, APIKeys: apiKeys,
-				Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppName: cfg.AppName, ContactEmail: cfg.ContactEmail,
+				Audit: auditLog, Jobs: d.Jobs, AppName: cfg.AppName, ContactEmail: cfg.ContactEmail,
 			}),
 			notifications: notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
-				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
+				Client: resty.New().SetTimeout(15 * time.Second), Vault: vault,
 				Meta:          oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}),
 				PlatformCreds: platformCredentials(cfg),
 			}),
-			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Transfers: transfersOps, Tx: d.Tx}),
+			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Transfers: transfersOps}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: authzSvc, Audit: auditLog}),
 			profiles:       profiles.New(profiles.Deps{DB: db, Schemas: schemas, Authz: authzSvc}),
 			projects: projects.New(projects.Deps{
-				Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Legal: legalOps, Transfers: transfersOps, Vault: vault, Tx: d.Tx, DNS: dns,
+				Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Legal: legalOps, Transfers: transfersOps, Vault: vault, DNS: dns,
 				Verification: verificationOps,
 			}),
-			reports:      reports.New(reports.Deps{DB: db, Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey), Tx: d.Tx}),
+			reports:      reports.New(reports.Deps{DB: db, Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey)}),
 			transfers:    transfersOps,
 			verification: verificationOps,
 		}
@@ -235,7 +235,7 @@ func newKeys(cfg config.Config, d *backend.Deps, db *sqlc.DB, vault *crypto.Vaul
 			tm.InvalidateKeyCache()
 		}
 		announce(ctx)
-	}), keys.WithTx(d.Tx))
+	}))
 	return mgr, tokensMgrRef.Store
 }
 

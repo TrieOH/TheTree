@@ -10,5 +10,6 @@ VALUES (
 ) RETURNING *;
 
 -- name: GetPlatformRoleByActor :one
+-- @optional
 SELECT role FROM platform_roles
 WHERE actor_id = @actor_id;

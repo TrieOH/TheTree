@@ -135,7 +135,7 @@ At the top of a file, an annotation covers every query in it. Under one query's 
 
 The DB handles a driver error like this:
 
-- **No rows** becomes the `@not_found` error, which is answered as `not-found` with the error's text. With `@optional`, a missing row is a `nil` result and no error.
+- **No rows** becomes the `@not_found` error, which is answered as `not-found` with the error's text. With `@optional`, a missing row is a `nil` result and no error. Use it when none of the query's callers answers the missing row as an error.
 - **A violated constraint** becomes the named error the spec declares it with. The problem lists it under `constraints`, and `just gen` writes the map `problems.Constraints()`:
 
   ```yaml

@@ -60,6 +60,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: GetActiveProgramParticipationByOccurrenceAndRegistration :one
+-- @optional
 -- The caller's live participation in an occurrence (register pre-check →
 -- 409 already registered; de-register lookup → 404 not registered).
 SELECT *

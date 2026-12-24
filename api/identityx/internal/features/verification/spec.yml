@@ -83,7 +83,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ConfirmSupportEmailRequest'
-      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found]
+      x-problems: [action-token-expired, action-token-invalid, action-token-used]
       responses:
         '204':
           description: Confirmed
@@ -92,6 +92,7 @@ paths:
     put:
       tags: [projects]
       operationId: setDataProtectionContact
+      x-cache-purge: [PrivacyPolicy(project_id)]
       x-scope: platform-only
       summary: Set a project's data protection contact
       description: |
@@ -129,6 +130,7 @@ paths:
     delete:
       tags: [projects]
       operationId: removeDataProtectionContact
+      x-cache-purge: [PrivacyPolicy(project_id)]
       x-scope: platform-only
       summary: Remove a project's data protection contact
       description: |

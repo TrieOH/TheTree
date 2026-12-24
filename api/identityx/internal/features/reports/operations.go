@@ -19,7 +19,6 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
 )
 
@@ -34,7 +33,6 @@ type Deps struct {
 	Audit *audit.Log
 	// BotCheck is nil without a Turnstile secret.
 	BotCheck *botcheck.Turnstile
-	Tx       database.TxRunner
 }
 
 type Operations struct {
@@ -79,7 +77,7 @@ func (o *Operations) ReportProject(ctx context.Context, in models.ReportProjectI
 			return err
 		}
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.CreateProjectReport(ctx, report)
 		if err != nil {
 			return err
@@ -166,7 +164,7 @@ func (o *Operations) HandleReport(ctx context.Context, caller *models.Identity, 
 		note = new(plaintext.Clean(*note))
 	}
 	var after *models.Report
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		before, err := o.DB.GetProjectReport(ctx, reportID)
 		if err != nil {
 			return err

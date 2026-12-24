@@ -171,7 +171,7 @@ func (o *Operations) sendNotice(ctx context.Context, documentID uuid.UUID, purpo
 // CloseNotice ends a notice nobody is waiting for any more, and tells its
 // publisher, once and in-app, when some people couldn't be reached.
 func (o *Operations) CloseNotice(ctx context.Context, notice *models.LegalNotice, failed int) error {
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// Only the first to close it finds it open.
 		closed, err := o.DB.FinishLegalNotice(ctx, sqlc.FinishLegalNoticeParams{DocumentID: notice.DocumentID, Purpose: notice.Purpose})
 		if err != nil || closed == 0 || failed == 0 {
@@ -226,7 +226,7 @@ func (o *Operations) publishDraft(ctx context.Context, projectID uuid.UUID, kind
 		return err
 	}
 	var published *models.LegalDocument
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{Kind: string(kind), ProjectID: &projectID})
 		if err != nil {
 			return err
@@ -248,7 +248,7 @@ func (o *Operations) publishDraft(ctx context.Context, projectID uuid.UUID, kind
 	if err != nil || published == nil {
 		return err
 	}
-	o.purgeLater(ctx, cachetags.LegalDocument(&projectID, kind))
+	o.purgeLater(ctx, cachetags.LegalDocument(projectID, kind))
 	o.Verification.Refresh(ctx, projectID)
 	return nil
 }
@@ -328,7 +328,7 @@ func (o *Operations) remind(ctx context.Context) error {
 	}
 	var failures []error
 	for _, id := range due {
-		failures = append(failures, o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		failures = append(failures, o.DB.WithTx(ctx, func(ctx context.Context) error {
 			return o.createNotice(ctx, models.LegalNotice{DocumentID: id, Purpose: models.LegalReminder})
 		}))
 	}

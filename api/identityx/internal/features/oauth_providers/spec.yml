@@ -221,6 +221,7 @@ paths:
     get:
       tags: [authn]
       operationId: getOAuthProviders
+      x-cache-tags: [OAuthProviders(project_id)]
       summary: Discover enabled social login providers
       description: |
         Public discovery of the OAuth providers a scope currently accepts
@@ -278,6 +279,7 @@ paths:
     post:
       tags: [oauthproviders]
       operationId: createProjectOAuthProvider
+      x-cache-purge: [OAuthProviders(project_id)]
       summary: Configure an OAuth provider for the project
       description: |
         Stores the provider's credentials for the project. The client
@@ -313,6 +315,7 @@ paths:
     patch:
       tags: [oauthproviders]
       operationId: updateOAuthProvider
+      x-cache-purge: [OAuthProviders(res.project_id)]
       summary: Update an OAuth provider's credentials
       description: |
         Partially updates a project's OAuth provider configuration. A
@@ -362,6 +365,7 @@ paths:
     post:
       tags: [oauthproviders]
       operationId: disableOAuthProvider
+      x-cache-purge: [OAuthProviders(res.project_id)]
       summary: Disable an OAuth provider
       description: |
         Blocks new logins via this provider for the project. Users who
@@ -385,6 +389,7 @@ paths:
     post:
       tags: [oauthproviders]
       operationId: enableOAuthProvider
+      x-cache-purge: [OAuthProviders(res.project_id)]
       summary: Enable an OAuth provider
       description: |
         Re-enables an OAuth provider for the project, allowing new logins

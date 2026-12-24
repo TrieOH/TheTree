@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"log/slog"
 	"time"
 	"uuid"
 )
@@ -160,6 +161,18 @@ type AuditEntry struct {
 	UserAgent      *string          `json:"user_agent"`
 	Before         *json.RawMessage `json:"before"`
 	After          *json.RawMessage `json:"after"`
+}
+
+// LogValue is what the logs may show of an entry that was lost. Neither the IP
+// nor the user agent: logs leave this service.
+func (e AuditEntry) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("action", string(e.Action)),
+		slog.String("entry_id", e.ID.String()),
+		slog.Time("occurred_at", e.OccurredAt),
+		slog.Any("actor_id", e.ActorID),
+		slog.Any("target_id", e.TargetID),
+	)
 }
 
 // AuditEntryList is one page, newest first. NextCursor is nil on the last.

@@ -19,7 +19,6 @@ import (
 	"wspr/internal/sqlc"
 
 	"github.com/TrieOH/ts/kit/backend"
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -56,9 +55,8 @@ func checkRootKey(ctx context.Context, db *sqlc.DB, vault *seal.Vault) error {
 func mount(r chi.Router, pool *pgxpool.Pool, vault *seal.Vault, resolve func(httpserver.Primitives) (chains, error)) error {
 	db := sqlc.NewDB(pool)
 	az := authz.New(db)
-	tx := database.NewPGXTxRunner(pool)
-	writer := envwrite.Writer{DB: db, Tx: tx}
-	admins := admin.New(admin.Deps{DB: db, Tx: tx})
+	writer := envwrite.Writer{DB: db}
+	admins := admin.New(admin.Deps{DB: db})
 	serviceKeys := keys.New(keys.Deps{DB: db, Authz: az, Writer: writer, Vault: vault})
 
 	srv := newServer(

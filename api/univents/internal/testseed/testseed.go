@@ -47,7 +47,6 @@ type World struct {
 	tb       testing.TB
 	Pool     *pgxpool.Pool
 	DB       *sqlc.DB
-	Tx       database.TxRunner
 	Authz    *authz.Service
 	Accounts accounts.Finder // nobody has an account until Account gives them one
 	Jobs     libjobs.DelayedEnqueuer
@@ -91,7 +90,7 @@ func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	notifier := mock.Mock[notify.Notifier](ctrl)
 	db := sqlc.NewDB(pool)
 	w := &World{
-		tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db),
+		tb: tb, Pool: pool, DB: db, Authz: authz.New(db),
 		Jobs: queue, Changes: notify.Publisher{Notifier: notifier},
 		people:    &people{byEmail: map[string]*idx.Actor{}, byID: map[uuid.UUID]*idx.Actor{}},
 		enqueued:  mock.Captor[libjobs.Job](),
@@ -133,7 +132,7 @@ func (w *World) WorkIn(ctx context.Context, sender jobs.EmailSender, job libjobs
 	w.tb.Helper()
 	envelope := must(libjobs.Encode(ctx, job))(w.tb, "encode job")
 	return jobs.Registry(jobs.Deps{
-		DB: w.DB, Tx: w.Tx, Email: sender, Changes: w.Changes, AppURL: AppURL, HmacSecret: HmacSecret,
+		DB: w.DB, Email: sender, Changes: w.Changes, AppURL: AppURL, HmacSecret: HmacSecret,
 	}).Dispatch(ctx, envelope)
 }
 

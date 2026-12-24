@@ -57,6 +57,7 @@ WHERE s.provider = @provider
   AND c.revoked_at IS NULL;
 
 -- name: FindSellerAccount :one
+-- @optional
 -- The wallet's seller for a provider account, connected or not.
 SELECT s.id
 FROM seller_connections c

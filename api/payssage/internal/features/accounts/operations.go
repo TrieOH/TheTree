@@ -17,7 +17,6 @@ import (
 	"uuid"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/database"
 )
 
 const keepFor = 30 * 24 * time.Hour // IdentityX's, and that of deleted wallets
@@ -33,7 +32,6 @@ type Provider interface {
 type Deps struct {
 	DB        *sqlc.DB
 	IdentityX Provider
-	Tx        database.TxRunner
 	Audit     *audit.Log
 }
 
@@ -69,7 +67,7 @@ func (o *Operations) preview(ctx context.Context, actorID uuid.UUID) (*models.Cl
 func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) error {
 	me := caller.Sub.ID
 	event := audit.Event{Action: models.AuditAccountClosed, Target: &me}
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.LockOwnWallets(ctx, me)
 		if err != nil {
 			return err
@@ -117,7 +115,7 @@ func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) err
 }
 
 func (o *Operations) reopen(ctx context.Context, actorID uuid.UUID) error {
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.ReopenAccount(ctx, actorID)
 		if err != nil {
 			return err
@@ -179,7 +177,7 @@ func (o *Operations) gone(ctx context.Context, actorID uuid.UUID, at time.Time) 
 		// Its other members still use it, so a person has to look at it.
 		alerts.Raise(ctx, alerts.OwnerGone, slog.String("organization_id", org.ID.String()))
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at})
 		if err != nil {
 			return err

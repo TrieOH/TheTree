@@ -28,6 +28,7 @@ paths:
     put:
       tags: [profiles]
       operationId: upsertPlatformProfile
+      x-cache-purge: [Profile(actor_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Upsert a platform actor's profile
       description: |
@@ -84,6 +85,7 @@ paths:
     put:
       tags: [profiles]
       operationId: upsertProjectProfile
+      x-cache-purge: [Profile(actor_id), ProfilesByHandle]
       summary: Upsert a project actor's profile
       description: |
         Sets (or replaces) the project-scoped profile of the given actor
@@ -236,7 +238,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role]
       responses:
         '200':
           description: Outdated platform actor profiles

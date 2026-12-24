@@ -11,8 +11,6 @@ import (
 	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -20,7 +18,6 @@ type Deps struct {
 	Authz *authz.Service
 	Apps  *apps.Apps
 	Vault *seal.Vault
-	Tx    database.TxRunner
 	Audit *audit.Log
 	// APIURL is where providers send webhooks, and RedirectURLs where they
 	// send a seller back to, by provider.
@@ -52,7 +49,7 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 	}
 	event := audit.Event{Action: models.AuditCollectorCreated, WalletID: &in.WalletID, After: audit.Fields{"name": in.Name, "provider": in.Provider}}
 	var saved *models.Collector
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		existing, err := o.DB.ListCollectorsByWallet(ctx, in.WalletID)
 		if err != nil {
 			return err
@@ -166,7 +163,7 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 		event.After["secrets"] = true // that they changed, and nothing about them
 	}
 	var saved *models.Collector
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		saved, err = o.DB.UpdateCollector(ctx, sqlc.UpdateCollectorParams{
 			ID: collector.ID, Name: collector.Name, Secrets: collector.Secrets, PublicKey: collector.PublicKey,
 			SandboxClientID: collector.SandboxClientID, SandboxPublicKey: collector.SandboxPublicKey, SandboxSecrets: collector.SandboxSecrets,
@@ -216,7 +213,7 @@ func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID)
 	}
 	event := audit.Event{Action: models.AuditCollectorEnabled, WalletID: &collector.WalletID, Target: &collector.ID}
 	var enabled *models.Collector
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		enabled, err = o.enable(ctx, collector)
 		if err != nil {
 			return err

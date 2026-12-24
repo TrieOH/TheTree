@@ -10,6 +10,7 @@ SELECT * FROM forms
 WHERE id = $1;
 
 -- name: GetFormMember :one
+-- @optional
 SELECT *
 FROM form_members
 WHERE user_id = $1 AND form_id = $2;

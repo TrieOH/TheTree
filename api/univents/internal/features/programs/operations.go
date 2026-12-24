@@ -2,15 +2,12 @@ package programs
 
 import (
 	"context"
-	"errors"
 	"univents/errs"
 	"univents/internal/authz"
 	"univents/internal/notify"
 	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
@@ -19,7 +16,6 @@ type Deps struct {
 	DB      *sqlc.DB
 	Authz   *authz.Service
 	Changes notify.Publisher
-	Tx      database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -164,10 +160,10 @@ func (o *Operations) CheckInOccurrence(ctx context.Context, occurrenceID, attend
 
 	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &attendeeID})
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, errs.ErrTicketRequiredForCheckpoint
-		}
 		return nil, err
+	}
+	if reg == nil {
+		return nil, errs.ErrTicketRequiredForCheckpoint
 	}
 	if reg.Status != models.RegistrationStatusConfirmed {
 		return nil, errs.ErrTicketPaymentPending
@@ -202,21 +198,21 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 	}
 
 	var part *models.ProgramParticipation
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		occ, err := o.DB.GetProgramOccurrenceByIDForUpdate(ctx, occurrenceID)
 		if err != nil {
 			return err
 		}
 
-		_, err = o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
+		registered, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
 			OccurrenceID:   occurrenceID,
 			RegistrationID: reg.ID,
 		})
-		if err == nil {
-			return errs.ErrAlreadyRegistered
-		}
-		if !errors.Is(err, database.ErrNotFound) {
+		if err != nil {
 			return err
+		}
+		if registered != nil {
+			return errs.ErrAlreadyRegistered
 		}
 
 		count, err := o.DB.CountActiveProgramParticipationsByOccurrence(ctx, occurrenceID)
@@ -248,10 +244,10 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 func (o *Operations) checkEligible(ctx context.Context, occ *models.ProgramOccurrence, userID uuid.UUID) (*models.Registration, *models.Program, error) {
 	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &userID})
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, nil, errs.ErrTicketRequiredForActivity
-		}
 		return nil, nil, err
+	}
+	if reg == nil {
+		return nil, nil, errs.ErrTicketRequiredForActivity
 	}
 	if reg.Status != models.RegistrationStatusConfirmed {
 		return nil, nil, errs.ErrTicketRequiredForActivity
@@ -303,20 +299,20 @@ func (o *Operations) DeregisterOccurrence(ctx context.Context, caller *idx.Ident
 
 	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: occ.EditionID, AttendeeUserID: &caller.Sub.ID})
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, errs.ErrNotRegistered
-		}
 		return nil, err
+	}
+	if reg == nil {
+		return nil, errs.ErrNotRegistered
 	}
 	part, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
 		OccurrenceID:   occurrenceID,
 		RegistrationID: reg.ID,
 	})
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, errs.ErrNotRegistered
-		}
 		return nil, err
+	}
+	if part == nil {
+		return nil, errs.ErrNotRegistered
 	}
 
 	updated, err := o.DB.UpdateProgramParticipationStatusIfRegistered(ctx, sqlc.UpdateProgramParticipationStatusIfRegisteredParams{
@@ -368,10 +364,10 @@ func (o *Operations) ListMyParticipations(ctx context.Context, caller *idx.Ident
 
 	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: editionID, AttendeeUserID: &caller.Sub.ID})
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, nil
-		}
 		return nil, err
+	}
+	if reg == nil {
+		return nil, nil
 	}
 	return o.DB.ListActiveProgramParticipationsByEditionAndRegistration(ctx, sqlc.ListActiveProgramParticipationsByEditionAndRegistrationParams{
 		EditionID:      editionID,

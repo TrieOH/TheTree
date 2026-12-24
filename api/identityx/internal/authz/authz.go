@@ -2,14 +2,11 @@ package authz
 
 import (
 	"context"
-	"errors"
 	"uuid"
 
 	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/database"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -86,22 +83,20 @@ func (s *Service) CheckProject(ctx context.Context, projectID uuid.UUID, minRole
 	}
 
 	member, err := s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: userID, ProjectID: projectID})
-	if err == nil {
-		return libauthz.AtLeast(member.Role, minRole)
-	}
-	if !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-
-	if project.OrganizationID != nil {
-		orgMember, oerr := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: *project.OrganizationID})
-		if oerr != nil {
-			return libauthz.DenyIfNotFound(oerr)
-		}
-		return libauthz.AtLeast(models.ProjectRole(orgMember.Role), minRole)
+	if member != nil {
+		return libauthz.AtLeast(member.Role, minRole)
 	}
-
-	return libauthz.DenyIfNotFound(err)
+	if project.OrganizationID == nil {
+		return libauthz.ErrInsufficientRole
+	}
+	orgMember, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: *project.OrganizationID})
+	if err != nil {
+		return libauthz.DenyIfNotFound(err)
+	}
+	return libauthz.AtLeast(models.ProjectRole(orgMember.Role), minRole)
 }
 
 // ProjectOwner is who owns the project: for an organization's project, the
@@ -169,7 +164,10 @@ func (s *Service) CheckPlatform(ctx context.Context, minRole models.PlatformRole
 
 	role, err := s.db.GetPlatformRoleByActor(ctx, userID)
 	if err != nil {
-		return libauthz.DenyIfNotFound(err)
+		return err
 	}
-	return libauthz.AtLeast(role, minRole)
+	if role == nil {
+		return libauthz.ErrInsufficientRole
+	}
+	return libauthz.AtLeast(*role, minRole)
 }

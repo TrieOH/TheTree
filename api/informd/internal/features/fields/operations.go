@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/TrieOH/ts/kit/xslices"
 )
@@ -17,7 +16,6 @@ import (
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
-	Tx    database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -92,7 +90,7 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 	}
 
 	var created *models.Field
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		created, err = o.DB.CreateField(ctx, sqlc.CreateFieldParams{
 			StepID:       field.StepID,
 			Key:          field.Key,

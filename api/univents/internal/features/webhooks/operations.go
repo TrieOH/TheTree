@@ -5,7 +5,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -18,7 +17,6 @@ import (
 	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
@@ -28,7 +26,6 @@ type Deps struct {
 	Badges  *badges.Operations
 	Changes notify.Publisher
 	Jobs    libjobs.DelayedEnqueuer
-	Tx      database.TxRunner
 	Secret  string
 }
 
@@ -107,7 +104,7 @@ const cardRaceWait = time.Second
 // in-flight checkout commit if not yet visible.
 func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*models.Purchase, error) {
 	purchase, err := o.DB.GetPurchaseByIntentID(ctx, &intentID)
-	if !errors.Is(err, database.ErrNotFound) {
+	if err != nil || purchase != nil {
 		return purchase, err
 	}
 
@@ -120,7 +117,7 @@ func (o *Operations) findPurchase(ctx context.Context, intentID uuid.UUID) (*mod
 	}
 
 	purchase, err = o.DB.GetPurchaseByIntentID(ctx, &intentID)
-	if errors.Is(err, database.ErrNotFound) {
+	if err == nil && purchase == nil {
 		telemetry.Log().ErrorContext(ctx, "webhook: intent never correlated to a purchase (unknown intent or broken checkout)",
 			slog.String("intent_id", intentID.String()))
 		return nil, fmt.Errorf("purchase not found for intent %s", intentID)
@@ -150,7 +147,7 @@ func (o *Operations) move(ctx context.Context, purchase *models.Purchase, from, 
 func (o *Operations) change(ctx context.Context, purchase *models.Purchase, apply func(ctx context.Context, items []models.PurchaseItem) (*models.Purchase, error)) error {
 	var items []models.PurchaseItem
 	var changed *models.Purchase
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		items, err = o.DB.ListPurchaseItemsByPurchase(ctx, purchase.ID)
 		if err != nil {

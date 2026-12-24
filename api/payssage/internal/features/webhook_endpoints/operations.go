@@ -12,8 +12,6 @@ import (
 	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -21,7 +19,6 @@ type Deps struct {
 	Authz   *authz.Service
 	Trusted netguard.Trusted
 	Events  *events.Emitter
-	Tx      database.TxRunner
 	Audit   *audit.Log
 }
 
@@ -64,7 +61,7 @@ func (o *Operations) save(ctx context.Context, action models.AuditAction, endpoi
 		"name": endpoint.Name, "paused": endpoint.Paused, "event_types": endpoint.EventTypes,
 	}}
 	var saved *models.WebhookEndpoint
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		written, err := o.write(ctx, endpoint)
 		if err != nil {
 			return err
@@ -160,7 +157,7 @@ func (o *Operations) DeleteWebhookEndpoint(ctx context.Context, endpointID uuid.
 	}
 
 	event := audit.Event{Action: models.AuditEndpointDeleted, WalletID: &endpoint.WalletID, Target: &endpoint.ID, Before: audit.Fields{"name": endpoint.Name}}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.DeleteWebhookEndpoint(ctx, endpointID)
 		if err != nil {
 			return err

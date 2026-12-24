@@ -37,7 +37,7 @@ func newFixture(t *testing.T, inOrg bool) *memberFixture {
 	t.Helper()
 	w := testseed.New(t)
 	f := &memberFixture{
-		World: w, ops: New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx}),
+		World: w, ops: New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit}),
 		caller: w.Actor("caller@trieoh.com"), owner: w.Actor("owner@trieoh.com"), target: w.Actor(targetEmail),
 	}
 	if inOrg {

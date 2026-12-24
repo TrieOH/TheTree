@@ -37,7 +37,7 @@ func TestRecordNeedsATransactionAndReportsFailure(t *testing.T) {
 	id := uuid.New()
 	event := audit.Event{Action: models.AuditProjectDeleted, Target: &id}
 	record := func(w *testseed.World, e audit.Event) error {
-		return w.Tx.WithinTx(t.Context(), func(ctx context.Context) error { return w.Audit.Record(ctx, e) })
+		return w.DB.WithTx(t.Context(), func(ctx context.Context) error { return w.Audit.Record(ctx, e) })
 	}
 
 	err := w.Audit.Record(t.Context(), event)
@@ -107,7 +107,7 @@ func TestObserveOutlivesTheRequestAndItsTransaction(t *testing.T) {
 	w := testseed.New(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	err := w.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := w.DB.WithTx(ctx, func(ctx context.Context) error {
 		cancel()
 		w.Audit.Observe(ctx, audit.Event{Action: models.AuditUserLogin})
 		return errDown

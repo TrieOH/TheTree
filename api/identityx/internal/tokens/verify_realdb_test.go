@@ -33,7 +33,7 @@ func newRealDBVerifyEnv(tb testing.TB) (*tokens.Manager, *models.UserTokensOutpu
 		AccessTTL:  15 * time.Minute,
 		RefreshTTL: 24 * time.Hour,
 		Vault:      testseed.Vault,
-	}, tokens.WithTx(w.Tx))
+	})
 	pair, err := mgr.Mint(context.Background(), actor)
 	if err != nil {
 		tb.Fatalf("mgr.Mint: %v", err)

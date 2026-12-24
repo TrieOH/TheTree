@@ -46,7 +46,6 @@ type Deps struct {
 	APIKeys *api_keys.Operations
 	Audit   *audit.Log
 	Jobs    libjobs.Enqueuer
-	Tx      database.TxRunner
 	// AppName is what the platform is called in its emails.
 	AppName string
 	// ContactEmail is where people write to the platform.
@@ -73,10 +72,10 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 		return nil, errs.ErrNotBannable
 	}
 	role, err := o.DB.GetPlatformRoleByActor(ctx, actorID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
-	if role == models.PlatformRoleSuperAdmin {
+	if role != nil && *role == models.PlatformRoleSuperAdmin {
 		return nil, errs.ErrNotBannable
 	}
 	reason, err = checkBannable(caller, actor, reason)
@@ -84,7 +83,7 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 		return nil, err
 	}
 	var ban *models.Ban
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		ban, err = o.banUser(ctx, caller, actor, reason)
 		if err != nil {
@@ -97,8 +96,6 @@ func (o *Operations) BanPlatformUser(ctx context.Context, caller *models.Identit
 	}
 	o.APIKeys.Forget()
 	o.tellPerson(ctx, emails.AccountBanned, ban)
-	// Their personal projects leave the public pages with them.
-	purgePerson(ctx, actorID)
 	return ban, nil
 }
 
@@ -122,7 +119,7 @@ func (o *Operations) BanProjectUser(ctx context.Context, caller *models.Identity
 		return nil, err
 	}
 	var ban *models.Ban
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		ban, err = o.banUser(ctx, caller, actor, reason)
 		return err
@@ -201,7 +198,6 @@ func (o *Operations) UnbanPlatformUser(ctx context.Context, caller *models.Ident
 	if err != nil {
 		return err
 	}
-	purgePerson(ctx, actorID)
 	return nil
 }
 
@@ -219,7 +215,7 @@ func (o *Operations) unbanUser(ctx context.Context, caller *models.Identity, pro
 	if err != nil {
 		return err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.lift(ctx, caller, ban)
 		if err != nil {
 			return err
@@ -287,7 +283,7 @@ func (o *Operations) BanProject(ctx context.Context, caller *models.Identity, pr
 		return nil, err
 	}
 	var ban *models.Ban
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		id, err := o.DB.CreateBan(ctx, sqlc.CreateBanParams{
 			Kind:      models.BanOfProject,
 			ProjectID: &projectID,
@@ -343,7 +339,7 @@ func (o *Operations) UnbanProject(ctx context.Context, caller *models.Identity, 
 			return err
 		}
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.lift(ctx, caller, ban)
 		if err != nil {
 			return err
@@ -399,7 +395,7 @@ func (o *Operations) WarnProject(ctx context.Context, caller *models.Identity, p
 		return nil, err
 	}
 	var warning *models.ProjectWarning
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		warning, err = o.DB.CreateProjectWarning(ctx, sqlc.CreateProjectWarningParams{
 			ProjectID: projectID,
@@ -539,10 +535,6 @@ func (o *Operations) send(ctx context.Context, actorID uuid.UUID, to *string, ar
 func (o *Operations) logUnsent(ctx context.Context, notice emails.ModerationNotice, actorID uuid.UUID, err error) {
 	telemetry.Log().ErrorContext(ctx, "could not send a moderation email",
 		slog.String("notice", string(notice)), slog.String("actor_id", actorID.String()), telemetry.Err(err))
-}
-
-func purgePerson(ctx context.Context, actorID uuid.UUID) {
-	httpcache.Purge(ctx, cachetags.Directory, cachetags.Profile(actorID), cachetags.ProfilesByHandle)
 }
 
 // purgeProject clears every public page the project can be on.

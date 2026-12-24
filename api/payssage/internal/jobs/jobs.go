@@ -16,11 +16,13 @@ import (
 	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
 	"payssage/internal/notify"
+	"payssage/internal/sqlc"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
 type Deps struct {
+	DB       *sqlc.DB
 	Webhooks webhooks.Deps
 	Payments *intents.Operations
 	Sandbox  *sandbox.Store
@@ -37,7 +39,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, d.Webhooks.Fail)
 	libjobs.Register(reg, d.Payments.Check)
 	libjobs.Register(reg, d.Payments.CheckRefund)
-	libjobs.Register(reg, d.Audit.Append)
+	d.Audit.Register(reg)
 	libjobs.Register(reg, d.Notifier.Wallet)
 	libjobs.Register(reg, d.Notifier.TellPerson)
 	libjobs.Register(reg, d.Notifier.Invite)
@@ -49,7 +51,7 @@ func Registry(d Deps) *libjobs.Registry {
 		sandbox.CleanupJob:  d.Sandbox.Cleanup,
 		deletion.EraseJob:   d.Deletion.Erase,
 		accounts.CheckJob:   d.Accounts.Check,
-		audit.CleanupJob:    d.Audit.Cleanup,
+		audit.CleanupJob:    d.DB.DeleteExpiredAuditEntries,
 		sellers.SealJob:     d.Sellers.Seal,
 	} {
 		libjobs.RegisterFunc(reg, name, func(ctx context.Context, _ struct{}) error { return work(ctx) })

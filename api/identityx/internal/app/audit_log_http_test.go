@@ -222,7 +222,7 @@ func TestRefusedLoginsAreAuditedOnceRealDB(t *testing.T) {
 	owner, err := f.DB.GetActorByID(t.Context(), f.project.OwnerID)
 	mustNoErrApp(t, "owner", err)
 	ctx := testseed.As(owner)
-	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: f.DB, Authz: f.Authz, Audit: f.Audit, Tx: f.Tx})
+	keys := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: f.DB, Authz: f.Authz, Audit: f.Audit})
 	key, err := keys.CreateAPIKey(ctx, testseed.Caller(ctx), nil, new("server"), nil, nil, f.project.ID)
 	mustNoErrApp(t, "create key", err)
 	f.register(t, email, password, &f.project.ID)

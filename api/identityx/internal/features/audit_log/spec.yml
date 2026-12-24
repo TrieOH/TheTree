@@ -46,7 +46,7 @@ paths:
         - $ref: '#/components/parameters/AuditUntil'
         - $ref: '#/components/parameters/AuditCursor'
         - $ref: '#/components/parameters/AuditLimit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role]
       responses:
         '200':
           description: One page of audit entries, newest first

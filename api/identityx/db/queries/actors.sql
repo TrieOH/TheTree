@@ -90,7 +90,7 @@ SELECT EXISTS (SELECT 1 FROM actors LIMIT 1) AS exists;
 SELECT pg_advisory_xact_lock(7151209001);
 
 -- name: GetExternalIdentityByProviderAndSubject :one
--- @not_found ErrExternalIdentityNotFound
+-- @optional
 -- @returns models.ActorExternalIdentities
 -- Scoped by the identity's actor project: a platform login (NULL project)
 -- only sees platform identities, a project login only sees identities whose

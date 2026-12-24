@@ -10,14 +10,12 @@ import (
 	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
-	Tx    database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -32,7 +30,7 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 	}
 
 	var product *models.Product
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		product, err = o.DB.CreateProduct(ctx, sqlc.CreateProductParams{
 			EditionID:            payload.EditionID,

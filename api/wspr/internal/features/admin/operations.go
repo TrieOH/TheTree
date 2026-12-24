@@ -16,8 +16,6 @@ import (
 	"wspr/internal/names"
 	"wspr/internal/sqlc"
 	"wspr/models"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 const (
@@ -28,7 +26,6 @@ const (
 
 type Deps struct {
 	DB *sqlc.DB
-	Tx database.TxRunner
 }
 
 type Operations struct {
@@ -71,7 +68,7 @@ func (o *Operations) ResetPassword(ctx context.Context, password string) error {
 	if err != nil {
 		return err
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.SetAdminPassword(ctx, hash)
 		if err != nil {
 			return err

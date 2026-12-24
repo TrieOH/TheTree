@@ -43,8 +43,8 @@ func on(t *testing.T, w *testseed.World) *fixture {
 		sender: mock.Mock[EmailSender](mock.NewMockController(t)),
 	}
 	f.ops = New(Deps{
-		DB: w.DB, Tx: w.Tx, ActionTokens: f.action, EmailSender: f.sender,
-		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testseed.Vault}, tokens.WithTx(w.Tx)),
+		DB: w.DB, ActionTokens: f.action, EmailSender: f.sender,
+		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testseed.Vault}),
 		Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher}),
 	})
 	return f

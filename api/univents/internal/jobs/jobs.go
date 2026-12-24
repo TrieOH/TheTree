@@ -34,7 +34,6 @@ type EmailSender interface {
 
 type Deps struct {
 	DB         *sqlc.DB
-	Tx         database.TxRunner
 	Email      EmailSender
 	Changes    notify.Publisher
 	AppURL     string
@@ -88,7 +87,7 @@ func (d Deps) expirePurchase(ctx context.Context, args ExpirePurchaseArgs) error
 		return err
 	}
 	var expired *models.Purchase
-	err = d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = d.DB.WithTx(ctx, func(ctx context.Context) error {
 		expired, err = d.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
 			ID: purchase.ID, FromStatus: models.PurchaseStatusPending, ToStatus: models.PurchaseStatusExpired,
 		})
@@ -139,13 +138,10 @@ func EnqueueBadgeEmail(ctx context.Context, q libjobs.DelayedEnqueuer, emission 
 // already-emailed, or unconfirmed records are no-ops.
 func (d Deps) sendBadgeEmail(ctx context.Context, args SendBadgeEmailArgs) error {
 	emission, err := d.DB.GetBadgeEmission(ctx, args.EmissionID)
-	if errors.Is(err, database.ErrNotFound) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}
-	if emission.EmailSentAt != nil || emission.Status == models.BadgeEmissionStatusRevoked {
+	if emission == nil || emission.EmailSentAt != nil || emission.Status == models.BadgeEmissionStatusRevoked {
 		return nil
 	}
 

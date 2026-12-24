@@ -51,7 +51,6 @@ type Deps struct {
 	Invitations       accounts.InvitationBackfiller
 	SetupState        *setup.State
 	Audit             *audit.Log
-	Tx                database.TxRunner
 	Now               func() time.Time
 	DisableLoginLimit bool
 }
@@ -157,7 +156,7 @@ func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identit
 	}
 	accessToken, _ := models.RequireAccessToken(ctx)
 	var out *models.UserTokensOutput
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		set, err := o.DB.SetActorPasswordHashIfUnset(ctx, sqlc.SetActorPasswordHashIfUnsetParams{ActorID: actor.ID, PasswordHash: &hashed})
 		if err != nil {
 			return err
@@ -225,7 +224,7 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (*m
 func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
 	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: in.Email, ProjectID: in.ProjectID})
 	if errors.Is(err, database.ErrNotFound) {
-		o.Audit.Observe(ctx, failedLogin(nil, in.ProjectID))
+		o.Audit.FailedIf(ctx, err, failedLogin(nil, in.ProjectID))
 		return nil, errs.ErrInvalidCredentials
 	}
 	if err != nil {
@@ -233,12 +232,12 @@ func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*model
 	}
 	tokens, err := o.passwordLogin(ctx, actor, in)
 	if errors.Is(err, errs.ErrInvalidCredentials) {
-		o.Audit.Observe(ctx, failedLogin(&actor.ID, in.ProjectID))
+		o.Audit.FailedIf(ctx, err, failedLogin(&actor.ID, in.ProjectID))
 	}
 	if _, banned := errors.AsType[*errs.AccountBannedError](err); banned {
 		event := failedLogin(&actor.ID, in.ProjectID)
 		event.After["reason"] = "banned"
-		o.Audit.Observe(ctx, event)
+		o.Audit.FailedIf(ctx, err, event)
 	}
 	if err != nil {
 		return nil, err
@@ -257,7 +256,6 @@ func failedLogin(accountID, projectID *uuid.UUID) audit.Event {
 		Action:    models.AuditUserLogin,
 		Target:    accountID,
 		ProjectID: projectID,
-		Failed:    true,
 		After:     audit.Fields{"method": models.PasswordAuthMethod},
 	}
 }
@@ -276,7 +274,7 @@ func (o *Operations) recordRefusedLogin(ctx context.Context, in models.IDXLoginI
 	}
 	event := failedLogin(accountID, in.ProjectID)
 	event.After["reason"] = "rate_limited"
-	o.Audit.Observe(ctx, event)
+	o.Audit.FailedIf(ctx, httpserver.ErrRateLimited, event)
 }
 
 func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
@@ -303,7 +301,7 @@ func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in 
 		return nil, err
 	}
 	if actor.DeactivatedAt != nil {
-		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 			return accounts.Reactivate(ctx, o.DB, actor)
 		})
 		if err != nil {
@@ -389,15 +387,14 @@ func (o *Operations) PostChangePassword(ctx context.Context, caller *models.Iden
 		return err
 	}
 	if !right {
-		event.Failed = true
-		o.Audit.Observe(ctx, event)
+		o.Audit.FailedIf(ctx, errs.ErrInvalidCurrentPassword, event)
 		return errs.ErrInvalidCurrentPassword
 	}
 	hashed, err := o.passwords.hash(ctx, in.NewPassword)
 	if err != nil {
 		return err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actor.ID, PasswordHash: &hashed})
 		if err != nil {
 			return err
@@ -453,7 +450,7 @@ func (o *Operations) PostChangeEmail(ctx context.Context, caller *models.Identit
 	}
 	expiresAt := o.now().Add(models.EmailChangeTTL)
 
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.DeleteActiveEmailChangeRequestByActor(ctx, actor.ID)
 		if err != nil {
 			return err
@@ -485,7 +482,7 @@ func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.Confi
 	var out models.ConfirmEmailChangeOutput
 	var changed *models.Actor // set once both sides confirmed
 
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		req, err := o.DB.GetEmailChangeRequestByTokenHash(ctx, tokenHash)
 		if err != nil {
 			return err
@@ -592,7 +589,7 @@ func (o *Operations) PostDeactivate(ctx context.Context, caller *models.Identity
 		return err
 	}
 
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.DeactivateActor(ctx, actor.ID)
 		if err != nil {
 			return err
@@ -709,7 +706,7 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 		return err
 	}
 	var actor *models.Actor
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actorID, PasswordHash: &hashed})
 		if err != nil {
 			return err
@@ -788,7 +785,7 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 	// without the other.
 	var actor *models.Actor
 	var place sessiongate.Place
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		place, err = o.Gate.TakePlace(ctx, in.ProjectID)
 		if err != nil {
@@ -882,7 +879,7 @@ func (o *Operations) createSuperAdmin(ctx context.Context, email, password strin
 	}
 
 	var actor *models.Actor
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// PostSetup checked setup already, but two first setups can both
 		// pass that check. Under the lock only the first one finds the
 		// database empty.

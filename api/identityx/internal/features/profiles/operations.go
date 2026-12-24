@@ -10,7 +10,6 @@ import (
 	"IdentityX/models"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"lib/jsonschema"
 	"time"
@@ -186,7 +185,7 @@ func (o *Operations) GetPlatformProfile(ctx context.Context, actorID uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	tag(ctx, migrated.Visibility, cachetags.Profile(actorID), cachetags.Profiles(nil))
+	tag(ctx, migrated.Visibility, cachetags.Profile(actorID), cachetags.PlatformProfiles)
 	return migrated, nil
 }
 
@@ -209,23 +208,19 @@ func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID u
 	if err != nil {
 		return nil, err
 	}
-	tag(ctx, migrated.Visibility, cachetags.Profile(actorID), cachetags.Profiles(&projectID))
+	tag(ctx, migrated.Visibility, cachetags.Profile(actorID), cachetags.Profiles(projectID))
 	return migrated, nil
 }
 
-// errNoActiveSchema marks a scope without a schema (none configured or
-// inactive). Profiles in that scope are stored unvalidated and have no
-// version to migrate to.
-var errNoActiveSchema = errors.New("no active profile schema")
-
-// loadActiveSchema returns the active schema for the scope, or
-// errNoActiveSchema when no schema exists or the existing one is inactive.
+// loadActiveSchema returns the active schema for the scope, nil when no schema
+// exists or the existing one is inactive. Profiles in that scope are stored
+// unvalidated and have no version to migrate to.
 func (o *Operations) loadActiveSchema(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
 	s, err := o.Schemas.Get(ctx, scope, projectID)
-	if errors.Is(err, database.ErrNotFound) || err == nil && !s.Active {
-		return nil, errNoActiveSchema
+	if err != nil || s == nil || !s.Active {
+		return nil, err
 	}
-	return s, err
+	return s, nil
 }
 
 // validateAndStamp validates the profile against the active schema and
@@ -254,11 +249,11 @@ func validateAndStamp(schema *models.ProjectProfileSchema, profile json.RawMessa
 // stay stable.
 func (o *Operations) migrateOnDemand(ctx context.Context, profile *models.ActorProfile, projectID *uuid.UUID) (*models.ActorProfile, error) {
 	schema, err := o.loadActiveSchema(ctx, models.ProfileSchemaScopeActor, projectID)
-	if errors.Is(err, errNoActiveSchema) {
-		return profile, nil
-	}
 	if err != nil {
 		return nil, err
+	}
+	if schema == nil {
+		return profile, nil
 	}
 	return o.migrateActorProfile(ctx, profile, schema)
 }
@@ -426,7 +421,7 @@ func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileInp
 	}
 
 	schema, err := o.loadActiveSchema(ctx, models.ProfileSchemaScopeActor, projectID)
-	if err != nil && !errors.Is(err, errNoActiveSchema) {
+	if err != nil {
 		return nil, err
 	}
 	version, err := validateAndStamp(schema, payload.Profile)
@@ -445,7 +440,6 @@ func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileInp
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.Profile(payload.ActorID), cachetags.ProfilesByHandle)
 	return profile, nil
 }
 
@@ -492,11 +486,11 @@ func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid
 
 func (o *Operations) migrateAll(ctx context.Context, profiles []models.ActorProfile, projectID *uuid.UUID) ([]models.ActorProfile, error) {
 	schema, err := o.loadActiveSchema(ctx, models.ProfileSchemaScopeActor, projectID)
-	if errors.Is(err, errNoActiveSchema) {
-		return profiles, nil
-	}
 	if err != nil {
 		return nil, err
+	}
+	if schema == nil {
+		return profiles, nil
 	}
 	for i := range profiles {
 		migrated, err := o.migrateActorProfile(ctx, &profiles[i], schema)

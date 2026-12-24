@@ -107,7 +107,7 @@ func (f *fixture) newProject(owner *models.Actor, slug string) *models.Project {
 // newOps is one instance of the API over the shared database.
 func (f *fixture) newOps() *legal_documents.Operations {
 	return legal_documents.New(legal_documents.Deps{
-		DB: f.DB, Authz: f.Authz, Hasher: testseed.Hasher, Audit: f.Audit, Jobs: f.queue, Tx: f.Tx,
+		DB: f.DB, Authz: f.Authz, Hasher: testseed.Hasher, Audit: f.Audit, Jobs: f.queue,
 	})
 }
 
@@ -121,7 +121,7 @@ func (f *fixture) work(t *testing.T, d jobs.Deps, job libjobs.Job) error {
 	t.Helper()
 	env, err := libjobs.Encode(t.Context(), job)
 	must(t, "encode "+job.Kind(), err)
-	d.DB, d.Tx, d.Audit, d.Hasher = f.DB, f.Tx, f.Audit, testseed.Hasher
+	d.DB, d.Audit, d.Hasher = f.DB, f.Audit, testseed.Hasher
 	return jobs.Registry(d).Dispatch(t.Context(), env)
 }
 
@@ -591,7 +591,7 @@ func TestPlatformSyncRealDB(t *testing.T) {
 	// a major after the first.
 	purges := 0
 	for _, job := range f.queue.jobs {
-		if reflect.DeepEqual(job, libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.LegalDocument(nil, models.LegalTerms)}})) {
+		if reflect.DeepEqual(job, libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.PlatformLegalDocument(models.LegalTerms)}})) {
 			purges++
 		}
 	}

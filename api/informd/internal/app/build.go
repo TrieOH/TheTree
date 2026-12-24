@@ -22,10 +22,10 @@ func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
 	az := authz.New(db)
 
 	srv := newServer(
-		fields.NewHandlers(fields.New(fields.Deps{DB: db, Authz: az, Tx: d.Tx})),
-		forms.NewHandlers(forms.New(forms.Deps{DB: db, Authz: az, Tx: d.Tx})),
-		namespaces.NewHandlers(namespaces.New(namespaces.Deps{DB: db, Authz: az, Tx: d.Tx})),
-		responses.NewHandlers(responses.New(responses.Deps{DB: db, Tx: d.Tx})),
+		fields.NewHandlers(fields.New(fields.Deps{DB: db, Authz: az})),
+		forms.NewHandlers(forms.New(forms.Deps{DB: db, Authz: az})),
+		namespaces.NewHandlers(namespaces.New(namespaces.Deps{DB: db, Authz: az})),
+		responses.NewHandlers(responses.New(responses.Deps{DB: db})),
 		steps.NewHandlers(steps.New(steps.Deps{DB: db, Authz: az})),
 	)
 

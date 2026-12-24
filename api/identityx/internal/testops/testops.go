@@ -20,11 +20,11 @@ func (noJobs) Enqueue(context.Context, jobs.Job) error { return nil }
 // Legal are the legal documents' operations, with nothing Required.
 func Legal(w *testseed.World) *legal_documents.Operations {
 	return legal_documents.New(legal_documents.Deps{
-		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Audit: w.Audit, Jobs: noJobs{}, Tx: w.Tx,
+		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Audit: w.Audit, Jobs: noJobs{},
 	})
 }
 
 // Transfers move projects and organizations, under legal's rules.
 func Transfers(w *testseed.World, legal *legal_documents.Operations) *transfers.Operations {
-	return transfers.New(transfers.Deps{DB: w.DB, Legal: legal, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
+	return transfers.New(transfers.Deps{DB: w.DB, Legal: legal, Authz: w.Authz, Audit: w.Audit})
 }

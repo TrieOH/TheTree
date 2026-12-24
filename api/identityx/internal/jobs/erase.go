@@ -142,7 +142,7 @@ func (r *erasure) deleted() {
 // have too many users for one transaction.
 func (r *erasure) account(id uuid.UUID) error {
 	var erased int
-	err := r.Tx.WithinTx(r.ctx, func(ctx context.Context) error {
+	err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
 		account, err := r.DB.LockAccountToErase(ctx, sqlc.LockAccountToEraseParams{ID: id, Before: r.before})
 		if err != nil {
 			return err
@@ -245,7 +245,7 @@ func (r *erasure) project(id uuid.UUID) error {
 	for !r.stop() {
 		var batch int
 		var erased bool
-		err := r.Tx.WithinTx(r.ctx, func(ctx context.Context) error {
+		err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
 			project, err := r.DB.LockProjectToErase(ctx, sqlc.LockProjectToEraseParams{ID: id, Before: r.before})
 			if err != nil {
 				return err
@@ -274,7 +274,7 @@ func (r *erasure) project(id uuid.UUID) error {
 		r.users += batch
 		if erased {
 			r.projects++
-			r.forgetPublic(cachetags.Profiles(&id), cachetags.ProfileSchema(&id), cachetags.OAuthProviders(&id), cachetags.ProfilesByHandle)
+			r.forgetPublic(cachetags.Profiles(id), cachetags.ProfileSchema(id), cachetags.OAuthProviders(&id), cachetags.ProfilesByHandle)
 		}
 		if batch == 0 {
 			return nil
@@ -308,7 +308,7 @@ func (r *erasure) deleteProject(ctx context.Context, project *sqlc.LockProjectTo
 func (r *erasure) orphans() error {
 	for !r.stop() {
 		var batch int
-		err := r.Tx.WithinTx(r.ctx, func(ctx context.Context) error {
+		err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
 			rows, err := r.DB.ListOrphanedActorsToErase(ctx, r.batch)
 			if err != nil || len(rows) == 0 {
 				return err
@@ -330,7 +330,7 @@ func (r *erasure) orphans() error {
 
 func (r *erasure) organization(id uuid.UUID) error {
 	var erased bool
-	err := r.Tx.WithinTx(r.ctx, func(ctx context.Context) error {
+	err := r.DB.WithTx(r.ctx, func(ctx context.Context) error {
 		org, err := r.DB.LockOrganizationToErase(ctx, sqlc.LockOrganizationToEraseParams{ID: id, Before: r.before})
 		if err != nil {
 			return err

@@ -109,7 +109,7 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *model
 		Subject:   account.info.SubString(),
 		ProjectID: actor.ProjectID,
 	})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
 	if existing != nil {
@@ -144,7 +144,7 @@ func (o *Operations) UnlinkIdentity(ctx context.Context, caller *models.Identity
 	if err != nil {
 		return err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		actor, err := o.DB.GetActorByIDForUpdate(ctx, human.ID)
 		if err != nil {
 			return err

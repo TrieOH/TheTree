@@ -40,7 +40,7 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 	defer database.CloseDB(pool)
 	db := sqlc.NewDB(pool)
-	ops := admin.New(admin.Deps{DB: db, Tx: database.NewPGXTxRunner(pool)})
+	ops := admin.New(admin.Deps{DB: db})
 
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"
 	in := prompter{

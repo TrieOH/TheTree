@@ -19,6 +19,7 @@ WHERE type = @type
   AND (project_id = @project_id OR (project_id IS NULL AND @project_id IS NULL));
 
 -- name: GetCryptoKeyByID :one
+-- @optional
 SELECT *
 FROM crypto_keys
 WHERE id = @id;

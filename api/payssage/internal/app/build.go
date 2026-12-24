@@ -76,7 +76,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			mercadopago.New(fakeApp(cfg, cfg.MercadoPagoConfig, "/webhooks/mercadopago"))))
 		r.Mount(config.FakeStripePath, http.StripPrefix(config.FakeStripePath, fakestripe.New(cfg.APIURL+config.FakeStripePath)))
 	}
-	sandboxStore := &sandbox.Store{DB: db, Tx: d.Tx}
+	sandboxStore := &sandbox.Store{DB: db}
 	sandboxMP := cfg.SandboxMercadoPago()
 	r.Mount(config.SandboxMercadoPagoPath, http.StripPrefix(config.SandboxMercadoPagoPath,
 		mercadopago.NewOnline(fakeApp(cfg, sandboxMP, "/webhooks/mercadopago/sandbox"), sandboxStore)))
@@ -91,7 +91,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	}
 
 	az := authz.New(db)
-	auditLog := &audit.Log{DB: db, Jobs: d.Jobs}
+	auditLog := audit.New(db, d.Jobs)
 
 	mpLive := mercado_pago_provider.Settings{APIURL: cfg.MpAPIURL, AuthURL: cfg.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
 	mpFake := mercado_pago_provider.Settings{APIURL: sandboxMP.MpAPIURL, AuthURL: sandboxMP.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
@@ -116,19 +116,20 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		},
 	}
 
-	emitter := &events.Emitter{DB: db, Jobs: d.Jobs, Tx: d.Tx}
+	emitter := &events.Emitter{DB: db, Jobs: d.Jobs}
 	payments := intents.New(intents.Deps{
-		DB: db, Apps: providerApps, Authz: az, Tx: d.Tx, Audit: auditLog, TestMode: cfg.TestMode, Events: emitter, Jobs: d.Jobs, Vault: vault,
+		DB: db, Apps: providerApps, Authz: az, Audit: auditLog, TestMode: cfg.TestMode, Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
 	connections := oauth.New(oauth.Deps{
-		DB: db, Authz: az, Tx: d.Tx, Audit: auditLog, Apps: providerApps, Vault: vault, Events: emitter, Payments: payments,
+		DB: db, Authz: az, Audit: auditLog, Apps: providerApps, Vault: vault, Events: emitter, Payments: payments,
 	})
 	closing := accounts.New(accounts.Deps{
-		DB: db, IdentityX: &accounts.IdentityX{Config: cfg.IdentityX, HTTP: httpClient}, Tx: d.Tx, Audit: auditLog,
+		DB: db, IdentityX: &accounts.IdentityX{Config: cfg.IdentityX, HTTP: httpClient}, Audit: auditLog,
 	})
-	deletions := deletion.New(deletion.Deps{DB: db, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs, Sellers: connections})
-	sellerOps := sellers.New(sellers.Deps{DB: db, Apps: providerApps, Vault: vault, Authz: az, Tx: d.Tx, Audit: auditLog})
+	deletions := deletion.New(deletion.Deps{DB: db, Authz: az, Audit: auditLog, Jobs: d.Jobs, Sellers: connections})
+	sellerOps := sellers.New(sellers.Deps{DB: db, Apps: providerApps, Vault: vault, Authz: az, Audit: auditLog})
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
+		DB:       db,
 		Webhooks: webhookjobs.Deps{DB: db, HTTPClient: trusted.NewClient(httpTimeout), Jobs: d.Jobs},
 		Payments: payments,
 		Sandbox:  sandboxStore,
@@ -139,12 +140,12 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Sellers:  sellerOps,
 	}), jobs.Periodic()...)
 
-	keys := wallet_keys.New(wallet_keys.Deps{DB: db, Authz: az, Tx: d.Tx, Audit: auditLog, Secret: []byte(cfg.EncryptionKey)})
+	keys := wallet_keys.New(wallet_keys.Deps{DB: db, Authz: az, Audit: auditLog, Secret: []byte(cfg.EncryptionKey)})
 	srv := newServer(
 		accounts.NewHandlers(closing),
 		audit_log.NewHandlers(audit_log.New(audit_log.Deps{DB: db, Authz: az})),
 		collectors.NewHandlers(collectors.New(collectors.Deps{
-			DB: db, Authz: az, Apps: providerApps, Vault: vault, Tx: d.Tx, Audit: auditLog,
+			DB: db, Authz: az, Apps: providerApps, Vault: vault, Audit: auditLog,
 			APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
 		})),
 		deletion.NewHandlers(deletions),
@@ -152,15 +153,15 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		intents.NewHandlers(payments),
 		notifications.NewHandlers(notifications.New(notifications.Deps{DB: db})),
 		oauth.NewHandlers(connections),
-		orgs.NewHandlers(orgs.New(orgs.Deps{DB: db, IDX: d.IDX.Client, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs})),
+		orgs.NewHandlers(orgs.New(orgs.Deps{DB: db, IDX: d.IDX.Client, Authz: az, Audit: auditLog, Jobs: d.Jobs})),
 		reports.NewHandlers(reports.New(reports.Deps{DB: db, Authz: az})),
 		sellers.NewHandlers(sellerOps),
-		transfers.NewHandlers(transfers.New(transfers.Deps{DB: db, Authz: az, Jobs: d.Jobs, Tx: d.Tx, Audit: auditLog})),
+		transfers.NewHandlers(transfers.New(transfers.Deps{DB: db, Authz: az, Jobs: d.Jobs, Audit: auditLog})),
 		wallet_keys.NewHandlers(keys),
-		wallets.NewHandlers(wallets.New(wallets.Deps{DB: db, Apps: providerApps, Authz: az, Tx: d.Tx, Audit: auditLog, Accounts: closing})),
+		wallets.NewHandlers(wallets.New(wallets.Deps{DB: db, Apps: providerApps, Authz: az, Audit: auditLog, Accounts: closing})),
 		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{DB: db, Authz: az, Events: emitter, Audit: auditLog})),
 		webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
-			DB: db, Authz: az, Trusted: trusted, Events: emitter, Tx: d.Tx, Audit: auditLog,
+			DB: db, Authz: az, Trusted: trusted, Events: emitter, Audit: auditLog,
 		})),
 		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{DB: db, Authz: az})),
 		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Payments: payments, Sellers: connections, Apps: providerApps})),

@@ -1,6 +1,7 @@
 -- @not_found ErrProfileNotFound
 
 -- name: GetActorProfile :one
+-- @optional
 -- @returns models.ActorProfile
 SELECT *
 FROM profiles
@@ -551,6 +552,7 @@ WHERE p.actor_id IS NOT NULL
 ORDER BY p.updated_at ASC;
 
 -- name: GetProfileSchema :one
+-- @optional
 SELECT *
 FROM project_profile_schemas
 WHERE scope = @scope

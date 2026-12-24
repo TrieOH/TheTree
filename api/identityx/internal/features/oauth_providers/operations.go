@@ -44,7 +44,6 @@ type Deps struct {
 	Audit         *audit.Log
 	Client        *resty.Client
 	Meta          map[string]oauth.Provider
-	Tx            database.TxRunner
 	Vault         *crypto.Vault
 	PlatformCreds map[string]oauth.Credentials
 }
@@ -105,8 +104,7 @@ func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state
 		event.Target = &actor.ID
 	}
 	if err != nil {
-		event.Failed = true
-		o.Audit.Observe(ctx, event)
+		o.Audit.FailedIf(ctx, err, event)
 		return nil, err
 	}
 	event.Actor = event.Target
@@ -135,7 +133,7 @@ func (o *Operations) signIn(ctx context.Context, provider, code string, loginSta
 		Subject:   fetched.info.SubString(),
 		ProjectID: loginState.ProjectID,
 	})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, nil, err
 	}
 	if identity != nil {
@@ -301,7 +299,7 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 	}
 	reactivate := actor.DeactivatedAt != nil
 	unverified := actor.VerifiedAt == nil
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		if reactivate {
 			err := accounts.Reactivate(ctx, o.DB, actor)
 			if err != nil {
@@ -413,7 +411,6 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.OAuthProviders(&payload.ProjectID))
 	event := providerEvent(models.AuditOAuthProviderCreated, created)
 	event.After = providerFields(created)
 	o.Audit.Observe(ctx, event)
@@ -465,7 +462,6 @@ var providerOrder = []string{"google", "github"}
 // providers are hidden so login UIs don't offer new sign-ups that the callback
 // would reject.
 func (o *Operations) GetOAuthProviders(ctx context.Context, projectID *uuid.UUID) ([]models.OAuthProviderDiscoveryItem, error) {
-	httpcache.Tag(ctx, cachetags.OAuthProviders(projectID))
 	items := []models.OAuthProviderDiscoveryItem{}
 	if projectID == nil {
 		for _, name := range providerOrder {
@@ -567,7 +563,6 @@ func (o *Operations) setEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
 	if enabled != wasEnabled {
 		action := models.AuditOAuthProviderDisabled
 		if enabled {
@@ -593,7 +588,7 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 	before := providerFields(row)
 	// One transaction, so an update that fails halfway changes nothing and
 	// needs no entry.
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		if payload.ClientID != nil {
 			row, err = o.DB.UpdateProjectOAuthProviderClientID(ctx, sqlc.UpdateProjectOAuthProviderClientIDParams{ID: payload.OAuthProviderID, ClientID: *payload.ClientID})
 			if err != nil {
@@ -629,7 +624,6 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 		return nil, err
 	}
 
-	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
 	event := providerEvent(models.AuditOAuthProviderUpdated, row)
 	event.Before, event.After = before, providerFields(row)
 	o.Audit.Observe(ctx, event)
@@ -690,7 +684,7 @@ func (o *Operations) signInExisting(ctx context.Context, account *providerAccoun
 	if actor.DeactivatedAt == nil {
 		err = o.updateTokens(ctx, account, projectID)
 	} else {
-		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 			err := accounts.Reactivate(ctx, o.DB, actor)
 			if err != nil {
 				return err
@@ -716,7 +710,7 @@ func (o *Operations) signUp(ctx context.Context, account *providerAccount, proje
 	// half-registered actor.
 	var actor *models.Actor
 	var place sessiongate.Place
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		place, err = o.Gate.TakePlace(ctx, projectID)
 		if err != nil {

@@ -86,6 +86,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: GetEventMember :one
+-- @optional
 SELECT *
 FROM event_members
 WHERE event_id = @event_id

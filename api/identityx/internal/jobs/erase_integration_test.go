@@ -54,7 +54,7 @@ type eraseFixture struct {
 func newEraseFixture(t *testing.T) *eraseFixture {
 	t.Helper()
 	f := &eraseFixture{World: testseed.New(t), queue: &sink{}}
-	f.eraser = newEraser(Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.queue})
+	f.eraser = newEraser(Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: f.queue})
 	return f
 }
 
@@ -344,7 +344,7 @@ func TestEraseLeavesNothingBehindRealDB(t *testing.T) {
 	purges := 0
 	for _, job := range f.queue.jobs {
 		env, err := libjobs.Encode(t.Context(), job)
-		if err == nil && env.Kind == cachetags.PurgeJob && strings.Contains(string(env.Args), cachetags.Profiles(&project)) {
+		if err == nil && env.Kind == cachetags.PurgeJob && strings.Contains(string(env.Args), cachetags.Profiles(project)) {
 			purges++
 		}
 	}

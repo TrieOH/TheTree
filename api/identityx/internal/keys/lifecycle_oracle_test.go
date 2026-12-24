@@ -222,7 +222,7 @@ func newKeyHistory(t *rapid.T, db *oracleDB) *keyHistory {
 	db.clock.Set(start)
 	now := func() time.Time { return h.now }
 	h.keys = NewManager(db.DB, Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: testseed.Vault},
-		WithClock(now), WithTx(db.Tx),
+		WithClock(now),
 		WithOnChange(func(context.Context) {
 			h.announced++
 			if h.tok != nil {
@@ -233,7 +233,7 @@ func newKeyHistory(t *rapid.T, db *oracleDB) *keyHistory {
 	// on-demand key rotation during a refresh runs inside it.
 	h.tok = tokens.NewManager(db.DB,
 		tokens.Config{Issuer: "idx-oracle", AccessTTL: okAccess, RefreshTTL: okRefresh, Vault: testseed.Vault},
-		tokens.WithClock(now), tokens.WithKeys(h.keys), tokens.WithTx(db.Tx))
+		tokens.WithClock(now), tokens.WithKeys(h.keys))
 	h.scopes = []*uuid.UUID{nil}
 	// A legacy platform key with no expiry, sometimes: the old provisioning
 	// path stamped NULL.
@@ -311,7 +311,7 @@ func (h *keyHistory) injectFailure(t *rapid.T) {
 // Start does the rest. A batch that fails changes nothing.
 func (h *keyHistory) start(ctx context.Context) error {
 	l := Loaded{}
-	err := h.db.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := h.db.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		l.Projects, err = h.db.DB.ListProjects(ctx)
 		if err != nil {
@@ -348,7 +348,7 @@ func (h *keyHistory) runIn(t *rapid.T, scope *uuid.UUID, all, inCallerTx bool) e
 	case all:
 		err = h.keys.EnsureAll(context.Background())
 	case inCallerTx:
-		err = h.db.Tx.WithinTx(context.Background(), func(ctx context.Context) error {
+		err = h.db.DB.WithTx(context.Background(), func(ctx context.Context) error {
 			return h.keys.Ensure(ctx, scope)
 		})
 	default:

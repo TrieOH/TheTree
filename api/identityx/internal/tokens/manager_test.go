@@ -48,7 +48,7 @@ func newFixture(t *testing.T) *fixture {
 		AccessTTL:  testAccessTTL,
 		RefreshTTL: testRefreshTTL,
 		Vault:      testseed.Vault,
-	}, WithClock(func() time.Time { return f.now }), WithTx(w.Tx))
+	}, WithClock(func() time.Time { return f.now }))
 	return f
 }
 

@@ -82,7 +82,7 @@ func TestWalletKey_RevokedAndListed(t *testing.T) {
 	w.call("DELETE", "/wallets/"+s.wallet+"/keys/"+old.ID.String(), nil).is(http.StatusNoContent)
 	w.callKey(old.Key, "GET", sellers, nil).problem(http.StatusUnauthorized, "invalid-api-key")
 	w.callKey(fresh.Key, "GET", sellers, nil).is(http.StatusOK)
-	w.callKey(fresh.Key[:len(fresh.Key)-1]+"x", "GET", sellers, nil).problem(http.StatusUnauthorized, "invalid-api-key")
+	w.callKey(fresh.Key+"x", "GET", sellers, nil).problem(http.StatusUnauthorized, "invalid-api-key")
 
 	list := w.call("GET", "/wallets/"+s.wallet+"/keys", nil)
 	if strings.Contains(string(list.Body), fresh.Key) {

@@ -8,6 +8,7 @@ DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body, updated_at = NOW
 RETURNING *;
 
 -- name: GetEmailTemplateByProjectAndKind :one
+-- @optional
 SELECT *
 FROM email_templates
 WHERE project_id = @project_id

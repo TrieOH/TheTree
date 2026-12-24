@@ -100,7 +100,7 @@ func (o *Operations) ScheduleProjectLegalDraft(ctx context.Context, caller *mode
 		return nil, errs.ErrInvalidLegalPublishDay
 	}
 	var scheduled *models.LegalDraft
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		now, err := o.lockVersions(ctx, in.Kind, &in.ProjectID)
 		if err != nil {
 			return err
@@ -161,7 +161,7 @@ func (o *Operations) UnscheduleProjectLegalDraft(ctx context.Context, projectID 
 		return nil, err
 	}
 	var draft *models.LegalDraft
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		before, err := o.DB.GetLegalDraftForUpdate(ctx, sqlc.GetLegalDraftForUpdateParams{ProjectID: projectID, Kind: kind})
 		if err != nil {
 			return err

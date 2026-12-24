@@ -44,7 +44,6 @@ type Manager struct {
 	gen      func() (*crypto.KeyPair, error)
 	now      func() time.Time
 	onChange func(context.Context)
-	tx       database.TxRunner
 }
 
 type Option func(*Manager)
@@ -62,13 +61,6 @@ func WithOnChange(fn func(context.Context)) Option {
 	return func(m *Manager) { m.onChange = fn }
 }
 
-// WithTx runs each rotation's retire and create in one transaction, so a
-// failure part way leaves the old key active. Without it, they run on
-// their own.
-func WithTx(tx database.TxRunner) Option {
-	return func(m *Manager) { m.tx = tx }
-}
-
 // WithKeyGen overrides key generation — an internal seam for tests, which
 // inject a cheap fixed pair instead of generating real Ed25519 keys sealed
 // with the master key.
@@ -82,7 +74,6 @@ func NewManager(db *sqlc.DB, cfg Config, opts ...Option) *Manager {
 		cfg: cfg,
 		gen: func() (*crypto.KeyPair, error) { return cfg.Vault.GenerateKeyPair(string(models.SigningCryptoKeyType)) },
 		now: time.Now,
-		tx:  database.NoTx{},
 	}
 	for _, o := range opts {
 		o(m)
@@ -284,7 +275,7 @@ func (m *Manager) inTx(ctx context.Context, fn func(context.Context) error) erro
 	if ctx.Value(database.TxKeyValue) != nil {
 		return fn(ctx)
 	}
-	return m.tx.WithinTx(ctx, fn)
+	return m.db.WithTx(ctx, fn)
 }
 
 // scopeOf keys a scope in a map: uuid.Nil() stands for the platform.

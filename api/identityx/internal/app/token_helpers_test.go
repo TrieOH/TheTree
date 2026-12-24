@@ -28,7 +28,7 @@ func newSession(t *testing.T) *session {
 	w := testseed.New(t)
 	w.SigningKey(nil)
 	s := &session{World: w, actor: w.Actor("actor@trieoh.com", testseed.WithHash("hash"))}
-	s.tokens = tokens.NewManager(w.DB, tokens.Config{AccessTTL: 15 * time.Minute, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}, tokens.WithTx(w.Tx))
+	s.tokens = tokens.NewManager(w.DB, tokens.Config{AccessTTL: 15 * time.Minute, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault})
 	s.auths = authenticators(s.tokens, nil)
 	pair, err := s.tokens.Mint(context.Background(), s.actor)
 	if err != nil {

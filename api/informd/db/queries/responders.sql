@@ -6,6 +6,7 @@ VALUES (@user_id, @email)
     RETURNING *;
 
 -- name: GetResponderByEmail :one
+-- @optional
 SELECT * FROM responders
 WHERE email = @email;
 

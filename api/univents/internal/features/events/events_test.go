@@ -18,7 +18,7 @@ import (
 )
 
 func newOps(w *testseed.World) *events.Operations {
-	return events.New(events.Deps{DB: w.DB, Accounts: w.Accounts, Badges: w.Badges, Authz: w.Authz, Tx: w.Tx})
+	return events.New(events.Deps{DB: w.DB, Accounts: w.Accounts, Badges: w.Badges, Authz: w.Authz})
 }
 
 func withStatus(status models.EventStatus) func(*sqlc.CreateEventParams) {

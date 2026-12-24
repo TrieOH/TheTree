@@ -28,7 +28,6 @@ type Deps struct {
 	Audit    *audit.Log
 	Apps     *apps.Apps
 	TestMode bool
-	Tx       database.TxRunner
 	Events   *events.Emitter
 	Vault    *seal.Vault
 	Jobs     libjobs.DelayedEnqueuer
@@ -305,7 +304,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		return created, o.saveItems(ctx, created.ID, charge.Items)
 	}
 	var opened *models.Intent
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		if intent.ExternalID == nil || *intent.ExternalID == "" {
 			opened, err = create(ctx)
 			return err

@@ -25,6 +25,7 @@ import (
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
+	kitaudit "github.com/TrieOH/ts/kit/audit"
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -59,16 +60,16 @@ func wire(w *testseed.World) *fixture {
 	f := &fixture{World: w, dns: &dns{}}
 	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * time.Hour, RotateInterval: time.Hour, Vault: testseed.Vault,
-	}, keys.WithTx(w.Tx))
+	})
 	legal := testops.Legal(w)
 	f.views = audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
 	f.orgs = organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, legal), Tx: w.Tx,
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, legal),
 	})
 	f.projects = projects.New(projects.Deps{
-		Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: testops.Transfers(w, legal), Tx: w.Tx, DNS: f.dns,
+		Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: testops.Transfers(w, legal), DNS: f.dns,
 	})
-	f.apiKeys = api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
+	f.apiKeys = api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	return f
 }
 
@@ -125,7 +126,7 @@ func (f *fixture) work(t *testing.T, job libjobs.Job) error {
 	if err != nil {
 		return err
 	}
-	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}).Dispatch(t.Context(), env)
+	return jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}).Dispatch(t.Context(), env)
 }
 
 func actions(l *models.AuditEntryList) []models.AuditAction {
@@ -227,7 +228,7 @@ func TestViewsShowOnlyTheirScopeRealDB(t *testing.T) {
 	must(t, "update elsewhere", err)
 	f.project(t, member, nil, "ownthing")
 	f.login(t, endUser)
-	f.Audit.Observe(t.Context(), audit.Event{Action: models.AuditUserLogin, Target: &member.ID, Failed: true})
+	f.Audit.FailedIf(t.Context(), errs.ErrInvalidCredentials, audit.Event{Action: models.AuditUserLogin, Target: &member.ID})
 	// Somebody acts on the member: their own view must not show who.
 	_, err = f.projects.UpdateProjectMemberRole(testseed.As(owner), testseed.Caller(testseed.As(owner)), models.UpdateProjectMemberRoleInput{
 		ProjectID: project.ID, ActorID: member.ID, Role: models.ProjectRoleAdmin,
@@ -393,7 +394,7 @@ func TestImportantEntriesCommitWithTheirChangeRealDB(t *testing.T) {
 
 	// The change fails after its entry was written: neither stays.
 	errLate := errors.New("late failure")
-	err := f.Tx.WithinTx(t.Context(), func(ctx context.Context) error {
+	err := f.DB.WithTx(t.Context(), func(ctx context.Context) error {
 		must(t, "record", f.Audit.Record(ctx, audit.Event{Action: models.AuditProjectDeleted, Target: &project.ID}))
 		return errLate
 	})
@@ -535,7 +536,7 @@ func TestRetentionRealDB(t *testing.T) {
 	now := time.Now()
 	add := func(important bool, age time.Time) uuid.UUID {
 		id := uuid.New()
-		must(t, "append", f.Audit.Append(t.Context(), models.AuditEntry{
+		must(t, "append", f.Audit.Insert(t.Context(), models.AuditEntry{
 			ID: id, OccurredAt: age, Action: models.AuditUserLogin, Important: important,
 			Outcome: models.AuditSuccess, ActorKind: models.AuditActorHuman, TargetType: models.AuditTargetUser,
 		}))
@@ -577,7 +578,7 @@ func TestAppendOnlyAndIdempotentRealDB(t *testing.T) {
 		ActorKind: models.AuditActorHuman, TargetType: models.AuditTargetUser,
 	}
 	for range 2 {
-		must(t, "append", f.work(t, libjobs.New(audit.AppendJob, entry)))
+		must(t, "append", f.work(t, libjobs.New(kitaudit.AppendJob, entry)))
 	}
 	var n int
 	must(t, "count", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log`).Scan(&n))

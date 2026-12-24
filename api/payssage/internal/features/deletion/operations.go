@@ -14,7 +14,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
 
@@ -23,7 +22,6 @@ const keepFor = 30 * 24 * time.Hour // as in db/queries/deletion.sql
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
-	Tx    database.TxRunner
 	Audit *audit.Log
 	Jobs  libjobs.Enqueuer
 	// Sellers ends a wallet's connections at the providers (oauth.Operations).
@@ -117,7 +115,7 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 }
 
 func (o *Operations) delete(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.LockWallets(ctx, sqlc.LockWalletsParams{WalletID: walletID, OrganizationID: orgID})
 		if err != nil {
 			return err
@@ -156,7 +154,7 @@ func (o *Operations) RestoreOrganization(ctx context.Context, organizationID uui
 }
 
 func (o *Operations) restore(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.setDeleted(ctx, walletID, orgID, nil)
 		if err != nil {
 			return err
@@ -203,7 +201,7 @@ func (o *Operations) Erase(ctx context.Context) error {
 }
 
 func (o *Operations) erase(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.Audit.Record(ctx, event) // first, while the wallet still says whose it is
 		if err != nil {
 			return err

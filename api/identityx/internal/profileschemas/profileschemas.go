@@ -4,16 +4,13 @@ package profileschemas
 
 import (
 	"context"
-	"errors"
 	"time"
 	"uuid"
 
-	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/cache"
-	"github.com/TrieOH/ts/kit/database"
 )
 
 const (
@@ -47,21 +44,14 @@ func NewStore(db *sqlc.DB) *Store {
 	return &Store{db: db, kept: cache.New[key, *models.ProjectProfileSchema](cacheSize, cacheTTL)}
 }
 
-// Get is a scope's schema, or ErrProfileSchemaNotFound. The caller may change
-// what it gets.
+// Get is a scope's schema, nil when it has none. The caller may change what it
+// gets.
 func (s *Store) Get(ctx context.Context, scope models.ProfileSchemaScope, projectID *uuid.UUID) (*models.ProjectProfileSchema, error) {
 	schema, err := s.kept.Get(ctx, keyOf(scope, projectID), func(ctx context.Context) (*models.ProjectProfileSchema, error) {
-		schema, err := s.db.GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{Scope: scope, ProjectID: projectID})
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, nil //nolint:nilnil // kept as a scope with no schema
-		}
-		return schema, err
+		return s.db.GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{Scope: scope, ProjectID: projectID})
 	})
-	if err != nil {
+	if err != nil || schema == nil {
 		return nil, err
-	}
-	if schema == nil {
-		return nil, &database.NotFoundError{Named: errs.ErrProfileSchemaNotFound}
 	}
 	return new(*schema), nil
 }

@@ -180,7 +180,7 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, w *testseed.W
 	enq := mock.Mock[jobs.Enqueuer](mock.NewMockController(tb))
 	srv := serverFrom(operations{
 		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz, Audit: w.Audit}),
-		legalDocuments: legal_documents.New(legal_documents.Deps{DB: db, Authz: w.Authz, Jobs: enq, Audit: w.Audit, Tx: w.Tx}),
+		legalDocuments: legal_documents.New(legal_documents.Deps{DB: db, Authz: w.Authz, Jobs: enq, Audit: w.Audit}),
 	})
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {

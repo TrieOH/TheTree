@@ -615,7 +615,7 @@ func TestDirectoryIsPurgedRealDB(t *testing.T) {
 func TestAgreementLanguagesRealDB(t *testing.T) {
 	f := newUnifiedFixture(t)
 	owner, token := f.signUp(t, "maker@example.com")
-	mustNoErrApp(t, "publish", f.Tx.WithinTx(t.Context(), func(ctx context.Context) error {
+	mustNoErrApp(t, "publish", f.DB.WithTx(t.Context(), func(ctx context.Context) error {
 		doc, err := f.DB.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
 			Kind: models.LegalProjectAgreement, Major: 1, Change: models.LegalMajor,
 			Summary: "Primeira.", Content: "Texto", ContentHash: "hash-pt", EffectiveAt: time.Now(),

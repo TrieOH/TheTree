@@ -41,6 +41,7 @@ WHERE registration_id = @registration_id
   AND status = 'active';
 
 -- name: GetBadgeEmission :one
+-- @optional
 SELECT * FROM badge_emissions WHERE id = @id;
 
 -- name: MarkBadgeEmissionEmailSent :exec

@@ -4,7 +4,6 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/handles"
 	"IdentityX/internal/profileschemas"
@@ -16,7 +15,6 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -29,7 +27,6 @@ type Deps struct {
 	Audit   *audit.Log
 	// Transfers hands the organization to another owner.
 	Transfers *transfers.Operations
-	Tx        database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -104,7 +101,7 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Iden
 	}
 
 	var created *models.Organization
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
 			OwnerID:    &org.OwnerID,
 			Name:       org.Name,
@@ -184,7 +181,6 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 		After:  orgFields(updated),
 	})
 
-	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
 	return updated, nil
 }
 
@@ -195,12 +191,12 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 	}
 
 	schema, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeOrganization, nil)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
 
 	version := 1
-	if err == nil && schema != nil && schema.Active {
+	if schema != nil && schema.Active {
 		verr := jsonschema.Validate(schema.Schema, in.Profile)
 		if verr != nil {
 			return nil, &errs.ProfileSchemaViolationError{Err: verr}
@@ -226,7 +222,6 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 		After:  audit.Fields{"profile": updated.Profile},
 	})
 
-	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
 	return updated, nil
 }
 
@@ -285,7 +280,7 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *model
 
 // removeMember takes the member's role away and records it, together.
 func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.OrganizationMember) error {
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{ActorID: member.ActorID, OrganizationID: member.OrganizationID})
 		if err != nil {
 			return err
@@ -344,7 +339,7 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, caller *m
 	}
 
 	var updated *models.OrganizationMember
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		updated, err = o.DB.UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{Role: in.Role, OrganizationID: in.OrganizationID, ActorID: in.ActorID})
 		if err != nil || in.Role == member.Role {
@@ -409,7 +404,7 @@ func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Iden
 		return err
 	}
 
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		hasActive, err := o.DB.OrganizationHasActiveProjects(ctx, &organizationID)
 		if err != nil {
 			return err
@@ -435,6 +430,5 @@ func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Iden
 		return err
 	}
 
-	httpcache.Purge(ctx, cachetags.Org(organizationID), cachetags.ProfilesByHandle)
 	return nil
 }

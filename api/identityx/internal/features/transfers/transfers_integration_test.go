@@ -55,8 +55,8 @@ func newFixture(t *testing.T) *fixture {
 	w := testseed.New(t)
 	f := &fixture{World: w, legal: testops.Legal(w)}
 	f.transfers = testops.Transfers(w, f.legal)
-	f.projects = projects.New(projects.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: f.legal, Transfers: f.transfers})
-	f.orgs = organizations.New(organizations.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: f.transfers})
+	f.projects = projects.New(projects.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: f.legal, Transfers: f.transfers})
+	f.orgs = organizations.New(organizations.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Transfers: f.transfers})
 	f.ana, f.bia, f.caio = w.Actor("ana@example.com"), w.Actor("bia@example.com"), w.Actor("caio@example.com")
 	f.project = f.newProject(f.ana, nil, "anaproject")
 	f.org = w.Org(f.ana, "anaorg")

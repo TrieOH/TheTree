@@ -298,7 +298,7 @@ func newDriver(db *oracleDB, m *model) *driver {
 	db.clock.Set(m.now)
 	d.mgr = NewManager(db.DB, Config{
 		Issuer: oracleIssuer, AccessTTL: oracleAccessTTL, RefreshTTL: oracleRefreshTTL, Vault: testseed.Vault,
-	}, WithClock(func() time.Time { return m.now }), WithTx(db.Tx))
+	}, WithClock(func() time.Time { return m.now }))
 	return d
 }
 

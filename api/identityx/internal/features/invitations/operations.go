@@ -40,7 +40,6 @@ type Deps struct {
 	Authz   *authz.Service
 	Audit   *audit.Log
 	Jobs    libjobs.Enqueuer
-	Tx      database.TxRunner
 	AppURL  string
 	AppName string
 	// MaxPending overrides MaxPendingInvitations when > 0 (used in tests).
@@ -227,21 +226,21 @@ func (o *Operations) notInProject(ctx context.Context, project *models.Project, 
 	if actorID == project.OwnerID {
 		return errs.ErrAlreadyProjectMember
 	}
-	_, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
-	if err == nil {
-		return errs.ErrAlreadyProjectMember
-	}
-	if !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actorID, ProjectID: project.ID})
+	if err != nil {
 		return err
+	}
+	if member != nil {
+		return errs.ErrAlreadyProjectMember
 	}
 	if project.OrganizationID == nil {
 		return nil
 	}
-	member, err := o.inOrg(ctx, actorID, *project.OrganizationID)
+	inOrg, err := o.inOrg(ctx, actorID, *project.OrganizationID)
 	if err != nil {
 		return err
 	}
-	if member {
+	if inOrg {
 		return errs.ErrOrgMemberAlreadyInProject
 	}
 	return nil
@@ -263,7 +262,7 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 	}
 
 	var created *models.Invitation
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// An expired one nobody swept yet would still count as pending.
 		stale, err := o.DB.ExpireStaleInvitations(ctx, sqlc.ExpireStaleInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID, Email: email})
 		if err != nil {
@@ -352,7 +351,7 @@ func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *
 	}
 	var inviterHandle string
 	profile, err := o.DB.GetActorProfile(ctx, &inviterID)
-	if err == nil && profile.Handle != nil {
+	if err == nil && profile != nil && profile.Handle != nil {
 		inviterHandle = *profile.Handle
 	}
 	err = o.Jobs.Enqueue(ctx, emails.SendInvitationEmailArgs{
@@ -411,7 +410,7 @@ func (o *Operations) revoke(ctx context.Context, invitationID, targetID uuid.UUI
 	if err != nil {
 		return err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.RevokeInvitation(ctx, inv.ID)
 		if err != nil {
 			return err
@@ -585,7 +584,7 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 	}
 
 	var answered *models.Invitation
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		answered, err = write(ctx)
 		if err != nil {

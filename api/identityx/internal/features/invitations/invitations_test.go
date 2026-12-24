@@ -55,7 +55,7 @@ func newGuardFixture(t *testing.T, orgRole models.OrganizationRole, projectRole 
 	if projectRole != "" {
 		w.ProjectMember(f.project, f.caller, projectRole)
 	}
-	f.ops = New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: enq, Tx: w.Tx, AppURL: "https://app.trieoh.com", AppName: "TrieOH"})
+	f.ops = New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: enq, AppURL: "https://app.trieoh.com", AppName: "TrieOH"})
 	f.ctx = testseed.As(f.caller)
 	return f
 }

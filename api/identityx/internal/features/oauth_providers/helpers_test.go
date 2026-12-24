@@ -92,8 +92,8 @@ func newFixture(t *testing.T) *fixture {
 	w.SigningKey(nil)
 	w.SigningKey(&project.ID)
 	return &fixture{World: w, t: t, project: project, ops: New(Deps{
-		DB: w.DB, Authz: w.Authz, Tx: w.Tx, Vault: testseed.Vault, PlatformCreds: platformGoogle,
-		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}, tokens.WithTx(w.Tx)),
+		DB: w.DB, Authz: w.Authz, Vault: testseed.Vault, PlatformCreds: platformGoogle,
+		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}),
 		Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher}),
 		Client: resty.New(), Meta: testProviderMeta(t),
 	})}

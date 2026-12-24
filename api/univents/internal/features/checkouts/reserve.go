@@ -18,7 +18,7 @@ import (
 // and issues the WS token in a single transaction.
 func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UUID, body models.CreateCheckoutRequest) (*reservation, error) {
 	res := &reservation{}
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		res.lines, err = o.lockAndPrice(ctx, editionID, body.Items)
 		if err != nil {

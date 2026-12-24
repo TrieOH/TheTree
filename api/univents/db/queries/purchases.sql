@@ -31,6 +31,7 @@ WHERE id = @id
   AND deleted_at IS NULL;
 
 -- name: GetPurchaseByIntentID :one
+-- @optional
 SELECT *
 FROM purchases
 WHERE payssage_intent_id = @intent_id

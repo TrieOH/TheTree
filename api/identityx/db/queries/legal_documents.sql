@@ -15,6 +15,7 @@ ORDER BY major DESC, revision DESC
 LIMIT 1;
 
 -- name: GetLatestLegalDocument :one
+-- @optional
 -- The newest version ever published, withdrawn or not: numbers are never
 -- used twice.
 SELECT *

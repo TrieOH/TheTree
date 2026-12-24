@@ -15,7 +15,6 @@ import (
 	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -31,7 +30,6 @@ type PayssageClient interface {
 
 type Deps struct {
 	DB       *sqlc.DB
-	Tx       database.TxRunner
 	Authz    *authz.Service
 	Badges   *badges.Operations
 	Sockets  *ws.Operations
@@ -84,7 +82,7 @@ func (o *Operations) GetEditionMyTicket(ctx context.Context, caller *idx.Identit
 	}
 
 	reg, err := o.DB.GetActiveByEditionAndAttendee(ctx, sqlc.GetActiveByEditionAndAttendeeParams{EditionID: editionID, AttendeeUserID: &caller.Sub.ID})
-	if errors.Is(err, database.ErrNotFound) {
+	if err == nil && reg == nil {
 		reg, err = o.claimGiftByAccountEmail(ctx, editionID, caller.Sub.ID)
 	}
 	if err != nil {
