@@ -33,8 +33,9 @@ info:
 
     A successful response's body is the operation's payload itself; an
     operation with nothing to return answers `204 No Content`. A list is
-    an object, `{ "items": [ ... ] }`, so paging fields can sit beside the
-    items later.
+    an object, `{ "items": [ ... ] }`. A long one comes in pages, the newest
+    first: send `next_cursor` back as `cursor` for the next page, until it
+    is null.
 
     A failed response's body is an RFC 9457 problem, served as
     `application/problem+json`:
@@ -275,6 +276,54 @@ components:
       description: Organization to list for. Omit for your own.
       schema:
         $ref: '#/components/schemas/UUID'
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the page before.
+      schema:
+        $ref: '#/components/schemas/UUID'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: How many at most, 50 if left out, and up to 200.
+      schema:
+        type: integer
+    Since:
+      name: since
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    Until:
+      name: until
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    GroupIDQuery:
+      name: group_id
+      in: query
+      required: false
+      description: Only what is in this group, by your own ID for it.
+      schema:
+        type: string
+    SellerIDQuery:
+      name: seller_id
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/UUID'
+    SandboxQuery:
+      name: sandbox
+      in: query
+      required: false
+      description: Only real ones (`false`), or only sandbox ones (`true`).
+      schema:
+        type: boolean
     OrganizationID:
       name: organization_id
       in: path

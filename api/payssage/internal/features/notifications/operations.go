@@ -9,11 +9,6 @@ import (
 	"uuid"
 )
 
-const (
-	defaultLimit = 20
-	maxLimit     = 100
-)
-
 type Deps struct {
 	Notifications ports.NotificationRepo
 	Authz         *authz.Service
@@ -28,12 +23,9 @@ func (o *Operations) ListMyNotifications(ctx context.Context, in models.ListNoti
 	if err != nil {
 		return nil, err
 	}
-	limit := defaultLimit
-	if in.Limit != nil {
-		limit = min(max(*in.Limit, 1), maxLimit)
-	}
-	// One more than asked for, to know if there are others.
-	items, err := o.Notifications.List(ctx, ident.Sub.ID, in.Unread != nil && *in.Unread, in.Cursor, limit+1)
+	page, err := models.NewPage(in.Limit, func(n *models.Notification) uuid.UUID { return n.ID }, func(limit int) ([]models.Notification, error) {
+		return o.Notifications.List(ctx, ident.Sub.ID, in.Unread != nil && *in.Unread, in.Cursor, limit)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -41,12 +33,7 @@ func (o *Operations) ListMyNotifications(ctx context.Context, in models.ListNoti
 	if err != nil {
 		return nil, err
 	}
-	list := &models.NotificationList{Items: items, UnreadCount: unread}
-	if len(items) > limit {
-		list.Items = items[:limit]
-		list.NextCursor = &items[limit-1].ID
-	}
-	return list, nil
+	return &models.NotificationList{Page: *page, UnreadCount: unread}, nil
 }
 
 func (o *Operations) ReadNotification(ctx context.Context, notificationID uuid.UUID) error {

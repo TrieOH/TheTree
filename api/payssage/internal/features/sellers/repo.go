@@ -84,7 +84,11 @@ func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID, app models.AppKey) 
 }
 
 func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID, app models.AppKey) ([]models.Seller, error) {
-	rows, err := repo.db(ctx).ListSellersByWallet(ctx, sqlc.ListSellersByWalletParams{WalletID: walletID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+	return repo.ListByGroup(ctx, walletID, app, nil)
+}
+
+func (repo *Repo) ListByGroup(ctx context.Context, walletID uuid.UUID, app models.AppKey, groupID *string) ([]models.Seller, error) {
+	rows, err := repo.db(ctx).ListSellersByWallet(ctx, sqlc.ListSellersByWalletParams{WalletID: walletID, Sandbox: app.Sandbox, CollectorID: app.CollectorID, GroupID: groupID})
 	return database.Many(rows, err, repo.dbe, func(row sqlc.ListSellersByWalletRow) models.Seller {
 		return mapSeller(app)(sqlc.GetSellerRow(row))
 	})

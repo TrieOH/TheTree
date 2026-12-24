@@ -11,7 +11,11 @@ WHERE id = @id;
 -- name: ListWebhookDeliveriesByEndpoint :many
 SELECT *
 FROM webhook_deliveries
-WHERE endpoint_id = @endpoint_id;
+WHERE endpoint_id = @endpoint_id
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(max_rows)::int;
 
 -- name: MarkDeliveryDelivered :one
 UPDATE webhook_deliveries

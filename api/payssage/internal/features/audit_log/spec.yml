@@ -17,10 +17,10 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/AuditAction'
         - $ref: '#/components/parameters/AuditTarget'
-        - $ref: '#/components/parameters/AuditSince'
-        - $ref: '#/components/parameters/AuditUntil'
-        - $ref: '#/components/parameters/AuditCursor'
-        - $ref: '#/components/parameters/AuditLimit'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
         '200':
@@ -44,10 +44,10 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/AuditAction'
         - $ref: '#/components/parameters/AuditTarget'
-        - $ref: '#/components/parameters/AuditSince'
-        - $ref: '#/components/parameters/AuditUntil'
-        - $ref: '#/components/parameters/AuditCursor'
-        - $ref: '#/components/parameters/AuditLimit'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
         '200':
@@ -69,10 +69,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AuditAction'
         - $ref: '#/components/parameters/AuditTarget'
-        - $ref: '#/components/parameters/AuditSince'
-        - $ref: '#/components/parameters/AuditUntil'
-        - $ref: '#/components/parameters/AuditCursor'
-        - $ref: '#/components/parameters/AuditLimit'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role]
       responses:
         '200':
@@ -98,34 +98,6 @@ components:
       description: Only what was done to this, like one payment.
       schema:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
-    AuditSince:
-      name: since
-      in: query
-      required: false
-      schema:
-        type: string
-        format: date-time
-    AuditUntil:
-      name: until
-      in: query
-      required: false
-      schema:
-        type: string
-        format: date-time
-    AuditCursor:
-      name: cursor
-      in: query
-      required: false
-      description: The `next_cursor` of the page before.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-    AuditLimit:
-      name: limit
-      in: query
-      required: false
-      description: How many at most, 50 if left out, and up to 200.
-      schema:
-        type: integer
 
   schemas:
     AuditEntry:

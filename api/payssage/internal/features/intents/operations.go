@@ -464,34 +464,6 @@ func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntent
 	return o.Intents.Create(ctx, *intent)
 }
 
-// ListIntentsByProfile lists the intents on an organization's wallets when
-// organizationID is set, and otherwise the caller's own.
-func (o *Operations) ListIntentsByProfile(ctx context.Context, organizationID *uuid.UUID) ([]models.Intent, error) {
-	if organizationID != nil {
-		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return o.Intents.ListByOrg(ctx, *organizationID)
-	}
-
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Intents.ListByOwner(ctx, ident.Sub.ID)
-}
-
-func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
-	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Intents.ListByWallet(ctx, walletID)
-}
-
 // TestmodeRefundIntent simulates a confirmed refund without contacting a
 // provider, flipping a succeeded intent to refunded and writing a synthetic
 // refund marker in provider_data.

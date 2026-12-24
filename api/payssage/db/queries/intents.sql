@@ -8,12 +8,6 @@ SELECT *
 FROM intents
 WHERE id = @id;
 
--- name: ListIntentsByWallet :many
-SELECT *
-FROM intents
-WHERE wallet_id = @wallet_id
-ORDER BY created_at DESC;
-
 -- name: GetIntentBySellerID :one
 SELECT *
 FROM intents
@@ -26,22 +20,21 @@ FROM intents
 WHERE collector_id = @collector_id
 LIMIT 1;
 
--- name: ListIntentsByOwner :many
-SELECT i.*
-FROM intents i
-JOIN wallets w ON i.wallet_id = w.id
-WHERE w.owner_id = @owner_id
-  AND w.organization_id IS NULL
-  AND w.deleted_at IS NULL
-ORDER BY i.created_at DESC;
-
--- name: ListIntentsByOrg :many
-SELECT i.*
-FROM intents i
-JOIN wallets w ON i.wallet_id = w.id
-WHERE w.organization_id = @organization_id
-  AND w.deleted_at IS NULL
-ORDER BY i.created_at DESC;
+-- name: ListIntents :many
+SELECT *
+FROM intents
+WHERE wallet_id = ANY(@wallet_ids::uuid[])
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (sqlc.narg(group_id)::text IS NULL OR group_id = sqlc.narg(group_id)::text)
+  AND (sqlc.narg(seller_id)::uuid IS NULL OR seller_id = sqlc.narg(seller_id)::uuid)
+  AND (sqlc.narg(method)::text IS NULL OR method = sqlc.narg(method)::text)
+  AND (sqlc.narg(sandbox)::boolean IS NULL OR sandbox = sqlc.narg(sandbox)::boolean)
+  AND (sqlc.narg(donation)::boolean IS NULL OR donation = sqlc.narg(donation)::boolean)
+  AND (sqlc.narg(since)::timestamptz IS NULL OR created_at >= sqlc.narg(since)::timestamptz)
+  AND (sqlc.narg(until)::timestamptz IS NULL OR created_at < sqlc.narg(until)::timestamptz)
+  AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(max_rows)::int;
 
 -- name: UpdateIntent :one
 -- Provider data is merged, so keys written since the intent was read (a

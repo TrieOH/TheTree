@@ -42,7 +42,7 @@ func (o *Operations) GetWebhookDelivery(ctx context.Context, deliveryID uuid.UUI
 	return delivery, nil
 }
 
-func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.UUID) ([]models.WebhookDelivery, error) {
+func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.UUID, status *string, cursor *uuid.UUID, limit *int) (*models.DeliveryPage, error) {
 	endpoint, err := o.Endpoints.GetByID(ctx, endpointID)
 	if err != nil {
 		return nil, err
@@ -52,7 +52,9 @@ func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.
 		return nil, err
 	}
 
-	return o.Deliveries.ListByEndpoint(ctx, endpointID)
+	return models.NewPage(limit, func(d *models.WebhookDelivery) uuid.UUID { return d.ID }, func(limit int) ([]models.WebhookDelivery, error) {
+		return o.Deliveries.ListByEndpoint(ctx, endpointID, status, cursor, limit)
+	})
 }
 
 // ResendWebhookDelivery sends an event to its endpoint again, delivered before

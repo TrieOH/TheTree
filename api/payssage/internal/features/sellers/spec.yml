@@ -15,6 +15,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
       x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
       responses:
         '200':

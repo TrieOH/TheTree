@@ -94,8 +94,4 @@ type AuditScope struct {
 	WalletID, OrganizationID, ActorID *uuid.UUID
 }
 
-type AuditEntryList struct {
-	Items []AuditEntry `json:"items"`
-	// NextCursor asks for the older ones. Nil when there are none.
-	NextCursor *uuid.UUID `json:"next_cursor"`
-}
+type AuditEntryList = Page[AuditEntry]

@@ -38,8 +38,6 @@ type IntentRepo interface {
 	// Unfollow marks a payment nobody can read at the provider any more.
 	Unfollow(ctx context.Context, id uuid.UUID) error
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error)
-	ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error)
-	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error)
-	ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error)
+	List(ctx context.Context, walletIDs []uuid.UUID, filter models.IntentFilter, limit int) ([]models.Intent, error)
 	GetByProviderTransactionID(ctx context.Context, provider string, sandbox bool, transactionID string) (*models.Intent, error)
 }

@@ -15,6 +15,15 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, delivered, failed]
+            x-go-type: string
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
@@ -22,13 +31,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/WebhookDelivery'
+                $ref: '#/components/schemas/DeliveryPage'
 
   /webhooks/deliveries/{delivery_id}:
     get:
@@ -85,6 +88,21 @@ paths:
 
 components:
   schemas:
+    DeliveryPage:
+      x-go-type: models.DeliveryPage
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.
+
     WebhookDeliveryStatus:
       x-go-type: models.WebhookDeliveryStatus
       x-go-type-import:

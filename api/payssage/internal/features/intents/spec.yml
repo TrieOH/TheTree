@@ -16,6 +16,29 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/IntentStatus'
+        - name: method
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PaymentMethod'
+        - name: donation
+          in: query
+          required: false
+          description: Only donations (`true`), or only sales (`false`).
+          schema:
+            type: boolean
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SellerIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SandboxQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
@@ -23,13 +46,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Intent'
+                $ref: '#/components/schemas/IntentPage'
 
   /intents/{intent_id}:
     get:
@@ -99,6 +116,98 @@ paths:
               schema:
                 $ref: '#/components/schemas/Intent'
 
+  /wallets/{wallet_id}/refunds:
+    get:
+      tags: [intents]
+      operationId: listWalletRefunds
+      summary: List a wallet's refunds
+      description: |
+        Lists the refunds of all the wallet's payments, the newest first. A refund's items are only in the payment's own list.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, succeeded, failed]
+            x-go-type: string
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SellerIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SandboxQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '200':
+          description: The refunds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundPage'
+
+  /wallets/{wallet_id}/disputes:
+    get:
+      tags: [intents]
+      operationId: listWalletDisputes
+      summary: List a wallet's disputes
+      description: |
+        Lists the disputes of all the wallet's payments, the newest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [opened, won, lost]
+            x-go-type: string
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SellerIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SandboxQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '200':
+          description: The disputes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputePage'
+
+  /intents/{intent_id}/timeline:
+    get:
+      tags: [intents]
+      operationId: getTimeline
+      summary: See everything that happened to a payment
+      description: |
+        From the oldest to the newest: when it was made, every status it had,
+        its refunds with who asked for them, and its disputes.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IntentID'
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '200':
+          description: The timeline
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TimelineEntry'
+
   /wallets/{wallet_id}/intents:
     get:
       tags: [intents]
@@ -111,6 +220,29 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/IntentStatus'
+        - name: method
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PaymentMethod'
+        - name: donation
+          in: query
+          required: false
+          description: Only donations (`true`), or only sales (`false`).
+          schema:
+            type: boolean
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SellerIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/SandboxQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
@@ -118,13 +250,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Intent'
+                $ref: '#/components/schemas/IntentPage'
     post:
       tags: [intents]
       operationId: checkout
@@ -854,6 +980,78 @@ components:
         label:
           type: [ string, "null" ]
           description: A name for people to read. Left out, the one it has stays.
+
+    IntentPage:
+      x-go-type: models.IntentPage
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Intent'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.
+
+    RefundPage:
+      x-go-type: models.RefundPage
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.
+
+    DisputePage:
+      x-go-type: models.DisputePage
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dispute'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.
+
+    TimelineEntry:
+      x-go-type: models.TimelineEntry
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [at, what]
+      properties:
+        at:
+          type: string
+          format: date-time
+        what:
+          type: string
+          description: "`created`, `refund.requested`, or the type of an event, like `payment.succeeded`."
+        status_detail:
+          type: [ string, "null" ]
+        amount_cents:
+          type: [ integer, "null" ]
+          format: int64
+          description: The refund's.
+        refund_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        requested_by_kind:
+          type: string
+          description: Who asked for the refund, as in the refund.
+        requested_by_id:
+          type: string
 
     CreateIntentRequest:
       type: object

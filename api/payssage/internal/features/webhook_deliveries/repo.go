@@ -62,8 +62,8 @@ func (r *Repo) IncrementAttempt(ctx context.Context, id uuid.UUID) (*models.Webh
 	return database.One(row, err, r.dbe, mapWebhookDelivery)
 }
 
-func (r *Repo) ListByEndpoint(ctx context.Context, endpointID uuid.UUID) ([]models.WebhookDelivery, error) {
-	rows, err := r.db(ctx).ListWebhookDeliveriesByEndpoint(ctx, endpointID)
+func (r *Repo) ListByEndpoint(ctx context.Context, endpointID uuid.UUID, status *string, cursor *uuid.UUID, limit int) ([]models.WebhookDelivery, error) {
+	rows, err := r.db(ctx).ListWebhookDeliveriesByEndpoint(ctx, sqlc.ListWebhookDeliveriesByEndpointParams{EndpointID: endpointID, Status: status, Cursor: cursor, MaxRows: limit})
 	return database.Many(rows, err, r.dbe, mapWebhookDelivery)
 }
 

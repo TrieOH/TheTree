@@ -22,7 +22,7 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID) ([]models.Seller, error) {
+func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID, groupID *string) ([]models.Seller, error) {
 	wallet, err := o.Wallets.GetByID(ctx, walletID)
 	if err != nil {
 		return nil, err
@@ -37,5 +37,5 @@ func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID) 
 	if err != nil && !errors.Is(err, errs.ErrCollectorNeeded) {
 		return nil, err
 	}
-	return o.Sellers.ListByWallet(ctx, wallet.ID, app.AppKey)
+	return o.Sellers.ListByGroup(ctx, wallet.ID, app.AppKey, groupID)
 }

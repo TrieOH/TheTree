@@ -30,6 +30,8 @@ SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_
 FROM sellers s
 LEFT JOIN seller_connections c ON c.seller_id = s.id AND c.sandbox = @sandbox AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
 WHERE s.wallet_id = @wallet_id
+  AND (sqlc.narg(group_id)::text IS NULL OR EXISTS (
+        SELECT FROM intents i WHERE i.seller_id = s.id AND i.group_id = sqlc.narg(group_id)::text))
 ORDER BY s.created_at;
 
 -- name: ListActiveSellersByProviderUserID :many

@@ -43,10 +43,9 @@ type NotificationDetails struct {
 }
 
 type NotificationList struct {
-	Items       []Notification `json:"items"`
-	UnreadCount int64          `json:"unread_count"`
-	// NextCursor asks for the older ones. Nil when there are none.
-	NextCursor *uuid.UUID `json:"next_cursor"`
+	Page[Notification]
+
+	UnreadCount int64 `json:"unread_count"`
 }
 
 type ListNotificationsInput struct {

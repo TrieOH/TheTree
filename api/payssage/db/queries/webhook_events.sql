@@ -13,9 +13,11 @@ WHERE id = @id;
 -- name: ListWebhookEventsByWallet :many
 SELECT *
 FROM webhook_events
-WHERE wallet_id = @wallet_id;
+WHERE wallet_id = @wallet_id
+  AND (sqlc.narg(event_type)::text IS NULL OR event_type = sqlc.narg(event_type)::text)
+  AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(max_rows)::int;
 
--- name: ListWebhookEventsByProvider :many
-SELECT *
-FROM webhook_events
-WHERE provider = @provider;
+-- name: ListWebhookEventsByIntent :many
+SELECT * FROM webhook_events WHERE intent_id = @intent_id::uuid ORDER BY id;

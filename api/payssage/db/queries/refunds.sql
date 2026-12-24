@@ -59,3 +59,14 @@ UPDATE intents
 SET refunded_cents = (SELECT COALESCE(sum(amount_cents), 0) FROM refunds WHERE intent_id = @id AND status = 'succeeded')
 WHERE intents.id = @id
 RETURNING *;
+
+-- name: ListWalletRefunds :many
+SELECT r.* FROM refunds r JOIN intents i ON i.id = r.intent_id
+WHERE i.wallet_id = @wallet_id
+  AND (sqlc.narg(status)::text IS NULL OR r.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(group_id)::text IS NULL OR i.group_id = sqlc.narg(group_id)::text)
+  AND (sqlc.narg(seller_id)::uuid IS NULL OR i.seller_id = sqlc.narg(seller_id)::uuid)
+  AND (sqlc.narg(sandbox)::boolean IS NULL OR i.sandbox = sqlc.narg(sandbox)::boolean)
+  AND (sqlc.narg(cursor)::uuid IS NULL OR r.id < sqlc.narg(cursor)::uuid)
+ORDER BY r.id DESC
+LIMIT sqlc.arg(max_rows)::int;

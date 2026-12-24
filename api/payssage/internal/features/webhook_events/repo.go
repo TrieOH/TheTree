@@ -65,12 +65,12 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.WebhookEvent,
 	return database.One(row, err, r.dbe, mapWebhookEvent)
 }
 
-func (r *Repo) ListByProvider(ctx context.Context, provider string) ([]models.WebhookEvent, error) {
-	rows, err := r.db(ctx).ListWebhookEventsByProvider(ctx, provider)
+func (r *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID, eventType *string, cursor *uuid.UUID, limit int) ([]models.WebhookEvent, error) {
+	rows, err := r.db(ctx).ListWebhookEventsByWallet(ctx, sqlc.ListWebhookEventsByWalletParams{WalletID: walletID, EventType: eventType, Cursor: cursor, MaxRows: limit})
 	return database.Many(rows, err, r.dbe, mapWebhookEvent)
 }
 
-func (r *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEvent, error) {
-	rows, err := r.db(ctx).ListWebhookEventsByWallet(ctx, walletID)
+func (r *Repo) ListByIntent(ctx context.Context, intentID uuid.UUID) ([]models.WebhookEvent, error) {
+	rows, err := r.db(ctx).ListWebhookEventsByIntent(ctx, intentID)
 	return database.Many(rows, err, r.dbe, mapWebhookEvent)
 }

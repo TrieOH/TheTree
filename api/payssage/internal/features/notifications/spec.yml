@@ -20,18 +20,8 @@ paths:
           description: Only the ones not read yet.
           schema:
             type: boolean
-        - name: cursor
-          in: query
-          required: false
-          description: The `next_cursor` of the page before.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        - name: limit
-          in: query
-          required: false
-          description: How many at most, 20 if left out, and up to 100.
-          schema:
-            type: integer
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
         '200':

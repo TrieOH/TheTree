@@ -135,3 +135,18 @@ func (repo *RefundRepo) ListDisputes(ctx context.Context, intentID uuid.UUID) ([
 	rows, err := repo.db(ctx).ListDisputes(ctx, intentID)
 	return database.Many(rows, err, repo.dbe, mapDispute)
 }
+
+// ListByWallet leaves the items out.
+func (repo *RefundRepo) ListByWallet(ctx context.Context, walletID uuid.UUID, f models.MoneyBackFilter, limit int) ([]models.Refund, error) {
+	rows, err := repo.db(ctx).ListWalletRefunds(ctx, sqlc.ListWalletRefundsParams{
+		WalletID: walletID, Status: f.Status, GroupID: f.GroupID, SellerID: f.SellerID, Sandbox: f.Sandbox, Cursor: f.Cursor, MaxRows: limit,
+	})
+	return database.Many(rows, err, repo.dbe, mapRefund)
+}
+
+func (repo *RefundRepo) ListDisputesByWallet(ctx context.Context, walletID uuid.UUID, f models.MoneyBackFilter, limit int) ([]models.Dispute, error) {
+	rows, err := repo.db(ctx).ListWalletDisputes(ctx, sqlc.ListWalletDisputesParams{
+		WalletID: walletID, Status: f.Status, GroupID: f.GroupID, SellerID: f.SellerID, Sandbox: f.Sandbox, Cursor: f.Cursor, MaxRows: limit,
+	})
+	return database.Many(rows, err, repo.dbe, mapDispute)
+}

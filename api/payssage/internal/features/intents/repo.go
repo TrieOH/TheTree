@@ -155,18 +155,11 @@ func (repo *Repo) FailUncharged(ctx context.Context, id uuid.UUID) error {
 	return repo.dbe(repo.db(ctx).FailUnchargedIntent(ctx, id))
 }
 
-func (repo *Repo) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error) {
-	sqlcIntents, err := repo.db(ctx).ListIntentsByOrg(ctx, &orgID)
-	return database.Many(sqlcIntents, err, repo.dbe, FromRow)
-}
-
-func (repo *Repo) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error) {
-	sqlcIntents, err := repo.db(ctx).ListIntentsByOwner(ctx, ownerID)
-	return database.Many(sqlcIntents, err, repo.dbe, FromRow)
-}
-
-func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
-	sqlcIntents, err := repo.db(ctx).ListIntentsByWallet(ctx, walletID)
+func (repo *Repo) List(ctx context.Context, walletIDs []uuid.UUID, f models.IntentFilter, limit int) ([]models.Intent, error) {
+	sqlcIntents, err := repo.db(ctx).ListIntents(ctx, sqlc.ListIntentsParams{
+		WalletIds: walletIDs, Status: (*string)(f.Status), GroupID: f.GroupID, SellerID: f.SellerID, Method: (*string)(f.Method),
+		Sandbox: f.Sandbox, Donation: f.Donation, Since: f.Since, Until: f.Until, Cursor: f.Cursor, MaxRows: limit,
+	})
 	return database.Many(sqlcIntents, err, repo.dbe, FromRow)
 }
 
