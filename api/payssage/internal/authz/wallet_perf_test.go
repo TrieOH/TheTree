@@ -11,8 +11,6 @@ import (
 	"uuid"
 
 	"payssage/internal/authz"
-	"payssage/internal/features/orgs"
-	"payssage/internal/features/wallets"
 	"payssage/internal/sqlc"
 	"payssage/models"
 
@@ -44,8 +42,8 @@ func seedPayssagePerfData(ctx context.Context, tb testing.TB, pool *pgxpool.Pool
 			RETURNING id, owner_id
 		),
 		sl AS (
-			INSERT INTO sellers (id, wallet_id, provider, provider_user_id, credentials)
-			SELECT uuidv7(), ws.id, 'mercado_pago', 'acct-' || ws.id, '{}'::jsonb
+			INSERT INTO sellers (id, wallet_id, provider)
+			SELECT uuidv7(), ws.id, 'mercado_pago'
 			FROM ws
 			RETURNING id, wallet_id
 		),
@@ -160,22 +158,20 @@ func TestMeasurePayssageAuthzAndIndexes(t *testing.T) {
 	defer pool.Close()
 
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	orgsRepo := orgs.NewRepo(q)
-	walletsRepo := wallets.NewRepo(q)
-	svc := authz.New(orgsRepo, walletsRepo)
+	db := sqlc.NewDB(pool)
+	svc := authz.New(db)
 
 	ownerID := uuid.New()
 	memberID := uuid.New()
-	org, err := orgsRepo.Create(ctx, models.Organization{OwnerID: ownerID, Name: "Perf Org", Slug: "perf-org"})
+	org, err := db.CreateOrganization(ctx, sqlc.CreateOrganizationParams{OwnerID: ownerID, Name: "Perf Org", Slug: "perf-org"})
 	if err != nil {
 		t.Fatalf("create org: %v", err)
 	}
-	err = orgsRepo.AddMember(ctx, models.OrganizationMember{OrganizationID: org.ID, MemberID: memberID, Role: models.OrganizationRoleAdmin})
+	err = db.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: org.ID, MemberID: memberID, Role: models.OrganizationRoleAdmin})
 	if err != nil {
 		t.Fatalf("add org member: %v", err)
 	}
-	orgWallet, err := walletsRepo.Create(ctx, models.Wallet{OwnerID: ownerID, OrganizationID: &org.ID, Name: "Org Wallet"})
+	orgWallet, err := db.CreateWallet(ctx, sqlc.CreateWalletParams{OwnerID: ownerID, OrganizationID: &org.ID, Name: "Org Wallet"})
 	if err != nil {
 		t.Fatalf("create org wallet: %v", err)
 	}

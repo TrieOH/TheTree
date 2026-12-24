@@ -22,16 +22,15 @@ func refundTestIntent(walletID uuid.UUID) *models.Intent {
 }
 
 // TestRefund_SendsFullRefund pins the refund op: it POSTs to the MP refunds
-// endpoint with the seller token + idempotency key and an empty body (full
-// refund — no amount in v1), returns the refund object to merge into provider_data, and
-// leaves the intent status untouched (the payment.refunded webhook confirms).
+// endpoint with the seller token + idempotency key and an empty body (all of
+// it), and leaves the intent alone: reading the payment settles it.
 func TestRefund_SendsFullRefund(t *testing.T) {
 	walletID := uuid.New()
 	mp := newMP(t, created(`{"id": 987654321, "status": "approved", "status_detail": "refunded", "amount": 1000.0}`))
-	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
+	p := newProvider(t, mp, newDB(t, testSeller(walletID)))
 
 	intent := refundTestIntent(walletID)
-	patch, err := p.Refund(context.Background(), intent)
+	got, err := p.Refund(context.Background(), intent, fullRefund(intent))
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}
@@ -49,34 +48,27 @@ func TestRefund_SendsFullRefund(t *testing.T) {
 	}
 
 	if intent.Status != models.IntentStatusSucceeded {
-		t.Errorf("intent status = %q, want succeeded (webhook confirms the flip)", intent.Status)
+		t.Errorf("intent status = %q, want it left alone", intent.Status)
 	}
-	var got models.MercadoPagoIntentData
-	err = json.Unmarshal(patch, &got)
-	if err != nil {
-		t.Fatalf("unmarshal the refund data: %v", err)
+	if *got != (models.ProviderRefund{ID: "987654321", AmountCents: 100000}) {
+		t.Errorf("refund = %+v, want 987654321 of 100000", got)
 	}
-	if got.RefundID == nil || *got.RefundID != "987654321" {
-		t.Errorf("refund_id = %v, want 987654321", got.RefundID)
-	}
-	if got.RefundStatus == nil || *got.RefundStatus != "approved" {
-		t.Errorf("refund_status = %v, want approved", got.RefundStatus)
-	}
-	if got.RefundAmountCents == nil || *got.RefundAmountCents != 100000 {
-		t.Errorf("refund_amount_cents = %v, want 100000", got.RefundAmountCents)
-	}
+}
+
+func fullRefund(intent *models.Intent) *models.Refund {
+	return &models.Refund{ID: uuid.NewV7(), AmountCents: intent.AmountCents}
 }
 
 func TestRefund_NoTransactionIDConflicts(t *testing.T) {
 	walletID := uuid.New()
 	mp := newMP(t, created("{}"))
-	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
+	p := newProvider(t, mp, newDB(t, testSeller(walletID)))
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	// Valid provider_data JSON but no transaction id — the real pre-checkout
 	// shape for an intent that never reached the provider.
 	intent.ProviderData = json.RawMessage(`{}`)
-	_, err := p.Refund(context.Background(), intent)
+	_, err := p.Refund(context.Background(), intent, fullRefund(intent))
 	if !errors.Is(err, errs.ErrNoTransactionToRefund) {
 		t.Fatalf("expected conflict for missing transaction id, got %v", err)
 	}
@@ -91,9 +83,9 @@ func TestRefund_RevokedSellerConflicts(t *testing.T) {
 	revokedAt := new(time.Now())
 	seller.RevokedAt = revokedAt
 	mp := newMP(t, created("{}"))
-	p := newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
+	p := newProvider(t, mp, newDB(t, seller))
 
-	_, err := p.Refund(context.Background(), refundTestIntent(walletID))
+	_, err := p.Refund(context.Background(), refundTestIntent(walletID), &models.Refund{AmountCents: 1})
 	if !errors.As(err, new(*errs.SellerRevokedError)) {
 		t.Fatalf("expected conflict for revoked seller, got %v", err)
 	}

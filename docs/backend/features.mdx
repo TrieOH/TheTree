@@ -12,7 +12,7 @@ internal/features/steps/
   operations.go   Deps, Operations, New, and every operation
 ```
 
-Its SQL is in `db/queries/steps.sql`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`. Payssage still has a `repo.go` in each feature, and a `ports/` folder with their interfaces, until its rework lands.
+Its SQL is in `db/queries/steps.sql`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
 
 ## Operations take a Deps struct
 

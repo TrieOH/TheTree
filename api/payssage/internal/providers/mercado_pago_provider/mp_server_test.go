@@ -2,6 +2,7 @@ package mercado_pago_provider
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,14 +11,11 @@ import (
 	"testing"
 	"uuid"
 
-	"payssage/errs"
-	"payssage/internal/config"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
-	"github.com/TrieOH/ts/kit/database"
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
+	"github.com/TrieOH/ts/kit/testdb"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"resty.dev/v3"
 )
 
@@ -27,6 +25,7 @@ type reply struct {
 	status int
 	body   string
 	drop   bool
+	during func() // runs before the answer, for what happens meanwhile
 }
 
 func ok(body string) reply      { return reply{status: http.StatusOK, body: body} }
@@ -90,6 +89,9 @@ func (s *mpServer) serve(w http.ResponseWriter, r *http.Request) {
 	s.served[key]++
 	s.mu.Unlock()
 
+	if rep.during != nil {
+		rep.during()
+	}
 	if rep.drop {
 		conn, _, err := http.NewResponseController(w).Hijack()
 		if err == nil {
@@ -132,64 +134,65 @@ func (s *mpServer) last(t *testing.T) request {
 	return reqs[0]
 }
 
-// deps are a Provider's repos. Nil ones are Mockio mocks with nothing
-// stubbed.
-type deps struct {
-	intents    ports.IntentRepo
-	collectors ports.CollectorRepo
-	sellers    ports.SellerRepo
-	wallets    ports.WalletRepo
+// mpDB is a real database, with only what the test saved in it.
+type mpDB struct {
+	*sqlc.DB
+
+	t    *testing.T
+	pool *pgxpool.Pool
+}
+
+func newDB(t *testing.T, sellers ...*models.Seller) *mpDB {
+	t.Helper()
+	pool := testdb.Postgres(t, "../../../db/migrations")
+	db := &mpDB{DB: sqlc.NewDB(pool), t: t, pool: pool}
+	for _, seller := range sellers {
+		db.addSeller(seller)
+	}
+	return db
+}
+
+func (db *mpDB) exec(sql string, args ...any) {
+	db.t.Helper()
+	_, err := db.pool.Exec(db.t.Context(), sql, args...)
+	if err != nil {
+		db.t.Fatal(err)
+	}
+}
+
+// addSeller saves a seller connected to the test's app, and their wallet.
+func (db *mpDB) addSeller(s *models.Seller) {
+	db.t.Helper()
+	db.exec(`INSERT INTO wallets (id, owner_id, name) VALUES ($1, $1, 'w') ON CONFLICT DO NOTHING`, s.WalletID)
+	db.exec(`INSERT INTO sellers (id, wallet_id, provider) VALUES ($1, $2, $3)`, s.ID, s.WalletID, s.Provider)
+	db.exec(`INSERT INTO seller_connections (seller_id, sandbox, wallet_id, provider_user_id, credentials, revoked_at) VALUES ($1, false, $2, $3, $4, $5)`,
+		s.ID, s.WalletID, cmp.Or(s.ProviderUserID, "mp-1"), s.Credentials, s.RevokedAt)
+}
+
+// credentials are the ones saved for a seller.
+func (db *mpDB) credentials(sellerID uuid.UUID) json.RawMessage {
+	db.t.Helper()
+	seller, err := db.GetSeller(db.t.Context(), sqlc.GetSellerParams{ID: sellerID})
+	if err != nil {
+		db.t.Fatal(err)
+	}
+	return seller.Credentials
+}
+
+// replaceCredentials is something else saving a seller's tokens.
+func (db *mpDB) replaceCredentials(sellerID uuid.UUID, credentials json.RawMessage) {
+	db.t.Helper()
+	db.exec(`UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, sellerID, credentials)
 }
 
 // newProvider is a Provider whose MercadoPago is mp.
-func newProvider(t *testing.T, mp *mpServer, d deps) *Provider {
+func newProvider(t *testing.T, mp *mpServer, db *mpDB) *Provider {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
-	if d.intents == nil {
-		d.intents = mock.Mock[ports.IntentRepo](ctrl)
-	}
-	if d.collectors == nil {
-		d.collectors = mock.Mock[ports.CollectorRepo](ctrl)
-	}
-	if d.sellers == nil {
-		d.sellers = mock.Mock[ports.SellerRepo](ctrl)
-	}
-	if d.wallets == nil {
-		d.wallets = mock.Mock[ports.WalletRepo](ctrl)
-	}
 	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN", MpClientID: "cid", MpClientSecret: "csecret"},
-		intents:    d.intents,
-		collectors: d.collectors,
-		sellers:    d.sellers,
-		wallets:    d.wallets,
+		APIURL:     mp.url,
+		app:        models.ProviderApp{ClientID: "cid", CollectorSecrets: models.CollectorSecrets{ClientSecret: "csecret"}},
+		db:         db.DB,
 		httpClient: resty.New(),
-		baseURL:    mp.url,
+		vault:      testVault(t),
 	}
-}
-
-// sellerRepo answers GetByID with seller, or not found when it is nil.
-func sellerRepo(t *testing.T, seller *models.Seller) ports.SellerRepo {
-	t.Helper()
-	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
-	if seller == nil {
-		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-			ThenReturn(nil, &database.NotFoundError{Named: errs.ErrSellerNotFound})
-		return sellers
-	}
-	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID))).ThenReturn(seller, nil)
-	return sellers
-}
-
-// walletRepo answers GetByID with wallet, or not found when it is nil.
-func walletRepo(t *testing.T, wallet *models.Wallet) ports.WalletRepo {
-	t.Helper()
-	wallets := mock.Mock[ports.WalletRepo](mock.NewMockController(t))
-	if wallet == nil {
-		_ = mock.When(wallets.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-			ThenReturn(nil, &database.NotFoundError{Named: errs.ErrWalletNotFound})
-		return wallets
-	}
-	_ = mock.When(wallets.GetByID(mock.AnyContext(), mock.Equal(wallet.ID))).ThenReturn(wallet, nil)
-	return wallets
 }

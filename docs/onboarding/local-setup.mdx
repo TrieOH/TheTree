@@ -87,7 +87,9 @@ The project ID is in the page's address, after `/projects/`. Copy the key as soo
 
 ## 5. Make Univents' wallet
 
-Univents takes every payment through one Payssage wallet, owned by Payssage's service actor.
+Univents is a client of Payssage like any other: it takes every payment through one wallet, with a key of that wallet.
+
+<Callout type="warning" title="Univents can't sell yet">Payssage changed how a payment is sent, and Univents still has to follow. The steps below are right, but a checkout in Univents fails until then.</Callout>
 
 Payssage only sends webhooks to public addresses unless you allow others. Allow Univents in `api/payssage/.env`:
 
@@ -101,22 +103,32 @@ Then start Payssage:
 just run payssage
 ```
 
-Then, in another terminal, create the wallet with the Payssage key from step 4:
+A wallet belongs to a person, so you also need an account in Payssage's project. In another terminal, make one, and then the wallet and its key:
 
 ```sh
-KEY=<payssage api key>
+PROJECT=<payssage project id, from step 4>
+IDENTITYX=http://localhost:8080
 API=http://localhost:8082
+JSON="Content-Type: application/json"
+ME='{"email":"me@example.com","password":"S3curePassw0rd!"}'
+
+# Make an account and sign in. The token is in the response, and lasts some minutes.
+curl -s -X POST "$IDENTITYX/auth/register?project_id=$PROJECT" -H "$JSON" -d "$ME"
+curl -s -X POST "$IDENTITYX/auth/login?project_id=$PROJECT" -H "$JSON" -d "$ME"
+AUTH="Authorization: Bearer <access token>"
 
 # Create the wallet. Its ID is in the response.
-curl -s -X POST $API/wallets -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"name":"Platform Wallet"}'
+curl -s -X POST $API/wallets -H "$AUTH" -H "$JSON" -d '{"name":"Univents"}'
 WALLET=<wallet id>
 
-# Use test payments, and take a 5% fee.
-curl -s -X PATCH $API/wallets/$WALLET/sandbox -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"sandbox":true}'
-curl -s -X PATCH $API/wallets/$WALLET/fee -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"fee_bps":500}'
+# Use test payments.
+curl -s -X PATCH $API/wallets/$WALLET/sandbox -H "$AUTH" -H "$JSON" -d '{"sandbox":true}'
+
+# Make a key that can refund. It's shown only once.
+curl -s -X POST $API/wallets/$WALLET/keys -H "$AUTH" -H "$JSON" -d '{"name":"univents","can_refund":true}'
 
 # Send payment events to Univents. The secret is in the response.
-curl -s -X POST $API/wallets/$WALLET/webhooks/endpoints -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+curl -s -X POST $API/wallets/$WALLET/webhooks/endpoints -H "$AUTH" -H "$JSON" \
   -d '{"name":"univents","url":"http://univents:8080/webhooks/payssage"}'
 ```
 
@@ -124,7 +136,7 @@ Put these in `api/univents/.env`:
 
 | Variable | Value |
 | --- | --- |
-| `PAYSSAGE_API_KEY` | The Payssage key, not Univents' own |
+| `PAYSSAGE_API_KEY` | The wallet's key |
 | `PAYSSAGE_WALLET_ID` | The wallet ID |
 | `PAYSSAGE_WEBHOOK_SECRET` | The webhook secret |
 

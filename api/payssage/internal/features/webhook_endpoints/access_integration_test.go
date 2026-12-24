@@ -6,13 +6,12 @@ import (
 	"uuid"
 
 	"payssage/internal/authz"
-	"payssage/internal/features/orgs"
-	"payssage/internal/features/wallets"
 	"payssage/internal/features/webhook_endpoints"
 	"payssage/internal/sqlc"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
 )
 
@@ -38,12 +37,8 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	q := sqlc.New(pool)
-	orgsRepo, walletsRepo := orgs.NewRepo(q), wallets.NewRepo(q)
-	endpoints := webhook_endpoints.NewRepo(q)
-	ops := webhook_endpoints.New(webhook_endpoints.Deps{
-		Endpoints: endpoints, Wallets: walletsRepo, Orgs: orgsRepo, Authz: authz.New(orgsRepo, walletsRepo),
-	})
+	db := sqlc.NewDB(pool)
+	ops := webhook_endpoints.New(webhook_endpoints.Deps{Tx: database.NoTx{}, DB: db, Authz: authz.New(db)})
 
 	for name, caller := range map[string]struct {
 		id      uuid.UUID
@@ -55,7 +50,9 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := idx.WithIdentity(ctx, &idx.Identity{Sub: idx.Subject{ID: caller.id}})
-			existing, err := endpoints.Create(ctx, models.WebhookEndpoint{WalletID: walletID, Name: name, URL: "https://example.com/" + name, Secret: "s"})
+			existing, err := db.CreateWebhookEndpoint(ctx, sqlc.CreateWebhookEndpointParams{
+				WalletID: walletID, Name: name, Url: "https://example.com/" + name, Secret: "s", EventTypes: []string{},
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
