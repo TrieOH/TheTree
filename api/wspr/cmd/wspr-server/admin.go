@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
+	"wspr/errs"
 	"wspr/internal/config"
 	"wspr/internal/features/admin"
 	"wspr/internal/names"
@@ -37,12 +39,16 @@ func runAdmin(ctx context.Context, args []string) error {
 		return err
 	}
 	defer database.CloseDB(pool)
-	ops := admin.New(admin.Deps{Admin: admin.NewRepo(sqlc.New(pool)), Tx: database.NewPGXTxRunner(pool)})
+	repo := admin.NewRepo(sqlc.New(pool))
+	ops := admin.New(admin.Deps{Admin: repo, Tx: database.NewPGXTxRunner(pool)})
 
+	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"
 	in := prompter{
 		in:          bufio.NewReader(os.Stdin),
+		tty:         os.Stdin,
 		out:         os.Stderr,
-		interactive: term.IsTerminal(int(os.Stdin.Fd())),
+		style:       styleFor(os.Stderr),
+		interactive: interactive,
 	}
 	if args[0] == "reset-password" {
 		password, err := in.newPassword()
@@ -53,15 +59,24 @@ func runAdmin(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, "Password changed. Every session was ended.")
+		_, _ = fmt.Fprintln(os.Stderr, "Password changed. Every session was ended.")
 		return nil
 	}
 
-	email, err := in.askUntil("Email: ", admin.CheckEmail)
+	// Refuse before prompting when an admin already exists.
+	_, err = repo.Get(ctx)
+	if err == nil {
+		return errs.ErrAdminExists
+	}
+	if !errors.Is(err, errs.ErrNoAdmin) {
+		return err
+	}
+
+	email, err := in.askField(emailField(), admin.CheckEmail)
 	if err != nil {
 		return err
 	}
-	handle, err := in.askUntil("Handle (your projects will be <handle>/<project>): ", names.CheckHandle)
+	handle, err := in.askField(handleField(), names.CheckHandle)
 	if err != nil {
 		return err
 	}
@@ -73,15 +88,78 @@ func runAdmin(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "Created the admin %s (%s).\n", created.Handle, created.Email)
+	_, _ = fmt.Fprintf(os.Stderr, "Created the admin %s (%s).\n", created.Handle, created.Email)
 	return nil
 }
 
-// prompter asks on a terminal. With piped input it reads one answer per
-// line, in the order they're asked.
+func emailField() fieldSpec {
+	return fieldSpec{
+		label: "Email",
+		hint:  "used to log in with wspr login",
+		validate: func(v string) (bool, string) {
+			err := admin.CheckEmail(v)
+			if err != nil {
+				return false, "enter a valid email address"
+			}
+			return true, "valid email"
+		},
+	}
+}
+
+func handleField() fieldSpec {
+	return fieldSpec{
+		label: "Handle",
+		hint:  "your projects will be <handle>/<project>",
+		validate: func(v string) (bool, string) {
+			err := names.CheckHandle(v)
+			if err == nil {
+				return true, fmt.Sprintf("projects will be %s/<project>", v)
+			}
+			if errors.Is(err, errs.ErrHandleReserved) {
+				return false, fmt.Sprintf("%q is reserved", v)
+			}
+			return false, "2 to 39 lowercase letters, digits, - or _, starting and ending with a letter or digit"
+		},
+	}
+}
+
+func passwordField() fieldSpec {
+	return fieldSpec{
+		label:  "Password",
+		hint:   fmt.Sprintf("at least %d characters", admin.MinPasswordLength),
+		masked: true,
+		validate: func(v string) (bool, string) {
+			n := utf8.RuneCountInString(v)
+			if n >= admin.MinPasswordLength {
+				return true, fmt.Sprintf("%d characters", n)
+			}
+			need := admin.MinPasswordLength - n
+			return false, fmt.Sprintf("%d/%d characters (%d more needed)", n, admin.MinPasswordLength, need)
+		},
+	}
+}
+
+func confirmPasswordField(first string) fieldSpec {
+	return fieldSpec{
+		label:  "Password again",
+		hint:   "type the same password again",
+		masked: true,
+		validate: func(v string) (bool, string) {
+			if v == first {
+				return true, "matches"
+			}
+			return false, "does not match"
+		},
+	}
+}
+
+// prompter asks on a terminal with live validation, or reads one answer per
+// line from piped input.
 type prompter struct {
 	in          *bufio.Reader
+	tty         *os.File
 	out         io.Writer
+	style       termStyle
 	interactive bool
 }
 
@@ -99,6 +177,13 @@ func (p prompter) line(label string) (string, error) {
 		return "", fmt.Errorf("reading the answer: %w", err)
 	}
 	return strings.TrimRight(text, "\r\n"), nil
+}
+
+func (p prompter) askField(spec fieldSpec, check func(string) error) (string, error) {
+	if p.interactive && p.tty != nil {
+		return askLive(p.tty, p.writer(), p.style, spec)
+	}
+	return p.askUntil(spec.label+": ", check)
 }
 
 func (p prompter) askUntil(label string, check func(string) error) (string, error) {
@@ -119,17 +204,27 @@ func (p prompter) askUntil(label string, check func(string) error) (string, erro
 }
 
 func (p prompter) password(label string) (string, error) {
-	fd := int(os.Stdin.Fd())
-	if !p.interactive || !term.IsTerminal(fd) {
-		return p.line(label)
+	if p.interactive && p.tty != nil && term.IsTerminal(int(p.tty.Fd())) {
+		_, _ = fmt.Fprint(p.writer(), label)
+		text, err := term.ReadPassword(int(p.tty.Fd()))
+		_, _ = fmt.Fprintln(p.writer())
+		return string(text), err
 	}
-	_, _ = fmt.Fprint(p.writer(), label)
-	text, err := term.ReadPassword(fd)
-	_, _ = fmt.Fprintln(p.writer())
-	return string(text), err
+	return p.line(label)
 }
 
 func (p prompter) newPassword() (string, error) {
+	if p.interactive && p.tty != nil {
+		password, err := askLive(p.tty, p.writer(), p.style, passwordField())
+		if err != nil {
+			return "", err
+		}
+		_, err = askLive(p.tty, p.writer(), p.style, confirmPasswordField(password))
+		if err != nil {
+			return "", err
+		}
+		return password, nil
+	}
 	label := fmt.Sprintf("Password (at least %d characters): ", admin.MinPasswordLength)
 	for {
 		password, err := p.password(label)

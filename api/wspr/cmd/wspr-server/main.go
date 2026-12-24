@@ -26,6 +26,9 @@ func main() {
 	}
 	if len(os.Args) > 1 {
 		err = run(context.Background(), os.Args[1:])
+		if errors.Is(err, errCancelled) {
+			os.Exit(130)
+		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "wspr-server:", err)
 			os.Exit(1)
