@@ -4,7 +4,7 @@
 - **Group:** Operations
 - **Summary:** The daily encrypted copy of Payssage's database: how to turn it on, practice it, and restore one.
 
-Neon can take the database back to any moment of the last 6 hours. For anything older, or if Neon itself is the problem, there is a copy per day, kept for 30 days in Cloudflare R2.
+Neon can take the database back to any moment of the last 6 hours. For anything older, or if Neon itself is the problem, there is a copy per day, kept for 14 days in Cloudflare R2.
 
 A GitHub workflow makes it every night at 02:40, Brasilia time. The copy is encrypted before it leaves the runner. GitHub only has the key that locks it. The key that opens it stays with us.
 
@@ -20,11 +20,11 @@ You do this once.
 
    It prints the public key, which starts with `age1`. Save the file in our password manager, together with Payssage's `ENCRYPTION_KEY`, and delete it from your computer. **Without that file, no copy can be opened.** Without `ENCRYPTION_KEY`, a restored database works, but every seller has to connect again.
 
-2. Make the bucket, and have it delete copies after 30 days:
+2. Make the bucket, and have it delete copies after 14 days:
 
    ```sh
    bunx wrangler r2 bucket create payssage-backups
-   bunx wrangler r2 bucket lifecycle add payssage-backups old-copies payssage/ --expire-days 30
+   bunx wrangler r2 bucket lifecycle add payssage-backups old-copies payssage/ --expire-days 14
    ```
 
 3. In Cloudflare, under R2, make an API token that can write to this bucket only.
@@ -77,4 +77,4 @@ Payments made after the copy aren't in it. For those days, compare with the prov
 
 ## What stays in the copies
 
-When a wallet is erased, it's still in the copies made before. The last of those is gone 30 days later.
+When a wallet is erased, it's still in the copies made before. The last of those is gone 14 days later.
