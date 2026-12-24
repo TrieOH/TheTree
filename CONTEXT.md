@@ -78,6 +78,9 @@ The append-only record of who did what in IdentityX. Entries outlive what they n
 The terms of service or the privacy policy, of the platform or of a project, or the platform's project agreement. Its versions are `major.revision`: a **major** needs accepting again, a **revision** doesn't. A published version never changes.
 _Avoid_: ToS
 
+**Translation**:
+A version's text in a language other than Portuguese. All of a version's languages are published together, every version has Portuguese, and Portuguese prevails. An acceptance keeps the one that was read.
+
 **Draft**:
 A project's legal document in progress, one per document. It can be scheduled for a day. Only the project's owner and admins see it.
 
@@ -94,6 +97,10 @@ The platform's agreement with whoever owns a project. One acceptance covers ever
 **Closed project**:
 A project nobody can sign in to, because its owner is late in accepting the project agreement. Its people can still take their data and leave, with a **data access token**.
 _Avoid_: blocked, suspended
+
+**Erasure**:
+Deleting data for good, 30 days after an account was closed or a project or organization was deleted. Until then a deleted project is only hidden. Records with a period of their own stay.
+_Avoid_: purge (that one is of the edge cache, or of accounts)
 
 **Legal identity**:
 The legal name and tax id (CPF or CNPJ) of who answers for a project. Only the project's owner sees it, masked.

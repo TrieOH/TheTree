@@ -93,6 +93,10 @@ func (o *Operations) current(ctx context.Context, kind models.LegalDocumentKind,
 	if err != nil {
 		return nil, err
 	}
+	err = o.addTranslations(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
 	err = o.addContact(ctx, doc)
 	if err != nil {
 		return nil, err
@@ -159,6 +163,7 @@ func (o *Operations) addContact(ctx context.Context, doc *models.LegalDocument) 
 	return err
 }
 
+// find is a version with every language it has.
 func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string) (*models.LegalDocument, error) {
 	err := checkKind(kind, projectID)
 	if err != nil {
@@ -168,7 +173,19 @@ func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, pr
 	if err != nil {
 		return nil, errs.ErrInvalidLegalVersion
 	}
-	return o.DB.GetLegalDocumentVersion(ctx, sqlc.GetLegalDocumentVersionParams{Kind: kind, ProjectID: projectID, Major: v.Major, Revision: v.Revision})
+	doc, err := o.DB.GetLegalDocumentVersion(ctx, sqlc.GetLegalDocumentVersionParams{Kind: kind, ProjectID: projectID, Major: v.Major, Revision: v.Revision})
+	if err != nil {
+		return nil, err
+	}
+	return doc, o.addTranslations(ctx, doc)
+}
+
+// addTranslations puts the version's other languages in a document that was
+// just read, which only has the Portuguese text.
+func (o *Operations) addTranslations(ctx context.Context, doc *models.LegalDocument) error {
+	translations, err := o.DB.ListLegalTranslations(ctx, doc.ID)
+	doc.Languages = append(doc.Languages, translations...)
+	return err
 }
 
 // ── publishing ────────────────────────────────────────────────────────────
@@ -350,6 +367,9 @@ func (o *Operations) lockVersions(ctx context.Context, kind models.LegalDocument
 
 func (o *Operations) readVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
 	latest, err := orNone(o.DB.GetLatestLegalDocument(ctx, sqlc.GetLatestLegalDocumentParams{Kind: kind, ProjectID: projectID}))
+	if err == nil && latest != nil {
+		err = o.addTranslations(ctx, latest)
+	}
 	if err != nil || latest == nil || latest.WithdrawnAt == nil {
 		return versions{current: latest, latest: latest}, err
 	}
@@ -396,6 +416,16 @@ func (o *Operations) publish(ctx context.Context, doc models.LegalDocument, curr
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, text := range doc.Languages {
+		text.ContentHash = contentHash(text.Content)
+		err = o.DB.InsertLegalTranslation(ctx, sqlc.InsertLegalTranslationParams{
+			DocumentID: published.ID, Language: text.Language, Summary: text.Summary, Content: text.Content, ContentHash: text.ContentHash,
+		})
+		if err != nil {
+			return nil, err
+		}
+		published.Languages = append(published.Languages, text)
 	}
 	after := documentFields(published)
 	if by.scheduledBy != nil {
@@ -477,6 +507,10 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 			return err
 		}
 		doc, err = o.DB.GetLegalDocumentByID(ctx, doc.ID)
+		if err != nil {
+			return err
+		}
+		err = o.addTranslations(ctx, doc)
 		if err != nil {
 			return err
 		}

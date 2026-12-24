@@ -784,7 +784,7 @@ func TestAcceptancesExportRealDB(t *testing.T) {
 	raw, err := f.ops.ExportProjectLegalAcceptances(as(ctx, f.owner), f.project.ID, models.LegalTerms)
 	must(t, "export", err)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 3 || lines[0] != "acceptance_id,user_id,email,document,version,content_hash,source,accepted_at" ||
+	if len(lines) != 3 || lines[0] != "acceptance_id,user_id,email,document,version,language,content_hash,source,accepted_at" ||
 		!strings.Contains(lines[1], ",'=cmd@example.com,terms,1.0,") || !strings.Contains(lines[2], f.user.ID.String()+",user@example.com,terms,1.0,") {
 		t.Errorf("got\n%s", raw)
 	}
@@ -816,7 +816,7 @@ func TestStandingRealDB(t *testing.T) {
 	}
 	// Only 1.0 accepted, in time: the next deadline is 2.0's.
 	covered := f.human("covered@example.com")
-	_, err := f.DB.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{ActorID: covered.ID, DocumentID: late.ID, ContentHash: "hash", Source: models.LegalAcceptedAtSignUp})
+	_, err := f.DB.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{Language: models.LegalPortuguese, ActorID: covered.ID, DocumentID: late.ID, ContentHash: "hash", Source: models.LegalAcceptedAtSignUp})
 	must(t, "accept 1.0", err)
 	if at := due(covered); at == nil || !at.Equal(next.EffectiveAt) {
 		t.Errorf("got %v, want 2.0's date", at)

@@ -36,7 +36,7 @@ func tick(kind models.LegalDocumentKind, version string) models.DocumentTick {
 	return models.DocumentTick{Document: kind, Version: version, Accepted: true}
 }
 
-func versionsOf(docs []models.LegalDocument) []string {
+func versionsOf(docs []models.ReadLegalDocument) []string {
 	out := make([]string, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, string(d.Kind)+" "+d.Version.String())
@@ -76,6 +76,42 @@ func TestCheckTicksOnSignUp(t *testing.T) {
 				t.Fatalf("got %v, %v; want %v", versionsOf(docs), err, c.want)
 			}
 		})
+	}
+}
+
+// The record is of the text that was read, in Portuguese unless it's said.
+func TestCheckTicksInALanguage(t *testing.T) {
+	w := testseed.New(t)
+	err := w.Tx.WithinTx(t.Context(), func(ctx context.Context) error {
+		doc, err := w.DB.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+			Kind: models.LegalTerms, Major: 1, Change: models.LegalMajor, Summary: "Primeira.", Content: "Texto", ContentHash: "pt",
+		})
+		if err != nil {
+			return err
+		}
+		return w.DB.InsertLegalTranslation(ctx, sqlc.InsertLegalTranslationParams{
+			DocumentID: doc.ID, Language: models.LegalEnglish, Summary: "First.", Content: "Text", ContentHash: "en",
+		})
+	})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	ops := New(Deps{DB: w.DB})
+	for language, want := range map[models.LegalLanguage]string{"": "pt", models.LegalPortuguese: "pt", models.LegalEnglish: "en"} {
+		sent := tick(models.LegalTerms, "1.0")
+		sent.Language = language
+		docs, err := ops.CheckTicks(t.Context(), nil, nil, []models.DocumentTick{sent})
+		if err != nil || len(docs) != 1 || docs[0].Read.ContentHash != want {
+			t.Errorf("%q: got %+v, %v", language, docs, err)
+		}
+	}
+	for _, language := range []models.LegalLanguage{"fr", "EN", "pt-BR"} {
+		sent := tick(models.LegalTerms, "1.0")
+		sent.Language = language
+		_, err := ops.CheckTicks(t.Context(), nil, nil, []models.DocumentTick{sent})
+		if !errors.Is(err, errs.ErrLegalLanguageUnavailable) {
+			t.Errorf("%q: got %v", language, err)
+		}
 	}
 }
 
@@ -131,7 +167,7 @@ func TestCheckTicksOfAnAccount(t *testing.T) {
 	}
 }
 
-func mustCheck(t *testing.T, ops *Operations, ticks ...models.DocumentTick) []models.LegalDocument {
+func mustCheck(t *testing.T, ops *Operations, ticks ...models.DocumentTick) []models.ReadLegalDocument {
 	t.Helper()
 	docs, err := ops.CheckTicks(t.Context(), nil, nil, ticks)
 	if err != nil {

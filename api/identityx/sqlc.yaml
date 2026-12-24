@@ -33,8 +33,10 @@ overrides:
       - { column: "invitations.status", go_type: { import: "IdentityX/models", type: "InvitationStatus" } }
       - { column: "invitations.target_kind", go_type: { import: "IdentityX/models", type: "InvitationTargetKind" } }
       - { column: "legal_acceptances.source", go_type: { import: "IdentityX/models", type: "LegalAcceptanceSource" } }
+      - { column: "legal_acceptances.language", go_type: { import: "IdentityX/models", type: "LegalLanguage" } }
       - { column: "legal_document_drafts.change", go_type: { import: "IdentityX/models", type: "LegalChange" } }
       - { column: "legal_document_drafts.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
+      - { column: "legal_document_translations.language", go_type: { import: "IdentityX/models", type: "LegalLanguage" } }
       - { column: "legal_documents.change", go_type: { import: "IdentityX/models", type: "LegalChange" } }
       - { column: "legal_documents.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
       - { column: "legal_notices.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }

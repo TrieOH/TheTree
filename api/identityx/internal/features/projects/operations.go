@@ -75,7 +75,7 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 	if err != nil {
 		return nil, err
 	}
-	consent, err := o.checkAgreement(ctx, ownerID, in.AgreementVersion)
+	consent, err := o.checkAgreement(ctx, ownerID, in.AgreementVersion, in.AgreementLanguage)
 	if err != nil {
 		return nil, err
 	}

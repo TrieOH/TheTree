@@ -1,8 +1,8 @@
 # Every version of the platform's documents that left draft, oldest first.
 # TestEmbeddedDocuments compares each document with its last entry here, so a
-# text can't change without a new version. When you set `draft: false`, run the
-# test: it prints the entry to add. Never edit or remove an entry: people
-# accepted that text.
+# text can't change without a new version, in any language. When you set
+# `draft: false`, run the test: it prints the entry to add. Never edit or
+# remove an entry: people accepted that text.
 terms: []
 privacy_policy: []
 project_agreement: []

@@ -78,14 +78,18 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	db := sqlc.NewDB(pool)
-	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db), Audit: audit.New(db, noQueue{})}
+	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db), Audit: audit.New(db, NoQueue{})}
 }
 
-// noQueue refuses every job: in these tests an audit entry is written
+// NoQueue refuses every job: in these tests an audit entry is written
 // directly, or the test fails to find it.
-type noQueue struct{}
+type NoQueue struct{}
 
-func (noQueue) Enqueue(context.Context, jobs.Job) error { return errors.New("testseed: no job queue") }
+func (NoQueue) Enqueue(context.Context, jobs.Job) error { return errors.New("testseed: no job queue") }
+
+func (NoQueue) EnqueueAfter(ctx context.Context, job jobs.Job, _ time.Duration) error {
+	return NoQueue{}.Enqueue(ctx, job)
+}
 
 func migrations() string {
 	_, file, _, _ := runtime.Caller(0) //nolint:dogsled // only the file matters

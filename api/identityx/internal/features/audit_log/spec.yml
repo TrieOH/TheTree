@@ -235,6 +235,7 @@ components:
         - organization.transfer_declined
         - organization.transfer_cancelled
         - organization.deleted
+        - organization.erased
         - organization.member_role_changed
         - organization.member_removed
         - organization.member_left
@@ -246,6 +247,7 @@ components:
         - project.transfer_cancelled
         - project.legal_identity_set
         - project.deleted
+        - project.erased
         - project.member_role_changed
         - project.member_removed
         - project.member_left

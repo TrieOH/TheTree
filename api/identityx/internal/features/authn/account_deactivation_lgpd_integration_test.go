@@ -284,7 +284,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit, Hasher: testseed.Hasher}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
+	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 
@@ -388,7 +388,8 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	})
 	mustNoErr(t, "Publish", err)
 	_, err = f.db.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
-		ActorID: projUser.ID, DocumentID: terms.ID, ContentHash: terms.ContentHash, Source: models.LegalAcceptedAtSignUp,
+		Language: models.LegalPortuguese,
+		ActorID:  projUser.ID, DocumentID: terms.ID, ContentHash: terms.ContentHash, Source: models.LegalAcceptedAtSignUp,
 	})
 	mustNoErr(t, "RecordAcceptance", err)
 

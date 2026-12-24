@@ -550,6 +550,9 @@ components:
           description: |
             The version of the project agreement whose box the caller ticked,
             like `1.0`. Never send it without a tick.
+        agreement_language:
+          $ref: '../legal_documents/spec.yml#/components/schemas/LegalLanguage'
+          description: The language the agreement was shown in, `pt` when left out.
 
     UpdateProjectRequest:
       type: object

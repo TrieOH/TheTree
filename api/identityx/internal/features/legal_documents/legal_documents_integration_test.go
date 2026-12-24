@@ -132,7 +132,7 @@ func as(ctx context.Context, actor *models.Actor) context.Context {
 
 func (f *fixture) acceptAs(ctx context.Context, actor *models.Actor, version string) (*models.LegalAcceptance, error) {
 	ctx = as(ctx, actor)
-	return f.ops.AcceptProjectLegalDocument(ctx, testseed.Caller(ctx), f.project.ID, models.LegalTerms, version)
+	return f.ops.AcceptProjectLegalDocument(ctx, testseed.Caller(ctx), f.project.ID, models.LegalTerms, version, nil)
 }
 
 func (f *fixture) publish(t *testing.T, change models.LegalChange, content string) *models.LegalDocument {
@@ -282,7 +282,7 @@ func TestAcceptingIsRefusedRealDB(t *testing.T) {
 	}
 	_, err = f.acceptAs(ctx, f.owner, "2.1")
 	wantErr(t, "somebody from outside the project", err, errs.ErrActorNotInProject)
-	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, f.user), testseed.Caller(as(ctx, f.user)), models.LegalTerms, "1.0")
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, f.user), testseed.Caller(as(ctx, f.user)), models.LegalTerms, "1.0", nil)
 	wantErr(t, "a project user, on the platform's", err, errs.ErrActorNotInProject)
 	service := *f.user
 	service.Type = models.ServiceActorType
@@ -405,6 +405,7 @@ func TestAcceptancesAreAppendOnlyRealDB(t *testing.T) {
 		`UPDATE legal_acceptances SET content_hash = 'x'`,
 		`UPDATE legal_acceptances SET source = 'sign_up'`,
 		`UPDATE legal_acceptances SET email_hash = 'x'`,
+		`UPDATE legal_acceptances SET language = 'en'`,
 		`UPDATE legal_acceptances SET actor_id = uuidv7()`,
 		`UPDATE legal_acceptances SET ip = NULL`,
 		`UPDATE legal_acceptances SET user_agent = 'B'`,
@@ -425,7 +426,7 @@ func (f *fixture) purge(t *testing.T, actor *models.Actor) {
 	must(t, "pause projects", f.DB.DeactivatePersonalProjectsByOwner(t.Context(), &actor.ID))
 	_, err := f.Pool.Exec(t.Context(), `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, actor.ID)
 	must(t, "backdate", err)
-	must(t, "purge", f.work(t, jobs.Deps{}, libjobs.New(jobs.PurgeDeactivatedActors, nil)))
+	must(t, "purge", f.work(t, jobs.Deps{Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil)))
 }
 
 type record struct {
@@ -649,4 +650,105 @@ func TestConcurrentBootSyncRealDB(t *testing.T) {
 	if versions != 2 || entries != 2 {
 		t.Errorf("want each document published once, got %d versions and %d entries", versions, entries)
 	}
+}
+
+func (f *fixture) syncAgreement(t *testing.T, version, pt, en string) {
+	t.Helper()
+	doc := platformDoc(t, models.LegalProjectAgreement, version, "major", false, pt)
+	if en != "" {
+		doc.Translations = []models.LegalText{{Language: models.LegalEnglish, Summary: "In English.", Content: en}}
+	}
+	must(t, "sync", f.ops.SyncPlatformDocumentsWith(t.Context(), []legal_documents.PlatformDocument{doc}))
+}
+
+// TestLanguagesArePublishedTogetherRealDB — a version has all of its
+// languages from the start, and none joins, changes or leaves later.
+func TestLanguagesArePublishedTogetherRealDB(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.syncAgreement(t, "1.0", "um", "one")
+	f.syncAgreement(t, "1.0", "um", "another")
+	f.syncAgreement(t, "1.0", "um", "")
+
+	doc, err := f.ops.GetPlatformLegalDocument(ctx, models.LegalProjectAgreement)
+	must(t, "current", err)
+	want := []models.LegalText{
+		{Language: models.LegalPortuguese, Summary: "Changed.", Content: "um", ContentHash: doc.ContentHash},
+		{Language: models.LegalEnglish, Summary: "In English.", Content: "one", ContentHash: doc.Languages[len(doc.Languages)-1].ContentHash},
+	}
+	if doc.Content != "um" || doc.Summary != "Changed." || !slices.Equal(doc.Languages, want) || want[0].ContentHash == want[1].ContentHash {
+		t.Fatalf("got %+v", doc)
+	}
+	byVersion, err := f.ops.GetPlatformLegalDocumentVersion(ctx, models.LegalProjectAgreement, "1.0")
+	if err != nil || !slices.Equal(byVersion.Languages, want) {
+		t.Errorf("by version: %+v, %v", byVersion, err)
+	}
+	for _, sql := range []string{
+		`UPDATE legal_document_translations SET content = 'x'`,
+		`DELETE FROM legal_document_translations`,
+		`INSERT INTO legal_document_translations (document_id, language, summary, content, content_hash) SELECT document_id, 'en', 's', 'c', 'h' FROM legal_document_translations`,
+	} {
+		_, err = f.Pool.Exec(ctx, sql)
+		if err == nil || !strings.Contains(err.Error(), "never changes") {
+			t.Errorf("%s: got %v", sql, err)
+		}
+	}
+}
+
+// TestAcceptingInALanguageRealDB — whoever accepts is on record with the text
+// they read, in the CSV and in their own export too.
+func TestAcceptingInALanguageRealDB(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.syncAgreement(t, "1.0", "um", "one")
+	doc, err := f.ops.GetPlatformLegalDocument(ctx, models.LegalProjectAgreement)
+	must(t, "current", err)
+	portuguese, english := doc.Languages[0].ContentHash, doc.Languages[1].ContentHash
+	reader := f.Actor("reader@example.com")
+	accept := func(what string, actor *models.Actor, language *models.LegalLanguage, want models.LegalLanguage, hash string) {
+		t.Helper()
+		got, err := f.ops.AcceptPlatformLegalDocument(as(ctx, actor), testseed.Caller(as(ctx, actor)), models.LegalProjectAgreement, "1.0", language)
+		must(t, what, err)
+		if got.Language != want || got.ContentHash != hash {
+			t.Errorf("%s: %+v", what, got)
+		}
+	}
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testseed.Caller(as(ctx, reader)), models.LegalProjectAgreement, "1.0", new(models.LegalLanguage("fr")))
+	wantErr(t, "a language it doesn't have", err, errs.ErrLegalLanguageUnavailable)
+	accept("read in English", reader, new(models.LegalEnglish), models.LegalEnglish, english)
+	accept("the first record stands", reader, nil, models.LegalEnglish, english)
+	accept("nothing said is Portuguese", f.owner, nil, models.LegalPortuguese, portuguese)
+
+	boss := f.Actor("boss@example.com")
+	f.PlatformRole(boss, models.PlatformRoleSuperAdmin)
+	raw, err := f.ops.ExportPlatformLegalAcceptances(as(ctx, boss), models.LegalProjectAgreement)
+	must(t, "export", err)
+	if !strings.Contains(string(raw), "reader@example.com,project_agreement,1.0,en,"+english+",signed_in,") ||
+		!strings.Contains(string(raw), "owner@example.com,project_agreement,1.0,pt,"+portuguese+",signed_in,") {
+		t.Errorf("the CSV must say the language:\n%s", raw)
+	}
+	mine, err := f.DB.ListExportLegalAcceptancesByActorID(ctx, reader.ID)
+	if err != nil || len(mine) != 1 || mine[0].Language != models.LegalEnglish || mine[0].ContentHash != english {
+		t.Errorf("the data export must say the language: %+v, %v", mine, err)
+	}
+
+	// The next version may not have the language.
+	f.syncAgreement(t, "2.0", "dois", "")
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, reader), testseed.Caller(as(ctx, reader)), models.LegalProjectAgreement, "2.0", new(models.LegalEnglish))
+	wantErr(t, "a language it no longer has", err, errs.ErrLegalLanguageUnavailable)
+}
+
+// A project's documents have the one text it wrote.
+func TestProjectDocumentLanguageRealDB(t *testing.T) {
+	f := newFixture(t)
+	published := f.publish(t, models.LegalMajor, "one")
+	read, err := f.ops.GetProjectLegalDocument(t.Context(), f.project.ID, models.LegalTerms)
+	must(t, "read", err)
+	for _, doc := range []*models.LegalDocument{published, read} {
+		if len(doc.Languages) != 1 || doc.Languages[0].Language != models.LegalPortuguese || doc.Languages[0].Content != "one" {
+			t.Errorf("got %+v", doc.Languages)
+		}
+	}
+	_, err = f.ops.AcceptProjectLegalDocument(as(t.Context(), f.user), testseed.Caller(as(t.Context(), f.user)), f.project.ID, models.LegalTerms, "1.0", new(models.LegalEnglish))
+	wantErr(t, "a language it doesn't have", err, errs.ErrLegalLanguageUnavailable)
 }

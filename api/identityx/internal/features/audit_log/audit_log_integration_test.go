@@ -125,7 +125,7 @@ func (f *fixture) work(t *testing.T, job libjobs.Job) error {
 	if err != nil {
 		return err
 	}
-	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher}).Dispatch(t.Context(), env)
+	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}).Dispatch(t.Context(), env)
 }
 
 func actions(l *models.AuditEntryList) []models.AuditAction {
@@ -520,7 +520,7 @@ func TestEntriesSurviveDeletionRealDB(t *testing.T) {
 		t.Errorf("the deleted user's entries: %v", got)
 	}
 	byProject := list(models.ListPlatformAuditLogInput{ProjectID: &project.ID})
-	if got := actions(byProject); !slices.Equal(got, []models.AuditAction{models.AuditProjectDeleted, models.AuditProjectCreated}) {
+	if got := actions(byProject); !slices.Equal(got, []models.AuditAction{models.AuditProjectErased, models.AuditProjectDeleted, models.AuditProjectCreated}) {
 		t.Errorf("the deleted project's entries: %v", got)
 	} else if byProject.Items[0].ActorKind != models.AuditActorSystem {
 		t.Errorf("the purge is the system's: %+v", byProject.Items[0])
