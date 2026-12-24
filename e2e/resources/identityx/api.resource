@@ -226,6 +226,7 @@ IDX Create Organization Project
     [Arguments]    ${access_token}    ${organization_id}    ${name}    ${brand_slug}    ${domain}=${None}
     ${headers}=    Bearer    ${access_token}
     &{body}=    Create Dictionary    name=${name}    brand_slug=${brand_slug}    organization_id=${organization_id}
+    ...    support_email=help@e2e.trieoh.test    legal_name=E2E Labs    tax_id=52998224725
     IF    $domain is not None
         Set To Dictionary    ${body}    domain=${domain}
     END
