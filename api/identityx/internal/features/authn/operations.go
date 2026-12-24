@@ -45,8 +45,8 @@ type Deps struct {
 	ActionTokens *tokens.ActionTokenManager
 	EmailSender  EmailSender
 	Legal        *legal_documents.Operations
-	// Gate refuses sign-ins and sign-ups to a closed project. Nil lets
-	// everybody through.
+	// Gate refuses sign-ins and sign-ups to the banned, and to a closed
+	// project. Nil lets everybody through.
 	Gate              *sessiongate.Gate
 	Invitations       accounts.InvitationBackfiller
 	SetupState        *setup.State
@@ -234,6 +234,11 @@ func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*model
 	tokens, err := o.passwordLogin(ctx, actor, in)
 	if errors.Is(err, errs.ErrInvalidCredentials) {
 		o.Audit.Observe(ctx, failedLogin(&actor.ID, in.ProjectID))
+	}
+	if _, banned := errors.AsType[*errs.AccountBannedError](err); banned {
+		event := failedLogin(&actor.ID, in.ProjectID)
+		event.After["reason"] = "banned"
+		o.Audit.Observe(ctx, event)
 	}
 	if err != nil {
 		return nil, err
@@ -551,6 +556,10 @@ func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailC
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, nil, err
 	}
+	err = o.Gate.CheckEmail(ctx, actor.ProjectID, req.NewEmail)
+	if err != nil {
+		return nil, nil, err
+	}
 	err = o.DB.UpdateActorEmail(ctx, sqlc.UpdateActorEmailParams{ActorID: actor.ID, Email: &req.NewEmail, VerifiedAt: &now})
 	if err != nil {
 		return nil, nil, err
@@ -779,6 +788,12 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 	// without the other.
 	var actor *models.Actor
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		// Here, and not before the ticks are checked, so that a banned email
+		// answers what a taken one does and as late.
+		err := o.Gate.CheckEmail(ctx, in.ProjectID, in.Email)
+		if err != nil {
+			return err
+		}
 		actor, err = o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 			ProjectID:    in.ProjectID,
 			AuthMethod:   models.PasswordAuthMethod,

@@ -76,7 +76,7 @@ paths:
               description: What it does, in a sentence.
               support_email: help@my-project.example.com
               agreement_version: "1.0"
-      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken, human-only, project-details-required, legal-acceptance-required, legal-version-outdated, legal-already-accepted, owner-agreement-required]
+      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken, human-only, project-details-required, legal-acceptance-required, legal-version-outdated, legal-already-accepted, owner-agreement-required, owner-unavailable]
       responses:
         '201':
           description: Project created
@@ -210,7 +210,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TransferProjectRequest'
-      x-problems: [invalid-transfer-target, cannot-transfer-to-self, transfer-already-pending, insufficient-role, not-found]
+      x-problems: [invalid-transfer-target, cannot-transfer-to-self, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
       responses:
         '200':
           description: Project transferred, or offered to its new owner

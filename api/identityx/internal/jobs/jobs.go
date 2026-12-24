@@ -14,6 +14,8 @@ import (
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
+	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
@@ -35,6 +37,7 @@ const (
 	CleanupInvitations      = "cleanup_invitations"
 	CleanupAuditLog         = "cleanup_audit_log"
 	CleanupLegalAcceptances = "cleanup_legal_acceptances"
+	CleanupModeration       = "cleanup_moderation"
 	// LegalDaily publishes scheduled drafts, writes the reminders that are
 	// due, and resumes unfinished notices.
 	LegalDaily             = "legal_documents.daily"
@@ -76,6 +79,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, CleanupInvitations, d.cleanupInvitations)
 	libjobs.RegisterFunc(reg, CleanupAuditLog, func(ctx context.Context, _ none) error { return cleanupAuditLog(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, CleanupLegalAcceptances, func(ctx context.Context, _ none) error { return cleanupLegalAcceptances(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, CleanupModeration, func(ctx context.Context, _ none) error { return cleanupModeration(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, LegalDaily, func(ctx context.Context, _ none) error { return d.Legal.RunDaily(ctx) })
 	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, d.purgeDeactivatedActors)
 	// Boot provisions every scope's keys too; this keeps them fresh while the
@@ -91,6 +95,13 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, d.sendLegalTest)
 	libjobs.Register(reg, func(ctx context.Context, args emails.SendEmailChangeArgs) error {
 		subject, body, err := emails.RenderEmailChange(args)
+		if err != nil {
+			return err
+		}
+		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
+	})
+	libjobs.Register(reg, func(ctx context.Context, args emails.SendModerationEmailArgs) error {
+		subject, body, err := emails.RenderModeration(args)
 		if err != nil {
 			return err
 		}
@@ -134,6 +145,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: libjobs.New(CleanupInvitations, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupAuditLog, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupLegalAcceptances, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(CleanupModeration, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(PurgeDeactivatedActors, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(LegalDaily, nil), Every: LegalDailyInterval, RunOnStart: true},
 		{Job: libjobs.New(RotateKeys, nil), Every: rotateKeysEvery, RunOnStart: false},
@@ -207,6 +219,32 @@ func cleanupLegalAcceptances(ctx context.Context, db *sqlc.DB, now time.Time) er
 	return nil
 }
 
+// cleanupModeration applies the retention of reports, lifted bans and
+// warnings. A ban in effect stays for as long as it stands.
+func cleanupModeration(ctx context.Context, db *sqlc.DB, now time.Time) error {
+	reported, err := db.DeleteOldProjectReports(ctx, reports.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	_, err = db.ForgetIdentitiesOfDeletedProjects(ctx)
+	if err != nil {
+		return err
+	}
+	bans, err := db.DeleteOldLiftedBans(ctx, moderation.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	warnings, err := db.DeleteOldProjectWarnings(ctx, moderation.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	if reported > 0 || bans > 0 || warnings > 0 {
+		telemetry.Log().InfoContext(ctx, "applied the retention of reports and past bans",
+			slog.Int64("reports", reported), slog.Int64("bans_and_warnings", bans+warnings))
+	}
+	return nil
+}
+
 // purgeDeactivatedActors is the daily LGPD purge: it permanently deletes
 // deactivated actors past the 30-day grace window and their paused personal
 // projects.
@@ -220,6 +258,10 @@ func (d Deps) purgeDeactivatedActors(ctx context.Context, _ none) error {
 			return err
 		}
 		err = d.closeLegalAcceptances(ctx, ids)
+		if err != nil {
+			return err
+		}
+		err = d.keepBannedOut(ctx, ids)
 		if err != nil {
 			return err
 		}
@@ -276,6 +318,23 @@ func (d Deps) closeLegalAcceptances(ctx context.Context, ids []uuid.UUID) error 
 			hash = new(d.Hasher.Email(*account.Email))
 		}
 		err = d.DB.CloseLegalAcceptances(ctx, sqlc.CloseLegalAcceptancesParams{ActorID: account.ID, LastEmailHash: hash})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keepBannedOut hashes once more the emails and linked sign-ins of the
+// banned accounts about to go, so that what changed since their ban stays out
+// too. A ban doesn't delay the purge.
+func (d Deps) keepBannedOut(ctx context.Context, ids []uuid.UUID) error {
+	bans, err := d.DB.ListActiveUserBansOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, ban := range bans {
+		err = moderation.KeepIdentities(ctx, d.DB, d.Hasher, ban.ID, ban.ActorID)
 		if err != nil {
 			return err
 		}

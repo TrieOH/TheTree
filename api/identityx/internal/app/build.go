@@ -9,6 +9,7 @@ import (
 
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/botcheck"
 	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/config"
 	"IdentityX/internal/domains"
@@ -20,12 +21,14 @@ import (
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keyedhash"
@@ -73,21 +76,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			ResetTTL:  cfg.EmailResetTokenTTL,
 		})
 
-		// Breaks the init cycle: keysMgr must start before tokensMgr is created,
-		// but keysMgr's onChange hook invalidates tokensMgr's key cache.
-		var tokensMgrRef atomic.Pointer[tokens.Manager]
-		announce := announceJWKSChange(d.Jobs)
-		keysMgr := keys.NewManager(db, keys.Config{
-			KeyLifetime:    cfg.KeyLifetime,
-			RefreshTTL:     cfg.RefreshTokenLifetime,
-			RotateInterval: cfg.RotateKeysJobDuration,
-			Vault:          vault,
-		}, keys.WithOnChange(func(ctx context.Context) {
-			if tm := tokensMgrRef.Load(); tm != nil {
-				tm.InvalidateKeyCache()
-			}
-			announce(ctx)
-		}), keys.WithTx(d.Tx))
+		keysMgr, useTokens := newKeys(cfg, d, db, vault)
 
 		authzSvc := authz.New(db)
 		legalOps := legal_documents.New(legal_documents.Deps{
@@ -116,14 +105,16 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return fmt.Errorf("ensure crypto keys: %w", err)
 		}
 
-		gate := sessiongate.New(legalOps, actionTokens)
+		gate := sessiongate.New(sessiongate.Deps{
+			Projects: legalOps, DB: db, Hasher: hasher, Tokens: actionTokens, ContactEmail: cfg.ContactEmail,
+		})
 		tokensMgr := tokens.NewManager(db, tokens.Config{
 			Issuer:     cfg.Issuer,
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
 		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
-		tokensMgrRef.Store(tokensMgr)
+		useTokens(tokensMgr)
 
 		// Setup is complete once any actor exists.
 		setupState := loaded.setupState(db.HasAnyActor)
@@ -143,9 +134,10 @@ func Build(cfg config.Config) backend.BuildFunc {
 		transfersOps := transfers.New(transfers.Deps{
 			DB: db, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
 		})
+		apiKeys := api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx})
 		ops := operations{
-			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
-			apiKeys:  api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx}),
+			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog, Gate: gate}),
+			apiKeys:  apiKeys,
 			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Gate: gate, Invitations: invitationsOps,
@@ -154,7 +146,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
 			legalDocuments: legalOps,
-			notifications:  notifications.New(notifications.Deps{DB: db}),
+			moderation: moderation.New(moderation.Deps{
+				DB: db, Authz: authzSvc, Hasher: hasher, Transfers: transfersOps, Invitations: invitationsOps, APIKeys: apiKeys,
+				Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppName: cfg.AppName, ContactEmail: cfg.ContactEmail,
+			}),
+			notifications: notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
 				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
@@ -167,6 +163,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			projects: projects.New(projects.Deps{
 				Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Legal: legalOps, Transfers: transfersOps, Vault: vault, Tx: d.Tx, DNS: dns,
 			}),
+			reports:   reports.New(reports.Deps{DB: db, Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey), Tx: d.Tx}),
 			transfers: transfersOps,
 		}
 		err = requireAudit(ops)
@@ -211,6 +208,26 @@ func platformCredentials(cfg config.Config) map[string]oauth.Credentials {
 		"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
 		"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
 	}
+}
+
+// newKeys builds the Key-lifecycle module, which owns provisioning, rotation
+// and retirement of every scope's keys. The token manager comes later, and
+// drops its cached keys whenever they change.
+func newKeys(cfg config.Config, d *backend.Deps, db *sqlc.DB, vault *crypto.Vault) (mgr *keys.Manager, useTokens func(*tokens.Manager)) {
+	var tokensMgrRef atomic.Pointer[tokens.Manager]
+	announce := announceJWKSChange(d.Jobs)
+	mgr = keys.NewManager(db, keys.Config{
+		KeyLifetime:    cfg.KeyLifetime,
+		RefreshTTL:     cfg.RefreshTokenLifetime,
+		RotateInterval: cfg.RotateKeysJobDuration,
+		Vault:          vault,
+	}, keys.WithOnChange(func(ctx context.Context) {
+		if tm := tokensMgrRef.Load(); tm != nil {
+			tm.InvalidateKeyCache()
+		}
+		announce(ctx)
+	}), keys.WithTx(d.Tx))
+	return mgr, tokensMgrRef.Store
 }
 
 // fromMasterKey builds what comes from the master key: the vault, which seals

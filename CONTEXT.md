@@ -35,6 +35,18 @@ An actor with a role in the project: member, admin or owner. Someone with a role
 **Platform role**:
 A role on IdentityX itself: support, admin or super admin. It's not a role in any organization or project.
 
+**Ban**:
+What keeps a person out of one scope, or closes a project, until an admin lifts it. It deletes nothing, and signing in never lifts it. Deactivation is something else: the person's own choice to leave.
+
+**Blocked project**:
+A project nobody can enter because it was banned, or because it's a personal project whose owner was.
+
+**Warning**:
+What IdentityX's admins tell a project's owner to change, sometimes with a deadline.
+
+**Report**:
+What somebody outside tells IdentityX about a project. Only IdentityX's admins see it, and it never bans anything by itself.
+
 **Access check**:
 The one place an API asks "may this caller do this?". An unknown resource answers 404 and a missing role answers 403 — except for organizations, where non-members receive 404 so a private organization is indistinguishable from a non-existent one.
 

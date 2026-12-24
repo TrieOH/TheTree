@@ -57,6 +57,10 @@ func (o *Operations) StartProject(ctx context.Context, project *models.Project, 
 	}
 	asks := false
 	if owner != newOwnerID {
+		err = o.CheckNewOwner(ctx, newOwnerID)
+		if err != nil {
+			return nil, err
+		}
 		asks, err = o.Legal.AsksNewOwner(ctx)
 		if err != nil {
 			return nil, err
@@ -92,6 +96,10 @@ func (o *Operations) StartProject(ctx context.Context, project *models.Project, 
 // StartOrganization is StartProject for an organization with everything in
 // it. One without projects has nothing to answer for yet.
 func (o *Operations) StartOrganization(ctx context.Context, org *models.Organization, newOwnerID uuid.UUID) (*models.TransferredOrganization, error) {
+	err := o.CheckNewOwner(ctx, newOwnerID)
+	if err != nil {
+		return nil, err
+	}
 	hasProjects, err := o.DB.OrganizationHasActiveProjects(ctx, &org.ID)
 	if err != nil {
 		return nil, err
@@ -125,6 +133,19 @@ func (o *Operations) StartOrganization(ctx context.Context, org *models.Organiza
 	}
 	httpcache.Purge(ctx, cachetags.Org(org.ID))
 	return &models.TransferredOrganization{Organization: *moved}, nil
+}
+
+// CheckNewOwner refuses somebody banned as the owner of anything more. The
+// answer doesn't say that they are: whoever asks may be a stranger to them.
+func (o *Operations) CheckNewOwner(ctx context.Context, ownerID uuid.UUID) error {
+	banned, err := o.DB.IsActorBanned(ctx, &ownerID)
+	if err != nil {
+		return err
+	}
+	if banned {
+		return errs.ErrOwnerUnavailable
+	}
+	return nil
 }
 
 func (o *Operations) offer(ctx context.Context, in sqlc.CreateOwnershipTransferParams) (*models.OwnershipTransfer, error) {
@@ -315,6 +336,11 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *models.Identity
 		if err != nil {
 			return err
 		}
+		// A ban may have landed since their session was checked.
+		err = o.CheckNewOwner(ctx, t.ToOwnerID)
+		if err != nil {
+			return err
+		}
 		ticked, err = o.Legal.RecordAcceptances(ctx, actor, ticked, models.LegalAcceptedAtOwnershipTransfer)
 		if err != nil {
 			return err
@@ -483,6 +509,18 @@ func (o *Operations) cancel(ctx context.Context, projectID, organizationID *uuid
 // were deleted, or moved some other way.
 func (o *Operations) CancelOf(ctx context.Context, projectID, organizationID *uuid.UUID) error {
 	ids, err := o.DB.CancelTransfersOf(ctx, sqlc.CancelTransfersOfParams{ProjectID: projectID, OrganizationID: organizationID})
+	if err != nil {
+		return err
+	}
+	return resolveOffers(ctx, o.DB, ids, models.TransferCancelled)
+}
+
+// CancelOfBanned drops what a person who was just banned was offered, and what
+// they offered of their own projects, in the caller's transaction. An
+// organization they were already giving away, or a project of one, can still
+// go: a ban doesn't close those, and nobody else could hand them over.
+func (o *Operations) CancelOfBanned(ctx context.Context, actorID uuid.UUID) error {
+	ids, err := o.DB.CancelTransfersOfBanned(ctx, actorID)
 	if err != nil {
 		return err
 	}

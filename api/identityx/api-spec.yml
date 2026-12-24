@@ -106,6 +106,9 @@ tags:
   - name: profile_schemas
     description: Schema definitions for validating actor profile data
 
+  - name: moderation
+    description: Bans, warnings, and what the public reports
+
   - name: notifications
     description: Platform-level in-app notifications for authenticated actors
 
@@ -216,6 +219,11 @@ components:
         IdentityX blocks by `legal_acceptance_due` itself only while its own
         enforcement is on. `GET /auth/introspect` has the answer with that
         taken into account, in `legal_acceptance_required`.
+
+        A ban isn't in the token. IdentityX refuses a banned person's tokens
+        from that moment, and their refresh fails, but an app that verifies
+        access tokens by itself takes one until its `exp`. Where that is too
+        long, ask `GET /auth/introspect`, which answers 401.
     apiKeyAuth:
       type: apiKey
       in: header

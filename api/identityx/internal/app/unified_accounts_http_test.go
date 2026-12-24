@@ -23,12 +23,15 @@ import (
 	"IdentityX/internal/features/api_keys"
 	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/invitations"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/reports"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
@@ -42,6 +45,7 @@ import (
 	"lib/oauth"
 
 	"github.com/TrieOH/ts/kit/httpserver"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/openapispec"
 	"github.com/TrieOH/ts/kit/validator"
 	"github.com/go-chi/chi/v5"
@@ -144,6 +148,20 @@ type unifiedFixture struct {
 	projectOps *projects.Operations
 	backfills  *backfillRecorder
 	project    *models.Project
+	jobs       *jobRecorder
+}
+
+// jobRecorder keeps the jobs of the features that queue through it.
+type jobRecorder struct {
+	mu   sync.Mutex
+	jobs []libjobs.Job
+}
+
+func (r *jobRecorder) Enqueue(_ context.Context, job libjobs.Job) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.jobs = append(r.jobs, job)
+	return nil
 }
 
 // newUnifiedFixture wires the real auth stack against a real database: JWT
@@ -167,14 +185,16 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	actionTokens := tokens.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour, ResetTTL: time.Hour,
 	})
-	gate := sessiongate.New(legalOps, actionTokens)
+	gate := sessiongate.New(sessiongate.Deps{
+		Projects: legalOps, DB: w.DB, Hasher: testseed.Hasher, Tokens: actionTokens, ContactEmail: "contact@idx.test",
+	})
 	tokensMgr := tokens.NewManager(w.DB, tokens.Config{
 		Issuer: "https://identityx.test", AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testseed.Vault,
 	}, tokens.WithTx(w.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
 	provider := newFakeProvider(t)
 	backfills := &backfillRecorder{}
 
-	f := &unifiedFixture{World: w, provider: provider, legalOps: legalOps, backfills: backfills}
+	f := &unifiedFixture{World: w, provider: provider, legalOps: legalOps, backfills: backfills, jobs: &jobRecorder{}}
 	f.authnOps = authn.New(authn.Deps{
 		DB: w.DB, Tokens: tokensMgr, ActionTokens: actionTokens,
 		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
@@ -188,7 +208,7 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 			"github": {ClientID: "plat-github", ClientSecret: "s"},
 		},
 	})
-	actorsOps := actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
+	actorsOps := actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Gate: gate})
 	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
 
 	f.project = f.seedProject(t)
@@ -214,8 +234,16 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	router, _ := httpserver.NewRouter(httpserver.Config{
 		AppName: "identityx", ClientIPHeader: "none", RateLimit: httpserver.RateLimit{Disabled: true}, KeyProject: apiKeysOps.KeyProject,
 	})
+	invitationOps := invitations.New(invitations.Deps{
+		DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: f.jobs, Tx: w.Tx,
+	})
+	moderationOps := moderation.New(moderation.Deps{
+		DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher, Transfers: transferOps, Invitations: invitationOps, APIKeys: apiKeysOps,
+		Audit: w.Audit, Jobs: f.jobs, Tx: w.Tx, AppName: "IdentityX", ContactEmail: "contact@idx.test",
+	})
+	reportOps := reports.New(reports.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
 	auditOps := audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
-	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{DB: w.DB})}), chains)
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps, legalDocuments: legalOps, projects: f.projectOps, organizations: orgOps, profiles: profileOps, transfers: transferOps, notifications: notifications.New(notifications.Deps{DB: w.DB}), moderation: moderationOps, reports: reportOps, invitations: invitationOps}), chains)
 	f.router = router
 	return f
 }

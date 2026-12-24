@@ -123,6 +123,10 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *model
 		return &models.LinkedIdentity{Provider: existing.Provider, CreatedAt: existing.CreatedAt}, nil
 	}
 
+	err = o.Gate.CheckIdentity(ctx, actor.ProjectID, provider, account.info.SubString(), nil)
+	if err != nil {
+		return nil, err
+	}
 	created, err := o.DB.CreateExternalIdentity(ctx, account.identityOf(actor.ID))
 	if err != nil {
 		return nil, err

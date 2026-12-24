@@ -14,6 +14,9 @@ const (
 	BlacklistEntryTypeAPIKey BlacklistEntryType = "api_key"
 	BlacklistEntryTypeEmail  BlacklistEntryType = "email"
 	BlacklistEntryTypeIP     BlacklistEntryType = "ip"
+	// BlacklistEntryTypeProject is never stored: it's how a ban that closes
+	// an actor's project reads when a token is verified.
+	BlacklistEntryTypeProject BlacklistEntryType = "project"
 )
 
 type BlacklistEntry struct {

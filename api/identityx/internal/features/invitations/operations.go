@@ -691,3 +691,23 @@ func (o *Operations) BackfillNotificationsForActor(ctx context.Context, actorID 
 	}
 	return nil
 }
+
+// RevokeSentBy takes back what a person who was just banned invited others to,
+// in the caller's transaction.
+func (o *Operations) RevokeSentBy(ctx context.Context, actorID uuid.UUID) error {
+	revoked, err := o.DB.RevokeInvitationsSentBy(ctx, actorID)
+	if err != nil {
+		return err
+	}
+	for _, inv := range revoked {
+		err = o.DB.ResolveNotificationsByReference(ctx, sqlc.ResolveNotificationsByReferenceParams{
+			Status:      string(models.InvitationStatusRevoked),
+			Kind:        inv.TargetKind.NotificationKind(),
+			ReferenceID: &inv.ID,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

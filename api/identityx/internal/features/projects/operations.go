@@ -56,6 +56,10 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 			return nil, err
 		}
 		ownerID = org.OwnerID
+		err = o.Transfers.CheckNewOwner(ctx, ownerID)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	domain, token, err := domains.Register(in.Domain)

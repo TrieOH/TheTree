@@ -29,6 +29,8 @@ const (
 	AuditUserDeactivated          AuditAction = "user.deactivated"
 	AuditUserReactivated          AuditAction = "user.reactivated"
 	AuditUserDeleted              AuditAction = "user.deleted"
+	AuditUserBanned               AuditAction = "user.banned"
+	AuditUserUnbanned             AuditAction = "user.unbanned"
 
 	AuditOrganizationCreated           AuditAction = "organization.created"
 	AuditOrganizationUpdated           AuditAction = "organization.updated"
@@ -56,6 +58,12 @@ const (
 	AuditProjectDomainRemoved     AuditAction = "project.domain_removed"
 	AuditProjectDomainVerified    AuditAction = "project.domain_verified"
 	AuditProjectDomainUnverified  AuditAction = "project.domain_unverified"
+	AuditProjectBanned            AuditAction = "project.banned"
+	AuditProjectUnbanned          AuditAction = "project.unbanned"
+	AuditProjectWarned            AuditAction = "project.warned"
+
+	AuditReportReceived AuditAction = "report.received"
+	AuditReportHandled  AuditAction = "report.handled"
 
 	AuditInvitationCreated  AuditAction = "invitation.created"
 	AuditInvitationResent   AuditAction = "invitation.resent"
@@ -114,6 +122,7 @@ const (
 	AuditTargetEmailTemplate AuditTargetType = "email_template"
 	AuditTargetProfileSchema AuditTargetType = "profile_schema"
 	AuditTargetLegalDocument AuditTargetType = "legal_document"
+	AuditTargetReport        AuditTargetType = "report"
 )
 
 type AuditOutcome string

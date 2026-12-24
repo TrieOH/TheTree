@@ -1,4 +1,4 @@
-// Package keyedhash turns an email into a hash that can be compared but not
+// Package keyedhash turns an email or a linked sign-in into a hash that can be compared but not
 // read back or guessed without the key (ADR-0030). It's what a record keeps
 // of a person after their account is deleted.
 package keyedhash
@@ -46,6 +46,12 @@ func New(hexMasterKey string) (*Hasher, error) {
 // sign-in does.
 func (h *Hasher) Email(email string) string {
 	return h.sum("email", strings.ToLower(strings.TrimSpace(email)))
+}
+
+// Identity hashes an account at a sign-in provider by the id the provider
+// gives it, which never changes.
+func (h *Hasher) Identity(provider, subject string) string {
+	return h.sum("identity", provider+"\x00"+subject)
 }
 
 // sum keeps kinds of value apart, so the same text hashed as two kinds never

@@ -16,7 +16,7 @@ paths:
         includes password hashes or OAuth tokens.
 
         Besides an access token, it takes the `data_access_token` of a 403
-        project-agreement-overdue.
+        project-agreement-overdue or project-banned.
       security:
         - bearerAuth: []
       x-problems: [human-only, not-found]
@@ -65,7 +65,7 @@ paths:
         Creates an actor in the project (used by services that provision
         project identities — e.g. a workspace API key holder creating a
         service actor). The authenticated actor must be a platform-level
-        client.
+        client. The email of a user banned from the project stays taken.
       security:
         - bearerAuth: []
         - apiKeyAuth: []

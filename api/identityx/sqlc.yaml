@@ -24,6 +24,7 @@ overrides:
       - { column: "audit_log.actor_kind", go_type: { import: "IdentityX/models", type: "AuditActorKind" } }
       - { column: "audit_log.outcome", go_type: { import: "IdentityX/models", type: "AuditOutcome" } }
       - { column: "audit_log.target_type", go_type: { import: "IdentityX/models", type: "AuditTargetType" } }
+      - { column: "bans.kind", go_type: { import: "IdentityX/models", type: "BanKind" } }
       - { column: "blacklist_entries.type", go_type: { import: "IdentityX/models", type: "BlacklistEntryType" } }
       - { column: "crypto_keys.status", go_type: { import: "IdentityX/models", type: "CryptoKeyStatus" } }
       - { column: "crypto_keys.type", go_type: { import: "IdentityX/models", type: "CryptoKeyType" } }
@@ -48,6 +49,8 @@ overrides:
       - { column: "project_members.role", go_type: { import: "IdentityX/models", type: "ProjectRole" } }
       - { column: "project_oauth_providers.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
       - { column: "project_profile_schemas.scope", go_type: { import: "IdentityX/models", type: "ProfileSchemaScope" } }
+      - { column: "project_reports.reason", go_type: { import: "IdentityX/models", type: "ReportReason" } }
+      - { column: "project_reports.status", go_type: { import: "IdentityX/models", type: "ReportStatus" } }
       - { column: "profiles.visibility", go_type: { import: "IdentityX/models", type: "ProfileVisibility" } }
 
 sql:

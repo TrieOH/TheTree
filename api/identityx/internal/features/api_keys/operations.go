@@ -31,7 +31,8 @@ type Deps struct {
 
 const (
 	// verifiedTTL bounds how long a key can still work after another instance
-	// revoked it, or after its actor or project was deactivated.
+	// revoked it or banned its actor or project, or after either was
+	// deactivated.
 	verifiedTTL  = 30 * time.Second
 	verifiedSize = 1024
 )
@@ -89,6 +90,9 @@ func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, boo
 	}
 	return project.String(), true
 }
+
+// Forget looks every key up again on its next use, after a ban stopped some.
+func (o *Operations) Forget() { o.verified.Clear() }
 
 // verify finds the row and actor of a raw key, and refuses one that is
 // malformed, unknown, revoked or expired.

@@ -18,6 +18,9 @@ type rule struct {
 	// lists it here. Never list an email, a CPF or CNPJ, a legal name, a
 	// token or a secret.
 	fields []string
+	// byPlatform is what IdentityX's admins do to a project. The project sees
+	// it happened, but not which person did it, nor from where (HideAdmins).
+	byPlatform bool
 }
 
 func allow(fields ...string) []string { return fields }
@@ -42,6 +45,9 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditUserDeactivated:          {target: models.AuditTargetUser, fields: allow("paused_projects")},
 	models.AuditUserReactivated:          {target: models.AuditTargetUser},
 	models.AuditUserDeleted:              {target: models.AuditTargetUser},
+	// Never the reason: it's free text about a person, and bans keep it.
+	models.AuditUserBanned:   {target: models.AuditTargetUser, important: true, fields: allow("ban_id")},
+	models.AuditUserUnbanned: {target: models.AuditTargetUser, important: true, fields: allow("ban_id")},
 
 	models.AuditOrganizationCreated:           {target: models.AuditTargetOrganization, important: true, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
 	models.AuditOrganizationUpdated:           {target: models.AuditTargetOrganization, fields: allow("name", "slug", "visibility", "pfp_url", "owner_id")},
@@ -70,6 +76,14 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditProjectDomainRemoved:     {target: models.AuditTargetProject, important: true, fields: allow("domain", "verified")},
 	models.AuditProjectDomainVerified:    {target: models.AuditTargetProject, important: true, fields: allow("domain")},
 	models.AuditProjectDomainUnverified:  {target: models.AuditTargetProject, important: true, fields: allow("domain")},
+	models.AuditProjectBanned:            {target: models.AuditTargetProject, important: true, byPlatform: true, fields: allow("ban_id")},
+	models.AuditProjectUnbanned:          {target: models.AuditTargetProject, important: true, byPlatform: true, fields: allow("ban_id")},
+	models.AuditProjectWarned:            {target: models.AuditTargetProject, important: true, byPlatform: true, fields: allow("warning_id", "deadline")},
+
+	// A project must never learn of a report, so these carry neither its id
+	// nor its organization's. Nor do they have anything the reporter typed.
+	models.AuditReportReceived: {target: models.AuditTargetReport, important: true, fields: allow("reason")},
+	models.AuditReportHandled:  {target: models.AuditTargetReport, important: true, fields: allow("status")},
 
 	models.AuditInvitationCreated: {target: models.AuditTargetInvitation, fields: allow("role")},
 	models.AuditInvitationResent:  {target: models.AuditTargetInvitation, fields: allow("role")},
@@ -112,6 +126,23 @@ var catalog = map[models.AuditAction]rule{
 func Known(action models.AuditAction) bool {
 	_, ok := catalog[action]
 	return ok
+}
+
+// HideAdmins is entries as a project or an organization may see them: what an
+// admin of IdentityX did there shows as the system's. byActor is whether the
+// caller asked for one actor's entries, who then can't be told by asking.
+func HideAdmins(entries []models.AuditEntry, byActor bool) []models.AuditEntry {
+	out := make([]models.AuditEntry, 0, len(entries))
+	for _, e := range entries {
+		if catalog[e.Action].byPlatform {
+			if byActor {
+				continue
+			}
+			e.ActorKind, e.ActorID, e.APIKeyID, e.IP, e.UserAgent = models.AuditActorSystem, nil, nil, nil, nil
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // Actions lists every action the log records, sorted.
