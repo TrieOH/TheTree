@@ -228,7 +228,10 @@ func words(kind models.NotificationKind, name string) (title, text string) {
 	case models.NotificationDeleted:
 		return name + " was deleted", "It is off now. Its owner can restore it for 30 days, and then everything is erased for good."
 	case models.NotificationTransferAccepted:
-		return name + " was handed over", "What you offered was accepted. For a wallet, its new owners may want to replace its keys."
+		return name + " was handed over", "What you offered was accepted."
+	case models.NotificationReplaceKeys:
+		return "Replace the keys of " + name,
+			"This wallet is yours now. Its old keys still work, so nothing stops, but its old owner may have them. Create new keys, put them in your app, and then revoke the old ones."
 	}
 	return "News about " + name, "Open Payssage to see it."
 }

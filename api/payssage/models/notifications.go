@@ -18,6 +18,7 @@ const (
 	NotificationTransferOffered    NotificationKind = "transfer_offered"
 	NotificationTransferAccepted   NotificationKind = "transfer_accepted"
 	NotificationDeleted            NotificationKind = "deleted"
+	NotificationReplaceKeys        NotificationKind = "replace_keys"
 )
 
 // Notification is something one person should know. ReferenceID is what it is

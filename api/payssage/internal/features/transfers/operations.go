@@ -193,6 +193,9 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID) e
 		return err
 	}
 	o.tell(ctx, transfer.OfferedBy, models.NotificationTransferAccepted, transfer)
+	if transfer.WalletID != nil {
+		notify.Enqueue(ctx, o.Jobs, notify.WalletArgs{WalletID: *transfer.WalletID, About: models.NotificationReplaceKeys, Reference: transfer.ID})
+	}
 	return nil
 }
 

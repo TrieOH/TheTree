@@ -53,6 +53,15 @@ func TestWalletTransfer_IntoAnOrganizationAndOut(t *testing.T) {
 	if got := w.notifications(person, "?limit=1"); got.Items[0].Kind != models.NotificationTransferAccepted {
 		t.Errorf("notifications = %+v, want that it was accepted", got.Items)
 	}
+	for who, wants := range map[uuid.UUID]bool{w.owner: true, admin: true, person: false} {
+		told := false
+		for _, n := range w.notifications(who, "").Items {
+			told = told || n.Kind == models.NotificationReplaceKeys
+		}
+		if told != wants {
+			t.Errorf("%s was told to replace the keys = %v, want %v", who, told, wants)
+		}
+	}
 
 	// And back out, to a member.
 	w.offerWallet(admin, s.wallet, object{"member_id": person}).is(http.StatusForbidden)

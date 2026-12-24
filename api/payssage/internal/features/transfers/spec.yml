@@ -47,7 +47,8 @@ paths:
 
         Everything goes with the wallet: payments, sellers, collectors,
         webhooks and keys. The keys keep working, so nothing stops, but
-        whoever knew them still does.
+        whoever knew them still does. The new owners are told to replace
+        them.
       security:
         - bearerAuth: []
       parameters:
