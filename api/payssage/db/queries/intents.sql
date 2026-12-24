@@ -89,13 +89,16 @@ WHERE provider = @provider
 -- Held until the transaction ends.
 SELECT pg_advisory_xact_lock(hashtextextended(@order_key::text, 0));
 
--- name: GetActiveIntentByExternalID :one
+-- name: GetIntentByExternalID :one
+-- An order can have several attempts: the paid one wins, then the open one,
+-- then the newest.
 SELECT *
 FROM intents
 WHERE wallet_id = @wallet_id
   AND external_id = @external_id::text
-  AND status IN ('pending', 'processing', 'in_review', 'succeeded')
-ORDER BY (status = 'succeeded') DESC, created_at DESC
+ORDER BY (status = 'succeeded') DESC,
+    (status IN ('pending', 'processing', 'in_review')) DESC,
+    created_at DESC
 LIMIT 1;
 
 -- name: FailUnchargedIntent :exec

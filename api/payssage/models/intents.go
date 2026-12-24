@@ -47,6 +47,11 @@ const (
 	IntentStatusRefunded   IntentStatus = "refunded"
 )
 
+// Open reports whether the payment can still go either way.
+func (s IntentStatus) Open() bool {
+	return s == IntentStatusPending || s == IntentStatusProcessing || s == IntentStatusInReview
+}
+
 type IntentStatusDetail string
 
 const (

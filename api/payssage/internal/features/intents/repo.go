@@ -102,8 +102,8 @@ func (repo *Repo) LockExternalID(ctx context.Context, walletID uuid.UUID, extern
 	return repo.dbe(repo.db(ctx).LockIntentExternalID(ctx, walletID.String()+":"+externalID))
 }
 
-func (repo *Repo) GetActiveByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error) {
-	sqlcIntent, err := repo.db(ctx).GetActiveIntentByExternalID(ctx, sqlc.GetActiveIntentByExternalIDParams{WalletID: walletID, ExternalID: externalID})
+func (repo *Repo) GetByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, ExternalID: externalID})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 

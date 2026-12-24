@@ -24,7 +24,7 @@ func TestBuildEnvelope(t *testing.T) {
 		Payload:    json.RawMessage(`{"id":1234567890,"status":"approved"}`),
 	}
 
-	envelope, err := buildEnvelope(event)
+	envelope, err := buildEnvelope(event, &models.Intent{})
 	if err != nil {
 		t.Fatalf("buildEnvelope: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestEnvelopeSignatureCoversEnvelopeBytes(t *testing.T) {
 		Payload:      json.RawMessage(`{"id":42}`),
 	}
 
-	envelope, err := buildEnvelope(event)
+	envelope, err := buildEnvelope(event, &models.Intent{})
 	if err != nil {
 		t.Fatalf("buildEnvelope: %v", err)
 	}

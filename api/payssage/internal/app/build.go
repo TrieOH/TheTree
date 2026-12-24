@@ -94,6 +94,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Deliveries: deliveriesRepo,
 		Events:     eventsRepo,
 		Endpoints:  endpointsRepo,
+		Intents:    intentsRepo,
 		Sellers:    sellersRepo,
 		Vault:      vault,
 		HTTPClient: trusted.NewClient(httpTimeout),

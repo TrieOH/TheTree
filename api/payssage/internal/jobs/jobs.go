@@ -21,6 +21,7 @@ type Deps struct {
 	Deliveries ports.WebhookDeliveryRepo
 	Events     ports.WebhookEventRepo
 	Endpoints  ports.WebhookEndpointRepo
+	Intents    ports.IntentRepo
 	Sellers    ports.SellerRepo
 	Vault      *seal.Vault
 	HTTPClient *resty.Client
@@ -29,7 +30,7 @@ type Deps struct {
 
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
-	libjobs.Register(reg, webhooks.NewDeliverWebhookWorker(d.Deliveries, d.Events, d.Endpoints, d.HTTPClient).Work,
+	libjobs.Register(reg, webhooks.NewDeliverWebhookWorker(d.Deliveries, d.Events, d.Intents, d.Endpoints, d.HTTPClient).Work,
 		libjobs.GiveUpWith(webhooks.FailDelivery))
 	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries).Work)
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)

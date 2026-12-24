@@ -35,12 +35,6 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-var cancellableStatuses = map[models.IntentStatus]bool{
-	models.IntentStatusPending:    true,
-	models.IntentStatusProcessing: true,
-	models.IntentStatusInReview:   true,
-}
-
 func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
@@ -51,7 +45,11 @@ func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	if !cancellableStatuses[intent.Status] {
+	return o.cancel(ctx, intent)
+}
+
+func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
+	if !intent.Status.Open() {
 		return nil, &errs.IntentStatusError{Action: "cancelled", IntentStatus: string(intent.Status)}
 	}
 
@@ -205,8 +203,8 @@ func feeCents(amountCents int64, feeBps int) int64 {
 // A caller that retries a checkout sends the same external id. When the
 // wallet has an intent for it that is still open or paid, that one is
 // returned (reused) instead of a second one, which would be charged again.
-// A failed, rejected, cancelled or refunded one doesn't count, so the order
-// can be paid again.
+// After a failed, rejected, cancelled or refunded one the order can be paid
+// again, always for the same seller and amount.
 func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *models.Intent, reused bool, err error) {
 	if intent.ExternalID == nil || *intent.ExternalID == "" {
 		created, err := o.Intents.Create(ctx, intent)
@@ -219,20 +217,22 @@ func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *m
 		if err != nil {
 			return err
 		}
-		opened, err = o.Intents.GetActiveByExternalID(ctx, intent.WalletID, *intent.ExternalID)
-		if errors.Is(err, database.ErrNotFound) {
-			opened, err = o.Intents.Create(ctx, intent)
+		opened, err = o.Intents.GetByExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		switch {
+		case errors.Is(err, database.ErrNotFound):
+		case err != nil:
 			return err
+		case opened.SellerID != intent.SellerID || opened.AmountCents != intent.AmountCents || opened.Currency != intent.Currency:
+			return &errs.ExternalIDInUseError{IntentID: opened.ID}
+		case opened.Status.Open() || opened.Status == models.IntentStatusSucceeded:
+			reused = true
+			return nil
 		}
-		reused = true
+		opened, err = o.Intents.Create(ctx, intent)
 		return err
 	})
 	if err != nil {
 		return nil, false, err
-	}
-
-	if reused && (opened.SellerID != intent.SellerID || opened.AmountCents != intent.AmountCents || opened.Currency != intent.Currency) {
-		return nil, false, &errs.ExternalIDInUseError{IntentID: opened.ID}
 	}
 	return opened, reused, nil
 }
@@ -388,6 +388,10 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
+	return o.refund(ctx, intent)
+}
+
+func (o *Operations) refund(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
 	if intent.Status == models.IntentStatusRefunded {
 		return intent, nil
 	}

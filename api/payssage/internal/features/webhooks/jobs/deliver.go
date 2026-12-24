@@ -38,6 +38,7 @@ func (DeliverWebhookArgs) Kind() string { return "webhook.deliver" }
 type DeliverWebhookWorker struct {
 	deliveries ports.WebhookDeliveryRepo
 	events     ports.WebhookEventRepo
+	intents    ports.IntentRepo
 	endpoints  ports.WebhookEndpointRepo
 	httpClient *resty.Client
 }
@@ -45,12 +46,14 @@ type DeliverWebhookWorker struct {
 func NewDeliverWebhookWorker(
 	deliveries ports.WebhookDeliveryRepo,
 	events ports.WebhookEventRepo,
+	intents ports.IntentRepo,
 	endpoints ports.WebhookEndpointRepo,
 	httpClient *resty.Client,
 ) *DeliverWebhookWorker {
 	return &DeliverWebhookWorker{
 		deliveries: deliveries,
 		events:     events,
+		intents:    intents,
 		endpoints:  endpoints,
 		httpClient: httpClient,
 	}
@@ -58,12 +61,18 @@ func NewDeliverWebhookWorker(
 
 // webhookEnvelope is the delivery body sent to tenant endpoints (D2): the
 // correlation key is the Payssage intent id — never a provider-specific id.
+// EventID is the same on every try and every endpoint, so an app can skip
+// repeats. OrderID is the app's own ID for the payment. Sandbox is always
+// sent: true means no money moved, so the app must not hand anything out.
 // `payload` carries the raw provider event payload. The signature covers the
 // envelope bytes, not the inner payload. `status_detail` is the normalized
 // outcome detail (models.IntentStatusDetail, e.g. "high_risk") when the
 // event failed/rejected — omitted otherwise.
 type webhookEnvelope struct {
+	EventID      uuid.UUID       `json:"event_id"`
 	IntentID     uuid.UUID       `json:"intent_id"`
+	OrderID      *string         `json:"order_id"`
+	Sandbox      bool            `json:"sandbox"`
 	WalletID     uuid.UUID       `json:"wallet_id"`
 	Provider     string          `json:"provider"`
 	ExternalID   string          `json:"external_id"`
@@ -72,9 +81,12 @@ type webhookEnvelope struct {
 	Payload      json.RawMessage `json:"payload"`
 }
 
-func buildEnvelope(event *models.WebhookEvent) ([]byte, error) {
+func buildEnvelope(event *models.WebhookEvent, intent *models.Intent) ([]byte, error) {
 	return json.Marshal(webhookEnvelope{
+		EventID:      event.ID,
 		IntentID:     event.IntentID,
+		OrderID:      intent.ExternalID,
+		Sandbox:      intent.Sandbox,
 		WalletID:     event.WalletID,
 		Provider:     event.Provider,
 		ExternalID:   event.ExternalID,
@@ -116,7 +128,12 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 		return nil
 	}
 
-	envelope, err := buildEnvelope(event)
+	intent, err := w.intents.GetByID(ctx, event.IntentID)
+	if err != nil {
+		return err // an event can't outlive its intent, so this is the database
+	}
+
+	envelope, err := buildEnvelope(event, intent)
 	if err != nil {
 		w.giveUp(ctx, delivery, 0, "", fmt.Sprintf("build envelope: %v", err))
 		return nil

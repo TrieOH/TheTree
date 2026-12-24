@@ -42,6 +42,7 @@ type world struct {
 	mp      *mercadopago.Server
 	app     *tenantApp
 	owner   uuid.UUID
+	shops   int64
 
 	mu    sync.Mutex
 	hooks []mercadopago.Webhook // sent by the fake, not delivered yet
@@ -185,7 +186,9 @@ func (w *world) newShop() shop {
 	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": uuid.New().String()}), http.StatusCreated)}
 	w.call("PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 500}).is(http.StatusNoContent)
 	w.listen(s.wallet)
-	s.seller = w.connect(s.wallet, 9000000002)
+	// Each shop has its own account: connecting one again kills its tokens.
+	w.shops++
+	s.seller = w.connect(s.wallet, 9000000001+w.shops)
 	return s
 }
 
@@ -331,3 +334,28 @@ func (j *testJobs) run(t *testing.T, delayed ...string) {
 }
 
 func (w *world) intentsRepo() *intents.Repo { return intents.NewRepo(sqlc.New(w.pool)) }
+
+func (w *world) runJob(job libjobs.Job) {
+	w.t.Helper()
+	err := w.jobs.Enqueue(w.t.Context(), job)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.jobs.run(w.t)
+}
+
+func (a *tenantApp) failing(on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.fail = on
+}
+
+// last is the newest event received.
+func (a *tenantApp) last() object {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.got) == 0 {
+		return nil
+	}
+	return a.got[len(a.got)-1]
+}

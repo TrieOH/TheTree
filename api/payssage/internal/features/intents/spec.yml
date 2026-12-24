@@ -141,10 +141,10 @@ paths:
         `checkout_provider_data`.
 
         Send your order's ID as `external_id` to retry safely: while the
-        wallet has a `pending`, `processing` or `succeeded` intent with
-        that ID, the checkout returns it instead of charging again. If
-        that intent has another seller, amount or currency, the answer
-        is `external-id-in-use`.
+        wallet has an open or `succeeded` intent with
+        that ID, the checkout returns it instead of charging again. The
+        same ID with another seller, amount or currency answers
+        `external-id-in-use`.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -175,6 +175,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Intent'
+
+  /wallets/{wallet_id}/orders/{order_id}:
+    get:
+      tags: [intents]
+      operationId: getOrder
+      summary: Get an order's payment intent
+      description: |
+        Finds a payment by your own order ID, the `external_id` of its
+        checkout. When the order has several attempts, this is the paid
+        one, else the open one, else the newest.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/OrderID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The requested intent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intent'
+
+  /wallets/{wallet_id}/orders/{order_id}/cancel:
+    post:
+      tags: [intents]
+      operationId: cancelOrder
+      summary: Cancel an order's payment intent
+      description: |
+        Cancels the order's payment, as in cancelling it by intent ID.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/OrderID'
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      responses:
+        '200':
+          description: Intent cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intent'
+
+  /wallets/{wallet_id}/orders/{order_id}/refund:
+    post:
+      tags: [intents]
+      operationId: refundOrder
+      summary: Refund an order's payment intent (full refund)
+      description: |
+        Fully refunds the order's payment, as in refunding it by intent
+        ID.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/OrderID'
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      responses:
+        '200':
+          description: Intent refunded (or refund initiated)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Intent'
+
 
   /testmode/intents/create:
     post:
@@ -311,6 +381,12 @@ components:
           type: [ object, "null" ]
           description: Caller-supplied metadata.
           additionalProperties: true
+        external_id:
+          type: string
+          description: Your own order ID. Left out when the checkout had none.
+        external_group:
+          type: string
+          description: Your own grouping key. Left out when the checkout had none.
         fee_bps:
           type: [ integer, "null" ]
           description: The wallet's fee when the payment was made. Null on payments from before it was recorded.
@@ -364,8 +440,10 @@ components:
           type: [ object, "null" ]
           additionalProperties: true
         external_id:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=200"
           type: [ string, "null" ]
-          description: Caller's order id (e.g. the univents purchase id). Counterparty id — never payssage's own.
+          description: Your own order ID. It's only a label, unique to this wallet, and it comes back in every webhook as `order_id`.
         external_group:
           type: [ string, "null" ]
           description: Caller's grouping key (e.g. the univents edition id). Counterparty id — never payssage's own.
@@ -478,15 +556,22 @@ components:
         slug: external-id-in-use
         status: 409
         title: External ID In Use
-        description: "The wallet has an open or paid intent with this external_id, for another seller, amount or currency."
+        description: "The wallet has an intent with this external_id, for another seller, amount or currency."
         error: ExternalIDInUseError
-        detail: 'intent {intent_id} already uses this external_id with another seller, amount or currency; cancel it first, or send a new external_id'
+        detail: 'intent {intent_id} already uses this external_id with another seller, amount or currency; send a new external_id'
       type: object
       required: [intent_id]
       properties:
         intent_id: { type: string, format: uuid, description: "The intent that uses the external_id." }
 
   parameters:
+    OrderID:
+      name: order_id
+      in: path
+      required: true
+      description: Your own order ID, sent as `external_id` at checkout.
+      schema:
+        type: string
     IntentID:
       name: intent_id
       in: path
