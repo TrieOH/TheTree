@@ -207,6 +207,9 @@ func (o *Operations) accept(ctx context.Context, caller *models.Identity, kind m
 		return nil, err
 	}
 	o.ObserveAcceptances(ctx, actor, recorded)
+	if kind == models.LegalProjectAgreement {
+		o.Verification.RefreshOwned(ctx, actor.ID)
+	}
 	return o.DB.GetLegalAcceptance(ctx, sqlc.GetLegalAcceptanceParams{ActorID: actor.ID, DocumentID: doc.ID})
 }
 

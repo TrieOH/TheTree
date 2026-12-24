@@ -715,8 +715,13 @@ func (o *Operations) signUp(ctx context.Context, account *providerAccount, proje
 	// The account and its external identity commit together: no
 	// half-registered actor.
 	var actor *models.Actor
+	var place sessiongate.Place
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
+		place, err = o.Gate.TakePlace(ctx, projectID)
+		if err != nil {
+			return err
+		}
 		actor, err = o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 			ProjectID:  projectID,
 			AuthMethod: models.AuthMethod(account.provider),
@@ -736,6 +741,7 @@ func (o *Operations) signUp(ctx context.Context, account *providerAccount, proje
 	event := audit.ByUser(models.AuditUserSignedUp, actor)
 	event.After = audit.Fields{"method": account.provider}
 	o.Audit.Observe(ctx, event)
+	place.Taken(ctx)
 	accounts.Verified(ctx, o.Invitations, actor)
 	return actor, nil
 }

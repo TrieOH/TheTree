@@ -256,6 +256,11 @@ components:
         - project.banned
         - project.unbanned
         - project.warned
+        - project.verified
+        - project.verification_lost
+        - project.support_email_confirmed
+        - project.data_protection_contact_set
+        - project.data_protection_contact_removed
         - report.received
         - report.handled
         - invitation.created

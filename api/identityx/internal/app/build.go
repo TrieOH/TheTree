@@ -30,6 +30,7 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
@@ -79,8 +80,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 		keysMgr, useTokens := newKeys(cfg, d, db, vault)
 
 		authzSvc := authz.New(db)
+		verificationOps := verification.New(verification.Deps{
+			DB: db, ActionTokens: actionTokens, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppName: cfg.AppName, AppURL: cfg.AppURL,
+		})
 		legalOps := legal_documents.New(legal_documents.Deps{
-			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
+			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Verification: verificationOps, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
 		})
 
 		// Jobs are served before keysMgr.Start: a key created or rotated at
@@ -90,7 +94,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
 			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog, Hasher: hasher,
-			Legal: legalOps, Jobs: d.Jobs, AppURL: cfg.AppURL, AppName: cfg.AppName,
+			Legal: legalOps, Verification: verificationOps, Jobs: d.Jobs, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		loaded, err := loadStartup(ctx, d.DB, keysMgr.SweepBefore())
@@ -106,7 +110,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		}
 
 		gate := sessiongate.New(sessiongate.Deps{
-			Projects: legalOps, DB: db, Hasher: hasher, Tokens: actionTokens, ContactEmail: cfg.ContactEmail,
+			Projects: legalOps, Limit: verificationOps, DB: db, Hasher: hasher, Tokens: actionTokens, ContactEmail: cfg.ContactEmail,
 		})
 		tokensMgr := tokens.NewManager(db, tokens.Config{
 			Issuer:     cfg.Issuer,
@@ -132,11 +136,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
 		transfersOps := transfers.New(transfers.Deps{
-			DB: db, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
+			DB: db, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx, Verification: verificationOps,
 		})
 		apiKeys := api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx})
 		ops := operations{
-			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog, Gate: gate}),
+			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog, Gate: gate, Tx: d.Tx}),
 			apiKeys:  apiKeys,
 			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
@@ -162,11 +166,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 			profiles:       profiles.New(profiles.Deps{DB: db, Schemas: schemas, Authz: authzSvc}),
 			projects: projects.New(projects.Deps{
 				Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Legal: legalOps, Transfers: transfersOps, Vault: vault, Tx: d.Tx, DNS: dns,
+				Verification: verificationOps,
 			}),
-			reports:   reports.New(reports.Deps{DB: db, Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey), Tx: d.Tx}),
-			transfers: transfersOps,
+			reports:      reports.New(reports.Deps{DB: db, Authz: authzSvc, Audit: auditLog, BotCheck: botcheck.New(cfg.TurnstileSecretKey), Tx: d.Tx}),
+			transfers:    transfersOps,
+			verification: verificationOps,
 		}
-		err = requireAudit(ops)
+		err = requireWiring(ops)
 		if err != nil {
 			return err
 		}
@@ -262,19 +268,21 @@ func checkLifetimes(cfg config.Config) error {
 	return nil
 }
 
-// requireAudit fails the boot when a feature that records has no audit log:
-// a nil one records nothing, so a forgotten line in Build would lose every
-// entry of that feature without a sign.
-func requireAudit(ops operations) error {
+// requireWiring fails the boot when a feature lacks what does nothing while
+// it's nil: the audit log, which would lose every entry of that feature
+// without a sign, or the verification, which wouldn't hear of its changes.
+func requireWiring(ops operations) error {
 	v := reflect.ValueOf(ops)
 	for i := range v.NumField() {
 		feature := v.Field(i)
 		if feature.IsNil() {
 			continue
 		}
-		log := feature.Elem().FieldByName("Audit")
-		if log.IsValid() && log.IsNil() {
-			return fmt.Errorf("the %s feature has no audit log: set Audit in its Deps", v.Type().Field(i).Name)
+		for _, name := range []string{"Audit", "Verification"} {
+			dep := feature.Elem().FieldByName(name)
+			if dep.IsValid() && dep.IsNil() {
+				return fmt.Errorf("the %s feature lacks %s: set it in its Deps", v.Type().Field(i).Name, name)
+			}
 		}
 	}
 	return nil

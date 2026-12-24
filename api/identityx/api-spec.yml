@@ -417,6 +417,17 @@ components:
           description: |
             Where the project's users can write to. The project's members see
             it; the public directory doesn't show it.
+        support_email_confirmed_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: |
+            When the support email was confirmed with the link sent to it.
+            Changing the address clears it.
+        data_protection_contact:
+          oneOf:
+            - $ref: '#/components/schemas/DataProtectionContact'
+            - type: 'null'
+          description: Whom to ask about the project's data. Public with its privacy policy.
         show_on_profile:
           type: boolean
           description: Whether a personal project is on its owner's public profile.
@@ -453,6 +464,22 @@ components:
         deleted_at:
           type: [ string, "null" ]
           format: date-time
+
+    DataProtectionContact:
+      x-go-type: models.DataProtectionContact
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: |
+        Whom a project's users ask about their data. Public with the project's
+        privacy policy. Mirrors `models.DataProtectionContact`.
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          description: Plain text. Never render it as HTML.
+        email:
+          type: string
 
     DomainRecord:
       x-go-type: models.DomainRecord

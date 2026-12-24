@@ -4,9 +4,11 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -17,6 +19,7 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -36,6 +39,8 @@ type Deps struct {
 	// Vault seals the tax id of whoever answers for a project.
 	Vault *crypto.Vault
 	DNS   domains.Resolver
+	// Verification hears of every change to what a project is verified by.
+	Verification *verification.Operations
 }
 
 type Operations struct{ Deps }
@@ -190,6 +195,9 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 		After:  publicFields(updated),
 	})
 	purgePublic(ctx, updated)
+	if in.SupportEmail != nil {
+		o.Verification.Refresh(ctx, updated.ID)
+	}
 	return updated, nil
 }
 
@@ -542,5 +550,7 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 	}
 
 	purgePublic(ctx, project)
+	// Its privacy policy stays public, without the contact.
+	httpcache.Purge(ctx, cachetags.LegalDocument(&project.ID, models.LegalPrivacyPolicy))
 	return nil
 }

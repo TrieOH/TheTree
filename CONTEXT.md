@@ -98,6 +98,18 @@ _Avoid_: blocked, suspended
 **Legal identity**:
 The legal name and tax id (CPF or CNPJ) of who answers for a project. Only the project's owner sees it, masked.
 
+**Verified project**:
+A project that meets every requirement: domain, terms, privacy policy, legal identity, support email, data protection contact and project agreement. Nobody approves it. A verified domain is only one of them.
+
+**User limit**:
+How many people a project that isn't verified takes, 50. Whoever has an account always signs in.
+
+**Grace**:
+The time a project goes without the user limit though it isn't verified: 60 days for the ones from before the limit, 30 when a verified one loses a requirement. A failing domain has a shorter one of its own.
+
+**Data protection contact**:
+Whom a project's users ask about their data. It's public with the project's privacy policy.
+
 **Ownership transfer**:
 A project, or an organization with projects, offered to a new owner. Nothing changes until they accept it, with the project agreement.
 

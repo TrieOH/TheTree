@@ -21,8 +21,10 @@ type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
 	Audit *audit.Log
-	// Gate refuses the email of a banned person. Nil lets everybody through.
+	// Gate refuses the email of a banned person, and one person too many in a
+	// project that isn't verified. Nil lets everybody through.
 	Gate *sessiongate.Gate
+	Tx   database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -61,7 +63,7 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		}
 	}
 
-	created, err := o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+	created, place, err := o.register(ctx, sqlc.RegisterActorParams{
 		ProjectID:  payload.ProjectID,
 		AuthMethod: payload.AuthMethod,
 		Email:      payload.Email,
@@ -71,6 +73,7 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 	if err != nil {
 		return nil, err
 	}
+	place.Taken(ctx)
 	o.Audit.Observe(ctx, audit.Event{
 		Action:    models.AuditUserCreated,
 		Target:    &created.ID,
@@ -78,6 +81,25 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		After:     audit.Fields{"type": created.Type, "method": created.AuthMethod},
 	})
 	return created, nil
+}
+
+// register creates the account. A person takes one of the project's places;
+// services and machines don't.
+func (o *Operations) register(ctx context.Context, actor sqlc.RegisterActorParams) (created *models.Actor, place sessiongate.Place, err error) {
+	if actor.Type != models.HumanActorType {
+		created, err = o.DB.RegisterActor(ctx, actor)
+		return created, place, err
+	}
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		place, err = o.Gate.TakePlace(ctx, actor.ProjectID)
+		if err != nil {
+			return err
+		}
+		created, err = o.DB.RegisterActor(ctx, actor)
+		return err
+	})
+	return created, place, err
 }
 
 func (o *Operations) GetActorByEmail(ctx context.Context, caller *models.Identity, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {

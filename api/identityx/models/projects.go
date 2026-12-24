@@ -19,6 +19,13 @@ type Project struct {
 	// SupportEmail is where the project's users can write to. Its members
 	// see it; the directory doesn't show it.
 	SupportEmail *string `json:"support_email"`
+	// SupportEmailConfirmedAt is when somebody who reads that address said so
+	// with the link sent to it. Another address starts without.
+	SupportEmailConfirmedAt *time.Time `json:"support_email_confirmed_at"`
+	// DataProtectionContact is public with the project's privacy policy.
+	DataProtectionContact *DataProtectionContact `db:",optional" json:"data_protection_contact"`
+	DataProtectionName    *string                `json:"-"`
+	DataProtectionEmail   *string                `json:"-"`
 	// ShowOnProfile puts a personal project on its owner's public profile.
 	ShowOnProfile    bool       `json:"show_on_profile"`
 	Domain           *string    `json:"domain"`
@@ -53,8 +60,12 @@ func ChallengeRecord(domain, token string) DomainRecord {
 	return DomainRecord{Type: "TXT", Name: domainRecordPrefix + domain, Value: domainValuePrefix + token}
 }
 
-// Derive fills the DNS record of a project that has a domain to prove.
+// Derive fills the DNS record of a project that has a domain to prove, and
+// the contact of one that has it.
 func (p *Project) Derive() {
+	if p.DataProtectionName != nil && p.DataProtectionEmail != nil {
+		p.DataProtectionContact = &DataProtectionContact{Name: *p.DataProtectionName, Email: *p.DataProtectionEmail}
+	}
 	if p.Domain != nil && p.DomainToken != nil {
 		p.DomainRecord = new(ChallengeRecord(*p.Domain, *p.DomainToken))
 	}
@@ -176,8 +187,8 @@ type ListedProject struct {
 	LogoURL     *string   `json:"logo_url"`
 	// Domain is nil unless it's verified.
 	Domain *string `json:"domain"`
-	// Verified is about the project, not its domain. No project is yet.
-	Verified bool `db:",optional" json:"verified"`
+	// Verified is about the project, not its domain (ADR-0034).
+	Verified bool `json:"verified"`
 }
 
 // ListedProjectPage is a project's own page in the directory. The two paths

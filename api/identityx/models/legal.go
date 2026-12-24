@@ -130,6 +130,10 @@ type LegalDocument struct {
 	LegalDocumentVersion
 
 	Content string `json:"content"`
+	// DataProtectionContact is whom to ask about the project's data today. It
+	// comes with every version of a project's privacy policy, and with nothing
+	// else.
+	DataProtectionContact *DataProtectionContact `db:",optional" json:"data_protection_contact,omitempty"`
 }
 
 // LegalAcceptanceSource is how a version was accepted. Each is an explicit

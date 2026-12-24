@@ -51,6 +51,7 @@ overrides:
       - { column: "project_profile_schemas.scope", go_type: { import: "IdentityX/models", type: "ProfileSchemaScope" } }
       - { column: "project_reports.reason", go_type: { import: "IdentityX/models", type: "ReportReason" } }
       - { column: "project_reports.status", go_type: { import: "IdentityX/models", type: "ReportStatus" } }
+      - { column: "project_verifications.grace_reason", go_type: { import: "IdentityX/models", type: "GraceReason", pointer: true } }
       - { column: "profiles.visibility", go_type: { import: "IdentityX/models", type: "ProfileVisibility" } }
 
 sql:

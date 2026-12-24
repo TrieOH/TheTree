@@ -63,22 +63,29 @@ func (d Deps) recheckDomain(ctx context.Context, clock func() time.Time, p *mode
 			slog.String("project_id", p.ID.String()),
 			slog.String("domain", *p.Domain),
 		)
-		return d.unverify(audit.AsSystem(ctx), p)
+		return d.unverify(audit.AsSystem(ctx), p, failedAt)
 	}
 	return d.DB.RecordProjectDomainCheck(ctx, sqlc.RecordProjectDomainCheckParams{ID: p.ID, CheckedAt: &now, CheckFailedAt: &failedAt})
 }
 
-func (d Deps) unverify(ctx context.Context, p *models.Project) error {
+// unverify ends the domain's own grace. The project's, if it was verified,
+// counts from when the domain started to fail, so that the two don't add up.
+func (d Deps) unverify(ctx context.Context, p *models.Project, failedAt time.Time) error {
 	err := d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := d.DB.UnverifyProjectDomain(ctx, p.ID)
 		if err != nil {
 			return err
 		}
-		return d.Audit.Record(ctx, audit.Event{
+		err = d.Audit.Record(ctx, audit.Event{
 			Action: models.AuditProjectDomainUnverified,
 			Target: &p.ID,
 			Before: audit.Fields{"domain": p.Domain},
 		})
+		if err != nil {
+			return err
+		}
+		_, err = d.Verification.RefreshIn(ctx, p.ID, &failedAt)
+		return err
 	})
 	if err != nil {
 		return err

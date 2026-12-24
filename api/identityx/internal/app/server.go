@@ -17,6 +17,7 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
 )
 
 // operations is every feature's operations. Build fills all of it; the
@@ -38,6 +39,7 @@ type operations struct {
 	projects       *projects.Operations
 	reports        *reports.Operations
 	transfers      *transfers.Operations
+	verification   *verification.Operations
 }
 
 // serverFrom builds the server from ops; a nil field gives handlers that
@@ -60,5 +62,6 @@ func serverFrom(ops operations) *server {
 		projects.NewHandlers(ops.projects),
 		reports.NewHandlers(ops.reports),
 		transfers.NewHandlers(ops.transfers),
+		verification.NewHandlers(ops.verification),
 	)
 }

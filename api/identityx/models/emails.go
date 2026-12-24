@@ -58,6 +58,9 @@ type ActionTokenPurpose string
 const (
 	EmailVerifyActionTokenPurpose   ActionTokenPurpose = "email_verify"
 	PasswordResetActionTokenPurpose ActionTokenPurpose = "password_reset"
+	// SupportEmailConfirmActionTokenPurpose is the link that confirms a
+	// project's support email. Its token names the project and the address.
+	SupportEmailConfirmActionTokenPurpose ActionTokenPurpose = "support_email_confirm"
 	// DataAccessActionTokenPurpose is the token a closed project's account
 	// takes its data and leaves with (internal/sessiongate). It's never
 	// stored: it works more than once until it expires.
@@ -83,4 +86,6 @@ type ActionTokenClaims struct {
 
 	Purpose   string     `json:"purpose"`
 	ProjectID *uuid.UUID `json:"project_id,omitempty"`
+	// Email is the address a support_email_confirm token was sent to.
+	Email string `json:"email,omitempty"`
 }

@@ -62,6 +62,12 @@ const (
 	AuditProjectUnbanned          AuditAction = "project.unbanned"
 	AuditProjectWarned            AuditAction = "project.warned"
 
+	AuditProjectVerified                     AuditAction = "project.verified"
+	AuditProjectVerificationLost             AuditAction = "project.verification_lost"
+	AuditProjectSupportEmailConfirmed        AuditAction = "project.support_email_confirmed"
+	AuditProjectDataProtectionContactSet     AuditAction = "project.data_protection_contact_set"
+	AuditProjectDataProtectionContactRemoved AuditAction = "project.data_protection_contact_removed"
+
 	AuditReportReceived AuditAction = "report.received"
 	AuditReportHandled  AuditAction = "report.handled"
 

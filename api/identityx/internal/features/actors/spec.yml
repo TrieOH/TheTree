@@ -66,6 +66,8 @@ paths:
         project identities — e.g. a workspace API key holder creating a
         service actor). The authenticated actor must be a platform-level
         client. The email of a user banned from the project stays taken.
+        A `human` needs a place like a sign-up does: a project that isn't
+        verified and is full answers 403 sign-ups-closed.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -81,7 +83,7 @@ paths:
               auth_method: api_key
               type: service
               email: checkout@example.com
-      x-problems: [password-only-for-humans, insufficient-role, not-found, email-taken-for-scope]
+      x-problems: [password-only-for-humans, insufficient-role, not-found, email-taken-for-scope, sign-ups-closed]
       responses:
         '201':
           description: Actor created

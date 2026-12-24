@@ -249,6 +249,7 @@ func (o *Operations) publishDraft(ctx context.Context, projectID uuid.UUID, kind
 		return err
 	}
 	o.purgeLater(ctx, cachetags.LegalDocument(&projectID, kind))
+	o.Verification.Refresh(ctx, projectID)
 	return nil
 }
 

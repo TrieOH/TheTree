@@ -17,6 +17,7 @@ import (
 	"IdentityX/internal/features/moderation"
 	"IdentityX/internal/features/reports"
 	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
@@ -38,6 +39,9 @@ const (
 	CleanupAuditLog         = "cleanup_audit_log"
 	CleanupLegalAcceptances = "cleanup_legal_acceptances"
 	CleanupModeration       = "cleanup_moderation"
+	// CheckVerifications starts graces, reminds owners of the ones that end
+	// soon, and warns those whose project is filling up.
+	CheckVerifications = "verifications.check"
 	// LegalDaily publishes scheduled drafts, writes the reminders that are
 	// due, and resumes unfinished notices.
 	LegalDaily             = "legal_documents.daily"
@@ -61,10 +65,11 @@ type Deps struct {
 	Audit        *audit.Log
 	Hasher       *keyedhash.Hasher
 	Legal        *legal_documents.Operations
+	Verification *verification.Operations
 	// Jobs queues the rest of a legal notice, which goes out in batches, and
 	// purges the edge cache after a job changed something public.
 	Jobs libjobs.DelayedEnqueuer
-	// AppName and AppURL name the platform on its own documents\' notices.
+	// AppName and AppURL name the platform on its own documents' notices.
 	AppName string
 	AppURL  string
 }
@@ -80,6 +85,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, CleanupAuditLog, func(ctx context.Context, _ none) error { return cleanupAuditLog(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, CleanupLegalAcceptances, func(ctx context.Context, _ none) error { return cleanupLegalAcceptances(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, CleanupModeration, func(ctx context.Context, _ none) error { return cleanupModeration(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, CheckVerifications, func(ctx context.Context, _ none) error { return d.Verification.RunDaily(audit.AsSystem(ctx)) })
 	libjobs.RegisterFunc(reg, LegalDaily, func(ctx context.Context, _ none) error { return d.Legal.RunDaily(ctx) })
 	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, d.purgeDeactivatedActors)
 	// Boot provisions every scope's keys too; this keeps them fresh while the
@@ -107,6 +113,20 @@ func Registry(d Deps) *libjobs.Registry {
 		}
 		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
 	})
+	libjobs.Register(reg, func(ctx context.Context, args emails.SendVerificationEmailArgs) error {
+		subject, body, err := emails.RenderVerification(args)
+		if err != nil {
+			return err
+		}
+		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
+	})
+	libjobs.Register(reg, func(ctx context.Context, args emails.SendSupportEmailConfirmationArgs) error {
+		subject, body, err := emails.RenderSupportEmailConfirmation(args)
+		if err != nil {
+			return err
+		}
+		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
+	})
 	libjobs.Register(reg, func(ctx context.Context, args emails.SendInvitationEmailArgs) error {
 		subject, body, err := emails.RenderInvitation(args)
 		if err != nil {
@@ -125,6 +145,10 @@ const DomainRecheckInterval = 24 * time.Hour
 // and reminders written. Both are counted in days, and the Worker's cron
 // fires as a day starts in Brasilia.
 const LegalDailyInterval = 24 * time.Hour
+
+// VerificationInterval is how often every project's verification is looked at
+// again. Graces are counted in days.
+const VerificationInterval = 24 * time.Hour
 
 // CleanupInterval is the shared daily maintenance cadence (sweeps, invitation
 // expiry, LGPD purge). Running daily keeps the Cloudflare container asleep the
@@ -148,6 +172,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: libjobs.New(CleanupModeration, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(PurgeDeactivatedActors, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(LegalDaily, nil), Every: LegalDailyInterval, RunOnStart: true},
+		{Job: libjobs.New(CheckVerifications, nil), Every: VerificationInterval, RunOnStart: true},
 		{Job: libjobs.New(RotateKeys, nil), Every: rotateKeysEvery, RunOnStart: false},
 		{Job: libjobs.New(RecheckDomains, nil), Every: DomainRecheckInterval, RunOnStart: false},
 	}

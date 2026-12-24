@@ -33,7 +33,7 @@ func (f *unifiedFixture) platformAdmin(t *testing.T, email string, role models.P
 // runJob runs one of the periodic jobs.
 func (f *unifiedFixture) runJob(t *testing.T, name string) error {
 	t.Helper()
-	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher}).Dispatch(t.Context(), libjobs.Envelope{Kind: name})
+	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher, Verification: f.verifications}).Dispatch(t.Context(), libjobs.Envelope{Kind: name})
 }
 
 func (f *unifiedFixture) want(t *testing.T, method, path, bearer, body string, status int, contains string) *httptest.ResponseRecorder {

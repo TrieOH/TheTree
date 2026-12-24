@@ -12,6 +12,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
+	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -48,6 +49,10 @@ type Deps struct {
 	// blocks who hasn't accepted a major in effect. While it's off, notices
 	// still go out and a tick that is sent is still checked and recorded.
 	Required bool
+	// Verification hears of what a project is verified by: its documents, and
+	// the agreement its owner accepts. It also has the contact that a
+	// project's privacy policy shows.
+	Verification *verification.Operations
 }
 
 type Operations struct{ Deps }
@@ -85,6 +90,10 @@ func (o *Operations) current(ctx context.Context, kind models.LegalDocumentKind,
 		return nil, err
 	}
 	doc, err := o.DB.GetCurrentLegalDocument(ctx, sqlc.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID})
+	if err != nil {
+		return nil, err
+	}
+	err = o.addContact(ctx, doc)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +139,24 @@ func (o *Operations) version(ctx context.Context, kind models.LegalDocumentKind,
 	if err != nil {
 		return nil, err
 	}
+	err = o.addContact(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
 	httpcache.Tag(ctx, cachetags.LegalDocument(projectID, kind))
 	return doc, nil
+}
+
+// addContact puts whom to ask about the project's data next to its privacy
+// policy. It isn't part of the version, whose text never changes: every
+// version shows today's contact.
+func (o *Operations) addContact(ctx context.Context, doc *models.LegalDocument) error {
+	if doc.ProjectID == nil || doc.Kind != models.LegalPrivacyPolicy {
+		return nil
+	}
+	var err error
+	doc.DataProtectionContact, err = o.Verification.PublicContact(ctx, *doc.ProjectID)
+	return err
 }
 
 func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string) (*models.LegalDocument, error) {
@@ -200,6 +225,7 @@ func (o *Operations) PublishProjectLegalDocument(ctx context.Context, caller *mo
 	if in.Change == models.LegalMajor {
 		o.sendNotice(ctx, published.ID, models.LegalAnnouncement)
 	}
+	o.Verification.Refresh(ctx, in.ProjectID)
 	return published, nil
 }
 
@@ -466,6 +492,9 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.LegalDocument(projectID, kind))
+	if projectID != nil {
+		o.Verification.Refresh(ctx, *projectID)
+	}
 	return doc, nil
 }
 
