@@ -6,6 +6,10 @@ is owner/project, like alice/shop.
 An environment is one place that app runs, like dev or prod. Each has its own
 secrets, so dev and prod can have a different DATABASE_URL.
 
+Create one:
+  wspr create project shop
+  wspr create env dev
+
 Commands work on the project and environment in use, so you don't have to type
 them every time.
 

@@ -50,6 +50,9 @@ To start, log in:
 
 On your own server:
   wspr profile add
+
+To read short guides:
+  wspr docs
 `
 
 const another = `
@@ -210,9 +213,9 @@ func (a *app) help(command string) error {
 	text, ok := details[command]
 	if !ok {
 		text = usage
-	}
-	if a.loggedOut() && command != "profile" && command != "docs" {
-		text, command = welcome, ""
+		if a.loggedOut() {
+			text, command = welcome, ""
+		}
 	}
 	switch command {
 	case "get", "set", "unset", "import":
@@ -272,6 +275,8 @@ func (a *app) obey(ctx context.Context, args []string) error {
 	}
 	if _, known := details[command]; known {
 		a.log.started(command)
+	} else if command == "help" || command == "-h" || command == "--help" {
+		a.log.started("help")
 	} else {
 		a.log.started("an unknown command")
 	}

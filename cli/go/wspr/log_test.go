@@ -73,6 +73,9 @@ func TestNothingPrivateIsLogged(t *testing.T) {
 	require.Contains(t, log, "changing secrets: 1 to save, 0 to remove")
 	require.Contains(t, log, "failed after ")
 	require.Contains(t, said.String(), "profile test ("+r.url+"), in use")
+
+	r.must()
+	require.Contains(t, r.log(), ": help\n")
 }
 
 func TestVerboseAnywhereButTheCommandItRuns(t *testing.T) {

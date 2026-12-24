@@ -11,6 +11,7 @@ import (
 
 	"wspr/internal/config"
 	"wspr/internal/features/admin"
+	"wspr/internal/names"
 	"wspr/internal/problems"
 	"wspr/internal/sqlc"
 
@@ -38,7 +39,11 @@ func runAdmin(ctx context.Context, args []string) error {
 	defer database.CloseDB(pool)
 	ops := admin.New(admin.Deps{Admin: admin.NewRepo(sqlc.New(pool)), Tx: database.NewPGXTxRunner(pool)})
 
-	in := prompter{in: bufio.NewReader(os.Stdin)}
+	in := prompter{
+		in:          bufio.NewReader(os.Stdin),
+		out:         os.Stderr,
+		interactive: term.IsTerminal(int(os.Stdin.Fd())),
+	}
 	if args[0] == "reset-password" {
 		password, err := in.newPassword()
 		if err != nil {
@@ -52,11 +57,11 @@ func runAdmin(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	email, err := in.line("Email: ")
+	email, err := in.askUntil("Email: ", admin.CheckEmail)
 	if err != nil {
 		return err
 	}
-	handle, err := in.line("Handle (your projects will be <handle>/<project>): ")
+	handle, err := in.askUntil("Handle (your projects will be <handle>/<project>): ", names.CheckHandle)
 	if err != nil {
 		return err
 	}
@@ -75,11 +80,20 @@ func runAdmin(ctx context.Context, args []string) error {
 // prompter asks on a terminal. With piped input it reads one answer per
 // line, in the order they're asked.
 type prompter struct {
-	in *bufio.Reader
+	in          *bufio.Reader
+	out         io.Writer
+	interactive bool
+}
+
+func (p prompter) writer() io.Writer {
+	if p.out != nil {
+		return p.out
+	}
+	return os.Stderr
 }
 
 func (p prompter) line(label string) (string, error) {
-	fmt.Fprint(os.Stderr, label)
+	_, _ = fmt.Fprint(p.writer(), label)
 	text, err := p.in.ReadString('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || text == "") {
 		return "", fmt.Errorf("reading the answer: %w", err)
@@ -87,28 +101,60 @@ func (p prompter) line(label string) (string, error) {
 	return strings.TrimRight(text, "\r\n"), nil
 }
 
+func (p prompter) askUntil(label string, check func(string) error) (string, error) {
+	for {
+		value, err := p.line(label)
+		if err != nil {
+			return "", err
+		}
+		err = check(value)
+		if err == nil {
+			return value, nil
+		}
+		if !p.interactive {
+			return "", err
+		}
+		_, _ = fmt.Fprintln(p.writer(), err)
+	}
+}
+
 func (p prompter) password(label string) (string, error) {
 	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
+	if !p.interactive || !term.IsTerminal(fd) {
 		return p.line(label)
 	}
-	fmt.Fprint(os.Stderr, label)
+	_, _ = fmt.Fprint(p.writer(), label)
 	text, err := term.ReadPassword(fd)
-	fmt.Fprintln(os.Stderr)
+	_, _ = fmt.Fprintln(p.writer())
 	return string(text), err
 }
 
 func (p prompter) newPassword() (string, error) {
-	password, err := p.password("Password: ")
-	if err != nil {
-		return "", err
+	label := fmt.Sprintf("Password (at least %d characters): ", admin.MinPasswordLength)
+	for {
+		password, err := p.password(label)
+		if err != nil {
+			return "", err
+		}
+		err = admin.CheckPassword(password)
+		if err != nil {
+			if !p.interactive {
+				return "", err
+			}
+			_, _ = fmt.Fprintln(p.writer(), err)
+			continue
+		}
+		again, err := p.password("Password again: ")
+		if err != nil {
+			return "", err
+		}
+		if password != again {
+			if !p.interactive {
+				return "", errPasswordsDiffer
+			}
+			_, _ = fmt.Fprintln(p.writer(), errPasswordsDiffer)
+			continue
+		}
+		return password, nil
 	}
-	again, err := p.password("Password again: ")
-	if err != nil {
-		return "", err
-	}
-	if password != again {
-		return "", errPasswordsDiffer
-	}
-	return password, nil
 }

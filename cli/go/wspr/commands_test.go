@@ -195,9 +195,12 @@ func TestRegisterIsNotThereYet(t *testing.T) {
 
 func TestLoggedOutThereIsOnlyTheLogin(t *testing.T) {
 	r := newRig(t, full())
-	for _, args := range [][]string{{}, {"help"}, {"--help"}, {"set", "--help"}, {"help", "set"}, {"run"}} {
+	for _, args := range [][]string{{}, {"help"}, {"--help"}} {
 		require.Equal(t, welcome, r.must(args...), args)
 	}
+	require.Contains(t, r.must("set", "--help"), "\n  wspr set ")
+	require.Contains(t, r.must("help", "set"), "\n  wspr set ")
+	require.Contains(t, r.must("run"), "\n  wspr run ")
 	for _, args := range [][]string{{"list"}, {"set", "A=1"}, {"set"}, {"status"}, {"use"}, {"run", "true"}} {
 		_, err := r.wspr("", args...)
 		require.ErrorIs(t, err, errLoggedOut, args)

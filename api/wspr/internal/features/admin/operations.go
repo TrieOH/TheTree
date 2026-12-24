@@ -23,7 +23,7 @@ import (
 const (
 	tokenPrefix       = "wspr_adm_" //nolint:gosec // the prefix every token starts with, not a token
 	sessionLifetime   = 7 * 24 * time.Hour
-	minPasswordLength = 12
+	MinPasswordLength = 12
 )
 
 type Deps struct {
@@ -54,10 +54,11 @@ func (o *Operations) Create(ctx context.Context, handle, email, password string)
 	if err != nil {
 		return nil, err
 	}
-	email = normalizeEmail(email)
-	if !strings.Contains(email, "@") {
-		return nil, errs.ErrInvalidEmail
+	err = CheckEmail(email)
+	if err != nil {
+		return nil, err
 	}
+	email = normalizeEmail(email)
 	hash, err := hashPassword(password)
 	if err != nil {
 		return nil, err
@@ -157,9 +158,24 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
+func CheckEmail(email string) error {
+	if !strings.Contains(normalizeEmail(email), "@") {
+		return errs.ErrInvalidEmail
+	}
+	return nil
+}
+
+func CheckPassword(password string) error {
+	if utf8.RuneCountInString(password) < MinPasswordLength {
+		return errs.ErrPasswordTooShort
+	}
+	return nil
+}
+
 func hashPassword(password string) (string, error) {
-	if utf8.RuneCountInString(password) < minPasswordLength {
-		return "", errs.ErrPasswordTooShort
+	err := CheckPassword(password)
+	if err != nil {
+		return "", err
 	}
 	return crypto.Hash(password, crypto.Default)
 }
