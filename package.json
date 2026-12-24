@@ -4,7 +4,7 @@
   "packageManager": "bun@1.5.0",
   "scripts": {
     "identityx": "bun run --filter identityx",
-    "informd": "bun run --filter informd-solid",
+    "informd": "bun run --filter informd",
     "payssage": "bun run --filter payssage",
     "univents": "bun run --filter univents",
     "dev": "bun run --filter '*' dev",
