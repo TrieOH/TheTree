@@ -27,6 +27,9 @@ const (
 	HighRisk  Outcome = "high_risk"
 	WrongCode Outcome = "wrong_code"
 	Expired   Outcome = "expired"
+	Disputed  Outcome = "disputed"
+	Won       Outcome = "dispute_won"
+	Lost      Outcome = "dispute_lost"
 	Challenge Outcome = "challenge" // the buyer's bank wants them to confirm
 )
 
@@ -40,6 +43,11 @@ var outcomes = map[Outcome][2]string{
 	// Production answered "high risk" to a wrong security code.
 	WrongCode: {"rejected", "cc_rejected_high_risk"},
 	Expired:   {"cancelled", "expired"},
+	// Not recorded: MercadoPago's test side can't cause a dispute. These are
+	// from its docs, and easy to change here.
+	Disputed:  {"charged_back", "in_process"},
+	Won:       {"charged_back", "reimbursed"},
+	Lost:      {"charged_back", "settled"},
 	Challenge: {"pending", "pending_challenge"},
 }
 

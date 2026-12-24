@@ -121,13 +121,11 @@ func (p *Provider) NormalizeStatus(status string) models.IntentStatus {
 		return models.IntentStatusRejected
 	case "cancelled":
 		return models.IntentStatusCancelled
-	case "refunded", "charged_back":
+	case "refunded":
 		return models.IntentStatusRefunded
-	case "partially_refunded":
-		// A partial refund (e.g. initiated from the MP panel) still means the
-		// order is being reversed — treat it as refunded rather than falling
-		// through to pending (which would re-trigger pending-race logic).
-		return models.IntentStatusRefunded
+	case "partially_refunded", "charged_back":
+		// Still a sale. A dispute only undoes it once it's lost (disputeOf).
+		return models.IntentStatusSucceeded
 	default:
 		return models.IntentStatusPending
 	}

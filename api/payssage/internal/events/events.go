@@ -56,6 +56,15 @@ func Refund(intent *models.Intent, refund *models.Refund) models.WebhookEvent {
 	}
 }
 
+// Dispute is dispute.opened, dispute.won or dispute.lost, with the dispute as
+// the payload.
+func Dispute(intent *models.Intent, dispute *models.Dispute) models.WebhookEvent {
+	return models.WebhookEvent{
+		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: dispute.ID.String(),
+		EventType: "dispute." + string(dispute.Status), Payload: asJSON(dispute),
+	}
+}
+
 func asJSON(v any) json.RawMessage {
 	raw, err := json.Marshal(v)
 	if err != nil {

@@ -334,6 +334,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/Refund'
 
+  /intents/{intent_id}/disputes:
+    get:
+      tags: [intents]
+      operationId: listDisputes
+      summary: List a payment's disputes
+      description: |
+        Buyers who asked their bank for the money back. The seller answers
+        on the provider's own site.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IntentID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The payment's disputes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Dispute'
+
   /testmode/intents/create:
     post:
       tags: [testmode]
@@ -403,10 +431,12 @@ components:
       x-go-type-import:
         path: payssage/models
       type: string
-      enum: [pending, processing, in_review, succeeded, cancelled, rejected, failed, refunded]
+      enum: [pending, processing, in_review, succeeded, cancelled, rejected, failed, refunded, charged_back]
       description: |
         `in_review` is a card held for review by the provider. The final
         answer comes later, so the buyer must wait and not pay again.
+        `charged_back` is a dispute the seller lost. A payment under
+        dispute stays `succeeded` until then.
 
     PaymentMethod:
       x-go-type: models.PaymentMethod
@@ -610,6 +640,39 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RefundItem'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Dispute:
+      x-go-type: models.Dispute
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [id, intent_id, provider_dispute_id, amount_cents, status, reason, created_at, updated_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        intent_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        provider_dispute_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [opened, won, lost]
+        reason:
+          type: string
+          description: The provider's own word for it.
+        respond_by:
+          type: [ string, "null" ]
+          format: date-time
+          description: When the seller has to answer by, if the provider says.
         created_at:
           type: string
           format: date-time

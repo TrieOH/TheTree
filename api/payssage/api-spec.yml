@@ -94,6 +94,10 @@ info:
     |---|---|
     | `payment.<status>` | The payment got that status. See `IntentStatus` |
     | `refund.succeeded`, `refund.failed` | A refund ended. `payload` is the refund, as in the API |
+    | `dispute.opened`, `dispute.won`, `dispute.lost` | A buyer disputed the payment, and how it ended. `payload` is the dispute |
+
+    A disputed payment stays `succeeded` until the dispute is lost, and
+    then becomes `charged_back`.
 
     A payment only becomes `refunded` when all of it was given back.
 

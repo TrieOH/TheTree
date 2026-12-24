@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"uuid"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	libconfig "github.com/TrieOH/ts/kit/config"
@@ -28,6 +29,8 @@ type Config struct {
 	// Univents moves to a wallet key. Required, so a deploy can't cut
 	// Univents off by forgetting it.
 	UniventsKeySHA256 string `env:"UNIVENTS_KEY_SHA256,required"`
+	// UniventsWalletID is the wallet that still gets what only Univents needs.
+	UniventsWalletID uuid.UUID `env:"UNIVENTS_WALLET_ID"`
 
 	// TestMode is about the whole server, for local development, CI and
 	// tests: every provider address is a fake, and the /testmode routes are

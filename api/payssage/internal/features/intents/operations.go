@@ -30,9 +30,11 @@ type Deps struct {
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
 	TestMode   bool
-	Tx         database.TxRunner
-	Events     *events.Emitter
-	Jobs       libjobs.DelayedEnqueuer
+	// UniventsWalletID gets the events Univents knows, until its rework.
+	UniventsWalletID uuid.UUID
+	Tx               database.TxRunner
+	Events           *events.Emitter
+	Jobs             libjobs.DelayedEnqueuer
 }
 
 type Operations struct{ Deps }

@@ -90,6 +90,8 @@
 		"CORS_ALLOWED_HEADERS": "Content-Type,X-Request-ID,Authorization,X-API-KEY,refresh_token",
 		"PROFILE_PORT": "6062",
 		"TEST_MODE": "false",
+		// The same as PAYSSAGE_WALLET_ID in api/univents/cloudflare/wrangler.jsonc.
+		"UNIVENTS_WALLET_ID": "01a00289-1927-7daf-bba1-6e8c36602b76",
 		"IDENTITY_X_URL": "https://api.identityx.trieoh.com",
 		"IDENTITY_X_PROJECT_ID": "01a0026c-f093-7f7d-b751-a54a7d9b42d0",
 		"MP_REDIRECT_URI": "https://payssage.trieoh.com/callback/mercadopago",

@@ -251,8 +251,8 @@ func (o *Operations) confirmRefund(ctx context.Context, intent *models.Intent, r
 	return done, err
 }
 
-// Settle saves what the provider said about a payment, with the refunds it
-// lists, and tells the app what's new. Everything that reads a payment ends
+// Settle saves what the provider said about a payment, with its refunds and
+// disputes, and tells the app what's new. Everything that reads a payment ends
 // here, so it doesn't matter who learns first.
 func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error) {
 	var updated *models.Intent
@@ -265,6 +265,10 @@ func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload 
 		err = o.recordRefunds(ctx, intent, &outbox)
 		if err != nil {
 			return events.Internal("record refunds", err)
+		}
+		err = o.recordDispute(ctx, intent, &outbox)
+		if err != nil {
+			return events.Internal("record dispute", err)
 		}
 		updated, err = o.Intents.SumRefunds(ctx, intent.ID)
 		if err != nil {

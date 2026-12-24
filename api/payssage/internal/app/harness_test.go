@@ -40,14 +40,15 @@ import (
 // MercadoPago and to an app that receives its webhooks. Nothing in Payssage
 // is replaced: only what's outside of it.
 type world struct {
-	t       *testing.T
-	pool    *pgxpool.Pool
-	handler http.Handler
-	jobs    *testJobs
-	mp      *mercadopago.Server
-	app     *tenantApp
-	owner   uuid.UUID
-	shops   int64
+	t        *testing.T
+	pool     *pgxpool.Pool
+	handler  http.Handler
+	jobs     *testJobs
+	mp       *mercadopago.Server
+	app      *tenantApp
+	owner    uuid.UUID
+	univents uuid.UUID // the wallet that gets Univents' events
+	shops    int64
 
 	mu    sync.Mutex
 	hooks []mercadopago.Webhook // sent by the fake, not delivered yet
@@ -64,7 +65,7 @@ func newWorld(t *testing.T) *world {
 	httpserver.UseProblems(problems.Mapper(errmap.Problem), "http://payssage.test")
 	httpserver.UseOperationProblems(ops, true)
 
-	w := &world{t: t, pool: pool, jobs: &testJobs{}, owner: uuid.NewV7(), app: newTenantApp(t)}
+	w := &world{t: t, pool: pool, jobs: &testJobs{}, owner: uuid.NewV7(), univents: uuid.NewV7(), app: newTenantApp(t)}
 	w.mp = mercadopago.New(mercadopago.App{
 		ClientID: "app", ClientSecret: "app-secret", WebhookURL: "/webhooks/mercadopago", WebhookSecret: "hook-secret",
 	})
@@ -83,6 +84,7 @@ func newWorld(t *testing.T) *world {
 	cfg := config.Config{
 		AppName: "payssage", APIURL: "http://payssage.test", Port: port,
 		EncryptionKey:     strings.Repeat("ab", 32),
+		UniventsWalletID:  w.univents,
 		UniventsKeySHA256: hex.EncodeToString(univents[:]),
 		TestMode:          true, WebhookTrustedHosts: "127.0.0.1",
 		MpClientID: "app", MpClientSecret: "app-secret", MpAccessToken: "unused", MpWebhookSecret: "hook-secret",
@@ -208,12 +210,9 @@ func (w *world) newShop() shop {
 }
 
 // listen registers the tenant app's webhook endpoint on a wallet.
-func (w *world) listen(wallet string) string {
+func (w *world) listen(wallet string) {
 	w.t.Helper()
-	var endpoint struct{ ID, Secret string }
-	w.call("POST", "/wallets/"+wallet+"/webhooks/endpoints", object{"name": "app", "url": w.app.url}).
-		into(http.StatusCreated, &endpoint)
-	return endpoint.ID
+	w.call("POST", "/wallets/"+wallet+"/webhooks/endpoints", object{"name": "app", "url": w.app.url}).is(http.StatusCreated)
 }
 
 // connect takes a seller through the provider's consent and back.

@@ -35,6 +35,9 @@ type Intent struct {
 	// ProviderRefunds are the refunds the provider lists, on their way to
 	// Settle.
 	ProviderRefunds []ProviderRefund `json:"-"`
+	// ProviderDispute is the dispute the provider tells about, on its way to
+	// Settle too.
+	ProviderDispute *Dispute `json:"-"`
 	// ExternalID and ExternalGroup are caller-supplied IDs (order ID and
 	// grouping key), never Payssage's own.
 	ExternalID    *string `json:"external_id,omitempty"`
@@ -93,6 +96,9 @@ const (
 	IntentStatusRejected   IntentStatus = "rejected"
 	IntentStatusFailed     IntentStatus = "failed"
 	IntentStatusRefunded   IntentStatus = "refunded"
+	// IntentStatusChargedBack is a dispute the seller lost: the money is gone.
+	// Until then a disputed payment stays succeeded.
+	IntentStatusChargedBack IntentStatus = "charged_back"
 )
 
 // Open reports whether the payment can still go either way.

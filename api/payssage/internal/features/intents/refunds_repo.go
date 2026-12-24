@@ -115,3 +115,23 @@ func (repo *RefundRepo) Succeed(ctx context.Context, id uuid.UUID, confirmed mod
 	row, err := repo.db(ctx).SucceedRefund(ctx, sqlc.SucceedRefundParams{ID: id, ProviderRefundID: &confirmed.ID, FeeCents: confirmed.FeeCents})
 	return database.One(row, err, repo.dbe, mapRefund)
 }
+
+func mapDispute(src sqlc.Dispute) models.Dispute {
+	return models.Dispute{
+		ID: src.ID, IntentID: src.IntentID, ProviderDisputeID: src.ProviderDisputeID, AmountCents: src.AmountCents,
+		Status: models.DisputeStatus(src.Status), Reason: src.Reason, RespondBy: src.RespondBy, CreatedAt: src.CreatedAt, UpdatedAt: src.UpdatedAt,
+	}
+}
+
+func (repo *RefundRepo) SaveDispute(ctx context.Context, dispute models.Dispute) (*models.Dispute, error) {
+	row, err := repo.db(ctx).SaveDispute(ctx, sqlc.SaveDisputeParams{
+		IntentID: dispute.IntentID, ProviderDisputeID: dispute.ProviderDisputeID, AmountCents: dispute.AmountCents,
+		Status: string(dispute.Status), Reason: dispute.Reason, RespondBy: dispute.RespondBy,
+	})
+	return database.One(row, err, repo.dbe, mapDispute)
+}
+
+func (repo *RefundRepo) ListDisputes(ctx context.Context, intentID uuid.UUID) ([]models.Dispute, error) {
+	rows, err := repo.db(ctx).ListDisputes(ctx, intentID)
+	return database.Many(rows, err, repo.dbe, mapDispute)
+}

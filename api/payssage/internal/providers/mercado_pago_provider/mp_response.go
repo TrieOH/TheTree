@@ -19,6 +19,7 @@ type mpPaymentResponse struct {
 	StatusDetail       string          `json:"status_detail"`
 	DateApproved       *time.Time      `json:"date_approved"`
 	ExternalReference  string          `json:"external_reference"`
+	TransactionAmount  float64         `json:"transaction_amount"`
 	PaymentMethodID    string          `json:"payment_method_id"`
 	FeeDetails         json.RawMessage `json:"fee_details"`
 	ChargesDetails     []mpCharge      `json:"charges_details"`
@@ -116,6 +117,10 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 	intent.PaidAt = resp.DateApproved
 	intent.Status = p.NormalizeStatus(resp.Status)
 	intent.StatusDetail = p.MapStatusDetail(resp.StatusDetail)
+	intent.ProviderDispute = disputeOf(resp)
+	if intent.ProviderDispute != nil && intent.ProviderDispute.Status == models.DisputeStatusLost {
+		intent.Status = models.IntentStatusChargedBack
+	}
 	if intent.Status == models.IntentStatusSucceeded || intent.Status == models.IntentStatusRefunded {
 		var received, refunded int64
 		var cut string // the ID of our cut's charge
@@ -130,6 +135,21 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 		intent.ProviderRefunds = providerRefunds(resp.Refunds, cut)
 	}
 	return nil
+}
+
+// disputeOf reads the dispute from the payment, or nil. MercadoPago shows one
+// at a time there, without an ID of its own.
+func disputeOf(resp *mpPaymentResponse) *models.Dispute {
+	if resp.Status != "charged_back" {
+		return nil
+	}
+	status := map[string]models.DisputeStatus{
+		"settled": models.DisputeStatusLost, "reimbursed": models.DisputeStatusWon,
+	}[resp.StatusDetail]
+	return &models.Dispute{
+		ProviderDisputeID: strconv.FormatInt(resp.ID, 10), AmountCents: cents(resp.TransactionAmount),
+		Status: cmp.Or(status, models.DisputeStatusOpened), Reason: resp.StatusDetail,
+	}
 }
 
 func providerRefunds(listed []mpRefund, cut string) []models.ProviderRefund {
