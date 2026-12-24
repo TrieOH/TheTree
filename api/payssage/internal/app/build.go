@@ -103,7 +103,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	payments := intents.New(intents.Deps{
 		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
 		Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode, UniventsWalletID: cfg.UniventsWalletID,
-		Tx: d.Tx, Events: emitter, Jobs: d.Jobs,
+		Tx: d.Tx, Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
 
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{

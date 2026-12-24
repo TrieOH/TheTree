@@ -3,13 +3,19 @@
 package seal
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"lib/crypto"
 )
 
-type Vault struct{ vault *crypto.Vault }
+type Vault struct {
+	vault *crypto.Vault
+	mac   []byte
+}
 
 // NewVault takes ENCRYPTION_KEY: 32 bytes, in hex.
 func NewVault(hexKey string) (*Vault, error) {
@@ -17,7 +23,17 @@ func NewVault(hexKey string) (*Vault, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ENCRYPTION_KEY: %w", err)
 	}
-	return &Vault{vault: vault}, nil
+	return &Vault{vault: vault, mac: []byte("fingerprint:" + hexKey)}, nil
+}
+
+// Fingerprint turns something private, like a document, into bytes that only
+// match themselves. Without the key nobody can test a guess.
+func (v *Vault) Fingerprint(parts ...string) []byte {
+	mac := hmac.New(sha256.New, v.mac)
+	for _, part := range parts {
+		_, _ = fmt.Fprintf(mac, "%d:%s", len(part), strings.ToLower(part))
+	}
+	return mac.Sum(nil)
 }
 
 // Seal encrypts v's JSON. The result is a JSON string, so it fits the column

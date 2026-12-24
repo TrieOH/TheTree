@@ -206,3 +206,16 @@ func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.I
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
+
+func (repo *Repo) CountRefusedCards(ctx context.Context, fingerprints [][]byte) (int, error) {
+	n, err := repo.db(ctx).CountRefusedCards(ctx, fingerprints)
+	return n, repo.dbe(err)
+}
+
+func (repo *Repo) DeleteOldCardAttempts(ctx context.Context) error {
+	return repo.dbe(repo.db(ctx).DeleteOldCardAttempts(ctx))
+}
+
+func (repo *Repo) SaveCardAttempt(ctx context.Context, id uuid.UUID, fingerprints [][]byte) error {
+	return repo.dbe(repo.db(ctx).SaveCardAttempt(ctx, sqlc.SaveCardAttemptParams{IntentID: id, Fingerprints: fingerprints}))
+}

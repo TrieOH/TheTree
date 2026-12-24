@@ -29,6 +29,11 @@ type IntentRepo interface {
 	ListOverdue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error)
 	// CountOpen counts the wallet's payments that can still go either way.
 	CountOpen(ctx context.Context, walletID uuid.UUID) (int64, error)
+	// SaveCardAttempt and CountRefusedCards limit card testing, by
+	// fingerprints of the order and the buyer.
+	SaveCardAttempt(ctx context.Context, id uuid.UUID, fingerprints [][]byte) error
+	CountRefusedCards(ctx context.Context, fingerprints [][]byte) (int, error)
+	DeleteOldCardAttempts(ctx context.Context) error
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error)
 	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error)

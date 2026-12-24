@@ -10,6 +10,7 @@ import (
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/internal/providers"
+	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
 	"time"
@@ -34,6 +35,7 @@ type Deps struct {
 	UniventsWalletID uuid.UUID
 	Tx               database.TxRunner
 	Events           *events.Emitter
+	Vault            *seal.Vault
 	Jobs             libjobs.DelayedEnqueuer
 }
 
@@ -186,7 +188,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
 		ExpiresAt:     expiresAt,
 		Method:        &payload.Charge.Method,
-	}, itemsToKeep(payload))
+	}, payload.Charge)
 	if err != nil {
 		return nil, err
 	}
@@ -240,11 +242,11 @@ func feeCents(amountCents int64, feeBps int) int64 {
 
 // itemsToKeep are the order's items. Univents sends them only for the fraud
 // check, so ones that don't add up are left out instead of refused.
-func itemsToKeep(payload models.CreateIntentInput) []models.Item {
-	if !models.AddUp(payload.Charge.Items, payload.AmountCents) {
+func itemsToKeep(charge *models.Charge, amountCents int64) []models.Item {
+	if !models.AddUp(charge.Items, amountCents) {
 		return nil
 	}
-	return payload.Charge.Items
+	return charge.Items
 }
 
 // openIntent saves the intent to charge. It is saved before charging, so a
@@ -256,13 +258,22 @@ func itemsToKeep(payload models.CreateIntentInput) []models.Item {
 // returned (reused) instead of a second one, which would be charged again.
 // After a failed, rejected, cancelled or refunded one the order can be paid
 // again, always for the same seller and amount.
-func (o *Operations) openIntent(ctx context.Context, intent models.Intent, items []models.Item) (_ *models.Intent, reused bool, err error) {
+func (o *Operations) openIntent(ctx context.Context, intent models.Intent, charge *models.Charge) (_ *models.Intent, reused bool, err error) {
+	fingerprints := o.attemptFingerprints(&intent, charge)
 	create := func(ctx context.Context) (*models.Intent, error) {
+		err := o.checkCardLimit(ctx, intent.WalletID, fingerprints)
+		if err != nil {
+			return nil, err
+		}
 		created, err := o.Intents.Create(ctx, intent)
 		if err != nil {
 			return nil, err
 		}
-		return created, o.Refunds.CreateItems(ctx, created.ID, items)
+		err = o.Intents.SaveCardAttempt(ctx, created.ID, fingerprints)
+		if err != nil {
+			return nil, err
+		}
+		return created, o.Refunds.CreateItems(ctx, created.ID, itemsToKeep(charge, intent.AmountCents))
 	}
 	var opened *models.Intent
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {

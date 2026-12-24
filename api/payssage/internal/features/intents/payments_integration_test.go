@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -16,6 +17,7 @@ import (
 	"payssage/internal/features/sellers"
 	"payssage/internal/features/wallets"
 	"payssage/internal/providers"
+	"payssage/internal/seal"
 	"payssage/internal/sqlc"
 	"payssage/models"
 	"payssage/ports"
@@ -75,6 +77,10 @@ func newPayments(t *testing.T) *payments {
 		t.Fatal(err)
 	}
 
+	vault, err := seal.NewVault(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
 	orgsRepo, walletsRepo := orgs.NewRepo(q), wallets.NewRepo(q)
 	p.ops = intents.New(intents.Deps{
 		Intents:    p.repo,
@@ -86,6 +92,7 @@ func newPayments(t *testing.T) *payments {
 		Authz:      authz.New(orgsRepo, walletsRepo),
 		Tx:         database.NewPGXTxRunner(pool),
 		Jobs:       noJobs{},
+		Vault:      vault,
 		Registry: providers.PaymentProviders{
 			Payments: map[providers.Side]ports.PaymentAbstractionLayer{{Name: providers.MercadoPagoProvider}: p.provider},
 		},

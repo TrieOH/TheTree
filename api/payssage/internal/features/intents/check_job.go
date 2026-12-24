@@ -25,7 +25,8 @@ type CheckArgs struct {
 
 func (CheckArgs) Kind() string { return "payment.check" }
 
-// SweepArgs queues the checks that got lost, of payments and refunds. It runs beside webhook.redrive.
+// SweepArgs queues the checks that got lost, of payments and refunds,
+// and deletes old card attempts. It runs beside webhook.redrive.
 type SweepArgs struct{}
 
 func (SweepArgs) Kind() string { return "payment.sweep" }
@@ -134,7 +135,7 @@ func (o *Operations) Sweep(ctx context.Context, _ SweepArgs) error {
 	for _, id := range overdue {
 		err = errors.Join(err, o.Jobs.Enqueue(ctx, CheckArgs{IntentID: id}))
 	}
-	return errors.Join(err, o.sweepRefunds(ctx))
+	return errors.Join(err, o.sweepRefunds(ctx), o.Intents.DeleteOldCardAttempts(ctx))
 }
 
 // nextCheck waits as long as the payment is old, so one that takes days isn't

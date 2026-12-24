@@ -170,7 +170,7 @@ paths:
                 email: buyer@example.com
                 document: "12345678909"
                 phone: "+5511999998888"
-      x-problems: [deadline-in-the-past, external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '201':
           description: Intent created
@@ -999,6 +999,15 @@ components:
         description: "The payment's deadline has already passed."
         error: ErrDeadlineInThePast
         detail: "expires_at has already passed; send a time in the future"
+
+    TooManyCards:
+      x-problem:
+        slug: too-many-cards
+        status: 429
+        title: Too Many Cards
+        description: "Too many cards were refused for this order or this buyer in the last day."
+        error: ErrTooManyCards
+        detail: "too many cards were refused for this order or buyer today; offer Pix, or try a card again tomorrow"
 
     ExternalIDInUse:
       x-problem:
