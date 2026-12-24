@@ -7,8 +7,8 @@ import (
 	"uuid"
 
 	"wspr/errs"
+	"wspr/internal/sqlc"
 	"wspr/models"
-	"wspr/ports"
 )
 
 // Caller is the owner a request acts as.
@@ -33,31 +33,29 @@ func CallerFrom(ctx context.Context) (Caller, error) {
 	return c, nil
 }
 
-type Authz struct{ projects ports.ProjectRepo }
+type Authz struct{ db *sqlc.DB }
 
-func New(projects ports.ProjectRepo) *Authz { return &Authz{projects: projects} }
+func New(db *sqlc.DB) *Authz { return &Authz{db: db} }
 
 // OwnProject is the project owner/slug, when the caller owns it. Anyone
 // else's is not found. Being the super admin changes nothing here.
-func (a *Authz) OwnProject(ctx context.Context, owner, slug string) (*models.Project, error) {
-	c, err := CallerFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return a.projects.GetOwn(ctx, c.OwnerID, owner, slug)
+func (a *Authz) OwnProject(ctx context.Context, caller Caller, owner, slug string) (*models.Project, error) {
+	return a.db.GetOwnProject(ctx, sqlc.GetOwnProjectParams{Owner: owner, Project: slug, CallerID: caller.OwnerID})
 }
 
 // Environment is the environment ref names, when the caller has at least the
 // needed role on it. One they can't reach at all is not found.
-func (a *Authz) Environment(ctx context.Context, ref models.EnvironmentRef, needed models.Role) (*models.Environment, error) {
-	c, err := CallerFrom(ctx)
+func (a *Authz) Environment(ctx context.Context, caller Caller, ref models.EnvironmentRef, needed models.Role) (*models.Environment, error) {
+	env, err := a.db.GetEnvironment(ctx, sqlc.GetEnvironmentParams{
+		Owner: ref.Owner, Project: ref.Project, Environment: ref.Environment, CallerID: caller.OwnerID,
+	})
 	if err != nil {
 		return nil, err
 	}
-	env, err := a.projects.GetEnvironment(ctx, c.OwnerID, ref)
-	if err != nil {
-		return nil, err
-	}
+	return withRole(new(env.Managed()), needed)
+}
+
+func withRole(env *models.Environment, needed models.Role) (*models.Environment, error) {
 	if !env.Role.Includes(needed) {
 		return nil, errs.ErrInsufficientRole
 	}

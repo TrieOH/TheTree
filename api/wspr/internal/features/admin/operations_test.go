@@ -6,31 +6,24 @@ import (
 	"testing"
 
 	"wspr/errs"
+	"wspr/internal/sqlc"
 	"wspr/models"
-	"wspr/ports"
 
-	"github.com/ovechkin-dm/mockio/v2/mock"
+	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/stretchr/testify/require"
 )
 
 func TestADatabaseErrorIsNotAWrongPassword(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	repo := mock.Mock[ports.AdminRepo](ctrl)
 	down := errors.New("database down")
-	_ = mock.When(repo.Get(mock.AnyContext())).ThenReturn(nil, down)
-
-	_, err := New(Deps{Admin: repo}).Login(t.Context(), models.LoginInput{Email: "a@b", Password: "x"})
+	_, err := New(Deps{DB: sqlc.NewDB(testdb.Broken(t, down))}).Login(t.Context(), models.LoginInput{Email: "a@b", Password: "x"})
 	require.ErrorIs(t, err, down)
 	require.NotErrorIs(t, err, errs.ErrInvalidCredentials)
 }
 
 func TestAuthenticateSkipsTheDatabaseForForeignTokens(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	repo := mock.Mock[ports.AdminRepo](ctrl)
-
-	_, err := New(Deps{Admin: repo}).Authenticate(t.Context(), "eyJhbGciOi.jwt.token")
+	// Reaching the database would fail with another error.
+	_, err := New(Deps{DB: sqlc.NewDB(testdb.Broken(t, errors.New("asked the database")))}).Authenticate(t.Context(), "eyJhbGciOi.jwt.token")
 	require.ErrorIs(t, err, errs.ErrInvalidToken)
-	_, _ = mock.Verify(repo, mock.Never()).GetBySession(mock.AnyContext(), mock.Any[[]byte]())
 }
 
 func TestTokensAreRandomAndPrefixed(t *testing.T) {

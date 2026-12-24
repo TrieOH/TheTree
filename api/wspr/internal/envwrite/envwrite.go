@@ -6,14 +6,14 @@ import (
 	"context"
 	"uuid"
 
-	"wspr/ports"
+	"wspr/internal/sqlc"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
 type Writer struct {
-	Projects ports.ProjectRepo
-	Tx       database.TxRunner
+	DB *sqlc.DB
+	Tx database.TxRunner
 }
 
 // Write runs change with the environment locked, and moves it to the next
@@ -26,7 +26,7 @@ func (w Writer) Write(ctx context.Context, environmentID uuid.UUID, change func(
 			return err
 		}
 		version = current + 1
-		return w.Projects.SetEnvironmentVersion(ctx, environmentID, version)
+		return w.DB.SetEnvironmentVersion(ctx, sqlc.SetEnvironmentVersionParams{ID: environmentID, Version: version})
 	})
 	if err != nil {
 		return 0, err
@@ -38,7 +38,7 @@ func (w Writer) Write(ctx context.Context, environmentID uuid.UUID, change func(
 // for adding or revoking a service key, which changes no secret.
 func (w Writer) Locked(ctx context.Context, environmentID uuid.UUID, change func(ctx context.Context, version int64) error) error {
 	return w.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		version, err := w.Projects.LockEnvironment(ctx, environmentID)
+		version, err := w.DB.LockEnvironment(ctx, environmentID)
 		if err != nil {
 			return err
 		}

@@ -71,18 +71,18 @@ func TestOwnerManagesTheirProjects(t *testing.T) {
 func TestAnotherOwnersProjectLooksLikeOneThatDoesNotExist(t *testing.T) {
 	a := newAPI(t)
 	token := a.login()
-	repo := projects.NewRepo(sqlc.New(a.pool))
-	az := authz.New(repo)
-	ops := projects.New(projects.Deps{Projects: repo, Authz: az})
+	db := sqlc.NewDB(a.pool)
+	az := authz.New(db)
+	ops := projects.New(projects.Deps{DB: db, Authz: az})
 
 	var other uuid.UUID
 	require.NoError(t, a.pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
-	asOther := authz.WithCaller(t.Context(), authz.Caller{OwnerID: other, Handle: "other"})
+	ctx, asOther := t.Context(), authz.Caller{OwnerID: other, Handle: "other"}
 
 	// Both have a project and an environment with the same slugs.
-	_, err := ops.CreateProject(asOther, models.CreateProjectInput{Slug: "shop"})
+	_, err := ops.CreateProject(ctx, asOther, models.CreateProjectInput{Slug: "shop"})
 	require.NoError(t, err)
-	theirs, err := ops.CreateEnvironment(asOther, "other", "shop", models.CreateEnvironmentInput{Slug: "prod"})
+	theirs, err := ops.CreateEnvironment(ctx, asOther, "other", "shop", models.CreateEnvironmentInput{Slug: "prod"})
 	require.NoError(t, err)
 	var mine models.Environment
 	a.call(token, http.MethodPost, "/projects", models.CreateProjectInput{Slug: "shop"}).into(http.StatusCreated, new(models.Project))
@@ -102,22 +102,20 @@ func TestAnotherOwnersProjectLooksLikeOneThatDoesNotExist(t *testing.T) {
 	}
 
 	// And the other owner sees only theirs.
-	theirProjects, err := ops.ListProjects(asOther)
+	theirProjects, err := ops.ListProjects(ctx, asOther)
 	require.NoError(t, err)
 	require.Len(t, theirProjects, 1)
 	require.Equal(t, "other", theirProjects[0].Owner)
-	_, err = ops.ListEnvironments(asOther, "sophia", "shop")
+	_, err = ops.ListEnvironments(ctx, asOther, "sophia", "shop")
 	require.ErrorIs(t, err, errs.ErrProjectNotFound)
-	_, err = ops.CreateEnvironment(asOther, "sophia", "shop", models.CreateEnvironmentInput{Slug: "staging"})
+	_, err = ops.CreateEnvironment(ctx, asOther, "sophia", "shop", models.CreateEnvironmentInput{Slug: "staging"})
 	require.ErrorIs(t, err, errs.ErrProjectNotFound)
 
 	ref := models.EnvironmentRef{Owner: "sophia", Project: "shop", Environment: "prod"}
-	_, err = az.Environment(asOther, ref, models.RoleRead)
+	_, err = az.Environment(ctx, asOther, ref, models.RoleRead)
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = az.Environment(t.Context(), ref, models.RoleRead)
-	require.ErrorIs(t, err, errs.ErrInvalidToken)
 	ref.Owner = "other"
-	env, err := az.Environment(asOther, ref, models.RoleManage)
+	env, err := az.Environment(ctx, asOther, ref, models.RoleManage)
 	require.NoError(t, err)
 	require.Equal(t, theirs.ID, env.ID)
 }

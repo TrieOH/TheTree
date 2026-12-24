@@ -7,7 +7,7 @@ import (
 
 type Project struct {
 	ID        uuid.UUID `json:"id"`
-	Owner     string    `json:"owner"`
+	Owner     string    `db:",optional"    json:"owner"`
 	Slug      string    `json:"slug"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -21,8 +21,15 @@ type Environment struct {
 	Slug string    `json:"slug"`
 	// Version goes up on every write to the environment.
 	Version   int64     `json:"version"`
-	Role      Role      `json:"role"`
+	Role      Role      `db:",optional"    json:"role"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Managed is e as whoever manages its project sees it. Only a project's owner
+// reaches its environments so far, and an owner manages all of them.
+func (e Environment) Managed() Environment {
+	e.Role = RoleManage
+	return e
 }
 
 type CreateEnvironmentInput struct {

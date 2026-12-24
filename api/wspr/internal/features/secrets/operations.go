@@ -10,8 +10,8 @@ import (
 	"wspr/internal/authz"
 	"wspr/internal/envwrite"
 	"wspr/internal/seal"
+	"wspr/internal/sqlc"
 	"wspr/models"
-	"wspr/ports"
 )
 
 // Linux refuses to start a process with a variable of 128 KiB or more.
@@ -21,22 +21,22 @@ const maxValueSize = 64 << 10
 var nameFormat = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
 type Deps struct {
-	Secrets ports.SecretRepo
-	Authz   *authz.Authz
-	Writer  envwrite.Writer
-	Vault   *seal.Vault
+	DB     *sqlc.DB
+	Authz  *authz.Authz
+	Writer envwrite.Writer
+	Vault  *seal.Vault
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ListSecrets(ctx context.Context, owner, project, environment string, values *bool) ([]models.Secret, error) {
-	env, err := o.Authz.Environment(ctx, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleRead)
+func (o *Operations) ListSecrets(ctx context.Context, caller authz.Caller, owner, project, environment string, values *bool) ([]models.Secret, error) {
+	env, err := o.Authz.Environment(ctx, caller, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleRead)
 	if err != nil {
 		return nil, err
 	}
-	stored, err := o.Secrets.List(ctx, env.ID)
+	stored, err := o.DB.ListSecrets(ctx, env.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (o *Operations) ListSecrets(ctx context.Context, owner, project, environmen
 		if values == nil || !*values {
 			continue
 		}
-		value, err := o.Vault.OpenSecret(env.ID, s.Name, s.Sealed)
+		value, err := o.Vault.OpenSecret(env.ID, s.Name, seal.Sealed{RootKeyID: s.RootKeyID, Ciphertext: s.Ciphertext})
 		if err != nil {
 			return nil, err
 		}
@@ -55,8 +55,8 @@ func (o *Operations) ListSecrets(ctx context.Context, owner, project, environmen
 	return secrets, nil
 }
 
-func (o *Operations) ChangeSecrets(ctx context.Context, owner, project, environment string, body models.ChangeSecretsInput) (*models.EnvironmentVersion, error) {
-	env, err := o.Authz.Environment(ctx, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleWrite)
+func (o *Operations) ChangeSecrets(ctx context.Context, caller authz.Caller, owner, project, environment string, body models.ChangeSecretsInput) (*models.EnvironmentVersion, error) {
+	env, err := o.Authz.Environment(ctx, caller, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleWrite)
 	if err != nil {
 		return nil, err
 	}
@@ -64,16 +64,25 @@ func (o *Operations) ChangeSecrets(ctx context.Context, owner, project, environm
 	if err != nil {
 		return nil, err
 	}
-	sealed := make(map[string]seal.Sealed, len(body.Set))
+	set := sqlc.SetSecretsParams{EnvironmentID: env.ID, RootKeyID: o.Vault.RootKeyID()}
 	for name, value := range body.Set {
-		sealed[name] = o.Vault.SealSecret(env.ID, name, value)
+		set.Names = append(set.Names, name)
+		set.Ciphertexts = append(set.Ciphertexts, o.Vault.SealSecret(env.ID, name, value).Ciphertext)
 	}
 	version, err := o.Writer.Write(ctx, env.ID, func(ctx context.Context) error {
-		err := o.Secrets.Delete(ctx, env.ID, body.Delete)
-		if err != nil {
-			return err
+		if len(body.Delete) > 0 {
+			n, err := o.DB.DeleteSecrets(ctx, sqlc.DeleteSecretsParams{EnvironmentID: env.ID, Names: body.Delete})
+			if err != nil {
+				return err
+			}
+			if n != int64(len(body.Delete)) {
+				return errs.ErrSecretNotFound
+			}
 		}
-		return o.Secrets.Set(ctx, env.ID, sealed)
+		if len(set.Names) == 0 {
+			return nil
+		}
+		return o.DB.SetSecrets(ctx, set)
 	})
 	if err != nil {
 		return nil, err

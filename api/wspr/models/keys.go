@@ -3,8 +3,6 @@ package models
 import (
 	"time"
 	"uuid"
-
-	"wspr/internal/seal"
 )
 
 type ServiceKey struct {
@@ -12,14 +10,6 @@ type ServiceKey struct {
 	Name      string     `json:"name"`
 	CreatedAt time.Time  `json:"created_at"`
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
-}
-
-// NewServiceKey is what storing a key takes. The key itself isn't in it.
-type NewServiceKey struct {
-	ID, EnvironmentID uuid.UUID
-	Name              string
-	LookupHash        []byte
-	BundleKey         seal.Sealed
 }
 
 type CreateServiceKeyInput struct {
@@ -31,13 +21,6 @@ type CreatedServiceKey struct {
 	ServiceKey
 
 	Key string `json:"key"`
-}
-
-type KeyWithSecrets struct {
-	KeyID, EnvironmentID uuid.UUID
-	BundleKey            seal.Sealed
-	Version              int64
-	Secrets              []StoredSecret
 }
 
 // Bundle is an environment's secrets, encrypted for one service key.
