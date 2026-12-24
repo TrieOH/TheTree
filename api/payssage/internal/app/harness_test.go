@@ -3,8 +3,6 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -56,7 +54,6 @@ type world struct {
 	identityX  func(http.ResponseWriter, uuid.UUID) // answers for it, when set
 	owner      uuid.UUID
 	unverified uuid.UUID // who has an address nobody checked
-	univents   uuid.UUID // the wallet that gets Univents' events
 	shops      int64
 
 	mu    sync.Mutex
@@ -74,7 +71,7 @@ func newWorld(t *testing.T) *world {
 	httpserver.UseProblems(problems.Mapper(errmap.Problem), "http://payssage.test")
 	httpserver.UseOperationProblems(ops, true)
 
-	w := &world{t: t, pool: pool, jobs: &testJobs{}, owner: uuid.NewV7(), univents: uuid.NewV7(), app: newTenantApp(t)}
+	w := &world{t: t, pool: pool, jobs: &testJobs{}, owner: uuid.NewV7(), app: newTenantApp(t)}
 	w.mp = mercadopago.New(mercadopago.App{
 		ClientID: "app", ClientSecret: "app-secret", WebhookURL: "/webhooks/mercadopago", WebhookSecret: "hook-secret",
 	})
@@ -90,16 +87,13 @@ func newWorld(t *testing.T) *world {
 	provider := httptest.NewServer(w.mp)
 	t.Cleanup(provider.Close)
 
-	univents := sha256.Sum256([]byte(w.owner.String()))
 	// Payssage calls itself for the sandbox, so it needs a real address.
 	self := httptest.NewUnstartedServer(nil)
 	_, port, _ := net.SplitHostPort(self.Listener.Addr().String())
 	cfg := config.Config{
 		AppName: "payssage", APIURL: "http://payssage.test", Port: port,
-		EncryptionKey:     strings.Repeat("ab", 32),
-		UniventsWalletID:  w.univents,
-		UniventsKeySHA256: hex.EncodeToString(univents[:]),
-		TestMode:          true, WebhookTrustedHosts: "127.0.0.1",
+		EncryptionKey: strings.Repeat("ab", 32),
+		TestMode:      true, WebhookTrustedHosts: "127.0.0.1",
 		MpClientID: "app", MpClientSecret: "app-secret", MpWebhookSecret: "hook-secret",
 		MpRedirectURI: "https://payssage.test/callback/mercadopago", MpAPIURL: provider.URL, MpAuthURL: provider.URL,
 		StripeAPIURL: stripeAPI.URL, StripeConnectURL: stripeAPI.URL,
@@ -227,20 +221,6 @@ func (w *world) newShop() shop {
 	w.shops++
 	s.seller = w.connect(s.wallet, 9000000001+w.shops)
 	w.listen(s.wallet)
-	return s
-}
-
-// univentsWallet is our own wallet, which has no collector of its own yet: its
-// app is still in the settings.
-func (w *world) univentsWallet() shop {
-	w.t.Helper()
-	_, err := w.pool.Exec(w.t.Context(), `INSERT INTO wallets (id, owner_id, name, fee_bps) VALUES ($1, $2, 'univents', 500)`, w.univents, w.owner)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	s := shop{wallet: w.univents.String()}
-	w.listen(s.wallet)
-	s.seller = w.connect(s.wallet, 9000000077)
 	return s
 }
 

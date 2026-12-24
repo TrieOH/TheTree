@@ -35,14 +35,6 @@ func mapCollector(src sqlc.Collector) models.Collector {
 	}
 }
 
-func (repo *Repo) Adopt(ctx context.Context, collectorID uuid.UUID) error {
-	err := repo.db(ctx).AdoptSellerConnections(ctx, &collectorID)
-	if err != nil {
-		return repo.dbe(err)
-	}
-	return repo.dbe(repo.db(ctx).AdoptIntents(ctx, &collectorID))
-}
-
 func (repo *Repo) Create(ctx context.Context, toCreate models.Collector) (*models.Collector, error) {
 	row, err := repo.db(ctx).CreateCollector(ctx, sqlc.CreateCollectorParams{
 		WalletID: toCreate.WalletID, Provider: toCreate.Provider, Name: toCreate.Name, ClientID: toCreate.ClientID, Secrets: toCreate.Secrets,

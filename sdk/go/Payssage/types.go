@@ -55,10 +55,8 @@ type Intent struct {
 	Metadata     *json.RawMessage `json:"metadata"`
 	ExternalID   *string          `json:"external_id,omitempty"`
 	GroupID      *string          `json:"group_id"`
-	// Deprecated: use GroupID.
-	ExternalGroup *string   `json:"external_group,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	CreatedAt    time.Time        `json:"created_at"`
+	UpdatedAt    time.Time        `json:"updated_at"`
 
 	Method *PaymentMethod `json:"method"`
 	// Pix and NextAction are what to show the buyer, while there is something

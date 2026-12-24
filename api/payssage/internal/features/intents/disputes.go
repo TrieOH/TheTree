@@ -33,13 +33,5 @@ func (o *Operations) recordDispute(ctx context.Context, intent *models.Intent, o
 	if err != nil {
 		return err
 	}
-	err = o.Events.Save(ctx, outbox, events.Dispute(intent, dispute))
-	if err != nil || dispute.Status != models.DisputeStatusLost || intent.WalletID != o.UniventsWalletID {
-		return err
-	}
-	// Univents only knows payment.refunded, and keeps the ticket until then.
-	// This goes away with its rework.
-	refunded := *intent
-	refunded.Status = models.IntentStatusRefunded
-	return o.Events.Save(ctx, outbox, events.Payment(&refunded, nil))
+	return o.Events.Save(ctx, outbox, events.Dispute(intent, dispute))
 }

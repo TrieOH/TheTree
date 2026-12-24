@@ -27,7 +27,7 @@ func TestWalletKey_WhatItCanDo(t *testing.T) {
 	key := w.newKey(s.wallet).Key
 
 	var intent models.Intent
-	w.callKey(key, "POST", "/wallets/"+s.wallet+"/intents", univentsPix(s.seller, "order-1")).into(http.StatusCreated, &intent)
+	w.callKey(key, "POST", "/wallets/"+s.wallet+"/intents", newPix(s.seller, "order-1")).into(http.StatusCreated, &intent)
 	w.callKey(key, "GET", "/intents/"+intent.ID.String(), nil).is(http.StatusOK)
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/orders/order-1", nil).is(http.StatusOK)
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/sellers", nil).is(http.StatusOK)
@@ -35,16 +35,14 @@ func TestWalletKey_WhatItCanDo(t *testing.T) {
 	w.callKey(key, "POST", "/intents/"+intent.ID.String()+"/cancel", nil).is(http.StatusOK)
 
 	// Everything else, and every other wallet, even of the same person.
-	theirs := w.checkout(other, univentsPix(other.seller, "order-1"))
+	theirs := w.checkout(other, newPix(other.seller, "order-1"))
 	for path, body := range map[string]object{
-		"PATCH /wallets/" + s.wallet + "/fee":                      {"fee_bps": 1},
-		"PATCH /wallets/" + s.wallet + "/sandbox":                  {"sandbox": true},
 		"POST /wallets/" + s.wallet + "/webhooks/endpoints":        {"name": "x", "url": "https://x.test"},
 		"GET /wallets/" + other.wallet + "/sellers":                nil,
 		"GET /wallets/" + other.wallet + "/orders/order-1":         nil,
 		"GET /intents/" + theirs.ID.String():                       nil,
 		"POST /intents/" + theirs.ID.String() + "/cancel":          nil,
-		"POST /wallets/" + other.wallet + "/intents":               univentsPix(other.seller, "order-2"),
+		"POST /wallets/" + other.wallet + "/intents":               newPix(other.seller, "order-2"),
 		"POST /wallets/" + s.wallet + "/orders/order-1/refunds":    {"idempotency_key": "1"},
 		"POST /testmode/intents/" + theirs.ID.String() + "/refund": nil,
 	} {
@@ -55,19 +53,21 @@ func TestWalletKey_WhatItCanDo(t *testing.T) {
 	}
 	// These don't take a key at all, or need a person.
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/keys", nil).is(http.StatusUnauthorized)
-	w.callKey(key, "POST", "/wallets", object{"name": "mine"}).is(http.StatusForbidden)
+	w.callKey(key, "POST", "/wallets", object{"name": "mine"}).is(http.StatusUnauthorized)
+	w.callKey(key, "PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 1}).is(http.StatusUnauthorized)
+	w.callKey(key, "PATCH", "/wallets/"+s.wallet+"/sandbox", object{"sandbox": true}).is(http.StatusUnauthorized)
 	w.callKey(key, "POST", "/providers/mercadopago/connect", object{"flow": "collector", "final_redirect_url": "https://app.test"}).is(http.StatusBadRequest)
 }
 
 func TestWalletKey_RefundsAreSwitchedOn(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	key := w.newKey(s.wallet)
-	refund := "/intents/" + intent.ID.String() + "/refund"
-	w.callKey(key.Key, "POST", refund, nil).problem(http.StatusForbidden, "insufficient-role")
+	refund := "/intents/" + intent.ID.String() + "/refunds"
+	w.callKey(key.Key, "POST", refund, object{"idempotency_key": "all"}).problem(http.StatusForbidden, "insufficient-role")
 	w.call("PATCH", "/wallets/"+s.wallet+"/keys/"+key.ID.String(), object{"can_refund": true}).is(http.StatusOK)
-	w.callKey(key.Key, "POST", refund, nil).is(http.StatusOK)
+	w.callKey(key.Key, "POST", refund, object{"idempotency_key": "all"}).is(http.StatusCreated)
 }
 
 // Two keys work at once, so one can be swapped without stopping the app.
@@ -117,16 +117,9 @@ func TestWalletKey_Limit(t *testing.T) {
 	w.callKey(calm, "GET", path, nil).is(http.StatusOK)
 }
 
-// Univents keeps working with its IdentityX key, and nobody else does.
-func TestIdentityXKeys_OnlyUnivents(t *testing.T) {
+// Apps only get in with a wallet key, whoever an IdentityX key belongs to.
+func TestIdentityXKeys_AreRefused(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	univents := w.owner.String() // the harness signs in whoever the key names
-	var intent models.Intent
-	w.callKey(univents, "GET", "/wallets/"+s.wallet, nil).is(http.StatusOK)
-	w.callKey(univents, "POST", "/wallets/"+s.wallet+"/intents", univentsCard(s.seller, "order-1", "card-1")).into(http.StatusCreated, &intent)
-	w.callKey(univents, "POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
-	w.callKey(univents, "GET", "/wallets/"+s.wallet+"/sellers", nil).is(http.StatusOK)
-
-	w.callKey(uuid.NewV7().String(), "GET", "/wallets/"+s.wallet, nil).problem(http.StatusUnauthorized, "invalid-api-key")
+	w.callKey(w.owner.String(), "GET", "/wallets/"+s.wallet, nil).problem(http.StatusUnauthorized, "invalid-api-key")
 }

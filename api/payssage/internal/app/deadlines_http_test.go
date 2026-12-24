@@ -26,9 +26,9 @@ func TestDeadline_CancelsAnyMethodAtTheProvider(t *testing.T) {
 	s := w.newShop()
 	in := time.Now().Add(10 * time.Minute).UTC().Truncate(time.Millisecond)
 
-	pix := univentsPix(s.seller, "pix")
+	pix := newPix(s.seller, "pix")
 	pix["expires_at"] = in
-	card := univentsCard(s.seller, "card", "card-1")
+	card := newCard(s.seller, "card", "card-1")
 	card["expires_at"] = in
 	w.mp.Next(mercadopago.Pending, mercadopago.InReview)
 	for _, body := range []object{pix, card} {
@@ -56,7 +56,7 @@ func TestDeadline_CancelsAnyMethodAtTheProvider(t *testing.T) {
 func TestDeadline_ProviderDown(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	w.mp.Fail(mercadopago.OpCancel, script.Failure{Status: http.StatusInternalServerError})
 	w.passDeadline(intent)
 	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusPending {
@@ -73,7 +73,7 @@ func TestDeadline_ProviderDown(t *testing.T) {
 func TestDeadline_PaidLate(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	w.passDeadline(intent)
 	w.outcome(intent, mercadopago.Approved)
 	w.receive()
@@ -93,7 +93,7 @@ func TestDeadline_PaidLate(t *testing.T) {
 func TestDeadline_PaidInTimeButNotHeardOf(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	w.mp.Now = func() time.Time { return time.Now().Add(-time.Hour) }
 	w.outcome(intent, mercadopago.Approved)
 	w.passDeadline(intent)
@@ -120,7 +120,7 @@ func TestDeadline_LostAnswer(t *testing.T) {
 				w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: c.charged})
 			}
 			w.mp.Fail(mercadopago.OpSearch, script.Failure{Status: http.StatusInternalServerError})
-			body := univentsCard(s.seller, "order-1", "card-1")
+			body := newCard(s.seller, "order-1", "card-1")
 			body["expires_at"] = time.Now().Add(time.Minute)
 			w.call("POST", "/wallets/"+s.wallet+"/intents", body).problem(http.StatusBadGateway, "provider-request-failed")
 			w.passDeadline(w.order(s, "order-1"))
@@ -140,11 +140,11 @@ func TestDeadline_Defaults(t *testing.T) {
 		}
 		return int(time.Until(*intent.ExpiresAt).Round(time.Minute).Minutes())
 	}
-	if got := minutes(w.checkout(s, univentsPix(s.seller, "1"))); got != 30 {
+	if got := minutes(w.checkout(s, newPix(s.seller, "1"))); got != 30 {
 		t.Errorf("a Pix without a deadline has %d minutes, want 30", got)
 	}
 	w.mp.Next(mercadopago.InReview)
-	if got := minutes(w.checkout(s, univentsCard(s.seller, "2", "c1"))); got != 0 {
+	if got := minutes(w.checkout(s, newCard(s.seller, "2", "c1"))); got != 0 {
 		t.Errorf("a card without a deadline has %d minutes, want none", got)
 	}
 
@@ -154,7 +154,7 @@ func TestDeadline_Defaults(t *testing.T) {
 		t.Fatalf("wallet = %+v, want a default of 10", wallet)
 	}
 	w.mp.Next(mercadopago.Pending, mercadopago.InReview)
-	for i, body := range []object{univentsPix(s.seller, "3"), univentsCard(s.seller, "4", "c2")} {
+	for i, body := range []object{newPix(s.seller, "3"), newCard(s.seller, "4", "c2")} {
 		if got := minutes(w.checkout(s, body)); got != 10 {
 			t.Errorf("payment %d has %d minutes, want the wallet's 10", i, got)
 		}
@@ -164,7 +164,7 @@ func TestDeadline_Defaults(t *testing.T) {
 		t.Error("0 didn't turn the default off")
 	}
 
-	past := univentsPix(s.seller, "5")
+	past := newPix(s.seller, "5")
 	past["expires_at"] = time.Now().Add(-time.Minute)
 	w.call("POST", "/wallets/"+s.wallet+"/intents", past).problem(http.StatusBadRequest, "deadline-in-the-past")
 }

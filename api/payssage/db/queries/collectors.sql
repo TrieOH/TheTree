@@ -24,10 +24,3 @@ UPDATE collectors SET enabled = false WHERE wallet_id = @wallet_id AND enabled;
 
 -- name: EnableCollector :one
 UPDATE collectors SET enabled = true WHERE id = @id RETURNING *;
-
--- name: AdoptSellerConnections :exec
--- Everyone who connected through our app, back when it was a setting.
-UPDATE seller_connections SET collector_id = @collector_id WHERE NOT sandbox AND collector_id IS NULL;
-
--- name: AdoptIntents :exec
-UPDATE intents SET collector_id = @collector_id WHERE NOT sandbox AND collector_id IS NULL;

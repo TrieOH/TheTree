@@ -12,7 +12,7 @@ import (
 func TestFees_EachPaymentKeepsItsOwn(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	w.call("PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 1000}).is(http.StatusNoContent)
 
 	got := w.intent(intent.ID.String())
@@ -20,7 +20,7 @@ func TestFees_EachPaymentKeepsItsOwn(t *testing.T) {
 		t.Errorf("fee = %d bps, %d asked, %d received; want 500, 250, 250", *got.FeeBps, got.FeeCents, *got.FeeReceivedCents)
 	}
 
-	w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 	w.receive()
 	got = w.intent(intent.ID.String())
 	if *got.FeeReceivedCents != 250 || got.FeeRefundedCents != 250 {
@@ -33,14 +33,14 @@ func TestInReview(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	w.mp.Next(mercadopago.InReview)
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	if intent.Status != models.IntentStatusInReview {
 		t.Fatalf("status = %s, want in_review", intent.Status)
 	}
 	if intent.FeeReceivedCents != nil {
 		t.Error("a payment in review has paid no fee yet")
 	}
-	again := w.checkout(s, univentsCard(s.seller, "order-1", "card-2"))
+	again := w.checkout(s, newCard(s.seller, "order-1", "card-2"))
 	if again.ID != intent.ID || len(w.mp.Requests("POST", "/v1/payments")) != 1 {
 		t.Error("the same order was charged again while in review")
 	}
@@ -54,7 +54,7 @@ func TestInReview(t *testing.T) {
 func TestStaleAnswerDoesNotUndoAFinishedPayment(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	for _, c := range []struct{ stored, answer, want models.IntentStatus }{
 		{models.IntentStatusRejected, models.IntentStatusInReview, models.IntentStatusRejected},
 		{models.IntentStatusRefunded, models.IntentStatusSucceeded, models.IntentStatusRefunded},

@@ -12,27 +12,6 @@ import (
 	"payssage/models"
 )
 
-var buyer = object{"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678909"}
-
-// univentsCard and univentsPix are checkouts exactly as Univents sends them
-// today. They must keep working until its rework.
-func univentsCard(seller, order, token string) object {
-	return object{
-		"seller_id": seller, "currency": "BRL", "amount_cents": 5000, "external_id": order, "external_group": "edition-1",
-		"metadata": object{"purchase_id": order, "edition_id": "edition-1"},
-		"checkout_provider_data": object{
-			"payer": buyer, "payment_method_id": "master", "token": token, "installments": 1, "issuer_id": "12749",
-			"additional_info": object{"items": []object{{"title": "Ticket", "quantity": 2, "unit_price_cents": 2500}}},
-		},
-	}
-}
-
-func univentsPix(seller, order string) object {
-	body := univentsCard(seller, order, "")
-	body["checkout_provider_data"] = object{"payer": buyer, "payment_method_id": "pix"}
-	return body
-}
-
 func (w *world) checkout(s shop, body object) (intent models.Intent) {
 	w.t.Helper()
 	w.call("POST", "/wallets/"+s.wallet+"/intents", body).into(http.StatusCreated, &intent)
@@ -57,7 +36,7 @@ func TestMercadoPago_CardSaleAndRefund(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	if intent.Status != models.IntentStatusSucceeded {
 		t.Fatalf("status = %s, want succeeded", intent.Status)
 	}
@@ -68,7 +47,7 @@ func TestMercadoPago_CardSaleAndRefund(t *testing.T) {
 	w.receive()
 	wantEvents(t, w, "payment.succeeded")
 
-	w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 	w.receive()
 	wantEvents(t, w, "payment.succeeded", "refund.succeeded", "payment.refunded")
 	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusRefunded {
@@ -80,7 +59,7 @@ func TestMercadoPago_PixPaid(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	data := providerData(t, intent)
 	if intent.Status != models.IntentStatusPending || data.PixQRCode == "" {
 		t.Fatalf("intent = %s with QR %q, want pending with a QR code", intent.Status, data.PixQRCode)
@@ -96,16 +75,16 @@ func TestMercadoPago_Refusals(t *testing.T) {
 	s := w.newShop()
 
 	w.mp.Next(mercadopago.NoMoney)
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	if intent.Status != models.IntentStatusRejected || *intent.StatusDetail != models.StatusDetailInsufficientFunds {
 		t.Errorf("intent = %s %v, want rejected for insufficient funds", intent.Status, intent.StatusDetail)
 	}
 
-	body := univentsCard(s.seller, "order-2", "card-1")
+	body := newCard(s.seller, "order-2", "card-1")
 	w.call("POST", "/wallets/"+s.wallet+"/intents", body).problem(http.StatusBadRequest, "provider-rejected") // a token works once
 
-	body = univentsPix(s.seller, "order-3")
-	body["checkout_provider_data"].(object)["payer"] = object{"email": "b@example.com", "identification_type": "CPF", "identification_number": "11111111112"}
+	body = newPix(s.seller, "order-3")
+	body["buyer"] = object{"email": "b@example.com", "document": "11111111112"}
 	w.call("POST", "/wallets/"+s.wallet+"/intents", body).problem(http.StatusBadRequest, "provider-rejected")
 }
 
@@ -116,7 +95,7 @@ func TestMercadoPago_LostAnswerChargesOnce(t *testing.T) {
 	s := w.newShop()
 
 	w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: true})
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	if intent.Status != models.IntentStatusSucceeded {
 		t.Fatalf("status = %s, want succeeded", intent.Status)
 	}
@@ -127,7 +106,7 @@ func TestMercadoPago_LostAnswerChargesOnce(t *testing.T) {
 func TestMercadoPago_ForgedWebhook(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	hook := w.hooks[0]
 	hook.Header.Set("X-Signature", "ts=1,v1=00")
 	w.send("POST", hook.URL, hook.Body, hook.Header).problem(http.StatusUnauthorized, "webhook-signature-mismatch")

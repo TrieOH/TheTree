@@ -114,7 +114,7 @@ func TestNotifications_ManyRefundsAndPages(t *testing.T) {
 	for i := range 20 {
 		intent := w.checkout(s, newCard(s.seller, strconv.Itoa(i), strconv.Itoa(i)))
 		if i < 5 {
-			w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
+			w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 			w.receive()
 		}
 	}

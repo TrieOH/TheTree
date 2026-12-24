@@ -86,7 +86,7 @@ func TestDeletion_ErasedAfter30Days(t *testing.T) {
 	body["group"] = object{"id": "summer"}
 	w.checkout(s, body)
 	w.checkout(other, newCard(other.seller, "order-1", "card-3"))
-	w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 	w.receive()
 	w.call("POST", "/wallets/"+s.wallet+"/deletion", nil).is(http.StatusNoContent)
 	w.jobs.run(t)

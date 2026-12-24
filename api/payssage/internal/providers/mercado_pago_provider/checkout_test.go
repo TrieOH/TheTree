@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
 )
 
@@ -22,14 +21,16 @@ func newCheckoutTestProvider(t *testing.T, seller *models.Seller) (*Provider, *m
 	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)}), mp
 }
 
-// legacyCharge reads a charge the way Univents sends it.
-func legacyCharge(t *testing.T, raw string) *models.Charge {
-	t.Helper()
-	charge, err := mercado_pago.ParseCharge(json.RawMessage(raw), 100000)
-	if err != nil {
-		t.Fatal(err)
+func cardCharge() *models.Charge {
+	return &models.Charge{
+		Method: models.PaymentMethodCard, Buyer: models.Buyer{Email: "buyer@example.com", Document: "12345678901"},
+		Card:        &models.Card{Token: "mp_token_123", Brand: "visa", Installments: 3},
+		MercadoPago: &models.MercadoPagoExtras{IssuerID: "issuer_banco"},
 	}
-	return charge
+}
+
+func pixCharge() *models.Charge {
+	return &models.Charge{Method: models.PaymentMethodPix, Buyer: models.Buyer{Email: "buyer@example.com", Document: "12345678901"}}
 }
 
 func testSeller(walletID uuid.UUID) *models.Seller {
@@ -58,25 +59,12 @@ func testIntent(walletID, sellerID uuid.UUID) *models.Intent {
 	}
 }
 
-const cardCheckoutData = `{
-  "payment_method_id": "visa",
-  "token": "mp_token_123",
-  "issuer_id": "issuer_banco",
-  "installments": 3,
-  "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
-}`
-
-const pixCheckoutData = `{
-  "payment_method_id": "pix",
-  "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
-}`
-
 // The cut sent is the one saved on the intent.
 func TestCheckout_SendsTheSavedFee(t *testing.T) {
 	walletID := uuid.New()
 	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
 
-	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), legacyCharge(t, cardCheckoutData))
+	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), cardCharge())
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -116,7 +104,7 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
 	})
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
-	err := p.Checkout(context.Background(), intent, legacyCharge(t, pixCheckoutData))
+	err := p.Checkout(context.Background(), intent, pixCharge())
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -146,7 +134,7 @@ func TestCheckout_PixPinsShape(t *testing.T) {
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	intent.ExpiresAt = new(time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC))
 
-	err := p.Checkout(context.Background(), intent, legacyCharge(t, pixCheckoutData))
+	err := p.Checkout(context.Background(), intent, pixCharge())
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}

@@ -24,7 +24,6 @@ func New(orgs ports.OrganizationRepo, wallets ports.WalletRepo) *Service {
 
 type (
 	keyCtx         struct{}
-	univentsKeyCtx struct{}
 	claimedUserCtx struct{}
 	sessionCtx     struct{}
 )
@@ -49,24 +48,17 @@ func WithClaimedUser(ctx context.Context, user string) context.Context {
 type Actor struct {
 	Key         *models.WalletKey
 	Person      *uuid.UUID
-	Univents    bool // Person is Univents' IdentityX key
 	ClaimedUser string
 }
 
 func Who(ctx context.Context) Actor {
-	who := Actor{Key: Key(ctx), Univents: ctx.Value(univentsKeyCtx{}) != nil}
+	who := Actor{Key: Key(ctx)}
 	who.ClaimedUser, _ = ctx.Value(claimedUserCtx{}).(string)
 	ident, err := idx.RequireIdentity(ctx)
 	if err == nil {
 		who.Person = &ident.Sub.ID
 	}
 	return who
-}
-
-// WithUniventsKey says the caller is Univents' IdentityX key, and not a person,
-// until its rework.
-func WithUniventsKey(ctx context.Context) context.Context {
-	return context.WithValue(ctx, univentsKeyCtx{}, true)
 }
 
 // WithKey makes a wallet key the caller. It has no identity on purpose: every
@@ -115,11 +107,11 @@ func (s *Service) Refunds(ctx context.Context, walletID uuid.UUID) error {
 		return err
 	}
 	key := Key(ctx)
-	if key != nil && !key.CanRefund {
-		return errs.ErrWalletKeyCantRefund
-	}
-	if key == nil && ctx.Value(univentsKeyCtx{}) == nil {
+	if key == nil {
 		return nil // a person
+	}
+	if !key.CanRefund {
+		return errs.ErrWalletKeyCantRefund
 	}
 	wallet, err := s.wallets.GetByID(ctx, walletID)
 	if err != nil {

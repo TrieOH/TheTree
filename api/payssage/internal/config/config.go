@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"uuid"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	libconfig "github.com/TrieOH/ts/kit/config"
@@ -28,13 +27,6 @@ type Config struct {
 	// EncryptionKey seals provider tokens in the database: 32 bytes, in hex.
 	EncryptionKey string `env:"ENCRYPTION_KEY,required"`
 
-	// UniventsKeySHA256 names the one IdentityX API key still accepted, until
-	// Univents moves to a wallet key. Required, so a deploy can't cut
-	// Univents off by forgetting it.
-	UniventsKeySHA256 string `env:"UNIVENTS_KEY_SHA256,required"`
-	// UniventsWalletID is the wallet that still gets what only Univents needs.
-	UniventsWalletID uuid.UUID `env:"UNIVENTS_WALLET_ID"`
-
 	// StripeAPIURL and StripeConnectURL are Stripe's addresses. Empty means
 	// the real ones, or in test mode the fake this server runs.
 	StripeAPIURL     string `env:"STRIPE_API_URL"`
@@ -54,9 +46,8 @@ type Config struct {
 type MercadoPagoConfig struct {
 	MpRedirectURI string `env:"MP_REDIRECT_URI,required"`
 
-	// Our own app, from before collectors. The first time it's needed it is
-	// saved as the collector of our own wallet (UNIVENTS_WALLET_ID), and then
-	// these three can be removed.
+	// Payssage's own app, for wallets that don't have a collector. Without it
+	// they can't sell.
 	MpClientID      string `env:"MP_CLIENT_ID"`
 	MpClientSecret  string `env:"MP_CLIENT_SECRET"`
 	MpWebhookSecret string `env:"MP_WEBHOOK_SECRET"`

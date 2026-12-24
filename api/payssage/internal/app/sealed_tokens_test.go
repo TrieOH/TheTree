@@ -35,14 +35,14 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 
 	_ = w.jobs.Enqueue(t.Context(), sellers.SealArgs{})
 	w.jobs.run(t)
 	if got := w.storedTokens(s.seller); strings.Contains(got, "access_token") {
 		t.Fatalf("still in the open after the job: %s", got)
 	}
-	if got := w.checkout(s, univentsCard(s.seller, "order-2", "card-2")).Status; got != models.IntentStatusSucceeded {
+	if got := w.checkout(s, newCard(s.seller, "order-2", "card-2")).Status; got != models.IntentStatusSucceeded {
 		t.Errorf("status = %s, want succeeded", got)
 	}
 }

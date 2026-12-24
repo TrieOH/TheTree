@@ -15,7 +15,4 @@ type CollectorRepo interface {
 	Update(ctx context.Context, toUpdate models.Collector) (*models.Collector, error)
 	// Enable turns one on and the wallet's others off. It needs a transaction.
 	Enable(ctx context.Context, collector models.Collector) (*models.Collector, error)
-	// Adopt gives the collector every real seller connection and payment that
-	// has none.
-	Adopt(ctx context.Context, collectorID uuid.UUID) error
 }

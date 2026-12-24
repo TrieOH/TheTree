@@ -135,8 +135,6 @@ func entryOf(ctx context.Context, event Event) models.AuditEntry {
 	switch {
 	case who.Key != nil:
 		entry.ActorKind, entry.ActorID, entry.KeyName = models.AuditActorKey, &who.Key.ID, clean(who.Key.Name)
-	case who.Univents:
-		entry.ActorKind, entry.ActorID, entry.KeyName = models.AuditActorKey, who.Person, "univents"
 	case who.Person != nil:
 		entry.ActorKind, entry.ActorID = models.AuditActorPerson, who.Person
 	default:

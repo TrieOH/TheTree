@@ -111,9 +111,9 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		APIURL: cfg.StripeAPIURL, ConnectURL: cfg.StripeConnectURL, ReturnURL: cfg.APIURL + "/providers/stripe/return", AnyKey: cfg.TestMode,
 	}
 	providerApps := &apps.Apps{
-		Collectors: collectorsRepo, Vault: vault, Tx: d.Tx, OurOwner: cfg.UniventsWalletID,
-		Ours:    mercadoPagoApp(cfg.MercadoPagoConfig, false),
-		Sandbox: mercadoPagoApp(sandboxMP, true),
+		Collectors: collectorsRepo, Vault: vault,
+		Platform: mercadoPagoApp(cfg.MercadoPagoConfig, false),
+		Sandbox:  mercadoPagoApp(sandboxMP, true),
 		Providers: map[string]func(models.ProviderApp) ports.Provider{
 			apps.MercadoPago: func(app models.ProviderApp) ports.Provider {
 				settings := mpLive
@@ -131,19 +131,19 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
 	payments := intents.New(intents.Deps{
 		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Groups: groupsRepo, Wallets: walletsRepo, Apps: providerApps,
-		Sellers: sellersRepo, Authz: az, Tx: d.Tx, Audit: auditLog, TestMode: cfg.TestMode, UniventsWalletID: cfg.UniventsWalletID,
+		Sellers: sellersRepo, Authz: az, Tx: d.Tx, Audit: auditLog, TestMode: cfg.TestMode,
 		Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
 
 	connections := oauth.New(oauth.Deps{
 		Wallets: walletsRepo, OAuth: oauthRepo, Sellers: sellersRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Apps: providerApps, Vault: vault,
-		Events: emitter, Payments: payments, UniventsWalletID: cfg.UniventsWalletID,
+		Events: emitter, Payments: payments,
 	})
 
 	notificationsRepo := notifications.NewRepo(q)
 	closing := accounts.New(accounts.Deps{
 		Accounts: accounts.NewRepo(q), IdentityX: &accounts.IdentityX{Config: cfg.IdentityX, HTTP: httpClient}, Orgs: orgsRepo, Authz: az,
-		Tx: d.Tx, Audit: auditLog, UniventsWalletID: cfg.UniventsWalletID,
+		Tx: d.Tx, Audit: auditLog,
 	})
 	deletions := deletion.New(deletion.Deps{
 		Deletion: deletion.NewRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs,
@@ -210,7 +210,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	)
 
 	r.Get("/providers/{provider}/return", connections.Return)
-	auth, err := resolve(primitives(d.IDX.Auth, keys, cfg.UniventsKeySHA256))
+	auth, err := resolve(primitives(d.IDX.Auth, keys))
 	if err != nil {
 		return err
 	}

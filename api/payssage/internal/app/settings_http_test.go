@@ -42,11 +42,10 @@ func TestSettings_RefundsNeedTwoYeses(t *testing.T) {
 	key := w.newKey(s.wallet)
 	w.call("PATCH", "/wallets/"+s.wallet+"/keys/"+key.ID.String(), object{"can_refund": true}).is(http.StatusOK)
 	w.call("PATCH", "/wallets/"+s.wallet+"/settings", object{"refunds_allowed": false}).is(http.StatusOK)
-	refund := "/intents/" + w.checkout(s, univentsCard(s.seller, "order-1", "card-1")).ID.String() + "/refund"
+	refund := "/intents/" + w.checkout(s, newCard(s.seller, "order-1", "card-1")).ID.String() + "/refunds"
 
-	w.callKey(key.Key, "POST", refund, nil).problem(http.StatusForbidden, "insufficient-role")
-	w.callKey(w.owner.String(), "POST", refund, nil).problem(http.StatusForbidden, "insufficient-role") // Univents' key
-	w.call("POST", refund, nil).is(http.StatusOK)                                                       // a person still can
+	w.callKey(key.Key, "POST", refund, object{"idempotency_key": "all"}).problem(http.StatusForbidden, "insufficient-role")
+	w.call("POST", refund, object{"idempotency_key": "all"}).is(http.StatusCreated) // a person still can
 }
 
 func TestSettings_CardAttempts(t *testing.T) {

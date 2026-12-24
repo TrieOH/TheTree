@@ -39,31 +39,6 @@ func (o *Operations) ListRefunds(ctx context.Context, intentID uuid.UUID) ([]mod
 	return o.Refunds.ListByIntent(ctx, intent.ID)
 }
 
-// RefundIntent gives back everything left, and answers with the payment. It
-// is how Univents refunds.
-func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
-	intent, err := o.Intents.GetByID(ctx, intentID)
-	if err != nil {
-		return nil, err
-	}
-	err = o.Authz.Refunds(ctx, intent.WalletID)
-	if err != nil {
-		return nil, err
-	}
-	if intent.Status == models.IntentStatusRefunded {
-		return intent, nil
-	}
-	refund, err := o.openRefund(ctx, intent, models.RefundRequest{})
-	if err != nil {
-		return nil, err
-	}
-	_, err = o.sendRefund(ctx, intent, refund)
-	if err != nil {
-		return nil, err
-	}
-	return o.Intents.GetByID(ctx, intent.ID)
-}
-
 func (o *Operations) requestRefund(ctx context.Context, intent *models.Intent, req models.RefundRequest) (*models.Refund, error) {
 	refund, err := o.openRefund(ctx, intent, req)
 	if err != nil {
@@ -94,7 +69,7 @@ func (o *Operations) openRefund(ctx context.Context, intent *models.Intent, req 
 			return err
 		}
 		left := locked.AmountCents
-		var pending *models.Refund
+		pending := false
 		for i, r := range earlier {
 			if r.IdempotencyKey != nil && *r.IdempotencyKey == req.IdempotencyKey {
 				if req.AmountCents != nil && *req.AmountCents != r.AmountCents {
@@ -107,14 +82,11 @@ func (o *Operations) openRefund(ctx context.Context, intent *models.Intent, req 
 				left -= r.AmountCents
 			}
 			if r.Status == models.RefundStatusPending {
-				pending = &earlier[i]
+				pending = true
 			}
 		}
 		switch {
-		case pending != nil && req.IdempotencyKey == "":
-			refund = pending // Univents has no key: asking again means the same one
-			return nil
-		case pending != nil:
+		case pending:
 			return errs.ErrRefundInProgress
 		case locked.Status != models.IntentStatusSucceeded:
 			return &errs.IntentStatusError{Action: "refunded", IntentStatus: string(locked.Status)}

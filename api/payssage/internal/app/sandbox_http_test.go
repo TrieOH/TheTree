@@ -71,12 +71,12 @@ func TestSandbox_PixByHand(t *testing.T) {
 	w.switchSandbox(s.wallet, true)
 
 	// The real connection is never used instead.
-	w.call("POST", "/wallets/"+s.wallet+"/intents", univentsPix(s.seller, "order-1")).problem(http.StatusConflict, "seller-not-connected")
+	w.call("POST", "/wallets/"+s.wallet+"/intents", newPix(s.seller, "order-1")).problem(http.StatusConflict, "seller-not-connected")
 	if got := w.connectSandbox(s, s.seller); got != s.seller {
 		t.Fatalf("seller = %s, want the same ID as its real connection, %s", got, s.seller)
 	}
 
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	if !intent.Sandbox || intent.SandboxURL == "" {
 		t.Fatalf("intent = %+v, want sandbox, with its page", intent)
 	}
@@ -107,11 +107,11 @@ func TestSandbox_Cards(t *testing.T) {
 	w.send("POST", tokens, object{"card_number": "4111111111111111"}, http.Header{}).is(http.StatusBadRequest)
 	var token struct{ ID string }
 	w.send("POST", tokens, object{"card_number": "5031433215406351", "cardholder": object{"name": "FUND"}}, http.Header{}).into(http.StatusCreated, &token)
-	if got := w.checkout(s, univentsCard(s.seller, "order-1", token.ID)); got.Status != models.IntentStatusRejected {
+	if got := w.checkout(s, newCard(s.seller, "order-1", token.ID)); got.Status != models.IntentStatusRejected {
 		t.Errorf("status = %s, want rejected", got.Status)
 	}
 	w.wait("payment.rejected")
-	byHand := w.checkout(s, univentsCard(s.seller, "order-2", "any"))
+	byHand := w.checkout(s, newCard(s.seller, "order-2", "any"))
 	if byHand.Status != models.IntentStatusInReview {
 		t.Fatalf("status = %s, want in_review until someone picks", byHand.Status)
 	}
@@ -119,8 +119,8 @@ func TestSandbox_Cards(t *testing.T) {
 	w.page("POST", byHand.SandboxURL, url.Values{"outcome": {"declined"}}).is(http.StatusOK)
 	w.wait("payment.rejected", "payment.in_review", "payment.rejected")
 
-	person := univentsCard(s.seller, "order-3", "any")
-	person["checkout_provider_data"].(object)["payer"] = object{"email": "someone@gmail.com", "identification_type": "CPF", "identification_number": "52998224725"}
+	person := newCard(s.seller, "order-3", "any")
+	person["buyer"] = object{"email": "someone@gmail.com", "document": "52998224725"}
 	w.call("POST", "/wallets/"+s.wallet+"/intents", person).problem(http.StatusBadRequest, "provider-rejected")
 }
 
@@ -129,7 +129,7 @@ func TestSandbox_Cards(t *testing.T) {
 func TestSandbox_Switching(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	live := w.checkout(s, univentsPix(s.seller, "order-1"))
+	live := w.checkout(s, newPix(s.seller, "order-1"))
 
 	var preview models.SandboxSwitch
 	w.call("GET", "/wallets/"+s.wallet+"/sandbox", nil).into(http.StatusOK, &preview)
@@ -138,7 +138,7 @@ func TestSandbox_Switching(t *testing.T) {
 	}
 	w.switchSandbox(s.wallet, true)
 	w.connectSandbox(s, s.seller)
-	test := w.checkout(s, univentsCard(s.seller, "order-1", "approved.1"))
+	test := w.checkout(s, newCard(s.seller, "order-1", "approved.1"))
 	if test.ID == live.ID || !test.Sandbox || test.Status != models.IntentStatusSucceeded {
 		t.Fatalf("sandbox payment = %+v, want a new one, paid", test)
 	}
@@ -155,11 +155,11 @@ func TestSandbox_Switching(t *testing.T) {
 		t.Error("both sides are connected, so nothing has to be connected again")
 	}
 	// Paid in sandbox is not paid: the order is charged for real.
-	paid := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	paid := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	if paid.Sandbox || paid.ID == test.ID {
 		t.Errorf("payment = %+v, want a real one", paid)
 	}
-	w.call("POST", "/intents/"+test.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+test.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 	if got := w.intent(test.ID.String()); !got.Sandbox {
 		t.Error("the sandbox payment changed side")
 	}
@@ -174,10 +174,10 @@ func TestSandbox_NoControlOnline(t *testing.T) {
 func TestSandbox_OldDataGoes(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	live := w.checkout(s, univentsPix(s.seller, "order-1"))
+	live := w.checkout(s, newPix(s.seller, "order-1"))
 	w.switchSandbox(s.wallet, true)
 	w.connectSandbox(s, s.seller)
-	test := w.checkout(s, univentsPix(s.seller, "order-2"))
+	test := w.checkout(s, newPix(s.seller, "order-2"))
 	for _, table := range []string{"intents", "sandbox_accounts"} {
 		_, err := w.pool.Exec(t.Context(), `UPDATE `+table+` SET updated_at = now() - interval '91 days'`)
 		if err != nil {

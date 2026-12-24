@@ -26,7 +26,7 @@ func main() {
 		Modules: []backend.Module{
 			// The boot asks the database nothing, so it only has to connect.
 			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
-			identityx.Module(cfg.IdentityX, identityx.AcceptAPIKeys()),
+			identityx.Module(cfg.IdentityX),
 			jobs.Module(cfg.Jobs),
 			email.Module(cfg.SMTP),
 		},

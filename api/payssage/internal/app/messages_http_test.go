@@ -13,7 +13,7 @@ func TestOldProviderMessagesGo(t *testing.T) {
 	s := w.newShop()
 	intent := w.checkout(s, newCard(s.seller, "1", "card-1"))
 	w.receive()
-	w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 	messages := `SELECT count(*) FROM webhook_events WHERE event_type LIKE 'payment.%' AND payload <> '{}'`
 	_, err := w.pool.Exec(t.Context(), `UPDATE webhook_events SET payload = '{"payer":"ada"}' WHERE event_type LIKE 'payment.%'`)
 	if err != nil {

@@ -110,7 +110,6 @@ func TestCollector_SecretsAreReplacedWithoutDisconnecting(t *testing.T) {
 // provider would pay it to us.
 func TestCollector_WalletWithoutOne(t *testing.T) {
 	w := newWorld(t)
-	w.univentsWallet()
 	wallet := w.id(w.call("POST", "/wallets", object{"name": "w"}))
 	w.call("PATCH", "/wallets/"+wallet+"/fee", object{"fee_bps": 100}).problem(http.StatusConflict, "fee-needs-collector")
 	s := shop{wallet: wallet, seller: w.connect(wallet, 9000000055)}
@@ -124,30 +123,19 @@ func TestCollector_WalletWithoutOne(t *testing.T) {
 	w.call("POST", "/wallets/"+wallet+"/intents", newPix(s.seller, "order-2")).problem(http.StatusConflict, "fee-needs-collector")
 }
 
-// The app from the settings becomes our wallet's collector by itself. Sellers
-// from before stay connected, and so do their payments.
-func TestCollector_MovingOver(t *testing.T) {
+// A wallet that sold through Payssage's app gets its own: what came before
+// finishes, and is refunded, through the first one.
+func TestCollector_FromThePlatformsApp(t *testing.T) {
 	w := newWorld(t)
-	s := w.univentsWallet()
-	old := w.checkout(s, univentsPix(s.seller, "old"))
-	for _, statement := range []string{
-		`UPDATE seller_connections SET collector_id = NULL`, `UPDATE intents SET collector_id = NULL`,
-		`DELETE FROM oauth_states`, `DELETE FROM collectors`,
-	} {
-		_, err := w.pool.Exec(t.Context(), statement)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": "w"}))}
+	s.seller = w.connect(s.wallet, 9000000055)
+	w.listen(s.wallet)
+	old := w.checkout(s, newPix(s.seller, "old"))
+	w.newCollector(s.wallet, "client-own")
+	w.call("POST", "/wallets/"+s.wallet+"/intents", newCard(s.seller, "new", "card-1")).problem(http.StatusConflict, "seller-not-connected")
+
+	w.receive()
 	w.outcome(old, mercadopago.Approved)
-	w.receive() // at the old address, /webhooks/mercadopago
-	wantEvents(t, w, "payment.succeeded")
-	if got := w.checkout(s, univentsCard(s.seller, "new", "card-1")); got.CollectorID == nil || got.FeeCents != 250 {
-		t.Errorf("payment = %+v, want it through our collector, with the fee", got)
-	}
-	var list struct{ Items []models.Collector }
-	w.call("GET", "/wallets/"+s.wallet+"/collectors", nil).into(http.StatusOK, &list)
-	if len(list.Items) != 1 || !list.Items[0].Enabled || list.Items[0].ClientID != "app" {
-		t.Errorf("collectors = %+v, want ours, on", list.Items)
-	}
+	w.receive()
+	w.call("POST", "/intents/"+old.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 }

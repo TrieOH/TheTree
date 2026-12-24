@@ -32,12 +32,10 @@ type Deps struct {
 	Audit    *audit.Log
 	Apps     *apps.Apps
 	TestMode bool
-	// UniventsWalletID gets the events Univents knows, until its rework.
-	UniventsWalletID uuid.UUID
-	Tx               database.TxRunner
-	Events           *events.Emitter
-	Vault            *seal.Vault
-	Jobs             libjobs.DelayedEnqueuer
+	Tx       database.TxRunner
+	Events   *events.Emitter
+	Vault    *seal.Vault
+	Jobs     libjobs.DelayedEnqueuer
 }
 
 type Operations struct{ Deps }
@@ -125,16 +123,8 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 		ExpiresAt:   req.ExpiresAt,
 		Donation:    req.Donation != nil && *req.Donation,
 		ExternalID:  req.ExternalID,
-		Group:       groupOf(req.Group, req.ExternalGroup),
+		Group:       req.Group,
 	})
-}
-
-// groupOf is the group a payment names. external_group is how Univents does it.
-func groupOf(group *models.GroupRef, externalGroup *string) *models.GroupRef {
-	if group == nil && externalGroup != nil && *externalGroup != "" {
-		return &models.GroupRef{ID: *externalGroup}
-	}
-	return group
 }
 
 func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
@@ -272,15 +262,6 @@ func feeCents(amountCents int64, feeBps int) int64 {
 	return (amountCents*int64(feeBps) + 5000) / 10000
 }
 
-// itemsToKeep are the order's items. Univents sends them only for the fraud
-// check, so ones that don't add up are left out instead of refused.
-func itemsToKeep(charge *models.Charge, amountCents int64) []models.Item {
-	if !models.AddUp(charge.Items, amountCents) {
-		return nil
-	}
-	return charge.Items
-}
-
 // openIntent saves the intent to charge. It is saved before charging, so a
 // charge never exists without its intent: the payment webhook finds it, and
 // nothing is lost if the update after the charge fails.
@@ -321,7 +302,7 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		if err != nil {
 			return nil, err
 		}
-		return created, o.Refunds.CreateItems(ctx, created.ID, itemsToKeep(charge, intent.AmountCents))
+		return created, o.Refunds.CreateItems(ctx, created.ID, charge.Items)
 	}
 	var opened *models.Intent
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -416,18 +397,18 @@ func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreate
 		sandbox = *req.Sandbox
 	}
 	return o.HardCreate(ctx, models.HardCreateIntentInput{
-		WalletID:      req.WalletID,
-		SellerID:      req.SellerID,
-		CollectorID:   req.CollectorID,
-		AmountCents:   req.AmountCents,
-		Currency:      req.Currency,
-		Sandbox:       sandbox,
-		Provider:      req.Provider,
-		Status:        req.Status,
-		ProviderData:  providerData,
-		Metadata:      &metadata,
-		ExternalID:    req.ExternalID,
-		ExternalGroup: req.ExternalGroup,
+		WalletID:     req.WalletID,
+		SellerID:     req.SellerID,
+		CollectorID:  req.CollectorID,
+		AmountCents:  req.AmountCents,
+		Currency:     req.Currency,
+		Sandbox:      sandbox,
+		Provider:     req.Provider,
+		Status:       req.Status,
+		ProviderData: providerData,
+		Metadata:     &metadata,
+		ExternalID:   req.ExternalID,
+		Group:        req.Group,
 	})
 }
 
@@ -456,12 +437,12 @@ func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntent
 		Metadata:     req.Metadata,
 		ExternalID:   req.ExternalID,
 	}
-	if group := groupOf(nil, req.ExternalGroup); group != nil {
-		err = o.Groups.Save(ctx, req.WalletID, *group)
+	if req.Group != nil {
+		err = o.Groups.Save(ctx, req.WalletID, *req.Group)
 		if err != nil {
 			return nil, err
 		}
-		intent.GroupID = &group.ID
+		intent.GroupID = &req.Group.ID
 	}
 
 	return o.Intents.Create(ctx, *intent)

@@ -42,10 +42,8 @@ type Intent struct {
 	// ProviderDispute is the dispute the provider tells about, on its way to
 	// Settle too.
 	ProviderDispute *Dispute `json:"-"`
-	// ExternalID is the app's own order ID. ExternalGroup is GroupID, by the
-	// name Univents knows.
-	ExternalID    *string `json:"external_id,omitempty"`
-	ExternalGroup *string `json:"external_group,omitempty"`
+	// ExternalID is the app's own order ID.
+	ExternalID *string `json:"external_id,omitempty"`
 	// GroupID is the app's own ID for the group the payment is in.
 	GroupID *string `json:"group_id"`
 	// FeeBps and FeeCents are the wallet's cut when the payment was made.
@@ -139,50 +137,48 @@ type CreateIntentInput struct {
 }
 
 type CheckoutRequest struct {
-	WalletID             uuid.UUID
-	SellerID             uuid.UUID
-	Currency             string
-	AmountCents          int64
-	CheckoutProviderData *map[string]any
-	Method               *PaymentMethod
-	Buyer                *Buyer
-	Card                 *Card
-	Items                *[]Item
-	MercadoPago          *MercadoPagoExtras
-	Donation             *bool
-	Group                *GroupRef
-	Metadata             *map[string]any
-	ExpiresAt            *time.Time
-	ExternalID           *string
-	ExternalGroup        *string
+	WalletID    uuid.UUID
+	SellerID    uuid.UUID
+	Currency    string
+	AmountCents int64
+	Method      *PaymentMethod
+	Buyer       *Buyer
+	Card        *Card
+	Items       *[]Item
+	MercadoPago *MercadoPagoExtras
+	Donation    *bool
+	Group       *GroupRef
+	Metadata    *map[string]any
+	ExpiresAt   *time.Time
+	ExternalID  *string
 }
 
 type HardCreateIntentRequest struct {
-	WalletID      uuid.UUID
-	SellerID      uuid.UUID
-	CollectorID   *uuid.UUID
-	AmountCents   int64
-	Currency      string
-	Sandbox       *bool
-	Provider      string
-	Status        IntentStatus
-	ProviderData  *map[string]any
-	Metadata      *map[string]any
-	ExternalID    *string
-	ExternalGroup *string
+	WalletID     uuid.UUID
+	SellerID     uuid.UUID
+	CollectorID  *uuid.UUID
+	AmountCents  int64
+	Currency     string
+	Sandbox      *bool
+	Provider     string
+	Status       IntentStatus
+	ProviderData *map[string]any
+	Metadata     *map[string]any
+	ExternalID   *string
+	Group        *GroupRef
 }
 
 type HardCreateIntentInput struct {
-	WalletID      uuid.UUID        `json:"wallet_id"`
-	SellerID      uuid.UUID        `json:"seller_id"`
-	CollectorID   *uuid.UUID       `json:"collector_id"`
-	AmountCents   int64            `json:"amount_cents"`
-	Currency      string           `json:"currency"`
-	Sandbox       bool             `json:"sandbox"`
-	Provider      string           `json:"provider"`
-	Status        IntentStatus     `json:"status"`
-	ProviderData  json.RawMessage  `json:"provider_data"`
-	Metadata      *json.RawMessage `json:"metadata"`
-	ExternalID    *string          `json:"external_id"`
-	ExternalGroup *string          `json:"external_group"`
+	WalletID     uuid.UUID        `json:"wallet_id"`
+	SellerID     uuid.UUID        `json:"seller_id"`
+	CollectorID  *uuid.UUID       `json:"collector_id"`
+	AmountCents  int64            `json:"amount_cents"`
+	Currency     string           `json:"currency"`
+	Sandbox      bool             `json:"sandbox"`
+	Provider     string           `json:"provider"`
+	Status       IntentStatus     `json:"status"`
+	ProviderData json.RawMessage  `json:"provider_data"`
+	Metadata     *json.RawMessage `json:"metadata"`
+	ExternalID   *string          `json:"external_id"`
+	Group        *GroupRef
 }

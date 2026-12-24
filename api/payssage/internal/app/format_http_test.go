@@ -150,7 +150,6 @@ func TestFormat_Refused(t *testing.T) {
 		"a short document": func(b object) { b["buyer"].(object)["document"] = "123" },
 		"card on a Pix":    func(b object) { b["card"] = object{"token": "x"} },
 		"card without one": func(b object) { b["method"] = "card" },
-		"both formats":     func(b object) { b["checkout_provider_data"] = object{"payment_method_id": "pix", "payer": buyer} },
 	} {
 		body := newPix(s.seller, "order-1")
 		change(body)

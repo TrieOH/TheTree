@@ -121,7 +121,7 @@ func TestSellers_Paused(t *testing.T) {
 	w.receive()
 	w.outcome(before, mercadopago.Approved)
 	w.receive()
-	w.call("POST", "/intents/"+before.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+before.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 
 	w.call("PATCH", seller, object{"paused": false}).is(http.StatusNoContent)
 	w.call("POST", pay, newCard(s.seller, "2", "card-2")).is(http.StatusCreated)

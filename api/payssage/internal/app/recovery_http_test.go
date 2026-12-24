@@ -22,14 +22,14 @@ func TestRecovery_MissedWebhooks(t *testing.T) {
 	s := w.newShop()
 
 	// A card approved at once: the app is told even if no webhook comes.
-	w.checkout(s, univentsCard(s.seller, "card", "card-1"))
+	w.checkout(s, newCard(s.seller, "card", "card-1"))
 	w.lose()
 	w.jobs.run(t, "payment.check")
 	wantEvents(t, w, "payment.succeeded")
 
 	// A card in review, decided later without a word.
 	w.mp.Next(mercadopago.InReview)
-	intent := w.checkout(s, univentsCard(s.seller, "review", "card-2"))
+	intent := w.checkout(s, newCard(s.seller, "review", "card-2"))
 	w.outcome(intent, mercadopago.Approved)
 	w.lose()
 	w.jobs.run(t, "payment.check")
@@ -52,7 +52,7 @@ func TestRecovery_MissedWebhooks(t *testing.T) {
 func TestRecovery_LostCheck(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	w.outcome(intent, mercadopago.Approved)
 	w.lose()
 	w.jobs.queue = nil
@@ -78,12 +78,12 @@ func TestRecovery_RefundThatFailedButHappened(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			s := w.newShop()
-			intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+			intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 			for range 12 {
 				w.mp.Fail(mercadopago.OpRefund, f)
 			}
-			var got models.Intent
-			w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).into(http.StatusOK, &got)
+			w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
+			got := w.intent(intent.ID.String())
 			if got.Status != models.IntentStatusRefunded || providerData(t, got).RefundID == nil {
 				t.Errorf("intent = %s, want refunded, with the refund's ID", got.Status)
 			}
@@ -92,9 +92,12 @@ func TestRecovery_RefundThatFailedButHappened(t *testing.T) {
 	t.Run("a refund that really failed", func(t *testing.T) {
 		w := newWorld(t)
 		s := w.newShop()
-		intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+		intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 		w.mp.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusTooManyRequests})
-		w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).problem(http.StatusTooManyRequests, "provider-rate-limited")
+		w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
+		if got := w.intent(intent.ID.String()); got.Status != models.IntentStatusSucceeded || got.RefundedCents != 0 {
+			t.Errorf("payment = %s with %d refunded, want it still paid", got.Status, got.RefundedCents)
+		}
 	})
 }
 
@@ -102,7 +105,7 @@ func TestRecovery_RefundThatFailedButHappened(t *testing.T) {
 func TestRecovery_CancelOfSomethingPaid(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
 	w.outcome(intent, mercadopago.Approved)
 	w.lose()
 	w.call("POST", "/intents/"+intent.ID.String()+"/cancel", nil).problem(http.StatusBadRequest, "provider-rejected")
@@ -119,7 +122,7 @@ func TestRecovery_CancelByOrderAfterALostAnswer(t *testing.T) {
 		w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: true})
 	}
 	w.mp.Fail(mercadopago.OpSearch, script.Failure{Status: http.StatusInternalServerError})
-	w.call("POST", "/wallets/"+s.wallet+"/intents", univentsPix(s.seller, "order-1")).is(http.StatusBadGateway)
+	w.call("POST", "/wallets/"+s.wallet+"/intents", newPix(s.seller, "order-1")).is(http.StatusBadGateway)
 	w.call("POST", "/wallets/"+s.wallet+"/orders/order-1/cancel", nil).is(http.StatusOK)
 	if got := w.order(s, "order-1").Status; got != models.IntentStatusCancelled {
 		t.Errorf("status = %s, want cancelled", got)
@@ -130,8 +133,8 @@ func TestRecovery_CancelByOrderAfterALostAnswer(t *testing.T) {
 func TestRecovery_RefusedCheckoutSendsNoEvent(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	body := univentsPix(s.seller, "order-1")
-	body["checkout_provider_data"].(object)["payer"] = object{"email": "b@example.com", "identification_type": "CPF", "identification_number": "11111111112"}
+	body := newPix(s.seller, "order-1")
+	body["buyer"] = object{"email": "b@example.com", "document": "11111111112"}
 	w.call("POST", "/wallets/"+s.wallet+"/intents", body).is(http.StatusBadRequest)
 	w.jobs.run(t, "payment.check")
 	wantEvents(t, w)
@@ -145,7 +148,7 @@ func TestRecovery_ChargeFoundAfterNoAnswer(t *testing.T) {
 	for range 12 {
 		w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: true})
 	}
-	if got := w.checkout(s, univentsCard(s.seller, "order-1", "card-1")).Status; got != models.IntentStatusSucceeded {
+	if got := w.checkout(s, newCard(s.seller, "order-1", "card-1")).Status; got != models.IntentStatusSucceeded {
 		t.Errorf("status = %s, want succeeded", got)
 	}
 }

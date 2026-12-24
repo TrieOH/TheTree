@@ -28,8 +28,6 @@ type Deps struct {
 	Authz     *authz.Service
 	Tx        database.TxRunner
 	Audit     *audit.Log
-	// UniventsWalletID is never stopped by itself.
-	UniventsWalletID uuid.UUID
 }
 
 type Operations struct{ Deps }
@@ -86,7 +84,7 @@ func (o *Operations) CloseAccount(ctx context.Context) error {
 		if len(reasons) > 0 {
 			return &errs.AccountInUseError{Reasons: strings.Join(reasons, "; ")}
 		}
-		err = o.Accounts.Close(ctx, me, time.Now(), uuid.UUID{})
+		err = o.Accounts.Close(ctx, me, time.Now())
 		if err != nil {
 			return err
 		}
@@ -141,7 +139,7 @@ type CheckArgs struct{}
 func (CheckArgs) Kind() string { return "accounts.check" }
 
 func (o *Operations) Check(ctx context.Context, _ CheckArgs) error {
-	people, err := o.Accounts.ListToCheck(ctx, o.UniventsWalletID)
+	people, err := o.Accounts.ListToCheck(ctx)
 	for _, person := range people {
 		err = errors.Join(err, o.check(ctx, person))
 	}
@@ -180,7 +178,7 @@ func (o *Operations) gone(ctx context.Context, actorID uuid.UUID, at time.Time) 
 		alerts.Raise(ctx, alerts.OwnerGone, slog.String("organization_id", org.ID.String()))
 	}
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Accounts.Close(ctx, actorID, at, o.UniventsWalletID)
+		err := o.Accounts.Close(ctx, actorID, at)
 		if err != nil {
 			return err
 		}

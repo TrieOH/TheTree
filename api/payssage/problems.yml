@@ -455,7 +455,6 @@ x-shared-errors:
     ErrWalletKeyNotFound: "wallet key not found"
     ErrRefundNotFound: "refund not found"
   validation:
-    ErrTwoPaymentFormats: "send either method and buyer, or checkout_provider_data, not both"
     ErrItemsDontAddUp: "the items must add up to amount_cents: each quantity times its unit_price_cents"
     ErrRefundItemsOrAmount: "a refund is by items or by amount_cents, not both; leave both out to refund everything left"
     ErrInvalidItemQuantity:

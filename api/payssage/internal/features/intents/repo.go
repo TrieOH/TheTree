@@ -58,7 +58,6 @@ func FromRow(src sqlc.Intent) models.Intent {
 		ProviderData:     src.ProviderData,
 		Metadata:         src.Metadata,
 		ExternalID:       src.ExternalID,
-		ExternalGroup:    src.GroupID,
 		GroupID:          src.GroupID,
 		FeeBps:           src.FeeBps,
 		FeeCents:         src.FeeCents,

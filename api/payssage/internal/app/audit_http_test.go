@@ -75,7 +75,7 @@ func TestAudit_FiltersAndPages(t *testing.T) {
 	s := w.newShop()
 	log := "/wallets/" + s.wallet + "/audit-log"
 	intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
-	w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+intent.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 	about := log + "?target_id=" + intent.ID.String()
 	hourAgo := url.QueryEscape(time.Now().Add(-time.Hour).Format(time.RFC3339))
 	if got := w.auditLog(w.owner, about+"&since="+hourAgo); len(got.Items) != 2 {

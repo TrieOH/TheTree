@@ -1,9 +1,6 @@
 package app
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/hex"
 	"net/http"
 	"strings"
 	"sync"
@@ -23,23 +20,16 @@ const (
 	keyRequestsBurst     = 100
 )
 
-// primitives signs callers in. People use IdentityX tokens. Apps use wallet
-// keys, except Univents, whose IdentityX key works until its rework: it is
-// the only one let through, named by the SHA-256 of the key.
-func primitives(idx httpserver.Primitives, keys *wallet_keys.Operations, univentsKeySHA256 string) httpserver.Primitives {
+// primitives signs callers in: people with IdentityX tokens, and apps with
+// wallet keys. An IdentityX key isn't either.
+func primitives(idx httpserver.Primitives, keys *wallet_keys.Operations) httpserver.Primitives {
 	limits := keyLimits{byKey: map[uuid.UUID]*rate.Limiter{}}
 	apiKey := func(next http.Handler) http.Handler {
-		univents := idx.APIKey(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			r = r.WithContext(authz.WithClaimedUser(r.Context(), r.Header.Get("X-Acting-User")))
 			raw := r.Header.Get("X-API-Key")
 			if raw == "" {
 				httpserver.WriteError(w, r, httpserver.ErrMissingAPIKey)
-				return
-			}
-			sum := sha256.Sum256([]byte(raw))
-			if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(univentsKeySHA256)) == 1 {
-				univents.ServeHTTP(w, r.WithContext(authz.WithUniventsKey(r.Context())))
 				return
 			}
 			key, err := keys.Authenticate(r.Context(), raw)
@@ -65,7 +55,7 @@ func primitives(idx httpserver.Primitives, keys *wallet_keys.Operations, univent
 		},
 		APIKey: apiKey,
 		Any: func(next http.Handler) http.Handler {
-			viaKey, viaToken := apiKey(next), idx.Any(next)
+			viaKey, viaToken := apiKey(next), idx.JWT(next)
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("X-API-Key") != "" {
 					viaKey.ServeHTTP(w, r)

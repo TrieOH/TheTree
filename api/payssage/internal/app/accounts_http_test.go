@@ -86,7 +86,7 @@ func TestClosing_IdentityXFails(t *testing.T) {
 // Someone closes their account in IdentityX, without Payssage.
 func TestClosing_BehindOurBack(t *testing.T) {
 	w := newWorld(t)
-	s, univents := w.newShop(), w.univentsWallet()
+	s := w.newShop()
 	key := w.newKey(s.wallet).Key
 	pix := w.checkout(s, newPix(s.seller, "order-1"))
 	at := time.Now().Add(-time.Hour)
@@ -96,7 +96,6 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM intents WHERE id = $1`, pix.ID); n != 1 {
 		t.Error("the open payment is gone")
 	}
-	w.checkout(univents, univentsCard(univents.seller, "order-1", "card-1")) // ours never stops by itself
 
 	// Both disappear at the same time.
 	_, err := w.pool.Exec(t.Context(), `UPDATE closed_accounts SET closed_at = closed_at - interval '30 days'`)

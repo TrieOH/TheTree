@@ -19,7 +19,7 @@ WITH closed AS (
 )
 UPDATE wallets w SET deleted_at = c.closed_at
 FROM closed c
-WHERE w.owner_id = c.actor_id AND w.organization_id IS NULL AND w.deleted_at IS NULL AND w.id <> @except_wallet;
+WHERE w.owner_id = c.actor_id AND w.organization_id IS NULL AND w.deleted_at IS NULL;
 
 -- name: ReopenAccount :exec
 -- Only the wallets that went with the account come back.
@@ -38,7 +38,7 @@ SELECT EXISTS (SELECT FROM closed_accounts WHERE actor_id = @actor_id);
 SELECT actor_id FROM closed_accounts
 UNION
 (SELECT o.owner_id FROM (
-    SELECT w.owner_id FROM wallets w WHERE w.organization_id IS NULL AND w.deleted_at IS NULL AND w.id <> @except_wallet
+    SELECT w.owner_id FROM wallets w WHERE w.organization_id IS NULL AND w.deleted_at IS NULL
     UNION
     SELECT org.owner_id FROM organizations org WHERE org.deleted_at IS NULL
 ) o

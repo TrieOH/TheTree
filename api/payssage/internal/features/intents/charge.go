@@ -1,26 +1,12 @@
 package intents
 
 import (
-	"encoding/json"
-
 	"payssage/errs"
-	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
 )
 
-// chargeOf reads what the app wants to charge, in the neutral format or in
-// MercadoPago's, which Univents still sends.
+// chargeOf reads what the app wants to charge.
 func chargeOf(req models.CheckoutRequest) (*models.Charge, error) {
-	if req.CheckoutProviderData != nil {
-		if req.Method != nil {
-			return nil, errs.ErrTwoPaymentFormats
-		}
-		raw, err := json.Marshal(req.CheckoutProviderData)
-		if err != nil {
-			return nil, errs.ErrInvalidCheckoutProviderData
-		}
-		return mercado_pago.ParseCharge(raw, req.AmountCents)
-	}
 	if req.Method == nil || req.Buyer == nil {
 		return nil, errs.ErrMethodAndBuyerNeeded
 	}

@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"payssage/errs"
@@ -42,9 +41,6 @@ type Deps struct {
 	Payments interface {
 		ReleaseSeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) error
 	}
-	// UniventsWalletID still gets the seller through the browser, until its
-	// rework.
-	UniventsWalletID uuid.UUID
 }
 
 type Operations struct{ Deps }
@@ -75,13 +71,9 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 	if err != nil {
 		return "", err
 	}
-	seller, err := o.saveSeller(ctx, app, account, oauthState)
+	err = o.saveSeller(ctx, app, account, oauthState)
 	if err != nil {
 		return "", err
-	}
-
-	if seller.WalletID == o.UniventsWalletID {
-		return fmt.Sprintf("%s?credential_id=%s&public_key=%s", oauthState.FinalRedirectURL, seller.ID, seller.PublicKey), nil
 	}
 	return oauthState.FinalRedirectURL, nil // the app hears the rest from seller.connected
 }
@@ -89,16 +81,15 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 // saveSeller connects an account to the seller the app named, or to the one
 // that already has it: the same account connected twice is one seller, however
 // many things the app uses it for.
-func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, account *models.ProviderAccount, state *models.OAuthState) (*models.Seller, error) {
+func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, account *models.ProviderAccount, state *models.OAuthState) error {
 	sealed, err := o.Vault.Seal(account.Credentials)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	connection := models.Seller{
 		WalletID: *state.WalletID, Provider: app.Provider, Sandbox: app.Sandbox, CollectorID: app.CollectorID,
 		ProviderUserID: account.ID, PublicKey: account.PublicKey, Ready: account.Ready, Methods: account.Methods, Credentials: sealed,
 	}
-	var seller *models.Seller
 	var outbox events.Outbox
 	event := audit.Event{Action: models.AuditSellerConnected, WalletID: state.WalletID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -122,10 +113,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 		if err != nil {
 			return err
 		}
-		seller, event.Target = saved, &saved.ID
-		if saved.WalletID == o.UniventsWalletID {
-			return o.Audit.Record(ctx, event) // Univents only knows the redirect
-		}
+		event.Target = &saved.ID
 		what := "connected"
 		if !saved.Ready {
 			what = "signing_up"
@@ -138,10 +126,10 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 	})
 	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	o.Events.Send(ctx, &outbox)
-	return seller, nil
+	return nil
 }
 
 // ConnectProvider starts a seller's connection to the app its wallet uses, on
@@ -213,7 +201,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		// Saved before they go, so their sign-up counts even if the browser
 		// never comes back.
 		state.ProviderAccount = made.ID
-		_, err = o.saveSeller(ctx, app, made, &state)
+		err = o.saveSeller(ctx, app, made, &state)
 		if err != nil {
 			return "", err
 		}
@@ -370,9 +358,6 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 		err := o.Sellers.Revoke(ctx, seller.ID, seller.App())
 		if err != nil {
 			return err
-		}
-		if seller.WalletID == o.UniventsWalletID {
-			return o.Audit.Record(ctx, event)
 		}
 		gone := *seller
 		gone.Connected = false

@@ -38,8 +38,8 @@ func (repo *Repo) Wallets(ctx context.Context, actorID uuid.UUID) (all, inProgre
 	return all, inProgress, repo.dbe(err)
 }
 
-func (repo *Repo) Close(ctx context.Context, actorID uuid.UUID, at time.Time, exceptWallet uuid.UUID) error {
-	return repo.dbe(repo.db(ctx).CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at, ExceptWallet: exceptWallet}))
+func (repo *Repo) Close(ctx context.Context, actorID uuid.UUID, at time.Time) error {
+	return repo.dbe(repo.db(ctx).CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at}))
 }
 
 func (repo *Repo) Reopen(ctx context.Context, actorID uuid.UUID) error {
@@ -51,8 +51,8 @@ func (repo *Repo) IsClosed(ctx context.Context, actorID uuid.UUID) (bool, error)
 	return closed, repo.dbe(err)
 }
 
-func (repo *Repo) ListToCheck(ctx context.Context, exceptWallet uuid.UUID) ([]uuid.UUID, error) {
-	ids, err := repo.db(ctx).ListAccountsToCheck(ctx, exceptWallet)
+func (repo *Repo) ListToCheck(ctx context.Context) ([]uuid.UUID, error) {
+	ids, err := repo.db(ctx).ListAccountsToCheck(ctx)
 	return ids, repo.dbe(err)
 }
 

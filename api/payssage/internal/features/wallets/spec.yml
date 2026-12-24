@@ -45,7 +45,6 @@ paths:
         webhook endpoints, sellers, and payment intents.
       security:
         - bearerAuth: []
-        - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -97,7 +96,6 @@ paths:
         wallet.
       security:
         - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -148,7 +146,6 @@ paths:
         the wallet or be an admin of its organization.
       security:
         - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:

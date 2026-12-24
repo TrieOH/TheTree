@@ -25,5 +25,5 @@ func TestDonations(t *testing.T) {
 	}
 	// The same reference can't turn from one into the other.
 	w.call("POST", path, newCard(s.seller, "gift-1", "card-3")).problem(http.StatusConflict, "external-id-in-use")
-	w.call("POST", "/intents/"+gift.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+gift.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 }

@@ -92,30 +92,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Intent'
 
-  /intents/{intent_id}/refund:
-    post:
-      tags: [intents]
-      operationId: refundIntent
-      summary: Refund a succeeded payment intent (full refund)
-      description: |
-        Refunds everything left of a `succeeded` payment and returns it. An
-        already-`refunded` one returns as it is. Prefer
-        `POST /intents/{intent_id}/refunds`, which can refund a part and
-        says how each refund went.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
-      responses:
-        '200':
-          description: Intent refunded (or refund initiated)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
-
   /wallets/{wallet_id}/refunds:
     get:
       tags: [intents]
@@ -296,7 +272,7 @@ paths:
                 email: buyer@example.com
                 document: "12345678909"
                 phone: "+5511999998888"
-      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted, seller-paused]
+      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted, seller-paused]
       responses:
         '201':
           description: Intent created
@@ -928,10 +904,6 @@ components:
         group_id:
           type: [ string, "null" ]
           description: Your own ID for the group the payment is in.
-        external_group:
-          type: string
-          deprecated: true
-          description: The same as `group_id`.
         expires_at:
           type: [ string, "null" ]
           format: date-time
@@ -1100,11 +1072,6 @@ components:
             Money given with no order behind it. The wallet takes no cut,
             and has to have donations turned on. The provider still takes
             its own fee.
-        checkout_provider_data:
-          type: object
-          deprecated: true
-          description: The payment in MercadoPago's own words. Use `method`, `buyer` and `card` instead.
-          additionalProperties: true
         metadata:
           type: [ object, "null" ]
           additionalProperties: true
@@ -1122,12 +1089,6 @@ components:
           description: Your own order ID. It's only a label, unique to this wallet, and it comes back in every webhook as `order_id`.
         group:
           $ref: '#/components/schemas/GroupRef'
-        external_group:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=200"
-          type: [ string, "null" ]
-          deprecated: true
-          description: The group's ID. Use `group` instead.
 
     HardCreateIntentRequest:
       type: object
@@ -1172,10 +1133,9 @@ components:
           additionalProperties: true
         external_id:
           type: [ string, "null" ]
-          description: Caller's order id (e.g. the univents purchase id).
-        external_group:
-          type: [ string, "null" ]
-          description: Caller's grouping key (e.g. the univents edition id).
+          description: Your own order ID.
+        group:
+          $ref: '#/components/schemas/GroupRef'
 
     InvalidProviderData:
       x-problem:
@@ -1185,15 +1145,6 @@ components:
         description: "Invalid provider_data."
         error: ErrInvalidProviderData
         detail: "provider_data couldn't be read as JSON; send it as a JSON object with the provider's fields"
-
-    InvalidCheckoutProviderData:
-      x-problem:
-        slug: invalid-checkout-provider-data
-        status: 400
-        title: Invalid Checkout Provider Data
-        description: "Invalid checkout_provider_data."
-        error: ErrInvalidCheckoutProviderData
-        detail: "checkout_provider_data couldn't be read; send it as a JSON object with the fields the provider's checkout needs"
 
     InvalidMetadata:
       x-problem:

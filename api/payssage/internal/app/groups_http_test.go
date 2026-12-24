@@ -30,7 +30,7 @@ func TestGroups(t *testing.T) {
 	w.checkout(s, gift)
 	w.checkout(s, in(newPix(s.seller, "unpaid"), object{"id": "summer"}))
 	w.call("PUT", groups+"/winter", object{"label": "Winter"}).is(http.StatusOK)
-	w.call("POST", "/intents/"+sale.ID.String()+"/refund", nil).is(http.StatusOK)
+	w.call("POST", "/intents/"+sale.ID.String()+"/refunds", object{"idempotency_key": "all"}).is(http.StatusCreated)
 
 	summer := get("/summer")
 	want := models.Totals{
@@ -63,15 +63,4 @@ func TestGroups(t *testing.T) {
 	w.call("GET", "/wallets/"+other.wallet+"/groups/summer", nil).is(http.StatusNotFound)
 	w.callAs(uuid.NewV7().String(), "GET", groups+"/summer", nil).is(http.StatusForbidden)
 	w.callKey(w.newKey(other.wallet).Key, "GET", groups+"/summer", nil).is(http.StatusForbidden)
-}
-
-// Univents sends external_group, and keeps getting it back.
-func TestGroups_Univents(t *testing.T) {
-	w := newWorld(t)
-	s := w.newShop()
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
-	if intent.ExternalGroup == nil || *intent.ExternalGroup != "edition-1" || *intent.GroupID != "edition-1" {
-		t.Errorf("payment = %+v", intent)
-	}
-	w.call("GET", "/wallets/"+s.wallet+"/groups/edition-1", nil).is(http.StatusOK)
 }

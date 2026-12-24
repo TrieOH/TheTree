@@ -50,18 +50,3 @@ func TestDisputes_WonAndLost(t *testing.T) {
 		})
 	}
 }
-
-// Univents keeps the ticket while the dispute is open, and only knows how to
-// cancel it from payment.refunded.
-func TestDisputes_WhatUniventsHears(t *testing.T) {
-	w := newWorld(t)
-	s := w.univentsWallet()
-	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
-	w.receive()
-	w.outcome(intent, mercadopago.Disputed)
-	w.receive()
-	wantEvents(t, w, "payment.succeeded", "dispute.opened")
-	w.outcome(intent, mercadopago.Lost)
-	w.receive()
-	wantEvents(t, w, "payment.succeeded", "dispute.opened", "dispute.lost", "payment.refunded", "payment.charged_back")
-}

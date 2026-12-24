@@ -21,7 +21,6 @@ type Charge struct {
 	Buyer       Buyer
 	Card        *Card
 	Items       []Item
-	Statement   string // what the buyer's card statement shows
 	MercadoPago *MercadoPagoExtras
 }
 

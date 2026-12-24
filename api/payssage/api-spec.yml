@@ -204,7 +204,7 @@ externalDocs:
 x-before-handler:
   schemes:
     bearerAuth: [unauthenticated, invalid-token, token-expired]
-    apiKeyAuth: [unauthenticated, invalid-api-key, identity-unavailable, rate-limited]
+    apiKeyAuth: [unauthenticated, invalid-api-key, rate-limited]
 
 security:
   - bearerAuth: []

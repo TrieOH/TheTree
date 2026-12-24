@@ -136,20 +136,3 @@ func TestSellers_ProviderDownWhileDisconnecting(t *testing.T) {
 		t.Error("the seller still shows as connected")
 	}
 }
-
-// Univents still gets the seller through the browser, and no seller events.
-func TestSellers_Univents(t *testing.T) {
-	w := newWorld(t)
-	s := w.univentsWallet()
-	var consent, back string
-	w.call("POST", "/providers/mercadopago/connect", object{"flow": "seller", "wallet_id": s.wallet, "final_redirect_url": "https://univents.test/cb"}).into(http.StatusOK, &consent)
-	_, state, _ := strings.Cut(consent, "state=")
-	w.send("GET", "/providers/mercadopago/callback?code="+w.mp.Approve(9000000077)+"&state="+state, nil, http.Header{}).into(http.StatusOK, &back)
-	if back != "https://univents.test/cb?credential_id="+s.seller+"&public_key=APP_USR-public-9000000077" {
-		t.Errorf("the browser goes to %s", back)
-	}
-	w.jobs.run(t)
-	if got := w.app.eventsAbout(true); len(got) != 0 {
-		t.Errorf("events = %v, want none about sellers", got)
-	}
-}

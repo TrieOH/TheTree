@@ -1,7 +1,6 @@
 package mercado_pago_provider
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -82,7 +81,7 @@ func paymentBody(intent *models.Intent, charge *models.Charge) map[string]any {
 		"application_fee":      json.Number(formatAmount(intent.FeeCents)),
 		"payment_method_id":    "pix",
 		"external_reference":   intent.ID.String(),
-		"statement_descriptor": cmp.Or(charge.Statement, "payssage"),
+		"statement_descriptor": "payssage",
 		"description":          paymentDescription(charge.Items),
 		"payer":                payer,
 		"additional_info":      additionalInfo(charge, intent.AmountCents),

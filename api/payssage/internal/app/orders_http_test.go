@@ -19,8 +19,8 @@ func (w *world) order(s shop, id string) (intent models.Intent) {
 func TestOrders_LookUpCancelAndRefund(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	paid := w.checkout(s, univentsCard(s.seller, "paid", "card-1"))
-	open := w.checkout(s, univentsPix(s.seller, "open"))
+	paid := w.checkout(s, newCard(s.seller, "paid", "card-1"))
+	open := w.checkout(s, newPix(s.seller, "open"))
 	if w.order(s, "paid").ID != paid.ID || w.order(s, "open").ID != open.ID {
 		t.Fatal("an order found another's payment")
 	}
@@ -42,7 +42,7 @@ func TestOrders_LookUpCancelAndRefund(t *testing.T) {
 func TestOrders_GrantNoAccess(t *testing.T) {
 	w := newWorld(t)
 	s, other := w.newShop(), w.newShop()
-	w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	stranger := uuid.NewV7().String()
 	for _, call := range []struct{ method, path string }{{"GET", ""}, {"POST", "/cancel"}, {"POST", "/refunds"}} {
 		w.callAs(stranger, call.method, "/wallets/"+s.wallet+"/orders/order-1"+call.path, object{"idempotency_key": "1"}).is(http.StatusForbidden)
@@ -54,12 +54,12 @@ func TestOrders_AFailedOneIsTriedAgainForTheSameAmountOnly(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	w.mp.Next(mercadopago.NoMoney)
-	w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 
-	cheaper := univentsCard(s.seller, "order-1", "card-2")
+	cheaper := newCard(s.seller, "order-1", "card-2")
 	cheaper["amount_cents"] = 1
 	w.call("POST", "/wallets/"+s.wallet+"/intents", cheaper).problem(http.StatusConflict, "external-id-in-use")
-	second := w.checkout(s, univentsCard(s.seller, "order-1", "card-3"))
+	second := w.checkout(s, newCard(s.seller, "order-1", "card-3"))
 	if second.Status != models.IntentStatusSucceeded || w.order(s, "order-1").ID != second.ID {
 		t.Errorf("the second try is %s, want it paid and found by its order", second.Status)
 	}
@@ -69,7 +69,7 @@ func TestWebhooks_CarryTheOrder(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	w.app.failing(true)
-	w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
+	w.checkout(s, newCard(s.seller, "order-1", "card-1"))
 	w.receive()
 	w.app.failing(false)
 	_, err := w.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET attempts = 0, created_at = now() - interval '1 hour'`)

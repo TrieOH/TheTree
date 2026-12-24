@@ -11,12 +11,12 @@ type AccountRepo interface {
 	// Wallets are the names of someone's own wallets, and of those with
 	// something in progress.
 	Wallets(ctx context.Context, actorID uuid.UUID) (all, inProgress []string, err error)
-	// Close deletes someone's own wallets as of at, but one, and Reopen brings
-	// those back.
-	Close(ctx context.Context, actorID uuid.UUID, at time.Time, exceptWallet uuid.UUID) error
+	// Close deletes someone's own wallets as of at, and Reopen brings those
+	// back.
+	Close(ctx context.Context, actorID uuid.UUID, at time.Time) error
 	Reopen(ctx context.Context, actorID uuid.UUID) error
 	IsClosed(ctx context.Context, actorID uuid.UUID) (bool, error)
-	ListToCheck(ctx context.Context, exceptWallet uuid.UUID) ([]uuid.UUID, error)
+	ListToCheck(ctx context.Context) ([]uuid.UUID, error)
 	MarkChecked(ctx context.Context, actorID uuid.UUID) error
 	Forget(ctx context.Context) error
 }

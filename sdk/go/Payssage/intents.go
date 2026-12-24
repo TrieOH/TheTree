@@ -20,17 +20,11 @@ type CreateIntentRequest struct {
 	MercadoPago *MercadoPagoExtras `json:"mercadopago,omitempty"`
 	// ExpiresAt is the deadline: Payssage cancels the payment then.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	// CheckoutProviderData is the payment in MercadoPago's own words.
-	//
-	// Deprecated: use Method, Buyer and Card.
-	CheckoutProviderData map[string]any `json:"checkout_provider_data,omitempty"`
 	// Donation is money given with no order behind it: the wallet takes no cut.
 	Donation   bool           `json:"donation,omitempty"`
 	Metadata   map[string]any `json:"metadata,omitempty"`
 	ExternalID *string        `json:"external_id,omitempty"`
 	Group      *GroupRef      `json:"group,omitempty"`
-	// Deprecated: use Group.
-	ExternalGroup *string `json:"external_group,omitempty"`
 }
 
 // Checkout starts a checkout: creates a payment intent against the wallet
@@ -59,17 +53,6 @@ func (c *Client) GetIntent(ctx context.Context, intentID uuid.UUID) (*Intent, er
 func (c *Client) CancelIntent(ctx context.Context, intentID uuid.UUID) (*Intent, error) {
 	var out Intent
 	err := c.do(ctx, "POST", fmt.Sprintf("/intents/%s/cancel", intentID), nil, &out)
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// RefundIntent issues a full refund for a succeeded payment intent. Status
-// stays succeeded until the payment.refunded webhook confirms it.
-func (c *Client) RefundIntent(ctx context.Context, intentID uuid.UUID) (*Intent, error) {
-	var out Intent
-	err := c.do(ctx, "POST", fmt.Sprintf("/intents/%s/refund", intentID), nil, &out)
 	if err != nil {
 		return nil, err
 	}
