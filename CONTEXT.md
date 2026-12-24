@@ -62,6 +62,13 @@ The versioned shape a project's profiles follow. When a new version arrives, pro
 **Audit log**:
 The append-only record of who did what in IdentityX. Entries outlive what they name. Each action is important (kept 5 years) or routine (kept 6 months). A **user** in it is any actor's account, as a target.
 
+**Legal document**:
+The terms of service or the privacy policy, of the platform or of a project. Its versions are `major.revision`: a **major** needs accepting again, a **revision** doesn't. A published version never changes.
+_Avoid_: ToS
+
+**Acceptance**:
+The record that a person ticked the box for one version of a legal document. Using the product is never an acceptance. It outlives the account.
+
 **API key**:
 A long-lived secret a service uses instead of signing in. It acts as the actor it was made for.
 

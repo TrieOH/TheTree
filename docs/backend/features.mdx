@@ -63,7 +63,7 @@ return o.DB.ListStepsByFormID(ctx, formID)
 
 The method returns `models` types and named errors. A whole row of `steps` comes back as `models.Step`, field by field by name. A missing row comes back as the error the SQL file names, `ErrStepNotFound`. A broken constraint comes back as the error its problem declares. [Errors](/docs/backend/errors) explains how a query names its errors, and `just ts help queries` lists every annotation.
 
-When a model and its table don't match by name, say so on the model: `db:"edition_name"` names the field's column, and `db:",optional"` lets some queries leave the field out.
+When a model and its table don't match by name, say so on the model: `db:"edition_name"` names the field's column, and `db:",optional"` lets some queries leave the field out. A field that is another struct of `models` is filled from the same row, like a version kept as its major and minor.
 
 ## Sharing between features
 

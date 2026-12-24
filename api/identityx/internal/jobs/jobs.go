@@ -10,8 +10,11 @@ import (
 	"uuid"
 
 	"IdentityX/internal/audit"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
+	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -26,13 +29,14 @@ import (
 // The jobs with nothing to say but their name. The emails' are in
 // internal/emails, with their args.
 const (
-	CleanupBlacklist       = "cleanup_blacklist"
-	CleanupActionTokens    = "cleanup_action_tokens"
-	CleanupInvitations     = "cleanup_invitations"
-	CleanupAuditLog        = "cleanup_audit_log"
-	PurgeDeactivatedActors = "purge_deactivated_actors"
-	RotateKeys             = "keys.rotate"
-	RecheckDomains         = "domains.recheck"
+	CleanupBlacklist        = "cleanup_blacklist"
+	CleanupActionTokens     = "cleanup_action_tokens"
+	CleanupInvitations      = "cleanup_invitations"
+	CleanupAuditLog         = "cleanup_audit_log"
+	CleanupLegalAcceptances = "cleanup_legal_acceptances"
+	PurgeDeactivatedActors  = "purge_deactivated_actors"
+	RotateKeys              = "keys.rotate"
+	RecheckDomains          = "domains.recheck"
 	// JWKSChanged announces that the published keys changed. It is not work
 	// for this service: on Cloudflare the Worker in front of the container
 	// intercepts it and drops its cached JWKS, so it never reaches the queue;
@@ -48,6 +52,7 @@ type Deps struct {
 	Email        email.Sender
 	DNS          domains.Resolver
 	Audit        *audit.Log
+	Hasher       *keyedhash.Hasher
 }
 
 // none is the args of a job that takes none.
@@ -59,15 +64,18 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, CleanupActionTokens, d.cleanupActionTokens)
 	libjobs.RegisterFunc(reg, CleanupInvitations, d.cleanupInvitations)
 	libjobs.RegisterFunc(reg, CleanupAuditLog, func(ctx context.Context, _ none) error { return cleanupAuditLog(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, CleanupLegalAcceptances, func(ctx context.Context, _ none) error { return cleanupLegalAcceptances(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, d.purgeDeactivatedActors)
 	// Boot provisions every scope's keys too; this keeps them fresh while the
 	// service stays up for longer than a key's lifetime.
 	libjobs.RegisterFunc(reg, RotateKeys, func(ctx context.Context, _ none) error { return d.Keys.EnsureAll(ctx) })
 	libjobs.RegisterFunc(reg, RecheckDomains, func(ctx context.Context, _ none) error { return d.recheckDomains(ctx, time.Now) })
 	libjobs.RegisterFunc(reg, JWKSChanged, func(context.Context, none) error { return nil })
+	// Work for the Worker in front of the container, as JWKSChanged is.
+	libjobs.RegisterFunc(reg, cachetags.PurgeJob, func(context.Context, cachetags.PurgeArgs) error { return nil })
 	libjobs.RegisterFunc(reg, audit.AppendJob, d.Audit.Append)
 	libjobs.Register(reg, d.sendAuthEmail)
-	libjobs.Register(reg, d.sendTosUpdate)
+	libjobs.Register(reg, d.sendLegalUpdate)
 	libjobs.Register(reg, func(ctx context.Context, args emails.SendEmailChangeArgs) error {
 		subject, body, err := emails.RenderEmailChange(args)
 		if err != nil {
@@ -107,6 +115,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: libjobs.New(CleanupActionTokens, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupInvitations, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupAuditLog, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(CleanupLegalAcceptances, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(PurgeDeactivatedActors, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(RotateKeys, nil), Every: rotateKeysEvery, RunOnStart: false},
 		{Job: libjobs.New(RecheckDomains, nil), Every: DomainRecheckInterval, RunOnStart: false},
@@ -159,6 +168,25 @@ func cleanupAuditLog(ctx context.Context, db *sqlc.DB, now time.Time) error {
 	return nil
 }
 
+// cleanupLegalAcceptances applies the retention of deleted accounts'
+// acceptances: the IP and user agent go first, the record later.
+func cleanupLegalAcceptances(ctx context.Context, db *sqlc.DB, now time.Time) error {
+	clientInfoBefore, recordBefore := legal_documents.RetentionCutoffs(now)
+	deleted, err := db.DeleteExpiredLegalAcceptances(ctx, &recordBefore)
+	if err != nil {
+		return err
+	}
+	cleared, err := db.ForgetLegalAcceptanceClients(ctx, &clientInfoBefore)
+	if err != nil {
+		return err
+	}
+	if deleted > 0 || cleared > 0 {
+		telemetry.Log().InfoContext(ctx, "applied the retention of legal acceptances",
+			slog.Int64("deleted", deleted), slog.Int64("clients_cleared", cleared))
+	}
+	return nil
+}
+
 // purgeDeactivatedActors is the daily LGPD purge: it permanently deletes
 // deactivated actors past the 30-day grace window and their paused personal
 // projects.
@@ -169,6 +197,10 @@ func (d Deps) purgeDeactivatedActors(ctx context.Context, _ none) error {
 		var err error
 		ids, err = d.DB.ListDeactivatedActorIDsPastGrace(ctx)
 		if err != nil || len(ids) == 0 {
+			return err
+		}
+		err = d.closeLegalAcceptances(ctx, ids)
+		if err != nil {
 			return err
 		}
 		projects, err := d.DB.DeleteDeactivatedPersonalProjectsByOwners(ctx, ids)
@@ -210,6 +242,27 @@ func (d Deps) purgeDeactivatedActors(ctx context.Context, _ none) error {
 	return nil
 }
 
+// closeLegalAcceptances keeps the acceptances of the accounts about to go,
+// the users of their projects included, with a keyed hash of the last email
+// in place of the account (ADR-0030).
+func (d Deps) closeLegalAcceptances(ctx context.Context, ids []uuid.UUID) error {
+	accounts, err := d.DB.ListPurgedActorsWithLegalAcceptances(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, account := range accounts {
+		var hash *string
+		if account.Email != nil {
+			hash = new(d.Hasher.Email(*account.Email))
+		}
+		err = d.DB.CloseLegalAcceptances(ctx, sqlc.CloseLegalAcceptancesParams{ActorID: account.ID, LastEmailHash: hash})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // sendAuthEmail renders and sends a verify or reset email. The action token
 // is minted and persisted in the request path, so a retry after a failed send
 // reuses it (single-use semantics stay intact).
@@ -232,45 +285,37 @@ func (d Deps) sendAuthEmail(ctx context.Context, args emails.SendAuthEmailArgs) 
 	return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
 }
 
-// sendTosUpdate fans a ToS-change notification out to every human actor of
-// the project. The job is one per update; per-recipient failures are logged
-// and skipped so one bad address cannot block the others, and the job
-// completes best-effort (notifications are not transactional promises: a full
-// outage is visible in the logs and the update can be re-announced by bumping
-// a correction version).
-func (d Deps) sendTosUpdate(ctx context.Context, args emails.SendTosUpdateArgs) error {
-	var (
-		actors []models.Actor
-		err    error
-	)
-	if args.ProjectID != nil {
-		actors, err = d.DB.ListActorsFromProject(ctx, args.ProjectID)
-	} else {
-		actors, err = d.DB.ListPlatformActors(ctx)
-	}
+// sendLegalUpdate sends the notice of a new major to every human of the
+// project. One recipient's failure is logged and skipped, so a bad address
+// can't hold up the others.
+func (d Deps) sendLegalUpdate(ctx context.Context, args emails.SendLegalUpdateArgs) error {
+	// The job is queued just before the version commits, so it can run too
+	// early and not find it: the retry does.
+	doc, err := d.DB.GetLegalDocumentByID(ctx, args.DocumentID)
 	if err != nil {
 		return err
 	}
-	tpl, err := emails.ResolveTemplate(ctx, d.DB, args.ProjectID, models.TosEmailTemplateKind)
+	data, err := emails.LegalData(args, doc)
+	if err != nil {
+		return err
+	}
+	tpl, err := emails.ResolveTemplate(ctx, d.DB, &args.ProjectID, models.TosEmailTemplateKind)
+	if err != nil {
+		return err
+	}
+	actors, err := d.DB.ListActorsFromProject(ctx, &args.ProjectID)
 	if err != nil {
 		return err
 	}
 	for _, actor := range actors {
-		// Service and machine actors have no inbox and no consent to
-		// notify; only humans with an address on file get the notice.
+		// Services and machines have no inbox and accept nothing.
 		if actor.Type != models.HumanActorType || actor.Email == nil {
 			continue
 		}
-		subject, body, err := emails.Render(tpl, emails.Data{
-			ProjectName:   args.ProjectName,
-			ProjectDomain: emails.DomainHost(args.BaseDomain),
-			Email:         *actor.Email,
-			TosVersion:    args.TosVersion,
-			EffectiveDate: args.EffectiveDate,
-			TosContent:    args.TosContent,
-		})
+		data.Email = *actor.Email
+		subject, body, err := emails.Render(tpl, data)
 		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to render tos update email", slog.String("actor_id", actor.ID.String()), telemetry.Err(err))
+			telemetry.Log().ErrorContext(ctx, "failed to render legal update email", slog.String("actor_id", actor.ID.String()), telemetry.Err(err))
 			continue
 		}
 		_ = d.send(ctx, args.Kind(), *actor.Email, subject, body) // logged

@@ -9,9 +9,9 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
@@ -89,9 +89,8 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 			Tokens:       tokensMgr,
 			ActionTokens: actionTokens,
 			EmailSender:  sender,
-			Tos: tos.New(tos.Deps{
-				DB: w.DB, Authz: w.Authz,
-				Notifier: emails.NewTosNotifier(enq),
+			Legal: legal_documents.New(legal_documents.Deps{
+				DB: w.DB, Authz: w.Authz, Jobs: enq, Hasher: testseed.Hasher, Tx: w.Tx,
 			}),
 			Audit: w.Audit, Tx: w.Tx,
 		}),

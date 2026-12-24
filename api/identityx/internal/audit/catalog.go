@@ -85,6 +85,10 @@ var catalog = map[models.AuditAction]rule{
 	models.AuditProfileSchemaUpdated: {target: models.AuditTargetProfileSchema, fields: allow("scope", "version", "active")},
 
 	models.AuditPlatformRoleGranted: {target: models.AuditTargetUser, important: true, fields: allow("role")},
+
+	models.AuditLegalDocumentPublished: {target: models.AuditTargetLegalDocument, important: true, fields: allow("kind", "version", "change", "effective_at")},
+	// Routine: legal_acceptances is the record that proves it.
+	models.AuditLegalDocumentAccepted: {target: models.AuditTargetLegalDocument, fields: allow("kind", "version")},
 }
 
 // Known reports whether action is one the log records.

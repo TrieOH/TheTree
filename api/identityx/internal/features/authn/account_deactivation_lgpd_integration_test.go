@@ -13,10 +13,10 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
@@ -85,7 +85,7 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 		authnOps: authn.New(authn.Deps{
 			DB:     w.DB,
 			Tokens: tokensMgr,
-			Tos:    tos.New(tos.Deps{DB: w.DB, Authz: w.Authz}),
+			Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz}),
 			Audit:  w.Audit,
 			Tx:     w.Tx,
 		}),
@@ -283,7 +283,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
+	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit, Hasher: testseed.Hasher}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 
@@ -381,12 +381,13 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 		Profile: json.RawMessage(`{"nick":"pu"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert project user profile", err)
 
-	_, err = f.db.InsertTosAcceptance(ctx, sqlc.InsertTosAcceptanceParams{
-		ActorID:     projUser.ID,
-		ProjectID:   &proj.ID,
-		TosVersion:  1,
-		ContentHash: "abc",
-		Source:      models.TosAcceptanceClickwrap,
+	terms, err := f.db.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+		ProjectID: &proj.ID, Kind: models.LegalTerms, Major: 1, Change: models.LegalMajor,
+		Summary: "First version.", Content: "Terms", ContentHash: "abc", EffectiveAt: time.Now(),
+	})
+	mustNoErr(t, "Publish", err)
+	_, err = f.db.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
+		ActorID: projUser.ID, DocumentID: terms.ID, ContentHash: terms.ContentHash, Source: models.LegalAcceptedAtSignUp,
 	})
 	mustNoErr(t, "RecordAcceptance", err)
 
@@ -400,8 +401,13 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	if len(projExp.Organizations) != 0 || len(projExp.Projects) != 0 {
 		t.Fatalf("project actor export must have empty orgs/projects, got orgs=%d projects=%d", len(projExp.Organizations), len(projExp.Projects))
 	}
-	if len(projExp.TosAcceptances) != 1 || projExp.TosAcceptances[0].TosVersion != 1 {
-		t.Fatalf("expected 1 ToS acceptance, got %+v", projExp.TosAcceptances)
+	if len(projExp.LegalAcceptances) != 1 {
+		t.Fatalf("expected 1 acceptance, got %+v", projExp.LegalAcceptances)
+	}
+	got := projExp.LegalAcceptances[0]
+	if got.Kind != models.LegalTerms || got.Version.String() != "1.0" || got.ContentHash != "abc" ||
+		got.Source != models.LegalAcceptedAtSignUp || got.AcceptedAt.IsZero() {
+		t.Fatalf("the export must say which version, its hash, how and when: %+v", got)
 	}
 
 	svcCtx := models.WithIdentity(ctx, &models.Identity{

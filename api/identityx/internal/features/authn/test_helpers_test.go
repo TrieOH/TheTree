@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -45,7 +45,7 @@ func on(t *testing.T, w *testseed.World) *fixture {
 	f.ops = New(Deps{
 		DB: w.DB, Tx: w.Tx, ActionTokens: f.action, EmailSender: f.sender,
 		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 7 * 24 * time.Hour, Vault: testseed.Vault}, tokens.WithTx(w.Tx)),
-		Tos:    tos.New(tos.Deps{DB: w.DB, Authz: w.Authz}),
+		Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher}),
 	})
 	return f
 }

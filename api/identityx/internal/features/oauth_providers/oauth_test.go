@@ -22,7 +22,7 @@ import (
 // connect starts a google login and gives the query of the consent URL.
 func (f *fixture) connect(projectID *uuid.UUID) url.Values {
 	f.t.Helper()
-	connectURL, err := f.ops.GetOAuthConnect(context.Background(), "google", projectID, new(true))
+	connectURL, err := f.ops.GetOAuthConnect(context.Background(), "google", projectID)
 	if err != nil {
 		f.t.Fatalf("Connect: %v", err)
 	}
@@ -68,23 +68,6 @@ func TestConnectProjectUsesProjectCredentials(t *testing.T) {
 	}
 }
 
-func TestConnectRecordsTosVersionOnState(t *testing.T) {
-	f := newFixture(t)
-	f.terms(3)
-	f.provider(true)
-
-	for name, accepted := range map[string]*bool{"unsaid": nil, "refused": new(false)} {
-		_, err := f.ops.GetOAuthConnect(context.Background(), "google", &f.project.ID, accepted)
-		if !errors.Is(err, errs.ErrTermsNotAccepted) {
-			t.Fatalf("%s: want terms not accepted, got %v", name, err)
-		}
-	}
-	f.connect(&f.project.ID)
-	if got := f.theState().TosVersion; got == nil || *got != 3 {
-		t.Fatalf("state must carry the terms version the user agreed to (3), got %v", got)
-	}
-}
-
 func TestConnectDisabledProviderStillReturnsURL(t *testing.T) {
 	f := newFixture(t)
 	f.provider(false)
@@ -94,7 +77,7 @@ func TestConnectDisabledProviderStillReturnsURL(t *testing.T) {
 func TestConnectProviderNotConfigured(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.ops.GetOAuthConnect(context.Background(), "google", &f.project.ID, new(true))
+	_, err := f.ops.GetOAuthConnect(context.Background(), "google", &f.project.ID)
 	if !errors.As(err, new(*errs.ProviderNotConfiguredError)) {
 		t.Fatalf("want bad request, got %v", err)
 	}
@@ -103,7 +86,7 @@ func TestConnectProviderNotConfigured(t *testing.T) {
 func TestConnectUnknownProject(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.ops.GetOAuthConnect(context.Background(), "google", new(uuid.New()), new(true))
+	_, err := f.ops.GetOAuthConnect(context.Background(), "google", new(uuid.New()))
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("want not found, got %v", err)
 	}
@@ -112,7 +95,7 @@ func TestConnectUnknownProject(t *testing.T) {
 func TestConnectUnsupportedProvider(t *testing.T) {
 	f := newFixture(t)
 
-	_, err := f.ops.GetOAuthConnect(context.Background(), "x", nil, nil)
+	_, err := f.ops.GetOAuthConnect(context.Background(), "x", nil)
 	if !errors.As(err, new(*errs.UnsupportedProviderError)) {
 		t.Fatalf("want bad request, got %v", err)
 	}
@@ -263,49 +246,5 @@ func TestCallbackPlatformLoginCreatesPlatformActorWhenProjectIdentityExists(t *t
 	actor := f.signsIn(nil)
 	if actor.ID == inProject.ID || actor.ProjectID != nil {
 		t.Fatalf("platform login must create a platform-scoped actor, got %+v", actor)
-	}
-}
-
-// projectSignup starts a first-time sign-up to the project that saw a
-// version of its terms at connect.
-func (f *fixture) projectSignup(seenTos *int) {
-	f.t.Helper()
-	f.provider(true)
-	f.state(&f.project.ID, func(s *sqlc.CreateOAuthLoginStateParams) { s.TosVersion = seenTos })
-}
-
-func TestCallbackSignupRefusedWhenTosChangedSinceConnect(t *testing.T) {
-	for name, tc := range map[string]struct {
-		seen *int
-		now  int
-	}{
-		"changed": {new(1), 2},
-		"added":   {nil, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFixture(t)
-			f.projectSignup(tc.seen)
-			f.terms(tc.now)
-			accounts := f.count("actors")
-
-			_, err := f.callback()
-			if !errors.Is(err, errs.ErrTermsNotAccepted) {
-				t.Fatalf("a sign-up whose terms changed since connect must ask for consent again, got %v", err)
-			}
-			if f.count("tos_acceptances") != 0 || f.count("actors") != accounts {
-				t.Fatal("a refused sign-up left something behind")
-			}
-		})
-	}
-}
-
-func TestCallbackSignupRecordsTosSeenAtConnect(t *testing.T) {
-	f := newFixture(t)
-	f.projectSignup(new(2))
-	f.terms(2)
-
-	f.signsIn(&f.project.ID)
-	if got := testseed.Read[int](f.World, `SELECT tos_version FROM tos_acceptances`); got != 2 {
-		t.Fatalf("want the acceptance of version 2, got %d", got)
 	}
 }

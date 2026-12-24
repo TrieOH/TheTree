@@ -152,13 +152,6 @@ SELECT *
 FROM actors
 WHERE project_id = @project_id;
 
--- name: ListPlatformActors :many
-SELECT *
-FROM actors
-WHERE project_id IS NULL
-  AND deleted_at IS NULL
-  AND deactivated_at IS NULL;
-
 -- name: ListActorsByIDsFromProject :many
 SELECT *
 FROM actors
@@ -225,13 +218,6 @@ INNER JOIN projects pr
    AND pr.deactivated_at IS NULL
 WHERE pm.actor_id = @actor_id
 ORDER BY pm.joined_at ASC;
-
--- name: ListExportTosAcceptancesByActorID :many
--- @returns models.ExportedTosAcceptance
-SELECT project_id, tos_version, accepted_at
-FROM tos_acceptances
-WHERE actor_id = @actor_id
-ORDER BY accepted_at ASC;
 
 -- name: ListExportNotificationsByActorID :many
 -- @returns models.ExportedNotification

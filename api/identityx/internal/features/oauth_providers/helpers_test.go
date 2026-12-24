@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
@@ -94,7 +94,7 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{World: w, t: t, project: project, ops: New(Deps{
 		DB: w.DB, Authz: w.Authz, Tx: w.Tx, Vault: testseed.Vault, PlatformCreds: platformGoogle,
 		Tokens: tokens.NewManager(w.DB, tokens.Config{AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}, tokens.WithTx(w.Tx)),
-		Tos:    tos.New(tos.Deps{DB: w.DB, Authz: w.Authz}),
+		Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz, Hasher: testseed.Hasher}),
 		Client: resty.New(), Meta: testProviderMeta(t),
 	})}
 }
@@ -118,17 +118,6 @@ func (f *fixture) provider(enabled bool) *models.ProjectOAuthProviders {
 		f.t.Fatalf("seed provider: %v", err)
 	}
 	return row
-}
-
-// terms makes version the project's current terms.
-func (f *fixture) terms(version int) {
-	f.t.Helper()
-	_, err := f.DB.InsertTos(context.Background(), sqlc.InsertTosParams{
-		ProjectID: &f.project.ID, Version: version, Content: "terms", EffectiveAt: time.Now(),
-	})
-	if err != nil {
-		f.t.Fatalf("seed terms: %v", err)
-	}
 }
 
 // identity links the provider's account to actor.

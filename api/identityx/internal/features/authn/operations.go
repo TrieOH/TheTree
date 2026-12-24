@@ -6,7 +6,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -43,7 +43,7 @@ type Deps struct {
 	Tokens            *tokens.Manager
 	ActionTokens      *tokens.ActionTokenManager
 	EmailSender       EmailSender
-	Tos               *tos.Operations
+	Legal             *legal_documents.Operations
 	Invitations       accounts.InvitationBackfiller
 	SetupState        *setup.State
 	Audit             *audit.Log
@@ -123,6 +123,9 @@ func (o *Operations) GetIntrospect(ctx context.Context, caller *models.Identity)
 // (the gate re-reads the actor for a flagged token) and lose the claim on
 // their next refresh. An account with a password is refused: that is
 // change-password's job, which proves the current one.
+//
+// It's also where an account made by a social login accepts the scope's legal
+// documents: the acceptances commit with the password.
 func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identity, in models.SetPasswordInput) (*models.UserTokensOutput, error) {
 	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
@@ -130,6 +133,10 @@ func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identit
 	}
 	if actor.PasswordHash != nil {
 		return nil, errs.ErrPasswordAlreadySet
+	}
+	docs, err := o.Legal.CheckTicks(ctx, actor.ProjectID, actor, in.Documents)
+	if err != nil {
+		return nil, err
 	}
 	hashed, err := o.passwords.hash(ctx, in.Password)
 	if err != nil {
@@ -145,6 +152,10 @@ func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identit
 		if set == 0 {
 			return errs.ErrPasswordAlreadySet
 		}
+		docs, err = o.Legal.RecordAcceptances(ctx, actor, docs, models.LegalAcceptedAtSetPassword)
+		if err != nil {
+			return err
+		}
 		if accessToken != "" {
 			err = o.Tokens.Revoke(ctx, accessToken)
 			if err != nil {
@@ -159,6 +170,7 @@ func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identit
 		return nil, err
 	}
 	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserPasswordSet, actor))
+	o.Legal.ObserveAcceptances(ctx, actor, docs)
 	return out, nil
 }
 
@@ -279,7 +291,6 @@ func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in 
 	if err != nil {
 		return nil, err
 	}
-	o.Tos.StampUse(ctx, actor)
 	return o.Tokens.Mint(ctx, actor)
 }
 
@@ -689,15 +700,12 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 // PostRefresh rotates the session: the tokens module verifies the old refresh
 // token, blacklists it and the access token it anchors, and mints a fresh
 // pair for the actor. Fail-closed — if the old pair cannot be revoked, no
-// new pair is issued. A refresh is continued use too, so it stamps the
-// consent ledger like a login does: a user kept signed in across a new
-// version's effective date still gets their row for it.
+// new pair is issued.
 func (o *Operations) PostRefresh(ctx context.Context, refreshToken string) (*models.UserTokensOutput, error) {
 	actor, tokens, err := o.Tokens.Rotate(ctx, refreshToken)
 	if err != nil {
 		return nil, err
 	}
-	o.Tos.StampUse(ctx, actor)
 	o.Audit.Observe(ctx, audit.ByUser(models.AuditUserTokenRefreshed, actor))
 	return tokens, nil
 }
@@ -719,6 +727,8 @@ func (o *Operations) redeemReset(ctx context.Context, in models.ResetPasswordInp
 	return hashed, actorID, err
 }
 
+// PostRegister registers a password account, with the ticks of the scope's
+// legal documents.
 func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
@@ -735,21 +745,13 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 		}
 	}
 
-	// Consent gate: a scope (platform or project) with terms only accepts
-	// registrations that explicitly agreed to them. Scopes without terms (v0)
-	// skip the gate entirely — there is nothing to agree to.
-	currentTos, hasTos, err := o.Tos.CurrentTos(ctx, in.ProjectID)
+	docs, err := o.Legal.CheckTicks(ctx, in.ProjectID, nil, in.Documents)
 	if err != nil {
 		return err
 	}
-	if hasTos && (in.AcceptedTos == nil || !*in.AcceptedTos) {
-		return errs.ErrTermsNotAccepted
-	}
 
-	// The account and its consent row commit together: a compliance
-	// artifact must never exist without the ledger entry that proves it.
-	// A failure here rolls back the actor and the registration 500s —
-	// the user retries, nothing half-created.
+	// The account and its acceptances commit together, so neither exists
+	// without the other.
 	var actor *models.Actor
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		actor, err = o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
@@ -762,16 +764,15 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 		if err != nil {
 			return err
 		}
-		if currentTos != nil {
-			return o.Tos.BindRegistration(ctx, actor.ID, currentTos)
-		}
-		return nil
+		docs, err = o.Legal.RecordAcceptances(ctx, actor, docs, models.LegalAcceptedAtSignUp)
+		return err
 	})
 	if err != nil {
 		return err
 	}
 
 	o.Audit.Observe(ctx, signedUp(actor))
+	o.Legal.ObserveAcceptances(ctx, actor, docs)
 
 	// Always dispatch a verification email. A failure to enqueue is not
 	// the user's fault (the account exists); log it and let the user

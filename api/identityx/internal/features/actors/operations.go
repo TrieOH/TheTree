@@ -163,7 +163,7 @@ func (o *Operations) GetMyDataExport(ctx context.Context, caller *models.Identit
 		}
 	}
 
-	tosAcceptances, err := o.DB.ListExportTosAcceptancesByActorID(ctx, actor.ID)
+	legalAcceptances, err := o.DB.ListExportLegalAcceptancesByActorID(ctx, actor.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func (o *Operations) GetMyDataExport(ctx context.Context, caller *models.Identit
 		ExternalIdentities: extIdentities,
 		Organizations:      orgs,
 		Projects:           projs,
-		TosAcceptances:     tosAcceptances,
+		LegalAcceptances:   legalAcceptances,
 		Notifications:      notifs,
 		AuditLog:           auditLog,
 	}, nil

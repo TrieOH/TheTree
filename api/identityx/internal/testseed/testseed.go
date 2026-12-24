@@ -16,6 +16,7 @@ import (
 
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -143,6 +144,15 @@ func (w *World) APIKey(subject *models.Actor, generated *apikeys.GeneratedAPIKey
 	return must(w.DB.CreateApiKey(context.Background(), in))(w.tb, "create api key")
 }
 
+// Hasher hashes with the same key.
+var Hasher = func() *keyedhash.Hasher {
+	h, err := keyedhash.New(strings.Repeat("ab", 32))
+	if err != nil {
+		panic(err)
+	}
+	return h
+}()
+
 // Vault seals and opens test keys with a fixed master key.
 var Vault = func() *crypto.Vault {
 	v, err := crypto.NewVault(strings.Repeat("ab", 32))
@@ -239,11 +249,12 @@ func must[T any](v T, err error) func(testing.TB, string) T {
 	}
 }
 
-// As is a context signed in as actor.
+// As is a context signed in as actor, with a token.
 func As(actor *models.Actor) context.Context {
 	return models.WithIdentity(context.Background(), &models.Identity{
 		Sub:         models.Subject{ID: actor.ID, ProjectID: actor.ProjectID, Email: actor.Email, Type: actor.Type, VerifiedAt: actor.VerifiedAt},
 		HasPassword: actor.PasswordHash != nil,
+		Cred:        models.Credential{Type: models.TokenCredentialType},
 	})
 }
 

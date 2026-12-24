@@ -119,7 +119,7 @@ func (f *fixture) work(t *testing.T, job libjobs.Job) error {
 	if err != nil {
 		return err
 	}
-	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit}).Dispatch(t.Context(), env)
+	return jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, Hasher: testseed.Hasher}).Dispatch(t.Context(), env)
 }
 
 func actions(l *models.AuditEntryList) []models.AuditAction {

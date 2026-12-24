@@ -71,6 +71,9 @@ const (
 	AuditProfileSchemaUpdated AuditAction = "profile_schema.updated"
 
 	AuditPlatformRoleGranted AuditAction = "platform_role.granted"
+
+	AuditLegalDocumentPublished AuditAction = "legal_document.published"
+	AuditLegalDocumentAccepted  AuditAction = "legal_document.accepted"
 )
 
 type AuditActorKind string
@@ -95,6 +98,7 @@ const (
 	AuditTargetOAuthProvider AuditTargetType = "oauth_provider"
 	AuditTargetEmailTemplate AuditTargetType = "email_template"
 	AuditTargetProfileSchema AuditTargetType = "profile_schema"
+	AuditTargetLegalDocument AuditTargetType = "legal_document"
 )
 
 type AuditOutcome string

@@ -35,10 +35,10 @@ IDX Set Up Platform
 # ── authn ─────────────────────────────────────────────────────────────────
 
 IDX Register
-    [Arguments]    ${email}    ${password}    ${project_id}=${None}    ${accepted_tos}=${None}
+    [Arguments]    ${email}    ${password}    ${project_id}=${None}    ${documents}=${None}
     &{body}=    Create Dictionary    email=${email}    password=${password}
-    IF    $accepted_tos is not None
-        Set To Dictionary    ${body}    accepted_tos=${accepted_tos}
+    IF    $documents is not None
+        Set To Dictionary    ${body}    documents=${documents}
     END
     ${params}=    Project Query    ${project_id}
     ${response}=    POST On Session    idx    /auth/register
@@ -332,41 +332,40 @@ IDX Delete Email Template
     ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
-# ── terms of service ──────────────────────────────────────────────────────
+# ── legal documents ───────────────────────────────────────────────────────
 
 IDX Get Terms
     [Arguments]    ${project_id}
-    ${response}=    GET On Session    idx    /projects/${project_id}/terms-of-service    expected_status=any
+    ${response}=    GET On Session    idx    /projects/${project_id}/legal-documents/terms    expected_status=any
     RETURN    ${response}
 
-IDX Introduce Terms
-    [Arguments]    ${access_token}    ${project_id}    ${content}
-    ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    content=${content}
-    ${response}=    POST On Session    idx    /projects/${project_id}/terms-of-service
-    ...    json=${body}    headers=${headers}    expected_status=any
+IDX Get Terms Version
+    [Arguments]    ${project_id}    ${version}
+    ${response}=    GET On Session    idx    /projects/${project_id}/legal-documents/terms/versions/${version}
+    ...    expected_status=any
     RETURN    ${response}
 
-IDX Update Terms
-    [Arguments]    ${access_token}    ${project_id}    ${content}
+IDX Publish Terms
+    [Arguments]    ${access_token}    ${project_id}    ${change}    ${content}
     ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    content=${content}
-    ${response}=    PUT On Session    idx    /projects/${project_id}/terms-of-service
+    &{body}=    Create Dictionary    change=${change}    summary=What changed.    content=${content}
+    ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/versions
     ...    json=${body}    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 IDX List Terms Acceptances
     [Arguments]    ${access_token}    ${project_id}
     ${headers}=    Bearer    ${access_token}
-    ${response}=    GET On Session    idx    /projects/${project_id}/terms-of-service/acceptances
+    ${response}=    GET On Session    idx    /projects/${project_id}/legal-documents/terms/acceptances
     ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 IDX Accept Terms
-    [Arguments]    ${access_token}    ${project_id}
+    [Arguments]    ${access_token}    ${project_id}    ${version}
     ${headers}=    Bearer    ${access_token}
-    ${response}=    POST On Session    idx    /projects/${project_id}/terms-of-service/acceptances
-    ...    headers=${headers}    expected_status=any
+    &{body}=    Create Dictionary    version=${version}
+    ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/acceptances
+    ...    json=${body}    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 # ── profiles ──────────────────────────────────────────────────────────────

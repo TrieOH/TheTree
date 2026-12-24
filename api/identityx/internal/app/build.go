@@ -19,14 +19,15 @@ import (
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/jobs"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/profileschemas"
@@ -60,10 +61,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 		// Every feature records through the one audit log.
 		auditLog := audit.New(db, d.Jobs)
 
-		// The master key seals every private key and OAuth secret at rest.
-		vault, err := crypto.NewVault(cfg.EncryptionKey)
+		vault, hasher, err := fromMasterKey(cfg.EncryptionKey)
 		if err != nil {
-			return fmt.Errorf("ENCRYPTION_KEY: %w", err)
+			return err
 		}
 
 		actionTokens := tokens.NewActionTokenManager(db, []byte(cfg.HmacSecret), tokens.ActionTokenConfig{
@@ -93,7 +93,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		dns := domains.NewDoH(cfg.DomainDoHURL)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog,
+			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog, Hasher: hasher,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		loaded, err := loadStartup(ctx, d.DB, keysMgr.SweepBefore())
@@ -129,7 +129,9 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		authzSvc := authz.New(db)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
-		tosOps := tos.New(tos.Deps{DB: db, Authz: authzSvc, Notifier: emails.NewTosNotifier(d.Jobs, cfg.AppURL, cfg.AppName)})
+		legalOps := legal_documents.New(legal_documents.Deps{
+			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
+		})
 		invitationsOps := invitations.New(invitations.Deps{
 			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
@@ -138,14 +140,15 @@ func Build(cfg config.Config) backend.BuildFunc {
 			apiKeys:  api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx}),
 			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
-				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps,
+				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Invitations: invitationsOps,
 				SetupState: setupState, Audit: auditLog, Tx: d.Tx, DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
+			legalDocuments: legalOps,
 			notifications:  notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
-				DB: db, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps, Invitations: invitationsOps, Audit: auditLog,
+				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
 				Meta: oauth.NewRegistry(map[string]string{
 					"google": cfg.GoogleRedirectURI,
@@ -160,7 +163,6 @@ func Build(cfg config.Config) backend.BuildFunc {
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: authzSvc, Audit: auditLog}),
 			profiles:       profiles.New(profiles.Deps{DB: db, Schemas: schemas, Authz: authzSvc}),
 			projects:       projects.New(projects.Deps{Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx, DNS: dns}),
-			tos:            tosOps,
 		}
 		err = requireAudit(ops)
 		if err != nil {
@@ -190,6 +192,21 @@ func Build(cfg config.Config) backend.BuildFunc {
 		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// fromMasterKey builds what comes from the master key: the vault, which seals
+// every private key and OAuth secret at rest, and the hasher of the emails on
+// records that outlive an account.
+func fromMasterKey(key string) (*crypto.Vault, *keyedhash.Hasher, error) {
+	vault, err := crypto.NewVault(key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ENCRYPTION_KEY: %w", err)
+	}
+	hasher, err := keyedhash.New(key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ENCRYPTION_KEY: %w", err)
+	}
+	return vault, hasher, nil
 }
 
 // checkRotation refuses a rotation interval as long as a key's lifetime:
