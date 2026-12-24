@@ -3,9 +3,11 @@ package oauth_providers
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/accounts"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/features/tos"
+	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -31,11 +33,15 @@ import (
 )
 
 type Deps struct {
-	DB            *sqlc.DB
-	Authz         *authz.Service
-	Tokens        *tokens.Manager
-	Tos           *tos.Operations
+	DB     *sqlc.DB
+	Authz  *authz.Service
+	Tokens *tokens.Manager
+	Legal  *legal_documents.Operations
+	// Gate refuses sign-ins and sign-ups to the banned, and to a closed
+	// project. Nil lets everybody through.
+	Gate          *sessiongate.Gate
 	Invitations   accounts.InvitationBackfiller
+	Audit         *audit.Log
 	Client        *resty.Client
 	Meta          map[string]oauth.Provider
 	Tx            database.TxRunner
@@ -87,17 +93,41 @@ func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state
 		return nil, errs.ErrOAuthStateExpired
 	}
 
+	// From here on it's a login attempt in a known scope, so it's recorded
+	// either way.
+	event := audit.Event{
+		Action:    models.AuditUserLogin,
+		ProjectID: loginState.ProjectID,
+		After:     audit.Fields{"method": provider},
+	}
+	actor, out, err := o.signIn(ctx, provider, code, loginState)
+	if actor != nil {
+		event.Target = &actor.ID
+	}
+	if err != nil {
+		event.Failed = true
+		o.Audit.Observe(ctx, event)
+		return nil, err
+	}
+	event.Actor = event.Target
+	o.Audit.Observe(ctx, event)
+	return out, nil
+}
+
+// signIn finishes a login whose state checked out. On an error, actor is the
+// account the login was for, when it got that far.
+func (o *Operations) signIn(ctx context.Context, provider, code string, loginState *models.OAuthLoginState) (actor *models.Actor, out *models.UserTokensOutput, err error) {
 	resolved, err := o.resolveLoginProvider(ctx, string(loginState.Provider), loginState.ProjectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			return nil, &errs.ProviderRemovedError{Provider: string(loginState.Provider)}
+			return nil, nil, &errs.ProviderRemovedError{Provider: string(loginState.Provider)}
 		}
-		return nil, err
+		return nil, nil, err
 	}
 
 	fetched, err := o.fetchProviderAccount(ctx, provider, resolved.Creds, code)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	identity, err := o.DB.GetExternalIdentityByProviderAndSubject(ctx, sqlc.GetExternalIdentityByProviderAndSubjectParams{
@@ -106,20 +136,21 @@ func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state
 		ProjectID: loginState.ProjectID,
 	})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
+		return nil, nil, err
 	}
 	if identity != nil {
-		actor, err := o.signInExisting(ctx, fetched, identity.ActorID, loginState.ProjectID)
+		actor, err = o.signInExisting(ctx, fetched, identity.ActorID, loginState.ProjectID)
 		if err != nil {
-			return nil, err
+			return &models.Actor{ID: identity.ActorID}, nil, err
 		}
-		return o.Tokens.Mint(ctx, actor)
+		out, err = o.Tokens.Mint(ctx, actor)
+		return actor, out, err
 	}
 
 	// A disabled provider lets existing identities sign back in, but never
 	// adds a new one: no sign-up, and no link to an existing account.
 	if resolved.Disabled {
-		return nil, &errs.ProviderDisabledError{Provider: provider}
+		return nil, nil, &errs.ProviderDisabledError{Provider: provider}
 	}
 	return o.signInNewIdentity(ctx, fetched, loginState)
 }
@@ -128,33 +159,66 @@ func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state
 // in the state's scope. One human account per email per scope (ADR-0027):
 // an account that already holds the provider's email gets the provider
 // linked instead of a second account being created; otherwise a new
-// account signs up.
-func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAccount, loginState *models.OAuthLoginState) (*models.UserTokensOutput, error) {
+// account signs up. It returns what signIn does.
+func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAccount, loginState *models.OAuthLoginState) (actor *models.Actor, out *models.UserTokensOutput, err error) {
 	existing, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: fetched.info.Email, ProjectID: loginState.ProjectID})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
+		return nil, nil, err
 	}
 	if existing != nil && existing.Type == models.HumanActorType {
 		if !fetched.emailVerified {
 			// The provider did not vouch for the address, so it proves
 			// nothing about the account that holds it.
-			return nil, errs.ErrEmailTakenForScope
+			return existing, nil, errs.ErrEmailTakenForScope
+		}
+		err = o.Gate.CheckSession(ctx, existing)
+		if err != nil {
+			return existing, nil, err
+		}
+		// Somebody banned must not come in through another person's account.
+		err = o.Gate.CheckIdentity(ctx, loginState.ProjectID, fetched.provider, fetched.info.SubString(), nil)
+		if err != nil {
+			return existing, nil, err
 		}
 		endedSessions, err := o.linkToExistingAccount(ctx, existing, fetched)
 		if err != nil {
-			return nil, err
+			return existing, nil, err
 		}
 		if endedSessions {
-			return o.Tokens.MintAfterSessionEnd(ctx, existing)
+			out, err = o.Tokens.MintAfterSessionEnd(ctx, existing)
+			return existing, out, err
 		}
-		return o.Tokens.Mint(ctx, existing)
+		out, err = o.Tokens.Mint(ctx, existing)
+		return existing, out, err
 	}
 
-	actor, err := o.signUp(ctx, fetched, loginState.ProjectID, loginState.TosVersion)
+	err = o.checkNewPerson(ctx, fetched, loginState.ProjectID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return o.Tokens.Mint(ctx, actor)
+	actor, err = o.signUp(ctx, fetched, loginState.ProjectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, err = o.Tokens.Mint(ctx, actor)
+	return actor, out, err
+}
+
+// checkNewPerson refuses a sign-up to a closed project, or by somebody banned
+// from the scope.
+func (o *Operations) checkNewPerson(ctx context.Context, fetched *providerAccount, projectID *uuid.UUID) error {
+	err := o.Gate.CheckSignUp(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	if fetched.emailVerified {
+		return o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), &fetched.info.Email)
+	}
+	err = o.Gate.CheckIdentity(ctx, projectID, fetched.provider, fetched.info.SubString(), nil)
+	if err != nil {
+		return err
+	}
+	return o.Gate.CheckEmail(ctx, projectID, fetched.info.Email)
 }
 
 // providerAccount is what a code exchange learned about the provider
@@ -249,6 +313,12 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 			if err != nil {
 				return err
 			}
+			// Whoever pre-registered the address ticked the boxes, not its
+			// owner, who accepts at set-password.
+			err = o.Legal.Disown(ctx, actor.ID)
+			if err != nil {
+				return err
+			}
 			err = o.Tokens.EndSessions(ctx, actor, "oauth_email_proven")
 			if err != nil {
 				return err
@@ -261,8 +331,10 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 		return false, err
 	}
 
+	o.Audit.Observe(ctx, identityEvent(models.AuditUserIdentityLinked, actor, account.provider))
 	if reactivate {
 		accounts.Reactivated(ctx, actor)
+		o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 	}
 	if unverified {
 		actor.PasswordHash = nil
@@ -271,8 +343,15 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 		// invitations (as verify-email and an OAuth sign-up do).
 		accounts.Verified(ctx, o.Invitations, actor)
 	}
-	o.Tos.StampUse(ctx, actor)
 	return unverified, nil
+}
+
+// identityEvent is a provider linked to, or unlinked from, the actor's own
+// account.
+func identityEvent(action models.AuditAction, actor *models.Actor, provider string) audit.Event {
+	event := audit.ByUser(action, actor)
+	event.After = audit.Fields{"provider": provider}
+	return event
 }
 
 // GetOAuthConnect starts an OAuth login: it checks provider configuration, records a
@@ -280,18 +359,14 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 // providers are allowed through here so existing linked identities can still
 // sign in; GetOAuthCallback rejects new sign-ups/links on disabled providers.
 //
-// acceptedTos is the clickwrap consent flag: a project with terms only
-// starts flows whose caller agreed to them, so the consent screen precedes
-// the provider redirect (the callback itself has no UI to ask in).
-func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos *bool) (string, error) {
+// It asks for no legal document: a new account accepts them at
+// set-password.
+func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID) (string, error) {
 	p, ok := o.Meta[provider]
 	if !ok {
 		return "", &errs.UnsupportedProviderError{Provider: provider}
 	}
 
-	// tosVersion is the version the caller agreed to: the callback registers
-	// a new identity only while it is still current.
-	var tosVersion *int
 	if projectID != nil {
 		// The project must exist before its provider row can resolve; a
 		// missing project surfaces as not-found, not as a misconfigured row.
@@ -299,18 +374,7 @@ func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, proje
 		if err != nil {
 			return "", err
 		}
-		current, hasTos, err := o.Tos.CurrentTos(ctx, *projectID)
-		if err != nil {
-			return "", err
-		}
-		if hasTos && (acceptedTos == nil || !*acceptedTos) {
-			return "", errs.ErrTermsNotAccepted
-		}
-		if hasTos {
-			tosVersion = &current.Version
-		}
 	}
-
 	resolved, err := o.resolveLoginProvider(ctx, provider, projectID)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
@@ -319,7 +383,7 @@ func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, proje
 		return "", err
 	}
 
-	state, err := o.createLoginState(ctx, provider, projectID, tosVersion, nil)
+	state, err := o.createLoginState(ctx, provider, projectID, nil)
 	if err != nil {
 		return "", err
 	}
@@ -350,7 +414,26 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&payload.ProjectID))
+	event := providerEvent(models.AuditOAuthProviderCreated, created)
+	event.After = providerFields(created)
+	o.Audit.Observe(ctx, event)
 	return created, nil
+}
+
+func providerEvent(action models.AuditAction, row *models.ProjectOAuthProviders) audit.Event {
+	return audit.Event{Action: action, Target: &row.ID, ProjectID: &row.ProjectID}
+}
+
+// providerFields is a provider's configuration as the audit log compares
+// it. The client secret isn't an allowed field, so an entry only says that
+// it changed.
+func providerFields(row *models.ProjectOAuthProviders) audit.Fields {
+	return audit.Fields{
+		"provider":      row.Provider,
+		"client_id":     row.ClientID,
+		"client_secret": row.EncryptedClientSecret,
+		"callback_url":  row.CallbackURL,
+	}
 }
 
 func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) error {
@@ -367,6 +450,9 @@ func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uu
 		return err
 	}
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	event := providerEvent(models.AuditOAuthProviderDeleted, row)
+	event.Before = providerFields(row)
+	o.Audit.Observe(ctx, event)
 	return nil
 }
 
@@ -476,11 +562,21 @@ func (o *Operations) setEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 		return nil, err
 	}
 
+	wasEnabled := row.Enabled
 	row, err = o.DB.SetProjectOAuthProviderEnabled(ctx, sqlc.SetProjectOAuthProviderEnabledParams{ID: id, Enabled: enabled})
 	if err != nil {
 		return nil, err
 	}
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	if enabled != wasEnabled {
+		action := models.AuditOAuthProviderDisabled
+		if enabled {
+			action = models.AuditOAuthProviderEnabled
+		}
+		event := providerEvent(action, row)
+		event.After = audit.Fields{"provider": row.Provider}
+		o.Audit.Observe(ctx, event)
+	}
 	return row, nil
 }
 
@@ -494,37 +590,49 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 		return nil, err
 	}
 
-	if payload.ClientID != nil {
-		row, err = o.DB.UpdateProjectOAuthProviderClientID(ctx, sqlc.UpdateProjectOAuthProviderClientIDParams{ID: payload.OAuthProviderID, ClientID: *payload.ClientID})
-		if err != nil {
-			return nil, err
+	before := providerFields(row)
+	// One transaction, so an update that fails halfway changes nothing and
+	// needs no entry.
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if payload.ClientID != nil {
+			row, err = o.DB.UpdateProjectOAuthProviderClientID(ctx, sqlc.UpdateProjectOAuthProviderClientIDParams{ID: payload.OAuthProviderID, ClientID: *payload.ClientID})
+			if err != nil {
+				return err
+			}
 		}
-	}
-	if payload.ClientSecret != nil {
-		encryptedSecret, err := o.Vault.EncryptPrivateKey([]byte(*payload.ClientSecret))
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "encrypt oauth client secret", telemetry.Err(err))
-			return nil, err
+		if payload.ClientSecret != nil {
+			encryptedSecret, err := o.Vault.EncryptPrivateKey([]byte(*payload.ClientSecret))
+			if err != nil {
+				telemetry.Log().ErrorContext(ctx, "encrypt oauth client secret", telemetry.Err(err))
+				return err
+			}
+			row, err = o.DB.UpdateProjectOAuthProviderClientSecret(ctx, sqlc.UpdateProjectOAuthProviderClientSecretParams{
+				ID:                    payload.OAuthProviderID,
+				EncryptedClientSecret: encryptedSecret,
+			})
+			if err != nil {
+				return err
+			}
 		}
-		row, err = o.DB.UpdateProjectOAuthProviderClientSecret(ctx, sqlc.UpdateProjectOAuthProviderClientSecretParams{
-			ID:                    payload.OAuthProviderID,
-			EncryptedClientSecret: encryptedSecret,
-		})
-		if err != nil {
-			return nil, err
+		if payload.CallbackURL != nil {
+			row, err = o.DB.UpdateProjectOAuthProviderCallbackURL(ctx, sqlc.UpdateProjectOAuthProviderCallbackURLParams{
+				ID:          payload.OAuthProviderID,
+				CallbackUrl: *payload.CallbackURL,
+			})
+			if err != nil {
+				return err
+			}
 		}
-	}
-	if payload.CallbackURL != nil {
-		row, err = o.DB.UpdateProjectOAuthProviderCallbackURL(ctx, sqlc.UpdateProjectOAuthProviderCallbackURLParams{
-			ID:          payload.OAuthProviderID,
-			CallbackUrl: *payload.CallbackURL,
-		})
-		if err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	httpcache.Purge(ctx, cachetags.OAuthProviders(&row.ProjectID))
+	event := providerEvent(models.AuditOAuthProviderUpdated, row)
+	event.Before, event.After = before, providerFields(row)
+	o.Audit.Observe(ctx, event)
 	return row, nil
 }
 
@@ -536,7 +644,7 @@ const oauthStateTTL = 10 * time.Minute
 // token the provider will hand back on the callback. Deleted there.
 // linkActorID binds a link flow to the actor who started it (nil for a
 // sign-in).
-func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, tosVersion *int, linkActorID *uuid.UUID) (string, error) {
+func (o *Operations) createLoginState(ctx context.Context, provider string, projectID *uuid.UUID, linkActorID *uuid.UUID) (string, error) {
 	token, err := newStateToken()
 	if err != nil {
 		return "", err
@@ -546,7 +654,6 @@ func (o *Operations) createLoginState(ctx context.Context, provider string, proj
 		Provider:    models.OAuthProvider(provider),
 		ProjectID:   projectID,
 		ExpiresAt:   time.Now().Add(oauthStateTTL),
-		TosVersion:  tosVersion,
 		LinkActorID: linkActorID,
 	})
 	if err != nil {
@@ -575,6 +682,11 @@ func (o *Operations) signInExisting(ctx context.Context, account *providerAccoun
 	if accounts.Gone(actor) {
 		return nil, errs.ErrInvalidCredentials
 	}
+	// Before the sign-in brings a deactivated account back.
+	err = o.Gate.CheckSession(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
 	if actor.DeactivatedAt == nil {
 		err = o.updateTokens(ctx, account, projectID)
 	} else {
@@ -587,34 +699,29 @@ func (o *Operations) signInExisting(ctx context.Context, account *providerAccoun
 		})
 		if err == nil {
 			accounts.Reactivated(ctx, actor)
+			o.Audit.Observe(ctx, audit.ByUser(models.AuditUserReactivated, actor))
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	// An existing identity signing in is continued use: after a version's
-	// effective date the first login records the ledger row.
-	o.Tos.StampUse(ctx, actor)
 	return actor, nil
 }
 
 // signUp creates the actor and its external identity for a first-time OAuth
 // login. When the flow was started from a project, the new actor is scoped to
 // that project so its tokens carry the project id.
-//
-// seenTos is the ToS version current at connect, the one the user agreed
-// to. If an admin published a new version before the callback, the
-// registration is refused with ErrTermsNotAccepted, as at connect, so the
-// front asks for consent again instead of the ledger recording a version
-// the user never saw.
-func (o *Operations) signUp(ctx context.Context, account *providerAccount, projectID *uuid.UUID, seenTos *int) (*models.Actor, error) {
-	// The account, its external identity, and its consent row commit
-	// together: a compliance artifact must never exist without the ledger
-	// entry that proves it. A failure rolls back everything and the
-	// callback surfaces the error — no half-registered actor.
+func (o *Operations) signUp(ctx context.Context, account *providerAccount, projectID *uuid.UUID) (*models.Actor, error) {
+	// The account and its external identity commit together: no
+	// half-registered actor.
 	var actor *models.Actor
+	var place sessiongate.Place
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
+		place, err = o.Gate.TakePlace(ctx, projectID)
+		if err != nil {
+			return err
+		}
 		actor, err = o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 			ProjectID:  projectID,
 			AuthMethod: models.AuthMethod(account.provider),
@@ -626,21 +733,15 @@ func (o *Operations) signUp(ctx context.Context, account *providerAccount, proje
 			return err
 		}
 		_, err = o.DB.CreateExternalIdentity(ctx, account.identityOf(actor.ID))
-		if err != nil || projectID == nil {
-			return err
-		}
-		currentTos, hasTos, err := o.Tos.CurrentTos(ctx, *projectID)
-		if err != nil {
-			return err
-		}
-		if hasTos && (seenTos == nil || *seenTos != currentTos.Version) {
-			return errs.ErrTermsNotAccepted
-		}
-		return o.Tos.BindRegistration(ctx, actor.ID, currentTos)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	event := audit.ByUser(models.AuditUserSignedUp, actor)
+	event.After = audit.Fields{"method": account.provider}
+	o.Audit.Observe(ctx, event)
+	place.Taken(ctx)
 	accounts.Verified(ctx, o.Invitations, actor)
 	return actor, nil
 }

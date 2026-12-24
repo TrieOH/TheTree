@@ -1,0 +1,441 @@
+# The moderation feature's operations, and the components and problems only
+# they use: bans of projects and people, and warnings (ADR-0033).
+# api-spec.yml imports the paths; tools/problemgen bundles everything into
+# api-spec.gen.yml.
+paths:
+  /bans:
+    get:
+      tags: [moderation]
+      operationId: listBans
+      x-scope: platform-only
+      summary: List the platform's bans
+      description: |
+        The bans in effect of projects and of IdentityX's own accounts, newest
+        first, for platform admins. A ban outlives a deleted account. To find
+        whose it is, look for the person's email with `email`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/BannedEmail'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The bans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Ban'
+
+  /actors/{actor_id}/ban:
+    post:
+      tags: [moderation]
+      operationId: banPlatformUser
+      x-scope: platform-only
+      summary: Ban an IdentityX account
+      description: |
+        For platform admins. The person can't sign in to IdentityX, and can't
+        sign up again with the same email or linked sign-ins, even after the
+        account is deleted. Their API keys stop working.
+
+        Their personal projects are closed too: nobody signs in, signs up or
+        refreshes there. Projects of their organizations stay as they are; ban
+        those directly. What they were offered is cancelled, and so are the
+        personal projects they were offering to somebody else and the
+        invitations they sent.
+
+        Nothing is deleted, and signing in never lifts it. The person gets an
+        email with the reason and an address to write to. A super admin, a
+        service and the caller can't be banned.
+
+        IdentityX refuses every session at once, and no refresh works. An app
+        that verifies access tokens by itself still takes one until it
+        expires.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BanRequest'
+      x-problems: [insufficient-role, not-found, not-bannable, already-banned, transfer-already-pending, invitation-already-pending]
+      responses:
+        '201':
+          description: Banned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ban'
+    delete:
+      tags: [moderation]
+      operationId: unbanPlatformUser
+      x-scope: platform-only
+      summary: Lift the ban of an IdentityX account
+      description: |
+        For platform admins. The person can sign in or sign up again, and gets
+        an email. Their personal projects open. Sessions from before don't
+        come back.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      x-problems: [insufficient-role, not-found, already-banned]
+      responses:
+        '204':
+          description: Lifted
+
+  /projects/{project_id}/ban:
+    get:
+      tags: [moderation]
+      operationId: getProjectBan
+      x-scope: platform-only
+      summary: Get a project's ban
+      description: |
+        For the project's owner and admins, and for platform admins. 404 when
+        the project isn't banned. Who banned it only shows to platform admins.
+        A personal project closed by a ban of its owner has no ban of its own.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The ban
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ban'
+    post:
+      tags: [moderation]
+      operationId: banProject
+      x-scope: platform-only
+      summary: Ban a project
+      description: |
+        For platform admins. Nobody can sign in, sign up or refresh in the
+        project, its API keys stop working, and it leaves the public
+        directory and profiles. Nothing is deleted. Its users can still take
+        their data and deactivate their accounts, with the
+        `data_access_token` of the refused login.
+
+        The owner (the organization's, for its projects) gets an email and an
+        in-app notification with the reason. The project keeps its ban when it
+        changes hands.
+
+        Sessions end at once in IdentityX, but an app that verifies access
+        tokens by itself still takes one until it expires.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BanRequest'
+      x-problems: [insufficient-role, not-found, already-banned, transfer-already-pending]
+      responses:
+        '201':
+          description: Banned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ban'
+    delete:
+      tags: [moderation]
+      operationId: unbanProject
+      x-scope: platform-only
+      summary: Lift a project's ban
+      description: |
+        For platform admins. The project opens and is listed again, and its
+        owner is told by email and in-app. Its users have to sign in again.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found, already-banned]
+      responses:
+        '204':
+          description: Lifted
+
+  /projects/{project_id}/bans:
+    get:
+      tags: [moderation]
+      operationId: listProjectUserBans
+      x-scope: platform-only
+      summary: List a project's banned users
+      description: |
+        The project's users with a ban in effect, newest first, for its owner
+        and admins. A ban outlives a deleted account. To find whose it is,
+        look for the person's email with `email`.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/BannedEmail'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The bans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Ban'
+
+  /projects/{project_id}/actors/{actor_id}/ban:
+    post:
+      tags: [moderation]
+      operationId: banProjectUser
+      x-scope: platform-only
+      summary: Ban a user of a project
+      description: |
+        For the project's owner and admins, and only for the project's own
+        users: its members are IdentityX accounts, which only platform admins
+        ban.
+
+        The person can't sign in to the project, and can't sign up again with
+        the same email or linked sign-ins, even after the account is deleted.
+        Nothing is deleted, and signing in never lifts it. They get an email
+        with the reason and the project's support email, or IdentityX's when
+        it has none, to answer or to ask for their data.
+
+        IdentityX refuses every session at once, and no refresh works. An app
+        that verifies access tokens by itself still takes one until it
+        expires, so end the person's session in your app too.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BanRequest'
+      x-problems: [insufficient-role, not-found, not-bannable, already-banned]
+      responses:
+        '201':
+          description: Banned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ban'
+    delete:
+      tags: [moderation]
+      operationId: unbanProjectUser
+      x-scope: platform-only
+      summary: Lift the ban of a project's user
+      description: |
+        For the project's owner and admins. The person can sign in or sign up
+        again, and gets an email. Sessions from before don't come back.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      x-problems: [insufficient-role, not-found, already-banned]
+      responses:
+        '204':
+          description: Lifted
+
+  /projects/{project_id}/warnings:
+    get:
+      tags: [moderation]
+      operationId: listProjectWarnings
+      x-scope: platform-only
+      summary: List a project's warnings
+      description: |
+        Newest first, for the project's owner and admins, and for platform
+        admins. Who gave a warning only shows to platform admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The warnings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectWarning'
+    post:
+      tags: [moderation]
+      operationId: warnProject
+      x-scope: platform-only
+      summary: Warn a project
+      description: |
+        For platform admins. The project's owner (the organization's, for its
+        projects) gets an email and an in-app notification with the reason and
+        the deadline, if there is one. Nothing happens by itself when the
+        deadline passes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarnProjectRequest'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '201':
+          description: Warned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectWarning'
+
+components:
+  parameters:
+    BannedEmail:
+      name: email
+      in: query
+      required: false
+      description: |
+        Only the ban that keeps this email out. It also finds an address the
+        account had before, and a deleted account.
+      schema:
+        type: string
+        maxLength: 254
+
+  schemas:
+    BanRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          x-oapi-codegen-extra-tags:
+            validate: "required,max=1000"
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Why, in plain text. Whoever is banned reads it.
+      description: Request body for a ban.
+
+    WarnProjectRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          x-oapi-codegen-extra-tags:
+            validate: "required,max=1000"
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: What has to change, in plain text. The project's owner reads it.
+        deadline:
+          type: [ string, "null" ]
+          format: date-time
+          description: Until when. It has to be in the future.
+      description: Request body for a warning.
+
+    BanKind:
+      x-go-type: models.BanKind
+      x-go-type-import:
+        path: IdentityX/models
+      type: string
+      enum: [project, user]
+
+    Ban:
+      x-go-type: models.Ban
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, kind, project_id, project_name, actor_id, email, reason, banned_by, banned_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        kind:
+          $ref: '#/components/schemas/BanKind'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The banned project, or the project whose user is banned. Null for an IdentityX account.
+        project_name:
+          type: [ string, "null" ]
+        actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The banned account, which may be deleted by now. Null for a project.
+        email:
+          type: [ string, "null" ]
+          description: The banned account's email. Null once the account is deleted.
+        reason:
+          type: string
+          description: Plain text. Never render it as HTML.
+        banned_by:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Who banned it. Null when the caller may not know.
+        banned_at:
+          type: string
+          format: date-time
+      description: A ban in effect. Mirrors `models.Ban`.
+
+    ProjectWarning:
+      x-go-type: models.ProjectWarning
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, project_id, reason, deadline, warned_by, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        reason:
+          type: string
+          description: Plain text. Never render it as HTML.
+        deadline:
+          type: [ string, "null" ]
+          format: date-time
+        warned_by:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Who gave it. Null when the caller may not know.
+        created_at:
+          type: string
+          format: date-time
+      description: A warning to a project. Mirrors `models.ProjectWarning`.
+
+    NotBannable:
+      x-problem:
+        slug: not-bannable
+        status: 409
+        title: Not Bannable
+        description: "The account can't be banned here."
+        error: ErrNotBannable
+        detail: "only a person's account can be banned, and never a super admin's or your own; a project's user is banned through their project"
+    AlreadyBanned:
+      x-problem:
+        slug: already-banned
+        status: 409
+        title: Already Banned
+        description: "There is a ban in effect already."
+        error: ErrAlreadyBanned
+        constraints: [uniq_bans_active_project, uniq_bans_active_user]
+        detail: "this is banned already; lift the ban first to give another reason"

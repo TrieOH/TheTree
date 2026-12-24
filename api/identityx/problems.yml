@@ -405,6 +405,176 @@ components:
         error: ErrEmailTemplateExists
         constraints: [uniq_email_template_per_project]
         detail: "this project already has an email template of this kind; update that template instead of creating another"
+    # A sign-up, a first password or an accept answers these (ADR-0030).
+    LegalAcceptanceRequired:
+      x-problem:
+        slug: legal-acceptance-required
+        status: 400
+        title: Legal Acceptance Required
+        description: "A document of this scope needs an explicit tick, and none was sent."
+        error: LegalAcceptanceRequiredError
+        detail: 'these documents must be accepted first: {documents}; show the current version of each, and send the tick with the version shown'
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: { type: string }
+          description: "The documents missing a tick, like `terms` and `privacy_policy`."
+    LegalVersionOutdated:
+      x-problem:
+        slug: legal-version-outdated
+        status: 409
+        title: Legal Version Outdated
+        description: "The version accepted belongs to an older major."
+        error: LegalVersionOutdatedError
+        detail: 'the {document} changed since that version; show version {current_version} and ask again'
+      type: object
+      required: [document, current_version]
+      properties:
+        document: { type: string, description: "The document, like `terms`." }
+        current_version: { type: string, description: "The version to show, like `2.0`." }
+    # The legal gate (internal/app), on every bearer route but its allowlist
+    # (ADR-0031).
+    LegalAcceptanceOverdue:
+      x-problem:
+        slug: legal-acceptance-overdue
+        status: 403
+        title: Legal Acceptance Overdue
+        description: "The account has not accepted a document that is already in effect."
+        error: LegalAcceptanceOverdueError
+        detail: 'accept the current version of these documents to go on: {documents}; the account can still read them, export its data, deactivate itself and log out'
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: { type: string }
+          description: "The documents to accept, like `terms` and `privacy_policy`."
+    # A login, a refresh or a sign-up of a project whose owner is late
+    # (internal/sessiongate, ADR-0032).
+    ProjectAgreementOverdue:
+      x-problem:
+        slug: project-agreement-overdue
+        status: 403
+        title: Project Agreement Overdue
+        description: "Nobody can sign in to this project until its owner accepts the project agreement."
+        error: ProjectAgreementOverdueError
+        detail: "this project is closed to sign-ins until its owner accepts the project agreement; with data_access_token as the bearer token, an account can still download its data (GET /me/export) and deactivate itself (POST /auth/deactivate)"
+      type: object
+      required: [data_access_token, data_access_expires_in]
+      properties:
+        data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
+        data_access_expires_in: { type: integer, description: "How many seconds it works for." }
+    # A ban (internal/sessiongate, ADR-0033). The caller proved the account,
+    # or the email or provider account the ban names.
+    AccountBanned:
+      x-problem:
+        slug: account-banned
+        status: 403
+        title: Account Banned
+        description: "This person was banned from the project, or from IdentityX itself."
+        error: AccountBannedError
+        detail: 'you were banned, and can''t sign in or sign up here; to answer, or to ask for a copy of your data or its deletion, write to {contact_email}'
+      type: object
+      required: [reason, contact_email]
+      properties:
+        reason: { type: string, description: "Why, in plain text. Never render it as HTML." }
+        contact_email: { type: string, description: "Where to answer, or to ask for a copy of one's data or its deletion." }
+    ProjectBanned:
+      x-problem:
+        slug: project-banned
+        status: 403
+        title: Project Banned
+        description: "IdentityX banned this project, or its owner, and nobody can sign in to it."
+        error: ProjectBannedError
+        detail: "this project is closed by IdentityX; with data_access_token as the bearer token, an account can still download its data (GET /me/export) and deactivate itself (POST /auth/deactivate)"
+      type: object
+      required: [data_access_token, data_access_expires_in]
+      properties:
+        data_access_token: { type: string, description: "A bearer token that only works for the data export and for deactivating the account. Empty on a sign-up, which has no account." }
+        data_access_expires_in: { type: integer, description: "How many seconds it works for." }
+    SignUpsClosed:
+      x-problem:
+        slug: sign-ups-closed
+        status: 403
+        title: Sign-ups Closed
+        description: "The project isn't taking new accounts for now. Whoever has one still signs in."
+        error: ErrSignUpsClosed
+        detail: "this project isn't taking new accounts right now; if you already have one, sign in to it, or ask the people behind the project"
+    OwnerAgreementRequired:
+      x-problem:
+        slug: owner-agreement-required
+        status: 409
+        title: Owner Agreement Required
+        description: "The project would belong to somebody who hasn't accepted the project agreement."
+        error: ErrOwnerAgreementRequired
+        detail: "the organization's owner answers for its projects and hasn't accepted the current project agreement; ask them to accept it (POST /legal-documents/project_agreement/acceptances), then try again"
+    TransferAlreadyPending:
+      x-problem:
+        slug: transfer-already-pending
+        status: 409
+        title: Transfer Already Pending
+        description: "A transfer is already waiting for its new owner."
+        error: ErrTransferAlreadyPending
+        constraints: [uniq_ownership_transfers_pending_project, uniq_ownership_transfers_pending_organization]
+        detail: "a transfer is already waiting for the new owner's answer; cancel it before starting another"
+    LegalAffectedUsersMismatch:
+      x-problem:
+        slug: legal-affected-users-mismatch
+        status: 409
+        title: Legal Affected Users Mismatch
+        description: "A major needs the number of people it reaches, and the one sent is missing or wrong."
+        error: LegalAffectedUsersMismatchError
+        detail: 'this reaches {affected_users} active users; show that number, and send it as affected_users to confirm'
+      type: object
+      required: [affected_users]
+      properties:
+        affected_users: { type: integer, description: "The active users of the project right now." }
+    LegalDocumentInEffect:
+      x-problem:
+        slug: legal-document-in-effect
+        status: 409
+        title: Legal Document In Effect
+        description: "The version already took effect, so it can't be withdrawn."
+        error: ErrLegalDocumentInEffect
+        detail: "this version is already in effect and can't be withdrawn; publish a new version instead"
+    LegalDocumentWithdrawn:
+      x-problem:
+        slug: legal-document-withdrawn
+        status: 409
+        title: Legal Document Withdrawn
+        description: "The version was already withdrawn."
+        error: ErrLegalDocumentWithdrawn
+        detail: "this version was already withdrawn; there's nothing more to do"
+    LegalDraftChanged:
+      x-problem:
+        slug: legal-draft-changed
+        status: 409
+        title: Legal Draft Changed
+        description: "The draft isn't the one the caller read."
+        error: ErrLegalDraftChanged
+        detail: "the draft changed since you read it; read it again, then schedule it with its new hash"
+    LegalVersionTaken:
+      x-problem:
+        slug: legal-version-taken
+        status: 409
+        title: Legal Version Taken
+        description: "Another version of this document was published at the same time."
+        error: ErrLegalVersionTaken
+        constraints: [uniq_legal_documents_version]
+        detail: "another version of this document was just published; read it, then publish again if yours is still needed"
+    LegalAlreadyAccepted:
+      x-problem:
+        slug: legal-already-accepted
+        status: 409
+        title: Legal Already Accepted
+        description: "This version is already accepted on this account."
+        error: ErrLegalAlreadyAccepted
+        constraints: [uniq_legal_acceptances_actor_document]
+        detail: "this account already accepted this version; there's nothing more to accept"
+    # Unused since ADR-0030. The schema keeps the old tables until a later
+    # release drops them, and every constraint in it needs an entry.
     TosAlreadyExists:
       x-problem:
         slug: tos-already-exists
@@ -487,16 +657,49 @@ x-shared-errors:
     ErrOrganizationNotFound: "organization not found"
     ErrOAuthProviderNotFound: "project oauth provider not found"
     ErrEmailTemplateNotFound: "email template not found"
-    ErrTosNotFound: "terms of service not found"
+    ErrLegalDocumentNotFound: "that document, or that version of it, was never published"
+    ErrLegalDraftNotFound: "this document has no draft"
+    ErrLegalIdentityNotFound: "this project has no legal name and tax id yet"
+    ErrTransferNotFound: "transfer not found"
     ErrNotificationNotFound: "notification not found"
     ErrInvitationNotFound: "invitation not found"
+    ErrBanNotFound: "there is no such ban in effect"
+    ErrReportNotFound: "report not found"
   email-not-verified:
     ErrEmailNotVerified: "you must verify your email address before responding to an invitation"
   validation:
-    ErrTermsNotAccepted: "you must accept the terms of service to register"
+    ErrInvalidAuditAction: "action is not one the audit log records; the API reference lists them under AuditAction"
+    ErrInvalidLegalDocumentKind:
+      detail: "document must be one of: terms, privacy_policy; the platform also has project_agreement"
+      constraints: [chk_legal_documents_kind, chk_legal_drafts_kind]
+    ErrInvalidLegalVersion:
+      detail: "a document version is major.revision, like 2.1"
+      constraints: [chk_legal_documents_version]
+    ErrLegalLanguageUnavailable:
+      detail: "this version has no text in that language; send one of its languages, or leave language out for Portuguese"
+      constraints: [chk_legal_translations_language, chk_legal_acceptances_language]
+    ErrInvalidLegalChange:
+      detail: "change must be one of: major, revision"
+      constraints: [chk_legal_documents_change, chk_legal_drafts_change]
+    ErrLegalDocumentEmpty:
+      detail: "a document needs a text and a summary of what changed"
+      constraints: [chk_legal_documents_text, chk_legal_translations_text]
+    ErrFirstLegalVersionNotMajor: "the first version of a document is a major; send change: major"
+    ErrLegalNoticeTooShort: "a major takes effect at least 30 days after it's published; send a later effective_at, or leave it out"
+    ErrLegalRevisionEffectiveDate: "a revision applies at once; leave effective_at out"
+    ErrInvalidLegalPublishDay: "publish_on must be a day after today (Brasilia time), like 2027-01-31"
+    ErrInvalidLegalNoticePurpose:
+      detail: "a notice is an announcement or a reminder"
+      constraints: [chk_legal_notices_purpose]
+    ErrInvalidLegalNoticeStatus:
+      detail: "a notice's recipient is one of: pending, sent, failed, skipped"
+      constraints: [chk_legal_notice_recipients_status]
+    ErrDuplicateDocumentTick: "each document can be sent only once"
+    ErrInvalidLegalAcceptanceSource:
+      detail: "acceptance source must be one of: sign_up, set_password, signed_in, project_creation, ownership_transfer"
+      constraints: [chk_legal_acceptances_source]
     ErrInvalidTemplateKind: "email template kind must be one of: verify, reset, tos"
     ErrTemplateMissingActionURL: "email template body must include the {{.ActionURL}} variable at least once"
-    ErrTosEmpty: "terms of service content must not be empty"
     ErrInvalidActorType:
       detail: "actor type must be one of: human, service, machine"
       constraints: [chk_actors_type]
@@ -518,6 +721,48 @@ x-shared-errors:
     ErrInvalidBrandSlugLength:
       detail: "brand slug length must be between 3 and 32 characters"
       constraints: [chk_brand_slug_length]
+    ErrProjectDescriptionTooLong:
+      detail: "a project's description has at most 500 characters"
+      constraints: [chk_projects_description]
+    ErrDirectorySearchTooLong: "q has at most 100 characters"
+    ErrBanReasonRequired: "reason must say something"
+    ErrWarningDeadlinePassed: "deadline must be in the future"
+    ErrReportTargetRequired: "say what is reported: send project_id or website"
+    ErrInvalidReportFilter: "status must be one of: open, reviewing, resolved, dismissed; reason must be one of: targets_minors, scam, illegal_content, privacy, impersonation, other"
+    ErrInvalidBanKind:
+      detail: "a ban's kind must be one of: project, user"
+      constraints: [chk_bans_kind]
+    ErrInvalidBanTarget:
+      detail: "a ban must name a project, or a person"
+      constraints: [chk_bans_target]
+    ErrInvalidReportReason:
+      detail: "reason must be one of: targets_minors, scam, illegal_content, privacy, impersonation, other"
+      constraints: [chk_project_reports_reason]
+    ErrInvalidReportStatus:
+      detail: "status must be one of: open, reviewing, resolved, dismissed"
+      constraints: [chk_project_reports_status]
+    ErrInvalidSupportEmail: "support_email must be an email address, like help@example.com"
+    ErrSupportEmailUnset:
+      detail: "a support email can't be confirmed without one"
+      constraints: [chk_projects_support_email_confirmed]
+    ErrInvalidDataProtectionContact:
+      detail: "a data protection contact needs a name of at most 200 characters and an email address, like privacy@example.com"
+      constraints: [chk_projects_data_protection_contact]
+    ErrInvalidGraceReason:
+      detail: "a grace's reason must be one of: existing_project, requirement_lost"
+      constraints: [chk_project_verifications_grace_reason, chk_project_verifications_grace]
+    ErrInvalidTaxID: "tax_id must be a valid CPF or CNPJ"
+    ErrInvalidTaxIDType:
+      detail: "a tax id is a cpf or a cnpj"
+      constraints: [chk_project_legal_identities_type]
+    ErrLegalIdentityIncomplete: "legal_name and tax_id go together; send both"
+    ErrOrgProjectOnProfile: "only a personal project can be shown on a profile; an organization's projects follow the organization's visibility"
+    ErrInvalidTransferSubject:
+      detail: "a transfer is of either a project or an organization"
+      constraints: [chk_ownership_transfers_subject]
+    ErrInvalidTransferStatus:
+      detail: "transfer status must be one of: pending, accepted, declined, cancelled, expired"
+      constraints: [chk_ownership_transfers_status]
     ErrInvalidProjectRole:
       detail: "project role must be one of: owner, admin, member"
       constraints: [chk_project_members_role]
@@ -546,7 +791,7 @@ x-shared-errors:
       detail: "terms acceptance source must be clickwrap or continued_use"
       constraints: [chk_tos_acceptances_source]
     ErrInvalidActionTokenPurpose:
-      detail: "action token purpose must be one of: email_verify, password_reset"
+      detail: "action token purpose must be one of: email_verify, password_reset, support_email_confirm"
       constraints: [chk_action_tokens_purpose]
     ErrInvalidBlacklistType:
       detail: "blacklist entry type must be one of: actor, token, api_key, email, ip"

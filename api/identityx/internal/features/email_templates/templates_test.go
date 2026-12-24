@@ -17,7 +17,7 @@ func newAdminOps(t *testing.T) (*Operations, context.Context, *models.Project) {
 	w := testseed.New(t)
 	project, admin := w.AProject("acme"), w.Actor("admin@acme.com")
 	w.ProjectMember(project, admin, models.ProjectRoleAdmin)
-	return New(Deps{DB: w.DB, Authz: w.Authz}), testseed.As(admin), project
+	return New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit}), testseed.As(admin), project
 }
 
 func TestUpsertRejectsTemplateWithoutActionURL(t *testing.T) {

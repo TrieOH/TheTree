@@ -36,7 +36,7 @@ func newAccess(t *testing.T, callerRole, targetRole models.OrganizationRole) *ac
 	w := testseed.New(t)
 	f := &accessFixture{
 		World: w, caller: w.Actor("caller@trieoh.com"), owner: w.Actor("owner@trieoh.com"), target: w.Actor(targetEmail),
-		ops: New(Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx}),
+		ops: New(Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx}),
 	}
 	f.org = w.Org(f.owner, "acme")
 	if callerRole != "" {

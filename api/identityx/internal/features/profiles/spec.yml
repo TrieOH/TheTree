@@ -141,19 +141,21 @@ paths:
       tags: [profiles]
       operationId: listPublicOrgProjects
       x-cache: shared
-      summary: List an organization's public projects by handle
+      summary: List the projects on a profile by handle
       description: |
-        Lists the non-deleted projects of an organization resolved by its
-        handle, returning public project fields only. Private organizations
-        are only visible to authenticated members (non-members receive 404)
-        and are not edge-cached.
+        For an organization's handle, its non-deleted projects. For a
+        person's, the personal projects they chose to show
+        (`show_on_profile`). Returns public project fields only. Private
+        organizations are only visible to authenticated members, and private
+        profiles to their owner (anyone else receives 404), and neither is
+        edge-cached.
       security: []
       parameters:
         - $ref: '#/components/parameters/ProfileHandle'
       x-problems: [not-found]
       responses:
         '200':
-          description: Public projects of the organization
+          description: The projects on the profile
           content:
             application/json:
               schema:
@@ -393,7 +395,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      description: Public summary of a project belonging to an organization. Mirrors `models.PublicProject`.
+      description: Public summary of a project on a profile. Mirrors `models.PublicProject`.
       required: [id, name, brand_slug, created_at]
       properties:
         id:

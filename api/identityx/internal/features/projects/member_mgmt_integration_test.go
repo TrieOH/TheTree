@@ -17,6 +17,7 @@ import (
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/crypto"
@@ -74,16 +75,16 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 	}))
 
 	orgOps := organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 	projOps := projects.New(projects.Deps{
-		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
+		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 	apiKeyOps := api_keys.New(api_keys.Deps{
-		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), DB: w.DB, Authz: w.Authz,
+		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
 	})
 	authnOps := authn.New(authn.Deps{
-		DB: w.DB, Tx: w.Tx,
+		DB: w.DB, Audit: w.Audit, Tx: w.Tx,
 	})
 
 	alice := seedTestActor(t, w.DB, "alice-proj@trieoh.com")

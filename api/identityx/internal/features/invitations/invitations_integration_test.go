@@ -19,6 +19,7 @@ import (
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -62,12 +63,12 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 		})
 
 	f.invOps = invitations.New(invitations.Deps{
-		DB: w.DB, Authz: w.Authz, Jobs: enq, Tx: w.Tx,
+		DB: w.DB, Authz: w.Authz, Audit: w.Audit, Jobs: enq, Tx: w.Tx,
 		AppURL: "https://app.trieoh.com", AppName: "TrieOH",
 	})
 	f.notifOps = notifications.New(notifications.Deps{DB: w.DB})
 	f.orgOps = organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime:    168 * time.Hour,
@@ -77,7 +78,7 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	f.projOps = projects.New(projects.Deps{
-		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
+		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 
 	f.owner = seedVerifiedActor(t, w.DB, "inv-owner@trieoh.com")

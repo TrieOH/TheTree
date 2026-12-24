@@ -9,12 +9,13 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -89,14 +90,13 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 			Tokens:       tokensMgr,
 			ActionTokens: actionTokens,
 			EmailSender:  sender,
-			Tos: tos.New(tos.Deps{
-				DB: w.DB, Authz: w.Authz,
-				Notifier: emails.NewTosNotifier(enq),
+			Legal: legal_documents.New(legal_documents.Deps{
+				DB: w.DB, Authz: w.Authz, Jobs: enq, Hasher: testseed.Hasher, Tx: w.Tx,
 			}),
-			Tx: w.Tx,
+			Audit: w.Audit, Tx: w.Tx,
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 	}
 }

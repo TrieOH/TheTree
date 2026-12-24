@@ -177,6 +177,117 @@ func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testseed.Wo
 	}
 }
 
+// syncPlatformSchema does what startup does with the platform actor schema.
+func syncPlatformSchema(ctx context.Context, db *sqlc.DB, ops *profiles.Operations, schema json.RawMessage) error {
+	in := profiles.PlatformSchema()
+	in.Schema = schema
+	active, err := db.UpsertProfileSchema(ctx, in)
+	if err != nil {
+		return err
+	}
+	behind, err := db.ListPlatformActorProfilesBehindActive(ctx)
+	if err != nil {
+		return err
+	}
+	return ops.MigratePlatformProfiles(ctx, active, behind)
+}
+
+func TestSyncPlatformProfileSchemaAndAutoMigrationRealDB(t *testing.T) {
+	ctx := context.Background()
+	w := testseed.New(t)
+	r := w.DB
+	ops, _ := testOps(w)
+
+	err := syncPlatformSchema(ctx, r, ops, profiles.PlatformSchema().Schema)
+	if err != nil {
+		t.Fatalf("first sync: %v", err)
+	}
+	err = syncPlatformSchema(ctx, r, ops, profiles.PlatformSchema().Schema)
+	if err != nil {
+		t.Fatalf("second sync: %v", err)
+	}
+	actorSchema, err := r.GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, ProjectID: nil})
+	if err != nil || actorSchema.Version != 1 || actorSchema.Scope != models.ProfileSchemaScopeActor {
+		t.Fatalf("want platform actor schema v1, got %+v err=%v", actorSchema, err)
+	}
+
+	actorPrune := seedActor(t, r, "sync-prune@trieoh.com")
+	actorValid := seedActor(t, r, "sync-valid@trieoh.com")
+	_, err = r.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &actorPrune.ID, Visibility: new(string(models.ProfileVisibilityPublic)),
+		Profile: json.RawMessage(`{"bio":"hello","location":"SP"}`), SchemaVersion: 1,
+	})
+	if err != nil {
+		t.Fatalf("upsert actorPrune: %v", err)
+	}
+	_, err = r.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &actorValid.ID, Visibility: new(string(models.ProfileVisibilityPublic)),
+		Profile: json.RawMessage(`{"bio":"stays valid"}`), SchemaVersion: 1,
+	})
+	if err != nil {
+		t.Fatalf("upsert actorValid: %v", err)
+	}
+
+	t.Run("v2 prunes removed field and bumps valid profiles", func(t *testing.T) {
+		assertPlatformSyncV2PrunesAndBumps(ctx, t, w, ops, actorPrune.ID, actorValid.ID)
+	})
+	t.Run("v3 with new required field flags profiles outdated", func(t *testing.T) {
+		assertPlatformSyncV3FlagsOutdated(ctx, t, w, ops, actorValid.ID)
+	})
+}
+
+func assertPlatformSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, actorPruneID, actorValidID uuid.UUID) {
+	t.Helper()
+	v2Schema := json.RawMessage(`{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"additionalProperties": false,
+		"properties": {"bio": {"type": "string", "maxLength": 500}}
+	}`)
+	err := syncPlatformSchema(ctx, w.DB, ops, v2Schema)
+	if err != nil {
+		t.Fatalf("sync v2: %v", err)
+	}
+	gotPrune, err := w.DB.GetActorProfile(ctx, &actorPruneID)
+	if err != nil || gotPrune.SchemaVersion != 2 || gotPrune.Outdated {
+		t.Fatalf("actorPrune want v2 outdated=false, got %+v err=%v", gotPrune, err)
+	}
+	var doc map[string]any
+	err = json.Unmarshal(gotPrune.Profile, &doc)
+	if err != nil {
+		t.Fatalf("unmarshal pruned doc: %v", err)
+	}
+	if _, hasLoc := doc["location"]; hasLoc || doc["bio"] != "hello" {
+		t.Fatalf("unexpected pruned doc: %s", gotPrune.Profile)
+	}
+	gotValid, err := w.DB.GetActorProfile(ctx, &actorValidID)
+	if err != nil || gotValid.SchemaVersion != 2 || gotValid.Outdated {
+		t.Fatalf("actorValid want v2 outdated=false, got %+v err=%v", gotValid, err)
+	}
+}
+
+func assertPlatformSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, actorValidID uuid.UUID) {
+	t.Helper()
+	v3Schema := json.RawMessage(`{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"additionalProperties": false,
+		"required": ["website"],
+		"properties": {
+			"bio": {"type": "string"},
+			"website": {"type": "string", "format": "uri"}
+		}
+	}`)
+	err := syncPlatformSchema(ctx, w.DB, ops, v3Schema)
+	if err != nil {
+		t.Fatalf("sync v3: %v", err)
+	}
+	gotOutdated, err := w.DB.GetActorProfile(ctx, &actorValidID)
+	if err != nil || gotOutdated.SchemaVersion != 2 || !gotOutdated.Outdated {
+		t.Fatalf("actorValid after v3 want v2 outdated=true, got %+v err=%v", gotOutdated, err)
+	}
+}
+
 type handleFixture struct {
 	ops         *profiles.Operations
 	ownerID     uuid.UUID
@@ -300,9 +411,13 @@ func (f *handleFixture) testPublicOrgProjects(t *testing.T) {
 	if err != nil || len(privProjs) != 1 || privProjs[0].Name != "Priv App" {
 		t.Fatalf("private member projects failed: %+v err=%v", privProjs, err)
 	}
-	_, err = f.ops.ListPublicOrgProjects(ctx, f.actorHandle)
+	shown, err := f.ops.ListPublicOrgProjects(ctx, f.actorHandle)
+	if err != nil || len(shown) != 0 {
+		t.Fatalf("a person's profile that shows no project: %+v err=%v", shown, err)
+	}
+	_, err = f.ops.ListPublicOrgProjects(ctx, "nobody-here")
 	if !errors.Is(err, database.ErrNotFound) {
-		t.Fatalf("actor handle want 404, got %v", err)
+		t.Fatalf("unknown handle want 404, got %v", err)
 	}
 }
 

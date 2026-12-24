@@ -35,7 +35,7 @@ paths:
             example:
               email: admin@trieoh.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, password-queue-full]
+      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, password-queue-full, project-agreement-overdue, project-banned, account-banned]
       responses:
         '201':
           description: First account created; token pair issued
@@ -55,10 +55,25 @@ paths:
         IdentityX for authn (pass `project_id`). Returns 201 with an empty
         body — the caller then logs in via `/auth/login`.
 
-        When the target project has terms of service, the registration is
-        rejected unless `accepted_tos` is true — consent under LGPD art. 8
-        must be express. Projects without terms ignore the flag. The
-        acceptance is recorded against the current version.
+        `documents` carries one tick per legal document of the scope (the
+        project's, or the platform's without `project_id`): read each from
+        `/projects/{project_id}/legal-documents/{kind}` or
+        `/legal-documents/{kind}`, and send the version shown. The ticks are
+        recorded with the account. While the platform doesn't require
+        acceptance yet, a missing or unticked document is let through;
+        once it does, that answers 400 legal-acceptance-required. A tick for
+        an older major is always refused with 409 legal-version-outdated.
+
+        A project whose owner is late in accepting the project agreement takes
+        no sign-ups: 403 project-agreement-overdue. Neither does a banned
+        project: 403 project-banned. An email whose owner was banned from the
+        scope answers 409 email-taken-for-scope, like any other taken one, so
+        that a stranger can't tell.
+
+        A project that isn't verified takes a limited number of accounts.
+        Beyond it, every sign-up answers 403 sign-ups-closed, also with an
+        email that has an account. Show that the project takes no new accounts
+        for now, and keep the way to sign in.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -71,8 +86,10 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-              accepted_tos: true
-      x-problems: [not-found, email-taken-for-scope, tos-already-accepted, password-queue-full]
+              documents:
+                - { document: terms, version: "1.0", accepted: true }
+                - { document: privacy_policy, version: "1.2", accepted: true }
+      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full, project-agreement-overdue, project-banned, sign-ups-closed]
       responses:
         '201':
           description: User registered successfully
@@ -188,6 +205,17 @@ paths:
         token is an Ed25519-signed JWT; verify it against
         `/.well-known/jwks.json`.
 
+        While the project's owner is late in accepting the project agreement,
+        right credentials answer 403 project-agreement-overdue. The problem
+        carries a `data_access_token`, a bearer token that only opens
+        `GET /me/export` and `POST /auth/deactivate`, so people can still
+        take their data and leave. A banned project answers 403
+        project-banned in the same way.
+
+        Right credentials of a banned account answer 403 account-banned, with
+        the reason and an address to write to, and no token. It doesn't count
+        as a failed login. Signing in never lifts a ban.
+
         Failed logins are limited. After 10 on the same account from one
         IP address, that address gets one more try every 30 seconds. After
         20 on an account from any address, each login to it takes 2 seconds
@@ -210,7 +238,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, rate-limited, not-found, password-queue-full]
+      x-problems: [invalid-credentials, rate-limited, not-found, password-queue-full, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: Login succeeded; token pair issued
@@ -296,6 +324,10 @@ paths:
         pick up the change on their next refresh. An account that already
         has a password is refused with 409; change it with
         `POST /auth/change-password` instead.
+
+        An account created by a social login accepts the scope's legal
+        documents here, in `documents`, as `POST /auth/register` does. Only
+        documents the account hasn't accepted yet need a tick.
       security:
         - bearerAuth: []
       requestBody:
@@ -306,7 +338,10 @@ paths:
               $ref: '#/components/schemas/SetPasswordRequest'
             example:
               password: S3curePassw0rd!
-      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, password-queue-full]
+              documents:
+                - { document: terms, version: "1.0", accepted: true }
+                - { document: privacy_policy, version: "1.2", accepted: true }
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: Password set; a fresh token pair issued
@@ -382,6 +417,9 @@ paths:
         personal projects, hides the actor's profile, and revokes all active
         sessions. Signing back in within 30 days automatically reactivates
         the account and its paused personal projects.
+
+        Besides an access token, it takes the `data_access_token` of a 403
+        project-agreement-overdue or project-banned.
       security:
         - bearerAuth: []
       requestBody:
@@ -406,10 +444,17 @@ paths:
         Exchanges a refresh token (sent in the `Refresh-Token` header) for
         a fresh access/refresh token pair. Use when the access token is
         about to expire or has expired.
+
+        While the project's owner is late in accepting the project agreement,
+        this answers 403 project-agreement-overdue, as a login does. The
+        refresh token stays good for when they accept.
+
+        A ban of the account or of its project ends the session: its refresh
+        token answers 401 token-revoked, also after the ban is lifted.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
-      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted]
+      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: New token pair issued
@@ -427,8 +472,9 @@ paths:
         Returns the identity resolved from the current credential — the
         actor (subject) plus the credential type used (JWT token or API
         key). API keys authenticate with their full raw key. `has_password`
-        says whether the account still has to set a password; this route
-        stays open while it does.
+        says whether the account still has to set a password, and
+        `legal_acceptance_required` whether it's blocked until it accepts the
+        scope's legal documents; this route stays open meanwhile.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -501,14 +547,13 @@ components:
         - $ref: '#/components/schemas/CredentialRequest'
         - type: object
           properties:
-            accepted_tos:
-              type: boolean
-              description: |
-                Explicit consent to the project's current terms of service
-                (clickwrap). Required when the target project has terms —
-                LGPD art. 8 requires express consent; a missing flag is a
-                400. Ignored for platform registrations and projects
-                without terms.
+            documents:
+              type: array
+              x-go-type-skip-optional-pointer: true
+              maxItems: 10
+              items:
+                $ref: '../legal_documents/spec.yml#/components/schemas/DocumentTick'
+              description: The checkboxes of the scope's legal documents, one per document.
       description: Request body for `/auth/register`.
 
     VerifyEmailRequest:
@@ -617,6 +662,13 @@ components:
           minLength: 8
           maxLength: 72
           description: The password to set.
+        documents:
+          type: array
+          x-go-type-skip-optional-pointer: true
+          maxItems: 10
+          items:
+            $ref: '../legal_documents/spec.yml#/components/schemas/DocumentTick'
+          description: The checkboxes of the scope's legal documents, one per document.
       description: Request body for `POST /auth/set-password`.
 
     PasswordAlreadySet:
@@ -681,7 +733,7 @@ components:
       description: |
         Identity resolved from the current credential (session JWT or API
         key), returned by `/auth/introspect`. Mirrors `models.Identity`.
-      required: [subject, cred, has_password]
+      required: [subject, cred, has_password, legal_acceptance_required]
       properties:
         subject:
           $ref: '#/components/schemas/Subject'
@@ -694,6 +746,12 @@ components:
             signs in with an OAuth provider (other authenticated routes then
             answer 403 password-setup-required until `POST
             /auth/set-password`) and for service and machine actors.
+        legal_acceptance_required:
+          type: boolean
+          description: |
+            Whether the account is blocked until it accepts a legal document
+            in effect: other authenticated routes answer 403
+            legal-acceptance-overdue. Always false while enforcement is off.
 
     Subject:
       x-go-type: models.Subject

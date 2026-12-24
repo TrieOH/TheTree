@@ -59,6 +59,31 @@ func WithTx(tx database.TxRunner) Option {
 	return func(m *Manager) { m.tx = tx }
 }
 
+// LegalDeadlines says when the first legal document an actor hasn't accepted
+// takes effect, nil when there is none.
+type LegalDeadlines interface {
+	AcceptanceDue(ctx context.Context, actor *models.Actor) (*time.Time, error)
+}
+
+// WithLegalDeadlines stamps access tokens with the legal_acceptance_due claim
+// (ADR-0031). Without it, no token carries one.
+func WithLegalDeadlines(l LegalDeadlines) Option {
+	return func(m *Manager) { m.legal = l }
+}
+
+// SessionGate refuses a session to an account whose project is closed to
+// sign-ins (internal/sessiongate).
+type SessionGate interface {
+	CheckSession(ctx context.Context, actor *models.Actor) error
+}
+
+// WithSessionGate makes Mint ask the gate first, so no way to start or renew
+// a session gets around it. A login asks it earlier too, before it changes
+// the account.
+func WithSessionGate(g SessionGate) Option {
+	return func(m *Manager) { m.gate = g }
+}
+
 const (
 	// keyCacheTTL matches the edge JWKS cache window: signing keys only
 	// change on rotation or retirement, which calls InvalidateKeyCache, and
@@ -76,6 +101,8 @@ type Manager struct {
 	now         func() time.Time
 	tx          database.TxRunner
 	keys        KeyEnsurer
+	legal       LegalDeadlines
+	gate        SessionGate
 	signingKeys *cache.Cache[uuid.UUID, ed25519.PublicKey]
 }
 
@@ -230,6 +257,13 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 	ctx, span := telemetry.StartSpan(ctx, "tokens.Mint")
 	defer span.End()
 
+	if m.gate != nil {
+		err := m.gate.CheckSession(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	now := m.now()
 	activeKeyPair, err := m.signingKey(ctx, actor.ProjectID, now)
 	if err != nil {
@@ -246,7 +280,12 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 		return nil, err
 	}
 
-	accessPayload, err := m.newAccessToken(*actor, domain, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
+	legalDue, err := m.legalDue(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	accessPayload, err := m.newAccessToken(*actor, domain, legalDue, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
 	if err != nil {
 		return nil, err
 	}
@@ -397,6 +436,13 @@ func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason s
 	})
 }
 
+// CheckSessionsNotEnded refuses a proof of the account from before its
+// sessions were last ended, for a token this manager didn't sign. A ban of
+// the account refuses it too, but not one of its project.
+func (m *Manager) CheckSessionsNotEnded(ctx context.Context, actorID uuid.UUID, provenAt time.Time) error {
+	return m.checkRevoked(ctx, nil, actorID, provenAt)
+}
+
 // MintAfterSessionEnd mints a pair for an actor whose sessions EndSessions
 // just ended. The actor cutoff rejects every token issued in its second
 // (iat holds whole seconds), so it first waits for the next second: the
@@ -416,8 +462,8 @@ func (m *Manager) MintAfterSessionEnd(ctx context.Context, actor *models.Actor) 
 }
 
 // ensureNotRevoked checks token revocation (jti, and access_jti for refresh
-// tokens) and actor-wide session cutoffs (EndSessions) in a single database
-// query. iat holds whole seconds, so the actor cutoff is rounded up: every
+// tokens), actor-wide session cutoffs (EndSessions) and bans in a single
+// database query. iat holds whole seconds, so the actor cutoff is rounded up: every
 // token signed in the cutoff's second is rejected, even a login right after
 // the reset, which must sign in again a second later.
 func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error {
@@ -427,8 +473,15 @@ func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error
 		tokenTargets = append(tokenTargets, rc.Sub.AccessJTI.String())
 	}
 
+	return m.checkRevoked(ctx, tokenTargets, actorID, issuedAt)
+}
+
+func (m *Manager) checkRevoked(ctx context.Context, tokenTargets []string, actorID uuid.UUID, issuedAt time.Time) error {
 	actorTarget := actorID.String()
-	entries, err := m.db.ListActiveBlacklistEntriesForVerify(ctx, append(slices.Clone(tokenTargets), actorTarget))
+	entries, err := m.db.ListActiveBlacklistEntriesForVerify(ctx, sqlc.ListActiveBlacklistEntriesForVerifyParams{
+		Targets: append(slices.Clone(tokenTargets), actorTarget),
+		ActorID: &actorID,
+	})
 	if err != nil {
 		return err
 	}
@@ -438,6 +491,13 @@ func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error
 			if slices.Contains(tokenTargets, entry.Target) {
 				return errs.ErrTokenRevoked
 			}
+		case models.BlacklistEntryTypeProject:
+			// The users of a banned project may still take their data and
+			// leave, so this only ends sessions.
+			if tokenTargets == nil {
+				continue
+			}
+			fallthrough
 		case models.BlacklistEntryTypeActor:
 			if entry.Target == actorTarget && !issuedAt.After(entry.CreatedAt.Truncate(time.Second)) {
 				return errs.ErrTokenRevoked
@@ -578,6 +638,19 @@ func (m *Manager) verifiedDomain(ctx context.Context, actor *models.Actor) (*str
 	return project.VerifiedDomain(), nil
 }
 
+// legalDue is the actor's legal deadline, for its access token.
+func (m *Manager) legalDue(ctx context.Context, actor *models.Actor) (*time.Time, error) {
+	if m.legal == nil || actor.Type != models.HumanActorType {
+		//nolint:nilnil // nothing is due: a normal state
+		return nil, nil
+	}
+	due, err := m.legal.AcceptanceDue(ctx, actor)
+	if err != nil || due == nil {
+		return nil, err
+	}
+	return new(due.UTC().Truncate(time.Second)), nil
+}
+
 // audience is who a token is for: its project, or IdentityX itself for
 // platform actors. It never changes for a project, unlike its domain, so
 // apps can pin it in config.
@@ -590,7 +663,7 @@ func (m *Manager) audience(projectID *uuid.UUID) jwt.ClaimStrings {
 
 // newAccessToken builds the signing string (header.payload) of an access
 // token for the actor, stamped with the given jti, kid, and lifetime.
-func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
+func (m *Manager) newAccessToken(actor models.Actor, domain *string, legalDue *time.Time, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
 	claims := models.AccessClaims{
 		Sub: models.AccessSub{
 			ID:         actor.ID,
@@ -602,6 +675,7 @@ func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uu
 			// A human with no password is held by the password-setup gate
 			// until it sets one (ADR-0027).
 			PasswordSetupRequired: actor.Type == models.HumanActorType && actor.PasswordHash == nil,
+			LegalAcceptanceDue:    legalDue,
 		},
 		Audience:  m.audience(actor.ProjectID),
 		ExpiresAt: jwt.NewNumericDate(expiresAt),

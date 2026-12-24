@@ -70,14 +70,14 @@ func guardedChains(t *testing.T, gs []httpserver.Guard) map[string][]func(http.H
 }
 
 func TestSetupGuardLetsOnlyTheSetupRoutesThrough(t *testing.T) {
-	chains := guardedChains(t, guards(setup.NewState(nil), nil, httpserver.Authenticators{})) // setup not done
+	chains := guardedChains(t, guards(setup.NewState(nil), nil, nil, httpserver.Authenticators{})) // setup not done
 	for id, chain := range chains {
 		want := id == "GetSetup" || id == "PostSetup"
 		if reached := runChain(t.Context(), chain); reached != want {
 			t.Errorf("%s: reached %v before setup, want %v", id, reached, want)
 		}
 	}
-	for id, chain := range guardedChains(t, guards(completedSetup(), nil, httpserver.Authenticators{})) {
+	for id, chain := range guardedChains(t, guards(completedSetup(), nil, nil, httpserver.Authenticators{})) {
 		if reached := runChain(t.Context(), chain); !reached {
 			t.Errorf("%s must pass once setup is done", id)
 		}

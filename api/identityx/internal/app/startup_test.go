@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
@@ -74,6 +75,8 @@ func TestStartupLoadsEverythingInOneRoundTrip(t *testing.T) {
 	mustNoErrApp(t, "ListActive", err)
 	schema, err := w.DB.GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{Scope: models.ProfileSchemaScopeOrganization, ProjectID: nil})
 	mustNoErrApp(t, "Get schema", err)
+	platformSchema, err := w.DB.GetProfileSchema(ctx, sqlc.GetProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, ProjectID: nil})
+	mustNoErrApp(t, "Get platform schema", err)
 	if !reflect.DeepEqual(got.keys.Active, active) || len(active) != 2 {
 		t.Errorf("active keys = %+v, want %+v", got.keys.Active, active)
 	}
@@ -83,12 +86,15 @@ func TestStartupLoadsEverythingInOneRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(&got.orgSchema, schema) {
 		t.Errorf("organization schema = %+v, want %+v", got.orgSchema, schema)
 	}
-	if !got.setupDone || len(got.orgProfilesBehind) != 0 || got.keys.Swept != 0 {
+	if !reflect.DeepEqual(&got.platformSchema, platformSchema) {
+		t.Errorf("platform schema = %+v, want %+v", got.platformSchema, platformSchema)
+	}
+	if !got.setupDone || len(got.orgProfilesBehind) != 0 || len(got.platformProfilesBehind) != 0 || got.keys.Swept != 0 {
 		t.Errorf("setupDone %v, behind %d, swept %d; want true, 0, 0", got.setupDone, len(got.orgProfilesBehind), got.keys.Swept)
 	}
 }
 
-func TestStartupFindsOrgProfilesBehindAndSweepsKeys(t *testing.T) {
+func TestStartupFindsProfilesBehindAndSweepsKeys(t *testing.T) {
 	ctx := context.Background()
 	w := testseed.New(t)
 
@@ -97,7 +103,18 @@ func TestStartupFindsOrgProfilesBehindAndSweepsKeys(t *testing.T) {
 	old.Schema = []byte(`{"type":"object"}`)
 	_, err := w.DB.UpsertProfileSchema(ctx, old)
 	mustNoErrApp(t, "Upsert old schema", err)
-	org := w.Org(w.Actor("org@startup.test"), "startup").ID
+	actor := w.Actor("org@startup.test")
+	org := w.Org(actor, "startup").ID
+
+	// And the same for the platform's actors.
+	old = profiles.PlatformSchema()
+	old.Schema = []byte(`{"type":"object"}`)
+	_, err = w.DB.UpsertProfileSchema(ctx, old)
+	mustNoErrApp(t, "Upsert old platform schema", err)
+	_, err = w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &actor.ID, Visibility: new(string(models.ProfileVisibilityPublic)), Profile: []byte(`{}`), SchemaVersion: 1,
+	})
+	mustNoErrApp(t, "Upsert actor profile", err)
 	key := w.SigningKey(nil)
 	_, err = w.DB.RetireCryptoKey(ctx, sqlc.RetireCryptoKeyParams{ID: key.ID, RotatedAt: new(time.Now().Add(-48 * time.Hour))})
 	mustNoErrApp(t, "Retire", err)
@@ -110,8 +127,47 @@ func TestStartupFindsOrgProfilesBehindAndSweepsKeys(t *testing.T) {
 	if len(got.orgProfilesBehind) != 1 || got.orgProfilesBehind[0].OrganizationID != org {
 		t.Errorf("behind = %+v, want the one organization profile", got.orgProfilesBehind)
 	}
+	if len(got.platformProfilesBehind) != 1 || got.platformProfilesBehind[0].ActorID != actor.ID {
+		t.Errorf("platform behind = %+v, want the one actor profile", got.platformProfilesBehind)
+	}
 	if got.keys.Swept != 1 {
 		t.Errorf("swept = %d, want 1", got.keys.Swept)
+	}
+}
+
+func TestStartupRecordsOnlyTheSchemasItChanged(t *testing.T) {
+	ctx := context.Background()
+	w := testseed.New(t)
+	boot := func() []models.AuditEntry {
+		t.Helper()
+		got, err := loadStartup(ctx, w.Pool, time.Now())
+		mustNoErrApp(t, "loadStartup", err)
+		got.recordSchemas(audit.AsSystem(ctx), w.Audit)
+		entries, err := w.DB.ListPlatformAuditEntries(ctx, sqlc.ListPlatformAuditEntriesParams{IncludeRoutine: true, Lim: 10})
+		mustNoErrApp(t, "list", err)
+		return entries
+	}
+	// The organizations' has an older version already, the actors' is new.
+	old := profiles.OrganizationSchema()
+	old.Schema = []byte(`{"type":"object"}`)
+	_, err := w.DB.UpsertProfileSchema(ctx, old)
+	mustNoErrApp(t, "Upsert old schema", err)
+	boot()
+	got := boot()
+	if len(got) != 2 {
+		t.Fatalf("two boots with the same schemas left %d entries, want 2", len(got))
+	}
+	for i, want := range []struct{ before, after string }{
+		{"null", `{"scope": "actor", "active": true, "version": 1}`},
+		{`{"version": 1}`, `{"scope": "organization", "version": 2}`},
+	} {
+		before, after := "null", string(*got[i].After)
+		if got[i].Before != nil {
+			before = string(*got[i].Before)
+		}
+		if before != want.before || after != want.after || got[i].ActorKind != models.AuditActorSystem || got[i].ProjectID != nil {
+			t.Errorf("entry %d: %s -> %s by %s, want %s -> %s by the system", i, before, after, got[i].ActorKind, want.before, want.after)
+		}
 	}
 }
 

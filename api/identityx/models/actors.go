@@ -156,8 +156,9 @@ type AccountDataExport struct {
 	ExternalIdentities []ExportedExternalIdentity       `json:"external_identities"`
 	Organizations      []ExportedOrganizationMembership `json:"organizations"`
 	Projects           []ExportedProjectMembership      `json:"projects"`
-	TosAcceptances     []ExportedTosAcceptance          `json:"tos_acceptances"`
+	LegalAcceptances   []ExportedLegalAcceptance        `json:"legal_acceptances"`
 	Notifications      []ExportedNotification           `json:"notifications"`
+	AuditLog           []AuditEntry                     `json:"audit_log"`
 }
 
 type ExportedActor struct {
@@ -196,10 +197,14 @@ type ExportedProjectMembership struct {
 	JoinedAt  time.Time   `json:"joined_at"`
 }
 
-type ExportedTosAcceptance struct {
-	ProjectID  uuid.UUID `json:"project_id"`
-	TosVersion int       `json:"tos_version"`
-	AcceptedAt time.Time `json:"accepted_at"`
+type ExportedLegalAcceptance struct {
+	ProjectID   *uuid.UUID            `json:"project_id"`
+	Kind        LegalDocumentKind     `json:"kind"`
+	Version     LegalVersion          `json:"version"`
+	Language    LegalLanguage         `json:"language"`
+	ContentHash string                `json:"content_hash"`
+	Source      LegalAcceptanceSource `json:"source"`
+	AcceptedAt  time.Time             `json:"accepted_at"`
 }
 
 type ExportedNotification struct {

@@ -124,26 +124,27 @@ The verification email they get uses the project's template
     Should Contain    ${body}    Hi ${EMAIL}!
     Should Contain    ${body}    token=
 
-# ── terms of service ──────────────────────────────────────────────────────
+# ── legal documents ───────────────────────────────────────────────────────
 
 Someone reads the project's terms
     ${response}=    IDX Get Terms    ${PROJECT}[id]
     Remember The Response    ${response}
 
-They introduce the terms "${content}"
-    ${response}=    IDX Introduce Terms    ${TOKENS}[access_token]    ${PROJECT}[id]    ${content}
-    Remember The Response    ${response}
-
-They update the terms to "${content}"
-    ${response}=    IDX Update Terms    ${TOKENS}[access_token]    ${PROJECT}[id]    ${content}
+They publish the terms "${content}" as a ${change}
+    ${response}=    IDX Publish Terms    ${TOKENS}[access_token]    ${PROJECT}[id]    ${change}    ${content}
     Remember The Response    ${response}
 
 The project has the terms "${content}"
-    ${response}=    IDX Introduce Terms    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]    ${content}
+    ${response}=    IDX Publish Terms    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]    major    ${content}
     Response Status Should Be    200    ${response}
 
-They sign up to the project accepting the terms
-    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}    project_id=${PROJECT}[id]    accepted_tos=${True}
+The project revised the terms to "${content}"
+    ${response}=    IDX Publish Terms    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]    revision    ${content}
+    Response Status Should Be    200    ${response}
+
+They sign up to the project accepting version ${version} of the terms
+    ${documents}=    Terms Tick    ${version}    ${True}
+    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}    project_id=${PROJECT}[id]    documents=${documents}
     Remember The Response    ${response}
 
 They sign up to the project without accepting the terms
@@ -151,15 +152,19 @@ They sign up to the project without accepting the terms
     Remember The Response    ${response}
 
 They sign up to the project declining the terms
-    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}    project_id=${PROJECT}[id]    accepted_tos=${False}
+    ${documents}=    Terms Tick    1.0    ${False}
+    ${response}=    IDX Register    ${EMAIL}    ${PASSWORD}    project_id=${PROJECT}[id]    documents=${documents}
     Remember The Response    ${response}
 
-They accept the current terms
-    ${response}=    IDX Accept Terms    ${TOKENS}[access_token]    ${PROJECT}[id]
-    Remember The Response    ${response}
+Terms Tick
+    [Arguments]    ${version}    ${accepted}
+    &{tick}=    Create Dictionary    document=terms    version=${version}    accepted=${accepted}
+    @{documents}=    Create List    ${tick}
+    RETURN    ${documents}
 
-They accept the current terms again
-    They accept the current terms
+They accept version ${version} of the terms
+    ${response}=    IDX Accept Terms    ${TOKENS}[access_token]    ${PROJECT}[id]    ${version}
+    Remember The Response    ${response}
 
 They read the terms acceptances
     ${response}=    IDX List Terms Acceptances    ${TOKENS}[access_token]    ${PROJECT}[id]
@@ -167,41 +172,40 @@ They read the terms acceptances
 
 The terms are at version ${version}
     Response Status Should Be    200    ${RESPONSE}
-    ${tos}=    Data Of    ${RESPONSE}
-    Should Be Equal As Integers    ${tos}[version]    ${version}
+    ${terms}=    Data Of    ${RESPONSE}
+    Should Be Equal    ${terms}[version]    ${version}
 
-The terms take effect 30 days after they are announced
-    ${tos}=    Data Of    ${RESPONSE}
+The terms take effect 30 days after they are published
+    ${terms}=    Data Of    ${RESPONSE}
     ${days}=    Evaluate
-    ...    (datetime.datetime.fromisoformat($tos["effective_at"]) - datetime.datetime.fromisoformat($tos["updated_at"])).days
+    ...    (datetime.datetime.fromisoformat($terms["effective_at"]) - datetime.datetime.fromisoformat($terms["published_at"])).days
     ...    modules=datetime
     Should Be True    29 <= ${days} <= 30    msg=Terms take effect ${days} days out
 
 The project's terms read "${content}"
     ${response}=    IDX Get Terms    ${PROJECT}[id]
     Response Status Should Be    200    ${response}
-    ${tos}=    Data Of    ${response}
-    Should Be Equal    ${tos}[content]    ${content}
+    ${terms}=    Data Of    ${response}
+    Should Be Equal    ${terms}[content]    ${content}
+
+Version ${version} of the terms still reads "${content}"
+    ${response}=    IDX Get Terms Version    ${PROJECT}[id]    ${version}
+    Response Status Should Be    200    ${response}
+    ${terms}=    Data Of    ${response}
+    Should Be Equal    ${terms}[content]    ${content}
 
 They are told about the new terms by email
     Wait For Email To    ${EMAIL}    ${TOS_SUBJECT}
 
-Their acceptance of version ${version} is on record
+Their acceptance of version ${version} is on record from ${source}
     ${response}=    IDX List Terms Acceptances    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]
     Response Status Should Be    200    ${response}
     ${acceptances}=    Items Of    ${response}
     ${mine}=    Evaluate    [a for a in $acceptances if a.get("actor_email") == $EMAIL]
-    Should Not Be Empty    ${mine}    msg=No acceptance on record for ${EMAIL}: ${acceptances}
-    Should Be Equal As Integers    ${mine}[0][tos_version]    ${version}
-    Should Be Equal    ${mine}[0][source]    clickwrap
+    Length Should Be    ${mine}    1    msg=Want one acceptance for ${EMAIL}: ${acceptances}
+    Should Be Equal    ${mine}[0][version]    ${version}
+    Should Be Equal    ${mine}[0][source]    ${source}
     Length Should Be    ${mine}[0][content_hash]    64
-
-They have accepted the terms only once
-    ${response}=    IDX List Terms Acceptances    ${OWNER_TOKENS}[access_token]    ${PROJECT}[id]
-    Response Status Should Be    200    ${response}
-    ${acceptances}=    Items Of    ${response}
-    ${mine}=    Evaluate    [a for a in $acceptances if a.get("actor_email") == $EMAIL]
-    Length Should Be    ${mine}    1
 
 # ── profiles ──────────────────────────────────────────────────────────────
 

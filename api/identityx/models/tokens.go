@@ -23,6 +23,11 @@ type AccessSub struct {
 	// honoured at once. Omitted (false) for everyone else, which keeps
 	// tokens and downstream verifiers unchanged.
 	PasswordSetupRequired bool `json:"password_setup_required,omitempty"`
+	// LegalAcceptanceDue marks a human minted while a published version of
+	// its scope's legal documents wasn't accepted, with when that version
+	// takes effect (ADR-0031). The legal gate only looks further once it's
+	// past. Omitted for everyone else.
+	LegalAcceptanceDue *time.Time `json:"legal_acceptance_due,omitempty"`
 }
 
 type AccessClaims struct {

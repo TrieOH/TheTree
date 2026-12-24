@@ -21,7 +21,7 @@ An organization's entry in the unified `profiles` table, owning its unique handl
 An offer for an actor to join an organization with a given role. Membership is granted only when the invited actor accepts, not by direct add.
 
 **Notification**:
-An in-app message delivered to an actor for events like an organization invitation.
+An in-app message delivered to an actor for events like an organization invitation or a new version of a legal document.
 
 **Project**:
 A workspace inside an organization. API keys and profiles belong to a project.
@@ -34,6 +34,18 @@ An actor with a role in the project: member, admin or owner. Someone with a role
 
 **Platform role**:
 A role on IdentityX itself: support, admin or super admin. It's not a role in any organization or project.
+
+**Ban**:
+What keeps a person out of one scope, or closes a project, until an admin lifts it. It deletes nothing, and signing in never lifts it. Deactivation is something else: the person's own choice to leave.
+
+**Blocked project**:
+A project nobody can enter because it was banned, or because it's a personal project whose owner was.
+
+**Warning**:
+What IdentityX's admins tell a project's owner to change, sometimes with a deadline.
+
+**Report**:
+What somebody outside tells IdentityX about a project. Only IdentityX's admins see it, and it never bans anything by itself.
 
 **Access check**:
 The one place an API asks "may this caller do this?". An unknown resource answers 404 and a missing role answers 403 — except for organizations, where non-members receive 404 so a private organization is indistinguishable from a non-existent one.
@@ -58,6 +70,61 @@ A person's public face in IdentityX: name, picture and socials.
 
 **Profile schema**:
 The versioned shape a project's profiles follow. When a new version arrives, profiles that fit it move to it, and the rest are flagged for an admin.
+
+**Audit log**:
+The append-only record of who did what in IdentityX. Entries outlive what they name. Each action is important (kept 5 years) or routine (kept 6 months). A **user** in it is any actor's account, as a target.
+
+**Legal document**:
+The terms of service or the privacy policy, of the platform or of a project, or the platform's project agreement. Its versions are `major.revision`: a **major** needs accepting again, a **revision** doesn't. A published version never changes.
+_Avoid_: ToS
+
+**Translation**:
+A version's text in a language other than Portuguese. All of a version's languages are published together, every version has Portuguese, and Portuguese prevails. An acceptance keeps the one that was read.
+
+**Draft**:
+A project's legal document in progress, one per document. It can be scheduled for a day. Only the project's owner and admins see it.
+
+**Withdrawal**:
+Taking back a major before it takes effect. Its text stays public and its number is never used again.
+
+**Notice**:
+An email about a major to everyone it concerns, tracked per person: an **announcement** when it's published, a **reminder** 5 days before it takes effect to who hasn't accepted it.
+_Avoid_: notification (that one is in-app)
+
+**Project agreement**:
+The platform's agreement with whoever owns a project. One acceptance covers every project the person owns. An organization's projects are its owner's.
+
+**Closed project**:
+A project nobody can sign in to, because its owner is late in accepting the project agreement. Its people can still take their data and leave, with a **data access token**.
+_Avoid_: blocked, suspended
+
+**Erasure**:
+Deleting data for good, 30 days after an account was closed or a project or organization was deleted. Until then a deleted project is only hidden. Records with a period of their own stay.
+_Avoid_: purge (that one is of the edge cache, or of accounts)
+
+**Legal identity**:
+The legal name and tax id (CPF or CNPJ) of who answers for a project. Only the project's owner sees it, masked.
+
+**Verified project**:
+A project that meets every requirement: domain, terms, privacy policy, legal identity, support email, data protection contact and project agreement. Nobody approves it. A verified domain is only one of them.
+
+**User limit**:
+How many people a project that isn't verified takes, 50. Whoever has an account always signs in.
+
+**Grace**:
+The time a project goes without the user limit though it isn't verified: 60 days for the ones from before the limit, 30 when a verified one loses a requirement. A failing domain has a shorter one of its own.
+
+**Data protection contact**:
+Whom a project's users ask about their data. It's public with the project's privacy policy.
+
+**Ownership transfer**:
+A project, or an organization with projects, offered to a new owner. Nothing changes until they accept it, with the project agreement.
+
+**Directory**:
+The public list of active projects, with only their public fields.
+
+**Acceptance**:
+The record that a person ticked the box for one version of a legal document. Using the product is never an acceptance. It outlives the account.
 
 **API key**:
 A long-lived secret a service uses instead of signing in. It acts as the actor it was made for.

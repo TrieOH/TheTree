@@ -37,6 +37,23 @@ type Config struct {
 	AccessTokenLifetime  time.Duration `env:"ACCESS_TOKEN_LIFETIME,required"`
 	RefreshTokenLifetime time.Duration `env:"REFRESH_TOKEN_LIFETIME,required"`
 
+	// LegalAcceptanceRequired refuses a sign-up or a first password that
+	// misses the tick of a published legal document (ADR-0030), and blocks an
+	// account that hasn't accepted a major in effect (ADR-0031). For projects
+	// it requires the details and the project agreement of a new one, makes a
+	// transfer wait for the new owner, and closes a project whose owner is
+	// late with the agreement (ADR-0032). It stays off until every front
+	// sends all of that; what is sent is checked and recorded either way.
+	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
+
+	// ContactEmail is where people write to IdentityX itself: about a ban or
+	// a warning, or for their data once a ban keeps them out (ADR-0033).
+	ContactEmail string `env:"CONTACT_EMAIL" envDefault:"contact@trieoh.com"`
+
+	// TurnstileSecretKey makes a report need a Cloudflare Turnstile token.
+	// Without it there is no bot check, only the limit per address.
+	TurnstileSecretKey string `env:"TURNSTILE_SECRET_KEY"`
+
 	// Domain verification: the DNS-over-HTTPS (JSON) endpoint that looks
 	// up challenge records.
 	DomainDoHURL string `env:"DOMAIN_DOH_URL" envDefault:"https://cloudflare-dns.com/dns-query"`

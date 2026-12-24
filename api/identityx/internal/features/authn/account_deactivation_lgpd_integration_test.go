@@ -10,8 +10,10 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/authn"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
@@ -19,6 +21,7 @@ import (
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -35,6 +38,7 @@ type lgpdFixture struct {
 	pool      *pgxpool.Pool
 	tx        database.TxRunner
 	db        *sqlc.DB
+	audit     *audit.Log
 	tokensMgr *tokens.Manager
 	authnOps  *authn.Operations
 	actorsOps *actors.Operations
@@ -77,21 +81,24 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 		pool:      w.Pool,
 		tx:        w.Tx,
 		db:        w.DB,
+		audit:     w.Audit,
 		tokensMgr: tokensMgr,
 		authnOps: authn.New(authn.Deps{
 			DB:     w.DB,
 			Tokens: tokensMgr,
+			Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz}),
+			Audit:  w.Audit,
 			Tx:     w.Tx,
 		}),
 		actorsOps: actors.New(actors.Deps{
 			DB:    w.DB,
-			Authz: w.Authz,
+			Authz: w.Authz, Audit: w.Audit,
 		}),
 		orgOps: organizations.New(organizations.Deps{
-			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
+			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 	}
 }
@@ -277,7 +284,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	work(t, jobs.Deps{DB: f.db, Tx: f.tx}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
+	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 
@@ -375,12 +382,14 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 		Profile: json.RawMessage(`{"nick":"pu"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert project user profile", err)
 
-	_, err = f.db.InsertTosAcceptance(ctx, sqlc.InsertTosAcceptanceParams{
-		ActorID:     projUser.ID,
-		ProjectID:   proj.ID,
-		TosVersion:  1,
-		ContentHash: "abc",
-		Source:      models.TosAcceptanceClickwrap,
+	terms, err := f.db.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+		ProjectID: &proj.ID, Kind: models.LegalTerms, Major: 1, Change: models.LegalMajor,
+		Summary: "First version.", Content: "Terms", ContentHash: "abc", EffectiveAt: time.Now(),
+	})
+	mustNoErr(t, "Publish", err)
+	_, err = f.db.InsertLegalAcceptance(ctx, sqlc.InsertLegalAcceptanceParams{
+		Language: models.LegalPortuguese,
+		ActorID:  projUser.ID, DocumentID: terms.ID, ContentHash: terms.ContentHash, Source: models.LegalAcceptedAtSignUp,
 	})
 	mustNoErr(t, "RecordAcceptance", err)
 
@@ -394,8 +403,13 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	if len(projExp.Organizations) != 0 || len(projExp.Projects) != 0 {
 		t.Fatalf("project actor export must have empty orgs/projects, got orgs=%d projects=%d", len(projExp.Organizations), len(projExp.Projects))
 	}
-	if len(projExp.TosAcceptances) != 1 || projExp.TosAcceptances[0].TosVersion != 1 {
-		t.Fatalf("expected 1 ToS acceptance, got %+v", projExp.TosAcceptances)
+	if len(projExp.LegalAcceptances) != 1 {
+		t.Fatalf("expected 1 acceptance, got %+v", projExp.LegalAcceptances)
+	}
+	got := projExp.LegalAcceptances[0]
+	if got.Kind != models.LegalTerms || got.Version.String() != "1.0" || got.ContentHash != "abc" ||
+		got.Source != models.LegalAcceptedAtSignUp || got.AcceptedAt.IsZero() {
+		t.Fatalf("the export must say which version, its hash, how and when: %+v", got)
 	}
 
 	svcCtx := models.WithIdentity(ctx, &models.Identity{

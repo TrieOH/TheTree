@@ -2,6 +2,7 @@ package email_templates
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/sqlc"
@@ -16,6 +17,7 @@ import (
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
+	Audit *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -98,6 +100,12 @@ func (o *Operations) PutEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action:    models.AuditEmailTemplateUpdated,
+		Target:    &saved.ID,
+		ProjectID: &projectID,
+		After:     audit.Fields{"kind": kind, "subject": saved.Subject, "body": saved.Body},
+	})
 	return new(effective(kind, saved)), nil
 }
 
@@ -109,5 +117,14 @@ func (o *Operations) DeleteEmailTemplate(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return err
 	}
-	return o.DB.DeleteEmailTemplate(ctx, sqlc.DeleteEmailTemplateParams{ProjectID: projectID, Kind: kind})
+	err = o.DB.DeleteEmailTemplate(ctx, sqlc.DeleteEmailTemplateParams{ProjectID: projectID, Kind: kind})
+	if err != nil {
+		return err
+	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action:    models.AuditEmailTemplateReset,
+		ProjectID: &projectID,
+		After:     audit.Fields{"kind": kind},
+	})
+	return nil
 }

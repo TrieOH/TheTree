@@ -171,16 +171,6 @@ SET deactivated_at = NULL,
     updated_at     = NOW()
 WHERE id = @actor_id;
 
--- name: ListDeactivatedActorIDsPastGrace :many
-SELECT id
-FROM actors
-WHERE deactivated_at IS NOT NULL
-  AND deactivated_at <= NOW() - INTERVAL '30 days';
-
--- name: HardDeleteActorsByIDs :exec
-DELETE FROM actors
-WHERE id = ANY(@actor_ids::uuid[]);
-
 -- name: ListExportExternalIdentitiesByActorID :many
 -- @returns models.ExportedExternalIdentity
 SELECT provider, email, created_at, updated_at
@@ -217,13 +207,6 @@ INNER JOIN projects pr
    AND pr.deactivated_at IS NULL
 WHERE pm.actor_id = @actor_id
 ORDER BY pm.joined_at ASC;
-
--- name: ListExportTosAcceptancesByActorID :many
--- @returns models.ExportedTosAcceptance
-SELECT project_id, tos_version, accepted_at
-FROM tos_acceptances
-WHERE actor_id = @actor_id
-ORDER BY accepted_at ASC;
 
 -- name: ListExportNotificationsByActorID :many
 -- @returns models.ExportedNotification

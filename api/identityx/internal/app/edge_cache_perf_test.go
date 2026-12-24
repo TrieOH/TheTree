@@ -15,8 +15,8 @@ import (
 
 	spec "IdentityX"
 	"IdentityX/internal/app/errmap"
+	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/profile_schemas"
-	"IdentityX/internal/features/tos"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/profileschemas"
@@ -26,8 +26,10 @@ import (
 
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/openapispec"
 	"github.com/go-chi/chi/v5"
+	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 type idxEdgeEntry struct {
@@ -117,12 +119,6 @@ func splitCSVTags(raw string) []string {
 	return out
 }
 
-type noopTosNotifier struct{}
-
-func (noopTosNotifier) NotifyUpdate(context.Context, *models.Project, *models.TermsOfService) error {
-	return nil
-}
-
 func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, w *testseed.World) (*idxEdgeProxy, uuid.UUID, uuid.UUID) {
 	tb.Helper()
 	db, schemas := w.DB, profileschemas.NewStore(w.DB)
@@ -167,19 +163,24 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, w *testseed.W
 	if err != nil {
 		tb.Fatalf("seed project schema: %v", err)
 	}
-	_, err = db.InsertTos(ctx, sqlc.InsertTosParams{
-		ProjectID:   project.ID,
-		Version:     1,
+	_, err = db.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
+		ProjectID:   &project.ID,
+		Kind:        models.LegalTerms,
+		Major:       1,
+		Change:      models.LegalMajor,
+		Summary:     "First version.",
 		Content:     "Terms v1",
+		ContentHash: "v1",
 		EffectiveAt: time.Now().Add(30 * 24 * time.Hour),
 	})
 	if err != nil {
-		tb.Fatalf("seed tos: %v", err)
+		tb.Fatalf("seed terms: %v", err)
 	}
 
+	enq := mock.Mock[jobs.Enqueuer](mock.NewMockController(tb))
 	srv := serverFrom(operations{
-		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz}),
-		tos:            tos.New(tos.Deps{DB: db, Authz: w.Authz, Notifier: noopTosNotifier{}}),
+		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz, Audit: w.Audit}),
+		legalDocuments: legal_documents.New(legal_documents.Deps{DB: db, Authz: w.Authz, Jobs: enq, Audit: w.Audit, Tx: w.Tx}),
 	})
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
@@ -240,7 +241,7 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 	}{
 		{"getPlatformProfileSchema", "/profile-schema"},
 		{"getProjectProfileSchema", "/projects/" + projectID.String() + "/profile-schema"},
-		{"getProjectTos", "/projects/" + projectID.String() + "/terms-of-service"},
+		{"getProjectLegalDocument", "/projects/" + projectID.String() + "/legal-documents/terms"},
 	}
 
 	const n = 200
@@ -293,7 +294,7 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPut,
 		"/projects/"+projectID.String()+"/profile-schema", `{"schema":{"type":"object","properties":{"proj_v2":{"type":"string"}}},"active":true}`,
 		"/projects/"+projectID.String()+"/profile-schema", "proj_v2")
-	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPut,
-		"/projects/"+projectID.String()+"/terms-of-service", `{"content":"Terms v2 updated"}`,
-		"/projects/"+projectID.String()+"/terms-of-service", "Terms v2 updated")
+	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPost,
+		"/projects/"+projectID.String()+"/legal-documents/terms/versions", `{"change":"revision","summary":"New.","content":"Terms v2 updated"}`,
+		"/projects/"+projectID.String()+"/legal-documents/terms", "Terms v2 updated")
 }

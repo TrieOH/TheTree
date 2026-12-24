@@ -34,7 +34,7 @@ func mountLogoutServer(t *testing.T, s *session) http.Handler {
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
-	return newTestRouter(t, serverFrom(operations{authn: authn.New(authn.Deps{DB: s.DB, Tokens: s.tokens, Tx: s.Tx})}), httpserver.Primitives{
+	return newTestRouter(t, serverFrom(operations{authn: authn.New(authn.Deps{DB: s.DB, Audit: s.Audit, Tokens: s.tokens, Tx: s.Tx})}), httpserver.Primitives{
 		JWT:    jwtStub,
 		APIKey: mwJWT,
 		Any:    mwAnyAuth,

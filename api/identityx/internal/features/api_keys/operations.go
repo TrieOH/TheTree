@@ -2,6 +2,7 @@ package api_keys
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -24,11 +25,14 @@ type Deps struct {
 	HmacSecret []byte
 	DB         *sqlc.DB
 	Authz      *authz.Service
+	Audit      *audit.Log
+	Tx         database.TxRunner
 }
 
 const (
 	// verifiedTTL bounds how long a key can still work after another instance
-	// revoked it, or after its actor or project was deactivated.
+	// revoked it or banned its actor or project, or after either was
+	// deactivated.
 	verifiedTTL  = 30 * time.Second
 	verifiedSize = 1024
 )
@@ -86,6 +90,9 @@ func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, boo
 	}
 	return project.String(), true
 }
+
+// Forget looks every key up again on its next use, after a ban stopped some.
+func (o *Operations) Forget() { o.verified.Clear() }
 
 // verify finds the row and actor of a raw key, and refuses one that is
 // malformed, unknown, revoked or expired.
@@ -147,14 +154,27 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 	if err != nil {
 		return nil, fmt.Errorf("generate api key: %w", err)
 	}
-	created, err := o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
-		SubjectID:     subject,
-		ProjectID:     &projectID,
-		Name:          deref(name),
-		DisplayPrefix: generated.DisplayPrefix,
-		KeyHash:       generated.Hash,
-		CreatedBy:     &caller.Sub.ID,
-		ExpiresAt:     expiresAt,
+	var created *models.APIKey
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
+			SubjectID:     subject,
+			ProjectID:     &projectID,
+			Name:          deref(name),
+			DisplayPrefix: generated.DisplayPrefix,
+			KeyHash:       generated.Hash,
+			CreatedBy:     &caller.Sub.ID,
+			ExpiresAt:     expiresAt,
+		})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:    models.AuditAPIKeyCreated,
+			Target:    &created.ID,
+			ProjectID: &projectID,
+			After:     audit.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt},
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -190,7 +210,20 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 	if err != nil {
 		return err
 	}
-	revoked, err := o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID})
+	var revoked *models.APIKey
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		revoked, err = o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:    models.AuditAPIKeyRevoked,
+			Target:    &revoked.ID,
+			ProjectID: &projectID,
+			Before:    audit.Fields{"name": revoked.Name, "subject_id": revoked.SubjectID},
+		})
+	})
 	if err != nil {
 		return err
 	}

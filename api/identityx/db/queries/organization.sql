@@ -112,7 +112,9 @@ LEFT JOIN profiles p ON p.actor_id = om.actor_id
 WHERE om.organization_id = @organization_id;
 
 -- name: TransferOrganizationOwnership :exec
--- The new owner becomes a member with the owner role, and owns the projects too.
+-- The new owner becomes a member with the owner role, and owns the projects
+-- too. A CPF is the person's who answered for them until now, so it leaves
+-- with them; a CNPJ is the organization's.
 WITH org AS (
     UPDATE organizations
     SET owner_id = @owner_id::uuid
@@ -122,9 +124,17 @@ WITH org AS (
     INSERT INTO org_members (actor_id, organization_id, role, joined_at)
     VALUES (@owner_id::uuid, @id::uuid, 'owner', NOW())
     ON CONFLICT (organization_id, actor_id) DO UPDATE SET role = EXCLUDED.role
+), personal_tax_ids AS (
+    DELETE FROM project_legal_identities i
+    USING projects p
+    WHERE p.id = i.project_id
+      AND p.organization_id = @id::uuid
+      AND p.owner_id IS DISTINCT FROM @owner_id::uuid
+      AND i.tax_id_type = 'cpf'
 )
 UPDATE projects p
-SET owner_id = @owner_id::uuid
+SET agreement_migrated_at = CASE WHEN p.owner_id = @owner_id::uuid THEN p.agreement_migrated_at END,
+    owner_id              = @owner_id::uuid
 WHERE p.organization_id = @id::uuid
   AND p.deleted_at IS NULL;
 

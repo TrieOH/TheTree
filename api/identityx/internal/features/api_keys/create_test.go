@@ -29,7 +29,7 @@ func newFixture(t *testing.T, role models.ProjectRole) *fixture {
 	t.Helper()
 	w := testseed.New(t)
 	f := &fixture{
-		World: w, ops: New(Deps{HmacSecret: []byte("test-hmac-secret"), DB: w.DB, Authz: w.Authz}),
+		World: w, ops: New(Deps{HmacSecret: []byte("test-hmac-secret"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx}),
 		project: w.AProject("testco"), caller: w.Actor("caller@trieoh.com"),
 	}
 	if role != "" {

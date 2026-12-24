@@ -94,11 +94,20 @@ tags:
   - name: actors
     description: Actor lifecycle management (creation, lookup, deactivation)
 
+  - name: directory
+    description: The public list of the projects that use IdentityX
+
+  - name: transfers
+    description: Projects and organizations offered to a new owner
+
   - name: profiles
     description: Actor profile data management
 
   - name: profile_schemas
     description: Schema definitions for validating actor profile data
+
+  - name: moderation
+    description: Bans, warnings, and what the public reports
 
   - name: notifications
     description: Platform-level in-app notifications for authenticated actors
@@ -121,8 +130,10 @@ x-before-handler:
   schemes:
     # password-setup-required: the password-setup gate (internal/app), on
     # every bearer route but the allowlisted ones (set-password, introspect,
-    # logout, logout-all, refresh), which never answer it.
-    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked, password-setup-required]
+    # logout, logout-all, refresh, the data export, deactivate), which never
+    # answer it. legal-acceptance-overdue: the legal gate, on every bearer
+    # route but legalAllowlist's.
+    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked, password-setup-required, legal-acceptance-overdue]
     apiKeyAuth: [unauthenticated, invalid-api-key, api-key-expired]
   scopes:
     platform-only: [unauthenticated, platform-only]
@@ -190,7 +201,29 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT issued by IdentityX, signed with Ed25519
+      description: |
+        JWT issued by IdentityX, signed with Ed25519. Its `subject` claim is
+        the account. Two optional members say what the account still has to
+        do, and an app can hold the person back by them without calling
+        IdentityX:
+
+        - `password_setup_required`: true while the account has no password.
+        - `legal_acceptance_due`: a date and time (RFC 3339), present while
+          the person hasn't accepted a published version of the scope's terms
+          or privacy policy. It's when that version takes effect. Before it,
+          let them through. From then on, ask them to accept
+          (`GET /me/legal-documents` says what), and refresh the session
+          afterwards to drop the claim. Compare it on every request: a token
+          can be signed before the date and used after it.
+
+        IdentityX blocks by `legal_acceptance_due` itself only while its own
+        enforcement is on. `GET /auth/introspect` has the answer with that
+        taken into account, in `legal_acceptance_required`.
+
+        A ban isn't in the token. IdentityX refuses a banned person's tokens
+        from that moment, and their refresh fails, but an app that verifies
+        access tokens by itself takes one until its `exp`. Where that is too
+        long, ask `GET /auth/introspect`, which answers 401.
     apiKeyAuth:
       type: apiKey
       in: header
@@ -376,6 +409,28 @@ components:
         logo_url:
           type: [ string, "null" ]
           description: Optional project logo URL.
+        description:
+          type: string
+          description: What the project is, in public. Empty when it has none.
+        support_email:
+          type: [ string, "null" ]
+          description: |
+            Where the project's users can write to. The project's members see
+            it; the public directory doesn't show it.
+        support_email_confirmed_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: |
+            When the support email was confirmed with the link sent to it.
+            Changing the address clears it.
+        data_protection_contact:
+          oneOf:
+            - $ref: '#/components/schemas/DataProtectionContact'
+            - type: 'null'
+          description: Whom to ask about the project's data. Public with its privacy policy.
+        show_on_profile:
+          type: boolean
+          description: Whether a personal project is on its owner's public profile.
         domain:
           type: [ string, "null" ]
           format: hostname
@@ -409,6 +464,22 @@ components:
         deleted_at:
           type: [ string, "null" ]
           format: date-time
+
+    DataProtectionContact:
+      x-go-type: models.DataProtectionContact
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      description: |
+        Whom a project's users ask about their data. Public with the project's
+        privacy policy. Mirrors `models.DataProtectionContact`.
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          description: Plain text. Never render it as HTML.
+        email:
+          type: string
 
     DomainRecord:
       x-go-type: models.DomainRecord

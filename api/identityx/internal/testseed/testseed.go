@@ -5,6 +5,7 @@ package testseed
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -13,7 +14,9 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -22,6 +25,7 @@ import (
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +39,7 @@ type World struct {
 	DB    *sqlc.DB
 	Tx    database.TxRunner
 	Authz *authz.Service
+	Audit *audit.Log
 }
 
 // New is a world on the package's migrated Postgres, empty again after the
@@ -73,7 +78,17 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	db := sqlc.NewDB(pool)
-	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db)}
+	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db), Audit: audit.New(db, NoQueue{})}
+}
+
+// NoQueue refuses every job: in these tests an audit entry is written
+// directly, or the test fails to find it.
+type NoQueue struct{}
+
+func (NoQueue) Enqueue(context.Context, jobs.Job) error { return errors.New("testseed: no job queue") }
+
+func (NoQueue) EnqueueAfter(ctx context.Context, job jobs.Job, _ time.Duration) error {
+	return NoQueue{}.Enqueue(ctx, job)
 }
 
 func migrations() string {
@@ -132,6 +147,15 @@ func (w *World) APIKey(subject *models.Actor, generated *apikeys.GeneratedAPIKey
 	}
 	return must(w.DB.CreateApiKey(context.Background(), in))(w.tb, "create api key")
 }
+
+// Hasher hashes with the same key.
+var Hasher = func() *keyedhash.Hasher {
+	h, err := keyedhash.New(strings.Repeat("ab", 32))
+	if err != nil {
+		panic(err)
+	}
+	return h
+}()
 
 // Vault seals and opens test keys with a fixed master key.
 var Vault = func() *crypto.Vault {
@@ -229,11 +253,12 @@ func must[T any](v T, err error) func(testing.TB, string) T {
 	}
 }
 
-// As is a context signed in as actor.
+// As is a context signed in as actor, with a token.
 func As(actor *models.Actor) context.Context {
 	return models.WithIdentity(context.Background(), &models.Identity{
 		Sub:         models.Subject{ID: actor.ID, ProjectID: actor.ProjectID, Email: actor.Email, Type: actor.Type, VerifiedAt: actor.VerifiedAt},
 		HasPassword: actor.PasswordHash != nil,
+		Cred:        models.Credential{Type: models.TokenCredentialType},
 	})
 }
 

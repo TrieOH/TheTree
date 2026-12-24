@@ -7,10 +7,17 @@ import (
 	"context"
 	"log/slog"
 	"time"
-	"uuid"
 
+	"IdentityX/internal/audit"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
+	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/moderation"
+	"IdentityX/internal/features/reports"
+	"IdentityX/internal/features/transfers"
+	"IdentityX/internal/features/verification"
+	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -25,12 +32,26 @@ import (
 // The jobs with nothing to say but their name. The emails' are in
 // internal/emails, with their args.
 const (
-	CleanupBlacklist       = "cleanup_blacklist"
-	CleanupActionTokens    = "cleanup_action_tokens"
-	CleanupInvitations     = "cleanup_invitations"
+	CleanupBlacklist        = "cleanup_blacklist"
+	CleanupActionTokens     = "cleanup_action_tokens"
+	CleanupInvitations      = "cleanup_invitations"
+	CleanupAuditLog         = "cleanup_audit_log"
+	CleanupLegalAcceptances = "cleanup_legal_acceptances"
+	CleanupModeration       = "cleanup_moderation"
+	// CheckVerifications starts graces, reminds owners of the ones that end
+	// soon, and warns those whose project is filling up.
+	CheckVerifications = "verifications.check"
+	// LegalDaily publishes scheduled drafts, writes the reminders that are
+	// due, and resumes unfinished notices.
+	LegalDaily = "legal_documents.daily"
+	// PurgeDeactivatedActors is the daily LGPD purge of the accounts whose
+	// 30-day grace window has expired, with their paused personal projects.
 	PurgeDeactivatedActors = "purge_deactivated_actors"
-	RotateKeys             = "keys.rotate"
-	RecheckDomains         = "domains.recheck"
+	// EraseDeleted erases for good the projects and organizations deleted
+	// ErasureDelay ago, with their users and everything that belongs to them.
+	EraseDeleted   = "erase_deleted"
+	RotateKeys     = "keys.rotate"
+	RecheckDomains = "domains.recheck"
 	// JWKSChanged announces that the published keys changed. It is not work
 	// for this service: on Cloudflare the Worker in front of the container
 	// intercepts it and drops its cached JWKS, so it never reaches the queue;
@@ -45,6 +66,16 @@ type Deps struct {
 	Keys         *keys.Manager
 	Email        email.Sender
 	DNS          domains.Resolver
+	Audit        *audit.Log
+	Hasher       *keyedhash.Hasher
+	Legal        *legal_documents.Operations
+	Verification *verification.Operations
+	// Jobs queues the rest of a legal notice, which goes out in batches, and
+	// purges the edge cache after a job changed something public.
+	Jobs libjobs.DelayedEnqueuer
+	// AppName and AppURL name the platform on its own documents' notices.
+	AppName string
+	AppURL  string
 }
 
 // none is the args of a job that takes none.
@@ -55,16 +86,48 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, CleanupBlacklist, func(ctx context.Context, _ none) error { return d.DB.DeleteExpiredBlacklistEntries(ctx) })
 	libjobs.RegisterFunc(reg, CleanupActionTokens, d.cleanupActionTokens)
 	libjobs.RegisterFunc(reg, CleanupInvitations, d.cleanupInvitations)
-	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, d.purgeDeactivatedActors)
+	libjobs.RegisterFunc(reg, CleanupAuditLog, func(ctx context.Context, _ none) error { return cleanupAuditLog(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, CleanupLegalAcceptances, func(ctx context.Context, _ none) error { return cleanupLegalAcceptances(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, CleanupModeration, func(ctx context.Context, _ none) error { return cleanupModeration(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, CheckVerifications, func(ctx context.Context, _ none) error { return d.Verification.RunDaily(audit.AsSystem(ctx)) })
+	libjobs.RegisterFunc(reg, LegalDaily, func(ctx context.Context, _ none) error { return d.Legal.RunDaily(ctx) })
+	eraser := newEraser(d)
+	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, eraser.purgeAccounts)
+	libjobs.RegisterFunc(reg, EraseDeleted, eraser.eraseDeleted)
 	// Boot provisions every scope's keys too; this keeps them fresh while the
 	// service stays up for longer than a key's lifetime.
 	libjobs.RegisterFunc(reg, RotateKeys, func(ctx context.Context, _ none) error { return d.Keys.EnsureAll(ctx) })
-	libjobs.RegisterFunc(reg, RecheckDomains, func(ctx context.Context, _ none) error { return recheckDomains(ctx, d.DB, d.DNS, time.Now) })
+	libjobs.RegisterFunc(reg, RecheckDomains, func(ctx context.Context, _ none) error { return d.recheckDomains(ctx, time.Now) })
 	libjobs.RegisterFunc(reg, JWKSChanged, func(context.Context, none) error { return nil })
+	// Work for the Worker in front of the container, as JWKSChanged is.
+	libjobs.RegisterFunc(reg, cachetags.PurgeJob, func(context.Context, cachetags.PurgeArgs) error { return nil })
+	libjobs.RegisterFunc(reg, audit.AppendJob, d.Audit.Append)
 	libjobs.Register(reg, d.sendAuthEmail)
-	libjobs.Register(reg, d.sendTosUpdate)
+	libjobs.Register(reg, d.sendLegalNotice)
+	libjobs.Register(reg, d.sendLegalTest)
 	libjobs.Register(reg, func(ctx context.Context, args emails.SendEmailChangeArgs) error {
 		subject, body, err := emails.RenderEmailChange(args)
+		if err != nil {
+			return err
+		}
+		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
+	})
+	libjobs.Register(reg, func(ctx context.Context, args emails.SendModerationEmailArgs) error {
+		subject, body, err := emails.RenderModeration(args)
+		if err != nil {
+			return err
+		}
+		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
+	})
+	libjobs.Register(reg, func(ctx context.Context, args emails.SendVerificationEmailArgs) error {
+		subject, body, err := emails.RenderVerification(args)
+		if err != nil {
+			return err
+		}
+		return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
+	})
+	libjobs.Register(reg, func(ctx context.Context, args emails.SendSupportEmailConfirmationArgs) error {
+		subject, body, err := emails.RenderSupportEmailConfirmation(args)
 		if err != nil {
 			return err
 		}
@@ -84,6 +147,15 @@ func Registry(d Deps) *libjobs.Registry {
 // daily, on the same wake-up as the cleanups.
 const DomainRecheckInterval = 24 * time.Hour
 
+// LegalDailyInterval is how often scheduled legal documents are published
+// and reminders written. Both are counted in days, and the Worker's cron
+// fires as a day starts in Brasilia.
+const LegalDailyInterval = 24 * time.Hour
+
+// VerificationInterval is how often every project's verification is looked at
+// again. Graces are counted in days.
+const VerificationInterval = 24 * time.Hour
+
 // CleanupInterval is the shared daily maintenance cadence (sweeps, invitation
 // expiry, LGPD purge). Running daily keeps the Cloudflare container asleep the
 // rest of the day.
@@ -101,7 +173,13 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: libjobs.New(CleanupBlacklist, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupActionTokens, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupInvitations, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(CleanupAuditLog, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(CleanupLegalAcceptances, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(CleanupModeration, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(PurgeDeactivatedActors, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(EraseDeleted, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(LegalDaily, nil), Every: LegalDailyInterval, RunOnStart: true},
+		{Job: libjobs.New(CheckVerifications, nil), Every: VerificationInterval, RunOnStart: true},
 		{Job: libjobs.New(RotateKeys, nil), Every: rotateKeysEvery, RunOnStart: false},
 		{Job: libjobs.New(RecheckDomains, nil), Every: DomainRecheckInterval, RunOnStart: false},
 	}
@@ -117,8 +195,14 @@ func (d Deps) cleanupActionTokens(ctx context.Context, _ none) error {
 	return d.DB.DeleteExpiredEmailChangeRequests(ctx)
 }
 
+// InvitationRetention is how long an invitation is kept after it was
+// accepted, declined, revoked or expired.
+const InvitationRetention = 30 * 24 * time.Hour
+
 // cleanupInvitations expires pending invitations whose expires_at has passed
-// and resolves their linked in-app notifications as "expired".
+// and resolves their linked in-app notifications as "expired". The ownership
+// transfers nobody answered expire the same way. Invitations that ended
+// InvitationRetention ago are deleted.
 func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 	expired, err := d.DB.ExpirePendingInvitations(ctx)
 	if err != nil {
@@ -134,31 +218,73 @@ func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 			return err
 		}
 	}
-	return nil
+	deleted, err := d.DB.DeleteEndedInvitations(ctx, time.Now().Add(-InvitationRetention))
+	if err != nil {
+		return err
+	}
+	if deleted > 0 {
+		telemetry.Log().InfoContext(ctx, "deleted invitations that ended", slog.Int64("count", deleted))
+	}
+	return transfers.ExpirePending(ctx, d.DB)
 }
 
-// purgeDeactivatedActors is the daily LGPD purge: it permanently deletes
-// deactivated actors past the 30-day grace window and their paused personal
-// projects.
-func (d Deps) purgeDeactivatedActors(ctx context.Context, _ none) error {
-	var ids []uuid.UUID
-	err := d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		ids, err = d.DB.ListDeactivatedActorIDsPastGrace(ctx)
-		if err != nil || len(ids) == 0 {
-			return err
-		}
-		err = d.DB.DeleteDeactivatedPersonalProjectsByOwners(ctx, ids)
-		if err != nil {
-			return err
-		}
-		return d.DB.HardDeleteActorsByIDs(ctx, ids)
+// cleanupAuditLog removes the audit entries past their retention: the only
+// thing that ever deletes one.
+func cleanupAuditLog(ctx context.Context, db *sqlc.DB, now time.Time) error {
+	routineBefore, importantBefore := audit.Cutoffs(now)
+	n, err := db.DeleteExpiredAuditEntries(ctx, sqlc.DeleteExpiredAuditEntriesParams{
+		RoutineBefore: routineBefore, ImportantBefore: importantBefore,
 	})
 	if err != nil {
 		return err
 	}
-	if len(ids) > 0 {
-		telemetry.Log().InfoContext(ctx, "purged deactivated actors past LGPD grace window", slog.Int("count", len(ids)))
+	if n > 0 {
+		telemetry.Log().InfoContext(ctx, "deleted expired audit entries", slog.Int64("count", n))
+	}
+	return nil
+}
+
+// cleanupLegalAcceptances applies the retention of deleted accounts'
+// acceptances: the IP and user agent go first, the record later.
+func cleanupLegalAcceptances(ctx context.Context, db *sqlc.DB, now time.Time) error {
+	clientInfoBefore, recordBefore := legal_documents.RetentionCutoffs(now)
+	deleted, err := db.DeleteExpiredLegalAcceptances(ctx, &recordBefore)
+	if err != nil {
+		return err
+	}
+	cleared, err := db.ForgetLegalAcceptanceClients(ctx, &clientInfoBefore)
+	if err != nil {
+		return err
+	}
+	if deleted > 0 || cleared > 0 {
+		telemetry.Log().InfoContext(ctx, "applied the retention of legal acceptances",
+			slog.Int64("deleted", deleted), slog.Int64("clients_cleared", cleared))
+	}
+	return nil
+}
+
+// cleanupModeration applies the retention of reports, lifted bans and
+// warnings. A ban in effect stays for as long as it stands.
+func cleanupModeration(ctx context.Context, db *sqlc.DB, now time.Time) error {
+	reported, err := db.DeleteOldProjectReports(ctx, reports.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	_, err = db.ForgetIdentitiesOfDeletedProjects(ctx)
+	if err != nil {
+		return err
+	}
+	bans, err := db.DeleteOldLiftedBans(ctx, moderation.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	warnings, err := db.DeleteOldProjectWarnings(ctx, moderation.RetentionCutoff(now))
+	if err != nil {
+		return err
+	}
+	if reported > 0 || bans > 0 || warnings > 0 {
+		telemetry.Log().InfoContext(ctx, "applied the retention of reports and past bans",
+			slog.Int64("reports", reported), slog.Int64("bans_and_warnings", bans+warnings))
 	}
 	return nil
 }
@@ -183,44 +309,6 @@ func (d Deps) sendAuthEmail(ctx context.Context, args emails.SendAuthEmailArgs) 
 		return err
 	}
 	return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
-}
-
-// sendTosUpdate fans a ToS-change notification out to every human actor of
-// the project. The job is one per update; per-recipient failures are logged
-// and skipped so one bad address cannot block the others, and the job
-// completes best-effort (notifications are not transactional promises: a full
-// outage is visible in the logs and the update can be re-announced by bumping
-// a correction version).
-func (d Deps) sendTosUpdate(ctx context.Context, args emails.SendTosUpdateArgs) error {
-	actors, err := d.DB.ListActorsFromProject(ctx, &args.ProjectID)
-	if err != nil {
-		return err
-	}
-	tpl, err := emails.ResolveTemplate(ctx, d.DB, &args.ProjectID, models.TosEmailTemplateKind)
-	if err != nil {
-		return err
-	}
-	for _, actor := range actors {
-		// Service and machine actors have no inbox and no consent to
-		// notify; only humans with an address on file get the notice.
-		if actor.Type != models.HumanActorType || actor.Email == nil {
-			continue
-		}
-		subject, body, err := emails.Render(tpl, emails.Data{
-			ProjectName:   args.ProjectName,
-			ProjectDomain: emails.DomainHost(args.BaseDomain),
-			Email:         *actor.Email,
-			TosVersion:    args.TosVersion,
-			EffectiveDate: args.EffectiveDate,
-			TosContent:    args.TosContent,
-		})
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to render tos update email", slog.String("actor_id", actor.ID.String()), telemetry.Err(err))
-			continue
-		}
-		_ = d.send(ctx, args.Kind(), *actor.Email, subject, body) // logged
-	}
-	return nil
 }
 
 // send delivers one HTML email and logs a failure, which the carrier retries.
