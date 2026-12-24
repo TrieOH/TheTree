@@ -97,6 +97,8 @@ run_lint() {
         golangci-lint run "./$dir/..." || rc=1
         echo "tools/lint-pointers.sh ./$dir/..."
         tools/lint-pointers.sh "./$dir/..." || rc=1
+        echo "tools/ts-doctor.sh ./$dir/..."
+        tools/ts-doctor.sh "./$dir/..." || rc=1
     } >"$log" 2>&1
     echo $rc >"$work/lint.status"
 }
