@@ -2,6 +2,7 @@ package sellers
 
 import (
 	"context"
+	"encoding/json"
 	"payssage/errs"
 	"payssage/internal/sqlc"
 	"payssage/models"
@@ -72,11 +73,16 @@ func (repo *Repo) ListActiveByProviderUserID(ctx context.Context, provider, prov
 	return database.Many(sqlcSellers, err, repo.dbe, mapSeller)
 }
 
-func (repo *Repo) ReplaceCredentials(ctx context.Context, id uuid.UUID, oldRefreshToken string, credentials []byte) (bool, error) {
+func (repo *Repo) ListPlain(ctx context.Context) ([]models.Seller, error) {
+	sqlcSellers, err := repo.db(ctx).ListPlainSellers(ctx)
+	return database.Many(sqlcSellers, err, repo.dbe, mapSeller)
+}
+
+func (repo *Repo) ReplaceCredentials(ctx context.Context, id uuid.UUID, old, credentials json.RawMessage) (bool, error) {
 	n, err := repo.db(ctx).ReplaceSellerCredentials(ctx, sqlc.ReplaceSellerCredentialsParams{
-		ID:              id,
-		Credentials:     credentials,
-		OldRefreshToken: oldRefreshToken,
+		ID:             id,
+		Credentials:    credentials,
+		OldCredentials: old,
 	})
 	if err != nil {
 		return false, repo.dbe(err)

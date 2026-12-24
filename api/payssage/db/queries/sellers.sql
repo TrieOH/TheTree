@@ -25,13 +25,20 @@ WHERE id = @id
   AND revoked_at IS NULL;
 
 -- name: ReplaceSellerCredentials :execrows
--- Compare-and-swap on the refresh token: only the refresh that started
--- from the stored pair saves its new one.
+-- Compare-and-swap: only what started from the stored credentials replaces
+-- them.
 UPDATE sellers
 SET credentials = @credentials
 WHERE id = @id
   AND revoked_at IS NULL
-  AND credentials->>'refresh_token' = @old_refresh_token::text;
+  AND credentials = @old_credentials;
+
+-- name: ListPlainSellers :many
+-- Tokens from before they were encrypted.
+SELECT *
+FROM sellers
+WHERE jsonb_typeof(credentials) = 'object'
+  AND credentials <> '{}';
 
 -- name: ListActiveSellersByProviderUserID :many
 -- One provider account can be a seller in several wallets.

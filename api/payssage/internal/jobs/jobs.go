@@ -7,7 +7,9 @@ package jobs
 import (
 	"time"
 
+	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
+	"payssage/internal/seal"
 	"payssage/ports"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -19,6 +21,8 @@ type Deps struct {
 	Deliveries ports.WebhookDeliveryRepo
 	Events     ports.WebhookEventRepo
 	Endpoints  ports.WebhookEndpointRepo
+	Sellers    ports.SellerRepo
+	Vault      *seal.Vault
 	HTTPClient *resty.Client
 	Enqueuer   libjobs.Enqueuer
 }
@@ -29,6 +33,7 @@ func Registry(d Deps) *libjobs.Registry {
 		libjobs.GiveUpWith(webhooks.FailDelivery))
 	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries).Work)
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
+	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.Vault).Work)
 	return reg
 }
 
@@ -44,5 +49,6 @@ const RedriveInterval = 6 * time.Hour
 func Periodic() []libjobs.Periodic {
 	return []libjobs.Periodic{
 		{Job: webhooks.RedriveWebhookDeliveriesArgs{}, Every: RedriveInterval, RunOnStart: true},
+		{Job: sellers.SealArgs{}, Every: RedriveInterval, RunOnStart: true},
 	}
 }

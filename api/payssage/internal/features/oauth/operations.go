@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"payssage/errs"
 	"payssage/internal/authz"
 	"payssage/internal/providers"
+	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
 	"strconv"
@@ -26,6 +26,7 @@ type Deps struct {
 	Sellers    ports.SellerRepo
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
+	Vault      *seal.Vault
 }
 
 type Operations struct{ Deps }
@@ -52,6 +53,11 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 		return "", err
 	}
 
+	sealed, err := o.Vault.Seal(credentialData)
+	if err != nil {
+		return "", err
+	}
+
 	var credentialID string
 	switch oauthState.Flow {
 	case models.OAuthFlowCollector:
@@ -60,7 +66,7 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 			OrganizationID: oauthState.OrganizationID,
 			Provider:       provider,
 			ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
-			Credentials:    marshalCredentials(credentialData),
+			Credentials:    sealed,
 		})
 		if err != nil {
 			return "", err
@@ -74,7 +80,7 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 			WalletID:       *oauthState.WalletID,
 			Provider:       provider,
 			ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
-			Credentials:    marshalCredentials(credentialData),
+			Credentials:    sealed,
 		})
 		if err != nil {
 			return "", err
@@ -85,11 +91,6 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 	}
 
 	return fmt.Sprintf("%s?credential_id=%s&public_key=%s", oauthState.FinalRedirectURL, credentialID, credentialData.PublicKey), nil
-}
-
-func marshalCredentials(data models.ProviderCredentialData) []byte {
-	b, _ := json.Marshal(data) //nolint:gosec
-	return b
 }
 
 func (o *Operations) ConnectProvider(ctx context.Context, payload models.ConnectInput) (string, error) {

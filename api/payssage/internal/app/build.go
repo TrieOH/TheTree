@@ -24,6 +24,7 @@ import (
 	"payssage/internal/openapi"
 	"payssage/internal/providers"
 	"payssage/internal/providers/mercado_pago_provider"
+	"payssage/internal/seal"
 	"payssage/internal/sqlc"
 	"payssage/ports"
 
@@ -60,6 +61,10 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			WebhookURL: cfg.LocalURL() + "/webhooks/mercadopago", WebhookSecret: cfg.MpWebhookSecret,
 		})))
 	}
+	vault, err := seal.NewVault(cfg.EncryptionKey)
+	if err != nil {
+		return err
+	}
 	httpClient := resty.New().SetTimeout(httpTimeout)
 	trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
 	if err != nil {
@@ -78,7 +83,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	eventsRepo := webhook_events.NewRepo(q)
 	az := authz.New(orgsRepo, walletsRepo)
 
-	mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient)
+	mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient, vault)
 	registry := providers.PaymentProviders{
 		OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
 		Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},
@@ -89,6 +94,8 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Deliveries: deliveriesRepo,
 		Events:     eventsRepo,
 		Endpoints:  endpointsRepo,
+		Sellers:    sellersRepo,
+		Vault:      vault,
 		HTTPClient: trusted.NewClient(httpTimeout),
 		Enqueuer:   d.Jobs,
 	}), jobs.Periodic()...)
@@ -104,7 +111,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		})),
 		oauth.NewHandlers(oauth.New(oauth.Deps{
 			Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
-			Sellers: sellersRepo, Authz: az, Registry: registry,
+			Sellers: sellersRepo, Authz: az, Registry: registry, Vault: vault,
 		})),
 		orgs.NewHandlers(orgs.New(orgs.Deps{
 			Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,

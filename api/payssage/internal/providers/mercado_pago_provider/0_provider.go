@@ -3,6 +3,7 @@ package mercado_pago_provider
 import (
 	"errors"
 	"payssage/internal/config"
+	"payssage/internal/seal"
 	"payssage/ports"
 
 	"github.com/TrieOH/ts/kit/errx"
@@ -19,6 +20,7 @@ type Provider struct {
 	sellers    ports.SellerRepo
 	wallets    ports.WalletRepo
 	httpClient *resty.Client
+	vault      *seal.Vault
 }
 
 func NewProvider(
@@ -28,6 +30,7 @@ func NewProvider(
 	sellers ports.SellerRepo,
 	wallets ports.WalletRepo,
 	httpClient *resty.Client,
+	vault *seal.Vault,
 ) *Provider {
 	if cfg.MpAccessToken == "" {
 		errx.Exit(errors.New("missing mercado pago access token"), "error creating mercado pago provider")
@@ -39,5 +42,6 @@ func NewProvider(
 		sellers:    sellers,
 		wallets:    wallets,
 		httpClient: httpClient,
+		vault:      vault,
 	}
 }

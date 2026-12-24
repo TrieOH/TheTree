@@ -70,7 +70,8 @@ func newWorld(t *testing.T) *world {
 
 	cfg := config.Config{
 		AppName: "payssage", APIURL: "http://payssage.test", Port: "0",
-		TestMode: true, WebhookTrustedHosts: "127.0.0.1",
+		EncryptionKey: strings.Repeat("ab", 32),
+		TestMode:      true, WebhookTrustedHosts: "127.0.0.1",
 		MpClientID: "app", MpClientSecret: "app-secret", MpAccessToken: "unused", MpWebhookSecret: "hook-secret",
 		MpRedirectURI: "https://payssage.test/callback/mercadopago", MpAPIURL: provider.URL, MpAuthURL: provider.URL,
 	}

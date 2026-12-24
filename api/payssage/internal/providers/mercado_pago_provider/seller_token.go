@@ -3,7 +3,6 @@ package mercado_pago_provider
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"time"
@@ -38,7 +37,7 @@ var now = time.Now
 // token may still be valid, the current token is used and the failure logged,
 // so a MercadoPago hiccup never blocks a checkout that would have worked.
 func (p *Provider) sellerAccessToken(ctx context.Context, seller *models.Seller) (string, error) {
-	creds, err := parseCreds(seller.Credentials)
+	creds, err := p.openCreds(seller)
 	if err != nil {
 		return "", err
 	}
@@ -75,11 +74,11 @@ func (p *Provider) sellerAccessToken(ctx context.Context, seller *models.Seller)
 	return creds.AccessToken, nil
 }
 
-func parseCreds(raw []byte) (models.MercadoPagoCredentials, error) {
+func (p *Provider) openCreds(seller *models.Seller) (models.MercadoPagoCredentials, error) {
 	var creds models.MercadoPagoCredentials
-	err := json.Unmarshal(raw, &creds)
+	err := p.vault.Open(seller.Credentials, &creds)
 	if err != nil {
-		return creds, fmt.Errorf("unmarshal seller credentials: %w", err)
+		return creds, fmt.Errorf("open seller credentials: %w", err)
 	}
 	return creds, nil
 }
@@ -93,24 +92,31 @@ func needsRefresh(creds models.MercadoPagoCredentials) bool {
 
 // saveRefreshed stores the new pair if the stored refresh token is still the
 // one this refresh started from; otherwise another call won the race, and
-// its pair (re-read) is the one to use.
+// its pair (re-read) is the one to use. The same token stored in other bytes
+// was only encrypted in the meantime (sellers.SealWorker), so the new pair
+// still replaces it.
 func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old, fresh models.MercadoPagoCredentials) (models.MercadoPagoCredentials, error) {
-	raw, err := json.Marshal(fresh) //nolint:gosec // the seller's own credentials, stored where they're kept
+	sealed, err := p.vault.Seal(fresh)
 	if err != nil {
 		return fresh, err
 	}
-	swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, old.RefreshToken, raw)
-	if err != nil {
-		return fresh, err
+	for stored := seller; ; {
+		swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, stored.Credentials, sealed)
+		if err != nil || swapped {
+			return fresh, err
+		}
+		stored, err = p.sellers.GetByID(ctx, seller.ID)
+		if err != nil {
+			return fresh, err
+		}
+		current, err := p.openCreds(stored)
+		if err != nil || current.AccessToken == "" {
+			return fresh, err
+		}
+		if current.RefreshToken != old.RefreshToken {
+			return current, nil
+		}
 	}
-	if swapped {
-		return fresh, nil
-	}
-	current, err := p.currentCreds(ctx, seller)
-	if err != nil || current.AccessToken == "" {
-		return fresh, err
-	}
-	return current, nil
 }
 
 func (p *Provider) currentCreds(ctx context.Context, seller *models.Seller) (models.MercadoPagoCredentials, error) {
@@ -118,7 +124,7 @@ func (p *Provider) currentCreds(ctx context.Context, seller *models.Seller) (mod
 	if err != nil {
 		return models.MercadoPagoCredentials{}, err
 	}
-	return parseCreds(reread.Credentials)
+	return p.openCreds(reread)
 }
 
 // refreshToken trades the refresh token for a new pair at MercadoPago's

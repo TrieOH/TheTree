@@ -164,6 +164,7 @@ func newProvider(t *testing.T, mp *mpServer, d deps) *Provider {
 		sellers:    d.sellers,
 		wallets:    d.wallets,
 		httpClient: resty.New(),
+		vault:      testVault(t),
 	}
 }
 

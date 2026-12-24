@@ -19,6 +19,9 @@ type Config struct {
 	Postgres libconfig.Postgres `envPrefix:"PAYSSAGE_"`
 	Jobs     libconfig.Jobs
 
+	// EncryptionKey seals provider tokens in the database: 32 bytes, in hex.
+	EncryptionKey string `env:"ENCRYPTION_KEY,required"`
+
 	// TestMode is about the whole server, for local development, CI and
 	// tests: every provider address is a fake, and the /testmode routes are
 	// on. Never on in production.
