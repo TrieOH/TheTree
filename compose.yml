@@ -172,7 +172,7 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
-      rustfs:
+      rustfs: # the front uploads images there, not the backend
         condition: service_started
     env_file:
       - .env
