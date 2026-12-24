@@ -32,8 +32,12 @@ overrides:
       - { column: "invitations.status", go_type: { import: "IdentityX/models", type: "InvitationStatus" } }
       - { column: "invitations.target_kind", go_type: { import: "IdentityX/models", type: "InvitationTargetKind" } }
       - { column: "legal_acceptances.source", go_type: { import: "IdentityX/models", type: "LegalAcceptanceSource" } }
+      - { column: "legal_document_drafts.change", go_type: { import: "IdentityX/models", type: "LegalChange" } }
+      - { column: "legal_document_drafts.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
       - { column: "legal_documents.change", go_type: { import: "IdentityX/models", type: "LegalChange" } }
       - { column: "legal_documents.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
+      - { column: "legal_notices.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }
+      - { column: "legal_notice_recipients.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }
       - { column: "notifications.category", go_type: { import: "IdentityX/models", type: "NotificationCategory" } }
       - { column: "oauth_login_states.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
       - { column: "org_members.role", go_type: { import: "IdentityX/models", type: "OrganizationRole" } }

@@ -49,7 +49,7 @@ func newTestRouter(t *testing.T, h *server, primitives httpserver.Primitives, st
 	if err != nil {
 		t.Fatalf("resolve auth chains: %v", err)
 	}
-	err = httpserver.AddGuards(chains, guards(st, nil, httpserver.Authenticators{})...)
+	err = httpserver.AddGuards(chains, guards(st, nil, nil, httpserver.Authenticators{})...)
 	if err != nil {
 		t.Fatalf("add guards: %v", err)
 	}

@@ -14,7 +14,6 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/clientinfo"
-	"IdentityX/internal/emails"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/sqlc"
@@ -22,7 +21,6 @@ import (
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/ovechkin-dm/mockio/v2/mock"
@@ -30,25 +28,45 @@ import (
 
 // queue is a mocked enqueuer and what went through it, from any goroutine.
 type queue struct {
-	libjobs.Enqueuer
+	libjobs.DelayedEnqueuer
 
-	mu   sync.Mutex
-	jobs []libjobs.Job
-	err  error // answered instead of queueing
+	mu    sync.Mutex
+	jobs  []libjobs.Job
+	delay time.Duration // of the last delayed job
+	err   error         // answered instead of queueing
 }
 
 func newQueue(t *testing.T) *queue {
 	t.Helper()
-	q := &queue{Enqueuer: mock.Mock[libjobs.Enqueuer](mock.NewMockController(t))}
-	_ = mock.When(q.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenAnswer(func(args []any) []any {
+	q := &queue{DelayedEnqueuer: mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))}
+	answer := func(args []any) []any {
 		q.mu.Lock()
 		defer q.mu.Unlock()
+		if len(args) == 3 {
+			q.delay = args[2].(time.Duration)
+		}
 		if q.err == nil {
 			q.jobs = append(q.jobs, args[1].(libjobs.Job))
 		}
 		return []any{q.err}
-	})
+	}
+	_ = mock.When(q.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).ThenAnswer(answer)
+	_ = mock.When(q.EnqueueAfter(mock.AnyContext(), mock.Any[libjobs.Job](), mock.Any[time.Duration]())).ThenAnswer(answer)
 	return q
+}
+
+// take empties the queue and returns the notices that were in it.
+func (q *queue) take() []legal_documents.SendNoticeArgs {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var out []legal_documents.SendNoticeArgs
+	for _, job := range q.jobs {
+		if notice, ok := job.(legal_documents.SendNoticeArgs); ok {
+			out = append(out, notice)
+		}
+	}
+	q.jobs = nil
+	return out
 }
 
 type fixture struct {
@@ -73,10 +91,17 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{World: testseed.New(t), queue: newQueue(t)}
 	f.ops = f.newOps()
 	f.owner = f.Actor("owner@example.com")
-	f.project = f.Project(f.owner, nil, "acmelegal")
-	f.ProjectMember(f.project, f.owner, models.ProjectRoleOwner)
+	f.project = f.newProject(f.owner, "acmelegal")
 	f.user = f.human("user@example.com")
 	return f
+}
+
+// newProject is a project whose owner is a member of it, as creating one
+// makes them.
+func (f *fixture) newProject(owner *models.Actor, slug string) *models.Project {
+	project := f.Project(owner, nil, slug)
+	f.ProjectMember(project, owner, models.ProjectRoleOwner)
+	return project
 }
 
 // newOps is one instance of the API over the shared database.
@@ -101,19 +126,13 @@ func (f *fixture) work(t *testing.T, d jobs.Deps, job libjobs.Job) error {
 }
 
 // as is ctx with the actor signed in.
-func as(ctx context.Context, actor *models.Actor) (context.Context, *models.Identity) {
-	caller := testseed.Caller(testseed.As(actor))
-	return models.WithIdentity(ctx, caller), caller
-}
-
-func signedIn(ctx context.Context, actor *models.Actor) context.Context {
-	ctx, _ = as(ctx, actor)
-	return ctx
+func as(ctx context.Context, actor *models.Actor) context.Context {
+	return models.WithIdentity(ctx, testseed.Caller(testseed.As(actor)))
 }
 
 func (f *fixture) acceptAs(ctx context.Context, actor *models.Actor, version string) (*models.LegalAcceptance, error) {
-	ctx, caller := as(ctx, actor)
-	return f.ops.AcceptProjectLegalDocument(ctx, caller, f.project.ID, models.LegalTerms, version)
+	ctx = as(ctx, actor)
+	return f.ops.AcceptProjectLegalDocument(ctx, testseed.Caller(ctx), f.project.ID, models.LegalTerms, version)
 }
 
 func (f *fixture) publish(t *testing.T, change models.LegalChange, content string) *models.LegalDocument {
@@ -124,8 +143,12 @@ func (f *fixture) publish(t *testing.T, change models.LegalChange, content strin
 }
 
 func (f *fixture) tryPublish(ctx context.Context, change models.LegalChange, content string) (*models.LegalDocument, error) {
-	return f.ops.PublishProjectLegalDocument(signedIn(ctx, f.owner), models.PublishLegalDocumentInput{
-		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content,
+	affected, err := f.DB.CountActiveHumans(ctx, &f.project.ID)
+	if err != nil {
+		return nil, err
+	}
+	return f.ops.PublishProjectLegalDocument(as(ctx, f.owner), testseed.Caller(as(ctx, f.owner)), models.PublishLegalDocumentInput{
+		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: change, Summary: "Changed.", Content: content, AffectedUsers: &affected,
 	})
 }
 
@@ -171,9 +194,10 @@ func TestPublishingRulesRealDB(t *testing.T) {
 	}
 
 	// Only majors tell anyone, even for a project without a domain.
-	told := make([]uuid.UUID, 0, len(f.queue.jobs))
-	for _, job := range f.queue.jobs {
-		told = append(told, job.(emails.SendLegalUpdateArgs).DocumentID)
+	notices := f.queue.take()
+	told := make([]uuid.UUID, 0, len(notices))
+	for _, notice := range notices {
+		told = append(told, notice.DocumentID)
 	}
 	if !slices.Equal(told, []uuid.UUID{v10.ID, v20.ID}) {
 		t.Errorf("notices went out for %v", told)
@@ -200,7 +224,7 @@ func TestPublishingRulesRealDB(t *testing.T) {
 	_, err = f.ops.GetPlatformLegalDocument(ctx, models.LegalTerms)
 	wantErr(t, "the platform's terms", err, database.ErrNotFound)
 
-	_, err = f.ops.PublishProjectLegalDocument(signedIn(ctx, f.user), models.PublishLegalDocumentInput{
+	_, err = f.ops.PublishProjectLegalDocument(as(ctx, f.user), testseed.Caller(as(ctx, f.user)), models.PublishLegalDocumentInput{
 		ProjectID: f.project.ID, Kind: models.LegalTerms, Change: models.LegalMajor, Summary: "x", Content: "mine",
 	})
 	if err == nil {
@@ -216,23 +240,6 @@ func TestPublishingRulesRealDB(t *testing.T) {
 		if err == nil {
 			t.Errorf("a published version is immutable, but this ran: %s", sql)
 		}
-	}
-}
-
-// A notice that can't be queued leaves no version behind.
-func TestPublishWithoutItsNoticeRealDB(t *testing.T) {
-	f := newFixture(t)
-	f.queue.err = errors.New("queue down")
-	_, err := f.tryPublish(t.Context(), models.LegalMajor, "one")
-	if err == nil {
-		t.Fatal("publishing must fail when its notice can't be queued")
-	}
-	_, err = f.ops.GetProjectLegalDocument(t.Context(), f.project.ID, models.LegalTerms)
-	wantErr(t, "nothing published", err, database.ErrNotFound)
-	var entries int
-	must(t, "count", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'legal_document.published'`).Scan(&entries))
-	if entries != 0 {
-		t.Error("the audit entry of a version that was never published stayed")
 	}
 }
 
@@ -275,15 +282,14 @@ func TestAcceptingIsRefusedRealDB(t *testing.T) {
 	}
 	_, err = f.acceptAs(ctx, f.owner, "2.1")
 	wantErr(t, "somebody from outside the project", err, errs.ErrActorNotInProject)
-	userCtx, caller := as(ctx, f.user)
-	_, err = f.ops.AcceptPlatformLegalDocument(userCtx, caller, models.LegalTerms, "1.0")
+	_, err = f.ops.AcceptPlatformLegalDocument(as(ctx, f.user), testseed.Caller(as(ctx, f.user)), models.LegalTerms, "1.0")
 	wantErr(t, "a project user, on the platform's", err, errs.ErrActorNotInProject)
 	service := *f.user
 	service.Type = models.ServiceActorType
 	_, err = f.acceptAs(ctx, &service, "2.1")
 	wantErr(t, "a service", err, errs.ErrHumanOnly)
 
-	list, err := f.ops.ListProjectLegalAcceptances(signedIn(ctx, f.owner), f.project.ID, models.LegalTerms)
+	list, err := f.ops.ListProjectLegalAcceptances(as(ctx, f.owner), f.project.ID, models.LegalTerms)
 	if err != nil || len(list) != 0 {
 		t.Errorf("a refused acceptance was recorded: %+v, %v", list, err)
 	}
@@ -304,11 +310,11 @@ func TestAcceptanceRecordRealDB(t *testing.T) {
 	if first.Version.String() != "2.0" || first.Source != models.LegalAcceptedSignedIn || len(first.ContentHash) != 64 {
 		t.Fatalf("got %+v", first)
 	}
-	covered, err := f.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: models.LegalTerms, ProjectID: &f.project.ID, Major: 2})
+	covered, err := f.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: string(models.LegalTerms), ProjectID: &f.project.ID, Major: 2})
 	if err != nil || !covered {
 		t.Errorf("2.0 covers 2.1: %v, %v", covered, err)
 	}
-	covered, err = f.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: models.LegalTerms, ProjectID: &f.project.ID, Major: 3})
+	covered, err = f.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: f.user.ID, Kind: string(models.LegalTerms), ProjectID: &f.project.ID, Major: 3})
 	if err != nil || covered {
 		t.Errorf("2.0 doesn't cover 3.0: %v, %v", covered, err)
 	}
@@ -344,11 +350,11 @@ func TestAcceptancesAreListedRealDB(t *testing.T) {
 		t.Error("an unknown IP and user agent must be null")
 	}
 
-	list, err := f.ops.ListProjectLegalAcceptances(signedIn(ctx, f.owner), f.project.ID, models.LegalTerms)
+	list, err := f.ops.ListProjectLegalAcceptances(as(ctx, f.owner), f.project.ID, models.LegalTerms)
 	if err != nil || len(list) != 2 || list[0].ActorID != other.ID || list[1].ActorEmail == nil || *list[1].ActorEmail != "user@example.com" {
 		t.Errorf("the project's list: %+v, %v", list, err)
 	}
-	_, err = f.ops.ListProjectLegalAcceptances(signedIn(ctx, f.user), f.project.ID, models.LegalTerms)
+	_, err = f.ops.ListProjectLegalAcceptances(as(ctx, f.user), f.project.ID, models.LegalTerms)
 	if err == nil {
 		t.Error("a plain user can't list acceptances")
 	}
@@ -456,7 +462,7 @@ func TestAcceptancesOutliveTheAccountRealDB(t *testing.T) {
 	if got == nil || got.DeletedAt == nil || got.LastHash == nil || *got.LastHash != hasher.Email("renamed@example.com") || got.IP == nil {
 		t.Fatalf("the record must outlive the account, with a hash of its last email: %+v", got)
 	}
-	list, err := f.ops.ListProjectLegalAcceptances(signedIn(ctx, f.owner), f.project.ID, models.LegalTerms)
+	list, err := f.ops.ListProjectLegalAcceptances(as(ctx, f.owner), f.project.ID, models.LegalTerms)
 	must(t, "list", err)
 	i := slices.IndexFunc(list, func(a models.LegalAcceptance) bool { return a.ActorID == f.user.ID })
 	if i < 0 || list[i].ActorEmail != nil || list[i].Version.String() != "1.0" || list[i].ContentHash != doc.ContentHash {
@@ -580,15 +586,19 @@ func TestPlatformSyncRealDB(t *testing.T) {
 		t.Errorf("the first version of a major is what people accept: %+v", v21)
 	}
 
-	// The boot purges the edge cache and never emails anybody.
-	if len(f.queue.jobs) != 3 {
-		t.Errorf("want one purge per published version, got %+v", f.queue.jobs)
-	}
+	// The boot purges the edge cache for each version, and emails only about
+	// a major after the first.
+	purges := 0
 	for _, job := range f.queue.jobs {
-		want := libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.LegalDocument(nil, models.LegalTerms)}})
-		if !reflect.DeepEqual(job, want) {
-			t.Errorf("the boot queued %+v", job)
+		if reflect.DeepEqual(job, libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.LegalDocument(nil, models.LegalTerms)}})) {
+			purges++
 		}
+	}
+	if purges != 3 || len(f.queue.jobs) != 4 {
+		t.Errorf("want 3 purges and a notice, got %+v", f.queue.jobs)
+	}
+	if told := f.queue.take(); len(told) != 1 || told[0].DocumentID != v21.ID {
+		t.Errorf("notices went out for %+v", told)
 	}
 	var bySystem int
 	must(t, "count", f.Pool.QueryRow(ctx,
@@ -638,31 +648,5 @@ func TestConcurrentBootSyncRealDB(t *testing.T) {
 	must(t, "count entries", f.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'legal_document.published'`).Scan(&entries))
 	if versions != 2 || entries != 2 {
 		t.Errorf("want each document published once, got %d versions and %d entries", versions, entries)
-	}
-}
-
-func TestLegalUpdateEmailRealDB(t *testing.T) {
-	f := newFixture(t)
-	f.publish(t, models.LegalMajor, "# Rules\n\nBe **nice**.<script>alert(1)</script>")
-	args := f.queue.jobs[0].(emails.SendLegalUpdateArgs)
-
-	ctrl := mock.NewMockController(t)
-	sender := mock.Mock[email.Sender](ctrl)
-	sent := mock.Captor[email.Message]()
-	_ = mock.When(sender.Send(mock.AnyContext(), sent.Capture())).ThenReturn(nil)
-	must(t, "send", f.work(t, jobs.Deps{Email: sender}, args))
-
-	messages := sent.Values()
-	if len(messages) != 1 || !slices.Equal(messages[0].To, []string{"user@example.com"}) || messages[0].Subject != "Changes to our Terms of Service" {
-		t.Fatalf("got %+v", messages)
-	}
-	if body := messages[0].Body; !strings.Contains(body, "<strong>nice</strong>") || strings.Contains(body, "<script>") {
-		t.Errorf("the notice must render the Markdown and drop scripts:\n%s", body)
-	}
-
-	args.DocumentID = uuid.New()
-	err := f.work(t, jobs.Deps{Email: sender}, args)
-	if err == nil {
-		t.Error("a version that isn't there yet must be retried")
 	}
 }

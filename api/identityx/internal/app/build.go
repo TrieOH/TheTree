@@ -53,7 +53,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 	return func(ctx context.Context, d *backend.Deps, r chi.Router) error {
 		db := sqlc.NewDB(d.DB)
 
-		err := checkRotation(cfg)
+		err := checkLifetimes(cfg)
 		if err != nil {
 			return err
 		}
@@ -87,6 +87,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			announce(ctx)
 		}), keys.WithTx(d.Tx))
 
+		authzSvc := authz.New(db)
+		legalOps := legal_documents.New(legal_documents.Deps{
+			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
+		})
+
 		// Jobs are served before keysMgr.Start: a key created or rotated at
 		// boot is announced through a job, and an enqueue before Serve is
 		// dropped, which left the Worker's cached JWKS without the new key.
@@ -94,6 +99,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
 			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog, Hasher: hasher,
+			Legal: legalOps, Jobs: d.Jobs, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		loaded, err := loadStartup(ctx, d.DB, keysMgr.SweepBefore())
@@ -113,7 +119,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
-		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr))
+		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps))
 		tokensMgrRef.Store(tokensMgr)
 
 		// Setup is complete once any actor exists.
@@ -127,11 +133,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		schemas.Keep(loaded.platformSchema)
 		loaded.recordSchemas(audit.AsSystem(ctx), auditLog)
 
-		authzSvc := authz.New(db)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
-		legalOps := legal_documents.New(legal_documents.Deps{
-			DB: db, Authz: authzSvc, Hasher: hasher, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, Required: cfg.LegalAcceptanceRequired,
-		})
 		invitationsOps := invitations.New(invitations.Deps{
 			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
@@ -185,7 +187,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		err = httpserver.AddGuards(chains, guards(setupState, db, auths)...)
+		err = httpserver.AddGuards(chains, guards(setupState, db, legalOps.CheckAccess, auths)...)
 		if err != nil {
 			return err
 		}
@@ -209,13 +211,19 @@ func fromMasterKey(key string) (*crypto.Vault, *keyedhash.Hasher, error) {
 	return vault, hasher, nil
 }
 
-// checkRotation refuses a rotation interval as long as a key's lifetime:
+// checkLifetimes refuses a rotation interval as long as a key's lifetime:
 // rotation starts one interval before a key expires, so every run would
-// rotate every key.
-func checkRotation(cfg config.Config) error {
+// rotate every key. It also refuses an access token that outlives a legal
+// notice: one signed before a version was published would carry no deadline
+// for it, and pass the legal gate after the deadline.
+func checkLifetimes(cfg config.Config) error {
 	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
 		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
 			cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+	}
+	if cfg.AccessTokenLifetime >= legal_documents.NoticePeriod {
+		return fmt.Errorf("ACCESS_TOKEN_LIFETIME (%s) must be shorter than the notice of a legal document (%s)",
+			cfg.AccessTokenLifetime, legal_documents.NoticePeriod)
 	}
 	return nil
 }

@@ -295,6 +295,6 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 		"/projects/"+projectID.String()+"/profile-schema", `{"schema":{"type":"object","properties":{"proj_v2":{"type":"string"}}},"active":true}`,
 		"/projects/"+projectID.String()+"/profile-schema", "proj_v2")
 	assertIdxPurgeEvicts(ctx, t, proxy, ownerID, http.MethodPost,
-		"/projects/"+projectID.String()+"/legal-documents/terms/versions", `{"change":"major","summary":"New.","content":"Terms v2 updated"}`,
+		"/projects/"+projectID.String()+"/legal-documents/terms/versions", `{"change":"revision","summary":"New.","content":"Terms v2 updated"}`,
 		"/projects/"+projectID.String()+"/legal-documents/terms", "Terms v2 updated")
 }

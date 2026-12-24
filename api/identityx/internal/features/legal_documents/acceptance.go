@@ -75,7 +75,7 @@ func (o *Operations) unaccepted(ctx context.Context, projectID *uuid.UUID, actor
 			continue
 		}
 		if actor != nil {
-			done, err := o.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: actor.ID, Kind: kind, ProjectID: projectID, Major: current.Version.Major})
+			done, err := o.DB.HasAcceptedLegalMajor(ctx, sqlc.HasAcceptedLegalMajorParams{ActorID: actor.ID, Kind: string(kind), ProjectID: projectID, Major: current.Version.Major})
 			if err != nil {
 				return nil, err
 			}

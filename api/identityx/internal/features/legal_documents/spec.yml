@@ -2,6 +2,29 @@
 # only they use. api-spec.yml imports the paths; tools/problemgen bundles
 # everything into api-spec.gen.yml.
 paths:
+  /me/legal-documents:
+    get:
+      tags: [notifications]
+      operationId: getMyLegalDocuments
+      summary: Get what the caller has accepted and still has to
+      description: |
+        Where the signed-in human stands with each published document of their
+        scope (the platform, or the project the account belongs to). Until the
+        `deadline` nothing is blocked. After it, when enforcement is on, every
+        other authenticated route answers 403 legal-acceptance-overdue except
+        accepting, introspect, refresh, logout, the data export and
+        deactivating the account. This route stays open too.
+      security:
+        - bearerAuth: []
+      x-problems: [human-only, not-found]
+      responses:
+        '200':
+          description: The documents, and whether the caller is blocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyLegalDocuments'
+
   /legal-documents/{kind}:
     get:
       tags: [platform]
@@ -128,6 +151,96 @@ paths:
               schema:
                 $ref: '#/components/schemas/LegalAcceptance'
 
+  /legal-documents/{kind}/stats:
+    get:
+      tags: [platform]
+      operationId: getPlatformLegalStats
+      summary: Count who accepted the platform's document
+      description: |
+        How many active people accepted each version, and how many still have
+        to. A version counts as accepted through any revision of its major, and
+        through a later major. For platform admins. Super admins
+        never need to accept, so they aren't in either number.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The numbers per version, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalStats'
+
+  /legal-documents/{kind}/acceptances.csv:
+    get:
+      tags: [platform]
+      operationId: exportPlatformLegalAcceptances
+      summary: Download who accepted the platform's document
+      description: |
+        The list of `/legal-documents/{kind}/acceptances` as a CSV file, for platform admins: `acceptance_id`, `user_id`, `email`,
+        `document`, `version`, `content_hash`, `source`, `accepted_at`. The
+        export is written to the audit log.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: One row per acceptance, newest first, after a header row
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /legal-documents/{kind}/versions/{version}:withdraw:
+    post:
+      tags: [platform]
+      operationId: withdrawPlatformLegalDocument
+      summary: Withdraw a major of the platform's document
+      description: |
+        Takes back a major before its `effective_at`, with every revision of
+        it: nobody has to accept it any more, emails not sent yet never go out,
+        and everyone gets an in-app notification. The version before it is the
+        current one again. Its text stays public, marked with `withdrawn_at`,
+        and its number is never used again. Whoever accepted it doesn't have to
+        accept the earlier version. For super
+        admins. The next version in the repo has to be a new major.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LegalDocumentKind'
+        - $ref: '#/components/parameters/LegalVersion'
+      x-problems: [insufficient-role, not-found, legal-document-in-effect, legal-document-withdrawn]
+      responses:
+        '200':
+          description: The version, withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocument'
+
+  /legal-documents/{kind}:test-email:
+    post:
+      tags: [platform]
+      operationId: sendPlatformLegalTestEmail
+      summary: Email yourself the notice of the platform's document
+      description: |
+        Sends the notice of the document in the repo, draft or not, to the
+        calling platform admin and to nobody else. The subject starts with
+        `[TEST]` and a banner in the email says it's a test.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, human-only, not-found]
+      responses:
+        '204':
+          description: Queued
+
   /projects/{project_id}/legal-documents/{kind}:
     get:
       tags: [projects]
@@ -187,14 +300,23 @@ paths:
         the number and what it asks of people:
 
         - `major` (`1.3` becomes `2.0`): everyone has to accept again. It
-          takes effect 30 days from now, and the project's users are emailed.
-          The first version of a document is a major.
+          takes effect on `effective_at`, 30 days from now or later, and
+          every active user gets an in-app notification and an email. Who
+          hasn't accepted 5 days before gets a reminder by email. The first
+          version of a document is a major.
         - `revision` (`1.3` becomes `1.4`): it applies at once, nobody is
           told, and whoever accepted `1.x` doesn't accept again. Use it for
           changes that don't affect people's rights or duties.
 
-        A published version never changes, and its text stays public. The
-        authenticated actor must be an admin or owner of the project.
+        A revision needs an admin or the owner of the project. A major needs
+        the owner, signed in, never an API key: for an organization's
+        project, that is the organization's owner. They confirm how many
+        people it reaches in `affected_users`. A missing or wrong number
+        answers 409 legal-affected-users-mismatch with the right one, and
+        publishes nothing.
+
+        A published version never changes, and its text stays public. A major
+        can be withdrawn until it takes effect.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -207,7 +329,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PublishLegalDocumentRequest'
-      x-problems: [insufficient-role, not-found, legal-document-unchanged, legal-version-taken]
+      x-problems: [insufficient-role, human-only, not-found, legal-affected-users-mismatch, legal-document-unchanged, legal-version-taken]
       responses:
         '200':
           description: Published
@@ -297,6 +419,231 @@ paths:
               schema:
                 $ref: '#/components/schemas/LegalAcceptance'
 
+  /projects/{project_id}/legal-documents/{kind}/versions/{version}:withdraw:
+    post:
+      tags: [projects]
+      operationId: withdrawProjectLegalDocument
+      summary: Withdraw a major of a project's document
+      description: |
+        Takes back a major before its `effective_at`, with every revision of
+        it: nobody has to accept it any more, emails not sent yet never go out,
+        and everyone gets an in-app notification. The version before it is the
+        current one again. Its text stays public, marked with `withdrawn_at`,
+        and its number is never used again. Whoever accepted it doesn't have to
+        accept the earlier version. Only the
+        project's owner may, signed in: for an organization's project, the
+        organization's owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+        - $ref: '#/components/parameters/LegalVersion'
+      x-problems: [insufficient-role, human-only, not-found, legal-document-in-effect, legal-document-withdrawn]
+      responses:
+        '200':
+          description: The version, withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDocument'
+
+  /projects/{project_id}/legal-documents/{kind}/draft:
+    get:
+      tags: [projects]
+      operationId: getProjectLegalDraft
+      summary: Get a project's draft
+      description: |
+        The text in progress, for the project's owner and admins. Each document
+        has at most one draft.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDraft'
+    put:
+      tags: [projects]
+      operationId: saveProjectLegalDraft
+      summary: Create or replace a project's draft
+      description: |
+        Nobody but the project's owner and admins sees a draft. Admins can
+        draft a major too: publishing it is what needs the owner.
+
+        Saving a scheduled draft takes it off its schedule, since what was
+        approved for that day changed.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveLegalDraftRequest'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDraft'
+    delete:
+      tags: [projects]
+      operationId: deleteProjectLegalDraft
+      summary: Delete a project's draft
+      description: |
+        Deletes the draft, scheduled or not.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: Deleted
+
+  /projects/{project_id}/legal-documents/{kind}/draft:schedule:
+    post:
+      tags: [projects]
+      operationId: scheduleProjectLegalDraft
+      summary: Schedule a project's draft
+      description: |
+        Publishes the draft on a day to come, shortly after midnight in
+        Brasilia. The rules are those of publishing it now: a major needs the
+        project's owner, signed in, and `affected_users`.
+
+        On that day the rules are checked again. If whoever scheduled it can't
+        publish any more, or the text is already the current version, the
+        draft stays, off its schedule, and the project's owner gets an in-app
+        notification.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleLegalDraftRequest'
+      x-problems: [insufficient-role, human-only, not-found, legal-draft-changed, legal-document-unchanged, legal-affected-users-mismatch]
+      responses:
+        '200':
+          description: The draft, scheduled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDraft'
+
+  /projects/{project_id}/legal-documents/{kind}/draft:unschedule:
+    post:
+      tags: [projects]
+      operationId: unscheduleProjectLegalDraft
+      summary: Take a project's draft off its schedule
+      description: |
+        Keeps the draft and drops its day. A draft without one is answered as it is.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalDraft'
+
+  /projects/{project_id}/legal-documents/{kind}/draft:test-email:
+    post:
+      tags: [projects]
+      operationId: sendProjectLegalTestEmail
+      summary: Email yourself the notice of a project's draft
+      description: |
+        Sends the notice the draft would send as a major, rendered with the
+        project's email template, to the caller and to nobody else. The subject
+        starts with `[TEST]` and a banner in the email says it's a test.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, human-only, not-found]
+      responses:
+        '204':
+          description: Queued
+
+  /projects/{project_id}/legal-documents/{kind}/stats:
+    get:
+      tags: [projects]
+      operationId: getProjectLegalStats
+      summary: Count who accepted a project's document
+      description: |
+        How many active people accepted each version, and how many still have
+        to. A version counts as accepted through any revision of its major, and
+        through a later major. For the project's owner and
+        admins. `active_users` is the number to confirm when publishing a
+        major.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The numbers per version, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegalStats'
+
+  /projects/{project_id}/legal-documents/{kind}/acceptances.csv:
+    get:
+      tags: [projects]
+      operationId: exportProjectLegalAcceptances
+      summary: Download who accepted a project's document
+      description: |
+        The list of `/projects/{project_id}/legal-documents/{kind}/acceptances` as a CSV file, for the
+        project's owner and admins: `acceptance_id`, `user_id`, `email`,
+        `document`, `version`, `content_hash`, `source`, `accepted_at`. The
+        export is written to the audit log.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - $ref: '#/components/parameters/LegalDocumentKind'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: One row per acceptance, newest first, after a header row
+          content:
+            text/csv:
+              schema:
+                type: string
+
 components:
   parameters:
     LegalDocumentKind:
@@ -348,7 +695,178 @@ components:
           minLength: 1
           maxLength: 200000
           description: The full text, in Markdown. HTML in it is not rendered.
+        effective_at:
+          type: string
+          format: date-time
+          description: |
+            When a major takes effect, at least 30 days from now. 30 days
+            when left out. Not for a revision.
+        affected_users:
+          type: integer
+          minimum: 0
+          description: |
+            For a major: the project's active users, as shown to the owner.
+            It's `active_users` in the document's stats.
       description: Request body for publishing a version. There is no default for `change`.
+
+    SaveLegalDraftRequest:
+      type: object
+      required: [change, content]
+      properties:
+        change:
+          $ref: '#/components/schemas/LegalChange'
+        summary:
+          type: string
+          maxLength: 1000
+          description: What changed. It can wait, but publishing needs it.
+        content:
+          type: string
+          maxLength: 200000
+          description: The full text, in Markdown.
+        effective_at:
+          type: string
+          format: date-time
+          description: |
+            When a major takes effect. 30 days after it's published when left
+            out. Not for a revision.
+      description: Request body for saving a draft.
+
+    ScheduleLegalDraftRequest:
+      type: object
+      required: [publish_on, hash]
+      properties:
+        publish_on:
+          type: string
+          description: The day to publish on, after today in Brasilia, like `2027-01-31`.
+        hash:
+          type: string
+          description: The `hash` of the draft that was read.
+        affected_users:
+          type: integer
+          minimum: 0
+          description: For a major, as when publishing it now.
+      description: Request body for scheduling a draft.
+
+    LegalDraft:
+      x-go-type: models.LegalDraft
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [project_id, kind, change, summary, content, effective_at, publish_on, updated_at, hash]
+      properties:
+        project_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        kind:
+          $ref: '#/components/schemas/LegalDocumentKind'
+        change:
+          $ref: '#/components/schemas/LegalChange'
+        summary:
+          type: string
+        content:
+          type: string
+        effective_at:
+          type: [ string, "null" ]
+          format: date-time
+        publish_on:
+          type: [ string, "null" ]
+          description: The day it's scheduled for, like `2027-01-31`, and null when it isn't.
+        updated_at:
+          type: string
+          format: date-time
+        hash:
+          type: string
+          description: Names exactly this draft. Scheduling it sends it back.
+      description: A text in progress. Mirrors `models.LegalDraft`.
+
+    LegalStatus:
+      x-go-type: models.LegalStatus
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [kind, current_version, effective_at, accepted_version, needs_acceptance, deadline]
+      properties:
+        kind:
+          $ref: '#/components/schemas/LegalDocumentKind'
+        current_version:
+          type: string
+          description: The version to show and accept.
+        effective_at:
+          type: string
+          format: date-time
+          description: When the current version takes effect, or did.
+        accepted_version:
+          type: [ string, "null" ]
+          description: The newest version the caller accepted.
+        needs_acceptance:
+          type: boolean
+          description: Whether the caller has to accept the current version. Never for a super admin.
+        deadline:
+          type: [ string, "null" ]
+          format: date-time
+          description: |
+            Until when, and null when nothing is needed. It's earlier than
+            `effective_at` for someone who missed a previous major too.
+      description: Where the caller stands with one document.
+
+    MyLegalDocuments:
+      x-go-type: models.MyLegalDocuments
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [blocked, items]
+      properties:
+        blocked:
+          type: boolean
+          description: Whether other routes refuse the caller until they accept.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegalStatus'
+      description: The caller's status with every published document of their scope.
+
+    LegalVersionStats:
+      x-go-type: models.LegalVersionStats
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [version, change, published_at, effective_at, withdrawn_at, accepted, pending]
+      properties:
+        version:
+          type: string
+        change:
+          $ref: '#/components/schemas/LegalChange'
+        published_at:
+          type: string
+          format: date-time
+        effective_at:
+          type: string
+          format: date-time
+        withdrawn_at:
+          type: [ string, "null" ]
+          format: date-time
+        accepted:
+          type: integer
+          description: Active people who accepted this major or a later one.
+        pending:
+          type: integer
+          description: Active people who didn't. Zero for a withdrawn version.
+      description: One version's numbers.
+
+    LegalStats:
+      x-go-type: models.LegalStats
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [active_users, versions]
+      properties:
+        active_users:
+          type: integer
+          description: The scope's active people right now, whom a new major would reach.
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegalVersionStats'
+      description: Who accepted a document, in numbers.
 
     AcceptLegalDocumentRequest:
       type: object
@@ -381,7 +899,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at]
+      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, withdrawn_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -408,6 +926,10 @@ components:
         published_at:
           type: string
           format: date-time
+        withdrawn_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: When the major was taken back before it took effect, and null otherwise.
       description: A published version, without its text. Mirrors `models.LegalDocumentVersion`.
 
     LegalDocument:
@@ -415,7 +937,7 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: object
-      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, content]
+      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, withdrawn_at, content]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -442,6 +964,10 @@ components:
         published_at:
           type: string
           format: date-time
+        withdrawn_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: When the major was taken back before it took effect, and null otherwise.
         content:
           type: string
           description: The full text, in Markdown. Sanitize it if you render it to HTML.

@@ -82,7 +82,7 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	if err != nil {
 		t.Fatalf("chains: %v", err)
 	}
-	err = httpserver.AddGuards(chains, guards(completedSetup(), w.DB, auths)...)
+	err = httpserver.AddGuards(chains, guards(completedSetup(), w.DB, nil, auths)...)
 	if err != nil {
 		t.Fatalf("guards: %v", err)
 	}

@@ -6,7 +6,7 @@
   <meta name="x-apple-disable-message-reformatting">
   <meta name="color-scheme" content="light dark">
   <meta name="supported-color-schemes" content="light dark">
-  <title>Changes to our {{.DocumentName}}</title>
+  <title>{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}</title>
   <style>
     :root { color-scheme:light dark; }
     @media (prefers-color-scheme: dark) {
@@ -43,15 +43,19 @@
                 {{if .ProjectName}}<span class="email-muted" style="color:#505c70; font-size:13px; font-weight:normal; letter-spacing:0;">&nbsp; / &nbsp;{{.ProjectName}}</span>{{end}}
               </p>
               <p class="email-accent" style="margin:0 0 12px; color:#ae4806; font-family:Consolas, 'Courier New', monospace; font-size:12px; line-height:18px; letter-spacing:1px; text-transform:uppercase;">{{.DocumentName}} · Version {{.TosVersion}}</p>
-              <h1 class="email-title email-foreground" style="margin:0 0 20px; color:#171f2d; font-size:32px; line-height:38px; font-weight:bold; letter-spacing:-0.6px; overflow-wrap:anywhere;">Changes to our {{.DocumentName}}</h1>
-              <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;">We are writing to inform you, as required by the Brazilian General Data Protection Law (LGPD),
-                about an update to our {{.DocumentName}}. The new version
+              <h1 class="email-title email-foreground" style="margin:0 0 20px; color:#171f2d; font-size:32px; line-height:38px; font-weight:bold; letter-spacing:-0.6px; overflow-wrap:anywhere;">{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}</h1>
+              <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;">{{if .Reminder}}You have not accepted the current version of our {{.DocumentName}} yet. It{{else}}We have published a new version of our {{.DocumentName}}. It{{end}}
                 <strong class="email-foreground" style="color:#171f2d;">takes effect on {{.EffectiveDate}}</strong>.</p>
               {{if .ChangeSummary}}<p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">What changed:</strong> {{.ChangeSummary}}</p>{{end}}
-              <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">What this means for you:</strong>
-                {{if .ProjectName}}{{.ProjectName}}{{else}}the service{{end}} may ask you to accept this version
-                before you keep using it. If you do not agree, you can ask for your account to be closed and your
-                personal data deleted: reply to this email{{if .ProjectDomain}} or reach us through {{.ProjectDomain}}{{end}}.</p>
+              <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">What to do:</strong>
+                sign in{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}}, read the new version and accept it before that date.
+                Nothing counts as accepting it for you.</p>
+              <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">If you do not accept it in time:</strong>
+                from that date {{if .ProjectName}}{{.ProjectName}}{{else}}the service{{end}} may block your account until you do.
+                While it is blocked you can still read the document, download a copy of your data and delete your account.</p>
+              <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">If you do not agree:</strong>
+                you can download a copy of your data and delete your account at any time, in your account
+                settings{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}} or by replying to this email.</p>
               <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;">The full text follows below.</p>
               <div class="email-rule" style="border-top:1px solid #dce0e6; margin-bottom:16px;"></div>
               <div class="email-copy email-watermark" style="background-image:url('https://identityx.com.br/email-watermark.png'); background-repeat:no-repeat; background-position:right center; background-size:86px auto; min-height:82px; color:#343f51; font-size:15px; line-height:24px; overflow-wrap:anywhere; word-wrap:break-word;">{{.TosContent}}</div>

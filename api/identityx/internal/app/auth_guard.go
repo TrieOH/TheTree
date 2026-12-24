@@ -16,7 +16,7 @@ import (
 
 // guards are the middlewares IdentityX adds to the chains the spec makes, in
 // order: the setup guard goes ahead of authentication, the others after it.
-func guards(st *setup.State, db *sqlc.DB, auths httpserver.Authenticators) []httpserver.Guard {
+func guards(st *setup.State, db *sqlc.DB, legal legalChecker, auths httpserver.Authenticators) []httpserver.Guard {
 	return []httpserver.Guard{
 		{
 			Name:   "setup guard",
@@ -31,13 +31,38 @@ func guards(st *setup.State, db *sqlc.DB, auths httpserver.Authenticators) []htt
 			With: passwordSetupGate(db),
 			// What a human without a password may still use (ADR-0027):
 			// setting the password, reading who it is (has_password tells the
-			// client to prompt), and ending or refreshing its sessions.
-			Except: []string{"postSetPassword", "getIntrospect", "postLogout", "postLogoutAll", "postRefresh"},
+			// client to prompt), and ending or refreshing its sessions. Taking
+			// its data and leaving stay open too: setting a password asks for
+			// the legal documents, and nobody has to accept those to leave
+			// (ADR-0031).
+			Except: []string{"postSetPassword", "getIntrospect", "postLogout", "postLogoutAll", "postRefresh", "getMyDataExport", "postDeactivate"},
+		},
+		{
+			Name: "legal gate",
+			With: legalAcceptanceGate(legal),
+			// What a human who missed a legal deadline may still use
+			// (ADR-0031): seeing what to accept and accepting it, reading who
+			// it is, ending or refreshing its sessions, taking its data and
+			// leaving. Reading the documents is public. postSetPassword asks
+			// for the acceptance itself, and an account without a password
+			// can't use the others.
+			Except: []string{
+				"getMyLegalDocuments",
+				"acceptPlatformLegalDocument",
+				"acceptProjectLegalDocument",
+				"postSetPassword",
+				"getIntrospect",
+				"postLogout",
+				"postLogoutAll",
+				"postRefresh",
+				"getMyDataExport",
+				"postDeactivate",
+			},
 		},
 		{
 			// Public routes that take a caller (Bearer JWT or X-API-Key), who
-			// may then read private profiles. It comes after the password
-			// gate, so public reads stay open to a caller without a password.
+			// may then read private profiles. It comes after the
+			// gates, so public reads stay open to a caller they hold.
 			Name: "optional auth",
 			With: optionalAuth(auths),
 			Only: []string{

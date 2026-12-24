@@ -100,9 +100,10 @@ func (o *Operations) GetJWKS(ctx context.Context, projectID *uuid.UUID) (*[]map[
 }
 
 // GetIntrospect answers who the caller is: the identity the request
-// authenticated as, and whether it has a password. has_password comes from
-// the credential for free; only a token minted while the account had no
-// password re-reads the actor, so one set since (on another device) shows.
+// authenticated as, whether it has a password, and whether a legal document
+// holds it back. Both come from the credential for free; only a token minted
+// while the account had no password, or whose legal deadline passed, reads
+// the account again, so what was done since (on another device) shows.
 func (o *Operations) GetIntrospect(ctx context.Context, caller *models.Identity) (*models.Identity, error) {
 	out := *caller
 	if out.NeedsPasswordSetup() {
@@ -112,6 +113,14 @@ func (o *Operations) GetIntrospect(ctx context.Context, caller *models.Identity)
 		}
 		out.HasPassword = actor.PasswordHash != nil
 		out.PasswordSetupRequired = !out.HasPassword
+	}
+	if out.LegalAcceptanceOverdue(o.now()) {
+		err := o.Legal.CheckAccess(ctx, out.Sub.ID)
+		_, overdue := errors.AsType[*errs.LegalAcceptanceOverdueError](err)
+		if err != nil && !overdue {
+			return nil, err
+		}
+		out.LegalAcceptanceRequired = overdue
 	}
 	return &out, nil
 }

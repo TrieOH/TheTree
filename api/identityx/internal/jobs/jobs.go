@@ -34,9 +34,12 @@ const (
 	CleanupInvitations      = "cleanup_invitations"
 	CleanupAuditLog         = "cleanup_audit_log"
 	CleanupLegalAcceptances = "cleanup_legal_acceptances"
-	PurgeDeactivatedActors  = "purge_deactivated_actors"
-	RotateKeys              = "keys.rotate"
-	RecheckDomains          = "domains.recheck"
+	// LegalDaily publishes scheduled drafts, writes the reminders that are
+	// due, and resumes unfinished notices.
+	LegalDaily             = "legal_documents.daily"
+	PurgeDeactivatedActors = "purge_deactivated_actors"
+	RotateKeys             = "keys.rotate"
+	RecheckDomains         = "domains.recheck"
 	// JWKSChanged announces that the published keys changed. It is not work
 	// for this service: on Cloudflare the Worker in front of the container
 	// intercepts it and drops its cached JWKS, so it never reaches the queue;
@@ -53,6 +56,12 @@ type Deps struct {
 	DNS          domains.Resolver
 	Audit        *audit.Log
 	Hasher       *keyedhash.Hasher
+	Legal        *legal_documents.Operations
+	// Jobs queues the rest of a legal notice, which goes out in batches.
+	Jobs libjobs.DelayedEnqueuer
+	// AppName and AppURL name the platform on its own documents\' notices.
+	AppName string
+	AppURL  string
 }
 
 // none is the args of a job that takes none.
@@ -65,6 +74,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, CleanupInvitations, d.cleanupInvitations)
 	libjobs.RegisterFunc(reg, CleanupAuditLog, func(ctx context.Context, _ none) error { return cleanupAuditLog(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, CleanupLegalAcceptances, func(ctx context.Context, _ none) error { return cleanupLegalAcceptances(ctx, d.DB, time.Now()) })
+	libjobs.RegisterFunc(reg, LegalDaily, func(ctx context.Context, _ none) error { return d.Legal.RunDaily(ctx) })
 	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, d.purgeDeactivatedActors)
 	// Boot provisions every scope's keys too; this keeps them fresh while the
 	// service stays up for longer than a key's lifetime.
@@ -75,7 +85,8 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, cachetags.PurgeJob, func(context.Context, cachetags.PurgeArgs) error { return nil })
 	libjobs.RegisterFunc(reg, audit.AppendJob, d.Audit.Append)
 	libjobs.Register(reg, d.sendAuthEmail)
-	libjobs.Register(reg, d.sendLegalUpdate)
+	libjobs.Register(reg, d.sendLegalNotice)
+	libjobs.Register(reg, d.sendLegalTest)
 	libjobs.Register(reg, func(ctx context.Context, args emails.SendEmailChangeArgs) error {
 		subject, body, err := emails.RenderEmailChange(args)
 		if err != nil {
@@ -97,6 +108,11 @@ func Registry(d Deps) *libjobs.Registry {
 // daily, on the same wake-up as the cleanups.
 const DomainRecheckInterval = 24 * time.Hour
 
+// LegalDailyInterval is how often scheduled legal documents are published
+// and reminders written. Both are counted in days, and the Worker's cron
+// fires as a day starts in Brasilia.
+const LegalDailyInterval = 24 * time.Hour
+
 // CleanupInterval is the shared daily maintenance cadence (sweeps, invitation
 // expiry, LGPD purge). Running daily keeps the Cloudflare container asleep the
 // rest of the day.
@@ -117,6 +133,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: libjobs.New(CleanupAuditLog, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupLegalAcceptances, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(PurgeDeactivatedActors, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(LegalDaily, nil), Every: LegalDailyInterval, RunOnStart: true},
 		{Job: libjobs.New(RotateKeys, nil), Every: rotateKeysEvery, RunOnStart: false},
 		{Job: libjobs.New(RecheckDomains, nil), Every: DomainRecheckInterval, RunOnStart: false},
 	}
@@ -283,44 +300,6 @@ func (d Deps) sendAuthEmail(ctx context.Context, args emails.SendAuthEmailArgs) 
 		return err
 	}
 	return d.send(ctx, args.Kind(), args.ToEmail, subject, body)
-}
-
-// sendLegalUpdate sends the notice of a new major to every human of the
-// project. One recipient's failure is logged and skipped, so a bad address
-// can't hold up the others.
-func (d Deps) sendLegalUpdate(ctx context.Context, args emails.SendLegalUpdateArgs) error {
-	// The job is queued just before the version commits, so it can run too
-	// early and not find it: the retry does.
-	doc, err := d.DB.GetLegalDocumentByID(ctx, args.DocumentID)
-	if err != nil {
-		return err
-	}
-	data, err := emails.LegalData(args, doc)
-	if err != nil {
-		return err
-	}
-	tpl, err := emails.ResolveTemplate(ctx, d.DB, &args.ProjectID, models.TosEmailTemplateKind)
-	if err != nil {
-		return err
-	}
-	actors, err := d.DB.ListActorsFromProject(ctx, &args.ProjectID)
-	if err != nil {
-		return err
-	}
-	for _, actor := range actors {
-		// Services and machines have no inbox and accept nothing.
-		if actor.Type != models.HumanActorType || actor.Email == nil {
-			continue
-		}
-		data.Email = *actor.Email
-		subject, body, err := emails.Render(tpl, data)
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to render legal update email", slog.String("actor_id", actor.ID.String()), telemetry.Err(err))
-			continue
-		}
-		_ = d.send(ctx, args.Kind(), *actor.Email, subject, body) // logged
-	}
-	return nil
 }
 
 // send delivers one HTML email and logs a failure, which the carrier retries.

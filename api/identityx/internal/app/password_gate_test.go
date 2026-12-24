@@ -75,13 +75,14 @@ func TestPasswordSetupGateReadsAFlaggedHumanAgain(t *testing.T) {
 func TestPasswordSetupGateGuardsAllButItsExceptions(t *testing.T) {
 	w := testseed.New(t)
 	human := w.Actor("without@trieoh.com")
-	chains := guardedChains(t, guards(completedSetup(), w.DB, httpserver.Authenticators{}))
+	chains := guardedChains(t, guards(completedSetup(), w.DB, nil, httpserver.Authenticators{}))
 	ctx := models.WithIdentity(context.Background(), &models.Identity{
 		Sub:                   models.Subject{ID: human.ID, Type: models.HumanActorType},
 		Cred:                  models.Credential{Type: models.TokenCredentialType},
 		PasswordSetupRequired: true,
 	})
-	open := map[string]bool{"PostSetPassword": true, "GetIntrospect": true, "PostLogout": true, "PostLogoutAll": true, "PostRefresh": true}
+	open := map[string]bool{"PostSetPassword": true, "GetIntrospect": true, "PostLogout": true, "PostLogoutAll": true, "PostRefresh": true,
+		"GetMyDataExport": true, "PostDeactivate": true}
 	for id, chain := range chains {
 		if reached := runChain(ctx, chain); reached != open[id] {
 			t.Errorf("%s: reached %v, want %v", id, reached, open[id])

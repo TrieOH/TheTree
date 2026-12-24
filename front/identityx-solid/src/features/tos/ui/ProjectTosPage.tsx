@@ -14,6 +14,7 @@ import { appQueryClient } from "@/shared/lib/query-client";
 import {
   projectTosAcceptancesQueryOptions,
   projectTosQueryOptions,
+  projectTosStatsQueryOptions,
   tosKeys,
 } from "../api";
 import { tosSchema } from "../model";
@@ -43,6 +44,7 @@ const SOURCE_LABELS: Record<string, string> = {
 
 export function ProjectTosPage(props: { projectId: string }) {
   const tosQuery = useQuery(() => projectTosQueryOptions(props.projectId));
+  const statsQuery = useQuery(() => projectTosStatsQueryOptions(props.projectId));
   const acceptancesQuery = useQuery(() => ({
     ...projectTosAcceptancesQueryOptions(props.projectId),
     enabled: Boolean(tosQuery().data),
@@ -96,9 +98,14 @@ export function ProjectTosPage(props: { projectId: string }) {
     setSaving(true);
     try {
       const change = serverTos() && revision() ? "revision" : "major";
+      // The owner confirms how many people a major reaches: the number the
+      // footer shows.
+      const affected_users =
+        change === "major" ? statsQuery().data?.active_users : undefined;
       const res = await publishProjectLegalDocument(props.projectId, "terms", {
         ...input,
         change,
+        affected_users,
       });
 
       if (res.status === 200) {
@@ -110,6 +117,7 @@ export function ProjectTosPage(props: { projectId: string }) {
         toast.success(`Terms v${res.data.version} published.`);
       }
     } catch (err) {
+      void statsQuery().refetch();
       toast.error(httpMessage(err) ?? "Failed to publish terms of service.");
     } finally {
       setSaving(false);
@@ -278,7 +286,7 @@ export function ProjectTosPage(props: { projectId: string }) {
               <p class="text-xs text-muted-foreground">
                 {serverTos() && revision()
                   ? "A small fix applies at once."
-                  : "Publishing emails existing human users a change notice and takes effect in 30 days."}
+                  : `Publishing emails a change notice to your project's ${statsQuery().data?.active_users ?? 0} active users and takes effect in 30 days. Only the project's owner can do it.`}
               </p>
               <div class="flex shrink-0 items-center gap-2">
                 <Show when={isDirty()}>

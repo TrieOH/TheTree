@@ -121,8 +121,10 @@ x-before-handler:
   schemes:
     # password-setup-required: the password-setup gate (internal/app), on
     # every bearer route but the allowlisted ones (set-password, introspect,
-    # logout, logout-all, refresh), which never answer it.
-    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked, password-setup-required]
+    # logout, logout-all, refresh, the data export, deactivate), which never
+    # answer it. legal-acceptance-overdue: the legal gate, on every bearer
+    # route but legalAllowlist's.
+    bearerAuth: [unauthenticated, invalid-token, token-expired, missing-kid, invalid-kid, outdated-token, signing-key-revoked, signing-key-retired, token-revoked, password-setup-required, legal-acceptance-overdue]
     apiKeyAuth: [unauthenticated, invalid-api-key, api-key-expired]
   scopes:
     platform-only: [unauthenticated, platform-only]
@@ -190,7 +192,24 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT issued by IdentityX, signed with Ed25519
+      description: |
+        JWT issued by IdentityX, signed with Ed25519. Its `subject` claim is
+        the account. Two optional members say what the account still has to
+        do, and an app can hold the person back by them without calling
+        IdentityX:
+
+        - `password_setup_required`: true while the account has no password.
+        - `legal_acceptance_due`: a date and time (RFC 3339), present while
+          the person hasn't accepted a published version of the scope's terms
+          or privacy policy. It's when that version takes effect. Before it,
+          let them through. From then on, ask them to accept
+          (`GET /me/legal-documents` says what), and refresh the session
+          afterwards to drop the claim. Compare it on every request: a token
+          can be signed before the date and used after it.
+
+        IdentityX blocks by `legal_acceptance_due` itself only while its own
+        enforcement is on. `GET /auth/introspect` has the answer with that
+        taken into account, in `legal_acceptance_required`.
     apiKeyAuth:
       type: apiKey
       in: header
