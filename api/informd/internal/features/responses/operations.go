@@ -2,23 +2,19 @@ package responses
 
 import (
 	"Informd/errs"
+	"Informd/internal/sqlc"
 	"Informd/models"
-	"Informd/ports"
 	"context"
 	"encoding/json"
 	"errors"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {
-	Responders ports.ResponderRepo
-	Responses  ports.ResponseRepo
-	Answers    ports.AnswerRepo
-	Forms      ports.FormsRepo
-	Tx         database.TxRunner
+	DB *sqlc.DB
+	Tx database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -26,76 +22,52 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitResponseInput) error {
-	answers := make([]models.SubmitAnswerInput, 0, len(*req.Answers))
-	for _, a := range *req.Answers {
-		raw := jsonMarshal(a.Answer)
-		answers = append(answers, models.SubmitAnswerInput{
-			FieldID: &a.FieldID,
-			Answer:  raw,
-		})
-	}
-	return o.Submit(ctx, models.SubmitInput{
-		FormID:  req.FormID,
-		Email:   req.Email,
-		Answers: answers,
-	})
-}
-
-func jsonMarshal(v *map[string]any) *json.RawMessage {
-	if v == nil {
-		return nil
-	}
-	b, _ := json.Marshal(v)
-	raw := new(json.RawMessage(b))
-	return raw
-}
-
-func (o *Operations) Submit(ctx context.Context, payload models.SubmitInput) error {
-	form, err := o.Forms.GetByID(ctx, payload.FormID)
+	form, err := o.DB.GetFormByID(ctx, req.FormID)
 	if err != nil {
 		return err
 	}
-
 	if form.Status != models.FormStatusOpen {
 		return errs.ErrFormNotOpenForResponses
 	}
 
-	var responderID *uuid.UUID
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if payload.Email != nil {
-			responder, err := o.Responders.GetByEmail(ctx, *payload.Email)
-			if err != nil && !errors.Is(err, database.ErrNotFound) {
+		var responderID *uuid.UUID
+		if req.Email != nil {
+			responder, err := o.responder(ctx, *req.Email)
+			if err != nil {
 				return err
-			}
-			if errors.Is(err, database.ErrNotFound) {
-				responder, err = o.Responders.Create(ctx, models.Responder{
-					Email: *payload.Email,
-				})
-				if err != nil {
-					return err
-				}
 			}
 			responderID = &responder.ID
 		}
-		response, err := o.Responses.Create(ctx, models.Response{
-			FormID:      form.ID,
-			InviteID:    nil,
-			ResponderID: responderID,
-			Email:       payload.Email,
-		})
+		response, err := o.DB.CreateResponse(ctx, sqlc.CreateResponseParams{FormID: form.ID, ResponderID: responderID, Email: req.Email})
 		if err != nil {
 			return err
 		}
-
-		for i := range payload.Answers {
-			payload.Answers[i].ResponseID = response.ID
+		answers := make([]sqlc.BatchUpsertAnswersParams, 0, len(*req.Answers))
+		for _, a := range *req.Answers {
+			answer := sqlc.BatchUpsertAnswersParams{ResponseID: response.ID, FieldID: &a.FieldID}
+			if a.Answer != nil {
+				raw, err := json.Marshal(a.Answer)
+				if err != nil {
+					return err
+				}
+				answer.Answer = new(json.RawMessage(raw))
+			}
+			answers = append(answers, answer)
 		}
-
-		err = o.Answers.BatchUpsert(ctx, xslices.MapSlice(payload.Answers, models.SubmitAnswerInputToAnswer))
+		err = o.DB.BatchUpsertAnswers(ctx, answers)
 		if err != nil {
 			return err
 		}
-
-		return o.Responses.Finish(ctx, response.ID)
+		return o.DB.FinishResponse(ctx, response.ID)
 	})
+}
+
+// responder is the one with this email, made on their first response.
+func (o *Operations) responder(ctx context.Context, email string) (*models.Responder, error) {
+	responder, err := o.DB.GetResponderByEmail(ctx, email)
+	if errors.Is(err, database.ErrNotFound) {
+		return o.DB.CreateResponder(ctx, sqlc.CreateResponderParams{Email: email})
+	}
+	return responder, err
 }

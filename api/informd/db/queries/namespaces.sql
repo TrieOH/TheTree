@@ -1,3 +1,5 @@
+-- @not_found ErrNamespaceNotFound
+
 -- name: CreateNamespace :one
 INSERT INTO namespaces (owner_id, name)
 VALUES ($1, $2)

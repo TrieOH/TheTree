@@ -1,3 +1,5 @@
+-- @not_found ErrResponderNotFound
+
 -- name: CreateResponder :one
 INSERT INTO responders (user_id, email)
 VALUES (@user_id, @email)

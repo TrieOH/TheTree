@@ -1,3 +1,5 @@
+-- @not_found ErrFormNotFound
+
 -- name: CreateForm :one
 INSERT INTO forms (namespace_id, created_by, owner_id, name, status)
 VALUES ($1, $2, $3, $4, $5)

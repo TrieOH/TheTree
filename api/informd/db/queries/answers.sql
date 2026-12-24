@@ -16,6 +16,7 @@ WHERE r.form_id = @form_id
 ORDER BY a.answered_at ASC;
 
 -- name: BatchUpsertAnswers :batchexec
+-- @item field_id
 INSERT INTO answers (response_id, field_id, answer, answered_at)
 VALUES (@response_id, @field_id, @answer, NOW())
     ON CONFLICT (response_id, field_id) DO UPDATE

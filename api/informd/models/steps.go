@@ -1,10 +1,6 @@
 package models
 
-import (
-	"uuid"
-
-	"Informd/internal/sqlc"
-)
+import "uuid"
 
 type Step struct {
 	ID           uuid.UUID `json:"id"`
@@ -26,32 +22,4 @@ type CreateFormStepInput struct {
 	Title        string    `json:"title"`
 	Description  *string   `json:"description"`
 	PositionHint int       `json:"position_hint"`
-}
-
-func ToBulkEditStepsParams(s Step) sqlc.BulkEditStepsParams {
-	return sqlc.BulkEditStepsParams{
-		ID:           s.ID,
-		FormID:       s.FormID,
-		Title:        s.Title,
-		Description:  s.Description,
-		PositionHint: s.PositionHint,
-	}
-}
-
-type UpdateFormStepInput struct {
-	FormID       uuid.UUID
-	ID           uuid.UUID
-	Title        string
-	Description  *string
-	PositionHint int
-}
-
-func UpdateFormStepInputToStep(i UpdateFormStepInput) Step {
-	return Step{
-		ID:           i.ID,
-		FormID:       i.FormID,
-		Title:        i.Title,
-		Description:  i.Description,
-		PositionHint: i.PositionHint,
-	}
 }

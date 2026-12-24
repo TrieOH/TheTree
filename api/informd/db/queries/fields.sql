@@ -1,3 +1,5 @@
+-- @not_found ErrFieldNotFound
+
 -- name: CreateField :one
 INSERT INTO fields (step_id, key, title, description, position_hint, required, type, placeholder, default_value, config)
 VALUES (@step_id, @key, @title, @description, @position_hint, @required, @type, @placeholder, @default_value, @config)
@@ -26,6 +28,7 @@ WHERE s.form_id = @form_id
 ORDER BY f.position_hint ASC;
 
 -- name: BulkEditFields :batchexec
+-- @item id
 UPDATE fields
 SET key           = @key,
     title         = @title,

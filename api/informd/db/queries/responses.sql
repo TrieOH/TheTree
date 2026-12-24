@@ -1,3 +1,5 @@
+-- @not_found ErrResponseNotFound
+
 -- name: CreateResponse :one
 INSERT INTO responses (
     form_id,
