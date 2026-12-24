@@ -178,7 +178,7 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, w *testseed.W
 	}
 
 	srv := serverFrom(operations{
-		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz}),
+		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz, Audit: w.Audit}),
 		tos:            tos.New(tos.Deps{DB: db, Authz: w.Authz, Notifier: noopTosNotifier{}}),
 	})
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)

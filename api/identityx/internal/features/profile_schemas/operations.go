@@ -1,20 +1,24 @@
 package profile_schemas
 
 import (
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
+	"errors"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {
 	Schemas *profileschemas.Store
 	Authz   *authz.Service
+	Audit   *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -54,6 +58,10 @@ func (o *Operations) UpsertProjectProfileSchema(ctx context.Context, payload mod
 // upsert purges every profile in the scope too: they migrate to the active
 // schema when they're read.
 func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileSchemaInput) (*models.ProjectProfileSchema, error) {
+	old, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeActor, payload.ProjectID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
 	schema, err := o.Schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
 		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: payload.ProjectID,
@@ -63,6 +71,7 @@ func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileSch
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.ProfileSchemaSet(ctx, old, schema)
 	httpcache.Purge(ctx, cachetags.ProfileSchema(payload.ProjectID), cachetags.Profiles(payload.ProjectID), cachetags.ProfilesByHandle)
 	return schema, nil
 }

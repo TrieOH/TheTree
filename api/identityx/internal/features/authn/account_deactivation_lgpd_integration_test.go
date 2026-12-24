@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/organizations"
@@ -36,6 +37,7 @@ type lgpdFixture struct {
 	pool      *pgxpool.Pool
 	tx        database.TxRunner
 	db        *sqlc.DB
+	audit     *audit.Log
 	tokensMgr *tokens.Manager
 	authnOps  *authn.Operations
 	actorsOps *actors.Operations
@@ -78,22 +80,24 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 		pool:      w.Pool,
 		tx:        w.Tx,
 		db:        w.DB,
+		audit:     w.Audit,
 		tokensMgr: tokensMgr,
 		authnOps: authn.New(authn.Deps{
 			DB:     w.DB,
 			Tokens: tokensMgr,
 			Tos:    tos.New(tos.Deps{DB: w.DB, Authz: w.Authz}),
+			Audit:  w.Audit,
 			Tx:     w.Tx,
 		}),
 		actorsOps: actors.New(actors.Deps{
 			DB:    w.DB,
-			Authz: w.Authz,
+			Authz: w.Authz, Audit: w.Audit,
 		}),
 		orgOps: organizations.New(organizations.Deps{
-			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
+			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
 		}),
 	}
 }
@@ -279,7 +283,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	work(t, jobs.Deps{DB: f.db, Tx: f.tx}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
+	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 

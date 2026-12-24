@@ -127,6 +127,7 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *model
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, identityEvent(models.AuditUserIdentityLinked, actor, provider))
 	return &models.LinkedIdentity{Provider: created.Provider, CreatedAt: created.CreatedAt}, nil
 }
 
@@ -139,7 +140,7 @@ func (o *Operations) UnlinkIdentity(ctx context.Context, caller *models.Identity
 	if err != nil {
 		return err
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		actor, err := o.DB.GetActorByIDForUpdate(ctx, human.ID)
 		if err != nil {
 			return err
@@ -164,6 +165,11 @@ func (o *Operations) UnlinkIdentity(ctx context.Context, caller *models.Identity
 		}
 		return o.DB.DeleteExternalIdentityByActorAndProvider(ctx, sqlc.DeleteExternalIdentityByActorAndProviderParams{ActorID: actor.ID, Provider: models.OAuthProvider(provider)})
 	})
+	if err != nil {
+		return err
+	}
+	o.Audit.Observe(ctx, identityEvent(models.AuditUserIdentityUnlinked, human, provider))
+	return nil
 }
 
 // consumeState reads a one-time state and deletes it whatever happens next,

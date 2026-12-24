@@ -38,7 +38,7 @@ func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *mode
 
 	dns := mock.Mock[domains.Resolver](mock.NewMockController(t))
 	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
-	err = recheckDomains(ctx, w.DB, dns, func() time.Time { return now })
+	err = Deps{DB: w.DB, Tx: w.Tx, Audit: w.Audit, DNS: dns}.recheckDomains(ctx, func() time.Time { return now })
 	if err != nil {
 		t.Fatalf("recheckDomains: %v", err)
 	}

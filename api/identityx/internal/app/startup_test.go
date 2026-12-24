@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
@@ -131,6 +132,42 @@ func TestStartupFindsProfilesBehindAndSweepsKeys(t *testing.T) {
 	}
 	if got.keys.Swept != 1 {
 		t.Errorf("swept = %d, want 1", got.keys.Swept)
+	}
+}
+
+func TestStartupRecordsOnlyTheSchemasItChanged(t *testing.T) {
+	ctx := context.Background()
+	w := testseed.New(t)
+	boot := func() []models.AuditEntry {
+		t.Helper()
+		got, err := loadStartup(ctx, w.Pool, time.Now())
+		mustNoErrApp(t, "loadStartup", err)
+		got.recordSchemas(audit.AsSystem(ctx), w.Audit)
+		entries, err := w.DB.ListPlatformAuditEntries(ctx, sqlc.ListPlatformAuditEntriesParams{IncludeRoutine: true, Lim: 10})
+		mustNoErrApp(t, "list", err)
+		return entries
+	}
+	// The organizations' has an older version already, the actors' is new.
+	old := profiles.OrganizationSchema()
+	old.Schema = []byte(`{"type":"object"}`)
+	_, err := w.DB.UpsertProfileSchema(ctx, old)
+	mustNoErrApp(t, "Upsert old schema", err)
+	boot()
+	got := boot()
+	if len(got) != 2 {
+		t.Fatalf("two boots with the same schemas left %d entries, want 2", len(got))
+	}
+	for i, want := range []struct{ before, after string }{
+		{"null", `{"scope": "actor", "active": true, "version": 1}`},
+		{`{"version": 1}`, `{"scope": "organization", "version": 2}`},
+	} {
+		before, after := "null", string(*got[i].After)
+		if got[i].Before != nil {
+			before = string(*got[i].Before)
+		}
+		if before != want.before || after != want.after || got[i].ActorKind != models.AuditActorSystem || got[i].ProjectID != nil {
+			t.Errorf("entry %d: %s -> %s by %s, want %s -> %s by the system", i, before, after, got[i].ActorKind, want.before, want.after)
+		}
 	}
 }
 

@@ -3,15 +3,19 @@ package app
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sync/atomic"
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/config"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
@@ -48,12 +52,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 	return func(ctx context.Context, d *backend.Deps, r chi.Router) error {
 		db := sqlc.NewDB(d.DB)
 
-		// Rotation starts one interval before a key expires, so an interval
-		// as long as the lifetime would rotate every key on every run.
-		if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
-			return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
-				cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+		err := checkRotation(cfg)
+		if err != nil {
+			return err
 		}
+
+		// Every feature records through the one audit log.
+		auditLog := audit.New(db, d.Jobs)
 
 		// The master key seals every private key and OAuth secret at rest.
 		vault, err := crypto.NewVault(cfg.EncryptionKey)
@@ -88,7 +93,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		dns := domains.NewDoH(cfg.DomainDoHURL)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns,
+			DB: db, Tx: d.Tx, ActionTokens: actionTokens, Keys: keysMgr, Email: d.Email, DNS: dns, Audit: auditLog,
 		}), jobs.Periodic(cfg.RotateKeysJobDuration)...)
 
 		loaded, err := loadStartup(ctx, d.DB, keysMgr.SweepBefore())
@@ -120,25 +125,27 @@ func Build(cfg config.Config) backend.BuildFunc {
 		schemas := profileschemas.NewStore(db)
 		schemas.Keep(loaded.orgSchema)
 		schemas.Keep(loaded.platformSchema)
+		loaded.recordSchemas(audit.AsSystem(ctx), auditLog)
 
 		authzSvc := authz.New(db)
 		sender := emails.NewSender(actionTokens, cfg.AppURL, cfg.AppName, d.Jobs)
 		tosOps := tos.New(tos.Deps{DB: db, Authz: authzSvc, Notifier: emails.NewTosNotifier(d.Jobs, cfg.AppURL, cfg.AppName)})
 		invitationsOps := invitations.New(invitations.Deps{
-			DB: db, Authz: authzSvc, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
+			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
 		ops := operations{
-			actors:  actors.New(actors.Deps{DB: db, Authz: authzSvc}),
-			apiKeys: api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc}),
+			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
+			apiKeys:  api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx}),
+			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
 				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Tos: tosOps, Invitations: invitationsOps,
-				SetupState: setupState, Tx: d.Tx, DisableLoginLimit: cfg.DisableRateLimit,
+				SetupState: setupState, Audit: auditLog, Tx: d.Tx, DisableLoginLimit: cfg.DisableRateLimit,
 			}),
-			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc}),
+			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
 			invitations:    invitationsOps,
 			notifications:  notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
-				DB: db, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps, Invitations: invitationsOps,
+				DB: db, Authz: authzSvc, Tokens: tokensMgr, Tos: tosOps, Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
 				Meta: oauth.NewRegistry(map[string]string{
 					"google": cfg.GoogleRedirectURI,
@@ -149,11 +156,15 @@ func Build(cfg config.Config) backend.BuildFunc {
 					"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
 				},
 			}),
-			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Tx: d.Tx}),
-			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: authzSvc}),
+			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Tx: d.Tx}),
+			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: authzSvc, Audit: auditLog}),
 			profiles:       profiles.New(profiles.Deps{DB: db, Schemas: schemas, Authz: authzSvc}),
-			projects:       projects.New(projects.Deps{Keys: keysMgr, DB: db, Authz: authzSvc, Tx: d.Tx, DNS: dns}),
+			projects:       projects.New(projects.Deps{Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx, DNS: dns}),
 			tos:            tosOps,
+		}
+		err = requireAudit(ops)
+		if err != nil {
+			return err
 		}
 
 		// Move the profiles behind the schemas the batch just synced.
@@ -176,9 +187,38 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
-		openapi.Mount(r, serverFrom(ops), chains)
+		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
 	}
+}
+
+// checkRotation refuses a rotation interval as long as a key's lifetime:
+// rotation starts one interval before a key expires, so every run would
+// rotate every key.
+func checkRotation(cfg config.Config) error {
+	if cfg.RotateKeysJobDuration >= cfg.KeyLifetime {
+		return fmt.Errorf("ROTATE_KEYS_JOB_DURATION (%s) must be shorter than IDENTITY_X_KEY_LIFETIME (%s)",
+			cfg.RotateKeysJobDuration, cfg.KeyLifetime)
+	}
+	return nil
+}
+
+// requireAudit fails the boot when a feature that records has no audit log:
+// a nil one records nothing, so a forgotten line in Build would lose every
+// entry of that feature without a sign.
+func requireAudit(ops operations) error {
+	v := reflect.ValueOf(ops)
+	for i := range v.NumField() {
+		feature := v.Field(i)
+		if feature.IsNil() {
+			continue
+		}
+		log := feature.Elem().FieldByName("Audit")
+		if log.IsValid() && log.IsNil() {
+			return fmt.Errorf("the %s feature has no audit log: set Audit in its Deps", v.Type().Field(i).Name)
+		}
+	}
+	return nil
 }
 
 // announceJWKSChange tells whoever caches the JWKS that the keys changed: on

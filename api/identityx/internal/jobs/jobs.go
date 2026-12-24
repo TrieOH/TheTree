@@ -9,6 +9,7 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/keys"
@@ -28,6 +29,7 @@ const (
 	CleanupBlacklist       = "cleanup_blacklist"
 	CleanupActionTokens    = "cleanup_action_tokens"
 	CleanupInvitations     = "cleanup_invitations"
+	CleanupAuditLog        = "cleanup_audit_log"
 	PurgeDeactivatedActors = "purge_deactivated_actors"
 	RotateKeys             = "keys.rotate"
 	RecheckDomains         = "domains.recheck"
@@ -45,6 +47,7 @@ type Deps struct {
 	Keys         *keys.Manager
 	Email        email.Sender
 	DNS          domains.Resolver
+	Audit        *audit.Log
 }
 
 // none is the args of a job that takes none.
@@ -55,12 +58,14 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, CleanupBlacklist, func(ctx context.Context, _ none) error { return d.DB.DeleteExpiredBlacklistEntries(ctx) })
 	libjobs.RegisterFunc(reg, CleanupActionTokens, d.cleanupActionTokens)
 	libjobs.RegisterFunc(reg, CleanupInvitations, d.cleanupInvitations)
+	libjobs.RegisterFunc(reg, CleanupAuditLog, func(ctx context.Context, _ none) error { return cleanupAuditLog(ctx, d.DB, time.Now()) })
 	libjobs.RegisterFunc(reg, PurgeDeactivatedActors, d.purgeDeactivatedActors)
 	// Boot provisions every scope's keys too; this keeps them fresh while the
 	// service stays up for longer than a key's lifetime.
 	libjobs.RegisterFunc(reg, RotateKeys, func(ctx context.Context, _ none) error { return d.Keys.EnsureAll(ctx) })
-	libjobs.RegisterFunc(reg, RecheckDomains, func(ctx context.Context, _ none) error { return recheckDomains(ctx, d.DB, d.DNS, time.Now) })
+	libjobs.RegisterFunc(reg, RecheckDomains, func(ctx context.Context, _ none) error { return d.recheckDomains(ctx, time.Now) })
 	libjobs.RegisterFunc(reg, JWKSChanged, func(context.Context, none) error { return nil })
+	libjobs.RegisterFunc(reg, audit.AppendJob, d.Audit.Append)
 	libjobs.Register(reg, d.sendAuthEmail)
 	libjobs.Register(reg, d.sendTosUpdate)
 	libjobs.Register(reg, func(ctx context.Context, args emails.SendEmailChangeArgs) error {
@@ -101,6 +106,7 @@ func Periodic(rotateKeysEvery time.Duration) []libjobs.Periodic {
 		{Job: libjobs.New(CleanupBlacklist, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupActionTokens, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(CleanupInvitations, nil), Every: CleanupInterval, RunOnStart: true},
+		{Job: libjobs.New(CleanupAuditLog, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(PurgeDeactivatedActors, nil), Every: CleanupInterval, RunOnStart: true},
 		{Job: libjobs.New(RotateKeys, nil), Every: rotateKeysEvery, RunOnStart: false},
 		{Job: libjobs.New(RecheckDomains, nil), Every: DomainRecheckInterval, RunOnStart: false},
@@ -137,10 +143,27 @@ func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 	return nil
 }
 
+// cleanupAuditLog removes the audit entries past their retention: the only
+// thing that ever deletes one.
+func cleanupAuditLog(ctx context.Context, db *sqlc.DB, now time.Time) error {
+	routineBefore, importantBefore := audit.Cutoffs(now)
+	n, err := db.DeleteExpiredAuditEntries(ctx, sqlc.DeleteExpiredAuditEntriesParams{
+		RoutineBefore: routineBefore, ImportantBefore: importantBefore,
+	})
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		telemetry.Log().InfoContext(ctx, "deleted expired audit entries", slog.Int64("count", n))
+	}
+	return nil
+}
+
 // purgeDeactivatedActors is the daily LGPD purge: it permanently deletes
 // deactivated actors past the 30-day grace window and their paused personal
 // projects.
 func (d Deps) purgeDeactivatedActors(ctx context.Context, _ none) error {
+	ctx = audit.AsSystem(ctx)
 	var ids []uuid.UUID
 	err := d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		var err error
@@ -148,11 +171,35 @@ func (d Deps) purgeDeactivatedActors(ctx context.Context, _ none) error {
 		if err != nil || len(ids) == 0 {
 			return err
 		}
-		err = d.DB.DeleteDeactivatedPersonalProjectsByOwners(ctx, ids)
+		projects, err := d.DB.DeleteDeactivatedPersonalProjectsByOwners(ctx, ids)
 		if err != nil {
 			return err
 		}
-		return d.DB.HardDeleteActorsByIDs(ctx, ids)
+		for i := range projects {
+			err = d.Audit.Record(ctx, audit.Event{
+				Action: models.AuditProjectDeleted,
+				Target: &projects[i].ID,
+				Before: audit.Fields{"name": projects[i].Name, "brand_slug": projects[i].BrandSlug, "owner_id": projects[i].OwnerID},
+			})
+			if err != nil {
+				return err
+			}
+		}
+		actors, err := d.DB.HardDeleteActorsByIDs(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for i := range actors {
+			err = d.Audit.Record(ctx, audit.Event{
+				Action:    models.AuditUserDeleted,
+				Target:    &actors[i].ID,
+				ProjectID: actors[i].ProjectID,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return err

@@ -3,6 +3,7 @@ package app
 import (
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/email_templates"
 	"IdentityX/internal/features/invitations"
@@ -20,6 +21,7 @@ import (
 type operations struct {
 	actors         *actors.Operations
 	apiKeys        *api_keys.Operations
+	auditLog       *audit_log.Operations
 	authn          *authn.Operations
 	emailTemplates *email_templates.Operations
 	invitations    *invitations.Operations
@@ -38,6 +40,7 @@ func serverFrom(ops operations) *server {
 	return newServer(
 		actors.NewHandlers(ops.actors),
 		api_keys.NewHandlers(ops.apiKeys),
+		audit_log.NewHandlers(ops.auditLog),
 		authn.NewHandlers(ops.authn),
 		email_templates.NewHandlers(ops.emailTemplates),
 		invitations.NewHandlers(ops.invitations),

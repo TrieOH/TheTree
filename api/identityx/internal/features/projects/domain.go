@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -31,7 +32,30 @@ func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, 
 	if project.Domain != nil && *project.Domain == host {
 		return project, nil
 	}
-	return o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: projectID, Domain: &host, DomainToken: new(domains.NewToken())})
+	return o.replaceDomain(ctx, models.AuditProjectDomainSet, project, &host, new(domains.NewToken()))
+}
+
+// replaceDomain sets or clears the project's domain and records it,
+// together.
+func (o *Operations) replaceDomain(ctx context.Context, action models.AuditAction, project *models.Project, domain, token *string) (*models.Project, error) {
+	var updated *models.Project
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: project.ID, Domain: domain, DomainToken: token})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action: action,
+			Target: &project.ID,
+			Before: audit.Fields{"domain": project.Domain, "verified": project.DomainVerifiedAt != nil},
+			After:  audit.Fields{"domain": domain, "verified": false},
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (o *Operations) RemoveProjectDomain(ctx context.Context, projectID uuid.UUID) error {
@@ -39,7 +63,11 @@ func (o *Operations) RemoveProjectDomain(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return err
 	}
-	_, err = o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: projectID})
+	project, err := o.DB.GetProjectByID(ctx, projectID)
+	if err != nil || project.Domain == nil {
+		return err
+	}
+	_, err = o.replaceDomain(ctx, models.AuditProjectDomainRemoved, project, nil, nil)
 	return err
 }
 
@@ -68,7 +96,14 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return nil, errors.Join(errs.ErrDomainLookupFailed, err)
 	}
+	event := audit.Event{
+		Action: models.AuditProjectDomainVerified,
+		Target: &project.ID,
+		After:  audit.Fields{"domain": domain},
+	}
 	if !domains.Proves(values, *project.DomainToken) {
+		event.Failed = true
+		o.Audit.Observe(ctx, event)
 		return nil, errs.ErrDomainNotVerified
 	}
 
@@ -87,9 +122,22 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 			if err != nil {
 				return err
 			}
+			// The other project learns that it lost the domain, not who
+			// proved it.
+			err = o.Audit.Record(audit.AsSystem(ctx), audit.Event{
+				Action: models.AuditProjectDomainUnverified,
+				Target: &holder.ID,
+				Before: audit.Fields{"domain": domain},
+			})
+			if err != nil {
+				return err
+			}
 		}
 		verified, err = o.DB.MarkProjectDomainVerified(ctx, sqlc.MarkProjectDomainVerifiedParams{ID: project.ID, Domain: &domain, Now: new(time.Now())})
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
 	if err != nil {
 		return nil, err

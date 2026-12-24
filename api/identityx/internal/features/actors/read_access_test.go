@@ -23,7 +23,7 @@ func ctxIn(projectID uuid.UUID, id uuid.UUID, typ models.ActorType, cred models.
 // A project's end users can't list each other; its backends can.
 func TestListActorsIsForBackends(t *testing.T) {
 	w := testseed.New(t)
-	ops := New(Deps{DB: w.DB, Authz: w.Authz})
+	ops := New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	project := w.AProject("acme")
 	w.Actor("user@acme.com", testseed.InProject(project.ID))
 	cases := []struct {
@@ -52,7 +52,7 @@ func TestListActorsIsForBackends(t *testing.T) {
 
 func TestEndUserReadsOnlyThemselves(t *testing.T) {
 	w := testseed.New(t)
-	ops := New(Deps{DB: w.DB, Authz: w.Authz})
+	ops := New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	project := w.AProject("acme")
 	self := w.Actor("self@acme.com", testseed.InProject(project.ID))
 	other := w.Actor("other@acme.com", testseed.InProject(project.ID))
@@ -71,7 +71,7 @@ func TestEndUserReadsOnlyThemselves(t *testing.T) {
 // Platform actors have no project, so no project route reaches them.
 func TestGetByIDRefusesPlatformActors(t *testing.T) {
 	w := testseed.New(t)
-	ops := New(Deps{DB: w.DB, Authz: w.Authz})
+	ops := New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
 	project := w.AProject("acme")
 	platform := w.Actor("someone@trieoh.com")
 	ctx := ctxIn(project.ID, uuid.New(), models.ServiceActorType, models.APIKeyCredentialType)

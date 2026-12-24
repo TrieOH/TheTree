@@ -184,9 +184,10 @@ FROM actors
 WHERE deactivated_at IS NOT NULL
   AND deactivated_at <= NOW() - INTERVAL '30 days';
 
--- name: HardDeleteActorsByIDs :exec
+-- name: HardDeleteActorsByIDs :many
 DELETE FROM actors
-WHERE id = ANY(@actor_ids::uuid[]);
+WHERE id = ANY(@actor_ids::uuid[])
+RETURNING id, project_id;
 
 -- name: ListExportExternalIdentitiesByActorID :many
 -- @returns models.ExportedExternalIdentity

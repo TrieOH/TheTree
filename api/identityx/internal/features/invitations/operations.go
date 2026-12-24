@@ -15,6 +15,7 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/sqlc"
@@ -37,6 +38,7 @@ const (
 type Deps struct {
 	DB      *sqlc.DB
 	Authz   *authz.Service
+	Audit   *audit.Log
 	Jobs    libjobs.Enqueuer
 	Tx      database.TxRunner
 	AppURL  string
@@ -300,8 +302,21 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 		return nil, err
 	}
 
+	o.Audit.Observe(ctx, invitationEvent(models.AuditInvitationCreated, created))
 	o.enqueueInvitationEmail(ctx, t, created, rawToken, caller.Sub.ID)
 	return created, nil
+}
+
+// invitationEvent is something done with an invitation. The invited email
+// isn't among the values: the entry names the invitation.
+func invitationEvent(action models.AuditAction, inv *models.Invitation) audit.Event {
+	return audit.Event{
+		Action:         action,
+		Target:         &inv.ID,
+		ProjectID:      inv.ProjectID,
+		OrganizationID: inv.OrganizationID,
+		After:          audit.Fields{"role": inv.Role},
+	}
 }
 
 // notifyInvitee puts a pending invitation among the invitee's notifications.
@@ -396,13 +411,18 @@ func (o *Operations) revoke(ctx context.Context, invitationID, targetID uuid.UUI
 	if err != nil {
 		return err
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.DB.RevokeInvitation(ctx, inv.ID)
 		if err != nil {
 			return err
 		}
 		return o.resolveNotifications(ctx, inv.TargetKind, inv.ID, models.InvitationStatusRevoked)
 	})
+	if err != nil {
+		return err
+	}
+	o.Audit.Observe(ctx, invitationEvent(models.AuditInvitationRevoked, inv))
+	return nil
 }
 
 func (o *Operations) ResendOrganizationInvitation(ctx context.Context, caller *models.Identity, in models.ResendOrganizationInvitationInput) (*models.Invitation, error) {
@@ -440,6 +460,7 @@ func (o *Operations) resend(ctx context.Context, caller *models.Identity, invita
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, invitationEvent(models.AuditInvitationResent, updated))
 	o.enqueueInvitationEmail(ctx, t, updated, rawToken, caller.Sub.ID)
 	return updated, nil
 }
@@ -504,18 +525,23 @@ func (o *Operations) accept(ctx context.Context, caller *models.Identity, inv *m
 			return nil, err
 		}
 		if inv.TargetKind == models.InvitationTargetKindProject {
-			return accepted, o.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+			err = o.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
 				ProjectID: *inv.ProjectID,
 				ActorID:   caller.Sub.ID,
 				Role:      models.ProjectRole(inv.Role),
 				Metadata:  json.RawMessage("{}"),
 			})
+		} else {
+			err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+				OrganizationID: *inv.OrganizationID,
+				ActorID:        caller.Sub.ID,
+				Role:           models.OrganizationRole(inv.Role),
+			})
 		}
-		return accepted, o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
-			OrganizationID: *inv.OrganizationID,
-			ActorID:        caller.Sub.ID,
-			Role:           models.OrganizationRole(inv.Role),
-		})
+		if err != nil {
+			return nil, err
+		}
+		return accepted, o.Audit.Record(ctx, invitationEvent(models.AuditInvitationAccepted, inv))
 	})
 }
 
@@ -524,9 +550,14 @@ func (o *Operations) DeclineInvitation(ctx context.Context, caller *models.Ident
 	if err != nil {
 		return nil, err
 	}
-	return o.respond(ctx, caller, inv, NotificationKindInvitationDeclined, func(ctx context.Context) (*models.Invitation, error) {
+	declined, err := o.respond(ctx, caller, inv, NotificationKindInvitationDeclined, func(ctx context.Context) (*models.Invitation, error) {
 		return o.DB.DeclineInvitation(ctx, inv.ID)
 	})
+	if err != nil {
+		return nil, err
+	}
+	o.Audit.Observe(ctx, invitationEvent(models.AuditInvitationDeclined, inv))
+	return declined, nil
 }
 
 // respond answers an invitation as its invitee: write records the answer, and

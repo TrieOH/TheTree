@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/setup"
@@ -25,6 +26,7 @@ import (
 // startup is what Build needs from the database before it can serve.
 type startup struct {
 	keys                   keys.Loaded
+	schemasBefore          []models.ProjectProfileSchema // the next two, before this boot wrote them
 	orgSchema              models.ProjectProfileSchema
 	orgProfilesBehind      []models.OrganizationProfile
 	platformSchema         models.ProjectProfileSchema
@@ -40,6 +42,19 @@ func (s *startup) setupState(probe func(context.Context) (bool, error)) *setup.S
 		st.MarkComplete()
 	}
 	return st
+}
+
+// recordSchemas records the embedded schemas this boot changed, if any.
+func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
+	for _, saved := range []*models.ProjectProfileSchema{&s.orgSchema, &s.platformSchema} {
+		var old *models.ProjectProfileSchema
+		for i := range s.schemasBefore {
+			if s.schemasBefore[i].Scope == saved.Scope {
+				old = &s.schemasBefore[i]
+			}
+		}
+		log.ProfileSchemaSet(ctx, old, saved)
+	}
 }
 
 // The startup batch is the first thing the database is asked, so it is what
@@ -86,6 +101,7 @@ func loadOnce(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*
 	db.QueueListProjects(b, &out.keys.Projects)
 	db.QueueListActiveCryptoKeys(b, &out.keys.Active)
 	db.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
+	db.QueueListPlatformProfileSchemas(b, &out.schemasBefore)
 	db.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
 	db.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
 	db.QueueUpsertProfileSchema(b, profiles.PlatformSchema(), &out.platformSchema)

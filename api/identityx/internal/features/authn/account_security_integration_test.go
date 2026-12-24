@@ -93,10 +93,10 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 				DB: w.DB, Authz: w.Authz,
 				Notifier: emails.NewTosNotifier(enq),
 			}),
-			Tx: w.Tx,
+			Audit: w.Audit, Tx: w.Tx,
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
 		}),
 	}
 }

@@ -17,9 +17,11 @@ import (
 	spec "IdentityX"
 	"IdentityX/errs"
 	"IdentityX/internal/app/errmap"
+	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
+	"IdentityX/internal/features/audit_log"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/oauth_providers"
 	"IdentityX/internal/features/tos"
@@ -168,18 +170,18 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	f.authnOps = authn.New(authn.Deps{
 		DB: w.DB, Tokens: tokensMgr, ActionTokens: actionTokens,
 		EmailSender: emails.NewSender(actionTokens, "https://idx.test", "IdentityX", enq),
-		Tos:         tosOps, Tx: w.Tx,
+		Tos:         tosOps, Audit: w.Audit, Tx: w.Tx,
 	})
 	f.oauthOps = oauth_providers.New(oauth_providers.Deps{
-		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Tos: tosOps,
+		DB: w.DB, Authz: w.Authz, Tokens: tokensMgr, Tos: tosOps, Audit: w.Audit,
 		Invitations: backfills, Client: resty.New(), Meta: provider.meta(), Tx: w.Tx, Vault: testseed.Vault,
 		PlatformCreds: map[string]oauth.Credentials{
 			"google": {ClientID: "plat-google", ClientSecret: "s"},
 			"github": {ClientID: "plat-github", ClientSecret: "s"},
 		},
 	})
-	actorsOps := actors.New(actors.Deps{DB: w.DB, Authz: w.Authz})
-	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz})
+	actorsOps := actors.New(actors.Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit})
+	apiKeysOps := api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
 
 	f.project = f.seedProject(t)
 	mustNoErrApp(t, "EnsureAll", keysMgr.EnsureAll(ctx))
@@ -192,8 +194,12 @@ func newUnifiedFixture(t *testing.T) *unifiedFixture {
 	chains, err := httpserver.Chains(specOps, authPrimitives(auths, w.Authz))
 	mustNoErrApp(t, "chains", err)
 	mustNoErrApp(t, "guards", httpserver.AddGuards(chains, guards(completedSetup(), w.DB, auths)...))
-	router := chi.NewRouter()
-	openapi.Mount(router, serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps}), chains)
+	// The kit's own stack, which names the client, as production runs it.
+	router, _ := httpserver.NewRouter(httpserver.Config{
+		AppName: "identityx", ClientIPHeader: "none", RateLimit: httpserver.RateLimit{Disabled: true}, KeyProject: apiKeysOps.KeyProject,
+	})
+	auditOps := audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
+	openapi.Mount(router.With(clientinfo.Middleware), serverFrom(operations{authn: f.authnOps, oauthProviders: f.oauthOps, actors: actorsOps, auditLog: auditOps, apiKeys: apiKeysOps}), chains)
 	f.router = router
 	return f
 }

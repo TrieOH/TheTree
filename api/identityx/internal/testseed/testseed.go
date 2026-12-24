@@ -5,6 +5,7 @@ package testseed
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
@@ -22,6 +24,7 @@ import (
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +38,7 @@ type World struct {
 	DB    *sqlc.DB
 	Tx    database.TxRunner
 	Authz *authz.Service
+	Audit *audit.Log
 }
 
 // New is a world on the package's migrated Postgres, empty again after the
@@ -73,8 +77,14 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	db := sqlc.NewDB(pool)
-	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db)}
+	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db), Audit: audit.New(db, noQueue{})}
 }
+
+// noQueue refuses every job: in these tests an audit entry is written
+// directly, or the test fails to find it.
+type noQueue struct{}
+
+func (noQueue) Enqueue(context.Context, jobs.Job) error { return errors.New("testseed: no job queue") }
 
 func migrations() string {
 	_, file, _, _ := runtime.Caller(0) //nolint:dogsled // only the file matters

@@ -10,7 +10,8 @@ paths:
       description: |
         Returns a complete, sanitized JSON bundle of the authenticated human
         actor's personal data (profile, external identities, organization and
-        project memberships, terms of service acceptances, and notifications).
+        project memberships, terms of service acceptances, notifications, and
+        their own audit log entries).
         Works for both platform and project-scoped human actors. Never
         includes password hashes or OAuth tokens.
       security:
@@ -189,7 +190,7 @@ components:
         path: IdentityX/models
       type: object
       description: Sanitized LGPD personal data export for the authenticated human actor.
-      required: [exported_at, actor, external_identities, organizations, projects, tos_acceptances, notifications]
+      required: [exported_at, actor, external_identities, organizations, projects, tos_acceptances, notifications, audit_log]
       properties:
         exported_at:
           type: string
@@ -220,6 +221,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExportedNotification'
+        audit_log:
+          type: array
+          description: The entries `GET /me/audit-log` lists.
+          items:
+            $ref: '../audit_log/spec.yml#/components/schemas/AuditEntry'
 
     ExportedActor:
       x-go-type: models.ExportedActor

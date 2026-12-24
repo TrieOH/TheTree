@@ -529,6 +529,13 @@ FROM project_profile_schemas
 WHERE scope = @scope
   AND project_id IS NOT DISTINCT FROM @project_id;
 
+-- name: ListPlatformProfileSchemas :many
+-- @queue
+-- The schemas of no project: the organizations' and the platform actors'.
+SELECT *
+FROM project_profile_schemas
+WHERE project_id IS NULL;
+
 -- name: UpsertProfileSchema :one
 -- @returns models.ProjectProfileSchema
 -- @queue

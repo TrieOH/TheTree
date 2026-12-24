@@ -2,6 +2,7 @@ package actors
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
@@ -18,6 +19,7 @@ import (
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
+	Audit *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -50,13 +52,23 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, errs.ErrPasswordOnlyForHumans
 	}
 
-	return o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+	created, err := o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  payload.ProjectID,
 		AuthMethod: payload.AuthMethod,
 		Email:      payload.Email,
 		Type:       payload.Type,
 		VerifiedAt: new(time.Now()),
 	})
+	if err != nil {
+		return nil, err
+	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action:    models.AuditUserCreated,
+		Target:    &created.ID,
+		ProjectID: created.ProjectID,
+		After:     audit.Fields{"type": created.Type, "method": created.AuthMethod},
+	})
+	return created, nil
 }
 
 func (o *Operations) GetActorByEmail(ctx context.Context, caller *models.Identity, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
@@ -161,6 +173,11 @@ func (o *Operations) GetMyDataExport(ctx context.Context, caller *models.Identit
 		return nil, err
 	}
 
+	auditLog, err := o.DB.ExportUserAuditEntries(ctx, actor.ID)
+	if err != nil {
+		return nil, err
+	}
+
 	return &models.AccountDataExport{
 		ExportedAt: time.Now().UTC(),
 		Actor: models.ExportedActor{
@@ -181,5 +198,6 @@ func (o *Operations) GetMyDataExport(ctx context.Context, caller *models.Identit
 		Projects:           projs,
 		TosAcceptances:     tosAcceptances,
 		Notifications:      notifs,
+		AuditLog:           auditLog,
 	}, nil
 }

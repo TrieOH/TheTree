@@ -16,7 +16,7 @@ import (
 var testSecret = []byte("test-hmac-secret")
 
 func opsOn(w *testseed.World) *Operations {
-	return New(Deps{HmacSecret: testSecret, DB: w.DB, Authz: w.Authz})
+	return New(Deps{HmacSecret: testSecret, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
 }
 
 func generate(t *testing.T, secret []byte) *apikeys.GeneratedAPIKey {

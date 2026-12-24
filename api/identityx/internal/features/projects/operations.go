@@ -2,6 +2,7 @@ package projects
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
@@ -24,6 +25,7 @@ type Deps struct {
 	Keys  *keys.Manager
 	DB    *sqlc.DB
 	Authz *authz.Service
+	Audit *audit.Log
 	Tx    database.TxRunner
 	DNS   domains.Resolver
 }
@@ -89,6 +91,18 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 			return err
 		}
 
+		err = o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditProjectCreated,
+			Target: &created.ID,
+			After: audit.Fields{
+				"name": created.Name, "brand_slug": created.BrandSlug,
+				"domain": created.Domain, "owner_id": created.OwnerID,
+			},
+		})
+		if err != nil {
+			return err
+		}
+
 		// An organization's members reach its projects through their
 		// organization role, so only a project of one's own gets a row.
 		if created.OrganizationID != nil {
@@ -123,10 +137,20 @@ func (o *Operations) UpdateProject(ctx context.Context, in models.UpdateProjectI
 	if err != nil {
 		return nil, err
 	}
+	before, err := o.DB.GetProjectByID(ctx, in.ProjectID)
+	if err != nil {
+		return nil, err
+	}
 	updated, err := o.DB.UpdateProject(ctx, sqlc.UpdateProjectParams{ID: in.ProjectID, Name: in.Name, LogoUrl: in.LogoURL})
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action: models.AuditProjectUpdated,
+		Target: &updated.ID,
+		Before: audit.Fields{"name": before.Name, "logo_url": before.LogoURL},
+		After:  audit.Fields{"name": updated.Name, "logo_url": updated.LogoURL},
+	})
 	if updated.OrganizationID != nil {
 		httpcache.Purge(ctx, cachetags.Org(*updated.OrganizationID))
 	}
@@ -263,7 +287,23 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Ide
 		}
 	}
 
-	return o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: actor.ID, ProjectID: payload.ProjectID})
+	return o.removeMember(ctx, models.AuditProjectMemberRemoved, member)
+}
+
+// removeMember takes the member's role away and records it, together.
+func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.ProjectMember) error {
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: member.ActorID, ProjectID: member.ProjectID})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:    action,
+			Target:    &member.ActorID,
+			ProjectID: &member.ProjectID,
+			Before:    audit.Fields{"role": member.Role},
+		})
+	})
 }
 
 func validateProjectRole(role models.ProjectRole) error {
@@ -313,7 +353,25 @@ func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models
 		}
 	}
 
-	return o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: in.Role, ProjectID: in.ProjectID, ActorID: in.ActorID})
+	var updated *models.ProjectMember
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: in.Role, ProjectID: in.ProjectID, ActorID: in.ActorID})
+		if err != nil || in.Role == member.Role {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:    models.AuditProjectMemberRoleChanged,
+			Target:    &in.ActorID,
+			ProjectID: &in.ProjectID,
+			Before:    audit.Fields{"role": member.Role},
+			After:     audit.Fields{"role": in.Role},
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, projectID uuid.UUID) error {
@@ -330,7 +388,7 @@ func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, 
 		return errs.ErrOwnerCannotLeaveProject
 	}
 
-	_, err = o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: caller.Sub.ID, ProjectID: projectID})
+	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: caller.Sub.ID, ProjectID: projectID})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
@@ -338,7 +396,7 @@ func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, 
 		return errs.ErrNotDirectProjectMember
 	}
 
-	return o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: caller.Sub.ID, ProjectID: projectID})
+	return o.removeMember(ctx, models.AuditProjectMemberLeft, member)
 }
 
 func (o *Operations) TransferProject(ctx context.Context, caller *models.Identity, in models.TransferProjectInput) (*models.Project, error) {
@@ -376,6 +434,19 @@ func (o *Operations) TransferProject(ctx context.Context, caller *models.Identit
 	return o.transferProjectToActor(ctx, project, *in.TargetActorID)
 }
 
+// recordTransfer records the project's new owner. The entry belongs to the
+// organization the project leaves, if any; the one it joins sees it as part
+// of the project.
+func (o *Operations) recordTransfer(ctx context.Context, before, after *models.Project) error {
+	return o.Audit.Record(ctx, audit.Event{
+		Action:         models.AuditProjectTransferred,
+		Target:         &before.ID,
+		OrganizationID: before.OrganizationID,
+		Before:         audit.Fields{"owner_id": before.OwnerID, "organization_id": before.OrganizationID},
+		After:          audit.Fields{"owner_id": after.OwnerID, "organization_id": after.OrganizationID},
+	})
+}
+
 func (o *Operations) transferProjectToOrg(ctx context.Context, project *models.Project, targetOrgID uuid.UUID) (*models.Project, error) {
 	if project.OrganizationID != nil && *project.OrganizationID == targetOrgID {
 		return nil, errs.ErrInvalidTransferTarget
@@ -397,7 +468,11 @@ func (o *Operations) transferProjectToOrg(ctx context.Context, project *models.P
 		if err != nil {
 			return err
 		}
-		return o.DB.RemoveProjectMembersInOrganization(ctx, sqlc.RemoveProjectMembersInOrganizationParams{ProjectID: project.ID, OrganizationID: targetOrgID})
+		err = o.DB.RemoveProjectMembersInOrganization(ctx, sqlc.RemoveProjectMembersInOrganizationParams{ProjectID: project.ID, OrganizationID: targetOrgID})
+		if err != nil {
+			return err
+		}
+		return o.recordTransfer(ctx, project, updated)
 	})
 	if err != nil {
 		return nil, err
@@ -449,7 +524,7 @@ func (o *Operations) transferProjectToActor(ctx context.Context, project *models
 				return err
 			}
 		}
-		return nil
+		return o.recordTransfer(ctx, project, updated)
 	})
 	if err != nil {
 		return nil, err
@@ -475,7 +550,17 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 		return libauthz.ErrInsufficientRole
 	}
 
-	err = o.DB.SoftDeleteProject(ctx, projectID)
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.DB.SoftDeleteProject(ctx, projectID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditProjectDeleted,
+			Target: &project.ID,
+			Before: audit.Fields{"name": project.Name, "brand_slug": project.BrandSlug, "owner_id": project.OwnerID},
+		})
+	})
 	if err != nil {
 		return err
 	}

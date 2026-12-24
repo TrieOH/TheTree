@@ -20,6 +20,10 @@ overrides:
       - { column: "actor_external_identities.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
       - { column: "actors.auth_method", go_type: { import: "IdentityX/models", type: "AuthMethod" } }
       - { column: "actors.type", go_type: { import: "IdentityX/models", type: "ActorType" } }
+      - { column: "audit_log.action", go_type: { import: "IdentityX/models", type: "AuditAction" } }
+      - { column: "audit_log.actor_kind", go_type: { import: "IdentityX/models", type: "AuditActorKind" } }
+      - { column: "audit_log.outcome", go_type: { import: "IdentityX/models", type: "AuditOutcome" } }
+      - { column: "audit_log.target_type", go_type: { import: "IdentityX/models", type: "AuditTargetType" } }
       - { column: "blacklist_entries.type", go_type: { import: "IdentityX/models", type: "BlacklistEntryType" } }
       - { column: "crypto_keys.status", go_type: { import: "IdentityX/models", type: "CryptoKeyStatus" } }
       - { column: "crypto_keys.type", go_type: { import: "IdentityX/models", type: "CryptoKeyType" } }

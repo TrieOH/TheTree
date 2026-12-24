@@ -34,8 +34,8 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 	ops := projects.New(projects.Deps{
 		DB:    w.DB,
 		Keys:  keysMgr,
-		Authz: w.Authz,
-		Tx:    w.Tx,
+		Authz: w.Authz, Audit: w.Audit,
+		Tx: w.Tx,
 	})
 
 	// org owner (platform actor) with a member row, so CheckOrg admits them
