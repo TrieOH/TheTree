@@ -178,7 +178,11 @@ One of the five Go APIs. Each is its own process.
 _Avoid_: service, microservice
 
 **Feature**:
-One slice of a backend, like `intents`. It's a folder in `internal/features/` with its routes in `spec.yml`, plus `handlers.go`, `repo.go` and `operations.go`, all in one package.
+One slice of a backend, like `intents`. It's a folder in `internal/features/` with its routes in `spec.yml`, plus its operations and generated handlers, all in one package.
+
+**Generated DB**:
+`sqlc.DB`, a backend's queries as Go methods, which `just gen` writes from `db/queries`. It joins the context's transaction and returns models and named errors.
+_Avoid_: repo, repository
 
 **Named error**:
 A Go error for something a caller did wrong, like `errs.ErrProjectNotFound`. Code returns it and never picks an HTTP status. One mapper per backend turns it into a problem.
@@ -205,7 +209,7 @@ The front door of each API's Worker. It answers CORS and runs purges, and isn't 
 The TypeScript client generated from each backend's spec. It's plain functions, with no React or Solid in it.
 
 **Adapter**:
-The concrete thing behind an interface, like the MercadoPago provider or a SQL repo.
+The concrete thing behind an interface, like the MercadoPago provider.
 
 ## Releases
 

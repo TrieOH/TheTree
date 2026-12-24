@@ -73,7 +73,7 @@ Leave out what's answered before the handler runs. The spec already knows it, an
 - `validation`, when the operation takes parameters or a body
 - what its security schemes and `x-scope` answer, from `x-before-handler` in `api-spec.yml`
 
-`just gen` then checks each list against the code (`problemgen check`). It follows the errors each handler can return, through the operations, the repos and the database, and fails when the two disagree:
+`just gen` then checks each list against the code (`problemgen check`). It follows the errors each handler can return, through the operations and the database, and fails when the two disagree:
 
 - the handler can return a problem the list leaves out
 - the list names a problem nothing in the handler returns
@@ -119,16 +119,23 @@ The mapper answers generated typed errors on its own. Only an error the spec can
 
 ## Database errors
 
-Repos don't build errors themselves. Each one holds a `database.ErrorHandler` made with its not-found error:
+Operations don't build these errors themselves. The SQL file says what a missing row means, and the generated `sqlc.DB` returns it:
 
-```go
-// api/informd/internal/features/steps/repo.go
-dbe: database.NewErrorHandler(errs.ErrStepNotFound),
+```sql
+-- api/informd/db/queries/steps.sql
+-- @not_found ErrStepNotFound
+
+-- name: GetStepInForm :one
+SELECT * FROM steps
+WHERE id = @id
+  AND form_id = @form_id;
 ```
 
-It handles a driver error like this:
+At the top of a file, an annotation covers every query in it. Under one query's `-- name` line, it covers only that query. `just ts help queries` lists them all.
 
-- **No rows** becomes the resource's not-found error, which is answered as `not-found` with the error's text.
+The DB handles a driver error like this:
+
+- **No rows** becomes the `@not_found` error, which is answered as `not-found` with the error's text. With `@optional`, a missing row is a `nil` result and no error.
 - **A violated constraint** becomes the named error the spec declares it with. The problem lists it under `constraints`, and `just gen` writes the map `problems.Constraints()`:
 
   ```yaml
@@ -137,12 +144,14 @@ It handles a driver error like this:
   constraints: [uniq_form_name_per_namespace]
   ```
 
-  An error under `x-shared-errors` takes the same list, written as `{detail: ..., constraints: [...]}`.
+  An error under `x-shared-errors` takes the same list, written as `{detail: ..., constraints: [...]}`. When one query breaks the constraint for another reason, it names its own error: `-- @conflict uniq_form_name_per_namespace=ErrOther`.
 
 - **A constraint the spec doesn't name** is answered as a 500. The boot logs a warning when the map and the schema drift apart, and `TestConstraintsMatchSchema` fails before a deploy.
 - **Anything else** is returned as it is, and answered as a 500.
 
 So name every constraint in a migration, and list it in the spec with the error it means.
+
+`just gen` fails when an annotation names an error no problem declares, or a constraint no migration has.
 
 Errors that only say "this resource doesn't exist" don't need a problem of their own. List them under `x-shared-errors` in the backend's `problems.yml`, and they're answered with the shared `not-found`:
 

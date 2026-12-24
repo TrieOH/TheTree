@@ -34,7 +34,6 @@ Every API has the same layout. Using `api/identityx`:
 | `internal/features/<name>/` | One folder per feature, such as `projects` or `api_keys` |
 | `db/migrations/`, `db/queries/` | SQL. sqlc turns the queries into Go. |
 | `models/` | Go types the features share |
-| `ports/` | Interfaces a feature uses to reach another feature's data |
 | `errs/` | Named errors, each mapped to an HTTP problem |
 | `cloudflare/` | The Worker that runs this API in production |
 | `Dockerfile` | The image built from source, for compose and local runs. Releases ship `api/Dockerfile.release` instead, with the binary the deploy's checks tested. |
@@ -44,9 +43,10 @@ A feature folder, using `internal/features/projects`:
 | File | What it is |
 | --- | --- |
 | `spec.yml` | The routes this feature serves, and the types and errors only it uses |
-| `handlers.go` | HTTP in and out |
-| `repo.go` | Database calls |
-| `operations.go` | The logic: `Deps`, `Operations`, `New` and every operation |
+| `handlers.gen.go` | HTTP in and out, generated |
+| `operations.go` | The logic: `Deps`, `Operations`, `New` and every operation. It calls the queries on the generated `sqlc.DB`. |
+
+Payssage still has a `ports/` folder and a `repo.go` in each feature, between the operations and the queries, until its rework lands.
 
 To find the code for a route, find the route in a feature's `spec.yml`. The handler and the operation are right next to it.
 
