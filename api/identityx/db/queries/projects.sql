@@ -164,9 +164,3 @@ DELETE FROM projects
 WHERE owner_id = ANY(@actor_ids::uuid[])
   AND organization_id IS NULL
   AND deactivated_at IS NOT NULL;
-
--- name: GetProjectServiceAccount :one
--- @not_found ErrActorNotFound
-SELECT * FROM actors
-WHERE project_id = @project_id
-  AND type = 'service';

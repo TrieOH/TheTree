@@ -5,11 +5,6 @@ INSERT INTO api_keys (subject_id, project_id, name, display_prefix, key_hash, cr
 VALUES (@subject_id, @project_id, @name, @display_prefix, @key_hash, @created_by, @expires_at)
 RETURNING *;
 
--- name: GetActorApiKeys :many
-SELECT *
-FROM api_keys
-WHERE subject_id = @subject_id;
-
 -- name: ListProjectApiKeys :many
 SELECT ak.*
 FROM api_keys ak
@@ -26,12 +21,6 @@ WHERE ak.id = @id
   AND a.id = ak.subject_id
   AND (ak.project_id = @project_id OR a.project_id = @project_id)
 RETURNING ak.*;
-
--- name: GetApiKeyByPrefix :one
-SELECT *
-FROM api_keys
-WHERE display_prefix = @display_prefix
-  AND revoked_at IS NULL;
 
 -- name: GetApiKeyWithActorByPrefix :one
 -- What authenticating with a key takes: the key, and the actor it acts as.
@@ -56,9 +45,3 @@ WHERE ak.display_prefix = @display_prefix
   AND a.deactivated_at IS NULL
   AND (ak.project_id IS NULL OR (p_ak.deleted_at IS NULL AND p_ak.deactivated_at IS NULL))
   AND (a.project_id IS NULL OR (p_a.deleted_at IS NULL AND p_a.deactivated_at IS NULL));
-
--- name: SetApiKeyLastUsedAtByPrefix :exec
-UPDATE api_keys
-SET
-    last_used_at = NOW()
-WHERE display_prefix = @display_prefix;

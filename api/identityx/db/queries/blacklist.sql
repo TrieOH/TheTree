@@ -30,17 +30,6 @@ VALUES (
 ON CONFLICT (type, target, project_id) DO UPDATE
 SET created_at = NOW(), reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at;
 
--- name: GetBlacklistEntryByTarget :one
-SELECT * FROM blacklist_entries
-WHERE target = @target
-  AND (expires_at IS NULL OR expires_at > NOW());
-
--- name: GetBlacklistEntryByTargetAndType :one
-SELECT * FROM blacklist_entries
-WHERE target = @target
-  AND type = @type
-  AND (expires_at IS NULL OR expires_at > NOW());
-
 -- name: ListActiveBlacklistEntriesForVerify :many
 -- Checks token jti(s) and the actor's session-end entry in one index scan on
 -- idx_blacklist_entries_target; the caller matches each row's (type, target).

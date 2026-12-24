@@ -28,7 +28,7 @@ func TestAppendReportsWhetherItAddedTheEntry(t *testing.T) {
 func TestPutRestartsAnExistingEntry(t *testing.T) {
 	w := testseed.New(t)
 	ctx := context.Background()
-	put := func() *models.BlacklistEntry {
+	put := func() time.Time {
 		t.Helper()
 		err := w.DB.PutBlacklistEntry(ctx, sqlc.PutBlacklistEntryParams{
 			Type: models.BlacklistEntryTypeActor, Target: "actor-1", ExpiresAt: new(time.Now().Add(time.Hour)),
@@ -36,19 +36,13 @@ func TestPutRestartsAnExistingEntry(t *testing.T) {
 		if err != nil {
 			t.Fatalf("put: %v", err)
 		}
-		entry, err := w.DB.GetBlacklistEntryByTargetAndType(ctx, sqlc.GetBlacklistEntryByTargetAndTypeParams{
-			Target: "actor-1", Type: models.BlacklistEntryTypeActor,
-		})
-		if err != nil {
-			t.Fatalf("read: %v", err)
-		}
-		return entry
+		return testseed.Read[time.Time](w, "SELECT created_at FROM blacklist_entries WHERE target = 'actor-1'")
 	}
 
 	first := put()
 	time.Sleep(20 * time.Millisecond)
 	second := put()
-	if !second.CreatedAt.After(first.CreatedAt) {
-		t.Fatalf("want created_at moved forward, got %v then %v", first.CreatedAt, second.CreatedAt)
+	if !second.After(first) {
+		t.Fatalf("want created_at moved forward, got %v then %v", first, second)
 	}
 }

@@ -1,14 +1,5 @@
 -- @not_found ErrCryptoKeyNotFound
 
--- name: HasActiveCryptoKey :one
-SELECT EXISTS(
-    SELECT 1
-    FROM crypto_keys
-    WHERE type = @type
-      AND status = 'active'
-      AND (project_id = @project_id OR (project_id IS NULL AND @project_id IS NULL))
-);
-
 -- name: CreateCryptoKey :one
 INSERT INTO crypto_keys (project_id, type, status, public_key, encrypted_private_key, algorithm, expires_at) VALUES (
     @project_id,

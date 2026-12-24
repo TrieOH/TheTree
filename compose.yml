@@ -225,7 +225,6 @@ services:
     environment:
       - APP_NAME
       - API_URL
-      - APP_URL
       - CORS_ALLOWED_ORIGINS
       - CORS_ALLOWED_HEADERS
       - DEBUG_MODE

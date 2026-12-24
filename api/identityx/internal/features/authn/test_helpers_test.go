@@ -2,7 +2,6 @@ package authn
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 	"uuid"
@@ -13,8 +12,6 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"lib/crypto"
-
-	"github.com/TrieOH/ts/kit/database"
 
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
@@ -83,16 +80,8 @@ func (f *fixture) mint(t *testing.T, actor *models.Actor, purpose models.ActionT
 // weren't.
 func (f *fixture) sessionsEnded(t *testing.T, actor *models.Actor) *string {
 	t.Helper()
-	entry, err := f.DB.GetBlacklistEntryByTargetAndType(context.Background(), sqlc.GetBlacklistEntryByTargetAndTypeParams{
-		Target: actor.ID.String(), Type: models.BlacklistEntryTypeActor,
-	})
-	if errors.Is(err, database.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		t.Fatalf("read blacklist: %v", err)
-	}
-	return entry.Reason
+	return testseed.Read[*string](f.World, `SELECT max(coalesce(reason, '')) FROM blacklist_entries
+		WHERE target = $1 AND type = 'actor' AND (expires_at IS NULL OR expires_at > now())`, actor.ID.String())
 }
 
 // notHuman is signed in as something that isn't a person.

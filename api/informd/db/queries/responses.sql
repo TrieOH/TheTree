@@ -20,10 +20,6 @@ SET finished_at = NOW()
 WHERE id = @id
   AND finished_at IS NULL;
 
--- name: GetResponseByID :one
-SELECT * FROM responses
-WHERE id = @id;
-
 -- name: ListResponsesByForm :many
 SELECT * FROM responses
 WHERE form_id = @form_id

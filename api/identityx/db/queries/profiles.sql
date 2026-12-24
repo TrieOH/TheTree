@@ -472,12 +472,6 @@ JOIN actors a ON a.id = p.actor_id
 WHERE p.outdated = true AND a.project_id IS NOT DISTINCT FROM @project_id
 ORDER BY p.updated_at DESC;
 
--- name: GetOrganizationProfile :one
--- @returns models.OrganizationProfile
-SELECT *
-FROM profiles
-WHERE organization_id = @organization_id;
-
 -- name: UpdateOrganizationProfile :one
 -- @returns models.OrganizationProfile
 UPDATE profiles

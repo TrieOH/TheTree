@@ -8,7 +8,6 @@ import (
 	"uuid"
 
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -44,10 +43,14 @@ func seedOrg(t *testing.T, db *sqlc.DB, ownerID uuid.UUID, name, slug string, vi
 func newProfilesFixture(t *testing.T) (*sqlc.DB, *profiles.Operations) {
 	t.Helper()
 	w := testseed.New(t)
-	ops := profiles.New(profiles.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz,
-	})
+	ops, _ := testOps(w)
 	return w.DB, ops
+}
+
+// orgProfile is an organization's profile as the database has it.
+func orgProfile(w *testseed.World, orgID uuid.UUID) (profile string, version int, outdated bool) {
+	of := func(column string) string { return "SELECT " + column + " FROM profiles WHERE organization_id = $1" }
+	return testseed.Read[string](w, of("profile::text"), orgID), testseed.Read[int](w, of("schema_version"), orgID), testseed.Read[bool](w, of("outdated"), orgID)
 }
 
 // syncOrgSchema does what startup does with the organization schema.
@@ -67,7 +70,9 @@ func syncOrgSchema(ctx context.Context, db *sqlc.DB, ops *profiles.Operations, s
 
 func TestSyncOrganizationSchemaAndAutoMigrationRealDB(t *testing.T) {
 	ctx := context.Background()
-	r, ops := newProfilesFixture(t)
+	w := testseed.New(t)
+	r := w.DB
+	ops, _ := testOps(w)
 
 	// Upsert a platform actor schema first to prove ('actor', NULL) and ('organization', NULL) coexist.
 	_, err := r.UpsertProfileSchema(ctx, sqlc.UpsertProfileSchemaParams{
@@ -113,14 +118,14 @@ func TestSyncOrganizationSchemaAndAutoMigrationRealDB(t *testing.T) {
 	}
 
 	t.Run("v2 prunes removed field and bumps valid profiles", func(t *testing.T) {
-		assertSyncV2PrunesAndBumps(ctx, t, r, ops, orgPrune.ID, orgValid.ID)
+		assertSyncV2PrunesAndBumps(ctx, t, w, ops, orgPrune.ID, orgValid.ID)
 	})
 	t.Run("v3 with new required field flags profiles outdated", func(t *testing.T) {
-		assertSyncV3FlagsOutdated(ctx, t, r, ops, orgValid.ID)
+		assertSyncV3FlagsOutdated(ctx, t, w, ops, orgValid.ID)
 	})
 }
 
-func assertSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, db *sqlc.DB, ops *profiles.Operations, orgPruneID, orgValidID uuid.UUID) {
+func assertSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, orgPruneID, orgValidID uuid.UUID) {
 	t.Helper()
 	v2Schema := json.RawMessage(`{
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -128,29 +133,29 @@ func assertSyncV2PrunesAndBumps(ctx context.Context, t *testing.T, db *sqlc.DB, 
 		"additionalProperties": false,
 		"properties": {"description": {"type": "string", "maxLength": 500}}
 	}`)
-	err := syncOrgSchema(ctx, db, ops, v2Schema)
+	err := syncOrgSchema(ctx, w.DB, ops, v2Schema)
 	if err != nil {
 		t.Fatalf("sync v2: %v", err)
 	}
-	gotPrune, err := db.GetOrganizationProfile(ctx, &orgPruneID)
-	if err != nil || gotPrune.SchemaVersion != 2 || gotPrune.Outdated {
-		t.Fatalf("orgPrune want v2 outdated=false, got %+v err=%v", gotPrune, err)
+	pruned, version, outdated := orgProfile(w, orgPruneID)
+	if version != 2 || outdated {
+		t.Fatalf("orgPrune want v2 outdated=false, got v%d outdated=%v", version, outdated)
 	}
 	var doc map[string]any
-	err = json.Unmarshal(gotPrune.Profile, &doc)
+	err = json.Unmarshal([]byte(pruned), &doc)
 	if err != nil {
 		t.Fatalf("unmarshal pruned doc: %v", err)
 	}
 	if _, hasLoc := doc["location"]; hasLoc || doc["description"] != "hello" {
-		t.Fatalf("unexpected pruned doc: %s", gotPrune.Profile)
+		t.Fatalf("unexpected pruned doc: %s", pruned)
 	}
-	gotValid, err := db.GetOrganizationProfile(ctx, &orgValidID)
-	if err != nil || gotValid.SchemaVersion != 2 || gotValid.Outdated {
-		t.Fatalf("orgValid want v2 outdated=false, got %+v err=%v", gotValid, err)
+	_, version, outdated = orgProfile(w, orgValidID)
+	if version != 2 || outdated {
+		t.Fatalf("orgValid want v2 outdated=false, got v%d outdated=%v", version, outdated)
 	}
 }
 
-func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, db *sqlc.DB, ops *profiles.Operations, orgValidID uuid.UUID) {
+func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, w *testseed.World, ops *profiles.Operations, orgValidID uuid.UUID) {
 	t.Helper()
 	v3Schema := json.RawMessage(`{
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -162,13 +167,13 @@ func assertSyncV3FlagsOutdated(ctx context.Context, t *testing.T, db *sqlc.DB, o
 			"website": {"type": "string", "format": "uri"}
 		}
 	}`)
-	err := syncOrgSchema(ctx, db, ops, v3Schema)
+	err := syncOrgSchema(ctx, w.DB, ops, v3Schema)
 	if err != nil {
 		t.Fatalf("sync v3: %v", err)
 	}
-	gotOutdated, err := db.GetOrganizationProfile(ctx, &orgValidID)
-	if err != nil || gotOutdated.SchemaVersion != 2 || !gotOutdated.Outdated {
-		t.Fatalf("orgValid after v3 want v2 outdated=true, got %+v err=%v", gotOutdated, err)
+	_, version, outdated := orgProfile(w, orgValidID)
+	if version != 2 || !outdated {
+		t.Fatalf("orgValid after v3 want v2 outdated=true, got v%d outdated=%v", version, outdated)
 	}
 }
 

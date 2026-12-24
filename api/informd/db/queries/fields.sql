@@ -5,10 +5,6 @@ INSERT INTO fields (step_id, key, title, description, position_hint, required, t
 VALUES (@step_id, @key, @title, @description, @position_hint, @required, @type, @placeholder, @default_value, @config)
 RETURNING *;
 
--- name: GetFieldByID :one
-SELECT * FROM fields
-WHERE id = $1;
-
 -- name: GetFieldInStep :one
 SELECT f.* FROM fields f
 INNER JOIN steps s ON f.step_id = s.id
@@ -63,7 +59,3 @@ SET behaviour  = @behaviour,
     options    = @options
 WHERE field_id = @field_id
 RETURNING *;
-
--- name: DeleteFieldSelectConfig :exec
-DELETE FROM field_select_config
-WHERE field_id = $1;

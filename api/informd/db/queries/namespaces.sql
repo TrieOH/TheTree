@@ -10,11 +10,6 @@ SELECT *
 FROM namespaces
 WHERE id = $1;
 
--- name: GetNamespaceByName :one
-SELECT *
-FROM namespaces
-WHERE owner_id = $1 AND name = $2;
-
 -- name: AddNamespaceMember :exec
 INSERT INTO namespace_members (user_id, namespace_id, role, added_at, added_by)
 VALUES ($1, $2, $3, $4, $5);
