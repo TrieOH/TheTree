@@ -3,8 +3,8 @@ package api_keys
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +13,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/cache"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
@@ -21,37 +22,50 @@ import (
 
 type Deps struct {
 	HmacSecret []byte
-	Actors     ports.ActorRepo
-	APIKeys    ports.APIKeysRepo
-	Projects   ports.ProjectRepo
+	DB         *sqlc.DB
 	Authz      *authz.Service
 }
 
-type Operations struct{ Deps }
+const (
+	// verifiedTTL bounds how long a key can still work after another instance
+	// revoked it, or after its actor or project was deactivated.
+	verifiedTTL  = 30 * time.Second
+	verifiedSize = 1024
+)
 
-func New(d Deps) *Operations { return &Operations{Deps: d} }
+type Operations struct {
+	Deps
+
+	// verified are the keys looked up lately, by prefix: every request made
+	// with one needs it.
+	verified *cache.Cache[string, sqlc.GetApiKeyWithActorByPrefixRow]
+}
+
+func New(d Deps) *Operations {
+	return &Operations{Deps: d, verified: cache.New[string, sqlc.GetApiKeyWithActorByPrefixRow](verifiedSize, verifiedTTL)}
+}
 
 func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.Identity, error) {
-	apiKey, actor, err := o.verify(ctx, rawKey)
+	key, err := o.verify(ctx, rawKey)
 	if err != nil {
 		return nil, err
 	}
 
-	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", apiKey.DisplayPrefix))
+	telemetry.Log().DebugContext(ctx, "api key authenticated", slog.String("prefix", key.DisplayPrefix))
 	return &models.Identity{
 		Sub: models.Subject{
-			ID:        actor.ID,
-			ProjectID: actor.ProjectID,
-			Email:     actor.Email,
-			Type:      actor.Type,
-			Metadata:  actor.Metadata,
+			ID:        key.ActorID,
+			ProjectID: key.ActorProjectID,
+			Email:     key.ActorEmail,
+			Type:      key.ActorType,
+			Metadata:  key.ActorMetadata,
 		},
 		Cred: models.Credential{
-			ID:   &apiKey.ID,
+			ID:   &key.ID,
 			Type: models.APIKeyCredentialType,
 			Raw:  rawKey,
 		},
-		HasPassword: actor.PasswordHash != nil,
+		HasPassword: key.ActorHasPassword,
 	}, nil
 }
 
@@ -59,13 +73,13 @@ func (o *Operations) Authenticate(ctx context.Context, rawKey string) (*models.I
 // key isn't valid. That project's server may name its users' IPs for rate
 // limits (httpserver.KeyProject).
 func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, bool) {
-	apiKey, actor, err := o.verify(ctx, rawKey)
+	key, err := o.verify(ctx, rawKey)
 	if err != nil {
 		return "", false // verify logged it
 	}
-	project := apiKey.ProjectID
+	project := key.ProjectID
 	if project == nil {
-		project = actor.ProjectID // a key from before api_keys.project_id
+		project = key.ActorProjectID // a key from before api_keys.project_id
 	}
 	if project == nil {
 		return "", false
@@ -75,47 +89,77 @@ func (o *Operations) KeyProject(ctx context.Context, rawKey string) (string, boo
 
 // verify finds the row and actor of a raw key, and refuses one that is
 // malformed, unknown, revoked or expired.
-func (o *Operations) verify(ctx context.Context, rawKey string) (*models.APIKey, *models.Actor, error) {
-	key, err := apikeys.ParseAPIKey(rawKey)
+func (o *Operations) verify(ctx context.Context, rawKey string) (*sqlc.GetApiKeyWithActorByPrefixRow, error) {
+	parsed, err := apikeys.ParseAPIKey(rawKey)
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "api key parse failed", telemetry.Err(err))
-		return nil, nil, errs.ErrInvalidAPIKey
+		return nil, errs.ErrInvalidAPIKey
 	}
 
-	apiKey, actor, err := o.APIKeys.GetWithActorByPrefix(ctx, key.DisplayPrefix)
+	key, err := o.verified.Get(ctx, parsed.DisplayPrefix, func(ctx context.Context) (sqlc.GetApiKeyWithActorByPrefixRow, error) {
+		row, err := o.DB.GetApiKeyWithActorByPrefix(ctx, parsed.DisplayPrefix)
+		if err != nil {
+			return sqlc.GetApiKeyWithActorByPrefixRow{}, err
+		}
+		return *row, nil
+	})
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
-			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
-			return nil, nil, errs.ErrInvalidAPIKey
+			telemetry.Log().WarnContext(ctx, "api key lookup failed", slog.String("prefix", parsed.DisplayPrefix), telemetry.Err(err))
+			return nil, errs.ErrInvalidAPIKey
 		}
-		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", key.DisplayPrefix), telemetry.Err(err))
-		return nil, nil, err
+		telemetry.Log().ErrorContext(ctx, "api key lookup error", slog.String("prefix", parsed.DisplayPrefix), telemetry.Err(err))
+		return nil, err
 	}
 
-	if !apikeys.VerifyAPIKey(rawKey, apiKey.KeyHash, o.HmacSecret) {
-		telemetry.Log().WarnContext(ctx, "api key hmac mismatch", slog.String("prefix", key.DisplayPrefix))
-		return nil, nil, errs.ErrInvalidAPIKey
+	if !apikeys.VerifyAPIKey(rawKey, key.KeyHash, o.HmacSecret) {
+		telemetry.Log().WarnContext(ctx, "api key hmac mismatch", slog.String("prefix", parsed.DisplayPrefix))
+		return nil, errs.ErrInvalidAPIKey
 	}
 
-	if apiKey.ExpiresAt != nil && apiKey.ExpiresAt.Before(time.Now()) {
-		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", key.DisplayPrefix), slog.Time("expires_at", *apiKey.ExpiresAt))
-		return nil, nil, errs.ErrAPIKeyExpired
+	if key.ExpiresAt != nil && key.ExpiresAt.Before(time.Now()) {
+		telemetry.Log().WarnContext(ctx, "api key expired", slog.String("prefix", parsed.DisplayPrefix), slog.Time("expires_at", *key.ExpiresAt))
+		return nil, errs.ErrAPIKeyExpired
 	}
-	return apiKey, actor, nil
+	return &key, nil
 }
 
-func (o *Operations) CreateAPIKey(ctx context.Context, subjectID *uuid.UUID, name, env *string, expiresAt *time.Time, projectID uuid.UUID) (*models.CreateAPIKeyResponse, error) {
-	key, raw, err := o.Create(ctx, models.CreateAPIKeyInput{
-		SubjectID: subjectID,
-		Name:      deref(name),
-		Env:       deref(env),
-		ExpiresAt: expiresAt,
-		ProjectID: &projectID,
+func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, subjectID *uuid.UUID, name, env *string, expiresAt *time.Time, projectID uuid.UUID) (*models.CreateAPIKeyResponse, error) {
+	project, err := o.DB.GetProjectByID(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	subject := caller.Sub.ID
+	if subjectID != nil && *subjectID != caller.Sub.ID {
+		err = o.requireKeySubject(ctx, *subjectID, projectID)
+		if err != nil {
+			return nil, err
+		}
+		subject = *subjectID
+	}
+
+	generated, err := apikeys.GenerateAPIKey(project.BrandSlug, deref(env), o.HmacSecret)
+	if err != nil {
+		return nil, fmt.Errorf("generate api key: %w", err)
+	}
+	created, err := o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
+		SubjectID:     subject,
+		ProjectID:     &projectID,
+		Name:          deref(name),
+		DisplayPrefix: generated.DisplayPrefix,
+		KeyHash:       generated.Hash,
+		CreatedBy:     &caller.Sub.ID,
+		ExpiresAt:     expiresAt,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &models.CreateAPIKeyResponse{Key: key, RawKey: raw}, nil
+	return &models.CreateAPIKeyResponse{Key: created, RawKey: generated.Raw}, nil
 }
 
 func deref(v *string) string {
@@ -125,23 +169,8 @@ func deref(v *string) string {
 	return *v
 }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateAPIKeyInput) (*models.APIKey, string, error) {
-	project, err := o.Projects.GetByID(ctx, *payload.ProjectID)
-	if err != nil {
-		telemetry.Log().InfoContext(ctx, "Create api key", slog.String("project_id", payload.ProjectID.String()))
-		return nil, "", err
-	}
-
-	created, generated, err := o.createInternal(ctx, *project, payload)
-	if err != nil {
-		return nil, "", err
-	}
-
-	return created, generated.Raw, nil
-}
-
 func (o *Operations) ListAPIKeys(ctx context.Context, projectID uuid.UUID) ([]models.APIKey, error) {
-	_, err := o.Projects.GetByID(ctx, projectID)
+	_, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -149,18 +178,11 @@ func (o *Operations) ListAPIKeys(ctx context.Context, projectID uuid.UUID) ([]mo
 	if err != nil {
 		return nil, err
 	}
-	keys, err := o.APIKeys.ListByProject(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	if keys == nil {
-		keys = []models.APIKey{}
-	}
-	return keys, nil
+	return o.DB.ListProjectApiKeys(ctx, &projectID)
 }
 
 func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.UUID) error {
-	_, err := o.Projects.GetByID(ctx, projectID)
+	_, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
@@ -168,8 +190,12 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 	if err != nil {
 		return err
 	}
-	_, err = o.APIKeys.RevokeByProject(ctx, projectID, apiKeyID)
-	return err
+	revoked, err := o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID})
+	if err != nil {
+		return err
+	}
+	o.verified.Delete(revoked.DisplayPrefix)
+	return nil
 }
 
 // requireKeySubject limits whom a key can be minted for besides the caller:
@@ -177,7 +203,7 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 // so minting one for anyone else (a platform admin, a human, an actor of
 // another project) would let the caller act as them.
 func (o *Operations) requireKeySubject(ctx context.Context, subjectID, projectID uuid.UUID) error {
-	subject, err := o.Actors.GetByID(ctx, subjectID)
+	subject, err := o.DB.GetActorByID(ctx, subjectID)
 	if err != nil {
 		return err
 	}
@@ -188,49 +214,4 @@ func (o *Operations) requireKeySubject(ctx context.Context, subjectID, projectID
 		return libauthz.ErrInsufficientRole
 	}
 	return nil
-}
-
-func (o *Operations) createInternal(ctx context.Context, project models.Project, payload models.CreateAPIKeyInput) (*models.APIKey, *apikeys.GeneratedAPIKey, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	err = o.Authz.CheckProject(ctx, project.ID, models.ProjectRoleAdmin)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	actorID := ident.Sub.ID
-	if payload.SubjectID != nil && *payload.SubjectID != ident.Sub.ID {
-		err = o.requireKeySubject(ctx, *payload.SubjectID, project.ID)
-		if err != nil {
-			return nil, nil, err
-		}
-		actorID = *payload.SubjectID
-	}
-
-	var generated *apikeys.GeneratedAPIKey
-	generated, err = apikeys.GenerateAPIKey(project.BrandSlug, payload.Env, o.HmacSecret)
-	if err != nil {
-		return nil, nil, fmt.Errorf("generate api key: %w", err)
-	}
-
-	apiKey := models.APIKey{
-		SubjectID:     actorID,
-		ProjectID:     &project.ID,
-		Name:          payload.Name,
-		DisplayPrefix: generated.DisplayPrefix,
-		KeyHash:       generated.Hash,
-		ExpiresAt:     payload.ExpiresAt,
-		CreatedBy:     ident.Sub.ID,
-	}
-
-	var created *models.APIKey
-	created, err = o.APIKeys.Create(ctx, apiKey)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return created, generated, nil
 }

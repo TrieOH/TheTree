@@ -9,7 +9,6 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/invitations"
@@ -18,23 +17,22 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 type invDBFixture struct {
 	pool     *pgxpool.Pool
-	r        *testrepos.Repos
+	db       *sqlc.DB
 	invOps   *invitations.Operations
 	notifOps *notifications.Operations
 	orgOps   *organizations.Operations
@@ -49,15 +47,12 @@ type invDBFixture struct {
 
 func newInvDBFixture(t *testing.T) *invDBFixture {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
-	tx := database.NewPGXTxRunner(pool)
+	w := testseed.New(t)
 	ctx := context.Background()
-	r := testrepos.New(sqlc.New(pool))
-	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 
 	ctrl := mock.NewMockController(t)
 	enq := mock.Mock[libjobs.Enqueuer](ctrl)
-	f := &invDBFixture{pool: pool, r: r, enq: enq}
+	f := &invDBFixture{pool: w.Pool, db: w.DB, enq: enq}
 	mock.When(enq.Enqueue(mock.AnyContext(), mock.Any[libjobs.Job]())).
 		ThenAnswer(func(args []any) []any {
 			if a, ok := args[1].(emails.SendInvitationEmailArgs); ok {
@@ -67,39 +62,37 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 		})
 
 	f.invOps = invitations.New(invitations.Deps{
-		Invitations: r.Invitations, Notifications: r.Notifications, Orgs: r.Organizations, Projects: r.Projects,
-		Actors: r.Actors, Profiles: r.Profiles, Authz: authzSvc, Jobs: enq, Tx: tx,
+		DB: w.DB, Authz: w.Authz, Jobs: enq, Tx: w.Tx,
 		AppURL: "https://app.trieoh.com", AppName: "TrieOH",
 	})
-	f.notifOps = notifications.New(notifications.Deps{Notifications: r.Notifications})
+	f.notifOps = notifications.New(notifications.Deps{DB: w.DB})
 	f.orgOps = organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
 	})
-	keysMgr := keys.NewManager(r.CryptoKeys, r.Projects, keys.Config{
+	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime:    168 * time.Hour,
 		RefreshTTL:     7 * time.Hour,
 		RotateInterval: 1 * time.Hour,
-	}, keys.WithKeyGen(func(models.CryptoKeyType) (*crypto.KeyPair, error) {
+	}, keys.WithKeyGen(func() (*crypto.KeyPair, error) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	f.projOps = projects.New(projects.Deps{
-		Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Keys: keysMgr, Authz: authzSvc, Tx: tx,
+		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
 	})
 
-	f.owner = seedVerifiedActor(t, r, "inv-owner@trieoh.com")
-	f.invitee = seedVerifiedActor(t, r, "inv-invitee@trieoh.com")
+	f.owner = seedVerifiedActor(t, w.DB, "inv-owner@trieoh.com")
+	f.invitee = seedVerifiedActor(t, w.DB, "inv-invitee@trieoh.com")
 
 	ownerHandle := new("inv-owner")
 	ownerPfp := new("https://cdn.example.com/owner.png")
-	_, err := r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: f.owner.ID, Handle: ownerHandle, PfpURL: ownerPfp, Visibility: models.ProfileVisibilityPrivate, Profile: json.RawMessage(`{}`),
-	})
+	_, err := w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &f.owner.ID, Handle: ownerHandle, PfpUrl: ownerPfp, Visibility: new(string(models.ProfileVisibilityPrivate)), Profile: json.RawMessage(`{}`)})
 	if err != nil {
 		t.Fatalf("upsert owner profile: %v", err)
 	}
 
 	orgPfp := new("https://cdn.example.com/org.png")
-	org, err := f.orgOps.CreateOrganization(actorCtx(f.owner), models.CreateOrganizationInput{
+	org, err := f.orgOps.CreateOrganization(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateOrganizationInput{
 		Name: "Invite Co", Slug: "invite-co", PfpURL: orgPfp,
 	})
 	if err != nil {
@@ -108,7 +101,7 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 	f.org = org
 
 	projLogo := new("https://cdn.example.com/project-logo.png")
-	proj, err := f.projOps.CreateProject(actorCtx(f.owner), models.CreateProjectInput{
+	proj, err := f.projOps.CreateProject(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInput{
 		Name: "Invite Project", BrandSlug: "inviteproj", LogoURL: projLogo,
 	})
 	if err != nil {
@@ -118,16 +111,14 @@ func newInvDBFixture(t *testing.T) *invDBFixture {
 	return f
 }
 
-func seedVerifiedActor(t *testing.T, r *testrepos.Repos, email string) *models.Actor {
+func seedVerifiedActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
 	t.Helper()
 	ctx := context.Background()
-	a, err := r.Actors.Register(ctx, models.Actor{
-		AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType,
-	})
+	a, err := db.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
-	err = r.Actors.SetVerifiedAt(ctx, a.ID, time.Now())
+	err = db.UpdateActorVerifiedAt(ctx, sqlc.UpdateActorVerifiedAtParams{ActorID: a.ID, VerifiedAt: new(time.Now())})
 	if err != nil {
 		t.Fatalf("verify %s: %v", email, err)
 	}
@@ -188,7 +179,7 @@ func TestInvitationCreatePreviewAcceptDeclineRevokeResendRealDB(t *testing.T) {
 func (f *invDBFixture) testCreateAndDuplicate(t *testing.T) (*models.Invitation, string) {
 	t.Helper()
 	ownerCtx := actorCtx(f.owner)
-	inv, err := f.invOps.CreateOrganizationInvitation(ownerCtx, models.CreateOrganizationInvitationInput{
+	inv, err := f.invOps.CreateOrganizationInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInvitationInput{
 		OrganizationID: f.org.ID, Email: "INV-INVITEE@trieoh.com", Role: models.InvitationRoleAdmin,
 	})
 	if err != nil {
@@ -201,18 +192,18 @@ func (f *invDBFixture) testCreateAndDuplicate(t *testing.T) (*models.Invitation,
 		t.Fatalf("expected 1 enqueued email, got %+v", f.enqueued)
 	}
 
-	_, err = f.invOps.CreateOrganizationInvitation(ownerCtx, models.CreateOrganizationInvitationInput{
+	_, err = f.invOps.CreateOrganizationInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInvitationInput{
 		OrganizationID: f.org.ID, Email: "inv-invitee@trieoh.com", Role: models.InvitationRoleMember,
 	})
 	if !errors.Is(err, errs.ErrInvitationAlreadyPending) {
 		t.Fatalf("duplicate pending: want ErrInvitationAlreadyPending, got %v", err)
 	}
 
-	notifs, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), models.ListNotificationsInput{})
+	notifs, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), models.ListNotificationsInput{})
 	if err != nil || len(notifs.Items) != 1 || notifs.UnreadCount != 1 {
 		t.Fatalf("expected 1 unread notification, got %+v (err=%v)", notifs, err)
 	}
-	if notifs.Items[0].Kind != invitations.NotificationKindOrgInvitation || notifs.Items[0].Category != models.NotificationCategoryAction {
+	if notifs.Items[0].Kind != models.InvitationTargetKindOrganization.NotificationKind() || notifs.Items[0].Category != models.NotificationCategoryAction {
 		t.Fatalf("unexpected notification: %+v", notifs.Items[0])
 	}
 	return inv, f.lastToken(t)
@@ -234,15 +225,15 @@ func (f *invDBFixture) testPreviewAndInviterVisibility(t *testing.T, inv *models
 	}
 
 	caller := models.ProfileCaller{ID: &f.invitee.ID}
-	_, err = f.r.Profiles.GetPlatform(ctx, f.owner.ID, caller)
+	_, err = f.db.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &f.owner.ID, CallerID: caller.ID})
 	if err != nil {
 		t.Fatalf("invitee should see inviter private profile while pending: %v", err)
 	}
-	batch, err := f.r.Profiles.ListPlatformByActorIDs(ctx, []uuid.UUID{f.owner.ID}, caller)
+	batch, err := f.db.GetPlatformActorProfilesByIDs(ctx, sqlc.GetPlatformActorProfilesByIDsParams{ActorIds: []uuid.UUID{f.owner.ID}, CallerID: caller.ID})
 	if err != nil || len(batch) != 1 {
 		t.Fatalf("batch should include inviter while pending: len=%d err=%v", len(batch), err)
 	}
-	_, err = f.r.Profiles.GetByHandle(ctx, "inv-owner", nil, caller)
+	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: new("inv-owner"), CallerID: caller.ID})
 	if err != nil {
 		t.Fatalf("by-handle should see inviter while pending: %v", err)
 	}
@@ -251,7 +242,7 @@ func (f *invDBFixture) testPreviewAndInviterVisibility(t *testing.T, inv *models
 func (f *invDBFixture) testResendRotatesToken(t *testing.T, inv *models.Invitation, oldToken string) {
 	t.Helper()
 	ctx := context.Background()
-	resent, err := f.invOps.ResendOrganizationInvitation(actorCtx(f.owner), models.ResendOrganizationInvitationInput{
+	resent, err := f.invOps.ResendOrganizationInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ResendOrganizationInvitationInput{
 		OrganizationID: f.org.ID, InvitationID: inv.ID,
 	})
 	if err != nil {
@@ -275,7 +266,7 @@ func (f *invDBFixture) testDeclineLifecycle(t *testing.T, inv *models.Invitation
 	t.Helper()
 	ctx := context.Background()
 	emailCountBefore := len(f.enqueued)
-	declined, err := f.invOps.DeclineInvitation(actorCtx(f.invitee), inv.ID)
+	declined, err := f.invOps.DeclineInvitation(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), inv.ID)
 	if err != nil || declined.Status != models.InvitationStatusDeclined || declined.RespondedAt == nil {
 		t.Fatalf("unexpected decline result: %+v (err=%v)", declined, err)
 	}
@@ -283,18 +274,18 @@ func (f *invDBFixture) testDeclineLifecycle(t *testing.T, inv *models.Invitation
 		t.Fatalf("decline must NOT enqueue any email")
 	}
 
-	notifsAfter, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), models.ListNotificationsInput{})
+	notifsAfter, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), models.ListNotificationsInput{})
 	if err != nil || notifsAfter.UnreadCount != 0 || notifsAfter.Items[0].ReadAt == nil {
 		t.Fatalf("expected resolved/read invitee notification, got %+v (err=%v)", notifsAfter, err)
 	}
 	assertPayloadStatus(t, notifsAfter.Items[0].Payload, "declined")
 
-	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), models.ListNotificationsInput{})
+	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ListNotificationsInput{})
 	if err != nil || len(ownerNotifs.Items) != 1 || ownerNotifs.Items[0].Kind != invitations.NotificationKindInvitationDeclined {
 		t.Fatalf("expected invitation_declined notification for inviter, got %+v (err=%v)", ownerNotifs, err)
 	}
 
-	_, err = f.r.Profiles.GetPlatform(ctx, f.owner.ID, models.ProfileCaller{ID: &f.invitee.ID})
+	_, err = f.db.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &f.owner.ID, CallerID: &f.invitee.ID})
 	if !errors.Is(err, errs.ErrProfileNotFound) {
 		t.Fatalf("inviter private profile should be hidden after decline, got %v", err)
 	}
@@ -303,7 +294,7 @@ func (f *invDBFixture) testDeclineLifecycle(t *testing.T, inv *models.Invitation
 func (f *invDBFixture) testAcceptByTokenLifecycle(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	inv2, err := f.invOps.CreateOrganizationInvitation(actorCtx(f.owner), models.CreateOrganizationInvitationInput{
+	inv2, err := f.invOps.CreateOrganizationInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateOrganizationInvitationInput{
 		OrganizationID: f.org.ID, Email: "inv-invitee@trieoh.com", Role: models.InvitationRoleAdmin,
 	})
 	if err != nil {
@@ -312,7 +303,7 @@ func (f *invDBFixture) testAcceptByTokenLifecycle(t *testing.T) {
 	acceptToken := f.lastToken(t)
 	emailCountBefore := len(f.enqueued)
 
-	accepted, err := f.invOps.AcceptInvitationByToken(actorCtx(f.invitee), models.AcceptInvitationByTokenInput{Token: acceptToken})
+	accepted, err := f.invOps.AcceptInvitationByToken(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), models.AcceptInvitationByTokenInput{Token: acceptToken})
 	if err != nil || accepted.ID != inv2.ID || accepted.Status != models.InvitationStatusAccepted || accepted.AcceptedBy == nil || *accepted.AcceptedBy != f.invitee.ID {
 		t.Fatalf("unexpected accept result: %+v (err=%v)", accepted, err)
 	}
@@ -320,12 +311,12 @@ func (f *invDBFixture) testAcceptByTokenLifecycle(t *testing.T) {
 		t.Fatalf("accept must NOT enqueue any email")
 	}
 
-	member, err := f.r.Organizations.GetMember(ctx, f.invitee.ID, f.org.ID)
+	member, err := f.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: f.invitee.ID, OrganizationID: f.org.ID})
 	if err != nil || member.Role != models.OrganizationRoleAdmin {
 		t.Fatalf("expected invitee to be org admin member, got %+v (err=%v)", member, err)
 	}
 
-	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), models.ListNotificationsInput{})
+	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ListNotificationsInput{})
 	if err != nil || len(ownerNotifs.Items) != 2 || ownerNotifs.Items[0].Kind != invitations.NotificationKindInvitationAccepted {
 		t.Fatalf("expected invitation_accepted notification for inviter, got %+v (err=%v)", ownerNotifs, err)
 	}
@@ -334,8 +325,8 @@ func (f *invDBFixture) testAcceptByTokenLifecycle(t *testing.T) {
 func (f *invDBFixture) testRevokeLifecycle(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	third := seedVerifiedActor(t, f.r, "inv-third@trieoh.com")
-	inv3, err := f.invOps.CreateOrganizationInvitation(actorCtx(f.owner), models.CreateOrganizationInvitationInput{
+	third := seedVerifiedActor(t, f.db, "inv-third@trieoh.com")
+	inv3, err := f.invOps.CreateOrganizationInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateOrganizationInvitationInput{
 		OrganizationID: f.org.ID, Email: "inv-third@trieoh.com", Role: models.InvitationRoleMember,
 	})
 	if err != nil {
@@ -352,7 +343,7 @@ func (f *invDBFixture) testRevokeLifecycle(t *testing.T) {
 	if !errors.Is(err, errs.ErrInvitationNotFound) {
 		t.Fatalf("revoked token should fail preview, got %v", err)
 	}
-	thirdNotifs, err := f.notifOps.ListMyNotifications(actorCtx(third), models.ListNotificationsInput{})
+	thirdNotifs, err := f.notifOps.ListMyNotifications(actorCtx(third), testseed.Caller(actorCtx(third)), models.ListNotificationsInput{})
 	if err != nil || len(thirdNotifs.Items) != 1 || thirdNotifs.UnreadCount != 0 {
 		t.Fatalf("revoked notification should be read, got %+v (err=%v)", thirdNotifs, err)
 	}
@@ -364,7 +355,7 @@ func TestInvitationBackfillOnVerifyAndExpiryCleanupRealDB(t *testing.T) {
 	ownerCtx := actorCtx(f.owner)
 
 	unknownEmail := "future-user@trieoh.com"
-	inv, err := f.invOps.CreateOrganizationInvitation(ownerCtx, models.CreateOrganizationInvitationInput{
+	inv, err := f.invOps.CreateOrganizationInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInvitationInput{
 		OrganizationID: f.org.ID, Email: unknownEmail, Role: models.InvitationRoleMember,
 	})
 	if err != nil || inv.Email != unknownEmail || inv.Status != models.InvitationStatusPending {
@@ -384,7 +375,7 @@ func TestInvitationBackfillOnVerifyAndExpiryCleanupRealDB(t *testing.T) {
 func (f *invDBFixture) testBackfillIdempotency(t *testing.T, newActor *models.Actor, email string, invID uuid.UUID) {
 	t.Helper()
 	newActorCtx := actorCtx(newActor)
-	notifs, err := f.notifOps.ListMyNotifications(newActorCtx, models.ListNotificationsInput{})
+	notifs, err := f.notifOps.ListMyNotifications(newActorCtx, testseed.Caller(newActorCtx), models.ListNotificationsInput{})
 	if err != nil || len(notifs.Items) != 1 || notifs.UnreadCount != 1 {
 		t.Fatalf("expected 1 backfilled notification, got %+v (err=%v)", notifs, err)
 	}
@@ -395,7 +386,7 @@ func (f *invDBFixture) testBackfillIdempotency(t *testing.T, newActor *models.Ac
 	if err != nil {
 		t.Fatalf("second backfill: %v", err)
 	}
-	notifs2, _ := f.notifOps.ListMyNotifications(newActorCtx, models.ListNotificationsInput{})
+	notifs2, _ := f.notifOps.ListMyNotifications(newActorCtx, testseed.Caller(newActorCtx), models.ListNotificationsInput{})
 	if len(notifs2.Items) != 1 {
 		t.Fatalf("backfill must be idempotent, got %d items", len(notifs2.Items))
 	}
@@ -417,17 +408,16 @@ func (f *invDBFixture) testExpiryCleanup(t *testing.T, newActor *models.Actor, i
 		t.Fatalf("expected expired invitation in list, got %+v (err=%v)", listed, err)
 	}
 
-	worker := jobs.NewCleanupInvitationsWorker(f.r.Invitations, f.r.Notifications)
-	err = worker.Work(ctx, jobs.CleanupInvitationsArgs{})
+	err = jobs.Registry(jobs.Deps{DB: f.db}).Dispatch(ctx, libjobs.Envelope{Kind: jobs.CleanupInvitations})
 	if err != nil {
-		t.Fatalf("CleanupInvitationsWorker: %v", err)
+		t.Fatalf("cleanup invitations: %v", err)
 	}
 
-	afterCleanup, err := f.r.Invitations.GetByID(ctx, invID)
+	afterCleanup, err := f.db.GetInvitationByID(ctx, invID)
 	if err != nil || afterCleanup.Status != models.InvitationStatusExpired {
 		t.Fatalf("expected status=expired after cleanup, got %+v (err=%v)", afterCleanup, err)
 	}
-	notifsAfterCleanup, err := f.notifOps.ListMyNotifications(actorCtx(newActor), models.ListNotificationsInput{})
+	notifsAfterCleanup, err := f.notifOps.ListMyNotifications(actorCtx(newActor), testseed.Caller(actorCtx(newActor)), models.ListNotificationsInput{})
 	if err != nil || notifsAfterCleanup.UnreadCount != 0 || notifsAfterCleanup.Items[0].ReadAt == nil {
 		t.Fatalf("expected expired notification to be resolved & read, got %+v (err=%v)", notifsAfterCleanup, err)
 	}
@@ -437,22 +427,20 @@ func (f *invDBFixture) testExpiryCleanup(t *testing.T, newActor *models.Actor, i
 func registerAndVerifyActor(t *testing.T, f *invDBFixture, email string) *models.Actor {
 	t.Helper()
 	ctx := context.Background()
-	actionTokens := tokens.NewActionTokenManager(f.r.ActionTokens, []byte("test-hmac-secret-32-bytes-minimum!!"), tokens.ActionTokenConfig{
+	actionTokens := tokens.NewActionTokenManager(f.db, []byte("test-hmac-secret-32-bytes-minimum!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour,
 		ResetTTL:  time.Hour,
 	})
 	ctrl := mock.NewMockController(t)
 	authnOps := authn.New(authn.Deps{
-		Actors:       f.r.Actors,
+		DB:           f.db,
 		ActionTokens: actionTokens,
-		EmailSender:  mock.Mock[ports.EmailSender](ctrl),
+		EmailSender:  mock.Mock[authn.EmailSender](ctrl),
 		Invitations:  f.invOps,
 		Tx:           database.NewPGXTxRunner(f.pool),
 	})
 
-	newActor, err := f.r.Actors.Register(ctx, models.Actor{
-		AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType,
-	})
+	newActor, err := f.db.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register future user: %v", err)
 	}
@@ -501,7 +489,7 @@ func TestProjectInvitationLifecycleRealDB(t *testing.T) {
 func (f *invDBFixture) testProjectCreateAndDuplicate(t *testing.T) (*models.Invitation, string) {
 	t.Helper()
 	ownerCtx := actorCtx(f.owner)
-	inv, err := f.invOps.CreateProjectInvitation(ownerCtx, models.CreateProjectInvitationInput{
+	inv, err := f.invOps.CreateProjectInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInvitationInput{
 		ProjectID: f.project.ID, Email: "INV-INVITEE@trieoh.com", Role: models.InvitationRoleAdmin,
 	})
 	if err != nil {
@@ -515,18 +503,18 @@ func (f *invDBFixture) testProjectCreateAndDuplicate(t *testing.T) (*models.Invi
 		t.Fatalf("unexpected enqueued project email: %+v", lastEmail)
 	}
 
-	_, err = f.invOps.CreateProjectInvitation(ownerCtx, models.CreateProjectInvitationInput{
+	_, err = f.invOps.CreateProjectInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInvitationInput{
 		ProjectID: f.project.ID, Email: "inv-invitee@trieoh.com", Role: models.InvitationRoleMember,
 	})
 	if !errors.Is(err, errs.ErrInvitationAlreadyPending) {
 		t.Fatalf("duplicate pending project invite: want ErrInvitationAlreadyPending, got %v", err)
 	}
 
-	notifs, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), models.ListNotificationsInput{})
+	notifs, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), models.ListNotificationsInput{})
 	if err != nil || len(notifs.Items) != 1 || notifs.UnreadCount != 1 {
 		t.Fatalf("expected 1 unread project notification, got %+v (err=%v)", notifs, err)
 	}
-	if notifs.Items[0].Kind != invitations.NotificationKindProjectInvitation || notifs.Items[0].Category != models.NotificationCategoryAction {
+	if notifs.Items[0].Kind != models.InvitationTargetKindProject.NotificationKind() || notifs.Items[0].Category != models.NotificationCategoryAction {
 		t.Fatalf("unexpected notification: %+v", notifs.Items[0])
 	}
 	assertProjectNotificationPayload(t, notifs.Items[0].Payload, f.project)
@@ -559,7 +547,7 @@ func (f *invDBFixture) testProjectPreview(t *testing.T, inv *models.Invitation, 
 func (f *invDBFixture) testProjectResend(t *testing.T, inv *models.Invitation, oldToken string) {
 	t.Helper()
 	ctx := context.Background()
-	resent, err := f.invOps.ResendProjectInvitation(actorCtx(f.owner), models.ResendProjectInvitationInput{
+	resent, err := f.invOps.ResendProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ResendProjectInvitationInput{
 		ProjectID: f.project.ID, InvitationID: inv.ID,
 	})
 	if err != nil {
@@ -585,7 +573,7 @@ func (f *invDBFixture) testProjectResend(t *testing.T, inv *models.Invitation, o
 func (f *invDBFixture) testProjectDecline(t *testing.T, inv *models.Invitation) {
 	t.Helper()
 	emailCountBefore := len(f.enqueued)
-	declined, err := f.invOps.DeclineInvitation(actorCtx(f.invitee), inv.ID)
+	declined, err := f.invOps.DeclineInvitation(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), inv.ID)
 	if err != nil || declined.Status != models.InvitationStatusDeclined || declined.RespondedAt == nil {
 		t.Fatalf("unexpected decline result: %+v (err=%v)", declined, err)
 	}
@@ -593,13 +581,13 @@ func (f *invDBFixture) testProjectDecline(t *testing.T, inv *models.Invitation) 
 		t.Fatalf("decline must NOT enqueue any email")
 	}
 
-	notifsAfter, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), models.ListNotificationsInput{})
+	notifsAfter, err := f.notifOps.ListMyNotifications(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), models.ListNotificationsInput{})
 	if err != nil || notifsAfter.UnreadCount != 0 || notifsAfter.Items[0].ReadAt == nil {
 		t.Fatalf("expected resolved/read invitee notification, got %+v (err=%v)", notifsAfter, err)
 	}
 	assertPayloadStatus(t, notifsAfter.Items[0].Payload, "declined")
 
-	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), models.ListNotificationsInput{})
+	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ListNotificationsInput{})
 	if err != nil || len(ownerNotifs.Items) != 1 || ownerNotifs.Items[0].Kind != invitations.NotificationKindInvitationDeclined {
 		t.Fatalf("expected invitation_declined notification for inviter, got %+v (err=%v)", ownerNotifs, err)
 	}
@@ -608,7 +596,7 @@ func (f *invDBFixture) testProjectDecline(t *testing.T, inv *models.Invitation) 
 func (f *invDBFixture) testProjectAcceptByID(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	inv2, err := f.invOps.CreateProjectInvitation(actorCtx(f.owner), models.CreateProjectInvitationInput{
+	inv2, err := f.invOps.CreateProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInvitationInput{
 		ProjectID: f.project.ID, Email: "inv-invitee@trieoh.com", Role: models.InvitationRoleAdmin,
 	})
 	if err != nil {
@@ -616,7 +604,7 @@ func (f *invDBFixture) testProjectAcceptByID(t *testing.T) {
 	}
 	emailCountBefore := len(f.enqueued)
 
-	accepted, err := f.invOps.AcceptInvitation(actorCtx(f.invitee), inv2.ID)
+	accepted, err := f.invOps.AcceptInvitation(actorCtx(f.invitee), testseed.Caller(actorCtx(f.invitee)), inv2.ID)
 	if err != nil || accepted.ID != inv2.ID || accepted.Status != models.InvitationStatusAccepted || accepted.AcceptedBy == nil || *accepted.AcceptedBy != f.invitee.ID {
 		t.Fatalf("unexpected accept result: %+v (err=%v)", accepted, err)
 	}
@@ -624,12 +612,12 @@ func (f *invDBFixture) testProjectAcceptByID(t *testing.T) {
 		t.Fatalf("accept must NOT enqueue any email")
 	}
 
-	member, err := f.r.Projects.GetMember(ctx, f.invitee.ID, f.project.ID)
+	member, err := f.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.invitee.ID, ProjectID: f.project.ID})
 	if err != nil || member.Role != models.ProjectRoleAdmin {
 		t.Fatalf("expected invitee to be project admin member, got %+v (err=%v)", member, err)
 	}
 
-	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), models.ListNotificationsInput{})
+	ownerNotifs, err := f.notifOps.ListMyNotifications(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.ListNotificationsInput{})
 	if err != nil || len(ownerNotifs.Items) != 2 || ownerNotifs.Items[0].Kind != invitations.NotificationKindInvitationAccepted {
 		t.Fatalf("expected invitation_accepted notification for inviter, got %+v (err=%v)", ownerNotifs, err)
 	}
@@ -638,8 +626,8 @@ func (f *invDBFixture) testProjectAcceptByID(t *testing.T) {
 func (f *invDBFixture) testProjectAcceptByToken(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	fourth := seedVerifiedActor(t, f.r, "proj-token-accept@trieoh.com")
-	inv, err := f.invOps.CreateProjectInvitation(actorCtx(f.owner), models.CreateProjectInvitationInput{
+	fourth := seedVerifiedActor(t, f.db, "proj-token-accept@trieoh.com")
+	inv, err := f.invOps.CreateProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInvitationInput{
 		ProjectID: f.project.ID, Email: "proj-token-accept@trieoh.com", Role: models.InvitationRoleMember,
 	})
 	if err != nil {
@@ -648,7 +636,7 @@ func (f *invDBFixture) testProjectAcceptByToken(t *testing.T) {
 	token := f.lastToken(t)
 	emailCountBefore := len(f.enqueued)
 
-	accepted, err := f.invOps.AcceptInvitationByToken(actorCtx(fourth), models.AcceptInvitationByTokenInput{Token: token})
+	accepted, err := f.invOps.AcceptInvitationByToken(actorCtx(fourth), testseed.Caller(actorCtx(fourth)), models.AcceptInvitationByTokenInput{Token: token})
 	if err != nil || accepted.ID != inv.ID || accepted.Status != models.InvitationStatusAccepted {
 		t.Fatalf("unexpected accept-token result: %+v (err=%v)", accepted, err)
 	}
@@ -656,7 +644,7 @@ func (f *invDBFixture) testProjectAcceptByToken(t *testing.T) {
 		t.Fatalf("accept-token must NOT enqueue any email")
 	}
 
-	member, err := f.r.Projects.GetMember(ctx, fourth.ID, f.project.ID)
+	member, err := f.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: fourth.ID, ProjectID: f.project.ID})
 	if err != nil || member.Role != models.ProjectRoleMember {
 		t.Fatalf("expected fourth actor to be project member, got %+v (err=%v)", member, err)
 	}
@@ -665,8 +653,8 @@ func (f *invDBFixture) testProjectAcceptByToken(t *testing.T) {
 func (f *invDBFixture) testProjectRevoke(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	third := seedVerifiedActor(t, f.r, "proj-revoke@trieoh.com")
-	inv3, err := f.invOps.CreateProjectInvitation(actorCtx(f.owner), models.CreateProjectInvitationInput{
+	third := seedVerifiedActor(t, f.db, "proj-revoke@trieoh.com")
+	inv3, err := f.invOps.CreateProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInvitationInput{
 		ProjectID: f.project.ID, Email: "proj-revoke@trieoh.com", Role: models.InvitationRoleMember,
 	})
 	if err != nil {
@@ -683,7 +671,7 @@ func (f *invDBFixture) testProjectRevoke(t *testing.T) {
 	if !errors.Is(err, errs.ErrInvitationNotFound) {
 		t.Fatalf("revoked token should fail preview, got %v", err)
 	}
-	thirdNotifs, err := f.notifOps.ListMyNotifications(actorCtx(third), models.ListNotificationsInput{})
+	thirdNotifs, err := f.notifOps.ListMyNotifications(actorCtx(third), testseed.Caller(actorCtx(third)), models.ListNotificationsInput{})
 	if err != nil || len(thirdNotifs.Items) != 1 || thirdNotifs.UnreadCount != 0 {
 		t.Fatalf("revoked project notification should be read, got %+v (err=%v)", thirdNotifs, err)
 	}
@@ -693,21 +681,23 @@ func (f *invDBFixture) testProjectRevoke(t *testing.T) {
 func (f *invDBFixture) testOrgMemberRejectedFromOrgProject(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	orgProj, err := f.projOps.CreateProject(actorCtx(f.owner), models.CreateProjectInput{
+	orgProj, err := f.projOps.CreateProject(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInput{
 		OrganizationID: &f.org.ID, Name: "Org Scoped Project", BrandSlug: "orgscopedproj",
 	})
 	if err != nil {
 		t.Fatalf("CreateProject in org: %v", err)
 	}
-	orgMember := seedVerifiedActor(t, f.r, "org-mem@trieoh.com")
-	err = f.r.Organizations.AddMember(ctx, models.OrganizationMember{
-		OrganizationID: f.org.ID, ActorID: orgMember.ID, Role: models.OrganizationRoleMember,
+	orgMember := seedVerifiedActor(t, f.db, "org-mem@trieoh.com")
+	err = f.db.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+		ActorID:        orgMember.ID,
+		OrganizationID: f.org.ID,
+		Role:           models.OrganizationRoleMember,
 	})
 	if err != nil {
 		t.Fatalf("add org member: %v", err)
 	}
 
-	_, err = f.invOps.CreateProjectInvitation(actorCtx(f.owner), models.CreateProjectInvitationInput{
+	_, err = f.invOps.CreateProjectInvitation(actorCtx(f.owner), testseed.Caller(actorCtx(f.owner)), models.CreateProjectInvitationInput{
 		ProjectID: orgProj.ID, Email: "org-mem@trieoh.com", Role: models.InvitationRoleMember,
 	})
 	if !errors.Is(err, errs.ErrOrgMemberAlreadyInProject) {
@@ -720,7 +710,7 @@ func TestProjectInvitationBackfillAndExpiryCleanupRealDB(t *testing.T) {
 	ownerCtx := actorCtx(f.owner)
 
 	unknownEmail := "future-proj-user@trieoh.com"
-	inv, err := f.invOps.CreateProjectInvitation(ownerCtx, models.CreateProjectInvitationInput{
+	inv, err := f.invOps.CreateProjectInvitation(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInvitationInput{
 		ProjectID: f.project.ID, Email: unknownEmail, Role: models.InvitationRoleMember,
 	})
 	if err != nil || inv.Email != unknownEmail || inv.Status != models.InvitationStatusPending {
@@ -740,11 +730,11 @@ func TestProjectInvitationBackfillAndExpiryCleanupRealDB(t *testing.T) {
 func (f *invDBFixture) testProjectBackfillIdempotency(t *testing.T, newActor *models.Actor, email string, invID uuid.UUID) {
 	t.Helper()
 	newActorCtx := actorCtx(newActor)
-	notifs, err := f.notifOps.ListMyNotifications(newActorCtx, models.ListNotificationsInput{})
+	notifs, err := f.notifOps.ListMyNotifications(newActorCtx, testseed.Caller(newActorCtx), models.ListNotificationsInput{})
 	if err != nil || len(notifs.Items) != 1 || notifs.UnreadCount != 1 {
 		t.Fatalf("expected 1 backfilled project notification, got %+v (err=%v)", notifs, err)
 	}
-	if notifs.Items[0].Kind != invitations.NotificationKindProjectInvitation || notifs.Items[0].ReferenceID == nil || *notifs.Items[0].ReferenceID != invID {
+	if notifs.Items[0].Kind != models.InvitationTargetKindProject.NotificationKind() || notifs.Items[0].ReferenceID == nil || *notifs.Items[0].ReferenceID != invID {
 		t.Fatalf("unexpected backfilled project notification: %+v", notifs.Items[0])
 	}
 
@@ -752,7 +742,7 @@ func (f *invDBFixture) testProjectBackfillIdempotency(t *testing.T, newActor *mo
 	if err != nil {
 		t.Fatalf("second backfill: %v", err)
 	}
-	notifs2, _ := f.notifOps.ListMyNotifications(newActorCtx, models.ListNotificationsInput{})
+	notifs2, _ := f.notifOps.ListMyNotifications(newActorCtx, testseed.Caller(newActorCtx), models.ListNotificationsInput{})
 	if len(notifs2.Items) != 1 {
 		t.Fatalf("backfill must be idempotent, got %d items", len(notifs2.Items))
 	}
@@ -774,17 +764,16 @@ func (f *invDBFixture) testProjectExpiryCleanup(t *testing.T, newActor *models.A
 		t.Fatalf("expected expired project invitation in list, got %+v (err=%v)", listed, err)
 	}
 
-	worker := jobs.NewCleanupInvitationsWorker(f.r.Invitations, f.r.Notifications)
-	err = worker.Work(ctx, jobs.CleanupInvitationsArgs{})
+	err = jobs.Registry(jobs.Deps{DB: f.db}).Dispatch(ctx, libjobs.Envelope{Kind: jobs.CleanupInvitations})
 	if err != nil {
-		t.Fatalf("CleanupInvitationsWorker: %v", err)
+		t.Fatalf("cleanup invitations: %v", err)
 	}
 
-	afterCleanup, err := f.r.Invitations.GetByID(ctx, invID)
+	afterCleanup, err := f.db.GetInvitationByID(ctx, invID)
 	if err != nil || afterCleanup.Status != models.InvitationStatusExpired {
 		t.Fatalf("expected status=expired after cleanup, got %+v (err=%v)", afterCleanup, err)
 	}
-	notifsAfterCleanup, err := f.notifOps.ListMyNotifications(actorCtx(newActor), models.ListNotificationsInput{})
+	notifsAfterCleanup, err := f.notifOps.ListMyNotifications(actorCtx(newActor), testseed.Caller(actorCtx(newActor)), models.ListNotificationsInput{})
 	if err != nil || notifsAfterCleanup.UnreadCount != 0 || notifsAfterCleanup.Items[0].ReadAt == nil {
 		t.Fatalf("expected expired project notification to be resolved & read, got %+v (err=%v)", notifsAfterCleanup, err)
 	}

@@ -3,13 +3,15 @@ package models
 import (
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type Edition struct {
 	ID      uuid.UUID `json:"id"`
 	EventID uuid.UUID `json:"event_id"`
 
-	Name        string  `json:"name"`
+	Name        string  `db:"edition_name"  json:"name"`
 	Slug        string  `json:"slug"`
 	Tagline     *string `json:"tagline"`
 	Description *string `json:"description"`
@@ -44,14 +46,14 @@ type PatchEditionInput struct {
 	EditionID           uuid.UUID
 	Name                string
 	Slug                string
-	Tagline             PatchField[string]
-	Description         PatchField[string]
-	RegistrationOpensAt PatchField[time.Time]
+	Tagline             patch.Field[string]
+	Description         patch.Field[string]
+	RegistrationOpensAt patch.Field[time.Time]
 	StartsAt            time.Time
 	EndsAt              time.Time
-	LocationName        PatchField[string]
-	LocationDescription PatchField[string]
-	LogoURL             PatchField[string]
-	BannerURL           PatchField[string]
-	ContactEmail        PatchField[string]
+	LocationName        patch.Field[string]
+	LocationDescription patch.Field[string]
+	LogoURL             patch.Field[string]
+	BannerURL           patch.Field[string]
+	ContactEmail        patch.Field[string]
 }

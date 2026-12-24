@@ -8,24 +8,20 @@ import (
 	"uuid"
 
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
-func seedProjectActor(t *testing.T, r *testrepos.Repos, projectID uuid.UUID, actorType models.ActorType, email *string) *models.Actor {
+func seedProjectActor(t *testing.T, db *sqlc.DB, projectID uuid.UUID, actorType models.ActorType, email *string) *models.Actor {
 	t.Helper()
 	method := models.PasswordAuthMethod
 	if actorType == models.ServiceActorType {
 		method = models.APIKeyAuthMethod
 	}
-	actor, err := r.Actors.Register(context.Background(), models.Actor{
-		ProjectID:  &projectID,
-		AuthMethod: method,
-		Email:      email,
-		Type:       actorType,
-	})
+	actor, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{ProjectID: &projectID, AuthMethod: method, Email: email, Type: actorType})
 	if err != nil {
 		t.Fatalf("register project actor: %v", err)
 	}
@@ -38,20 +34,21 @@ func identCtx(id uuid.UUID, projectID *uuid.UUID, actorType models.ActorType) co
 	})
 }
 
-func mustAddOrgMember(t *testing.T, r *testrepos.Repos, orgID, actorID uuid.UUID, role models.OrganizationRole) {
+func mustAddOrgMember(t *testing.T, db *sqlc.DB, orgID, actorID uuid.UUID, role models.OrganizationRole) {
 	t.Helper()
-	err := r.Organizations.AddMember(context.Background(), models.OrganizationMember{
-		OrganizationID: orgID, ActorID: actorID, Role: role,
-	})
+	err := db.AddOrganizationMember(context.Background(), sqlc.AddOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID, Role: role})
 	if err != nil {
 		t.Fatalf("add org member: %v", err)
 	}
 }
 
-func mustAddProjectMember(t *testing.T, r *testrepos.Repos, projectID, actorID uuid.UUID) {
+func mustAddProjectMember(t *testing.T, db *sqlc.DB, projectID, actorID uuid.UUID) {
 	t.Helper()
-	err := r.Projects.AddMember(context.Background(), models.ProjectMember{
-		ProjectID: projectID, ActorID: actorID, Role: models.ProjectRoleMember, Metadata: json.RawMessage(`{}`),
+	err := db.AddProjectMember(context.Background(), sqlc.AddProjectMemberParams{
+		ProjectID: projectID,
+		ActorID:   actorID,
+		Role:      models.ProjectRoleMember,
+		Metadata:  json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("add project member: %v", err)
@@ -63,8 +60,11 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 	r, ops := newProfilesFixture(t)
 
 	owner := seedActor(t, r, "vis-owner@trieoh.com")
-	proj, err := r.Projects.Create(ctx, models.Project{
-		OwnerID: owner.ID, Name: "Vis App", BrandSlug: "visapp", Metadata: json.RawMessage(`{}`),
+	proj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID:   new(owner.ID),
+		Name:      "Vis App",
+		BrandSlug: "visapp",
+		Metadata:  json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("create project: %v", err)
@@ -74,7 +74,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 
 	// Platform actor insert without visibility -> defaults to private.
 	platHandle := new("vis-plat")
-	p1, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), models.UpsertProfileInput{
+	p1, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), testseed.Caller(identCtx(owner.ID, nil, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: owner.ID, Handle: platHandle, Profile: json.RawMessage(`{"bio":"v1"}`),
 	})
 	if err != nil || p1.Visibility != models.ProfileVisibilityPrivate {
@@ -83,7 +83,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 
 	// Toggle platform actor to public.
 	pub := new(models.ProfileVisibilityPublic)
-	p2, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), models.UpsertProfileInput{
+	p2, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), testseed.Caller(identCtx(owner.ID, nil, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: owner.ID, Handle: platHandle, Visibility: pub, Profile: json.RawMessage(`{"bio":"v2"}`),
 	})
 	if err != nil || p2.Visibility != models.ProfileVisibilityPublic {
@@ -91,7 +91,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 	}
 
 	// Subsequent upsert omitting visibility MUST preserve public.
-	p3, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), models.UpsertProfileInput{
+	p3, err := ops.UpsertPlatformProfile(identCtx(owner.ID, nil, models.HumanActorType), testseed.Caller(identCtx(owner.ID, nil, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: owner.ID, Handle: platHandle, Profile: json.RawMessage(`{"bio":"v3"}`),
 	})
 	if err != nil || p3.Visibility != models.ProfileVisibilityPublic {
@@ -100,7 +100,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 
 	// Project actor insert without visibility -> defaults to public.
 	projHandle := new("vis-proj")
-	u1, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
+	u1, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), testseed.Caller(identCtx(projUser.ID, &proj.ID, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: projUser.ID, Handle: projHandle, Profile: json.RawMessage(`{"bio":"v1"}`),
 	}, proj.ID)
 	if err != nil || u1.Visibility != models.ProfileVisibilityPublic {
@@ -109,7 +109,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 
 	// Toggle project actor to private.
 	priv := new(models.ProfileVisibilityPrivate)
-	u2, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
+	u2, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), testseed.Caller(identCtx(projUser.ID, &proj.ID, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: projUser.ID, Handle: projHandle, Visibility: priv, Profile: json.RawMessage(`{"bio":"v2"}`),
 	}, proj.ID)
 	if err != nil || u2.Visibility != models.ProfileVisibilityPrivate {
@@ -117,7 +117,7 @@ func TestActorProfileVisibilityDefaultsAndPreservationRealDB(t *testing.T) {
 	}
 
 	// Subsequent upsert omitting visibility MUST preserve private.
-	u3, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
+	u3, err := ops.UpsertProjectProfile(identCtx(projUser.ID, &proj.ID, models.HumanActorType), testseed.Caller(identCtx(projUser.ID, &proj.ID, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: projUser.ID, Handle: projHandle, Profile: json.RawMessage(`{"bio":"v3"}`),
 	}, proj.ID)
 	if err != nil || u3.Visibility != models.ProfileVisibilityPrivate {
@@ -155,14 +155,14 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 		pubHandle:      "pub-bob",
 	}
 
-	_, err := ops.UpsertPlatformProfile(identCtx(f.target.ID, nil, models.HumanActorType), models.UpsertProfileInput{
+	_, err := ops.UpsertPlatformProfile(identCtx(f.target.ID, nil, models.HumanActorType), testseed.Caller(identCtx(f.target.ID, nil, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: f.target.ID, Handle: &f.targetHandle, Profile: json.RawMessage(`{"bio":"secret"}`),
 	})
 	if err != nil {
 		t.Fatalf("upsert target: %v", err)
 	}
 	pub := new(models.ProfileVisibilityPublic)
-	_, err = ops.UpsertPlatformProfile(identCtx(f.pubTarget.ID, nil, models.HumanActorType), models.UpsertProfileInput{
+	_, err = ops.UpsertPlatformProfile(identCtx(f.pubTarget.ID, nil, models.HumanActorType), testseed.Caller(identCtx(f.pubTarget.ID, nil, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: f.pubTarget.ID, Handle: &f.pubHandle, Visibility: pub, Profile: json.RawMessage(`{"bio":"open"}`),
 	})
 	if err != nil {
@@ -172,8 +172,11 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 	sharedOrg := seedOrg(t, r, f.target.ID, "Shared Org", "shared-org", models.ProfileVisibilityPrivate)
 	mustAddOrgMember(t, r, sharedOrg.ID, f.orgPeer.ID, models.OrganizationRoleMember)
 
-	directProj, err := r.Projects.Create(ctx, models.Project{
-		OwnerID: f.target.ID, Name: "Direct Proj", BrandSlug: "directproj", Metadata: json.RawMessage(`{}`),
+	directProj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID:   new(f.target.ID),
+		Name:      "Direct Proj",
+		BrandSlug: "directproj",
+		Metadata:  json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("create directProj: %v", err)
@@ -182,8 +185,12 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 	mustAddProjectMember(t, r, directProj.ID, f.directProjPeer.ID)
 
 	parentOrg := seedOrg(t, r, f.orgProjPeer.ID, "Parent Org", "parent-org", models.ProfileVisibilityPrivate)
-	orgProj, err := r.Projects.Create(ctx, models.Project{
-		OrganizationID: &parentOrg.ID, OwnerID: f.orgProjPeer.ID, Name: "Org Proj", BrandSlug: "orgproj", Metadata: json.RawMessage(`{}`),
+	orgProj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+		OrganizationID: &parentOrg.ID,
+		OwnerID:        new(f.orgProjPeer.ID),
+		Name:           "Org Proj",
+		BrandSlug:      "orgproj",
+		Metadata:       json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("create orgProj: %v", err)
@@ -192,7 +199,7 @@ func newPlatformVisFixture(t *testing.T) *platformVisFixture {
 
 	projActorEmail := new("scoped@trieoh.com")
 	f.projActor = seedProjectActor(t, r, directProj.ID, models.HumanActorType, projActorEmail)
-	_, err = ops.UpsertProjectProfile(identCtx(f.projActor.ID, &directProj.ID, models.HumanActorType), models.UpsertProfileInput{
+	_, err = ops.UpsertProjectProfile(identCtx(f.projActor.ID, &directProj.ID, models.HumanActorType), testseed.Caller(identCtx(f.projActor.ID, &directProj.ID, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: f.projActor.ID, Profile: json.RawMessage(`{"bio":"project"}`),
 	}, directProj.ID)
 	if err != nil {
@@ -305,16 +312,23 @@ func TestPrivateProjectProfileVisibilityMatrixRealDB(t *testing.T) {
 	outsiderPlat := seedActor(t, r, "proj-outsider-plat@trieoh.com")
 
 	org := seedOrg(t, r, orgOwner.ID, "App Org", "app-org", models.ProfileVisibilityPrivate)
-	proj, err := r.Projects.Create(ctx, models.Project{
-		OrganizationID: &org.ID, OwnerID: orgOwner.ID, Name: "Main App", BrandSlug: "mainapp", Metadata: json.RawMessage(`{}`),
+	proj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+		OrganizationID: &org.ID,
+		OwnerID:        new(orgOwner.ID),
+		Name:           "Main App",
+		BrandSlug:      "mainapp",
+		Metadata:       json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("create proj: %v", err)
 	}
 	mustAddProjectMember(t, r, proj.ID, directMember.ID)
 
-	otherProj, err := r.Projects.Create(ctx, models.Project{
-		OwnerID: orgOwner.ID, Name: "Other App", BrandSlug: "otherapp", Metadata: json.RawMessage(`{}`),
+	otherProj, err := r.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID:   new(orgOwner.ID),
+		Name:      "Other App",
+		BrandSlug: "otherapp",
+		Metadata:  json.RawMessage(`{}`),
 	})
 	if err != nil {
 		t.Fatalf("create otherProj: %v", err)
@@ -329,14 +343,14 @@ func TestPrivateProjectProfileVisibilityMatrixRealDB(t *testing.T) {
 
 	priv := new(models.ProfileVisibilityPrivate)
 	privHandle := "priv-proj-u1"
-	_, err = ops.UpsertProjectProfile(identCtx(privUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
+	_, err = ops.UpsertProjectProfile(identCtx(privUser.ID, &proj.ID, models.HumanActorType), testseed.Caller(identCtx(privUser.ID, &proj.ID, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: privUser.ID, Handle: &privHandle, Visibility: priv, Profile: json.RawMessage(`{"bio":"hidden"}`),
 	}, proj.ID)
 	if err != nil {
 		t.Fatalf("upsert privUser: %v", err)
 	}
 	pubHandle := new("pub-proj-u2")
-	_, err = ops.UpsertProjectProfile(identCtx(pubUser.ID, &proj.ID, models.HumanActorType), models.UpsertProfileInput{
+	_, err = ops.UpsertProjectProfile(identCtx(pubUser.ID, &proj.ID, models.HumanActorType), testseed.Caller(identCtx(pubUser.ID, &proj.ID, models.HumanActorType)), models.UpsertProfileInput{
 		ActorID: pubUser.ID, Handle: pubHandle, Profile: json.RawMessage(`{"bio":"visible"}`),
 	}, proj.ID)
 	if err != nil {

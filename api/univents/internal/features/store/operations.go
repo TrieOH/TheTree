@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 	"univents/internal/notify"
+	"univents/internal/purchasing"
+	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
@@ -25,17 +27,8 @@ type Notifier interface {
 	Subscribe(channel string, handler func(payload string))
 }
 
-type AvailabilityReader interface {
-	Availability(ctx context.Context, editionID uuid.UUID) ([]models.ItemAvailability, error)
-}
-
-type EditionRepo interface {
-	GetByID(ctx context.Context, id uuid.UUID) (*models.Edition, error)
-}
-
 type Deps struct {
-	Avail    AvailabilityReader
-	Editions EditionRepo
+	DB       *sqlc.DB
 	Notifier Notifier
 }
 
@@ -46,33 +39,40 @@ type Operations struct {
 }
 
 func New(d Deps) *Operations {
-	return &Operations{Deps: d, manager: newRelayManager(d.Avail, d.Notifier)}
+	return &Operations{Deps: d, manager: newRelayManager(d.DB, d.Notifier)}
 }
 
-// Stock returns every purchasable item's current available count in the edition (nil = unlimited).
-func (o *Operations) Stock(ctx context.Context, editionID uuid.UUID) ([]stockItem, error) {
-	_, err := o.Editions.GetByID(ctx, editionID)
+// ListEditionStoreStock returns every purchasable item's current available
+// count in the edition (nil = unlimited).
+func (o *Operations) ListEditionStoreStock(ctx context.Context, editionID uuid.UUID) ([]models.StoreStockItem, error) {
+	_, err := o.DB.GetEditionByID(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
-	avail, err := o.Avail.Availability(ctx, editionID)
+	return stockOf(ctx, o.DB, editionID)
+}
+
+// stockOf is an edition's stock, as the storefront reads it and the SSE
+// stream sends it.
+func stockOf(ctx context.Context, db *sqlc.DB, editionID uuid.UUID) ([]models.StoreStockItem, error) {
+	availability, err := purchasing.Availability(ctx, db, editionID)
 	if err != nil {
 		return nil, err
 	}
-	items := make([]stockItem, 0, len(avail))
-	for _, a := range avail {
-		items = append(items, stockItem{
-			ID:       a.ItemID,
-			ItemType: string(a.ItemType),
-			Stock:    available(a),
-		})
+	out := make([]models.StoreStockItem, 0, len(availability))
+	for _, a := range availability {
+		item := models.StoreStockItem{ID: a.ItemID, ItemType: string(a.ItemType)}
+		if a.BaseQuantity != nil {
+			item.Stock = new(*a.BaseQuantity - int(a.ReservedQuantity))
+		}
+		out = append(out, item)
 	}
-	return items, nil
+	return out, nil
 }
 
 // ServeStream hijacks the connection to serve a long-lived close-delimited SSE stream of edition stock.
 func (o *Operations) ServeStream(w http.ResponseWriter, r *http.Request, editionID uuid.UUID) {
-	_, err := o.Editions.GetByID(r.Context(), editionID)
+	_, err := o.DB.GetEditionByID(r.Context(), editionID)
 	if err != nil {
 		http.Error(w, "edition not found", http.StatusNotFound)
 		return
@@ -100,21 +100,12 @@ func (o *Operations) ServeStream(w http.ResponseWriter, r *http.Request, edition
 }
 
 func (o *Operations) writeSnapshot(ctx context.Context, stream *sseStream, editionID uuid.UUID) error {
-	avail, err := o.Avail.Availability(ctx, editionID)
+	items, err := stockOf(ctx, o.DB, editionID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "store: snapshot availability read failed",
 			slog.String("edition_id", editionID.String()),
 			telemetry.Err(err))
 		return err
-	}
-
-	items := make([]stockItem, 0, len(avail))
-	for _, a := range avail {
-		items = append(items, stockItem{
-			ID:       a.ItemID,
-			ItemType: string(a.ItemType),
-			Stock:    available(a),
-		})
 	}
 	raw, err := json.Marshal(items)
 	if err != nil {
@@ -123,33 +114,18 @@ func (o *Operations) writeSnapshot(ctx context.Context, stream *sseStream, editi
 	return stream.event("snapshot", raw)
 }
 
-// stockItem is the SSE stock payload; item_type disambiguates IDs across catalogs.
-type stockItem struct {
-	ID       uuid.UUID `json:"id"`
-	ItemType string    `json:"item_type"`
-	Stock    *int      `json:"stock"`
-}
-
-func available(a models.ItemAvailability) *int {
-	if a.BaseQuantity == nil {
-		return nil
-	}
-	avail := new(*a.BaseQuantity - int(a.ReservedQuantity))
-	return avail
-}
-
 // RelayManager fans out stock notifications to one lazily created Relay per edition.
 type RelayManager struct {
-	avail    AvailabilityReader
+	db       *sqlc.DB
 	notifier Notifier
 
 	mu     sync.Mutex
 	relays map[uuid.UUID]*Relay
 }
 
-func newRelayManager(avail AvailabilityReader, notifier Notifier) *RelayManager {
+func newRelayManager(db *sqlc.DB, notifier Notifier) *RelayManager {
 	m := &RelayManager{
-		avail:    avail,
+		db:       db,
 		notifier: notifier,
 		relays:   make(map[uuid.UUID]*Relay),
 	}
@@ -165,7 +141,7 @@ func (m *RelayManager) relayFor(editionID uuid.UUID) *Relay {
 	if r, ok := m.relays[editionID]; ok {
 		return r
 	}
-	r := &Relay{editionID: editionID, avail: m.avail, manager: m}
+	r := &Relay{editionID: editionID, db: m.db, manager: m}
 	m.relays[editionID] = r
 	return r
 }
@@ -196,7 +172,7 @@ func (m *RelayManager) drop(relay *Relay) {
 // Relay broadcasts stock deltas to all SSE streams subscribed to an edition.
 type Relay struct {
 	editionID uuid.UUID
-	avail     AvailabilityReader
+	db        *sqlc.DB
 	manager   *RelayManager
 
 	mu    sync.Mutex
@@ -231,23 +207,14 @@ func (s *subscription) close() {
 
 // broadcast re-queries availability for the notified item IDs and sends one stock event per item.
 func (r *Relay) broadcast(stock *notify.StockNotification) {
-	availability, err := r.avail.Availability(context.Background(), r.editionID)
+	items, err := stockOf(context.Background(), r.db, r.editionID)
 	if err != nil {
 		telemetry.Log().ErrorContext(context.Background(), "store: relay availability read failed",
 			slog.String("edition_id", r.editionID.String()),
 			telemetry.Err(err))
 		return
 	}
-
-	affected := make(map[uuid.UUID]models.ItemAvailability, len(stock.ItemIDs))
-	for _, a := range availability {
-		if slices.Contains(stock.ItemIDs, a.ItemID) {
-			affected[a.ItemID] = a
-		}
-	}
-	if len(affected) == 0 {
-		return
-	}
+	items = slices.DeleteFunc(items, func(item models.StoreStockItem) bool { return !slices.Contains(stock.ItemIDs, item.ID) })
 
 	r.mu.Lock()
 	conns := make([]*sseStream, 0, len(r.conns))
@@ -256,8 +223,8 @@ func (r *Relay) broadcast(stock *notify.StockNotification) {
 	}
 	r.mu.Unlock()
 
-	for _, a := range affected {
-		raw, err := json.Marshal(stockItem{ID: a.ItemID, ItemType: string(a.ItemType), Stock: available(a)})
+	for _, item := range items {
+		raw, err := json.Marshal(item)
 		if err != nil {
 			continue
 		}
@@ -395,20 +362,4 @@ func splitLines(b []byte) [][]byte {
 		}
 	}
 	return append(lines, b[start:])
-}
-
-func (o *Operations) ListEditionStoreStock(ctx context.Context, editionID uuid.UUID) ([]models.StoreStockItem, error) {
-	items, err := o.Stock(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	data := make([]models.StoreStockItem, 0, len(items))
-	for _, it := range items {
-		data = append(data, models.StoreStockItem{
-			ID:       it.ID,
-			ItemType: it.ItemType,
-			Stock:    it.Stock,
-		})
-	}
-	return data, nil
 }

@@ -7,111 +7,38 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"uuid"
 
-	"IdentityX/internal/features/actors"
-	"IdentityX/internal/features/blacklist"
-	"IdentityX/internal/features/crypto_keys"
-	"IdentityX/internal/features/projects"
-	"IdentityX/internal/keys"
-	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"lib/crypto"
-
-	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/testdb"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type queryCounter struct {
-	count atomic.Int64
-}
-
-func (q *queryCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	q.count.Add(1)
-	return ctx
-}
-
-func (q *queryCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
-func newRealDBVerifyEnv(t *testing.T) (*tokens.Manager, *models.UserTokensOutput, *models.Actor, *keys.Manager, *queryCounter) {
-	t.Helper()
-	basePool := testdb.Postgres(t, "../../db/migrations")
-
-	counter := &queryCounter{}
-	cfg := basePool.Config().Copy()
-	cfg.ConnConfig.Tracer = counter
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("pgxpool.NewWithConfig: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	ctx := context.Background()
-	q := sqlc.New(pool)
-	tx := database.NewPGXTxRunner(pool)
-
-	actorsRepo := actors.NewRepo(q)
-	blRepo := blacklist.NewRepo(q)
-	ckRepo := crypto_keys.NewRepo(q)
-	projRepo := projects.NewRepo(q)
-
-	vault, err := crypto.NewVault("31f3fea97f08089785ae4cde728114778347acbcd593e469e26a516cc5d723ec")
-	if err != nil {
-		t.Fatalf("NewVault: %v", err)
-	}
-
-	keysMgr := keys.NewManager(ckRepo, projRepo, keys.Config{
-		KeyLifetime:    168 * time.Hour,
-		RefreshTTL:     24 * time.Hour,
-		RotateInterval: 24 * time.Hour,
-		Vault:          vault,
-	}, keys.WithTx(tx))
-
-	err = keysMgr.Ensure(ctx, nil)
-	if err != nil {
-		t.Fatalf("keysMgr.Ensure: %v", err)
-	}
-
-	email := new("perf@trieoh.com")
-	actor, err := actorsRepo.Register(ctx, models.Actor{
-		Email:        email,
-		AuthMethod:   models.PasswordAuthMethod,
-		PasswordHash: new("test-hash"),
-		Type:         models.HumanActorType,
-	})
-	if err != nil {
-		t.Fatalf("actorsRepo.Register: %v", err)
-	}
-
+// newRealDBVerifyEnv is a Manager with its actor's pair, counting its queries.
+func newRealDBVerifyEnv(tb testing.TB) (*tokens.Manager, *models.UserTokensOutput, *atomic.Int64) {
+	tb.Helper()
+	w := testseed.New(tb)
+	w.SigningKey(nil)
+	actor := w.Actor("perf@trieoh.com", testseed.WithHash("test-hash"))
 	// Seed 2,000 realistic blacklist rows so Postgres exercises index scans.
-	expires := new(time.Now().Add(24 * time.Hour))
-	for range 2000 {
-		_, err := blRepo.Append(ctx, models.BlacklistEntry{
-			Type:      models.BlacklistEntryTypeToken,
-			Target:    uuid.New().String(),
-			ExpiresAt: expires,
-		})
-		if err != nil {
-			t.Fatalf("seed blacklist: %v", err)
-		}
-	}
+	w.Exec(`INSERT INTO blacklist_entries (type, target, expires_at)
+		SELECT 'token', gen_random_uuid()::text, NOW() + INTERVAL '24 hours' FROM generate_series(1, 2000)`)
 
-	mgr := tokens.NewManager(ckRepo, blRepo, actorsRepo, projRepo, tokens.Config{
+	queries := &atomic.Int64{}
+	w = w.Hook(func(string) error {
+		queries.Add(1)
+		return nil
+	})
+	mgr := tokens.NewManager(w.DB, tokens.Config{
 		Issuer:     "https://identityx.test",
 		AccessTTL:  15 * time.Minute,
 		RefreshTTL: 24 * time.Hour,
-		Vault:      vault,
-	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr))
-
-	pair, err := mgr.Mint(ctx, actor)
+		Vault:      testseed.Vault,
+	}, tokens.WithTx(w.Tx))
+	pair, err := mgr.Mint(context.Background(), actor)
 	if err != nil {
-		t.Fatalf("mgr.Mint: %v", err)
+		tb.Fatalf("mgr.Mint: %v", err)
 	}
-
-	return mgr, pair, actor, keysMgr, counter
+	return mgr, pair, queries
 }
 
 func TestMeasureVerifyRealDB(t *testing.T) {
@@ -119,7 +46,7 @@ func TestMeasureVerifyRealDB(t *testing.T) {
 		t.Skip("skipping real DB perf measurement in -short mode")
 	}
 
-	mgr, pair, _, _, counter := newRealDBVerifyEnv(t)
+	mgr, pair, counter := newRealDBVerifyEnv(t)
 	ctx := context.Background()
 
 	measure := func(name string, n int, fn func() error) {
@@ -131,7 +58,7 @@ func TestMeasureVerifyRealDB(t *testing.T) {
 			}
 		}
 
-		counter.count.Store(0)
+		counter.Store(0)
 		durs := make([]time.Duration, n)
 		startAll := time.Now()
 		for i := range n {
@@ -143,7 +70,7 @@ func TestMeasureVerifyRealDB(t *testing.T) {
 			durs[i] = time.Since(t0)
 		}
 		total := time.Since(startAll)
-		queries := counter.count.Load()
+		queries := counter.Load()
 
 		slices.Sort(durs)
 		p50 := durs[n*50/100]
@@ -184,42 +111,8 @@ func TestMeasureVerifyRealDB(t *testing.T) {
 }
 
 func BenchmarkVerifyRealDB(b *testing.B) {
-	basePool := testdb.Postgres(b, "../../db/migrations")
+	mgr, pair, _ := newRealDBVerifyEnv(b)
 	ctx := context.Background()
-	q := sqlc.New(basePool)
-	tx := database.NewPGXTxRunner(basePool)
-
-	actorsRepo := actors.NewRepo(q)
-	blRepo := blacklist.NewRepo(q)
-	ckRepo := crypto_keys.NewRepo(q)
-	projRepo := projects.NewRepo(q)
-
-	vault, err := crypto.NewVault("31f3fea97f08089785ae4cde728114778347acbcd593e469e26a516cc5d723ec")
-	if err != nil {
-		b.Fatalf("NewVault: %v", err)
-	}
-	keysMgr := keys.NewManager(ckRepo, projRepo, keys.Config{
-		KeyLifetime:    168 * time.Hour,
-		RefreshTTL:     24 * time.Hour,
-		RotateInterval: 24 * time.Hour,
-		Vault:          vault,
-	}, keys.WithTx(tx))
-	err = keysMgr.Ensure(ctx, nil)
-	if err != nil {
-		b.Fatalf("Ensure: %v", err)
-	}
-	email := new("bench@trieoh.com")
-	actor, err := actorsRepo.Register(ctx, models.Actor{Email: email, AuthMethod: models.PasswordAuthMethod, PasswordHash: new("test-hash"), Type: models.HumanActorType})
-	if err != nil {
-		b.Fatalf("Register: %v", err)
-	}
-	mgr := tokens.NewManager(ckRepo, blRepo, actorsRepo, projRepo, tokens.Config{
-		Issuer: "https://identityx.test", AccessTTL: 15 * time.Minute, RefreshTTL: 24 * time.Hour, Vault: vault,
-	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr))
-	pair, err := mgr.Mint(ctx, actor)
-	if err != nil {
-		b.Fatalf("Mint: %v", err)
-	}
 
 	b.Run("Access", func(b *testing.B) {
 		// Warmup

@@ -10,7 +10,6 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/problems"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -151,27 +150,25 @@ func assertMigrationDownRestoresV20(t *testing.T, pool *pgxpool.Pool, sqlDB *sql
 func assertHandleCollisionErrors(t *testing.T, pool *pgxpool.Pool, ownerID uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
-	r := testrepos.New(sqlc.New(pool))
+	db := sqlc.NewDB(pool)
 
 	// Creating an org with a handle already owned by an actor returns ErrOrgSlugTaken.
-	_, err := r.Organizations.Create(ctx, models.Organization{
-		OwnerID: ownerID,
+	_, err := db.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
+		OwnerID: &ownerID,
 		Name:    "Collision Org",
-		Slug:    "alice-smith",
-	})
+		Slug:    "alice-smith", Visibility: models.ProfileVisibilityPrivate})
 	if !errors.Is(err, errs.ErrOrgSlugTaken) {
 		t.Fatalf("org create with taken actor handle: got %v, want ErrOrgSlugTaken", err)
 	}
 
 	// Upserting an actor profile with a handle already owned by an org returns ErrHandleTaken.
 	takenOrgHandle := new("cafe-org")
-	_, err = r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID:       ownerID,
+	_, err = db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID:       &ownerID,
 		Handle:        takenOrgHandle,
-		Visibility:    models.ProfileVisibilityPrivate,
+		Visibility:    new(string(models.ProfileVisibilityPrivate)),
 		Profile:       []byte(`{}`),
-		SchemaVersion: 1,
-	})
+		SchemaVersion: 1})
 	if !errors.Is(err, errs.ErrHandleTaken) {
 		t.Fatalf("actor profile upsert with taken org handle: got %v, want ErrHandleTaken", err)
 	}

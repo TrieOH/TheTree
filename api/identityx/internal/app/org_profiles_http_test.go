@@ -11,23 +11,18 @@ import (
 
 	spec "IdentityX"
 	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/features/actors"
-	"IdentityX/internal/features/organizations"
-	"IdentityX/internal/features/platform_roles"
-	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/features/projects"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -39,66 +34,23 @@ type orgHandleHTTPFixture struct {
 
 func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../db/migrations")
-	ctx := context.Background()
-	q := sqlc.New(pool)
-
-	actorsRepo := actors.NewRepo(q)
-	orgsRepo := organizations.NewRepo(q)
-	projectsRepo := projects.NewRepo(q)
-	platformRolesRepo := platform_roles.NewRepo(q)
-	profilesRepo := profiles.NewRepo(q)
-	schemasRepo := profile_schemas.NewRepo(q)
-	authzSvc := authz.New(orgsRepo, projectsRepo, platformRolesRepo)
-
-	ownerEmail := new("http-owner@trieoh.com")
-	outsiderEmail := new("http-outsider@trieoh.com")
-	owner, err := actorsRepo.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: ownerEmail, Type: models.HumanActorType})
-	if err != nil {
-		t.Fatalf("register owner: %v", err)
-	}
-	outsider, err := actorsRepo.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: outsiderEmail, Type: models.HumanActorType})
-	if err != nil {
-		t.Fatalf("register outsider: %v", err)
-	}
-
-	pubOrg, err := orgsRepo.Create(ctx, models.Organization{OwnerID: owner.ID, Name: "Public Co", Slug: "public-co", Visibility: models.ProfileVisibilityPublic})
-	if err != nil {
-		t.Fatalf("create pubOrg: %v", err)
-	}
-	_ = orgsRepo.AddMember(ctx, models.OrganizationMember{OrganizationID: pubOrg.ID, ActorID: owner.ID, Role: models.OrganizationRoleOwner})
-
-	privOrg, err := orgsRepo.Create(ctx, models.Organization{OwnerID: owner.ID, Name: "Private Co", Slug: "private-co", Visibility: models.ProfileVisibilityPrivate})
-	if err != nil {
-		t.Fatalf("create privOrg: %v", err)
-	}
-	_ = orgsRepo.AddMember(ctx, models.OrganizationMember{OrganizationID: privOrg.ID, ActorID: owner.ID, Role: models.OrganizationRoleOwner})
-
-	logo := new("https://cdn.example.com/p.png")
-	domain := new("pub.example.com")
-	domainToken := new("secret-token")
-	_, err = projectsRepo.Create(ctx, models.Project{
+	w := testseed.New(t)
+	owner, outsider := w.Actor("http-owner@trieoh.com"), w.Actor("http-outsider@trieoh.com")
+	pubOrg, privOrg := w.Org(owner, "public-co"), w.Org(owner, "private-co")
+	w.Exec(`UPDATE profiles SET visibility = 'private' WHERE organization_id = $1`, privOrg.ID)
+	w.Project(owner, privOrg, "privproj")
+	_, err := w.DB.CreateProject(context.Background(), sqlc.CreateProjectParams{
 		OrganizationID: &pubOrg.ID,
-		OwnerID:        owner.ID,
+		OwnerID:        new(owner.ID),
 		Name:           "Public Project",
+		LogoUrl:        new("https://cdn.example.com/p.png"),
+		Domain:         new("pub.example.com"),
+		DomainToken:    new("secret-token"),
 		BrandSlug:      "pubproj",
-		LogoURL:        logo,
-		Domain:         domain,
-		DomainToken:    domainToken,
 		Metadata:       json.RawMessage(`{"internal":true}`),
 	})
 	if err != nil {
 		t.Fatalf("create pub project: %v", err)
-	}
-	_, err = projectsRepo.Create(ctx, models.Project{
-		OrganizationID: &privOrg.ID,
-		OwnerID:        owner.ID,
-		Name:           "Private Project",
-		BrandSlug:      "privproj",
-		Metadata:       json.RawMessage(`{}`),
-	})
-	if err != nil {
-		t.Fatalf("create priv project: %v", err)
 	}
 
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
@@ -126,24 +78,19 @@ func newOrgHandleHTTPFixture(t *testing.T) *orgHandleHTTPFixture {
 			return nil, httpserver.ErrMissingAPIKey
 		},
 	}
-	chains, err := httpserver.Chains(specOps, authPrimitives(auths, authzSvc))
+	chains, err := httpserver.Chains(specOps, authPrimitives(auths, w.Authz))
 	if err != nil {
 		t.Fatalf("chains: %v", err)
 	}
-	err = attachOptionalAuth(chains, auths)
+	err = httpserver.AddGuards(chains, guards(completedSetup(), w.DB, auths)...)
 	if err != nil {
-		t.Fatalf("attachOptionalAuth: %v", err)
+		t.Fatalf("guards: %v", err)
 	}
 
 	r := chi.NewRouter()
 	r.Use(httpcache.Middleware)
 	openapi.Mount(r, serverFrom(operations{
-		profiles: profiles.New(profiles.Deps{
-			Profiles: profilesRepo,
-			Schemas:  schemasRepo,
-			Actors:   actorsRepo,
-			Authz:    authzSvc,
-		}),
+		profiles: profiles.New(profiles.Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz}),
 	}), chains)
 	return &orgHandleHTTPFixture{router: r, pubOrg: pubOrg, privOrg: privOrg}
 }

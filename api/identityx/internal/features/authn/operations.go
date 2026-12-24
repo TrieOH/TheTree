@@ -2,12 +2,13 @@ package authn
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/accounts"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/setup"
+	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -27,17 +28,21 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
+// EmailSender dispatches auth emails for an actor: verify, reset, and
+// dual-confirmation email change. project is nil for platform-level actors.
+type EmailSender interface {
+	SendVerify(ctx context.Context, actor *models.Actor, project *models.Project) error
+	SendReset(ctx context.Context, actor *models.Actor, project *models.Project) error
+	SendEmailChange(ctx context.Context, actor *models.Actor, project *models.Project, newEmail, oldRawToken, newRawToken string) error
+}
+
 type Deps struct {
-	Actors            ports.ActorRepo
-	Projects          ports.ProjectRepo
-	Orgs              ports.OrganizationRepo
-	PlatformRoles     ports.PlatformRolesRepo
-	EmailChanges      ports.EmailChangeRepo
+	DB                *sqlc.DB
 	Tokens            *tokens.Manager
 	ActionTokens      *tokens.ActionTokenManager
-	EmailSender       ports.EmailSender
+	EmailSender       EmailSender
 	Tos               *tos.Operations
-	Invitations       ports.InvitationBackfiller
+	Invitations       accounts.InvitationBackfiller
 	SetupState        *setup.State
 	Tx                database.TxRunner
 	Now               func() time.Time
@@ -95,14 +100,10 @@ func (o *Operations) GetJWKS(ctx context.Context, projectID *uuid.UUID) (*[]map[
 // authenticated as, and whether it has a password. has_password comes from
 // the credential for free; only a token minted while the account had no
 // password re-reads the actor, so one set since (on another device) shows.
-func (o *Operations) GetIntrospect(ctx context.Context) (*models.Identity, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := *ident
+func (o *Operations) GetIntrospect(ctx context.Context, caller *models.Identity) (*models.Identity, error) {
+	out := *caller
 	if out.NeedsPasswordSetup() {
-		actor, err := o.Actors.GetByID(ctx, out.Sub.ID)
+		actor, err := o.DB.GetActorByID(ctx, out.Sub.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -119,8 +120,8 @@ func (o *Operations) GetIntrospect(ctx context.Context) (*models.Identity, error
 // (the gate re-reads the actor for a flagged token) and lose the claim on
 // their next refresh. An account with a password is refused: that is
 // change-password's job, which proves the current one.
-func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordInput) (*models.UserTokensOutput, error) {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identity, in models.SetPasswordInput) (*models.UserTokensOutput, error) {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -134,11 +135,11 @@ func (o *Operations) PostSetPassword(ctx context.Context, in models.SetPasswordI
 	accessToken, _ := models.RequireAccessToken(ctx)
 	var out *models.UserTokensOutput
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		set, err := o.Actors.SetPasswordHashIfUnset(ctx, actor.ID, hashed)
+		set, err := o.DB.SetActorPasswordHashIfUnset(ctx, sqlc.SetActorPasswordHashIfUnsetParams{ActorID: actor.ID, PasswordHash: &hashed})
 		if err != nil {
 			return err
 		}
-		if !set {
+		if set == 0 {
 			return errs.ErrPasswordAlreadySet
 		}
 		if accessToken != "" {
@@ -163,7 +164,7 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
 	if in.ProjectID != nil {
-		_, err = o.Projects.GetByID(ctx, *in.ProjectID)
+		_, err = o.DB.GetProjectByID(ctx, *in.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -191,7 +192,7 @@ func (o *Operations) PostLogin(ctx context.Context, in models.IDXLoginInput) (to
 
 // login is PostLogin without the limit. in.Email is already normalized.
 func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*models.UserTokensOutput, error) {
-	actor, err := o.Actors.GetByEmail(ctx, in.Email, in.ProjectID)
+	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: in.Email, ProjectID: in.ProjectID})
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, errs.ErrInvalidCredentials
 	}
@@ -208,32 +209,24 @@ func (o *Operations) login(ctx context.Context, in models.IDXLoginInput) (*model
 	if !right {
 		return nil, errs.ErrInvalidCredentials
 	}
+	if accounts.Gone(actor) {
+		return nil, errs.ErrInvalidCredentials
+	}
 	if actor.DeactivatedAt != nil {
-		if time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
-			return nil, errs.ErrInvalidCredentials
-		}
 		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-			err := o.Actors.Reactivate(ctx, actor.ID)
-			if err != nil {
-				return err
-			}
-			if actor.ProjectID == nil {
-				return o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
-			}
-			return nil
+			return accounts.Reactivate(ctx, o.DB, actor)
 		})
 		if err != nil {
 			return nil, err
 		}
-		actor.DeactivatedAt = nil
-		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+		accounts.Reactivated(ctx, actor)
 	}
 	o.rehash(ctx, actor, in.Password)
-	err = o.Actors.UpdateLastLoginAt(ctx, actor.ID)
+	err = o.DB.UpdateActorLastLoginAt(ctx, actor.ID)
 	if err != nil {
 		return nil, err
 	}
-	o.stampUse(ctx, actor)
+	o.Tos.StampUse(ctx, actor)
 	return o.Tokens.Mint(ctx, actor)
 }
 
@@ -246,29 +239,11 @@ func (o *Operations) rehash(ctx context.Context, actor *models.Actor, password s
 	}
 	hashed, err := o.passwords.hash(ctx, password)
 	if err == nil {
-		err = o.Actors.UpdatePasswordHash(ctx, actor.ID, hashed)
+		err = o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actor.ID, PasswordHash: &hashed})
 	}
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "failed to rehash a password with the current parameters",
 			slog.String("actor_id", actor.ID.String()),
-			telemetry.Err(err),
-		)
-	}
-}
-
-// stampUse records the continued-use consent stamp: after a version's
-// effective date, the first login or refresh records the ledger row (no-op
-// before the date or when already accepted). A stamp failure must not block
-// the login or refresh — the use happened either way; log it and move on.
-func (o *Operations) stampUse(ctx context.Context, actor *models.Actor) {
-	if actor.ProjectID == nil {
-		return
-	}
-	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
-	if err != nil {
-		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
-			slog.String("actor_id", actor.ID.String()),
-			slog.String("project_id", actor.ProjectID.String()),
 			telemetry.Err(err),
 		)
 	}
@@ -288,40 +263,20 @@ func (o *Operations) PostLogout(ctx context.Context) error {
 // PostLogoutAll revokes every active session (access and refresh tokens)
 // belonging to the authenticated human actor across all devices. Works for
 // both platform and project-scoped actors; service/machine actors are refused.
-func (o *Operations) PostLogoutAll(ctx context.Context) error {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) PostLogoutAll(ctx context.Context, caller *models.Identity) error {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return err
 	}
 	return o.Tokens.EndSessions(ctx, actor, "logout_all")
 }
 
-// requireHumanCaller loads the authenticated actor and refuses anything but
-// a human, checking both the token claim and the stored actor type.
-func (o *Operations) requireHumanCaller(ctx context.Context) (*models.Actor, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if ident.Sub.Type != models.HumanActorType {
-		return nil, errs.ErrHumanOnly
-	}
-	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-	if actor.Type != models.HumanActorType {
-		return nil, errs.ErrHumanOnly
-	}
-	return actor, nil
-}
-
 // PostChangePassword verifies the authenticated human actor's current
 // password, replaces it with the new password, and revokes all active
 // sessions in one transaction. Accounts without a password set (OAuth-only)
 // are refused with ErrNoPasswordSet.
-func (o *Operations) PostChangePassword(ctx context.Context, in models.ChangePasswordInput) error {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) PostChangePassword(ctx context.Context, caller *models.Identity, in models.ChangePasswordInput) error {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return err
 	}
@@ -340,7 +295,7 @@ func (o *Operations) PostChangePassword(ctx context.Context, in models.ChangePas
 		return err
 	}
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Actors.UpdatePasswordHash(ctx, actor.ID, hashed)
+		err := o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actor.ID, PasswordHash: &hashed})
 		if err != nil {
 			return err
 		}
@@ -357,8 +312,8 @@ func (o *Operations) PostChangePassword(ctx context.Context, in models.ChangePas
 // Whether newEmail already belongs to another account in scope is not
 // checked here, so the response never reveals it; finalizeEmailChange
 // enforces uniqueness when both sides have confirmed.
-func (o *Operations) PostChangeEmail(ctx context.Context, in models.ChangeEmailInput) error {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) PostChangeEmail(ctx context.Context, caller *models.Identity, in models.ChangeEmailInput) error {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return err
 	}
@@ -374,7 +329,7 @@ func (o *Operations) PostChangeEmail(ctx context.Context, in models.ChangeEmailI
 
 	var project *models.Project
 	if actor.ProjectID != nil {
-		project, err = o.Projects.GetByID(ctx, *actor.ProjectID)
+		project, err = o.DB.GetProjectByID(ctx, *actor.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -391,11 +346,11 @@ func (o *Operations) PostChangeEmail(ctx context.Context, in models.ChangeEmailI
 	expiresAt := o.now().Add(models.EmailChangeTTL)
 
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.EmailChanges.DeleteActiveByActor(ctx, actor.ID)
+		err := o.DB.DeleteActiveEmailChangeRequestByActor(ctx, actor.ID)
 		if err != nil {
 			return err
 		}
-		_, err = o.EmailChanges.Create(ctx, models.EmailChangeRequest{
+		_, err = o.DB.CreateEmailChangeRequest(ctx, sqlc.CreateEmailChangeRequestParams{
 			ActorID:      actor.ID,
 			OldEmail:     oldEmail,
 			NewEmail:     newEmail,
@@ -421,11 +376,8 @@ func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.Confi
 	var out models.ConfirmEmailChangeOutput
 
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		req, err := o.EmailChanges.GetByTokenHash(ctx, tokenHash)
+		req, err := o.DB.GetEmailChangeRequestByTokenHash(ctx, tokenHash)
 		if err != nil {
-			if errors.Is(err, database.ErrNotFound) {
-				return errs.ErrInvalidEmailChangeToken
-			}
 			return err
 		}
 		if req.CompletedAt != nil {
@@ -441,12 +393,12 @@ func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.Confi
 			if req.OldConfirmedAt != nil {
 				return errs.ErrInvalidEmailChangeToken
 			}
-			req, err = o.EmailChanges.ConfirmOld(ctx, req.ID)
+			req, err = o.DB.ConfirmEmailChangeOld(ctx, req.ID)
 		} else {
 			if req.NewConfirmedAt != nil {
 				return errs.ErrInvalidEmailChangeToken
 			}
-			req, err = o.EmailChanges.ConfirmNew(ctx, req.ID)
+			req, err = o.DB.ConfirmEmailChangeNew(ctx, req.ID)
 		}
 		if err != nil {
 			return err
@@ -473,7 +425,7 @@ func (o *Operations) PostConfirmEmailChange(ctx context.Context, in models.Confi
 }
 
 func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailChangeRequest, now time.Time) (*models.EmailChangeRequest, error) {
-	actor, err := o.Actors.GetByID(ctx, req.ActorID)
+	actor, err := o.DB.GetActorByID(ctx, req.ActorID)
 	if err != nil {
 		return nil, err
 	}
@@ -482,18 +434,18 @@ func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailC
 	if actor.DeactivatedAt != nil || actor.Email == nil || !strings.EqualFold(*actor.Email, req.OldEmail) {
 		return nil, errs.ErrInvalidEmailChangeToken
 	}
-	existing, err := o.Actors.GetByEmail(ctx, req.NewEmail, actor.ProjectID)
+	existing, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: req.NewEmail, ProjectID: actor.ProjectID})
 	if err == nil && existing.ID != actor.ID {
 		return nil, errs.ErrEmailTakenForScope
 	}
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
-	err = o.Actors.UpdateEmail(ctx, actor.ID, req.NewEmail, now)
+	err = o.DB.UpdateActorEmail(ctx, sqlc.UpdateActorEmailParams{ActorID: actor.ID, Email: &req.NewEmail, VerifiedAt: &now})
 	if err != nil {
 		return nil, err
 	}
-	completed, err := o.EmailChanges.Complete(ctx, req.ID)
+	completed, err := o.DB.CompleteEmailChangeRequest(ctx, req.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -510,21 +462,10 @@ func (o *Operations) finalizeEmailChange(ctx context.Context, req *models.EmailC
 // must confirm their exact names so those projects can be paused together with
 // the account. All active sessions are revoked and the actor's profile cache
 // is purged.
-func (o *Operations) PostDeactivate(ctx context.Context, confirmProjectNames *[]string) error {
-	ident, err := models.RequireIdentity(ctx)
+func (o *Operations) PostDeactivate(ctx context.Context, caller *models.Identity, confirmProjectNames *[]string) error {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return err
-	}
-	if ident.Sub.Type != models.HumanActorType {
-		return errs.ErrHumanOnly
-	}
-
-	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
-	if err != nil {
-		return err
-	}
-	if actor.Type != models.HumanActorType {
-		return errs.ErrHumanOnly
 	}
 
 	ownedProjects, err := o.checkDeactivationPreconditions(ctx, actor, confirmProjectNames)
@@ -533,12 +474,12 @@ func (o *Operations) PostDeactivate(ctx context.Context, confirmProjectNames *[]
 	}
 
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Actors.Deactivate(ctx, actor.ID)
+		err := o.DB.DeactivateActor(ctx, actor.ID)
 		if err != nil {
 			return err
 		}
 		if len(ownedProjects) > 0 {
-			err = o.Projects.DeactivatePersonalByOwner(ctx, actor.ID)
+			err = o.DB.DeactivatePersonalProjectsByOwner(ctx, &actor.ID)
 			if err != nil {
 				return err
 			}
@@ -557,7 +498,7 @@ func (o *Operations) checkDeactivationPreconditions(ctx context.Context, actor *
 	if actor.ProjectID != nil {
 		return nil, nil
 	}
-	ownsOrg, err := o.Orgs.OwnsActiveOrganization(ctx, actor.ID)
+	ownsOrg, err := o.DB.ActorOwnsActiveOrganization(ctx, &actor.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -565,7 +506,7 @@ func (o *Operations) checkDeactivationPreconditions(ctx context.Context, actor *
 		return nil, errs.ErrActorOwnsActiveOrganizations
 	}
 
-	ownedProjects, err := o.Projects.ListOwned(ctx, actor.ID)
+	ownedProjects, err := o.DB.ListOwnedProjects(ctx, &actor.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -607,7 +548,7 @@ func projectNamesMatch(owned []models.Project, provided []string) bool {
 // unknown emails and passwordless (OAuth-only) accounts are silent no-ops.
 func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPasswordInput) error {
 	email := strings.TrimSpace(strings.ToLower(in.Email))
-	actor, err := o.Actors.GetByEmail(ctx, email, in.ProjectID)
+	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: email, ProjectID: in.ProjectID})
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			return nil
@@ -622,7 +563,7 @@ func (o *Operations) PostForgotPassword(ctx context.Context, in models.ForgotPas
 
 	var project *models.Project
 	if in.ProjectID != nil {
-		project, err = o.Projects.GetByID(ctx, *in.ProjectID)
+		project, err = o.DB.GetProjectByID(ctx, *in.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -646,11 +587,11 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 		return err
 	}
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Actors.UpdatePasswordHash(ctx, actorID, hashed)
+		err := o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actorID, PasswordHash: &hashed})
 		if err != nil {
 			return err
 		}
-		actor, err := o.Actors.GetByID(ctx, actorID)
+		actor, err := o.DB.GetActorByID(ctx, actorID)
 		if err != nil {
 			return err
 		}
@@ -669,7 +610,7 @@ func (o *Operations) PostRefresh(ctx context.Context, refreshToken string) (*mod
 	if err != nil {
 		return nil, err
 	}
-	o.stampUse(ctx, actor)
+	o.Tos.StampUse(ctx, actor)
 	return tokens, nil
 }
 
@@ -690,16 +631,7 @@ func (o *Operations) redeemReset(ctx context.Context, in models.ResetPasswordInp
 	return hashed, actorID, err
 }
 
-func (o *Operations) PostRegister(ctx context.Context, email, password string, acceptedTos *bool, projectID *uuid.UUID) error {
-	return o.Register(ctx, models.IDXRegisterInput{
-		Email:       email,
-		Password:    password,
-		ProjectID:   projectID,
-		AcceptedTos: acceptedTos != nil && *acceptedTos,
-	})
-}
-
-func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) error {
+func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInput) error {
 	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
 
 	hashedPassword, err := o.passwords.hash(ctx, in.Password)
@@ -709,7 +641,7 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 
 	var project *models.Project
 	if in.ProjectID != nil {
-		project, err = o.Projects.GetByID(ctx, *in.ProjectID)
+		project, err = o.DB.GetProjectByID(ctx, *in.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -725,7 +657,7 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 		if err != nil {
 			return err
 		}
-		if hasTos && !in.AcceptedTos {
+		if hasTos && (in.AcceptedTos == nil || !*in.AcceptedTos) {
 			return errs.ErrTermsNotAccepted
 		}
 	}
@@ -736,7 +668,7 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 	// the user retries, nothing half-created.
 	var actor *models.Actor
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		actor, err = o.Actors.Register(ctx, models.Actor{
+		actor, err = o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 			ProjectID:    in.ProjectID,
 			AuthMethod:   models.PasswordAuthMethod,
 			PasswordHash: &hashedPassword,
@@ -747,7 +679,7 @@ func (o *Operations) Register(ctx context.Context, in models.IDXRegisterInput) e
 			return err
 		}
 		if currentTos != nil {
-			return o.Tos.BindRegistration(ctx, actor.ID, *in.ProjectID, currentTos)
+			return o.Tos.BindRegistration(ctx, actor.ID, currentTos)
 		}
 		return nil
 	})
@@ -785,11 +717,12 @@ func (o *Operations) PostSetup(ctx context.Context, email, password string) (*mo
 	if err != nil {
 		return nil, err
 	}
-	err = o.Setup(ctx, models.SetupInput{Email: email, Password: password})
+	email = strings.TrimSpace(strings.ToLower(email))
+	err = o.createSuperAdmin(ctx, email, password)
 	if err != nil {
 		return nil, err
 	}
-	tokens, err := o.login(ctx, models.IDXLoginInput{Email: strings.TrimSpace(strings.ToLower(email)), Password: password})
+	tokens, err := o.login(ctx, models.IDXLoginInput{Email: email, Password: password})
 	if err != nil {
 		return nil, err
 	}
@@ -797,50 +730,41 @@ func (o *Operations) PostSetup(ctx context.Context, email, password string) (*mo
 	return tokens, nil
 }
 
-func (o *Operations) Setup(ctx context.Context, in models.SetupInput) error {
-	in.Email = strings.TrimSpace(strings.ToLower(in.Email))
-
-	hashedPassword, err := o.passwords.hash(ctx, in.Password)
+// createSuperAdmin makes the platform's first actor. email is already
+// normalized.
+func (o *Operations) createSuperAdmin(ctx context.Context, email, password string) error {
+	hashedPassword, err := o.passwords.hash(ctx, password)
 	if err != nil {
 		return err
 	}
 
-	var actor *models.Actor
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		// PostSetup checked setup already, but two first setups can both
 		// pass that check. Under the lock only the first one finds the
 		// database empty.
-		err := o.Actors.LockSetup(ctx)
+		err := o.DB.LockSetup(ctx)
 		if err != nil {
 			return err
 		}
-		done, err := o.Actors.HasAny(ctx)
+		done, err := o.DB.HasAnyActor(ctx)
 		if err != nil {
 			return err
 		}
 		if done {
 			return errs.ErrSetupComplete
 		}
-		actor, err = o.Actors.Register(ctx, models.Actor{
+		actor, err := o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 			AuthMethod:   models.PasswordAuthMethod,
 			PasswordHash: &hashedPassword,
-			Email:        &in.Email,
+			Email:        &email,
 			Type:         models.HumanActorType,
 		})
 		if err != nil {
 			return err
 		}
-
-		_, err = o.PlatformRoles.Give(ctx, actor.ID, models.PlatformRoleSuperAdmin, nil)
-		if err != nil {
-			return err
-		}
-		return nil
-	})
-	if err != nil {
+		_, err = o.DB.GivePlatformRole(ctx, sqlc.GivePlatformRoleParams{ActorID: actor.ID, Role: models.PlatformRoleSuperAdmin})
 		return err
-	}
-	return nil
+	})
 }
 
 // PostVerifyEmail redeems a single-use verify link through the token module:
@@ -855,7 +779,7 @@ func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailI
 		if !errors.Is(err, errs.ErrActionTokenUsed) {
 			return err
 		}
-		actor, aerr := o.Actors.GetByID(ctx, actorID)
+		actor, aerr := o.DB.GetActorByID(ctx, actorID)
 		if aerr != nil {
 			return aerr
 		}
@@ -865,28 +789,21 @@ func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailI
 		return err
 	}
 
-	err = o.Actors.SetVerifiedAt(ctx, actorID, time.Now())
+	err = o.DB.UpdateActorVerifiedAt(ctx, sqlc.UpdateActorVerifiedAtParams{ActorID: actorID, VerifiedAt: new(time.Now())})
 	if err != nil {
 		return err
 	}
 
-	if o.Invitations != nil {
-		actor, aerr := o.Actors.GetByID(ctx, actorID)
-		if aerr != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to load actor for invitation backfill",
-				slog.String("actor_id", actorID.String()),
-				telemetry.Err(aerr),
-			)
-		} else if actor.ProjectID == nil && actor.Email != nil {
-			berr := o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
-			if berr != nil {
-				telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications",
-					slog.String("actor_id", actor.ID.String()),
-					telemetry.Err(berr),
-				)
-			}
-		}
+	actor, err := o.DB.GetActorByID(ctx, actorID)
+	if err != nil {
+		// The email is verified either way.
+		telemetry.Log().ErrorContext(ctx, "failed to load actor for invitation backfill",
+			slog.String("actor_id", actorID.String()),
+			telemetry.Err(err),
+		)
+		return nil
 	}
+	accounts.Verified(ctx, o.Invitations, actor)
 	return nil
 }
 
@@ -895,7 +812,7 @@ func (o *Operations) PostVerifyEmail(ctx context.Context, in models.VerifyEmailI
 // emails and already-verified accounts are silent no-ops.
 func (o *Operations) PostResendVerification(ctx context.Context, in models.ResendVerificationInput) error {
 	email := strings.TrimSpace(strings.ToLower(in.Email))
-	actor, err := o.Actors.GetByEmail(ctx, email, in.ProjectID)
+	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: email, ProjectID: in.ProjectID})
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			return nil
@@ -908,7 +825,7 @@ func (o *Operations) PostResendVerification(ctx context.Context, in models.Resen
 
 	var project *models.Project
 	if in.ProjectID != nil {
-		project, err = o.Projects.GetByID(ctx, *in.ProjectID)
+		project, err = o.DB.GetProjectByID(ctx, *in.ProjectID)
 		if err != nil {
 			return err
 		}

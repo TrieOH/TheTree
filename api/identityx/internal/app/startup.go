@@ -8,10 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"IdentityX/internal/features/crypto_keys"
-	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
@@ -43,13 +40,6 @@ func (s *startup) setupState(probe func(context.Context) (bool, error)) *setup.S
 	return st
 }
 
-type startupRepos struct {
-	keys     *crypto_keys.Repo
-	projects *projects.Repo
-	schemas  *profile_schemas.Repo
-	profiles *profiles.Repo
-}
-
 // The startup batch is the first thing the database is asked, so it is what
 // finds a database that takes a connection but isn't ready yet.
 const (
@@ -62,12 +52,12 @@ const (
 // number of round trips: this is one, where one query after another was two
 // each. Postgres runs a batch as one transaction, so a failed one can be
 // sent again.
-func loadStartup(ctx context.Context, db *pgxpool.Pool, repos startupRepos, sweepBefore time.Time) (*startup, error) {
+func loadStartup(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*startup, error) {
 	ctx, span := telemetry.StartSpan(ctx, "boot.load")
 	defer span.End()
 
 	for attempt := 1; ; attempt++ {
-		out, err := loadOnce(ctx, db, repos, sweepBefore)
+		out, err := loadOnce(ctx, pool, sweepBefore)
 		if err == nil {
 			return out, nil
 		}
@@ -85,19 +75,19 @@ func loadStartup(ctx context.Context, db *pgxpool.Pool, repos startupRepos, swee
 	}
 }
 
-func loadOnce(ctx context.Context, db *pgxpool.Pool, repos startupRepos, sweepBefore time.Time) (*startup, error) {
+func loadOnce(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*startup, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	var out startup
-	b := &pgx.Batch{}
-	repos.projects.QueueListAll(b, &out.keys.Projects)
-	repos.keys.QueueListActive(b, &out.keys.Active)
-	repos.keys.QueueSweepAllRetiring(b, sweepBefore, &out.keys.Swept)
-	repos.schemas.QueueUpsert(b, profiles.OrganizationSchema(), &out.orgSchema)
-	repos.profiles.QueueListOrgProfilesBehind(b, &out.orgProfilesBehind)
-	b.Queue(sqlc.HasAnyActor).QueryRow(func(row pgx.Row) error { return row.Scan(&out.setupDone) })
-	err := database.BatchOnce(ctx, db, b)
+	db, b := sqlc.NewDB(pool), &pgx.Batch{}
+	db.QueueListProjects(b, &out.keys.Projects)
+	db.QueueListActiveCryptoKeys(b, &out.keys.Active)
+	db.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
+	db.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
+	db.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
+	db.QueueHasAnyActor(b, &out.setupDone)
+	err := database.BatchOnce(ctx, pool, b)
 	if err != nil {
 		return nil, err
 	}

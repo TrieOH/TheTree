@@ -32,12 +32,6 @@ type Config struct {
 	// cold start.
 	PayssageVerifyWalletOnBoot bool `env:"PAYSSAGE_VERIFY_WALLET_ON_BOOT" envDefault:"true"`
 
-	ObjStorageEndpoint  string `env:"OBJECT_STORAGE_ENDPOINT,required"`
-	ObjStorageAccessKey string `env:"OBJECT_STORAGE_ACCESS_KEY,required"`
-	ObjStorageSecretKey string `env:"OBJECT_STORAGE_SECRET_KEY,required"`
-	ObjStorageUseSSL    bool   `env:"OBJECT_STORAGE_USE_SSL"             envDefault:"true"`
-	ObjStorageRegion    string `env:"OBJECT_STORAGE_REGION"              envDefault:"us-east-1"`
-
 	// Signs signature-request JWTs and certificate verification hashes.
 	HmacSecret string `env:"HMAC_SECRET,required"`
 }

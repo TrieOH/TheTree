@@ -39,8 +39,8 @@ func runAdmin(ctx context.Context, args []string) error {
 		return err
 	}
 	defer database.CloseDB(pool)
-	repo := admin.NewRepo(sqlc.New(pool))
-	ops := admin.New(admin.Deps{Admin: repo, Tx: database.NewPGXTxRunner(pool)})
+	db := sqlc.NewDB(pool)
+	ops := admin.New(admin.Deps{DB: db, Tx: database.NewPGXTxRunner(pool)})
 
 	interactive := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) && os.Getenv("TERM") != "dumb"
 	in := prompter{
@@ -64,7 +64,7 @@ func runAdmin(ctx context.Context, args []string) error {
 	}
 
 	// Refuse before prompting when an admin already exists.
-	_, err = repo.Get(ctx)
+	_, err = db.GetAdmin(ctx)
 	if err == nil {
 		return errs.ErrAdminExists
 	}

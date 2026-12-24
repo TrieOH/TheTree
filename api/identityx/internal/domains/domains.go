@@ -18,24 +18,15 @@ import (
 )
 
 const (
-	// RecordPrefix is the label the challenge TXT record lives under, so it
-	// never clashes with the host's own records (a CNAME, say).
-	RecordPrefix = "_identityx-challenge."
-	valuePrefix  = "idx-verify="
-	maxHostname  = 253
-	maxLabel     = 63
+	maxHostname = 253
+	maxLabel    = 63
 )
 
-// ChallengeRecord is the TXT record proving domain with token.
-func ChallengeRecord(domain, token string) models.DomainRecord {
-	return models.DomainRecord{Type: "TXT", Name: RecordName(domain), Value: RecordValue(token)}
-}
-
 // RecordName is where domain's challenge record lives.
-func RecordName(domain string) string { return RecordPrefix + domain }
+func RecordName(domain string) string { return models.ChallengeRecord(domain, "").Name }
 
 // RecordValue is the TXT value carrying token.
-func RecordValue(token string) string { return valuePrefix + token }
+func RecordValue(token string) string { return models.ChallengeRecord("", token).Value }
 
 // Proves reports whether the TXT values found carry token's record.
 func Proves(values []string, token string) bool {

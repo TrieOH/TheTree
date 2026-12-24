@@ -16,8 +16,8 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -39,10 +39,9 @@ type Config struct {
 
 // Manager owns key provisioning and rotation for every scope.
 type Manager struct {
-	keys     ports.CryptoKeysRepo
-	projects ports.ProjectRepo
+	db       *sqlc.DB
 	cfg      Config
-	gen      func(models.CryptoKeyType) (*crypto.KeyPair, error)
+	gen      func() (*crypto.KeyPair, error)
 	now      func() time.Time
 	onChange func(context.Context)
 	tx       database.TxRunner
@@ -73,18 +72,17 @@ func WithTx(tx database.TxRunner) Option {
 // WithKeyGen overrides key generation — an internal seam for tests, which
 // inject a cheap fixed pair instead of generating real Ed25519 keys sealed
 // with the master key.
-func WithKeyGen(gen func(models.CryptoKeyType) (*crypto.KeyPair, error)) Option {
+func WithKeyGen(gen func() (*crypto.KeyPair, error)) Option {
 	return func(m *Manager) { m.gen = gen }
 }
 
-func NewManager(keys ports.CryptoKeysRepo, projects ports.ProjectRepo, cfg Config, opts ...Option) *Manager {
+func NewManager(db *sqlc.DB, cfg Config, opts ...Option) *Manager {
 	m := &Manager{
-		keys:     keys,
-		projects: projects,
-		cfg:      cfg,
-		gen:      func(t models.CryptoKeyType) (*crypto.KeyPair, error) { return cfg.Vault.GenerateKeyPair(string(t)) },
-		now:      time.Now,
-		tx:       database.NoTx{},
+		db:  db,
+		cfg: cfg,
+		gen: func() (*crypto.KeyPair, error) { return cfg.Vault.GenerateKeyPair(string(models.SigningCryptoKeyType)) },
+		now: time.Now,
+		tx:  database.NoTx{},
 	}
 	for _, o := range opts {
 		o(m)
@@ -92,33 +90,25 @@ func NewManager(keys ports.CryptoKeysRepo, projects ports.ProjectRepo, cfg Confi
 	return m
 }
 
-// keyTypes are the key types every scope is provisioned with. Rows of the
-// encryption type may still exist from before ADR-0036; they are left alone.
-var keyTypes = []models.CryptoKeyType{models.SigningCryptoKeyType}
-
-// Ensure makes the scope's keys healthy: for each key type it creates a
-// fresh active key when none exists, rotates an active key that is
-// expired or carries no expiry, and sweeps retiring keys whose grace
-// period has elapsed. It is idempotent and safe to run on every boot and
-// every worker tick.
+// Ensure makes the scope's signing key healthy: it creates one when there is
+// none, rotates one that is expired or carries no expiry, and sweeps retiring
+// keys whose grace period has elapsed. It is idempotent and safe to run on
+// every boot and every worker tick. Rows of the encryption type may still
+// exist from before ADR-0036; they are left alone.
 func (m *Manager) Ensure(ctx context.Context, scope *uuid.UUID) error {
 	ctx, span := telemetry.StartSpan(ctx, "keys.Ensure")
 	defer span.End()
 
 	now := m.now()
-	changed := false
-	for _, t := range keyTypes {
-		active, err := m.keys.GetActive(ctx, t, scope)
-		if err != nil && !errors.Is(err, database.ErrNotFound) {
-			return err
-		}
-		c, err := m.ensureType(ctx, scope, t, active, now)
-		if err != nil {
-			return err
-		}
-		changed = changed || c
+	active, err := m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
+		return err
 	}
-	swept, err := m.sweep(ctx, scope, now)
+	changed, err := m.ensureKey(ctx, scope, active, now)
+	if err != nil {
+		return err
+	}
+	swept, err := m.db.SweepRetiringCryptoKeys(ctx, sqlc.SweepRetiringCryptoKeysParams{ProjectID: scope, Before: new(now.Add(-m.cfg.RefreshTTL))})
 	if err != nil {
 		return err
 	}
@@ -138,24 +128,20 @@ func (m *Manager) EnsureAll(ctx context.Context) error {
 	ctx, span := telemetry.StartSpan(ctx, "keys.EnsureAll")
 	defer span.End()
 
-	projects, err := m.projects.ListAll(ctx)
+	projects, err := m.db.ListProjects(ctx)
 	if err != nil {
 		return err
 	}
-	active, err := m.keys.ListActive(ctx)
+	active, err := m.db.ListActiveCryptoKeys(ctx)
 	if err != nil {
 		return err
-	}
-	scopes := make([]uuid.UUID, len(projects))
-	for i := range projects {
-		scopes[i] = projects[i].ID
 	}
 	now := m.now()
-	changed, err := m.provision(ctx, scopes, active, now)
+	changed, err := m.provision(ctx, projects, active, now)
 	if err != nil {
 		return err
 	}
-	swept, err := m.keys.SweepAllRetiring(ctx, now.Add(-m.cfg.RefreshTTL))
+	swept, err := m.db.SweepAllRetiringCryptoKeys(ctx, new(now.Add(-m.cfg.RefreshTTL)))
 	if err != nil {
 		return err
 	}
@@ -167,7 +153,7 @@ func (m *Manager) EnsureAll(ctx context.Context) error {
 
 // Loaded is what EnsureAll reads and sweeps, done by startup in its one batch.
 type Loaded struct {
-	Projects []uuid.UUID
+	Projects []models.Project
 	Active   []models.CryptoKey
 	Swept    int64
 }
@@ -202,32 +188,27 @@ func (m *Manager) Start(ctx context.Context, l Loaded) error {
 
 // provision makes the keys of the platform and every project healthy, given
 // every active key. It reports whether it created one, also when it fails.
-func (m *Manager) provision(ctx context.Context, projects []uuid.UUID, active []models.CryptoKey, now time.Time) (bool, error) {
-	current := make(map[uuid.UUID]map[models.CryptoKeyType]*models.CryptoKey, len(projects)+1)
+func (m *Manager) provision(ctx context.Context, projects []models.Project, active []models.CryptoKey, now time.Time) (bool, error) {
+	current := make(map[uuid.UUID]*models.CryptoKey, len(projects)+1)
 	for i := range active {
-		k := &active[i]
-		id := scopeOf(k.ProjectID)
-		if current[id] == nil {
-			current[id] = make(map[models.CryptoKeyType]*models.CryptoKey, len(keyTypes))
+		if k := &active[i]; k.Type == models.SigningCryptoKeyType {
+			current[scopeOf(k.ProjectID)] = k
 		}
-		current[id][k.Type] = k
 	}
 
 	scopes := make([]*uuid.UUID, 0, len(projects)+1)
 	scopes = append(scopes, nil)
 	for i := range projects {
-		scopes = append(scopes, &projects[i])
+		scopes = append(scopes, &projects[i].ID)
 	}
 
 	changed := false
 	for _, scope := range scopes {
-		for _, t := range keyTypes {
-			c, err := m.ensureType(ctx, scope, t, current[scopeOf(scope)][t], now)
-			if err != nil {
-				return changed, err
-			}
-			changed = changed || c
+		c, err := m.ensureKey(ctx, scope, current[scopeOf(scope)], now)
+		if err != nil {
+			return changed, err
 		}
+		changed = changed || c
 	}
 	return changed, nil
 }
@@ -237,7 +218,7 @@ func (m *Manager) provision(ctx context.Context, projects []uuid.UUID, active []
 // and nothing else opens a private key until the first login; checking at
 // boot turns that first failed login into a failed boot.
 func (m *Manager) CheckMasterKey(ctx context.Context) error {
-	key, err := m.keys.GetActive(ctx, models.SigningCryptoKeyType, nil)
+	key, err := m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType})
 	if err != nil {
 		return err
 	}
@@ -252,20 +233,20 @@ func (m *Manager) openWithMasterKey(key *models.CryptoKey) error {
 	return nil
 }
 
-// ensureType makes one key type of one scope healthy, given its active key
-// (nil when there is none). It reports whether it created a key.
-func (m *Manager) ensureType(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, active *models.CryptoKey, now time.Time) (bool, error) {
+// ensureKey makes one scope's signing key healthy, given its active one (nil
+// when there is none). It reports whether it created a key.
+func (m *Manager) ensureKey(ctx context.Context, scope *uuid.UUID, active *models.CryptoKey, now time.Time) (bool, error) {
 	if active != nil && !m.needsRotation(active, now) {
 		return false, nil
 	}
 	// Generate before any write: it touches no database, so the transaction
 	// below stays short.
-	pair, err := m.gen(t)
+	pair, err := m.gen()
 	if err != nil {
 		return false, err
 	}
 	if active == nil {
-		err = m.create(ctx, scope, t, pair, now)
+		err = m.create(ctx, scope, pair, now)
 		if errors.Is(err, errs.ErrActiveCryptoKeyTaken) {
 			// An overlapping run made the scope's key first: the unique
 			// index on active keys refused this one, and the scope is
@@ -281,12 +262,12 @@ func (m *Manager) ensureType(ctx context.Context, scope *uuid.UUID, t models.Cry
 	// retired the key makes it a no-op, and we skip creation.
 	created := false
 	err = m.inTx(ctx, func(ctx context.Context) error {
-		rotated, err := m.keys.Retire(ctx, active.ID, now)
-		if err != nil || !rotated {
+		rotated, err := m.db.RetireCryptoKey(ctx, sqlc.RetireCryptoKeyParams{ID: active.ID, RotatedAt: &now})
+		if err != nil || rotated == 0 {
 			return err
 		}
 		created = true
-		return m.create(ctx, scope, t, pair, now)
+		return m.create(ctx, scope, pair, now)
 	})
 	if errors.Is(err, errs.ErrActiveCryptoKeyTaken) {
 		// Rolled back: another run's key is the scope's active one. A rival
@@ -294,10 +275,7 @@ func (m *Manager) ensureType(ctx context.Context, scope *uuid.UUID, t models.Cry
 		// not get here; if it does, the scope is still healthy.
 		return false, nil
 	}
-	if err != nil {
-		return false, err
-	}
-	return created, nil
+	return created && err == nil, err
 }
 
 // inTx runs fn in a transaction, or in the caller's when ctx already
@@ -336,14 +314,14 @@ func (m *Manager) needsRotation(key *models.CryptoKey, now time.Time) bool {
 	return !now.Add(m.cfg.RotateInterval).Before(*key.ExpiresAt)
 }
 
-func (m *Manager) create(ctx context.Context, scope *uuid.UUID, t models.CryptoKeyType, pair *crypto.KeyPair, now time.Time) error {
-	expires := new(now.Add(m.cfg.KeyLifetime))
-	_, err := m.keys.Create(ctx, scope, pair, string(t), expires)
+func (m *Manager) create(ctx context.Context, scope *uuid.UUID, pair *crypto.KeyPair, now time.Time) error {
+	_, err := m.db.CreateCryptoKey(ctx, sqlc.CreateCryptoKeyParams{
+		ProjectID:           scope,
+		Type:                models.SigningCryptoKeyType,
+		PublicKey:           pair.Public,
+		EncryptedPrivateKey: pair.EncryptedPrivate,
+		Algorithm:           pair.Algorithm,
+		ExpiresAt:           new(now.Add(m.cfg.KeyLifetime)),
+	})
 	return err
-}
-
-// sweep retires the scope's keys whose grace period has elapsed: one
-// RefreshTTL after rotation, no valid token signed by them remains.
-func (m *Manager) sweep(ctx context.Context, scope *uuid.UUID, now time.Time) (int64, error) {
-	return m.keys.SweepRetiring(ctx, scope, now.Add(-m.cfg.RefreshTTL))
 }

@@ -172,7 +172,7 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
-      rustfs:
+      rustfs: # the front uploads images there, not the backend
         condition: service_started
     env_file:
       - .env
@@ -225,7 +225,6 @@ services:
     environment:
       - APP_NAME
       - API_URL
-      - APP_URL
       - CORS_ALLOWED_ORIGINS
       - CORS_ALLOWED_HEADERS
       - DEBUG_MODE

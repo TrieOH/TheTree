@@ -16,6 +16,19 @@ overrides:
       - { db_type: "timestamptz", nullable: true, go_type: { import: "time", type: "Time", pointer: true } }
       - { db_type: "jsonb", nullable: false, go_type: { import: "encoding/json", type: "RawMessage" } }
       - { db_type: "jsonb", nullable: true, go_type: { import: "encoding/json", type: "RawMessage", pointer: true } }
+      - { column: "badge_emissions.origin", go_type: { import: "univents/models", type: "BadgeEmissionOrigin" } }
+      - { column: "badge_emissions.status", go_type: { import: "univents/models", type: "BadgeEmissionStatus" } }
+      - { column: "badge_templates.origin", go_type: { import: "univents/models", type: "BadgeTemplateOrigin", pointer: true } }
+      - { column: "certification_templates.kind", go_type: { import: "univents/models", type: "CertificationTemplateKind" } }
+      - { column: "event_members.role", go_type: { import: "univents/models", type: "EventMemberRole" } }
+      - { column: "events.status", go_type: { import: "univents/models", type: "EventStatus" } }
+      - { column: "product_purchases.status", go_type: { import: "univents/models", type: "ProductPurchaseStatus" } }
+      - { column: "program_participations.status", go_type: { import: "univents/models", type: "ProgramParticipationStatus" } }
+      - { column: "programs.kind", go_type: { import: "univents/models", type: "ProgramKind" } }
+      - { column: "purchase_items.item_type", go_type: { import: "univents/models", type: "PurchaseItemType" } }
+      - { column: "purchases.status", go_type: { import: "univents/models", type: "PurchaseStatus" } }
+      - { column: "registrations.status", go_type: { import: "univents/models", type: "RegistrationStatus" } }
+      - { column: "signature_requests.status", go_type: { import: "univents/models", type: "SignatureRequestStatus" } }
 
 sql:
   - engine: "postgresql"
@@ -28,3 +41,12 @@ sql:
         emit_json_tags: true
         emit_pointers_for_null_types: true
         out: "internal/sqlc"
+    # DB: the same queries with named errors and models, joining the context's
+    # transaction (ts help queries).
+    codegen:
+      - { plugin: "ts-db", out: "internal/sqlc" }
+
+plugins:
+  - name: "ts-db"
+    process: { cmd: "ts" }
+    env: ["PATH"]

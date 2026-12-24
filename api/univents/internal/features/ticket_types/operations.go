@@ -3,113 +3,58 @@ package ticket_types
 import (
 	"context"
 	"univents/internal/authz"
-	"univents/internal/cachetags"
+	"univents/internal/sqlc"
 	"univents/models"
-	"univents/ports"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 type Deps struct {
-	Events      ports.EventRepo
-	Editions    ports.EditionRepo
-	TicketTypes ports.TicketTypeRepo
-	Authz       *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) Create(ctx context.Context, payload models.CreateTicketTypeInput) (*models.TicketType, error) {
-	edition, err := o.Editions.GetByID(ctx, payload.EditionID)
+func (o *Operations) CreateTicketType(ctx context.Context, payload models.CreateTicketTypeInput) (*models.TicketType, error) {
+	_, err := o.Authz.Edition(ctx, payload.EditionID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	ticketType := &models.TicketType{
+	return o.DB.CreateTicketType(ctx, sqlc.CreateTicketTypeParams{
 		EditionID:   payload.EditionID,
 		Name:        payload.Name,
 		Description: payload.Description,
 		AccessLevel: payload.AccessLevel,
-		PriceCents:  payload.PriceCents,
+		Price:       payload.PriceCents,
 		MaxQuantity: payload.MaxQuantity,
-	}
-
-	return o.TicketTypes.Create(ctx, ticketType)
+	})
 }
 
 func (o *Operations) GetTicketType(ctx context.Context, ticketTypeID uuid.UUID) (*models.TicketType, error) {
-	tt, err := o.TicketTypes.GetByID(ctx, ticketTypeID)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.TicketType(tt.ID), cachetags.EditionTicketTypes(tt.EditionID))
-	return tt, nil
-}
-
-func (o *Operations) ListByEdition(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
-	return o.TicketTypes.ListByEdition(ctx, editionID)
-}
-
-// Patch updates the ticket type. An optional field the payload leaves out
-// keeps its value, and one sent as null is cleared.
-func (o *Operations) Patch(ctx context.Context, payload models.PatchTicketTypeInput) (*models.TicketType, error) {
-	existing, err := o.TicketTypes.GetByID(ctx, payload.TicketTypeID)
-	if err != nil {
-		return nil, err
-	}
-
-	edition, err := o.Editions.GetByID(ctx, existing.EditionID)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	ticketType := &models.TicketType{
-		Name:        payload.Name,
-		Description: payload.Description.Or(existing.Description),
-		AccessLevel: payload.AccessLevel,
-		PriceCents:  payload.PriceCents,
-		MaxQuantity: payload.MaxQuantity.Or(existing.MaxQuantity),
-	}
-
-	return o.TicketTypes.Patch(ctx, payload.TicketTypeID, ticketType)
-}
-
-func (o *Operations) CreateTicketType(ctx context.Context, payload models.CreateTicketTypeInput) (*models.TicketType, error) {
-	ticketType, err := o.Create(ctx, payload)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Purge(ctx, cachetags.EditionTicketTypes(ticketType.EditionID))
-	return ticketType, nil
+	return o.DB.GetTicketTypeByID(ctx, ticketTypeID)
 }
 
 func (o *Operations) ListTicketTypes(ctx context.Context, editionID uuid.UUID) ([]models.TicketType, error) {
-	ticketTypes, err := o.ListByEdition(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.EditionTicketTypes(editionID))
-	return ticketTypes, nil
+	return o.DB.ListTicketTypesByEdition(ctx, editionID)
 }
 
+// PatchTicketType updates the ticket type. An optional field the payload
+// leaves out keeps its value, and one sent as null is cleared.
 func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTicketTypeInput) (*models.TicketType, error) {
-	ticketType, err := o.Patch(ctx, payload)
+	existing, err := o.DB.GetTicketTypeByID(ctx, payload.TicketTypeID)
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.TicketType(ticketType.ID), cachetags.EditionTicketTypes(ticketType.EditionID))
-	return ticketType, nil
+	_, err = o.Authz.Edition(ctx, existing.EditionID, models.EventMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	return o.DB.PatchTicketType(ctx, sqlc.PatchTicketTypeParams{
+		ID:   payload.TicketTypeID,
+		Name: payload.Name, AccessLevel: payload.AccessLevel, Price: payload.PriceCents,
+		SetDescription: payload.Description.Set, Description: payload.Description.Value,
+		SetMaxQuantity: payload.MaxQuantity.Set, MaxQuantity: payload.MaxQuantity.Value,
+	})
 }

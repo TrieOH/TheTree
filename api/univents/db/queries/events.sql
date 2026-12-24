@@ -1,3 +1,5 @@
+-- @not_found ErrEventNotFound
+
 -- name: CreateEvent :one
 INSERT INTO events (owner_id, full_name, acronym, slug, description, status, contact_email)
 VALUES (@owner_id, @full_name, @acronym, @slug, @description, @status, @contact_email)
@@ -52,12 +54,12 @@ WHERE id = @id
 UPDATE events
 SET
     full_name     = @full_name,
-    acronym       = @acronym,
+    acronym       = CASE WHEN @set_acronym::bool THEN sqlc.narg('acronym')::text ELSE acronym END,
     slug          = @slug,
-    description   = @description,
-    logo_url      = @logo_url,
-    banner_url    = @banner_url,
-    contact_email = @contact_email,
+    description   = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
+    logo_url      = CASE WHEN @set_logo_url::bool THEN sqlc.narg('logo_url')::text ELSE logo_url END,
+    banner_url    = CASE WHEN @set_banner_url::bool THEN sqlc.narg('banner_url')::text ELSE banner_url END,
+    contact_email = CASE WHEN @set_contact_email::bool THEN sqlc.narg('contact_email')::text ELSE contact_email END,
     updated_at    = now()
 WHERE id = @id
   AND deleted_at IS NULL

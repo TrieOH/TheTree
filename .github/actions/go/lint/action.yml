@@ -1,8 +1,8 @@
 name: Go lint
 description: >
-  golangci-lint and our newpointer check over one module, from the repo root config, with its analysis
+  golangci-lint, our newpointer check and ts doctor over one module, from the repo root config, with its analysis
   cache in the Actions cache per module, saved when the linter or the
-  dependencies change. Requires setup/go-tools.
+  dependencies change. Requires setup/go-tools and the generated code.
 inputs:
   dir:
     description: the module, e.g. api/identityx
@@ -33,4 +33,5 @@ runs:
         ISSUES=$(jq '.Issues | length' "$REPORT" 2>/dev/null || echo 0)
         "$GITHUB_WORKSPACE/.github/scripts/metric" go/lint issues "$ISSUES"
         tools/lint-pointers.sh "./$DIR/..." || rc=1
+        tools/ts-doctor.sh "./$DIR/..." || rc=1
         exit $rc

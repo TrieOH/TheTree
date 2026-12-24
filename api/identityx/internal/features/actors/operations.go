@@ -3,8 +3,8 @@ package actors
 import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"context"
 	"errors"
 	"time"
@@ -12,14 +12,12 @@ import (
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {
-	Actors   ports.ActorRepo
-	Export   ports.ActorExportRepo
-	Profiles ports.ProfileRepo
-	Projects ports.ProjectRepo
-	Authz    *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -52,51 +50,34 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, errs.ErrPasswordOnlyForHumans
 	}
 
-	actor := models.Actor{
+	return o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  payload.ProjectID,
 		AuthMethod: payload.AuthMethod,
-		VerifiedAt: new(time.Now()),
 		Email:      payload.Email,
 		Type:       payload.Type,
-	}
-
-	return o.Actors.Register(ctx, actor)
+		VerifiedAt: new(time.Now()),
+	})
 }
 
-func (o *Operations) GetActorByEmail(ctx context.Context, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
-	ident, err := models.RequireIdentity(ctx)
+func (o *Operations) GetActorByEmail(ctx context.Context, caller *models.Identity, actorEmail string, projectID uuid.UUID) (*models.Actor, error) {
+	err := o.requireActorReadAccess(ctx, caller, projectID)
 	if err != nil {
 		return nil, err
 	}
 
-	err = o.requireActorReadAccess(ctx, ident, projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	actor, err := o.Actors.GetByEmail(ctx, actorEmail, &projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	return actor, nil
+	return o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: actorEmail, ProjectID: &projectID})
 }
 
-func (o *Operations) GetActor(ctx context.Context, actorID, projectID uuid.UUID) (*models.Actor, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func (o *Operations) GetActor(ctx context.Context, caller *models.Identity, actorID, projectID uuid.UUID) (*models.Actor, error) {
 	// An end user may read their own actor; everything else needs read access.
-	if ident.Sub.ID != actorID {
-		err = o.requireActorReadAccess(ctx, ident, projectID)
+	if caller.Sub.ID != actorID {
+		err := o.requireActorReadAccess(ctx, caller, projectID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	actor, err := o.Actors.GetByID(ctx, actorID)
+	actor, err := o.DB.GetActorByID(ctx, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -108,29 +89,19 @@ func (o *Operations) GetActor(ctx context.Context, actorID, projectID uuid.UUID)
 	return actor, nil
 }
 
-func (o *Operations) ListActors(ctx context.Context, projectID uuid.UUID) ([]models.Actor, error) {
-	ident, err := models.RequireIdentity(ctx)
+func (o *Operations) ListActors(ctx context.Context, caller *models.Identity, projectID uuid.UUID) ([]models.Actor, error) {
+	err := o.requireActorReadAccess(ctx, caller, projectID)
 	if err != nil {
 		return nil, err
 	}
 
-	err = o.requireActorReadAccess(ctx, ident, projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Actors.List(ctx, projectID)
+	return o.DB.ListActorsFromProject(ctx, &projectID)
 }
 
 // BatchGetActors reads up to 200 project-scoped actors in a single query.
 // Actors outside the project or missing are simply omitted.
-func (o *Operations) BatchGetActors(ctx context.Context, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	err = o.requireActorReadAccess(ctx, ident, projectID)
+func (o *Operations) BatchGetActors(ctx context.Context, caller *models.Identity, projectID uuid.UUID, actorIDs []uuid.UUID) ([]models.Actor, error) {
+	err := o.requireActorReadAccess(ctx, caller, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -138,35 +109,18 @@ func (o *Operations) BatchGetActors(ctx context.Context, projectID uuid.UUID, ac
 	if len(actorIDs) == 0 {
 		return []models.Actor{}, nil
 	}
-	seen := make(map[uuid.UUID]struct{}, len(actorIDs))
-	unique := make([]uuid.UUID, 0, len(actorIDs))
-	for _, id := range actorIDs {
-		if _, dup := seen[id]; dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
-		if len(unique) == 200 {
-			break
-		}
-	}
-
-	return o.Actors.ListByIDs(ctx, projectID, unique)
+	return o.DB.ListActorsByIDsFromProject(ctx, sqlc.ListActorsByIDsFromProjectParams{ProjectID: &projectID, ActorIds: xslices.Unique(actorIDs, 200)})
 }
 
 // GetMyDataExport assembles the LGPD personal data export for the
 // authenticated human actor (platform or project-scoped). Sensitive
 // credentials (password hashes, OAuth tokens) are never included.
-func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataExport, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if ident.Sub.Type != models.HumanActorType {
+func (o *Operations) GetMyDataExport(ctx context.Context, caller *models.Identity) (*models.AccountDataExport, error) {
+	if caller.Sub.Type != models.HumanActorType {
 		return nil, errs.ErrHumanOnly
 	}
 
-	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
+	actor, err := o.DB.GetActorByID(ctx, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -174,56 +128,37 @@ func (o *Operations) GetMyDataExport(ctx context.Context) (*models.AccountDataEx
 		return nil, errs.ErrHumanOnly
 	}
 
-	profile, err := o.Profiles.Get(ctx, actor.ID)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			profile = nil
-		} else {
-			return nil, err
-		}
-	}
-
-	extIdentities, err := o.Export.ListExportExternalIdentities(ctx, actor.ID)
-	if err != nil {
+	profile, err := o.DB.GetActorProfile(ctx, &actor.ID)
+	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
-	if extIdentities == nil {
-		extIdentities = []models.ExportedExternalIdentity{}
+
+	extIdentities, err := o.DB.ListExportExternalIdentitiesByActorID(ctx, actor.ID)
+	if err != nil {
+		return nil, err
 	}
 
 	orgs := []models.ExportedOrganizationMembership{}
 	projs := []models.ExportedProjectMembership{}
 	if actor.ProjectID == nil {
-		orgs, err = o.Export.ListExportOrganizations(ctx, actor.ID)
+		orgs, err = o.DB.ListExportOrganizationsByActorID(ctx, actor.ID)
 		if err != nil {
 			return nil, err
 		}
-		if orgs == nil {
-			orgs = []models.ExportedOrganizationMembership{}
-		}
-		projs, err = o.Export.ListExportProjects(ctx, actor.ID)
+		projs, err = o.DB.ListExportProjectsByActorID(ctx, actor.ID)
 		if err != nil {
 			return nil, err
 		}
-		if projs == nil {
-			projs = []models.ExportedProjectMembership{}
-		}
 	}
 
-	tosAcceptances, err := o.Export.ListExportTosAcceptances(ctx, actor.ID)
+	tosAcceptances, err := o.DB.ListExportTosAcceptancesByActorID(ctx, actor.ID)
 	if err != nil {
 		return nil, err
 	}
-	if tosAcceptances == nil {
-		tosAcceptances = []models.ExportedTosAcceptance{}
-	}
 
-	notifs, err := o.Export.ListExportNotifications(ctx, actor.ID)
+	notifs, err := o.DB.ListExportNotificationsByActorID(ctx, actor.ID)
 	if err != nil {
 		return nil, err
-	}
-	if notifs == nil {
-		notifs = []models.ExportedNotification{}
 	}
 
 	return &models.AccountDataExport{

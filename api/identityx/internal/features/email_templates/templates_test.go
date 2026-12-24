@@ -4,47 +4,26 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
-
-	"github.com/TrieOH/ts/kit/database"
-
-	"github.com/ovechkin-dm/mockio/v2/matchers"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-// adminCtx carries an admin identity so authorizeAdmin passes.
-func adminCtx() context.Context {
-	actor := models.Actor{ID: uuid.New(), Type: models.HumanActorType}
-	return models.WithIdentity(context.Background(), &models.Identity{
-		Sub:  models.Subject{ID: actor.ID, Type: models.HumanActorType},
-		Cred: models.Credential{Type: models.TokenCredentialType},
-	})
-}
-
-func stubAdminOps(t *testing.T, ctrl *matchers.MockController, templates ports.EmailTemplateRepo) *Operations {
+// newAdminOps is the operations, a context signed in as a project's admin,
+// and the project.
+func newAdminOps(t *testing.T) (*Operations, context.Context, *models.Project) {
 	t.Helper()
-	projects := mock.Mock[ports.ProjectRepo](ctrl)
-	_ = mock.When(projects.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenAnswer(func(args []any) []any {
-			return []any{&models.Project{ID: args[1].(uuid.UUID)}, nil}
-		})
-	_ = mock.When(projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
-		ThenReturn(models.ProjectRoleAdmin, nil)
-
-	ops := New(Deps{Templates: templates, Authz: authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl))})
-	return ops
+	w := testseed.New(t)
+	project, admin := w.AProject("acme"), w.Actor("admin@acme.com")
+	w.ProjectMember(project, admin, models.ProjectRoleAdmin)
+	return New(Deps{DB: w.DB, Authz: w.Authz}), testseed.As(admin), project
 }
 
 func TestUpsertRejectsTemplateWithoutActionURL(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	ops := stubAdminOps(t, ctrl, mock.Mock[ports.EmailTemplateRepo](ctrl))
+	ops, ctx, project := newAdminOps(t)
 
-	_, err := ops.PutEmailTemplate(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
+	_, err := ops.PutEmailTemplate(ctx, project.ID, models.VerifyEmailTemplateKind,
 		"Verify your email",
 		"<p>Please verify your account by clicking the link in your email client.</p>",
 	)
@@ -54,10 +33,9 @@ func TestUpsertRejectsTemplateWithoutActionURL(t *testing.T) {
 }
 
 func TestUpsertRejectsBrokenTemplate(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	ops := stubAdminOps(t, ctrl, mock.Mock[ports.EmailTemplateRepo](ctrl))
+	ops, ctx, project := newAdminOps(t)
 
-	_, err := ops.PutEmailTemplate(adminCtx(), uuid.New(), models.VerifyEmailTemplateKind,
+	_, err := ops.PutEmailTemplate(ctx, project.ID, models.VerifyEmailTemplateKind,
 		"Verify your email",
 		"<a href=\"{{.ActionURL\">verify</a>",
 	)
@@ -67,20 +45,9 @@ func TestUpsertRejectsBrokenTemplate(t *testing.T) {
 }
 
 func TestUpsertAcceptsValidTemplateAndPersists(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	projectID := uuid.New()
-	templates := mock.Mock[ports.EmailTemplateRepo](ctrl)
-	_ = mock.When(templates.Upsert(mock.AnyContext(), mock.Any[models.EmailTemplate]())).
-		ThenAnswer(func(args []any) []any {
-			in := args[1].(models.EmailTemplate)
-			return []any{&models.EmailTemplate{
-				ID: uuid.New(), ProjectID: in.ProjectID, Kind: in.Kind,
-				Subject: in.Subject, Body: in.Body,
-			}, nil}
-		})
-	ops := stubAdminOps(t, ctrl, templates)
+	ops, ctx, project := newAdminOps(t)
 
-	out, err := ops.PutEmailTemplate(adminCtx(), projectID, models.VerifyEmailTemplateKind,
+	out, err := ops.PutEmailTemplate(ctx, project.ID, models.VerifyEmailTemplateKind,
 		"Welcome to Acme",
 		"<p>Hi!</p><p><a href=\"{{.ActionURL}}\">Confirm my email</a></p>",
 	)
@@ -90,17 +57,16 @@ func TestUpsertAcceptsValidTemplateAndPersists(t *testing.T) {
 	if out.Source != "override" || out.Kind != models.VerifyEmailTemplateKind {
 		t.Fatalf("unexpected effective template: %+v", out)
 	}
+	stored, err := ops.GetEmailTemplate(ctx, project.ID, models.VerifyEmailTemplateKind)
+	if err != nil || *stored != *out {
+		t.Fatalf("read back %+v, %v; want %+v", stored, err, out)
+	}
 }
 
 func TestGetFallsBackToDefault(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	projectID := uuid.New()
-	templates := mock.Mock[ports.EmailTemplateRepo](ctrl)
-	_ = mock.When(templates.GetByProjectAndKind(mock.AnyContext(), mock.Equal(projectID), mock.Equal(models.ResetEmailTemplateKind))).
-		ThenReturn(nil, database.ErrNotFound)
-	ops := stubAdminOps(t, ctrl, templates)
+	ops, ctx, project := newAdminOps(t)
 
-	out, err := ops.GetEmailTemplate(adminCtx(), projectID, models.ResetEmailTemplateKind)
+	out, err := ops.GetEmailTemplate(ctx, project.ID, models.ResetEmailTemplateKind)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}

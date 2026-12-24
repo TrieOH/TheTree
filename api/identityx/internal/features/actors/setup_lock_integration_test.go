@@ -5,33 +5,34 @@ import (
 	"testing"
 
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 func TestSetupLockAndHasAnyRealDB(t *testing.T) {
-	r := testrepos.New(sqlc.New(testdb.Postgres(t, "../../../db/migrations")))
+	w := testseed.New(t)
 	ctx := context.Background()
 
-	err := r.Actors.LockSetup(ctx)
+	err := w.DB.LockSetup(ctx)
 	if err != nil {
 		t.Fatalf("LockSetup: %v", err)
 	}
-	exists, err := r.Actors.HasAny(ctx)
+	exists, err := w.DB.HasAnyActor(ctx)
 	if err != nil || exists {
 		t.Fatalf("HasAny on an empty database: %v, %v; want false", exists, err)
 	}
 
 	email := new("first@trieoh.com")
-	_, err = r.Actors.Register(ctx, models.Actor{
-		AuthMethod: models.PasswordAuthMethod, Email: email, Type: models.HumanActorType, PasswordHash: new("x"),
+	_, err = w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+		AuthMethod:   models.PasswordAuthMethod,
+		PasswordHash: new("x"),
+		Email:        email,
+		Type:         models.HumanActorType,
 	})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	exists, err = r.Actors.HasAny(ctx)
+	exists, err = w.DB.HasAnyActor(ctx)
 	if err != nil || !exists {
 		t.Fatalf("HasAny after the first actor: %v, %v; want true", exists, err)
 	}

@@ -1,9 +1,24 @@
+-- @not_found ErrOrganizationNotFound
+
 -- name: CreateOrganization :one
-INSERT INTO organizations (owner_id, name, metadata)
-VALUES (@owner_id, @name, @metadata)
-RETURNING *;
+-- @returns models.Organization
+-- @conflict uniq_profiles_handle=ErrOrgSlugTaken
+-- The organization and its profile, which holds its slug.
+WITH org AS (
+    INSERT INTO organizations (owner_id, name, metadata)
+    VALUES (@owner_id, @name, @metadata)
+    RETURNING *
+), profile AS (
+    INSERT INTO profiles (organization_id, handle, pfp_url, visibility, profile, schema_version, outdated)
+    SELECT id, @slug::text, @pfp_url, @visibility, '{}'::jsonb, 1, false FROM org
+    RETURNING handle, pfp_url, visibility
+)
+SELECT org.id, org.owner_id, org.name, org.metadata, org.created_at, org.deleted_at,
+       profile.handle AS slug, profile.pfp_url, profile.visibility
+FROM org, profile;
 
 -- name: GetOrganizationByID :one
+-- @returns models.Organization
 SELECT o.id, o.owner_id, o.name, o.metadata, o.created_at, o.deleted_at,
        p.handle AS slug, p.pfp_url, p.visibility
 FROM organizations o
@@ -12,6 +27,7 @@ WHERE o.id = @id
   AND o.deleted_at IS NULL;
 
 -- name: ListMyOrganizations :many
+-- @returns models.MyOrganization
 SELECT o.id, o.name, p.handle AS slug, p.pfp_url, p.visibility, om.role
 FROM org_members om
 INNER JOIN organizations o ON o.id = om.organization_id
@@ -20,21 +36,31 @@ WHERE om.actor_id = @actor_id
   AND o.deleted_at IS NULL
 ORDER BY o.created_at ASC;
 
--- name: UpdateOrganizationName :exec
-UPDATE organizations
-SET name = COALESCE(sqlc.narg('name'), name)
-WHERE id = @id
-  AND deleted_at IS NULL;
-
--- name: UpdateOrganizationProfileMeta :exec
-UPDATE profiles
-SET handle     = COALESCE(sqlc.narg('handle'), handle),
-    visibility = COALESCE(sqlc.narg('visibility'), visibility),
-    pfp_url    = COALESCE(sqlc.narg('pfp_url'), pfp_url),
-    updated_at = NOW()
-WHERE organization_id = @organization_id;
+-- name: UpdateOrganization :one
+-- @returns models.Organization
+-- @conflict uniq_profiles_handle=ErrOrgSlugTaken
+-- A null keeps what's there. The profile's updated_at only moves with the profile.
+WITH org AS (
+    UPDATE organizations o
+    SET name = COALESCE(sqlc.narg('name')::text, o.name)
+    WHERE o.id = @id
+      AND o.deleted_at IS NULL
+    RETURNING o.*
+), profile AS (
+    UPDATE profiles p
+    SET handle     = COALESCE(sqlc.narg('slug')::text, p.handle),
+        visibility = COALESCE(sqlc.narg('visibility')::text, p.visibility),
+        pfp_url    = COALESCE(sqlc.narg('pfp_url')::text, p.pfp_url),
+        updated_at = CASE WHEN COALESCE(sqlc.narg('slug')::text, sqlc.narg('visibility')::text, sqlc.narg('pfp_url')::text) IS NULL THEN p.updated_at ELSE NOW() END
+    WHERE p.organization_id = (SELECT org.id FROM org)
+    RETURNING p.handle, p.pfp_url, p.visibility
+)
+SELECT org.id, org.owner_id, org.name, org.metadata, org.created_at, org.deleted_at,
+       profile.handle AS slug, profile.pfp_url, profile.visibility
+FROM org, profile;
 
 -- name: GetOrganizationMember :one
+-- @returns models.OrganizationMember
 SELECT om.*
 FROM org_members om
 INNER JOIN organizations o ON o.id = om.organization_id AND o.deleted_at IS NULL
@@ -46,12 +72,8 @@ INSERT INTO org_members (actor_id, organization_id, role, joined_at)
 VALUES (@actor_id, @organization_id, @role, NOW())
 ON CONFLICT (organization_id, actor_id) DO NOTHING;
 
--- name: UpsertOrganizationMemberRole :exec
-INSERT INTO org_members (actor_id, organization_id, role, joined_at)
-VALUES (@actor_id, @organization_id, @role, NOW())
-ON CONFLICT (organization_id, actor_id) DO UPDATE SET role = EXCLUDED.role;
-
 -- name: UpdateOrganizationMemberRole :one
+-- @returns models.OrganizationMember
 UPDATE org_members om
 SET role = @role
 FROM organizations o
@@ -74,6 +96,7 @@ WHERE actor_id = @actor_id
   AND organization_id = @organization_id;
 
 -- name: ListOrganizationMembers :many
+-- @returns models.OrganizationMember
 SELECT om.organization_id,
        om.actor_id,
        om.role,
@@ -88,17 +111,22 @@ LEFT JOIN actors a ON a.id = om.actor_id
 LEFT JOIN profiles p ON p.actor_id = om.actor_id
 WHERE om.organization_id = @organization_id;
 
--- name: SetOrganizationOwner :exec
-UPDATE organizations
-SET owner_id = @owner_id
-WHERE id = @id
-  AND deleted_at IS NULL;
-
--- name: TransferOrganizationProjectsOwner :exec
-UPDATE projects
-SET owner_id = @owner_id
-WHERE organization_id = @organization_id
-  AND deleted_at IS NULL;
+-- name: TransferOrganizationOwnership :exec
+-- The new owner becomes a member with the owner role, and owns the projects too.
+WITH org AS (
+    UPDATE organizations
+    SET owner_id = @owner_id::uuid
+    WHERE id = @id::uuid
+      AND deleted_at IS NULL
+), member AS (
+    INSERT INTO org_members (actor_id, organization_id, role, joined_at)
+    VALUES (@owner_id::uuid, @id::uuid, 'owner', NOW())
+    ON CONFLICT (organization_id, actor_id) DO UPDATE SET role = EXCLUDED.role
+)
+UPDATE projects p
+SET owner_id = @owner_id::uuid
+WHERE p.organization_id = @id::uuid
+  AND p.deleted_at IS NULL;
 
 -- name: OrganizationHasActiveProjects :one
 SELECT EXISTS (
@@ -118,20 +146,20 @@ SELECT EXISTS (
 ) AS owns_active_organization;
 
 -- name: SoftDeleteOrganization :exec
-UPDATE organizations
-SET deleted_at = NOW()
-WHERE id = @id
-  AND deleted_at IS NULL;
-
--- name: ClearOrganizationProfileHandle :exec
-UPDATE profiles
-SET handle     = NULL,
-    updated_at = NOW()
-WHERE organization_id = @organization_id;
-
--- name: RevokePendingOrganizationInvitations :exec
-UPDATE invitations
+-- Its slug is free again, and nobody can join it anymore.
+WITH org AS (
+    UPDATE organizations
+    SET deleted_at = NOW()
+    WHERE id = @id::uuid
+      AND deleted_at IS NULL
+), profile AS (
+    UPDATE profiles
+    SET handle     = NULL,
+        updated_at = NOW()
+    WHERE organization_id = @id::uuid
+)
+UPDATE invitations i
 SET status       = 'revoked',
     responded_at = NOW()
-WHERE organization_id = @organization_id
-  AND status = 'pending';
+WHERE i.organization_id = @id::uuid
+  AND i.status = 'pending';

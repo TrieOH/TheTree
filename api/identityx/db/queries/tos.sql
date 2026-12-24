@@ -1,3 +1,5 @@
+-- @not_found ErrTosNotFound
+
 -- name: GetCurrentTos :one
 SELECT *
 FROM terms_of_service
@@ -33,6 +35,7 @@ WHERE actor_id = @actor_id
   AND project_id = @project_id;
 
 -- name: ListTosAcceptances :many
+-- @returns models.TosAcceptanceWithActor
 SELECT ta.*, a.email AS actor_email
 FROM tos_acceptances ta
 JOIN actors a ON a.id = ta.actor_id

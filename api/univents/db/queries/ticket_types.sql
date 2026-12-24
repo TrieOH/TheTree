@@ -1,3 +1,5 @@
+-- @not_found ErrTicketTypeNotFound
+
 -- name: CreateTicketType :one
 INSERT INTO ticket_types (edition_id, name, description, access_level, price, max_quantity)
 VALUES (@edition_id, @name, @description, @access_level, @price, @max_quantity)
@@ -9,19 +11,10 @@ FROM ticket_types
 WHERE id = @id
   AND deleted_at IS NULL;
 
--- name: GetTicketTypeByIDForUpdate :one
--- Row-lock variant for the checkout tx (split 7): serializes concurrent
--- checkouts on the same ticket type before availability is checked — no
--- oversell on the last unit.
-SELECT *
-FROM ticket_types
-WHERE id = @id
-  AND deleted_at IS NULL
-FOR UPDATE;
-
 -- name: GetTicketTypesByIDsForUpdate :many
--- Batch row-lock variant: locks every requested ticket type in deterministic
--- id order in a single round trip.
+-- Row locks for the checkout tx (split 7): serializes concurrent checkouts on
+-- the same ticket types before availability is checked — no oversell on the
+-- last unit — in deterministic id order.
 SELECT *
 FROM ticket_types
 WHERE id = ANY(@ids::uuid[])
@@ -40,10 +33,10 @@ ORDER BY created_at;
 UPDATE ticket_types
 SET
     name         = @name,
-    description  = @description,
+    description  = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
     access_level = @access_level,
     price        = @price,
-    max_quantity = @max_quantity,
+    max_quantity = CASE WHEN @set_max_quantity::bool THEN sqlc.narg('max_quantity')::int ELSE max_quantity END,
     updated_at   = now()
 WHERE id = @id
   AND deleted_at IS NULL

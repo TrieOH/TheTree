@@ -1,9 +1,7 @@
 package emails
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
 	"net/url"
 	"strings"
 
@@ -63,33 +61,20 @@ func RenderEmailChange(args SendEmailChangeArgs) (subject, body string, err erro
 		expiryHours = 24
 	}
 
-	var rawBody string
-	switch args.Target {
-	case EmailChangeTargetOld:
-		rawBody = assets.EmailChangeOldBody()
-		subject = "Confirm your email change on " + appName
-	default:
-		rawBody = assets.EmailChangeNewBody()
-		subject = "Verify your new email address on " + appName
+	tpl, subject := "email_change_new.html", "Verify your new email address on "+appName
+	if args.Target == EmailChangeTargetOld {
+		tpl, subject = "email_change_old.html", "Confirm your email change on "+appName
 	}
-
-	data := EmailChangeData{
+	body, err = assets.Emails.Render(tpl, EmailChangeData{
 		ActionURL:   EmailChangeURL(args.BaseDomain, args.Token),
 		OldEmail:    args.OldEmail,
 		NewEmail:    args.NewEmail,
 		AppName:     appName,
 		AppDomain:   DomainHost(args.BaseDomain),
 		ExpiryHours: expiryHours,
-	}
-
-	tpl, err := template.New("email_change").Parse(rawBody)
+	})
 	if err != nil {
-		return "", "", fmt.Errorf("parse email change template: %w", err)
+		return "", "", fmt.Errorf("render email change: %w", err)
 	}
-	var buf bytes.Buffer
-	err = tpl.Execute(&buf, data)
-	if err != nil {
-		return "", "", fmt.Errorf("render email change template: %w", err)
-	}
-	return subject, buf.String(), nil
+	return subject, body, nil
 }

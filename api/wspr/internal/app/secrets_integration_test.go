@@ -15,7 +15,6 @@ import (
 	"wspr/internal/authz"
 	"wspr/internal/envwrite"
 	"wspr/internal/features/keys"
-	"wspr/internal/features/projects"
 	"wspr/internal/features/secrets"
 	"wspr/internal/seal"
 	"wspr/internal/sqlc"
@@ -295,13 +294,13 @@ func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 
 func TestAnotherRootKeyStopsTheBoot(t *testing.T) {
 	a, token := newProd(t)
-	repo := secrets.NewRepo(sqlc.New(a.pool))
+	db := sqlc.NewDB(a.pool)
 	other := seal.NewVault(bytes.Repeat([]byte{8}, 32))
-	require.NoError(t, checkRootKey(t.Context(), repo, other), "an empty database takes any")
+	require.NoError(t, checkRootKey(t.Context(), db, other), "an empty database takes any")
 
 	a.newKey(token)
-	require.NoError(t, checkRootKey(t.Context(), repo, testVault))
-	require.ErrorContains(t, checkRootKey(t.Context(), repo, other), testVault.RootKeyID())
+	require.NoError(t, checkRootKey(t.Context(), db, testVault))
+	require.ErrorContains(t, checkRootKey(t.Context(), db, other), testVault.RootKeyID())
 }
 
 func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
@@ -309,25 +308,24 @@ func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
 	key := a.newKey(token)
 	a.change(token, models.ChangeSecretsInput{Set: map[string]string{"A": "1"}})
 
-	q := sqlc.New(a.pool)
-	repo := projects.NewRepo(q)
-	az := authz.New(repo)
-	writer := envwrite.Writer{Projects: repo, Tx: database.NewPGXTxRunner(a.pool)}
-	secretOps := secrets.New(secrets.Deps{Secrets: secrets.NewRepo(q), Authz: az, Writer: writer, Vault: testVault})
-	keyOps := keys.New(keys.Deps{Keys: keys.NewRepo(q), Authz: az, Writer: writer, Vault: testVault})
+	db := sqlc.NewDB(a.pool)
+	az := authz.New(db)
+	writer := envwrite.Writer{DB: db, Tx: database.NewPGXTxRunner(a.pool)}
+	secretOps := secrets.New(secrets.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
+	keyOps := keys.New(keys.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
 	var other uuid.UUID
 	require.NoError(t, a.pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
-	ctx := authz.WithCaller(t.Context(), authz.Caller{OwnerID: other, Handle: "other"})
+	ctx, caller := t.Context(), authz.Caller{OwnerID: other, Handle: "other"}
 
-	_, err := secretOps.ListSecrets(ctx, "sophia", "shop", "prod", nil)
+	_, err := secretOps.ListSecrets(ctx, caller, "sophia", "shop", "prod", nil)
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = secretOps.ChangeSecrets(ctx, "sophia", "shop", "prod", models.ChangeSecretsInput{Set: map[string]string{"A": "2"}})
+	_, err = secretOps.ChangeSecrets(ctx, caller, "sophia", "shop", "prod", models.ChangeSecretsInput{Set: map[string]string{"A": "2"}})
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = keyOps.ListServiceKeys(ctx, "sophia", "shop", "prod")
+	_, err = keyOps.ListServiceKeys(ctx, caller, "sophia", "shop", "prod")
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = keyOps.CreateServiceKey(ctx, "sophia", "shop", "prod", models.CreateServiceKeyInput{Name: "x"})
+	_, err = keyOps.CreateServiceKey(ctx, caller, "sophia", "shop", "prod", models.CreateServiceKeyInput{Name: "x"})
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	require.ErrorIs(t, keyOps.RevokeServiceKey(ctx, "sophia", "shop", "prod", key.ID), errs.ErrEnvironmentNotFound)
+	require.ErrorIs(t, keyOps.RevokeServiceKey(ctx, caller, "sophia", "shop", "prod", key.ID), errs.ErrEnvironmentNotFound)
 
 	values, version := a.open(key.Key)
 	require.Equal(t, map[string]string{"A": "1"}, values)

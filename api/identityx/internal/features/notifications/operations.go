@@ -4,8 +4,8 @@ import (
 	"context"
 	"uuid"
 
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 )
 
 const (
@@ -14,19 +14,14 @@ const (
 )
 
 type Deps struct {
-	Notifications ports.NotificationRepo
+	DB *sqlc.DB
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ListMyNotifications(ctx context.Context, in models.ListNotificationsInput) (*models.NotificationList, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func (o *Operations) ListMyNotifications(ctx context.Context, caller *models.Identity, in models.ListNotificationsInput) (*models.NotificationList, error) {
 	unreadOnly := in.Unread != nil && *in.Unread
 	limit := defaultListLimit
 	if in.Limit != nil {
@@ -42,15 +37,18 @@ func (o *Operations) ListMyNotifications(ctx context.Context, in models.ListNoti
 		offset = *in.Offset
 	}
 
-	items, err := o.Notifications.ListForActor(ctx, ident.Sub.ID, unreadOnly, in.Kind, limit, offset)
+	items, err := o.DB.ListNotificationsForActor(ctx, sqlc.ListNotificationsForActorParams{
+		ActorID:    caller.Sub.ID,
+		UnreadOnly: unreadOnly,
+		Kind:       in.Kind,
+		Lim:        limit,
+		Off:        offset,
+	})
 	if err != nil {
 		return nil, err
 	}
-	if items == nil {
-		items = make([]models.Notification, 0)
-	}
 
-	unreadCount, err := o.Notifications.CountUnreadForActor(ctx, ident.Sub.ID)
+	unreadCount, err := o.DB.CountUnreadNotificationsForActor(ctx, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -61,18 +59,10 @@ func (o *Operations) ListMyNotifications(ctx context.Context, in models.ListNoti
 	}, nil
 }
 
-func (o *Operations) MarkNotificationRead(ctx context.Context, notificationID uuid.UUID) (*models.Notification, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.Notifications.MarkRead(ctx, notificationID, ident.Sub.ID)
+func (o *Operations) MarkNotificationRead(ctx context.Context, caller *models.Identity, notificationID uuid.UUID) (*models.Notification, error) {
+	return o.DB.MarkNotificationRead(ctx, sqlc.MarkNotificationReadParams{ID: notificationID, ActorID: caller.Sub.ID})
 }
 
-func (o *Operations) MarkAllNotificationsRead(ctx context.Context) error {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-	return o.Notifications.MarkAllRead(ctx, ident.Sub.ID)
+func (o *Operations) MarkAllNotificationsRead(ctx context.Context, caller *models.Identity) error {
+	return o.DB.MarkAllNotificationsRead(ctx, caller.Sub.ID)
 }

@@ -2,79 +2,37 @@ package authn
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
-	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
-	"lib/crypto"
-
-	"github.com/TrieOH/ts/kit/database"
-
-	"github.com/ovechkin-dm/mockio/v2/matchers"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-func authCtx(actorID uuid.UUID, projectID *uuid.UUID, actorType models.ActorType) context.Context {
-	return models.WithIdentity(context.Background(), &models.Identity{
-		Sub: models.Subject{
-			ID:        actorID,
-			ProjectID: projectID,
-			Type:      actorType,
-		},
-		Cred: models.Credential{Type: models.TokenCredentialType},
-	})
+func (f *fixture) deactivate(ctx context.Context, confirm *[]string) error {
+	return f.ops.PostDeactivate(ctx, testseed.Caller(ctx), confirm)
 }
 
-type deactivateStubs struct {
-	ops       *Operations
-	actors    ports.ActorRepo
-	orgs      ports.OrganizationRepo
-	projects  ports.ProjectRepo
-	blacklist ports.BlacklistRepo
-}
-
-func newDeactivateStubs(t *testing.T, ctrl *matchers.MockController) deactivateStubs {
+// assertDeactivated checks that actor is out: deactivated, and every session
+// ended.
+func (f *fixture) assertDeactivated(t *testing.T, actor *models.Actor) {
 	t.Helper()
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	orgs := mock.Mock[ports.OrganizationRepo](ctrl)
-	projects := mock.Mock[ports.ProjectRepo](ctrl)
-	blacklist := mock.Mock[ports.BlacklistRepo](ctrl)
-
-	tokMgr := tokens.NewManager(
-		mock.Mock[ports.CryptoKeysRepo](ctrl),
-		blacklist,
-		actors,
-		projects,
-		tokens.Config{RefreshTTL: 7 * 24 * time.Hour},
-	)
-
-	ops := New(Deps{
-		Actors:   actors,
-		Projects: projects,
-		Orgs:     orgs,
-		Tokens:   tokMgr,
-		Tx:       database.NoTx{},
-	})
-	return deactivateStubs{
-		ops:       ops,
-		actors:    actors,
-		orgs:      orgs,
-		projects:  projects,
-		blacklist: blacklist,
+	if f.Reload(actor).DeactivatedAt == nil {
+		t.Fatal("the actor is still active")
+	}
+	if f.sessionsEnded(t, actor) == nil {
+		t.Fatal("the actor's sessions still work")
 	}
 }
 
 func TestPostDeactivateRejectsNonHuman(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newDeactivateStubs(t, ctrl)
-
+	f := newFixture(t)
 	for _, actorType := range []models.ActorType{models.ServiceActorType, models.MachineActorType} {
-		err := s.ops.PostDeactivate(authCtx(uuid.New(), nil, actorType), nil)
+		err := f.deactivate(notHuman(actorType), nil)
 		if !errors.Is(err, errs.ErrHumanOnly) {
 			t.Fatalf("actorType=%s: got %v, want ErrHumanOnly", actorType, err)
 		}
@@ -82,16 +40,11 @@ func TestPostDeactivateRejectsNonHuman(t *testing.T) {
 }
 
 func TestPostDeactivateBlockedWhenOwningActiveOrganization(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newDeactivateStubs(t, ctrl)
-	actorID := uuid.New()
+	f := newFixture(t)
+	actor := f.Actor("actor@trieoh.com")
+	f.Org(actor, "acme")
 
-	_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, Type: models.HumanActorType}, nil)
-	_ = mock.When(s.orgs.OwnsActiveOrganization(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(true, nil)
-
-	err := s.ops.PostDeactivate(authCtx(actorID, nil, models.HumanActorType), nil)
+	err := f.deactivate(testseed.As(actor), nil)
 	if !errors.Is(err, errs.ErrActorOwnsActiveOrganizations) {
 		t.Fatalf("got %v, want ErrActorOwnsActiveOrganizations", err)
 	}
@@ -113,89 +66,67 @@ func TestPostDeactivatePersonalProjectsConfirmation(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctrl := mock.NewMockController(t)
-			s := newDeactivateStubs(t, ctrl)
-			actorID := uuid.New()
-
-			_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-				ThenReturn(&models.Actor{ID: actorID, Type: models.HumanActorType}, nil)
-			_ = mock.When(s.orgs.OwnsActiveOrganization(mock.AnyContext(), mock.Equal(actorID))).
-				ThenReturn(false, nil)
-			_ = mock.When(s.projects.ListOwned(mock.AnyContext(), mock.Equal(actorID))).
-				ThenReturn([]models.Project{
-					{ID: uuid.New(), OwnerID: actorID, Name: "Alpha"},
-					{ID: uuid.New(), OwnerID: actorID, Name: "Beta"},
-				}, nil)
-
-			if tc.wantErr == nil {
-				_ = mock.When(s.actors.Deactivate(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(nil)
-				_ = mock.When(s.projects.DeactivatePersonalByOwner(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(nil)
-				_ = mock.When(s.blacklist.Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).ThenReturn(nil)
+			f := newFixture(t)
+			actor := f.Actor("actor@trieoh.com")
+			for slug, name := range map[string]string{"alpha": "Alpha", "beta": "Beta"} {
+				_, err := f.DB.CreateProject(context.Background(), sqlc.CreateProjectParams{
+					OwnerID: &actor.ID, BrandSlug: slug, Name: name, Metadata: json.RawMessage(`{}`),
+				})
+				if err != nil {
+					t.Fatalf("create project %s: %v", name, err)
+				}
 			}
 
-			err := s.ops.PostDeactivate(authCtx(actorID, nil, models.HumanActorType), tc.provided)
+			err := f.deactivate(testseed.As(actor), tc.provided)
+			active := testseed.Read[int](f.World, `SELECT count(*) FROM projects WHERE owner_id = $1 AND deactivated_at IS NULL`, actor.ID)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("got %v, want %v", err, tc.wantErr)
+				}
+				if active != 2 || f.Reload(actor).DeactivatedAt != nil {
+					t.Fatalf("a refused deactivation left %d projects active", active)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			_ = mock.Verify(s.actors, mock.Once()).Deactivate(mock.AnyContext(), mock.Equal(actorID))
-			_ = mock.Verify(s.projects, mock.Once()).DeactivatePersonalByOwner(mock.AnyContext(), mock.Equal(actorID))
-			_ = mock.Verify(s.blacklist, mock.Once()).Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())
+			f.assertDeactivated(t, actor)
+			if active != 0 {
+				t.Fatalf("%d personal projects are still active", active)
+			}
 		})
 	}
 }
 
-func TestPostDeactivateProjectActorSkipsOrgAndProjectChecks(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newDeactivateStubs(t, ctrl)
-	actorID := uuid.New()
-	projID := new(uuid.New())
+// A project's own user owns nothing on the platform, so there is nothing to
+// confirm.
+func TestPostDeactivateProjectActor(t *testing.T) {
+	f := newFixture(t)
+	actor := f.Actor("user@acme.com", testseed.InProject(f.AProject("acme").ID))
 
-	_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, ProjectID: projID, Type: models.HumanActorType}, nil)
-	_ = mock.When(s.actors.Deactivate(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(nil)
-	_ = mock.When(s.blacklist.Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).ThenReturn(nil)
-
-	err := s.ops.PostDeactivate(authCtx(actorID, projID, models.HumanActorType), nil)
+	err := f.deactivate(testseed.As(actor), nil)
 	if err != nil {
 		t.Fatalf("PostDeactivate: %v", err)
 	}
-	_, _ = mock.Verify(s.orgs, mock.Never()).OwnsActiveOrganization(mock.AnyContext(), mock.Any[uuid.UUID]())
-	_, _ = mock.Verify(s.projects, mock.Never()).ListOwned(mock.AnyContext(), mock.Any[uuid.UUID]())
-	_ = mock.Verify(s.actors, mock.Once()).Deactivate(mock.AnyContext(), mock.Equal(actorID))
-	_ = mock.Verify(s.blacklist, mock.Once()).Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())
+	f.assertDeactivated(t, actor)
 }
 
 func TestPostLoginRejectsDeactivatedPastGraceWindow(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newDeactivateStubs(t, ctrl)
-	actorID := uuid.New()
-	email := "expired@example.com"
-	password := "S3curePassw0rd!"
-	hash, err := crypto.Hash(password, crypto.Default)
-	if err != nil {
-		t.Fatalf("hash: %v", err)
-	}
-	pastGrace := new(time.Now().Add(-31 * 24 * time.Hour))
+	f := newFixture(t)
+	actor := f.Actor("expired@example.com", signsInWith(t, testPassword))
+	project := f.Project(actor, nil, "paused")
+	past := time.Now().Add(-31 * 24 * time.Hour)
+	f.Exec(`UPDATE actors SET deactivated_at = $2 WHERE id = $1`, actor.ID, past)
+	f.Exec(`UPDATE projects SET deactivated_at = $2 WHERE id = $1`, project.ID, past)
 
-	_ = mock.When(s.actors.GetByEmail(mock.AnyContext(), mock.Equal(email), mock.Any[*uuid.UUID]())).
-		ThenReturn(&models.Actor{
-			ID:            actorID,
-			Email:         &email,
-			PasswordHash:  &hash,
-			Type:          models.HumanActorType,
-			DeactivatedAt: pastGrace,
-		}, nil)
-
-	_, err = s.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: email, Password: password})
+	_, err := f.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: *actor.Email, Password: testPassword})
 	if !errors.Is(err, errs.ErrInvalidCredentials) {
 		t.Fatalf("got %v, want ErrInvalidCredentials", err)
 	}
-	_ = mock.Verify(s.actors, mock.Never()).Reactivate(mock.AnyContext(), mock.Any[uuid.UUID]())
-	_ = mock.Verify(s.projects, mock.Never()).ReactivatePersonalByOwner(mock.AnyContext(), mock.Any[uuid.UUID]())
+	stillOut := testseed.Read[bool](f.World, `SELECT a.deactivated_at IS NOT NULL AND p.deactivated_at IS NOT NULL
+		FROM actors a, projects p WHERE a.id = $1 AND p.id = $2`, actor.ID, project.ID)
+	if !stillOut {
+		t.Fatal("a refused login brought the account back")
+	}
 }

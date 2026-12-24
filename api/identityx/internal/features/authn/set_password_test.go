@@ -4,60 +4,71 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
-
-	"github.com/ovechkin-dm/mockio/v2/mock"
+	"lib/crypto"
 )
 
-func flaggedHumanCtx(actorID uuid.UUID) context.Context {
+// flagged is signed in as actor with a token minted while it had no
+// password.
+func flagged(actor *models.Actor) context.Context {
 	return models.WithIdentity(context.Background(), &models.Identity{
-		Sub:                   models.Subject{ID: actorID, Type: models.HumanActorType},
+		Sub:                   models.Subject{ID: actor.ID, Type: models.HumanActorType},
 		Cred:                  models.Credential{Type: models.TokenCredentialType},
 		PasswordSetupRequired: true,
 	})
 }
 
-func TestSetPasswordRefusesAnAccountWithAPassword(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	actor := testActor()
-	hash := new("existing")
-	actor.PasswordHash = hash
-	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
+func (f *fixture) setPassword(ctx context.Context) error {
+	_, err := f.ops.PostSetPassword(ctx, testseed.Caller(ctx), models.SetPasswordInput{Password: testPassword})
+	return err
+}
 
-	_, err := emailOps(t, ctrl, actors, nil).PostSetPassword(flaggedHumanCtx(actor.ID), models.SetPasswordInput{Password: "S3curePassw0rd!"})
+func TestSetPasswordRefusesAnAccountWithAPassword(t *testing.T) {
+	f := newFixture(t)
+	actor := f.Actor("actor@trieoh.com", testseed.WithHash("existing"))
+
+	err := f.setPassword(flagged(actor))
 	if !errors.Is(err, errs.ErrPasswordAlreadySet) {
 		t.Fatalf("want password-already-set, got %v", err)
 	}
-	_, _ = mock.Verify(actors, mock.Never()).SetPasswordHashIfUnset(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[string]())
+	if hash := *f.Reload(actor).PasswordHash; hash != "existing" {
+		t.Fatalf("the password changed to %s", hash)
+	}
 }
 
-// Two concurrent set-password calls both see no password; the conditional
+// Concurrent set-password calls can all see no password; the conditional
 // update lets only one through.
 func TestSetPasswordLosesTheRaceToAConcurrentSet(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	actor := testActor()
-	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
-	_ = mock.When(actors.SetPasswordHashIfUnset(mock.AnyContext(), mock.Equal(actor.ID), mock.Any[string]())).ThenReturn(false, nil)
-
-	_, err := emailOps(t, ctrl, actors, nil).PostSetPassword(flaggedHumanCtx(actor.ID), models.SetPasswordInput{Password: "S3curePassw0rd!"})
-	if !errors.Is(err, errs.ErrPasswordAlreadySet) {
-		t.Fatalf("want password-already-set, got %v", err)
+	f := newFixture(t)
+	actor := f.Actor("actor@trieoh.com")
+	const n = 4
+	results := make(chan error, n)
+	for range n {
+		go func() { results <- f.setPassword(flagged(actor)) }()
+	}
+	set := 0
+	for range n {
+		err := <-results
+		switch {
+		case err == nil:
+			set++
+		case !errors.Is(err, errs.ErrPasswordAlreadySet):
+			t.Errorf("want password-already-set, got %v", err)
+		}
+	}
+	if set != 1 {
+		t.Fatalf("%d calls set the password, want 1", set)
+	}
+	if crypto.Verify(testPassword, *f.Reload(actor).PasswordHash) != nil {
+		t.Fatal("the stored hash isn't of the password")
 	}
 }
 
 func TestSetPasswordIsHumanOnly(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	ctx := models.WithIdentity(context.Background(), &models.Identity{
-		Sub:  models.Subject{ID: uuid.New(), Type: models.ServiceActorType},
-		Cred: models.Credential{Type: models.APIKeyCredentialType},
-	})
-	_, err := emailOps(t, ctrl, mock.Mock[ports.ActorRepo](ctrl), nil).PostSetPassword(ctx, models.SetPasswordInput{Password: "S3curePassw0rd!"})
+	err := newFixture(t).setPassword(notHuman(models.ServiceActorType))
 	if !errors.Is(err, errs.ErrHumanOnly) {
 		t.Fatalf("want human-only, got %v", err)
 	}
@@ -66,24 +77,16 @@ func TestSetPasswordIsHumanOnly(t *testing.T) {
 // Introspect reads has_password from the token, and re-reads the actor
 // only for a token flagged as needing a password.
 func TestIntrospectHasPassword(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	ops := emailOps(t, ctrl, actors, nil)
-	actor := testActor()
-
-	plain := models.WithIdentity(context.Background(), &models.Identity{
-		Sub: models.Subject{ID: actor.ID, Type: models.HumanActorType}, Cred: models.Credential{Type: models.TokenCredentialType}, HasPassword: true,
-	})
-	got, err := ops.GetIntrospect(plain)
+	broken := on(t, testseed.Broken(t, errors.New("asked the database")))
+	plain := testseed.As(&models.Actor{Type: models.HumanActorType, PasswordHash: new("any")})
+	got, err := broken.ops.GetIntrospect(plain, testseed.Caller(plain))
 	if err != nil || !got.HasPassword {
 		t.Fatalf("want has_password from the token, got %+v %v", got, err)
 	}
-	_, _ = mock.Verify(actors, mock.Never()).GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())
 
-	hash := new("set-since")
-	actor.PasswordHash = hash
-	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(actor.ID))).ThenReturn(&actor, nil)
-	got, err = ops.GetIntrospect(flaggedHumanCtx(actor.ID))
+	f := newFixture(t)
+	ctx := flagged(f.Actor("actor@trieoh.com", testseed.WithHash("set-since")))
+	got, err = f.ops.GetIntrospect(ctx, testseed.Caller(ctx))
 	if err != nil || !got.HasPassword {
 		t.Fatalf("a flagged token must reflect a password set since, got %+v %v", got, err)
 	}

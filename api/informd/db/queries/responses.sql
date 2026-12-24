@@ -1,3 +1,5 @@
+-- @not_found ErrResponseNotFound
+
 -- name: CreateResponse :one
 INSERT INTO responses (
     form_id,
@@ -17,10 +19,6 @@ UPDATE responses
 SET finished_at = NOW()
 WHERE id = @id
   AND finished_at IS NULL;
-
--- name: GetResponseByID :one
-SELECT * FROM responses
-WHERE id = @id;
 
 -- name: ListResponsesByForm :many
 SELECT * FROM responses

@@ -45,13 +45,14 @@ The kit reads a few extensions that plain OpenAPI doesn't have:
 | `x-shared-errors` | a backend's `problems.yml` | Named errors answered with a shared problem, like `ErrStepNotFound` answered as `not-found` |
 | `x-scope` | an operation | Limits which kind of caller may use it |
 | `x-cache: shared` | a public GET | Lets the edge cache the response until a write purges it. See [Jobs, caching and telemetry](/docs/backend/jobs-caching-telemetry). |
+| `x-cache-tags`, `x-cache-purge` | an operation | What a cached response holds, and what a write changed. The generated handler sends them. |
 
 ## What just gen builds
 
 `just gen` runs `ts gen` for each backend, then the TypeScript clients and the Worker types. `ts gen` runs these steps in order:
 
 ```sh
-sqlc generate -f sqlc.yaml        # when the backend has db/
+sqlc generate -f sqlc.yaml        # when the backend has db/; runs ts for db.gen.go
 problemgen                        # api-spec.gen.yml, internal/problems, errs/errs.gen.go, routes.ts
 oapi-codegen                      # internal/openapi/types.gen.go and server.gen.go
 gluegen                           # features/*/handlers.gen.go
@@ -81,10 +82,10 @@ flowchart LR
 
 Step by step:
 
-1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `internal/sqlc`. A query named `-- name: CreateStep :one` becomes `q.CreateStep(ctx, sqlc.CreateStepParams{...})`.
+1. **sqlc** reads `db/migrations` as the schema and `db/queries/*.sql` as the queries, and writes typed Go into `internal/sqlc`. sqlc then runs `ts` as its plugin, which writes `sqlc.DB` in `db.gen.go`: the same queries, in the context's transaction, returning `models` types and named errors. A query named `-- name: CreateStep :one` becomes `db.CreateStep(ctx, sqlc.CreateStepParams{...})`, which returns a `*models.Step`.
 2. **problemgen** merges `api-spec.yml`, every feature's `spec.yml` and both `problems.yml` files into one file, `api-spec.gen.yml`. It writes the problems package (one constructor per problem, `Docs` and the `Mapper`) and the named errors in `errs/errs.gen.go`. It also writes the list of path prefixes the Worker checks before waking the container. That list is committed, and a test fails when it no longer matches the spec.
 3. **oapi-codegen** reads the bundle and writes the request and response types, the chi routes and the strict server interface into `internal/openapi`.
-4. **gluegen** writes the handlers that only translate into each feature's `handlers.gen.go`. For every operation in the feature's `spec.yml` without a hand-written handler, it calls the `Operations` method named after the operation (`createProject` → `CreateProject`), fills its arguments from the request by name and type, and wraps the result in the one 2xx response. A read that can find nothing may also declare a 204, which the handler answers when the operation returns a nil pointer. When something doesn't map exactly (an unused input, two success responses, a cookie), it names the operation and why, and the build fails until you write that handler by hand. A hand-written handler always wins.
+4. **gluegen** writes the handlers that only translate into each feature's `handlers.gen.go`. For every operation in the feature's `spec.yml` without a hand-written handler, it calls the `Operations` method named after the operation (`createProject` → `CreateProject`), fills its arguments from the request by name and type, passes who is signed in to an argument named `caller`, and wraps the result in the one 2xx response. A read that can find nothing may also declare a 204, which the handler answers when the operation returns a nil pointer. When something doesn't map exactly (an unused input, two success responses, a cookie), it names the operation and why, and the build fails until you write that handler by hand. A hand-written handler always wins.
 5. **strictmount** writes `Mount`, which serves the strict server through the harness, and `internal/app/server.gen.go`, which embeds every feature's `Handlers` into one `server` type.
 6. **orval** (`just gen-ts`) writes the TypeScript client for each API into `lib/ts/<api>/client`, for the apps to use.
 
@@ -97,11 +98,13 @@ Git ignores all of this except the Worker's route list. CI and the Dockerfiles r
 | A feature's `spec.yml` | Routes, request and response types, the strict server interface, the TS client |
 | An `x-problem` in a spec | The Go error in `errs/errs.gen.go`, its problem constructor and its case in the mapper |
 | A migration in `db/migrations` | sqlc's models |
-| A query in `db/queries` | Its typed Go method |
-| `handlers.go`, `operations.go`, `repo.go` | Nothing. This is the code that's yours. |
+| A query in `db/queries` | Its method on `sqlc.DB` |
+| `operations.go`, `models/`, and `handlers.go` when a handler does more than translate | Nothing. This is the code that's yours. |
 
 ## How the compiler helps
 
-Since the generated server is an interface, adding an operation to a spec breaks the build until some feature's `Handlers` has a method for it. Renaming a column breaks every repo that reads it. Removing an `x-problem` removes its Go error, so every place that returns it stops compiling.
+Since the generated server is an interface, adding an operation to a spec breaks the build until some feature's `Handlers` has a method for it. Renaming a column makes `just gen` fail for every model that has it, and breaks every operation that passes it. Removing an `x-problem` removes its Go error, so every place that returns it stops compiling.
 
 The spec and the SQL are the contract. The compiler checks the code against them, so you don't have to remember to.
+
+The compiler doesn't see what nothing uses, so `just lint` also runs `ts doctor`. It fails on a config variable nothing reads, a `Deps` field its feature never uses, an interface method nobody calls and a query nothing runs. Delete what it names.

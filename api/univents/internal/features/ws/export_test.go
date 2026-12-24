@@ -1,6 +1,9 @@
 package ws
 
-import "uuid"
+import (
+	"encoding/json"
+	"uuid"
+)
 
 // Test-only accessors (export_test pattern): expose hub internals to the
 // external test package without widening the real API.
@@ -13,11 +16,13 @@ type FrameShape struct {
 
 // FramesForForTest maps a purchase status to the frames the hub would push,
 // without needing a live socket. Exercises the dedupe/terminal logic.
-func (o *Operations) FramesForForTest(status string, purchaseID, intentID uuid.UUID, hasIntent, statusChanged bool) []FrameShape {
-	out := o.hub.framesFor(status, purchaseID, intentID, hasIntent, statusChanged)
+func (o *Operations) FramesForForTest(status string, purchaseID uuid.UUID, intentID *uuid.UUID, statusChanged bool) []FrameShape {
+	out := o.hub.framesFor(status, purchaseID, intentID, statusChanged)
 	shapes := make([]FrameShape, 0, len(out))
 	for _, f := range out {
-		shapes = append(shapes, FrameShape{Type: f.typ, Terminal: f.terminal})
+		var decoded frame
+		_ = json.Unmarshal(f.data, &decoded)
+		shapes = append(shapes, FrameShape{Type: decoded.Type, Terminal: f.terminal})
 	}
 	return shapes
 }

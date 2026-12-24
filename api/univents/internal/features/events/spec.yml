@@ -6,6 +6,7 @@ paths:
     get:
       tags: [events]
       operationId: listPublicEvents
+      x-cache-tags: [Events]
       x-cache: shared
       summary: List public events
       description: |
@@ -60,6 +61,7 @@ paths:
     get:
       tags: [events]
       operationId: getEventBySlug
+      x-cache-tags: [Event(res.id)]
       x-cache: shared
       summary: Get an event by slug
       description: |
@@ -135,6 +137,7 @@ paths:
     patch:
       tags: [events]
       operationId: patchEvent
+      x-cache-purge: [Event(res.id), Events]
       summary: Update an event
       description: |
         Updates event details. An optional field you leave out keeps its
@@ -163,6 +166,7 @@ paths:
     post:
       tags: [events]
       operationId: publishEvent
+      x-cache-purge: [Event(event_id), Events]
       summary: Publish an event
       description: |
         Moves the event from `draft` to `active`. Requires an owner or
@@ -180,6 +184,7 @@ paths:
     post:
       tags: [events]
       operationId: discontinueEvent
+      x-cache-purge: [Event(event_id), Events]
       summary: Discontinue an event
       description: |
         Discontinues an active event (status becomes `discontinued`).
@@ -312,9 +317,9 @@ components:
           type: string
           minLength: 2
         acronym:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         slug:
@@ -323,29 +328,29 @@ components:
           type: string
           minLength: 2
         description:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         logo_url:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: uri
         banner_url:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: uri
         contact_email:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: email

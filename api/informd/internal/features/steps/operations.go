@@ -2,8 +2,8 @@ package steps
 
 import (
 	"Informd/internal/authz"
+	"Informd/internal/sqlc"
 	"Informd/models"
-	"Informd/ports"
 	"context"
 	"uuid"
 
@@ -12,38 +12,28 @@ import (
 )
 
 type Deps struct {
-	Forms      ports.FormsRepo
-	Steps      ports.StepRepo
-	Namespaces ports.NamespaceRepo
-	Authz      *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) BulkEdit(ctx context.Context, formID uuid.UUID, payload []models.UpdateFormStepInput) error {
+func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body []models.UpdateStepRequest) error {
 	_, err := o.Authz.Form(ctx, formID, models.FormMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
-
-	steps := xslices.MapSlice(payload, models.UpdateFormStepInputToStep)
-	return o.Steps.BulkEdit(ctx, steps)
-}
-
-func (o *Operations) BulkEditSteps(ctx context.Context, formID uuid.UUID, body []models.UpdateStepRequest) error {
-	payload := make([]models.UpdateFormStepInput, 0, len(body))
-	for _, s := range body {
-		payload = append(payload, models.UpdateFormStepInput{
-			FormID:       formID,
-			ID:           s.ID,
+	return o.DB.BulkEditSteps(ctx, xslices.MapSlice(body, func(s models.UpdateStepRequest) sqlc.BulkEditStepsParams {
+		return sqlc.BulkEditStepsParams{
 			Title:        s.Title,
 			Description:  s.Description,
 			PositionHint: s.PositionHint,
-		})
-	}
-	return o.BulkEdit(ctx, formID, payload)
+			ID:           s.ID,
+			FormID:       formID,
+		}
+	}))
 }
 
 func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormStepInput) (*models.Step, error) {
@@ -63,12 +53,12 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 		return nil, err
 	}
 
-	created, err := o.Steps.Create(ctx, *step)
-	if err != nil {
-		return nil, err
-	}
-
-	return created, nil
+	return o.DB.CreateStep(ctx, sqlc.CreateStepParams{
+		FormID:       step.FormID,
+		Title:        step.Title,
+		Description:  step.Description,
+		PositionHint: step.PositionHint,
+	})
 }
 
 func (o *Operations) ListSteps(ctx context.Context, formID uuid.UUID) ([]models.Step, error) {
@@ -77,5 +67,5 @@ func (o *Operations) ListSteps(ctx context.Context, formID uuid.UUID) ([]models.
 		return nil, err
 	}
 
-	return o.Steps.List(ctx, formID)
+	return o.DB.ListStepsByFormID(ctx, formID)
 }

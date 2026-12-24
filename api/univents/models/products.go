@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type Product struct {
@@ -63,7 +65,7 @@ type CreateInitialProductInput struct {
 	EditionID            uuid.UUID `json:"edition_id"`
 	VendorCode           string    `json:"vendor_code"`
 	VariantVendorCode    string    `json:"variant_vendor_code"`
-	RequiresRegistration bool      `json:"requires_registration"`
+	RequiresRegistration *bool     `json:"requires_registration"`
 	Name                 string    `json:"name"`
 	Description          *string   `json:"description"`
 	Price                int64     `json:"price"`
@@ -89,21 +91,10 @@ type PatchProductVariantInput struct {
 	VariantID   uuid.UUID
 	VendorCode  string
 	Name        string
-	Description PatchField[string]
+	Description patch.Field[string]
 	Price       int64
-	Stock       PatchField[int]
+	Stock       patch.Field[int]
 	GalleryURLs *[]string // nil keeps them
-}
-
-type CreateInitialProductRequest struct {
-	EditionID            uuid.UUID
-	RequiresRegistration *bool
-	VendorCode           string
-	VariantVendorCode    string
-	Name                 string
-	Description          *string
-	Price                int64
-	Stock                *int
 }
 
 // StoreStockItem represents an item's stock; a nil Stock means unlimited.

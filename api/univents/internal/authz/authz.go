@@ -4,7 +4,8 @@ import (
 	"context"
 	"uuid"
 
-	"univents/ports"
+	"univents/internal/sqlc"
+	"univents/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 
@@ -12,30 +13,37 @@ import (
 )
 
 type Service struct {
-	events ports.EventRepo
+	db *sqlc.DB
 }
 
-func New(events ports.EventRepo) *Service {
-	return &Service{events: events}
-}
+func New(db *sqlc.DB) *Service { return &Service{db: db} }
 
 // Event resolves the caller from the identity the auth middleware wrote and
-// checks they hold at least minRole on the event. It returns the caller, so
-// operations don't look it up again.
-func (s *Service) Event(ctx context.Context, eventID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
+// checks they hold at least minRole on the event.
+func (s *Service) Event(ctx context.Context, eventID uuid.UUID, minRole libauthz.Role) error {
 	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+	return s.EventFor(ctx, ident.Sub.ID, eventID, minRole)
+}
+
+// Edition is Event for the event an edition belongs to. It gives the edition,
+// which whoever changes something in one needs too.
+func (s *Service) Edition(ctx context.Context, editionID uuid.UUID, minRole libauthz.Role) (*models.Edition, error) {
+	edition, err := s.db.GetEditionByID(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
-	return ident, s.EventFor(ctx, ident.Sub.ID, eventID, minRole)
+	return edition, s.Event(ctx, edition.EventID, minRole)
 }
 
 // EventFor checks a given actor instead of the caller: an attendee being
-// admitted to a staff-only program, or an operation handed its actor.
+// admitted to a staff-only program.
 func (s *Service) EventFor(ctx context.Context, actorID, eventID uuid.UUID, minRole libauthz.Role) error {
-	role, err := s.events.GetRole(ctx, actorID, eventID)
+	member, err := s.db.GetEventMember(ctx, sqlc.GetEventMemberParams{EventID: eventID, UserID: actorID})
 	if err != nil {
 		return libauthz.DenyIfNotFound(err)
 	}
-	return libauthz.AtLeast(role, minRole)
+	return libauthz.AtLeast(member.Role, minRole)
 }

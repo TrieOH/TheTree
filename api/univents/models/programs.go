@@ -3,6 +3,8 @@ package models
 import (
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type ProgramKind string
@@ -46,21 +48,6 @@ const (
 	ProgramParticipationStatusNoShow     ProgramParticipationStatus = "no_show"
 	ProgramParticipationStatusCancelled  ProgramParticipationStatus = "cancelled"
 )
-
-func (p ProgramParticipationStatus) Valid() bool {
-	switch p {
-	case ProgramParticipationStatusRegistered,
-		ProgramParticipationStatusAttended,
-		ProgramParticipationStatusNoShow,
-		ProgramParticipationStatusCancelled:
-		return true
-	}
-	return false
-}
-
-func (ProgramParticipationStatus) Values() []string {
-	return []string{"registered", "attended", "no_show", "cancelled"}
-}
 
 type ProgramParticipation struct {
 	ID             uuid.UUID                  `json:"id"`
@@ -112,7 +99,7 @@ type CreateProgramInput struct {
 	Name           string
 	Description    *string
 	MinAccessLevel *int
-	StaffOnly      bool
+	StaffOnly      *bool
 }
 
 type PatchProgramInput struct {
@@ -120,20 +107,11 @@ type PatchProgramInput struct {
 	Kind      ProgramKind
 	Name      string
 	// Description is cleared when left out: Univents' program form clears it
-	// that way. Once the form sends null, make it a PatchField.
+	// that way. Once the form sends null, make it a patch.Field.
 	Description    *string
-	MinAccessLevel PatchField[int]
+	MinAccessLevel patch.Field[int]
 	StaffOnly      *bool // nil keeps it
-	BannerURL      PatchField[string]
-}
-
-type CreateProgramRequest struct {
-	EditionID      uuid.UUID
-	Kind           ProgramKind
-	Name           string
-	Description    *string
-	MinAccessLevel *int
-	StaffOnly      *bool
+	BannerURL      patch.Field[string]
 }
 
 type CreateProgramOccurrenceInput struct {
@@ -148,6 +126,6 @@ type PatchProgramOccurrenceInput struct {
 	StartsAt     time.Time
 	EndsAt       time.Time
 	// MaxCapacity is cleared (unlimited) when left out: Univents' session
-	// form clears it that way. Once the form sends null, make it a PatchField.
+	// form clears it that way. Once the form sends null, make it a patch.Field.
 	MaxCapacity *int
 }

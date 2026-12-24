@@ -8,14 +8,14 @@ import (
 	"wspr/internal/authz"
 	"wspr/internal/envwrite"
 	"wspr/internal/seal"
+	"wspr/internal/sqlc"
 	"wspr/models"
-	"wspr/ports"
 
 	"trieoh.com/wspr/servicekey"
 )
 
 type Deps struct {
-	Keys   ports.KeyRepo
+	DB     *sqlc.DB
 	Authz  *authz.Authz
 	Writer envwrite.Writer
 	Vault  *seal.Vault
@@ -25,16 +25,16 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ListServiceKeys(ctx context.Context, owner, project, environment string) ([]models.ServiceKey, error) {
-	env, err := o.managed(ctx, owner, project, environment)
+func (o *Operations) ListServiceKeys(ctx context.Context, caller authz.Caller, owner, project, environment string) ([]models.ServiceKey, error) {
+	env, err := o.managed(ctx, caller, owner, project, environment)
 	if err != nil {
 		return nil, err
 	}
-	return o.Keys.List(ctx, env.ID)
+	return o.DB.ListServiceKeys(ctx, env.ID)
 }
 
-func (o *Operations) CreateServiceKey(ctx context.Context, owner, project, environment string, body models.CreateServiceKeyInput) (*models.CreatedServiceKey, error) {
-	env, err := o.managed(ctx, owner, project, environment)
+func (o *Operations) CreateServiceKey(ctx context.Context, caller authz.Caller, owner, project, environment string, body models.CreateServiceKeyInput) (*models.CreatedServiceKey, error) {
+	env, err := o.managed(ctx, caller, owner, project, environment)
 	if err != nil {
 		return nil, err
 	}
@@ -45,12 +45,14 @@ func (o *Operations) CreateServiceKey(ctx context.Context, owner, project, envir
 	}
 	created := &models.CreatedServiceKey{Key: raw}
 	err = o.Writer.Locked(ctx, env.ID, func(ctx context.Context, _ int64) error {
-		key, err := o.Keys.Create(ctx, models.NewServiceKey{
+		bundleKey := o.Vault.SealBundleKey(id, derived.BundleKey)
+		key, err := o.DB.CreateServiceKey(ctx, sqlc.CreateServiceKeyParams{
 			ID:            id,
 			EnvironmentID: env.ID,
 			Name:          body.Name,
 			LookupHash:    seal.HashLookup(derived.Lookup),
-			BundleKey:     o.Vault.SealBundleKey(id, derived.BundleKey),
+			RootKeyID:     bundleKey.RootKeyID,
+			BundleKey:     bundleKey.Ciphertext,
 		})
 		if err != nil {
 			return err
@@ -64,28 +66,28 @@ func (o *Operations) CreateServiceKey(ctx context.Context, owner, project, envir
 	return created, nil
 }
 
-func (o *Operations) RevokeServiceKey(ctx context.Context, owner, project, environment string, keyID uuid.UUID) error {
-	env, err := o.managed(ctx, owner, project, environment)
+func (o *Operations) RevokeServiceKey(ctx context.Context, caller authz.Caller, owner, project, environment string, keyID uuid.UUID) error {
+	env, err := o.managed(ctx, caller, owner, project, environment)
 	if err != nil {
 		return err
 	}
 	return o.Writer.Locked(ctx, env.ID, func(ctx context.Context, _ int64) error {
-		return o.Keys.Revoke(ctx, env.ID, keyID)
+		return o.DB.RevokeServiceKey(ctx, sqlc.RevokeServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
 	})
 }
 
 // DeleteRevokedKey needs no lock: a revoked key opens nothing, so no bundle
 // changes.
-func (o *Operations) DeleteRevokedKey(ctx context.Context, owner, project, environment string, keyID uuid.UUID) error {
-	env, err := o.managed(ctx, owner, project, environment)
+func (o *Operations) DeleteRevokedKey(ctx context.Context, caller authz.Caller, owner, project, environment string, keyID uuid.UUID) error {
+	env, err := o.managed(ctx, caller, owner, project, environment)
 	if err != nil {
 		return err
 	}
-	return o.Keys.DeleteRevoked(ctx, env.ID, keyID)
+	return o.DB.DeleteRevokedServiceKey(ctx, sqlc.DeleteRevokedServiceKeyParams{ID: keyID, EnvironmentID: env.ID})
 }
 
-func (o *Operations) managed(ctx context.Context, owner, project, environment string) (*models.Environment, error) {
-	return o.Authz.Environment(ctx, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleManage)
+func (o *Operations) managed(ctx context.Context, caller authz.Caller, owner, project, environment string) (*models.Environment, error) {
+	return o.Authz.Environment(ctx, caller, models.EnvironmentRef{Owner: owner, Project: project, Environment: environment}, models.RoleManage)
 }
 
 // GetBundle is the secrets of the environment the calling key belongs to,
@@ -95,33 +97,40 @@ func (o *Operations) GetBundle(ctx context.Context) (*models.Bundle, error) {
 	if !ok {
 		return nil, errs.ErrInvalidServiceKey
 	}
-	key, err := o.Keys.WithSecrets(ctx, keyID)
+	rows, err := o.DB.GetKeyWithSecrets(ctx, keyID)
 	if err != nil {
 		return nil, err
 	}
-	bundleKey, err := o.Vault.OpenBundleKey(key.KeyID, key.BundleKey)
+	if len(rows) == 0 {
+		return nil, errs.ErrInvalidServiceKey // revoked since the request was let in
+	}
+	key, version := rows[0].ServiceKey, rows[0].Version
+	bundleKey, err := o.Vault.OpenBundleKey(key.ID, seal.Sealed{RootKeyID: key.RootKeyID, Ciphertext: key.BundleKey})
 	if err != nil {
 		return nil, err
 	}
-	secrets := make(map[string]string, len(key.Secrets))
-	for _, s := range key.Secrets {
-		secrets[s.Name], err = o.Vault.OpenSecret(key.EnvironmentID, s.Name, s.Sealed)
+	secrets := make(map[string]string, len(rows))
+	for _, r := range rows {
+		if r.SecretName == nil {
+			continue
+		}
+		secrets[*r.SecretName], err = o.Vault.OpenSecret(key.EnvironmentID, *r.SecretName, seal.Sealed{RootKeyID: *r.SecretRootKeyID, Ciphertext: r.SecretCiphertext})
 		if err != nil {
 			return nil, err
 		}
 	}
-	ciphertext, err := servicekey.Seal(bundleKey, key.KeyID, key.Version, secrets)
+	ciphertext, err := servicekey.Seal(bundleKey, key.ID, version, secrets)
 	if err != nil {
 		return nil, err
 	}
-	return &models.Bundle{KeyID: key.KeyID, Version: key.Version, Ciphertext: ciphertext}, nil
+	return &models.Bundle{KeyID: key.ID, Version: version, Ciphertext: ciphertext}, nil
 }
 
 type keyIDKey struct{}
 
 // Authenticate sets only the key ID, never an owner: a service key opens its bundle and nothing else.
 func (o *Operations) Authenticate(ctx context.Context, lookup string) (context.Context, error) {
-	id, err := o.Keys.FindActive(ctx, seal.HashLookup(lookup))
+	id, err := o.DB.GetActiveKeyID(ctx, seal.HashLookup(lookup))
 	if err != nil {
 		return nil, err
 	}

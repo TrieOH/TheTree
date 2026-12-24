@@ -30,7 +30,7 @@ type CreateBadgeTemplateInput struct {
 	TicketTypeID *uuid.UUID
 	Origin       *BadgeTemplateOrigin
 	Name         string
-	DesignData   json.RawMessage
+	DesignData   map[string]any
 }
 
 // UpdateBadgeTemplateInput is the PATCH body: nil fields are left unchanged.
@@ -39,7 +39,7 @@ type CreateBadgeTemplateInput struct {
 type UpdateBadgeTemplateInput struct {
 	TemplateID uuid.UUID
 	Name       *string
-	DesignData json.RawMessage
+	DesignData *map[string]any
 }
 
 type BadgeEmissionOrigin string

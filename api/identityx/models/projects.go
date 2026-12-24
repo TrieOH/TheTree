@@ -19,7 +19,7 @@ type Project struct {
 	DomainToken         *string         `json:"-"`
 	DomainCheckedAt     *time.Time      `json:"domain_checked_at"`
 	DomainCheckFailedAt *time.Time      `json:"domain_check_failed_at"`
-	DomainRecord        *DomainRecord   `json:"domain_record"`
+	DomainRecord        *DomainRecord   `db:",optional"                  json:"domain_record"`
 	Metadata            json.RawMessage `json:"metadata"`
 	CreatedAt           time.Time       `json:"created_at"`
 	DeactivatedAt       *time.Time      `json:"deactivated_at,omitempty"`
@@ -31,6 +31,25 @@ type DomainRecord struct {
 	Type  string `json:"type"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
+}
+
+// The challenge record's label never clashes with the host's own records (a
+// CNAME, say).
+const (
+	domainRecordPrefix = "_identityx-challenge."
+	domainValuePrefix  = "idx-verify="
+)
+
+// ChallengeRecord is the TXT record proving domain with token.
+func ChallengeRecord(domain, token string) DomainRecord {
+	return DomainRecord{Type: "TXT", Name: domainRecordPrefix + domain, Value: domainValuePrefix + token}
+}
+
+// Derive fills the DNS record of a project that has a domain to prove.
+func (p *Project) Derive() {
+	if p.Domain != nil && p.DomainToken != nil {
+		p.DomainRecord = new(ChallengeRecord(*p.Domain, *p.DomainToken))
+	}
 }
 
 // VerifiedDomain is the domain the project holds verified, or nil.
@@ -71,10 +90,10 @@ type ProjectMember struct {
 	Metadata  json.RawMessage `json:"metadata"`
 	JoinedAt  time.Time       `json:"joined_at"`
 	// Inherited marks a role that comes from the project's organization.
-	Inherited bool    `json:"inherited"`
-	Email     *string `json:"email"`
-	Handle    *string `json:"handle"`
-	PfpURL    *string `json:"pfp_url"`
+	Inherited bool    `db:",optional" json:"inherited"`
+	Email     *string `db:",optional" json:"email"`
+	Handle    *string `db:",optional" json:"handle"`
+	PfpURL    *string `db:",optional" json:"pfp_url"`
 }
 
 type ProjectOAuthProviders struct {

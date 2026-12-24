@@ -5,76 +5,24 @@ import (
 	"errors"
 	"testing"
 	"time"
-	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/tokens"
+	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
-
-	"github.com/TrieOH/ts/kit/database"
-	"github.com/ovechkin-dm/mockio/v2/matchers"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-type securityStubs struct {
-	ops          *Operations
-	actors       ports.ActorRepo
-	projects     ports.ProjectRepo
-	blacklist    ports.BlacklistRepo
-	emailChanges ports.EmailChangeRepo
-	emailSender  ports.EmailSender
-	now          time.Time
-}
+const oldPassword = "OldPassword1!"
 
-func newSecurityStubs(t *testing.T, ctrl *matchers.MockController) securityStubs {
-	t.Helper()
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	projects := mock.Mock[ports.ProjectRepo](ctrl)
-	blacklist := mock.Mock[ports.BlacklistRepo](ctrl)
-	emailChanges := mock.Mock[ports.EmailChangeRepo](ctrl)
-	emailSender := mock.Mock[ports.EmailSender](ctrl)
-	fixedNow := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
-
-	tokMgr := tokens.NewManager(
-		mock.Mock[ports.CryptoKeysRepo](ctrl),
-		blacklist,
-		actors,
-		projects,
-		tokens.Config{RefreshTTL: 7 * 24 * time.Hour},
-		tokens.WithClock(func() time.Time { return fixedNow }),
-	)
-
-	ops := New(Deps{
-		Actors:       actors,
-		Projects:     projects,
-		EmailChanges: emailChanges,
-		EmailSender:  emailSender,
-		Tokens:       tokMgr,
-		Tx:           database.NoTx{},
-		Now:          func() time.Time { return fixedNow },
-	})
-	return securityStubs{
-		ops:          ops,
-		actors:       actors,
-		projects:     projects,
-		blacklist:    blacklist,
-		emailChanges: emailChanges,
-		emailSender:  emailSender,
-		now:          fixedNow,
-	}
+func (f *fixture) changePassword(ctx context.Context, current string) error {
+	return f.ops.PostChangePassword(ctx, testseed.Caller(ctx), models.ChangePasswordInput{CurrentPassword: current, NewPassword: newPassword})
 }
 
 func TestPostChangePasswordRejectsNonHuman(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newSecurityStubs(t, ctrl)
-
+	f := newFixture(t)
 	for _, actorType := range []models.ActorType{models.ServiceActorType, models.MachineActorType} {
-		err := s.ops.PostChangePassword(authCtx(uuid.New(), nil, actorType), models.ChangePasswordInput{
-			CurrentPassword: "OldPassword1!",
-			NewPassword:     "NewPassword1!",
-		})
+		err := f.changePassword(notHuman(actorType), oldPassword)
 		if !errors.Is(err, errs.ErrHumanOnly) {
 			t.Fatalf("actorType=%s: got %v, want ErrHumanOnly", actorType, err)
 		}
@@ -82,319 +30,252 @@ func TestPostChangePasswordRejectsNonHuman(t *testing.T) {
 }
 
 func TestPostChangePasswordRejectsOAuthOnlyAccount(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newSecurityStubs(t, ctrl)
-	actorID := uuid.New()
+	f := newFixture(t)
 
-	_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, Type: models.HumanActorType, PasswordHash: nil}, nil)
-
-	err := s.ops.PostChangePassword(authCtx(actorID, nil, models.HumanActorType), models.ChangePasswordInput{
-		CurrentPassword: "OldPassword1!",
-		NewPassword:     "NewPassword1!",
-	})
+	err := f.changePassword(testseed.As(f.Actor("oauth@example.com")), oldPassword)
 	if !errors.Is(err, errs.ErrNoPasswordSet) {
 		t.Fatalf("got %v, want ErrNoPasswordSet", err)
 	}
 }
 
 func TestPostChangePasswordRejectsWrongCurrentPassword(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newSecurityStubs(t, ctrl)
-	actorID := uuid.New()
-	hash, err := crypto.Hash("CorrectPass1!", crypto.Default)
-	if err != nil {
-		t.Fatalf("hash: %v", err)
-	}
+	f := newFixture(t)
+	actor := f.Actor("actor@example.com", signsInWith(t, oldPassword))
 
-	_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-		ThenReturn(&models.Actor{ID: actorID, Type: models.HumanActorType, PasswordHash: &hash}, nil)
-
-	err = s.ops.PostChangePassword(authCtx(actorID, nil, models.HumanActorType), models.ChangePasswordInput{
-		CurrentPassword: "WrongPass1!",
-		NewPassword:     "NewPassword1!",
-	})
+	err := f.changePassword(testseed.As(actor), "WrongPass1!")
 	if !errors.Is(err, errs.ErrInvalidCurrentPassword) {
 		t.Fatalf("got %v, want ErrInvalidCurrentPassword", err)
 	}
-	_ = mock.Verify(s.actors, mock.Never()).UpdatePasswordHash(mock.AnyContext(), mock.Any[uuid.UUID](), mock.AnyString())
-}
-
-func TestPostChangePasswordUpdatesHashAndRevokesSessions(t *testing.T) {
-	projID := new(uuid.New())
-	for _, tc := range []struct {
-		name      string
-		projectID *uuid.UUID
-	}{
-		{name: "platform actor", projectID: nil},
-		{name: "project actor", projectID: projID},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := mock.NewMockController(t)
-			s := newSecurityStubs(t, ctrl)
-			actorID := uuid.New()
-			oldHash, err := crypto.Hash("OldPassword1!", crypto.Default)
-			if err != nil {
-				t.Fatalf("hash: %v", err)
-			}
-
-			_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-				ThenReturn(&models.Actor{ID: actorID, ProjectID: tc.projectID, Type: models.HumanActorType, PasswordHash: &oldHash}, nil)
-			_ = mock.When(s.actors.UpdatePasswordHash(mock.AnyContext(), mock.Equal(actorID), mock.AnyString())).ThenReturn(nil)
-			_ = mock.When(s.blacklist.Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).ThenReturn(nil)
-
-			err = s.ops.PostChangePassword(authCtx(actorID, tc.projectID, models.HumanActorType), models.ChangePasswordInput{
-				CurrentPassword: "OldPassword1!",
-				NewPassword:     "NewPassword2!",
-			})
-			if err != nil {
-				t.Fatalf("PostChangePassword: %v", err)
-			}
-
-			hashCaptor := mock.Captor[string]()
-			_ = mock.Verify(s.actors, mock.Once()).UpdatePasswordHash(mock.AnyContext(), mock.Equal(actorID), hashCaptor.Capture())
-			err = crypto.Verify("NewPassword2!", hashCaptor.Last())
-			if err != nil {
-				t.Fatalf("new password hash did not verify: %v", err)
-			}
-
-			entryCaptor := mock.Captor[models.BlacklistEntry]()
-			_ = mock.Verify(s.blacklist, mock.Once()).Put(mock.AnyContext(), entryCaptor.Capture())
-			entry := entryCaptor.Last()
-			if entry.Type != models.BlacklistEntryTypeActor || entry.Target != actorID.String() {
-				t.Fatalf("unexpected blacklist entry: %+v", entry)
-			}
-			if entry.Reason == nil || *entry.Reason != "password_changed" {
-				t.Fatalf("unexpected reason: %v", entry.Reason)
-			}
-		})
+	if *f.Reload(actor).PasswordHash != *actor.PasswordHash {
+		t.Fatal("the password changed")
 	}
 }
 
-func TestPostLogoutAllRejectsNonHuman(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	s := newSecurityStubs(t, ctrl)
+// eachScope runs a test as a platform actor and as a project's own user.
+func eachScope(t *testing.T, test func(t *testing.T, f *fixture, actor *models.Actor)) {
+	t.Helper()
+	t.Run("platform actor", func(t *testing.T) {
+		f := newFixture(t)
+		test(t, f, f.Actor("actor@example.com", signsInWith(t, oldPassword)))
+	})
+	t.Run("project actor", func(t *testing.T) {
+		f := newFixture(t)
+		test(t, f, f.Actor("actor@example.com", signsInWith(t, oldPassword), testseed.InProject(f.AProject("acme").ID)))
+	})
+}
 
+func TestPostChangePasswordUpdatesHashAndRevokesSessions(t *testing.T) {
+	eachScope(t, func(t *testing.T, f *fixture, actor *models.Actor) {
+		t.Helper()
+		err := f.changePassword(testseed.As(actor), oldPassword)
+		if err != nil {
+			t.Fatalf("PostChangePassword: %v", err)
+		}
+		err = crypto.Verify(newPassword, *f.Reload(actor).PasswordHash)
+		if err != nil {
+			t.Fatalf("new password hash did not verify: %v", err)
+		}
+		if reason := f.sessionsEnded(t, actor); reason == nil || *reason != "password_changed" {
+			t.Fatalf("unexpected reason: %v", reason)
+		}
+	})
+}
+
+func TestPostLogoutAllRejectsNonHuman(t *testing.T) {
+	f := newFixture(t)
 	for _, actorType := range []models.ActorType{models.ServiceActorType, models.MachineActorType} {
-		err := s.ops.PostLogoutAll(authCtx(uuid.New(), nil, actorType))
+		ctx := notHuman(actorType)
+		err := f.ops.PostLogoutAll(ctx, testseed.Caller(ctx))
 		if !errors.Is(err, errs.ErrHumanOnly) {
 			t.Fatalf("actorType=%s: got %v, want ErrHumanOnly", actorType, err)
 		}
 	}
-	_ = mock.Verify(s.blacklist, mock.Never()).Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())
+	if n := testseed.Read[int](f.World, `SELECT count(*) FROM blacklist_entries`); n != 0 {
+		t.Fatalf("a refused logout left %d blacklist entries", n)
+	}
 }
 
 func TestPostLogoutAllRevokesAllSessions(t *testing.T) {
-	projID := new(uuid.New())
-	for _, tc := range []struct {
-		name      string
-		projectID *uuid.UUID
-	}{
-		{name: "platform actor", projectID: nil},
-		{name: "project actor", projectID: projID},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctrl := mock.NewMockController(t)
-			s := newSecurityStubs(t, ctrl)
-			actorID := uuid.New()
+	eachScope(t, func(t *testing.T, f *fixture, actor *models.Actor) {
+		t.Helper()
+		ctx := testseed.As(actor)
+		err := f.ops.PostLogoutAll(ctx, testseed.Caller(ctx))
+		if err != nil {
+			t.Fatalf("PostLogoutAll: %v", err)
+		}
+		if reason := f.sessionsEnded(t, actor); reason == nil || *reason != "logout_all" {
+			t.Fatalf("unexpected reason: %v", reason)
+		}
+	})
+}
 
-			_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-				ThenReturn(&models.Actor{ID: actorID, ProjectID: tc.projectID, Type: models.HumanActorType}, nil)
-			_ = mock.When(s.blacklist.Put(mock.AnyContext(), mock.Any[models.BlacklistEntry]())).ThenReturn(nil)
-
-			err := s.ops.PostLogoutAll(authCtx(actorID, tc.projectID, models.HumanActorType))
-			if err != nil {
-				t.Fatalf("PostLogoutAll: %v", err)
-			}
-
-			entryCaptor := mock.Captor[models.BlacklistEntry]()
-			_ = mock.Verify(s.blacklist, mock.Once()).Put(mock.AnyContext(), entryCaptor.Capture())
-			entry := entryCaptor.Last()
-			if entry.Type != models.BlacklistEntryTypeActor || entry.Target != actorID.String() {
-				t.Fatalf("unexpected blacklist entry: %+v", entry)
-			}
-			if entry.Reason == nil || *entry.Reason != "logout_all" {
-				t.Fatalf("unexpected reason: %v", entry.Reason)
-			}
-		})
-	}
+func (f *fixture) changeEmail(ctx context.Context, to string) error {
+	return f.ops.PostChangeEmail(ctx, testseed.Caller(ctx), models.ChangeEmailInput{NewEmail: to})
 }
 
 func TestPostChangeEmailValidations(t *testing.T) {
 	t.Run("rejects non-human", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		err := s.ops.PostChangeEmail(authCtx(uuid.New(), nil, models.ServiceActorType), models.ChangeEmailInput{NewEmail: "new@example.com"})
+		err := newFixture(t).changeEmail(notHuman(models.ServiceActorType), "new@example.com")
 		if !errors.Is(err, errs.ErrHumanOnly) {
 			t.Fatalf("got %v, want ErrHumanOnly", err)
 		}
 	})
 
 	t.Run("rejects same email", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		actorID := uuid.New()
-		oldEmail := new("alice@example.com")
-		_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-			ThenReturn(&models.Actor{ID: actorID, Email: oldEmail, Type: models.HumanActorType}, nil)
-
-		err := s.ops.PostChangeEmail(authCtx(actorID, nil, models.HumanActorType), models.ChangeEmailInput{NewEmail: " ALICE@example.com "})
+		f := newFixture(t)
+		err := f.changeEmail(testseed.As(f.Actor("alice@example.com")), " ALICE@example.com ")
 		if !errors.Is(err, errs.ErrSameEmail) {
 			t.Fatalf("got %v, want ErrSameEmail", err)
 		}
 	})
 
 	t.Run("does not reveal a taken email at request time", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		actorID := uuid.New()
-		oldEmail := "alice@example.com"
-		takenEmail := "bob@example.com"
-		_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-			ThenReturn(&models.Actor{ID: actorID, Email: &oldEmail, Type: models.HumanActorType}, nil)
-		_ = mock.When(s.actors.GetByEmail(mock.AnyContext(), mock.Equal(takenEmail), mock.Any[*uuid.UUID]())).
-			ThenReturn(&models.Actor{ID: uuid.New(), Email: &takenEmail}, nil)
-		_ = mock.When(s.emailChanges.DeleteActiveByActor(mock.AnyContext(), mock.Equal(actorID))).ThenReturn(nil)
-		_ = mock.When(s.emailChanges.Create(mock.AnyContext(), mock.Any[models.EmailChangeRequest]())).
-			ThenReturn(&models.EmailChangeRequest{ID: uuid.New()}, nil)
-		_ = mock.When(s.emailSender.SendEmailChange(mock.AnyContext(), mock.Any[*models.Actor](), mock.Any[*models.Project](),
-			mock.AnyString(), mock.AnyString(), mock.AnyString())).ThenReturn(nil)
+		f := newFixture(t)
+		now := time.Now().Truncate(time.Microsecond)
+		f.ops.Now = func() time.Time { return now }
+		alice, bob := f.Actor("alice@example.com"), f.Actor("bob@example.com")
 
-		err := s.ops.PostChangeEmail(authCtx(actorID, nil, models.HumanActorType), models.ChangeEmailInput{NewEmail: takenEmail})
+		err := f.changeEmail(testseed.As(alice), *bob.Email)
 		if err != nil {
 			t.Fatalf("got %v, want success indistinguishable from a free address", err)
 		}
-		reqCaptor := mock.Captor[models.EmailChangeRequest]()
-		_, _ = mock.Verify(s.emailChanges, mock.Once()).Create(mock.AnyContext(), reqCaptor.Capture())
-		got := reqCaptor.Last()
-		if got.NewEmail != takenEmail || got.OldEmail != oldEmail || got.OldTokenHash == got.NewTokenHash {
-			t.Fatalf("unexpected request: %+v", got)
+		type request struct {
+			Old, New  string
+			Distinct  bool
+			ExpiresAt time.Time
 		}
-		if !got.ExpiresAt.Equal(s.now.Add(models.EmailChangeTTL)) {
-			t.Fatalf("expires_at = %v, want %v", got.ExpiresAt, s.now.Add(models.EmailChangeTTL))
+		rows, err := f.Pool.Query(context.Background(), `SELECT old_email, new_email, old_token_hash <> new_token_hash, expires_at FROM email_change_requests WHERE actor_id = $1`, alice.ID)
+		if err != nil {
+			t.Fatal(err)
 		}
-		_, _ = mock.Verify(s.actors, mock.Never()).GetByEmail(mock.AnyContext(), mock.AnyString(), mock.Any[*uuid.UUID]())
+		defer rows.Close()
+		var got []request
+		for rows.Next() {
+			var r request
+			err = rows.Scan(&r.Old, &r.New, &r.Distinct, &r.ExpiresAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, r)
+		}
+		if len(got) != 1 || got[0].New != *bob.Email || got[0].Old != *alice.Email || !got[0].Distinct {
+			t.Fatalf("unexpected requests: %+v", got)
+		}
+		if want := now.Add(models.EmailChangeTTL); !got[0].ExpiresAt.Equal(want) {
+			t.Fatalf("expires_at = %v, want %v", got[0].ExpiresAt, want)
+		}
 	})
+}
+
+// emailChange is a request of actor's to move to new@example.com, and the
+// tokens sent to its two addresses.
+type emailChange struct {
+	request  *models.EmailChangeRequest
+	old, new string
+}
+
+func (f *fixture) emailChange(t *testing.T, actor *models.Actor, expires time.Duration) emailChange {
+	t.Helper()
+	rawOld, oldHash, err := GenerateEmailChangeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawNew, newHash, err := GenerateEmailChangeToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := f.DB.CreateEmailChangeRequest(context.Background(), sqlc.CreateEmailChangeRequestParams{
+		ActorID: actor.ID, OldEmail: *actor.Email, NewEmail: "new@example.com",
+		OldTokenHash: oldHash, NewTokenHash: newHash, ExpiresAt: time.Now().Add(expires),
+	})
+	if err != nil {
+		t.Fatalf("seed request: %v", err)
+	}
+	return emailChange{request, rawOld, rawNew}
+}
+
+func (f *fixture) confirm(token string) (*models.ConfirmEmailChangeOutput, error) {
+	return f.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: token})
 }
 
 func TestPostConfirmEmailChangeErrorsAndPartialConfirmation(t *testing.T) {
 	t.Run("unknown token", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.AnyString())).
-			ThenReturn(nil, errs.ErrInvalidEmailChangeToken)
-
-		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: "bogus"})
+		_, err := newFixture(t).confirm("bogus")
 		if !errors.Is(err, errs.ErrInvalidEmailChangeToken) {
 			t.Fatalf("got %v, want ErrInvalidEmailChangeToken", err)
 		}
 	})
 
 	t.Run("already completed", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		done := new(s.now.Add(-time.Minute))
-		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.AnyString())).
-			ThenReturn(&models.EmailChangeRequest{ID: uuid.New(), CompletedAt: done, ExpiresAt: s.now.Add(time.Hour)}, nil)
+		f := newFixture(t)
+		change := f.emailChange(t, f.Actor("old@example.com"), time.Hour)
+		f.Exec(`UPDATE email_change_requests SET completed_at = NOW()`)
 
-		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: "tok"})
+		_, err := f.confirm(change.old)
 		if !errors.Is(err, errs.ErrEmailChangeAlreadyCompleted) {
 			t.Fatalf("got %v, want ErrEmailChangeAlreadyCompleted", err)
 		}
 	})
 
 	t.Run("expired", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.AnyString())).
-			ThenReturn(&models.EmailChangeRequest{ID: uuid.New(), ExpiresAt: s.now.Add(-time.Second)}, nil)
+		f := newFixture(t)
+		change := f.emailChange(t, f.Actor("old@example.com"), -time.Second)
 
-		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: "tok"})
+		_, err := f.confirm(change.old)
 		if !errors.Is(err, errs.ErrEmailChangeExpired) {
 			t.Fatalf("got %v, want ErrEmailChangeExpired", err)
 		}
 	})
 
 	t.Run("confirming old token alone does not swap email", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		reqID := uuid.New()
-		rawOld := "raw-old-token"
-		oldHash := HashEmailChangeToken(rawOld)
-		confirmed := new(s.now)
-		req := &models.EmailChangeRequest{
-			ID:           reqID,
-			ActorID:      uuid.New(),
-			OldEmail:     "old@example.com",
-			NewEmail:     "new@example.com",
-			OldTokenHash: oldHash,
-			NewTokenHash: "other-hash",
-			ExpiresAt:    s.now.Add(time.Hour),
-		}
-		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.Equal(oldHash))).ThenReturn(req, nil)
-		_ = mock.When(s.emailChanges.ConfirmOld(mock.AnyContext(), mock.Equal(reqID))).ThenReturn(&models.EmailChangeRequest{
-			ID:             reqID,
-			ActorID:        req.ActorID,
-			OldEmail:       req.OldEmail,
-			NewEmail:       req.NewEmail,
-			OldTokenHash:   oldHash,
-			NewTokenHash:   req.NewTokenHash,
-			OldConfirmedAt: confirmed,
-			ExpiresAt:      req.ExpiresAt,
-		}, nil)
+		f := newFixture(t)
+		actor := f.Actor("old@example.com")
+		change := f.emailChange(t, actor, time.Hour)
 
-		out, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: rawOld})
+		out, err := f.confirm(change.old)
 		if err != nil {
 			t.Fatalf("PostConfirmEmailChange: %v", err)
 		}
 		if out.Completed || !out.OldConfirmed || out.NewConfirmed {
 			t.Fatalf("unexpected output: %+v", out)
 		}
-		_ = mock.Verify(s.actors, mock.Never()).UpdateEmail(mock.AnyContext(), mock.Any[uuid.UUID](), mock.AnyString(), mock.Any[time.Time]())
+		if email := *f.Reload(actor).Email; email != "old@example.com" {
+			t.Fatalf("the email is already %s", email)
+		}
 	})
 }
 
 func TestPostConfirmEmailChangeSingleUseAndStale(t *testing.T) {
 	t.Run("replaying a confirmed side is refused", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		raw := "raw-new-token"
-		hash := HashEmailChangeToken(raw)
-		confirmed := new(s.now.Add(-time.Minute))
-		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.Equal(hash))).ThenReturn(&models.EmailChangeRequest{
-			ID: uuid.New(), OldTokenHash: "other", NewTokenHash: hash, NewConfirmedAt: confirmed, ExpiresAt: s.now.Add(time.Hour),
-		}, nil)
+		f := newFixture(t)
+		change := f.emailChange(t, f.Actor("old@example.com"), time.Hour)
+		_, err := f.confirm(change.new)
+		if err != nil {
+			t.Fatalf("first confirmation: %v", err)
+		}
 
-		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: raw})
+		_, err = f.confirm(change.new)
 		if !errors.Is(err, errs.ErrInvalidEmailChangeToken) {
 			t.Fatalf("got %v, want ErrInvalidEmailChangeToken", err)
 		}
-		_, _ = mock.Verify(s.emailChanges, mock.Never()).ConfirmNew(mock.AnyContext(), mock.Any[uuid.UUID]())
 	})
 
 	t.Run("actor email moved on since the request", func(t *testing.T) {
-		ctrl := mock.NewMockController(t)
-		s := newSecurityStubs(t, ctrl)
-		raw := "raw-old-token"
-		hash := HashEmailChangeToken(raw)
-		reqID, actorID := uuid.New(), uuid.New()
-		confirmed := new(s.now.Add(-time.Minute))
-		req := models.EmailChangeRequest{
-			ID: reqID, ActorID: actorID, OldEmail: "old@example.com", NewEmail: "new@example.com",
-			OldTokenHash: hash, NewTokenHash: "other", NewConfirmedAt: confirmed, ExpiresAt: s.now.Add(time.Hour),
+		f := newFixture(t)
+		actor := f.Actor("old@example.com")
+		change := f.emailChange(t, actor, time.Hour)
+		_, err := f.confirm(change.new)
+		if err != nil {
+			t.Fatalf("first confirmation: %v", err)
 		}
-		_ = mock.When(s.emailChanges.GetByTokenHash(mock.AnyContext(), mock.Equal(hash))).ThenReturn(&req, nil)
-		both := req
-		both.OldConfirmedAt = &s.now
-		_ = mock.When(s.emailChanges.ConfirmOld(mock.AnyContext(), mock.Equal(reqID))).ThenReturn(&both, nil)
-		current := new("someone-else@example.com")
-		_ = mock.When(s.actors.GetByID(mock.AnyContext(), mock.Equal(actorID))).
-			ThenReturn(&models.Actor{ID: actorID, Email: current, Type: models.HumanActorType}, nil)
+		f.Exec(`UPDATE actors SET email = 'someone-else@example.com' WHERE id = $1`, actor.ID)
 
-		_, err := s.ops.PostConfirmEmailChange(context.Background(), models.ConfirmEmailChangeInput{Token: raw})
+		_, err = f.confirm(change.old)
 		if !errors.Is(err, errs.ErrInvalidEmailChangeToken) {
 			t.Fatalf("got %v, want ErrInvalidEmailChangeToken", err)
 		}
-		_ = mock.Verify(s.actors, mock.Never()).UpdateEmail(mock.AnyContext(), mock.Any[uuid.UUID](), mock.AnyString(), mock.Any[time.Time]())
+		if email := *f.Reload(actor).Email; email != "someone-else@example.com" {
+			t.Fatalf("the email changed to %s", email)
+		}
 	})
 }

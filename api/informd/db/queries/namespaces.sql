@@ -1,3 +1,5 @@
+-- @not_found ErrNamespaceNotFound
+
 -- name: CreateNamespace :one
 INSERT INTO namespaces (owner_id, name)
 VALUES ($1, $2)
@@ -7,11 +9,6 @@ VALUES ($1, $2)
 SELECT *
 FROM namespaces
 WHERE id = $1;
-
--- name: GetNamespaceByName :one
-SELECT *
-FROM namespaces
-WHERE owner_id = $1 AND name = $2;
 
 -- name: AddNamespaceMember :exec
 INSERT INTO namespace_members (user_id, namespace_id, role, added_at, added_by)

@@ -1,16 +1,6 @@
 package models
 
-import (
-	"time"
-
-	"wspr/internal/seal"
-)
-
-type StoredSecret struct {
-	Name      string
-	Sealed    seal.Sealed
-	UpdatedAt time.Time
-}
+import "time"
 
 type Secret struct {
 	Name      string    `json:"name"`

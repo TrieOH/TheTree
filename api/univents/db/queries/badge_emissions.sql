@@ -1,3 +1,5 @@
+-- @not_found ErrBadgeEmissionNotFound
+
 -- name: UpsertBadgeEmission :one
 INSERT INTO badge_emissions (edition_id, user_id, origin, registration_id)
 VALUES (@edition_id, @user_id, @origin, @registration_id)
@@ -49,6 +51,7 @@ SET
 WHERE id = @id;
 
 -- name: ListBadgeEmissionViewsByUser :many
+-- @returns models.BadgeEmissionView
 SELECT
     be.id,
     be.edition_id,
@@ -75,6 +78,7 @@ WHERE be.user_id = @user_id
 ORDER BY e.ends_at DESC, be.emitted_at DESC;
 
 -- name: ListBadgeEmissionViewsByEdition :many
+-- @returns models.BadgeEmissionView
 SELECT
     be.id,
     be.edition_id,

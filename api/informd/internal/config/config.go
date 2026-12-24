@@ -12,5 +12,4 @@ type Config struct {
 	IdentityX identityx.Config
 
 	Postgres libconfig.Postgres `envPrefix:"INFORMD_"`
-	AppURL   string             `env:"APP_URL,required"`
 }

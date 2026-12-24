@@ -1,69 +1,39 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
-	"uuid"
 
+	"IdentityX/internal/testseed"
+	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"lib/crypto"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/TrieOH/ts/kit/httpserver"
 )
 
-func testActor() models.Actor {
-	email := new("actor@trieoh.com")
-	return models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType}
+// session is a person signed in, and what the JWT authenticator checks their
+// token against.
+type session struct {
+	*testseed.World
+
+	tokens *tokens.Manager
+	auths  httpserver.Authenticators
+	actor  *models.Actor
+	pair   *models.UserTokensOutput
 }
 
-// newSigningKey mints a fresh signing key pair and returns it plus its ID.
-func newSigningKey(t *testing.T) (*crypto.KeyPair, uuid.UUID) {
+func newSession(t *testing.T) *session {
 	t.Helper()
-	kp, err := testVault.GenerateKeyPair("signing")
+	w := testseed.New(t)
+	w.SigningKey(nil)
+	s := &session{World: w, actor: w.Actor("actor@trieoh.com", testseed.WithHash("hash"))}
+	s.tokens = tokens.NewManager(w.DB, tokens.Config{AccessTTL: 15 * time.Minute, RefreshTTL: 24 * time.Hour, Vault: testseed.Vault}, tokens.WithTx(w.Tx))
+	s.auths = authenticators(s.tokens, nil)
+	pair, err := s.tokens.Mint(context.Background(), s.actor)
 	if err != nil {
-		t.Fatalf("GenerateKeyPair: %v", err)
+		t.Fatalf("Mint: %v", err)
 	}
-	return kp, uuid.New()
-}
-
-// mintAccessToken builds a signed access token for the actor with the
-// given jti, signed by the key pair.
-func mintAccessToken(t *testing.T, kp *crypto.KeyPair, keyID, jti uuid.UUID, actor models.Actor) string {
-	t.Helper()
-	claims := models.AccessClaims{
-		Sub:       models.AccessSub{ID: actor.ID, ProjectID: actor.ProjectID, Email: actor.Email, Type: actor.Type},
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
-		Issuer:    "test-issuer", ID: jti.String(), IssuedAt: jwt.NewNumericDate(time.Now()),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	token.Header["kid"] = keyID
-	payload, err := token.SigningString()
-	if err != nil {
-		t.Fatalf("SigningString: %v", err)
-	}
-	signed, err := testVault.SignToken([]byte(payload), kp)
-	if err != nil {
-		t.Fatalf("SignToken: %v", err)
-	}
-	return signed
-}
-
-// mintRefreshToken builds a signed refresh token for the given claims.
-func mintRefreshToken(t *testing.T, kp *crypto.KeyPair, keyID, jti uuid.UUID, claims models.RefreshClaims) string {
-	t.Helper()
-	claims.RegisteredClaims = jwt.RegisteredClaims{
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
-		Issuer:    "test-issuer", ID: jti.String(), IssuedAt: jwt.NewNumericDate(time.Now()),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	token.Header["kid"] = keyID
-	payload, err := token.SigningString()
-	if err != nil {
-		t.Fatalf("SigningString: %v", err)
-	}
-	signed, err := testVault.SignToken([]byte(payload), kp)
-	if err != nil {
-		t.Fatalf("SignToken: %v", err)
-	}
-	return signed
+	s.pair = pair
+	return s
 }

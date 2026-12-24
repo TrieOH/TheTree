@@ -54,7 +54,7 @@ func newAPI(t *testing.T) *api {
 	require.NoError(t, err)
 	return &api{
 		t: t, pool: pool, handler: handler,
-		admins: admin.New(admin.Deps{Admin: admin.NewRepo(sqlc.New(pool)), Tx: database.NewPGXTxRunner(pool)}),
+		admins: admin.New(admin.Deps{DB: sqlc.NewDB(pool), Tx: database.NewPGXTxRunner(pool)}),
 	}
 }
 

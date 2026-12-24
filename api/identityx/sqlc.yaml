@@ -16,6 +16,25 @@ overrides:
       - { db_type: "timestamptz", nullable: true, go_type: { import: "time", type: "Time", pointer: true } }
       - { db_type: "jsonb", nullable: false, go_type: { import: "encoding/json", type: "RawMessage" } }
       - { db_type: "jsonb", nullable: true, go_type: { import: "encoding/json", type: "RawMessage", pointer: true } }
+      - { column: "action_tokens.purpose", go_type: { import: "IdentityX/models", type: "ActionTokenPurpose" } }
+      - { column: "actor_external_identities.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
+      - { column: "actors.auth_method", go_type: { import: "IdentityX/models", type: "AuthMethod" } }
+      - { column: "actors.type", go_type: { import: "IdentityX/models", type: "ActorType" } }
+      - { column: "blacklist_entries.type", go_type: { import: "IdentityX/models", type: "BlacklistEntryType" } }
+      - { column: "crypto_keys.status", go_type: { import: "IdentityX/models", type: "CryptoKeyStatus" } }
+      - { column: "crypto_keys.type", go_type: { import: "IdentityX/models", type: "CryptoKeyType" } }
+      - { column: "email_templates.kind", go_type: { import: "IdentityX/models", type: "EmailTemplateKind" } }
+      - { column: "invitations.role", go_type: { import: "IdentityX/models", type: "InvitationRole" } }
+      - { column: "invitations.status", go_type: { import: "IdentityX/models", type: "InvitationStatus" } }
+      - { column: "invitations.target_kind", go_type: { import: "IdentityX/models", type: "InvitationTargetKind" } }
+      - { column: "notifications.category", go_type: { import: "IdentityX/models", type: "NotificationCategory" } }
+      - { column: "oauth_login_states.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
+      - { column: "org_members.role", go_type: { import: "IdentityX/models", type: "OrganizationRole" } }
+      - { column: "platform_roles.role", go_type: { import: "IdentityX/models", type: "PlatformRole" } }
+      - { column: "project_members.role", go_type: { import: "IdentityX/models", type: "ProjectRole" } }
+      - { column: "project_oauth_providers.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
+      - { column: "project_profile_schemas.scope", go_type: { import: "IdentityX/models", type: "ProfileSchemaScope" } }
+      - { column: "profiles.visibility", go_type: { import: "IdentityX/models", type: "ProfileVisibility" } }
 
 sql:
   - engine: "postgresql"
@@ -29,3 +48,12 @@ sql:
         emit_pointers_for_null_types: true
         emit_exported_queries: true # startup sends several in one batch
         out: "internal/sqlc"
+    # DB: the same queries with named errors and models, joining the context's
+    # transaction (ts help queries).
+    codegen:
+      - { plugin: "ts-db", out: "internal/sqlc" }
+
+plugins:
+  - name: "ts-db"
+    process: { cmd: "ts" }
+    env: ["PATH"]

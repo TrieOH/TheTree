@@ -179,7 +179,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/ProfileHandle'
-      x-problems: [not-found]
+      x-problems: []
       responses:
         '200':
           description: Handle availability
@@ -230,7 +230,7 @@ paths:
         Lists platform-scoped actor profiles that failed to migrate to the
         active platform schema version and are flagged as outdated. The
         admin resolves them manually (edit via the profile upsert, or fix
-        the schema). Requires a platform-level client.
+        the schema). Requires a platform admin.
       security:
         - bearerAuth: []
         - apiKeyAuth: []

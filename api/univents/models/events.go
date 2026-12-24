@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type EventStatus string
@@ -77,12 +79,12 @@ type CreateEventInput struct {
 type PatchEventInput struct {
 	EventID      uuid.UUID
 	FullName     string
-	Acronym      PatchField[string]
+	Acronym      patch.Field[string]
 	Slug         string
-	Description  PatchField[string]
-	LogoURL      PatchField[string]
-	BannerURL    PatchField[string]
-	ContactEmail PatchField[string]
+	Description  patch.Field[string]
+	LogoURL      patch.Field[string]
+	BannerURL    patch.Field[string]
+	ContactEmail patch.Field[string]
 }
 
 type AddEventMemberInput struct {

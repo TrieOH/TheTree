@@ -14,6 +14,7 @@ import (
 
 	"IdentityX/assets"
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -75,29 +76,22 @@ func Default(kind models.EmailTemplateKind) Template {
 func defaultBody(kind models.EmailTemplateKind) string {
 	switch kind {
 	case models.VerifyEmailTemplateKind:
-		return assets.VerifyEmailBody()
+		return assets.EmailSource("verify.html")
 	case models.ResetEmailTemplateKind:
-		return assets.ResetEmailBody()
+		return assets.EmailSource("reset.html")
 	case models.TosEmailTemplateKind:
-		return assets.TosEmailBody()
+		return assets.EmailSource("tos.html")
 	default:
 		return ""
 	}
 }
 
-// TemplateStore is the subset of the email-template repo the renderer
-// needs: resolve the project override for a kind. ports.EmailTemplateRepo
-// satisfies it.
-type TemplateStore interface {
-	GetByProjectAndKind(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) (*models.EmailTemplate, error)
-}
-
 // ResolveTemplate returns the effective template for a project+kind:
 // the project's override when present, otherwise the built-in default.
 // projectID nil resolves to the default (platform-level emails).
-func ResolveTemplate(ctx context.Context, store TemplateStore, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
+func ResolveTemplate(ctx context.Context, db *sqlc.DB, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
 	if projectID != nil {
-		override, err := store.GetByProjectAndKind(ctx, *projectID, kind)
+		override, err := db.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: *projectID, Kind: kind})
 		if err == nil {
 			return Template{
 				Kind:    kind,

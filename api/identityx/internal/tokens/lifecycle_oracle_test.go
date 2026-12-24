@@ -96,33 +96,29 @@ package tokens
 //   - One active signing key signs everything: retiring, retired, revoked
 //     and missing keys belong with the key-rotation oracle.
 //   - JWKS publishing is not lifecycle.
-//   - The fake database shares the app clock, so skew between Postgres
-//     NOW() and the app clock is not modelled.
+//   - Postgres and the app share one clock (testdb.Clock), so skew between
+//     Postgres NOW() and the app clock is not modelled.
 //   - Revoke trusts its access token: the auth middleware verifies the
 //     bearer before logout runs, so Revoke is only given tokens Mint made.
 //   - Races are modelled at one point only: a second rotation, or a
-//     logout, landing between a Rotate's Verify and its writes. The fake
-//     blacklist is single-threaded; the unique index does the real work.
+//     logout, landing between a Rotate's Verify and its writes.
 
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
-	"uuid"
 
 	"IdentityX/errs"
 	"IdentityX/internal/app/errmap"
 	"IdentityX/internal/problems"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -135,166 +131,44 @@ const (
 	oracleRefreshTTL = 24 * time.Hour
 )
 
-// ── Fake database ────────────────────────────────────────────────────────
+// ── Database ─────────────────────────────────────────────────────────────
 
-// oracleBlacklist behaves like the blacklist SQL: unique (type, target,
-// project), Append is ON CONFLICT DO NOTHING, Put restarts created_at, and
-// reads skip expired entries. failAppend fails the append with that number;
-// failPut fails the next Put.
-type oracleBlacklist struct {
-	ports.BlacklistRepo
-
-	now        func() time.Time
-	entries    map[string]models.BlacklistEntry
-	appends    int
-	failAppend int
-	failPut    bool
-	// afterActorRead, when set, runs once right after the next actor-entry
-	// read: the last read Verify makes, so it lands between a Rotate's
-	// Verify and its writes.
-	afterActorRead func()
-	// failRead, when above zero, fails the read with that number from now
-	// with readErr, through the real repo's error handler; readFired
-	// reports that it did.
-	failRead  int
-	readErr   error
-	readFired bool
-}
-
-// blacklistDBE is the real blacklist repo's error handler.
-var blacklistDBE = database.NewErrorHandler(errs.ErrBlacklistEntryNotFound)
+// faults is what goes wrong in the database: before is called with each query
+// about to run, and fails it with the error it gives. Nil when all is well.
+type faults struct{ before func(sql string) error }
 
 var errInjected = errors.New("injected database failure")
 
-func blKey(t models.BlacklistEntryType, target string, p *uuid.UUID) string {
-	ps := "-"
-	if p != nil {
-		ps = p.String()
-	}
-	return string(t) + "|" + target + "|" + ps
-}
-
-func (b *oracleBlacklist) Append(_ context.Context, e models.BlacklistEntry) (bool, error) {
-	b.appends++
-	if b.appends == b.failAppend {
-		return false, errInjected
-	}
-	k := blKey(e.Type, e.Target, e.ProjectID)
-	if _, ok := b.entries[k]; ok {
-		return false, nil
-	}
-	e.CreatedAt = b.now()
-	b.entries[k] = e
-	return true, nil
-}
-
-func (b *oracleBlacklist) Put(_ context.Context, e models.BlacklistEntry) error {
-	if b.failPut {
-		b.failPut = false
-		return errInjected
-	}
-	e.CreatedAt = b.now()
-	b.entries[blKey(e.Type, e.Target, e.ProjectID)] = e
-	return nil
-}
-
-func (b *oracleBlacklist) ListActiveForVerify(_ context.Context, tokenTargets []string, actorTarget string) ([]models.BlacklistEntry, error) {
-	if b.failRead > 0 {
-		b.failRead--
-		if b.failRead == 0 {
-			b.readFired = true
-			return nil, blacklistDBE(b.readErr)
+// failNth fails the nth time a query runs from now on, and reports in fired
+// that it did.
+func (f *faults) failNth(query string, n int, err error) (fired *bool) {
+	fired = new(false)
+	f.before = func(sql string) error {
+		if !testseed.IsQuery(sql, query) {
+			return nil
 		}
-	}
-	var found []models.BlacklistEntry
-	for _, e := range b.entries {
-		if e.ExpiresAt != nil && !e.ExpiresAt.After(b.now()) {
-			continue
+		n--
+		if n != 0 {
+			return nil
 		}
-		if e.Type == models.BlacklistEntryTypeActor && e.Target == actorTarget {
-			found = append(found, e)
-		} else if e.Type == models.BlacklistEntryTypeToken && slices.Contains(tokenTargets, e.Target) {
-			found = append(found, e)
+		*fired = true
+		return err
+	}
+	return fired
+}
+
+// rivalBefore runs another request once, right before a query runs.
+func (f *faults) rivalBefore(query string, rival func()) {
+	f.before = func(sql string) error {
+		if testseed.IsQuery(sql, query) {
+			f.before = nil
+			rival()
 		}
+		return nil
 	}
-	// Another request lands right after this read: Verify's answer is
-	// already stale when the caller acts on it.
-	if b.afterActorRead != nil {
-		race := b.afterActorRead
-		b.afterActorRead = nil
-		race()
-	}
-	return found, nil
 }
 
-// oracleTx is a transaction over the fake blacklist: a failed fn rolls the
-// entries back.
-type oracleTx struct{ bl *oracleBlacklist }
-
-func (x oracleTx) WithinTx(ctx context.Context, fn func(context.Context) error) error {
-	snap := maps.Clone(x.bl.entries)
-	err := fn(ctx)
-	if err != nil {
-		x.bl.entries = snap
-	}
-	return err
-}
-
-type oracleKeys struct {
-	ports.CryptoKeysRepo
-
-	key models.CryptoKey
-	// failRead fails the next GetByID with readErr; readFired reports it.
-	failRead  bool
-	readErr   error
-	readFired bool
-}
-
-func (k *oracleKeys) GetActive(context.Context, models.CryptoKeyType, *uuid.UUID) (*models.CryptoKey, error) {
-	return &k.key, nil
-}
-
-func (k *oracleKeys) GetByID(_ context.Context, id uuid.UUID) (*models.CryptoKey, error) {
-	if k.failRead {
-		k.failRead, k.readFired = false, true
-		return nil, database.NewErrorHandler(errs.ErrCryptoKeyNotFound)(k.readErr)
-	}
-	if id == k.key.ID {
-		return &k.key, nil
-	}
-	return nil, database.ErrNotFound
-}
-
-type oracleActors struct {
-	ports.ActorRepo
-
-	byID map[uuid.UUID]*models.Actor
-	fail bool
-}
-
-func (a *oracleActors) GetByID(_ context.Context, id uuid.UUID) (*models.Actor, error) {
-	if a.fail {
-		a.fail = false
-		return nil, errInjected
-	}
-	if x, ok := a.byID[id]; ok {
-		return x, nil
-	}
-	return nil, database.ErrNotFound
-}
-
-type oracleProjects struct {
-	ports.ProjectRepo
-
-	project models.Project
-}
-
-func (p *oracleProjects) GetByID(_ context.Context, id uuid.UUID) (*models.Project, error) {
-	if id == p.project.ID {
-		return &p.project, nil
-	}
-	return nil, database.ErrNotFound
-}
+func (f *faults) clear() { f.before = nil }
 
 // ── Model ────────────────────────────────────────────────────────────────
 
@@ -377,40 +251,54 @@ func matches(err error, v verdict) bool {
 
 // ── Driver ───────────────────────────────────────────────────────────────
 
-type driver struct {
-	mgr      *Manager
-	bl       *oracleBlacklist
-	keys     *oracleKeys
-	kp       *crypto.KeyPair // signs malformed tokens with the real key
-	actorsDB *oracleActors
-	actors   [2]*models.Actor
-	project  models.Project
-	clock    *time.Time
+// oracleDB is the database every history runs in, one after the other: an
+// actor on the platform, one in a project with a verified domain.
+type oracleDB struct {
+	*testseed.World
+
+	clock   *testdb.Clock
+	faults  *faults
+	actors  [2]*models.Actor
+	project *models.Project
 }
 
-func newDriver(t *rapid.T, clock *time.Time) *driver {
-	kp, err := testVault.GenerateKeyPair("signing")
-	if err != nil {
-		t.Fatalf("GenerateKeyPair: %v", err)
-	}
-	domain := new("app.example.com")
-	verifiedAt := new(*clock)
-	project := models.Project{ID: uuid.New(), Domain: domain, DomainVerifiedAt: verifiedAt}
-	alice, bob := new("alice@example.com"), new("bob@example.com")
-	d := &driver{project: project, clock: clock}
-	d.actors[0] = &models.Actor{ID: uuid.New(), Email: alice, Type: models.HumanActorType}
-	d.actors[1] = &models.Actor{ID: uuid.New(), Email: bob, Type: models.HumanActorType, ProjectID: &project.ID}
-	d.actorsDB = &oracleActors{byID: map[uuid.UUID]*models.Actor{d.actors[0].ID: d.actors[0], d.actors[1].ID: d.actors[1]}}
-	now := func() time.Time { return *clock }
-	d.bl = &oracleBlacklist{now: now, entries: map[string]models.BlacklistEntry{}}
-	keys := &oracleKeys{key: models.CryptoKey{
-		ID: uuid.New(), Type: models.SigningCryptoKeyType, Status: models.CryptoKeyStatusActive,
-		PublicKey: kp.Public, EncryptedPrivateKey: kp.EncryptedPrivate, Algorithm: kp.Algorithm,
-	}}
-	d.keys, d.kp = keys, kp
-	d.mgr = NewManager(keys, d.bl, d.actorsDB, &oracleProjects{project: project}, Config{
-		Issuer: oracleIssuer, AccessTTL: oracleAccessTTL, RefreshTTL: oracleRefreshTTL, Vault: testVault,
-	}, WithClock(now), WithTx(oracleTx{bl: d.bl}))
+func newOracleDB(t *testing.T) *oracleDB {
+	t.Helper()
+	w, clock := testseed.At(t, time.Now())
+	f := &faults{}
+	db := &oracleDB{clock: clock, faults: f, project: w.AProject("oracle"), World: w.Hook(func(sql string) error {
+		if f.before == nil {
+			return nil
+		}
+		return f.before(sql)
+	})}
+	db.project.Domain = new("app.example.com")
+	db.Exec(`UPDATE projects SET domain = $2, domain_token = 'token', domain_verified_at = NOW() WHERE id = $1`, db.project.ID, db.project.Domain)
+	db.actors[0] = db.Actor("alice@example.com")
+	db.actors[1] = db.Actor("bob@example.com", testseed.InProject(db.project.ID))
+	return db
+}
+
+type driver struct {
+	*oracleDB
+
+	mgr *Manager
+	key *models.CryptoKey // signs malformed tokens, as the real key does
+}
+
+// newDriver starts a history over: no blacklist, and a signing key in each
+// scope that lasts until keyExpires.
+func newDriver(db *oracleDB, m *model) *driver {
+	db.faults.clear()
+	db.Exec(`DELETE FROM blacklist_entries`)
+	db.Exec(`DELETE FROM crypto_keys`)
+	d := &driver{oracleDB: db, key: db.SigningKey(nil)}
+	db.SigningKey(&db.project.ID)
+	db.Exec(`UPDATE crypto_keys SET expires_at = $1`, m.keyExpires)
+	db.clock.Set(m.now)
+	d.mgr = NewManager(db.DB, Config{
+		Issuer: oracleIssuer, AccessTTL: oracleAccessTTL, RefreshTTL: oracleRefreshTTL, Vault: testseed.Vault,
+	}, WithClock(func() time.Time { return m.now }), WithTx(db.Tx))
 	return d
 }
 
@@ -471,17 +359,17 @@ func garbage(t *rapid.T, tokens []string) string {
 const b64url = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 func TestTokenLifecycleOracle(t *testing.T) {
+	db := newOracleDB(t)
 	rapid.Check(t, func(t *rapid.T) {
 		// Start ahead of the wall clock: the JWT library checks expiry
 		// against it, and the model clock only moves forward from here.
 		start := time.Now().Truncate(time.Second).Add(2*time.Second +
 			time.Duration(rapid.IntRange(0, 999).Draw(t, "startMs"))*time.Millisecond)
 		h := &history{m: &model{now: start, cutoffs: map[int]time.Time{}}}
-		h.d = newDriver(t, &h.m.now)
 		// The signing key's lifetime ends somewhere in the history; with no
 		// key lifecycle wired, nothing rotates it (L12).
 		h.m.keyExpires = start.Add(time.Duration(rapid.IntRange(1, 96).Draw(t, "keyLifeH")) * time.Hour)
-		h.d.keys.key.ExpiresAt = &h.m.keyExpires
+		h.d = newDriver(db, h.m)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"mint":      h.mint,
@@ -536,6 +424,7 @@ func (h *history) mint(t *rapid.T) {
 
 func (h *history) step(t *rapid.T) {
 	h.m.now = h.m.now.Add(clockStep(t))
+	h.d.clock.Set(h.m.now)
 }
 
 // rotate redeems a session's refresh token, sometimes with a database
@@ -550,12 +439,12 @@ func (h *history) rotate(t *rapid.T) {
 	}
 	switch fault {
 	case 1, 2:
-		h.d.bl.failAppend = h.d.bl.appends + fault
+		h.d.faults.failNth("AppendBlacklistEntry", fault, errInjected)
 	case 3:
-		h.d.actorsDB.fail = true
+		h.d.faults.failNth("GetActorByID", 1, errInjected)
 	}
 	actor, out, err := h.d.mgr.Rotate(context.Background(), s.refresh)
-	h.d.bl.failAppend, h.d.actorsDB.fail = 0, false
+	h.d.faults.clear()
 
 	switch {
 	case want != live:
@@ -589,10 +478,10 @@ func (h *history) logout(t *rapid.T) {
 	s := h.pick(t)
 	fail := rapid.IntRange(0, 4).Draw(t, "fault") == 0
 	if fail {
-		h.d.bl.failAppend = h.d.bl.appends + 1
+		h.d.faults.failNth("AppendBlacklistEntry", 1, errInjected)
 	}
 	err := h.d.logout(s.access)
-	h.d.bl.failAppend = 0
+	h.d.faults.clear()
 	switch {
 	case fail && err == nil:
 		t.Fatalf("L5: logout with a failing blacklist returned no error")
@@ -607,9 +496,11 @@ func (h *history) logout(t *rapid.T) {
 func (h *history) reset(t *rapid.T) {
 	i := rapid.IntRange(0, 1).Draw(t, "actor")
 	fail := rapid.IntRange(0, 4).Draw(t, "fault") == 0
-	h.d.bl.failPut = fail
+	if fail {
+		h.d.faults.failNth("PutBlacklistEntry", 1, errInjected)
+	}
 	err := h.d.mgr.EndSessions(context.Background(), h.d.actors[i], "password_reset")
-	h.d.bl.failPut = false
+	h.d.faults.clear()
 	switch {
 	case fail && err == nil:
 		t.Fatalf("L6: EndSessions with a failing blacklist returned no error")
@@ -633,15 +524,15 @@ func (h *history) race(t *rapid.T) {
 	byLogout := rapid.Bool().Draw(t, "byLogout")
 	var rivalOut *models.UserTokensOutput
 	var rivalErr error
-	h.d.bl.afterActorRead = func() {
+	h.d.faults.rivalBefore("AppendBlacklistEntry", func() {
 		if byLogout {
 			rivalErr = h.d.logout(s.access)
 			return
 		}
 		_, rivalOut, rivalErr = h.d.mgr.Rotate(context.Background(), s.refresh)
-	}
+	})
 	_, out, err := h.d.mgr.Rotate(context.Background(), s.refresh)
-	h.d.bl.afterActorRead = nil
+	h.d.faults.clear()
 
 	if rivalErr != nil {
 		t.Fatalf("L4/L5: the rival request (logout %v) failed: %v", byLogout, rivalErr)
@@ -673,18 +564,16 @@ func (h *history) readFault(t *rapid.T) {
 		context.DeadlineExceeded,
 		&pgconn.PgError{Code: "57P01", Message: "terminating connection due to administrator command"},
 	}).Draw(t, "readErr")
-	if which := rapid.IntRange(0, 1).Draw(t, "failedRead"); which == 0 {
+	read := "ListActiveBlacklistEntriesForVerify"
+	if rapid.IntRange(0, 1).Draw(t, "failedRead") == 0 {
 		h.d.mgr.InvalidateKeyCache()
-		h.d.keys.failRead, h.d.keys.readErr = true, readErr
-	} else {
-		h.d.bl.failRead, h.d.bl.readErr = 1, readErr
+		read = "GetCryptoKeyByID"
 	}
+	fired := h.d.faults.failNth(read, 1, readErr)
 	err := h.d.verify(tok, k)
-	fired := h.d.keys.readFired || h.d.bl.readFired
-	h.d.keys.failRead, h.d.keys.readFired = false, false
-	h.d.bl.failRead, h.d.bl.readFired = 0, false
+	h.d.faults.clear()
 
-	if !fired { // Verify answered before reaching that read
+	if !*fired { // Verify answered before reaching that read
 		if want := h.m.expect(s, k, k); !matches(err, want) {
 			t.Fatalf("L1/L2: %s token verified = %v, want %s", k, err, want)
 		}
@@ -753,13 +642,13 @@ func (d *driver) forge(t *rapid.T, tok, defect string) string {
 	case "numeric kid":
 		token.Header["kid"] = 42
 	default:
-		token.Header["kid"] = d.keys.key.ID.String()
+		token.Header["kid"] = d.key.ID.String()
 	}
 	payload, err := token.SigningString()
 	if err != nil {
 		t.Fatalf("forge: %v", err)
 	}
-	signed, err := testVault.SignToken([]byte(payload), d.kp)
+	signed, err := testseed.Vault.SignToken([]byte(payload), d.key.ToKeyPair())
 	if err != nil {
 		t.Fatalf("forge: %v", err)
 	}

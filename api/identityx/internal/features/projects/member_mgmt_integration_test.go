@@ -15,21 +15,19 @@ import (
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/crypto"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
-func seedTestActor(t *testing.T, r *testrepos.Repos, email string) *models.Actor {
+func seedTestActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
 	t.Helper()
-	a, err := r.Actors.Register(context.Background(), models.Actor{
-		AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType,
-	})
+	a, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
@@ -43,9 +41,9 @@ func testActorCtx(a *models.Actor) context.Context {
 }
 
 type projMemberMgmtFixture struct {
-	ctx         context.Context
-	q           *sqlc.Queries
-	r           *testrepos.Repos
+	ctx context.Context
+
+	db          *sqlc.DB
 	authzSvc    *authz.Service
 	orgOps      *organizations.Operations
 	projOps     *projects.Operations
@@ -66,62 +64,59 @@ type projMemberMgmtFixture struct {
 
 func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
-	tx := database.NewPGXTxRunner(pool)
+	w := testseed.New(t)
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
-	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 
-	keysMgr := keys.NewManager(r.CryptoKeys, r.Projects, keys.Config{
+	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * time.Hour, RotateInterval: time.Hour,
-	}, keys.WithKeyGen(func(models.CryptoKeyType) (*crypto.KeyPair, error) {
+	}, keys.WithKeyGen(func() (*crypto.KeyPair, error) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 
 	orgOps := organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
 	})
 	projOps := projects.New(projects.Deps{
-		Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors, Keys: keysMgr, Authz: authzSvc, Tx: tx, Domains: r.Projects,
+		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
 	})
 	apiKeyOps := api_keys.New(api_keys.Deps{
-		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), Actors: r.Actors, APIKeys: r.APIKeys, Projects: r.Projects, Authz: authzSvc,
+		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), DB: w.DB, Authz: w.Authz,
 	})
 	authnOps := authn.New(authn.Deps{
-		Actors: r.Actors, Projects: r.Projects, Tx: tx,
+		DB: w.DB, Tx: w.Tx,
 	})
 
-	alice := seedTestActor(t, r, "alice-proj@trieoh.com")
-	bob := seedTestActor(t, r, "bob-proj@trieoh.com")
-	carol := seedTestActor(t, r, "carol-proj@trieoh.com")
-	dave := seedTestActor(t, r, "dave-proj@trieoh.com")
+	alice := seedTestActor(t, w.DB, "alice-proj@trieoh.com")
+	bob := seedTestActor(t, w.DB, "bob-proj@trieoh.com")
+	carol := seedTestActor(t, w.DB, "carol-proj@trieoh.com")
+	dave := seedTestActor(t, w.DB, "dave-proj@trieoh.com")
 	aliceCtx, bobCtx, carolCtx := testActorCtx(alice), testActorCtx(bob), testActorCtx(carol)
 
 	aliceHandle, alicePfp := "alice-p", "https://cdn.example.com/alice.png"
-	_, err := r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: alice.ID, Handle: &aliceHandle, PfpURL: &alicePfp, Profile: json.RawMessage(`{}`), SchemaVersion: 1,
-	})
+	_, err := w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &alice.ID, Handle: &aliceHandle, PfpUrl: &alicePfp, Profile: json.RawMessage(`{}`), SchemaVersion: 1})
 	if err != nil {
 		t.Fatalf("upsert alice profile: %v", err)
 	}
 	bobHandle := "bob-p"
-	_, err = r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: bob.ID, Handle: &bobHandle, Profile: json.RawMessage(`{}`), SchemaVersion: 1,
-	})
+	_, err = w.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &bob.ID, Handle: &bobHandle, Profile: json.RawMessage(`{}`), SchemaVersion: 1})
 	if err != nil {
 		t.Fatalf("upsert bob profile: %v", err)
 	}
 
-	proj, err := projOps.CreateProject(aliceCtx, models.CreateProjectInput{
+	proj, err := projOps.CreateProject(aliceCtx, testseed.Caller(aliceCtx), models.CreateProjectInput{
 		Name: "Transferable Project", BrandSlug: randLettersSlug(),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	for _, m := range []uuid.UUID{bob.ID, carol.ID} {
-		err = r.Projects.AddMember(ctx, models.ProjectMember{
-			ProjectID: proj.ID, ActorID: m, Role: models.ProjectRoleMember, Metadata: json.RawMessage(`{}`),
+		err = w.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
+			ProjectID: proj.ID,
+			ActorID:   m,
+			Role:      models.ProjectRoleMember,
+			Metadata:  json.RawMessage(`{}`),
 		})
 		if err != nil {
 			t.Fatalf("AddMember: %v", err)
@@ -129,7 +124,7 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 	}
 
 	return &projMemberMgmtFixture{
-		ctx: ctx, q: q, r: r, authzSvc: authzSvc, orgOps: orgOps, projOps: projOps, apiKeyOps: apiKeyOps, authnOps: authnOps,
+		ctx: ctx, db: w.DB, authzSvc: w.Authz, orgOps: orgOps, projOps: projOps, apiKeyOps: apiKeyOps, authnOps: authnOps,
 		proj: proj, alice: alice, bob: bob, carol: carol, dave: dave,
 		aliceCtx: aliceCtx, bobCtx: bobCtx, carolCtx: carolCtx,
 		aliceHandle: aliceHandle, alicePfp: alicePfp, bobHandle: bobHandle,
@@ -157,52 +152,56 @@ func (f *projMemberMgmtFixture) testMembersRoleAndLeave(t *testing.T) {
 		t.Fatalf("unexpected enriched alice member: %+v", m)
 	}
 
-	updatedBob, err := f.projOps.UpdateProjectMemberRole(f.aliceCtx, models.UpdateProjectMemberRoleInput{
+	updatedBob, err := f.projOps.UpdateProjectMemberRole(f.aliceCtx, testseed.Caller(f.aliceCtx), models.UpdateProjectMemberRoleInput{
 		ProjectID: f.proj.ID, ActorID: f.bob.ID, Role: models.ProjectRoleAdmin,
 	})
 	if err != nil || updatedBob.Role != models.ProjectRoleAdmin || updatedBob.Handle == nil || *updatedBob.Handle != f.bobHandle {
 		t.Fatalf("UpdateProjectMemberRole bob->admin: got (%+v, %v)", updatedBob, err)
 	}
-	err = f.projOps.LeaveProject(f.aliceCtx, f.proj.ID)
+	err = f.projOps.LeaveProject(f.aliceCtx, testseed.Caller(f.aliceCtx), f.proj.ID)
 	if !errors.Is(err, errs.ErrOwnerCannotLeaveProject) {
 		t.Fatalf("owner leave project: want ErrOwnerCannotLeaveProject, got %v", err)
 	}
-	err = f.projOps.LeaveProject(f.carolCtx, f.proj.ID)
+	err = f.projOps.LeaveProject(f.carolCtx, testseed.Caller(f.carolCtx), f.proj.ID)
 	if err != nil {
 		t.Fatalf("carol leave project: %v", err)
 	}
 }
 
 func (f *projMemberMgmtFixture) testTransferToOrgs(t *testing.T) {
-	orgA, err := f.orgOps.CreateOrganization(f.aliceCtx, models.CreateOrganizationInput{Name: "Org Alpha", Slug: "org-alpha-t"})
+	orgA, err := f.orgOps.CreateOrganization(f.aliceCtx, testseed.Caller(f.aliceCtx), models.CreateOrganizationInput{Name: "Org Alpha", Slug: "org-alpha-t"})
 	if err != nil {
 		t.Fatalf("create orgA: %v", err)
 	}
-	err = f.r.Organizations.AddMember(f.ctx, models.OrganizationMember{
-		OrganizationID: orgA.ID, ActorID: f.bob.ID, Role: models.OrganizationRoleMember,
+	err = f.db.AddOrganizationMember(f.ctx, sqlc.AddOrganizationMemberParams{
+		ActorID:        f.bob.ID,
+		OrganizationID: orgA.ID,
+		Role:           models.OrganizationRoleMember,
 	})
 	if err != nil {
 		t.Fatalf("add bob to orgA: %v", err)
 	}
-	orgB, err := f.orgOps.CreateOrganization(testActorCtx(f.dave), models.CreateOrganizationInput{Name: "Org Beta", Slug: "org-beta-t"})
+	orgB, err := f.orgOps.CreateOrganization(testActorCtx(f.dave), testseed.Caller(testActorCtx(f.dave)), models.CreateOrganizationInput{Name: "Org Beta", Slug: "org-beta-t"})
 	if err != nil {
 		t.Fatalf("create orgB: %v", err)
 	}
 
 	// Non-member in orgB -> 404; member-only in orgB -> 403.
-	_, err = f.projOps.TransferProject(f.aliceCtx, models.TransferProjectInput{
+	_, err = f.projOps.TransferProject(f.aliceCtx, testseed.Caller(f.aliceCtx), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetOrganizationID: &orgB.ID,
 	})
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("transfer to non-member orgB: want 404, got %v", err)
 	}
-	err = f.r.Organizations.AddMember(f.ctx, models.OrganizationMember{
-		OrganizationID: orgB.ID, ActorID: f.alice.ID, Role: models.OrganizationRoleMember,
+	err = f.db.AddOrganizationMember(f.ctx, sqlc.AddOrganizationMemberParams{
+		ActorID:        f.alice.ID,
+		OrganizationID: orgB.ID,
+		Role:           models.OrganizationRoleMember,
 	})
 	if err != nil {
 		t.Fatalf("add alice to orgB: %v", err)
 	}
-	_, err = f.projOps.TransferProject(f.aliceCtx, models.TransferProjectInput{
+	_, err = f.projOps.TransferProject(f.aliceCtx, testseed.Caller(f.aliceCtx), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetOrganizationID: &orgB.ID,
 	})
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
@@ -210,24 +209,28 @@ func (f *projMemberMgmtFixture) testTransferToOrgs(t *testing.T) {
 	}
 
 	// (1) personal -> orgA: bob's redundant direct row is removed.
-	p1, err := f.projOps.TransferProject(f.aliceCtx, models.TransferProjectInput{
+	p1, err := f.projOps.TransferProject(f.aliceCtx, testseed.Caller(f.aliceCtx), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetOrganizationID: &orgA.ID,
 	})
 	if err != nil || p1.OrganizationID == nil || *p1.OrganizationID != orgA.ID || p1.OwnerID != orgA.OwnerID {
 		t.Fatalf("personal->orgA: got (%+v, %v)", p1, err)
 	}
-	err = f.projOps.LeaveProject(f.bobCtx, f.proj.ID)
+	err = f.projOps.LeaveProject(f.bobCtx, testseed.Caller(f.bobCtx), f.proj.ID)
 	if !errors.Is(err, errs.ErrNotDirectProjectMember) {
 		t.Fatalf("inherited bob LeaveProject: want ErrNotDirectProjectMember, got %v", err)
 	}
 	f.assertBobInheritedMember(t)
 
 	// (2) orgA -> orgB.
-	_, err = f.r.Organizations.UpdateMemberRole(f.ctx, f.alice.ID, orgB.ID, models.OrganizationRoleAdmin)
+	_, err = f.db.UpdateOrganizationMemberRole(f.ctx, sqlc.UpdateOrganizationMemberRoleParams{
+		Role:           models.OrganizationRoleAdmin,
+		OrganizationID: orgB.ID,
+		ActorID:        f.alice.ID,
+	})
 	if err != nil {
 		t.Fatalf("promote alice in orgB: %v", err)
 	}
-	p2, err := f.projOps.TransferProject(f.aliceCtx, models.TransferProjectInput{
+	p2, err := f.projOps.TransferProject(f.aliceCtx, testseed.Caller(f.aliceCtx), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetOrganizationID: &orgB.ID,
 	})
 	if err != nil || p2.OrganizationID == nil || *p2.OrganizationID != orgB.ID || p2.OwnerID != f.dave.ID {
@@ -251,51 +254,51 @@ func (f *projMemberMgmtFixture) assertBobInheritedMember(t *testing.T) {
 
 func (f *projMemberMgmtFixture) testTransferToPersonal(t *testing.T) {
 	// (3) orgB -> personal (dave transfers to alice).
-	p3, err := f.projOps.TransferProject(testActorCtx(f.dave), models.TransferProjectInput{
+	p3, err := f.projOps.TransferProject(testActorCtx(f.dave), testseed.Caller(testActorCtx(f.dave)), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetActorID: &f.alice.ID,
 	})
 	if err != nil || p3.OrganizationID != nil || p3.OwnerID != f.alice.ID {
 		t.Fatalf("orgB->personal: got (%+v, %v)", p3, err)
 	}
-	aliceDirect, err := f.r.Projects.GetMember(f.ctx, f.alice.ID, f.proj.ID)
+	aliceDirect, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
 	if err != nil || aliceDirect.Role != models.ProjectRoleOwner {
 		t.Fatalf("alice direct row after org->personal: (%+v, %v)", aliceDirect, err)
 	}
 
 	// (4) personal -> personal (alice transfers to bob; alice demoted to admin).
-	p4, err := f.projOps.TransferProject(f.aliceCtx, models.TransferProjectInput{
+	p4, err := f.projOps.TransferProject(f.aliceCtx, testseed.Caller(f.aliceCtx), models.TransferProjectInput{
 		ProjectID: f.proj.ID, TargetActorID: &f.bob.ID,
 	})
 	if err != nil || p4.OrganizationID != nil || p4.OwnerID != f.bob.ID {
 		t.Fatalf("personal->personal: got (%+v, %v)", p4, err)
 	}
-	bobDirect, err := f.r.Projects.GetMember(f.ctx, f.bob.ID, f.proj.ID)
+	bobDirect, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.bob.ID, ProjectID: f.proj.ID})
 	if err != nil || bobDirect.Role != models.ProjectRoleOwner {
 		t.Fatalf("bob direct row after personal->personal: (%+v, %v)", bobDirect, err)
 	}
-	aliceAfter, err := f.r.Projects.GetMember(f.ctx, f.alice.ID, f.proj.ID)
+	aliceAfter, err := f.db.GetProjectMemberByID(f.ctx, sqlc.GetProjectMemberByIDParams{ActorID: f.alice.ID, ProjectID: f.proj.ID})
 	if err != nil || aliceAfter.Role != models.ProjectRoleAdmin {
 		t.Fatalf("alice direct row after personal->personal: (%+v, %v), want admin", aliceAfter, err)
 	}
 }
 
 func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
-	domain := "reusable.example.com"
+	domain := new("reusable.example.com")
 	tok := new("tok-1")
-	_, err := f.r.Projects.SetDomain(f.ctx, f.proj.ID, &domain, tok)
+	_, err := f.db.SetProjectDomain(f.ctx, sqlc.SetProjectDomainParams{ID: f.proj.ID, Domain: domain, DomainToken: tok})
 	if err != nil {
 		t.Fatalf("SetDomain: %v", err)
 	}
-	_, err = f.r.Projects.MarkDomainVerified(f.ctx, f.proj.ID, domain, time.Now())
+	_, err = f.db.MarkProjectDomainVerified(f.ctx, sqlc.MarkProjectDomainVerifiedParams{ID: f.proj.ID, Domain: domain, Now: new(time.Now())})
 	if err != nil {
 		t.Fatalf("MarkDomainVerified: %v", err)
 	}
 
-	minted, err := f.apiKeyOps.CreateAPIKey(f.bobCtx, nil, new("k1"), new("test"), nil, f.proj.ID)
+	minted, err := f.apiKeyOps.CreateAPIKey(f.bobCtx, testseed.Caller(f.bobCtx), nil, new("k1"), new("test"), nil, f.proj.ID)
 	if err != nil {
 		t.Fatalf("CreateAPIKey: %v", err)
 	}
-	inv, err := f.q.CreateInvitation(f.ctx, sqlc.CreateInvitationParams{
+	inv, err := f.db.CreateInvitation(f.ctx, sqlc.CreateInvitationParams{
 		TargetKind: "project",
 		ProjectID:  &f.proj.ID,
 		Email:      "proj-invitee@trieoh.com",
@@ -308,12 +311,12 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 		t.Fatalf("CreateInvitation: %v", err)
 	}
 
-	err = f.projOps.DeleteProject(f.bobCtx, f.proj.ID)
+	err = f.projOps.DeleteProject(f.bobCtx, testseed.Caller(f.bobCtx), f.proj.ID)
 	if err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}
 
-	invAfter, err := f.q.GetInvitationByID(f.ctx, inv.ID)
+	invAfter, err := f.db.GetInvitationByID(f.ctx, inv.ID)
 	if err != nil || invAfter.Status != "revoked" {
 		t.Fatalf("project invitation status = %q (err=%v), want revoked", invAfter.Status, err)
 	}
@@ -325,7 +328,7 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("CheckProject deleted: want 404, got %v", err)
 	}
-	bobList, err := f.projOps.ListProjects(f.bobCtx, nil)
+	bobList, err := f.projOps.ListProjects(f.bobCtx, testseed.Caller(f.bobCtx), nil)
 	if err != nil || len(bobList) != 0 {
 		t.Fatalf("ListProjects for bob after delete = (%+v, %v), want empty", bobList, err)
 	}
@@ -341,18 +344,18 @@ func (f *projMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	}
 
 	// Verified domain is immediately reusable by a new project.
-	proj2, err := f.projOps.CreateProject(f.bobCtx, models.CreateProjectInput{
+	proj2, err := f.projOps.CreateProject(f.bobCtx, testseed.Caller(f.bobCtx), models.CreateProjectInput{
 		Name: "Replacement Project", BrandSlug: randLettersSlug(),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject 2: %v", err)
 	}
 	tok2 := new("tok-2")
-	_, err = f.r.Projects.SetDomain(f.ctx, proj2.ID, &domain, tok2)
+	_, err = f.db.SetProjectDomain(f.ctx, sqlc.SetProjectDomainParams{ID: proj2.ID, Domain: domain, DomainToken: tok2})
 	if err != nil {
 		t.Fatalf("SetDomain on proj2: %v", err)
 	}
-	_, err = f.r.Projects.MarkDomainVerified(f.ctx, proj2.ID, domain, time.Now())
+	_, err = f.db.MarkProjectDomainVerified(f.ctx, sqlc.MarkProjectDomainVerifiedParams{ID: proj2.ID, Domain: domain, Now: new(time.Now())})
 	if err != nil {
 		t.Fatalf("MarkDomainVerified on proj2: %v", err)
 	}

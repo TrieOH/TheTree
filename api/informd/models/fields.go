@@ -99,27 +99,6 @@ type EditSelectConfigInput struct {
 	Options   []map[string]any
 }
 
-type CreateFieldSelectConfigInput struct {
-	Behaviour SelectBehaviour `json:"behaviour"  validate:"required"`
-	ValueType SelectValueType `json:"value_type" validate:"required"`
-	Options   json.RawMessage `json:"options"    validate:"required"`
-}
-
-type CreateStepFieldInput struct {
-	FormID       uuid.UUID
-	StepID       uuid.UUID
-	Key          string
-	Title        string
-	Description  *string
-	PositionHint int
-	Required     bool
-	Type         FieldType
-	Placeholder  *json.RawMessage
-	DefaultValue *json.RawMessage
-	Config       *json.RawMessage
-	SelectConfig *CreateFieldSelectConfigInput
-}
-
 type UpdateFieldRequest struct {
 	Config       *map[string]any                 `json:"config"`
 	DefaultValue *map[string]any                 `json:"default_value"`
@@ -132,35 +111,4 @@ type UpdateFieldRequest struct {
 	SelectConfig *CreateFieldSelectConfigRequest `json:"select_config,omitempty"`
 	Title        string                          `json:"title"                   validate:"required"`
 	Type         FieldType                       `json:"type"                    validate:"required"`
-}
-
-type UpdateStepFieldInput struct {
-	StepID       uuid.UUID
-	ID           uuid.UUID
-	Key          string
-	Title        string
-	Description  *string
-	PositionHint int
-	Required     bool
-	Type         FieldType
-	Placeholder  *json.RawMessage
-	DefaultValue *json.RawMessage
-	Config       *json.RawMessage
-	SelectConfig *CreateFieldSelectConfigInput
-}
-
-func UpdateStepFieldInputToField(i UpdateStepFieldInput) Field {
-	return Field{
-		ID:           i.ID,
-		StepID:       i.StepID,
-		Key:          i.Key,
-		Title:        i.Title,
-		Description:  i.Description,
-		PositionHint: i.PositionHint,
-		Required:     i.Required,
-		Type:         i.Type,
-		Placeholder:  i.Placeholder,
-		DefaultValue: i.DefaultValue,
-		Config:       i.Config,
-	}
 }

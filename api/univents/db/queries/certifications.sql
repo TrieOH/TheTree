@@ -1,3 +1,5 @@
+-- @not_found ErrCertificationNotFound
+
 -- name: CreateCertificationTemplate :one
 INSERT INTO certification_templates (edition_id, kind, name, description, design_data)
 VALUES (@edition_id, @kind, @name, @description, @design_data)
@@ -129,6 +131,7 @@ WHERE edition_id = @edition_id
 ORDER BY created_at DESC;
 
 -- name: ListDistinctRegistrationsByEdition :many
+-- @returns models.CertEligibleAttendee
 SELECT
     r.attendee_user_id AS user_id,
     r.id AS registration_id,
@@ -141,6 +144,7 @@ WHERE r.edition_id = @edition_id
 GROUP BY r.attendee_user_id, r.id, r.attendee_email, r.attendee_name;
 
 -- name: ListDistinctParticipantsByProgram :many
+-- @returns models.CertEligibleAttendee
 SELECT
     r.attendee_user_id AS user_id,
     r.id AS registration_id,

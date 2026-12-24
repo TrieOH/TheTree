@@ -4,8 +4,14 @@
 package notify
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"uuid"
+
+	"univents/models"
+
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 // Channel is the Postgres LISTEN/NOTIFY channel the store publishes on. The WS
@@ -36,6 +42,38 @@ type PurchaseNotification struct {
 	EditionID  uuid.UUID `json:"edition_id"`
 	PurchaseID uuid.UUID `json:"purchase_id"`
 	Status     string    `json:"status"`
+}
+
+// Notifier publishes to a Postgres LISTEN/NOTIFY channel.
+type Notifier interface {
+	Notify(ctx context.Context, channel, payload string) error
+}
+
+// Publisher tells the WS hub and the SSE relay what changed. It is best
+// effort: a failure is logged, and never fails what changed.
+type Publisher struct{ Notifier }
+
+// Stock says these items' stock changed, so the relay re-queries it.
+func (p Publisher) Stock(ctx context.Context, editionID uuid.UUID, itemIDs ...uuid.UUID) {
+	p.publish(ctx, StockNotification{Kind: KindStock, EditionID: editionID, ItemIDs: itemIDs})
+}
+
+// Purchase says a purchase reached its status.
+func (p Publisher) Purchase(ctx context.Context, purchase *models.Purchase) {
+	p.publish(ctx, PurchaseNotification{Kind: KindPurchase, EditionID: purchase.EditionID, PurchaseID: purchase.ID, Status: string(purchase.Status)})
+}
+
+func (p Publisher) publish(ctx context.Context, payload any) {
+	raw, err := json.Marshal(payload)
+	if err == nil {
+		err = p.Notify(ctx, Channel, string(raw))
+	}
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "failed to publish a change",
+			slog.String("channel", Channel),
+			slog.String("payload", string(raw)),
+			telemetry.Err(err))
+	}
 }
 
 // Parse decodes a channel payload into its kind-specific struct. Returns

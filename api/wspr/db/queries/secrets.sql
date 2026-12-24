@@ -1,4 +1,5 @@
 -- name: ListSecrets :many
+-- @returns row
 SELECT * FROM secrets WHERE environment_id = @environment_id ORDER BY name;
 
 -- name: SetSecrets :exec

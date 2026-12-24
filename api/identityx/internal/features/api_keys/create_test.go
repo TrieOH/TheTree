@@ -4,95 +4,53 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
-
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
-// testOps bundles the per-test mockio mocks backing the operations.
-type testOps struct {
-	apiKeys  ports.APIKeysRepo
-	actors   ports.ActorRepo
-	projects ports.ProjectRepo
-	orgs     ports.OrganizationRepo
-	ops      *Operations
+// fixture is a project, and the operations as a caller who may hold a role
+// on it.
+type fixture struct {
+	*testseed.World
+
+	ops     *Operations
+	project *models.Project
+	caller  *models.Actor
+	ctx     context.Context
 }
 
-// newTestOps wires the operations over fresh mocks, with the caller's
-// project role resolved by authz. An empty role means "no membership":
-// both the project role and the org fallback resolve to not-found.
-func newTestOps(t *testing.T, project *models.Project, role models.ProjectRole) *testOps {
+// newFixture seeds a project with no organization to fall back to. An empty
+// role means the caller isn't a member.
+func newFixture(t *testing.T, role models.ProjectRole) *fixture {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
-	o := &testOps{
-		apiKeys:  mock.Mock[ports.APIKeysRepo](ctrl),
-		actors:   mock.Mock[ports.ActorRepo](ctrl),
-		projects: mock.Mock[ports.ProjectRepo](ctrl),
-		orgs:     mock.Mock[ports.OrganizationRepo](ctrl),
+	w := testseed.New(t)
+	f := &fixture{
+		World: w, ops: New(Deps{HmacSecret: []byte("test-hmac-secret"), DB: w.DB, Authz: w.Authz}),
+		project: w.AProject("testco"), caller: w.Actor("caller@trieoh.com"),
 	}
-	mock.When(o.projects.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn(project, nil)
-	if role == "" {
-		mock.When(o.projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
-			ThenReturn(models.ProjectRole(""), database.ErrNotFound)
-		mock.When(o.orgs.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
-			ThenReturn(models.OrganizationRole(""), database.ErrNotFound)
-	} else {
-		mock.When(o.projects.GetRole(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID]())).
-			ThenReturn(role, nil)
+	if role != "" {
+		w.ProjectMember(f.project, f.caller, role)
 	}
-	o.ops = New(Deps{
-		HmacSecret: []byte("test-hmac-secret"),
-		Actors:     o.actors,
-		APIKeys:    o.apiKeys,
-		Projects:   o.projects,
-		Authz:      authz.New(o.orgs, o.projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
-	})
-	return o
+	f.ctx = testseed.As(f.caller)
+	return f
 }
 
-// ctxAs seeds the context identity the auth middleware would have written,
-// so the Access-check module resolves the caller the way production does.
-func ctxAs(actorID uuid.UUID) context.Context {
-	return models.WithIdentity(context.Background(), &models.Identity{
-		Sub: models.Subject{ID: actorID, Type: models.HumanActorType},
-	})
-}
-
-func projectFixture() *models.Project {
-	return &models.Project{ID: uuid.New(), BrandSlug: "testco", Name: "Test Co"}
-}
-
-func baseInput(projectID uuid.UUID) models.CreateAPIKeyInput {
-	return models.CreateAPIKeyInput{
-		Name:      "deploy key",
-		Env:       "prod",
-		ProjectID: &projectID,
+// create mints a key for subject, or for the caller when it's nil.
+func (f *fixture) create(subject *models.Actor) (*models.CreateAPIKeyResponse, error) {
+	who := testseed.Caller(f.ctx)
+	if subject == nil {
+		return f.ops.CreateAPIKey(f.ctx, who, nil, new("deploy key"), new("prod"), nil, f.project.ID)
 	}
+	return f.ops.CreateAPIKey(f.ctx, who, &subject.ID, new("deploy key"), new("prod"), nil, f.project.ID)
 }
 
-func withSubject(in models.CreateAPIKeyInput, subjectID uuid.UUID) models.CreateAPIKeyInput {
-	in.SubjectID = &subjectID
-	return in
-}
-
-// stubCreate answers APIKeysRepo.Create by assigning an ID, the way the
-// sql adapter would.
-func stubCreate(o *testOps) {
-	mock.When(o.apiKeys.Create(mock.AnyContext(), mock.Any[models.APIKey]())).
-		ThenAnswer(func(args []any) []any {
-			k := args[1].(models.APIKey)
-			k.ID = uuid.New()
-			return []any{&k, nil}
-		})
+// service is one of project's own service actors.
+func (f *fixture) service(project *models.Project, email string) *models.Actor {
+	return f.Actor(email, testseed.InProject(project.ID), testseed.OfType(models.ServiceActorType))
 }
 
 // TestCreateAPIKeySelfBoundMintRequiresAdmin pins the fix: a platform-level
@@ -100,89 +58,68 @@ func stubCreate(o *testOps) {
 // forbidden. Before the fix the membership check only fired for
 // impersonation mints, so the self-bound path silently bypassed the seam.
 func TestCreateAPIKeySelfBoundMintRequiresAdmin(t *testing.T) {
-	project := projectFixture() // no org: no fallback
-	o := newTestOps(t, project, "")
-
-	_, _, err := o.ops.Create(ctxAs(uuid.New()), baseInput(project.ID))
-	if err == nil || !errors.Is(err, libauthz.ErrInsufficientRole) {
+	_, err := newFixture(t, "").create(nil)
+	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("expected forbidden for non-member self-bound mint, got %v", err)
 	}
 }
 
 func TestCreateAPIKeySelfBoundAdminPasses(t *testing.T) {
-	project := projectFixture()
-	o := newTestOps(t, project, models.ProjectRoleAdmin)
-	stubCreate(o)
-	caller := uuid.New()
+	f := newFixture(t, models.ProjectRoleAdmin)
 
-	key, raw, err := o.ops.Create(ctxAs(caller), baseInput(project.ID))
+	created, err := f.create(nil)
 	if err != nil {
 		t.Fatalf("expected admin self-bound mint to pass, got %v", err)
 	}
-	if key == nil || raw == "" {
-		t.Fatalf("expected a minted key, got key=%v raw=%q", key, raw)
+	if created.Key == nil || created.RawKey == "" {
+		t.Fatalf("expected a minted key, got %+v", created)
 	}
-	if key.SubjectID != caller {
-		t.Fatalf("self-bound key subject = %v, want caller %v", key.SubjectID, caller)
+	if created.Key.SubjectID != f.caller.ID {
+		t.Fatalf("self-bound key subject = %v, want caller %v", created.Key.SubjectID, f.caller.ID)
 	}
-	if key.CreatedBy != caller {
-		t.Fatalf("created_by = %v, want caller %v", key.CreatedBy, caller)
+	if created.Key.CreatedBy != f.caller.ID {
+		t.Fatalf("created_by = %v, want caller %v", created.Key.CreatedBy, f.caller.ID)
 	}
 }
 
 func TestCreateAPIKeyImpersonationMemberForbidden(t *testing.T) {
-	project := projectFixture()
-	o := newTestOps(t, project, models.ProjectRoleMember)
-	subject := uuid.New()
+	f := newFixture(t, models.ProjectRoleMember)
 
-	_, _, err := o.ops.Create(ctxAs(uuid.New()), withSubject(baseInput(project.ID), subject))
-	if err == nil || !errors.Is(err, libauthz.ErrInsufficientRole) {
+	_, err := f.create(f.service(f.project, "svc@testco.com"))
+	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("expected forbidden for member impersonation mint, got %v", err)
 	}
 }
 
-// stubSubject makes the actor repo resolve the key's subject.
-func stubSubject(o *testOps, subject *models.Actor) {
-	mock.When(o.actors.GetByID(mock.AnyContext(), mock.Equal(subject.ID))).ThenReturn(subject, nil)
-}
-
 func TestCreateAPIKeyImpersonationAdminPasses(t *testing.T) {
-	project := projectFixture()
-	o := newTestOps(t, project, models.ProjectRoleAdmin)
-	stubCreate(o)
-	subject := uuid.New()
-	stubSubject(o, &models.Actor{ID: subject, ProjectID: &project.ID, Type: models.ServiceActorType})
+	f := newFixture(t, models.ProjectRoleAdmin)
+	subject := f.service(f.project, "svc@testco.com")
 
-	key, _, err := o.ops.Create(ctxAs(uuid.New()), withSubject(baseInput(project.ID), subject))
+	created, err := f.create(subject)
 	if err != nil {
 		t.Fatalf("expected admin impersonation mint to pass, got %v", err)
 	}
-	if key.SubjectID != subject {
-		t.Fatalf("key subject = %v, want %v", key.SubjectID, subject)
+	if created.Key.SubjectID != subject.ID {
+		t.Fatalf("key subject = %v, want %v", created.Key.SubjectID, subject.ID)
 	}
 }
 
 // A key acts as its subject, so an admin can't mint one for anyone outside
 // the project's own service and machine actors.
 func TestCreateAPIKeySubjectRefused(t *testing.T) {
-	project := projectFixture()
-	other := new(uuid.New())
+	f := newFixture(t, models.ProjectRoleOwner)
 	cases := []struct {
 		name    string
-		subject models.Actor
+		subject *models.Actor
 		want    error
 	}{
-		{"platform actor", models.Actor{Type: models.HumanActorType}, errs.ErrActorOutsideProject},
-		{"another project's service", models.Actor{ProjectID: other, Type: models.ServiceActorType}, errs.ErrActorOutsideProject},
-		{"human of the project", models.Actor{ProjectID: &project.ID, Type: models.HumanActorType}, libauthz.ErrInsufficientRole},
+		{"platform actor", f.Actor("human@trieoh.com"), errs.ErrActorOutsideProject},
+		{"another project's service", f.service(f.AProject("other"), "svc@other.com"), errs.ErrActorOutsideProject},
+		{"human of the project", f.Actor("human@testco.com", testseed.InProject(f.project.ID)), libauthz.ErrInsufficientRole},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			o := newTestOps(t, project, models.ProjectRoleOwner)
-			tc.subject.ID = uuid.New()
-			stubSubject(o, &tc.subject)
-
-			_, _, err := o.ops.Create(ctxAs(uuid.New()), withSubject(baseInput(project.ID), tc.subject.ID))
+			_, err := f.create(tc.subject)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("expected %v, got %v", tc.want, err)
 			}

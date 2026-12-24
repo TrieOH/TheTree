@@ -3,6 +3,8 @@ package models
 import (
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type TicketType struct {
@@ -11,7 +13,7 @@ type TicketType struct {
 	Name        string     `json:"name"`
 	Description *string    `json:"description"`
 	AccessLevel int        `json:"access_level"`
-	PriceCents  int64      `json:"price_cents"`
+	PriceCents  int64      `db:"price"          json:"price_cents"`
 	MaxQuantity *int       `json:"max_quantity"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   *time.Time `json:"updated_at"`
@@ -30,8 +32,8 @@ type CreateTicketTypeInput struct {
 type PatchTicketTypeInput struct {
 	TicketTypeID uuid.UUID
 	Name         string
-	Description  PatchField[string]
+	Description  patch.Field[string]
 	AccessLevel  int
 	PriceCents   int64
-	MaxQuantity  PatchField[int]
+	MaxQuantity  patch.Field[int]
 }

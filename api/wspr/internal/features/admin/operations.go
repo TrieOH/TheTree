@@ -14,8 +14,8 @@ import (
 	"wspr/errs"
 	"wspr/internal/authz"
 	"wspr/internal/names"
+	"wspr/internal/sqlc"
 	"wspr/models"
-	"wspr/ports"
 
 	"github.com/TrieOH/ts/kit/database"
 )
@@ -27,8 +27,8 @@ const (
 )
 
 type Deps struct {
-	Admin ports.AdminRepo
-	Tx    database.TxRunner
+	DB *sqlc.DB
+	Tx database.TxRunner
 }
 
 type Operations struct {
@@ -43,7 +43,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d, limiter: newLimiter()
 func (o *Operations) Create(ctx context.Context, handle, email, password string) (*models.Admin, error) {
 	// The database refuses a second one too. Asking first gives the right
 	// reason when the handle is also taken.
-	_, err := o.Admin.Get(ctx)
+	_, err := o.DB.GetAdmin(ctx)
 	if err == nil {
 		return nil, errs.ErrAdminExists
 	}
@@ -63,7 +63,7 @@ func (o *Operations) Create(ctx context.Context, handle, email, password string)
 	if err != nil {
 		return nil, err
 	}
-	return o.Admin.Create(ctx, handle, email, hash)
+	return o.DB.CreateAdmin(ctx, sqlc.CreateAdminParams{Handle: handle, Email: email, PasswordHash: hash})
 }
 
 func (o *Operations) ResetPassword(ctx context.Context, password string) error {
@@ -72,11 +72,11 @@ func (o *Operations) ResetPassword(ctx context.Context, password string) error {
 		return err
 	}
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Admin.SetPassword(ctx, hash)
+		err := o.DB.SetAdminPassword(ctx, hash)
 		if err != nil {
 			return err
 		}
-		return o.Admin.DeleteSessions(ctx)
+		return o.DB.DeleteAdminSessions(ctx)
 	})
 }
 
@@ -87,7 +87,7 @@ func (o *Operations) Login(ctx context.Context, body models.LoginInput) (*models
 	}
 	defer done()
 
-	admin, err := o.Admin.Get(ctx)
+	admin, err := o.DB.GetAdmin(ctx)
 	if errors.Is(err, errs.ErrNoAdmin) {
 		return nil, errs.ErrInvalidCredentials
 	}
@@ -107,31 +107,23 @@ func (o *Operations) Login(ctx context.Context, body models.LoginInput) (*models
 
 	token := newToken()
 	expiresAt := time.Now().Add(sessionLifetime)
-	err = o.Admin.CreateSession(ctx, hashToken(token), expiresAt)
+	err = o.DB.CreateAdminSession(ctx, sqlc.CreateAdminSessionParams{TokenHash: hashToken(token), ExpiresAt: expiresAt})
 	if err != nil {
 		return nil, err
 	}
-	err = o.Admin.DeleteExpiredSessions(ctx)
+	err = o.DB.DeleteExpiredAdminSessions(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &models.Session{Token: token, ExpiresAt: expiresAt}, nil
 }
 
-func (o *Operations) Logout(ctx context.Context) error {
-	c, err := authz.CallerFrom(ctx)
-	if err != nil {
-		return err
-	}
-	return o.Admin.DeleteSession(ctx, c.SessionHash)
+func (o *Operations) Logout(ctx context.Context, caller authz.Caller) error {
+	return o.DB.DeleteAdminSession(ctx, caller.SessionHash)
 }
 
-func (*Operations) GetMe(ctx context.Context) (*models.Me, error) {
-	c, err := authz.CallerFrom(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &models.Me{Handle: c.Handle}, nil
+func (*Operations) GetMe(_ context.Context, caller authz.Caller) (*models.Me, error) {
+	return &models.Me{Handle: caller.Handle}, nil
 }
 
 func (o *Operations) Authenticate(ctx context.Context, token string) (context.Context, error) {
@@ -139,7 +131,7 @@ func (o *Operations) Authenticate(ctx context.Context, token string) (context.Co
 		return nil, errs.ErrInvalidToken
 	}
 	hash := hashToken(token)
-	admin, err := o.Admin.GetBySession(ctx, hash)
+	admin, err := o.DB.GetAdminBySession(ctx, hash)
 	if err != nil {
 		return nil, err
 	}

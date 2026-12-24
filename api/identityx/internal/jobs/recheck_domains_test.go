@@ -2,15 +2,15 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
-	"uuid"
 
 	"IdentityX/internal/domains"
+	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
@@ -20,58 +20,76 @@ type txt struct {
 	err    error
 }
 
-func resolver(ctrl *matchers.MockController, domain string, answer txt) domains.Resolver {
-	dns := mock.Mock[domains.Resolver](ctrl)
-	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
-	return dns
-}
-
-func verifiedProject(failedAt *time.Time) models.Project {
-	d, tok, now := new("payssage.trieoh.com"), new("tok"), new(time.Now())
-	return models.Project{ID: uuid.New(), Domain: d, DomainToken: tok, DomainVerifiedAt: now, DomainCheckFailedAt: failedAt}
-}
-
-func recheck(t *testing.T, p models.Project, dns txt, now time.Time) ports.ProjectDomainRepo {
+// recheck re-checks, at now, a project whose domain is verified and has been
+// failing since failedAt, and gives the project as it is afterwards.
+func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *models.Project {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
-	repo := mock.Mock[ports.ProjectDomainRepo](ctrl)
-	mock.When(repo.ListVerifiedDomains(mock.AnyContext())).ThenReturn([]models.Project{p}, nil)
-	w := NewRecheckDomainsWorker(repo, resolver(ctrl, *p.Domain, dns))
-	w.now = func() time.Time { return now }
-	err := w.Work(context.Background(), RecheckDomainsArgs{})
+	w, ctx := testseed.New(t), context.Background()
+	const domain = "payssage.trieoh.com"
+	owner := w.Actor("owner@trieoh.com")
+	p, err := w.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID: &owner.ID, BrandSlug: "payssage", Name: "Payssage", Metadata: json.RawMessage(`{}`),
+		Domain: new(domain), DomainToken: new("tok"),
+	})
 	if err != nil {
-		t.Fatalf("Work: %v", err)
+		t.Fatalf("create project: %v", err)
 	}
-	return repo
+	w.Exec(`UPDATE projects SET domain_verified_at = NOW(), domain_check_failed_at = $2 WHERE id = $1`, p.ID, failedAt)
+
+	dns := mock.Mock[domains.Resolver](mock.NewMockController(t))
+	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
+	err = recheckDomains(ctx, w.DB, dns, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("recheckDomains: %v", err)
+	}
+	after, err := w.DB.GetProjectByID(ctx, p.ID)
+	if err != nil {
+		t.Fatalf("read project: %v", err)
+	}
+	return after
 }
+
+// clock is the time a test runs at, as exact as Postgres keeps it.
+func clock() time.Time { return time.Now().Truncate(time.Microsecond) }
+
+func is(got *time.Time, want time.Time) bool { return got != nil && got.Equal(want) }
 
 func TestRecheckPassingClearsGrace(t *testing.T) {
-	now := time.Now()
-	started := new(now.Add(-48 * time.Hour))
-	p := verifiedProject(started)
-	repo := recheck(t, p, txt{values: []string{"idx-verify=tok"}}, now)
-	_ = mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal[*time.Time](nil))
+	now := clock()
+	p := recheck(t, new(now.Add(-48*time.Hour)), txt{values: []string{"idx-verify=tok"}}, now)
+	if p.DomainVerifiedAt == nil || !is(p.DomainCheckedAt, now) || p.DomainCheckFailedAt != nil {
+		t.Fatalf("got %+v; want it checked now, with no grace running", p)
+	}
 }
 
 func TestRecheckMissingStartsGrace(t *testing.T) {
-	now := time.Now()
-	p := verifiedProject(nil)
-	repo := recheck(t, p, txt{}, now)
-	_ = mock.Verify(repo, mock.Once()).RecordDomainCheck(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(now), mock.Equal(&now))
-	_ = mock.Verify(repo, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
+	now := clock()
+	p := recheck(t, nil, txt{}, now)
+	if p.DomainVerifiedAt == nil || !is(p.DomainCheckedAt, now) || !is(p.DomainCheckFailedAt, now) {
+		t.Fatalf("got %+v; want it still verified, its grace starting now", p)
+	}
+}
+
+func TestRecheckMissingKeepsTheGraceRunning(t *testing.T) {
+	now := clock()
+	started := now.Add(time.Minute - DomainGracePeriod)
+	p := recheck(t, &started, txt{}, now)
+	if p.DomainVerifiedAt == nil || !is(p.DomainCheckFailedAt, started) {
+		t.Fatalf("got %+v; want it still verified, its grace running since %v", p, started)
+	}
 }
 
 func TestRecheckMissingPastGraceUnverifies(t *testing.T) {
-	now := time.Now()
-	started := new(now.Add(-DomainGracePeriod))
-	p := verifiedProject(started)
-	repo := recheck(t, p, txt{}, now)
-	_ = mock.Verify(repo, mock.Once()).UnverifyDomain(mock.AnyContext(), mock.Equal(p.ID))
+	now := clock()
+	p := recheck(t, new(now.Add(-DomainGracePeriod)), txt{}, now)
+	if p.DomainVerifiedAt != nil {
+		t.Fatalf("got %+v; want it unverified", p)
+	}
 }
 
 func TestRecheckLookupFailureChangesNothing(t *testing.T) {
-	p := verifiedProject(nil)
-	repo := recheck(t, p, txt{err: domains.ErrLookupFailed}, time.Now())
-	_ = mock.Verify(repo, mock.Never()).RecordDomainCheck(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[time.Time](), mock.Any[*time.Time]())
-	_ = mock.Verify(repo, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
+	p := recheck(t, nil, txt{err: domains.ErrLookupFailed}, clock())
+	if p.DomainVerifiedAt == nil || p.DomainCheckedAt != nil || p.DomainCheckFailedAt != nil {
+		t.Fatalf("got %+v; want it as it was", p)
+	}
 }

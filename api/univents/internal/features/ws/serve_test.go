@@ -14,6 +14,7 @@ import (
 
 	ws "univents/internal/features/ws"
 	"univents/internal/notify"
+	"univents/internal/testseed"
 	"univents/models"
 
 	"github.com/coder/websocket"
@@ -22,8 +23,8 @@ import (
 // ── token issuance ───────────────────────────────────────────────────────
 
 func TestIssueTokenOwnerOnly(t *testing.T) {
-	ops, created, purchases, _ := newOps(t)
-	p := seedPending(purchases)
+	ops, w, _ := newOps(t)
+	p := seedPending(w)
 
 	raw, expires, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
 	if err != nil {
@@ -36,16 +37,14 @@ func TestIssueTokenOwnerOnly(t *testing.T) {
 		t.Fatalf("expiry = %v, want ~10min from now", expires)
 	}
 	// Only the hash is stored; the raw token must not be.
-	for _, tok := range created.Values() {
-		if tok.TokenHash == raw {
-			t.Fatal("raw token stored — only the hash should persist")
-		}
+	if stored := testseed.Read[string](w, "SELECT token_hash FROM ws_tokens"); stored == raw {
+		t.Fatal("raw token stored — only the hash should persist")
 	}
 }
 
 func TestIssueTokenNonOwnerNotFound(t *testing.T) {
-	ops, _, purchases, _ := newOps(t)
-	p := seedPending(purchases)
+	ops, w, _ := newOps(t)
+	p := seedPending(w)
 
 	_, _, err := ops.IssueToken(context.Background(), p.ID, uuid.New())
 	if err == nil || statusOf(err) != http.StatusNotFound {
@@ -54,7 +53,7 @@ func TestIssueTokenNonOwnerNotFound(t *testing.T) {
 }
 
 func TestIssueTokenMissingPurchaseNotFound(t *testing.T) {
-	ops, _, _, _ := newOps(t) //nolint:dogsled // only the operations are needed
+	ops, _, _ := newOps(t)
 	_, _, err := ops.IssueToken(context.Background(), uuid.New(), uuid.New())
 	if err == nil || statusOf(err) != http.StatusNotFound {
 		t.Fatalf("missing purchase err = %v, want NOT_FOUND", err)
@@ -117,8 +116,8 @@ func readFrame(t *testing.T, conn *websocket.Conn) (frame, error) {
 }
 
 func TestServeWSSnapshotOnConnect(t *testing.T) {
-	ops, _, purchases, _ := newOps(t)
-	p := seedPending(purchases)
+	ops, w, _ := newOps(t)
+	p := seedPending(w)
 
 	raw, _, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
 	if err != nil {
@@ -172,17 +171,8 @@ func TestServeWSSnapshotResolvedPurchase(t *testing.T) {
 	// A terminal purchase (already approved): the snapshot carries the
 	// resolved state and no intent fetch happens — reconnect restores
 	// context from the snapshot alone.
-	ops, _, purchases, _ := newOps(t)
-	p := &models.Purchase{
-		EditionID:   uuid.New(),
-		PurchaserID: uuid.New(),
-		Status:      models.PurchaseStatusApproved,
-		TotalCents:  500,
-		Currency:    "BRL",
-		ExpiresAt:   time.Now().Add(-time.Minute),
-		CreatedAt:   time.Now(),
-	}
-	purchases.seed(p, nil)
+	ops, w, _ := newOps(t)
+	p := w.Purchase(w.Edition(w.Event()), models.PurchaseStatusApproved)
 
 	raw, _, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
 	if err != nil {
@@ -212,8 +202,8 @@ func TestServeWSSnapshotResolvedPurchase(t *testing.T) {
 }
 
 func TestServeWSRejectsBadTokens(t *testing.T) {
-	ops, _, purchases, _ := newOps(t)
-	p := seedPending(purchases)
+	ops, w, _ := newOps(t)
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	// Missing token → 400 (no upgrade).
@@ -237,6 +227,17 @@ func TestServeWSRejectsBadTokens(t *testing.T) {
 	}
 	if status != http.StatusUnauthorized {
 		t.Fatalf("unknown token status = %v, want 401", status)
+	}
+
+	// Expired token → 401.
+	expired, _, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
+	if err != nil {
+		t.Fatalf("issue: %v", err)
+	}
+	w.Exec("UPDATE ws_tokens SET expires_at = now() - interval '1 minute'")
+	_, status, err = dialWS(t, ts, expired)
+	if err == nil || status != http.StatusUnauthorized {
+		t.Fatalf("expired token: err = %v, status %d, want 401", err, status)
 	}
 
 	// Consumed (one-time) token → 401 on reuse.
@@ -272,8 +273,8 @@ func purchasePayload(purchaseID uuid.UUID, status string) string {
 }
 
 func TestHubFanOutAndCloseOnTerminal(t *testing.T) {
-	ops, _, purchases, fire := newOps(t)
-	p := seedPending(purchases)
+	ops, w, fire := newOps(t)
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	token1, _, _ := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
@@ -359,8 +360,8 @@ func TestHubCancelledFrameCarriesReason(t *testing.T) {
 	// The cancelled frame carries the provider's status_detail via GetIntent
 	// — and still goes out when Payssage is unreachable (best-effort).
 	detail := "insufficient_funds"
-	ops, _, purchases, fire := newOpsWithIntent(t, &payssage.Intent{Status: "cancelled", StatusDetail: &detail}, nil)
-	p := seedPending(purchases)
+	ops, w, fire := newOpsWithIntent(t, &payssage.Intent{Status: "cancelled", StatusDetail: &detail}, nil)
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	token, _, _ := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
@@ -405,8 +406,8 @@ func TestHubCancelledFrameCarriesReason(t *testing.T) {
 func TestHubCancelledWithoutIntentDetail(t *testing.T) {
 	// GetIntent failing must not stall the fan-out: the cancelled frame goes
 	// out without the detail.
-	ops, _, purchases, fire := newOpsWithIntent(t, nil, errors.New("payssage down"))
-	p := seedPending(purchases)
+	ops, w, fire := newOpsWithIntent(t, nil, errors.New("payssage down"))
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	token, _, _ := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
@@ -448,8 +449,8 @@ func TestReconnectRestoresContext(t *testing.T) {
 	// The canonical flow: user opens the socket (pix pending), the payment
 	// confirms while they're away, they reconnect with a fresh token — the
 	// snapshot shows the resolved state without any resume polling.
-	ops, _, purchases, fire := newOps(t)
-	p := seedPending(purchases)
+	ops, w, fire := newOps(t)
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	token1, _, _ := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)
@@ -464,7 +465,7 @@ func TestReconnectRestoresContext(t *testing.T) {
 
 	// Payment confirms while the user is away: the webhook receiver flips
 	// the purchase in the DB first, then notifies — mirror both here.
-	p.Status = models.PurchaseStatusApproved
+	w.Exec("UPDATE purchases SET status = 'approved' WHERE id = $1", p.ID)
 	fire(purchasePayload(p.ID, string(models.PurchaseStatusApproved)))
 	var closeErr websocket.CloseError
 	err = connReadClose(c1, &closeErr)
@@ -503,11 +504,11 @@ func TestReconnectRestoresContext(t *testing.T) {
 // ── dedupe: intent.updated fires on status change only ───────────────────
 
 func TestFramesForDedupesSameStatus(t *testing.T) {
-	ops, _, purchases, _ := newOps(t)
-	p := seedPending(purchases)
-	intentID := uuid.New()
+	ops, w, _ := newOps(t)
+	p := seedPending(w)
+	intentID := new(uuid.New())
 
-	changed := ops.FramesForForTest(string(models.PurchaseStatusApproved), p.ID, intentID, true, true)
+	changed := ops.FramesForForTest(string(models.PurchaseStatusApproved), p.ID, intentID, true)
 	if len(changed) != 2 || changed[0].Type != "intent.updated" || changed[1].Type != "purchase.confirmed" {
 		t.Fatalf("changed frames = %+v, want [intent.updated, purchase.confirmed]", changed)
 	}
@@ -516,13 +517,13 @@ func TestFramesForDedupesSameStatus(t *testing.T) {
 	}
 
 	// Same status again (duplicate delivery) → no intent.updated.
-	dup := ops.FramesForForTest(string(models.PurchaseStatusApproved), p.ID, intentID, true, false)
+	dup := ops.FramesForForTest(string(models.PurchaseStatusApproved), p.ID, intentID, false)
 	if len(dup) != 1 || dup[0].Type != "purchase.confirmed" {
 		t.Fatalf("duplicate frames = %+v, want [purchase.confirmed] only", dup)
 	}
 
 	// Expired → no intent.updated at all (the intent is untouched).
-	expired := ops.FramesForForTest(string(models.PurchaseStatusExpired), p.ID, intentID, true, true)
+	expired := ops.FramesForForTest(string(models.PurchaseStatusExpired), p.ID, intentID, true)
 	if len(expired) != 1 || expired[0].Type != "purchase.expired" {
 		t.Fatalf("expired frames = %+v, want [purchase.expired]", expired)
 	}
@@ -532,7 +533,7 @@ func TestFramesForDedupesSameStatus(t *testing.T) {
 		models.PurchaseStatusFailed:   "purchase.failed",
 		models.PurchaseStatusRejected: "purchase.rejected",
 	} {
-		frames := ops.FramesForForTest(string(status), p.ID, intentID, true, true)
+		frames := ops.FramesForForTest(string(status), p.ID, intentID, true)
 		if len(frames) != 2 || frames[0].Type != "intent.updated" || frames[1].Type != frame {
 			t.Fatalf("%s frames = %+v, want [intent.updated, %s]", status, frames, frame)
 		}
