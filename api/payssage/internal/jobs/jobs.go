@@ -47,6 +47,7 @@ func Registry(d Deps) *libjobs.Registry {
 		libjobs.GiveUpWith(webhooks.FailDelivery))
 	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries, d.Endpoints, d.Enqueuer).Work)
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
+	libjobs.Register(reg, webhooks.NewForgetMessagesWorker(d.Events).Work)
 	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.OAuth, d.Vault).Work)
 	libjobs.Register(reg, d.Payments.Check)
 	libjobs.Register(reg, d.Payments.CheckRefund)
@@ -75,6 +76,7 @@ const RedriveInterval = 6 * time.Hour
 func Periodic() []libjobs.Periodic {
 	return []libjobs.Periodic{
 		{Job: webhooks.RedriveWebhookDeliveriesArgs{}, Every: RedriveInterval, RunOnStart: true},
+		{Job: webhooks.ForgetMessagesArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: intents.SweepArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: sandbox.CleanupArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: deletion.EraseArgs{}, Every: RedriveInterval, RunOnStart: true},

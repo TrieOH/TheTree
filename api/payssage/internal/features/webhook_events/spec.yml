@@ -105,7 +105,7 @@ components:
           description: Normalized event type (e.g. `payment.succeeded`).
         payload:
           type: object
-          description: Raw provider event payload.
+          description: Raw provider event payload. A payment's is emptied after 90 days.
           additionalProperties: true
         received_at:
           type: string

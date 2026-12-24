@@ -74,3 +74,8 @@ func (r *Repo) ListByIntent(ctx context.Context, intentID uuid.UUID) ([]models.W
 	rows, err := r.db(ctx).ListWebhookEventsByIntent(ctx, intentID)
 	return database.Many(rows, err, r.dbe, mapWebhookEvent)
 }
+
+func (r *Repo) DeleteOldMessages(ctx context.Context, limit int) (int64, error) {
+	n, err := r.db(ctx).DeleteOldProviderMessages(ctx, limit)
+	return n, r.dbe(err)
+}

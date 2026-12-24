@@ -21,3 +21,14 @@ LIMIT sqlc.arg(max_rows)::int;
 
 -- name: ListWebhookEventsByIntent :many
 SELECT * FROM webhook_events WHERE intent_id = @intent_id::uuid ORDER BY id;
+
+-- name: DeleteOldProviderMessages :execrows
+-- Only the message goes: the event stays, for the timeline and the app. The
+-- payload of a refund, a dispute or a seller is ours, not the provider's.
+UPDATE webhook_events SET payload = '{}'
+WHERE id IN (
+    SELECT e.id FROM webhook_events e
+    WHERE e.event_type LIKE 'payment.%' AND e.payload <> '{}'::jsonb AND e.received_at < now() - interval '90 days'
+    ORDER BY e.received_at
+    LIMIT sqlc.arg(max_rows)::int
+);
