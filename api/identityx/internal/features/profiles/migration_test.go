@@ -292,6 +292,7 @@ func TestListOutdatedProfiles(t *testing.T) {
 	if len(inProject) != 1 || inProject[0].ActorID != w.user.ID {
 		t.Fatalf("want the user's, got %+v", inProject)
 	}
+	w.PlatformRole(w.admin, models.PlatformRoleAdmin)
 	onPlatform, err := w.ops.ListOutdatedPlatformProfiles(testseed.As(w.admin))
 	if err != nil {
 		t.Fatalf("ListOutdatedPlatformProfiles: %v", err)
@@ -309,6 +310,20 @@ func TestListOutdatedProjectProfilesRequiresAdmin(t *testing.T) {
 	_, err := w.ops.ListOutdatedProjectProfiles(testseed.As(member), w.project.ID)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("want forbidden for member, got %v", err)
+	}
+}
+
+// The list shows private profiles, so having an account isn't enough.
+func TestListOutdatedPlatformProfilesRequiresAdmin(t *testing.T) {
+	w := newWorld(t)
+	support := w.Actor("support@trieoh.com")
+	w.PlatformRole(support, models.PlatformRoleSupport)
+
+	for name, caller := range map[string]*models.Actor{"no role": w.Actor("member@trieoh.com"), "support": support} {
+		_, err := w.ops.ListOutdatedPlatformProfiles(testseed.As(caller))
+		if !errors.Is(err, libauthz.ErrInsufficientRole) {
+			t.Fatalf("%s: want forbidden, got %v", name, err)
+		}
 	}
 }
 
