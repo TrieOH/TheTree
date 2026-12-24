@@ -124,9 +124,19 @@ func (o *Operations) openRefund(ctx context.Context, intent *models.Intent, req 
 			return err
 		}
 		refund, err = o.Refunds.Create(ctx, *wanted)
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, refunded(intent, refund))
 	})
 	return refund, err
+}
+
+func refunded(intent *models.Intent, refund *models.Refund) audit.Event {
+	return audit.Event{
+		Action: models.AuditPaymentRefunded, WalletID: &intent.WalletID, Target: &intent.ID,
+		After: audit.Fields{"refund_id": refund.ID, "amount_cents": refund.AmountCents},
+	}
 }
 
 // refundOf works out what a request gives back, and that there is that much
@@ -200,7 +210,6 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 	}
 	switch {
 	case refund.Status == models.RefundStatusSucceeded:
-		audit.Log(ctx, "payment.refund", slog.String("intent_id", intent.ID.String()), slog.String("refund_id", refund.ID.String()), slog.Int64("amount_cents", refund.AmountCents))
 		return refund, nil
 	case unknownOutcome(cause):
 		if !errors.Is(cause, errs.ErrRefundNotDone) {
@@ -212,6 +221,7 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 		}
 		return refund, cause
 	}
+	o.Audit.FailedIf(ctx, cause, refunded(intent, refund))
 	telemetry.Log().ErrorContext(ctx, "refund failed", slog.String("refund_id", refund.ID.String()), telemetry.Err(cause))
 	err = o.Events.Emit(ctx, func(ctx context.Context) (models.WebhookEvent, error) {
 		refund, err = o.Refunds.Fail(ctx, refund.ID, failureText(cause))
@@ -321,6 +331,9 @@ func (o *Operations) recordRefunds(ctx context.Context, intent *models.Intent, o
 				IntentID: intent.ID, AmountCents: theirs.AmountCents, FeeCents: theirs.FeeCents, Status: models.RefundStatusSucceeded,
 				RequestedByKind: "provider", ProviderRefundID: &theirs.ID,
 			})
+			if err == nil {
+				err = o.Audit.Record(ctx, refunded(intent, recorded))
+			}
 		}
 		if err == nil {
 			err = o.Events.Save(ctx, outbox, events.Refund(intent, recorded))

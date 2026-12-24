@@ -3,7 +3,6 @@ package transfers
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"payssage/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
@@ -25,6 +24,7 @@ type Deps struct {
 	Authz     *authz.Service
 	Jobs      libjobs.Enqueuer
 	Tx        database.TxRunner
+	Audit     *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -51,13 +51,23 @@ func (o *Operations) OfferOrganization(ctx context.Context, organizationID, memb
 	if err != nil {
 		return nil, err
 	}
-	transfer, err := o.Transfers.Create(ctx, models.Transfer{
-		OrganizationID: organizationID, Name: org.Name, ToActorID: memberID, OfferedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(offerTTL),
+	event := audit.Event{
+		Action: models.AuditOrganizationOffered, OrganizationID: &organizationID, Target: &organizationID, After: audit.Fields{"to": memberID},
+	}
+	var transfer *models.Transfer
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		transfer, err = o.Transfers.Create(ctx, models.Transfer{
+			OrganizationID: organizationID, Name: org.Name, ToActorID: memberID, OfferedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(offerTTL),
+		})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
-	audit.Log(ctx, "organization.offer", slog.String("organization_id", organizationID.String()), slog.String("to", memberID.String()))
 	notify.Enqueue(ctx, o.Jobs, notify.PersonArgs{
 		ActorID: memberID, About: models.NotificationTransferOffered, Reference: transfer.ID,
 		Details: models.NotificationDetails{OrganizationID: &organizationID, Name: org.Name},
@@ -85,6 +95,10 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID) e
 	if transfer.ToActorID != ident.Sub.ID {
 		return errs.ErrTransferNotFound
 	}
+	event := audit.Event{
+		Action: models.AuditOrganizationTransferred, OrganizationID: &transfer.OrganizationID, Target: &transfer.OrganizationID,
+		After: audit.Fields{"from": transfer.OfferedBy, "to": ident.Sub.ID},
+	}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.Transfers.Answer(ctx, transferID, models.TransferAccepted)
 		if err != nil {
@@ -95,13 +109,14 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID) e
 		if err != nil {
 			return err
 		}
-		return o.Orgs.HandOver(ctx, transfer.OrganizationID, transfer.OfferedBy, ident.Sub.ID)
+		err = o.Orgs.HandOver(ctx, transfer.OrganizationID, transfer.OfferedBy, ident.Sub.ID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
-	if err != nil {
-		return err
-	}
-	audit.Log(ctx, "organization.transfer", slog.String("organization_id", transfer.OrganizationID.String()), slog.String("from", transfer.OfferedBy.String()))
-	return nil
+	o.Audit.FailedIf(ctx, err, event)
+	return err
 }
 
 // EndTransfer is the one who offered taking it back, or the other saying no.

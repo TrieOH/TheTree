@@ -30,6 +30,10 @@ Something handed over to someone else, like the ownership of an organization. No
 **Finance**:
 An organization role that also refunds and reads reports, but changes nothing else.
 
+**Audit log**:
+Who did what, to what, when, from where, and if it worked. It only grows.
+_Avoid_: history, which is about payments
+
 **Notification**:
 An in-app message delivered to an actor for events like an organization invitation.
 
@@ -160,6 +164,10 @@ Something handed over to someone else, like the ownership of an organization. No
 
 **Finance**:
 An organization role that also refunds and reads reports, but changes nothing else.
+
+**Audit log**:
+Who did what, to what, when, from where, and if it worked. It only grows.
+_Avoid_: history, which is about payments
 
 **Notification**:
 What a person should know about their wallets, in the app and by email. Not the same as a webhook, which is for apps.

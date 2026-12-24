@@ -13,6 +13,7 @@ import (
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
 )
 
@@ -41,7 +42,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 	q := sqlc.New(pool)
 	orgsRepo, walletsRepo := orgs.NewRepo(q), wallets.NewRepo(q)
 	endpoints := webhook_endpoints.NewRepo(q)
-	ops := webhook_endpoints.New(webhook_endpoints.Deps{
+	ops := webhook_endpoints.New(webhook_endpoints.Deps{Tx: database.NoTx{},
 		Endpoints: endpoints, Wallets: walletsRepo, Orgs: orgsRepo, Authz: authz.New(orgsRepo, walletsRepo),
 	})
 

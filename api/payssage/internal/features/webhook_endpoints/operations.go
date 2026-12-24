@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"log/slog"
 	"payssage/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
@@ -13,6 +12,8 @@ import (
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -23,6 +24,8 @@ type Deps struct {
 	Trusted    netguard.Trusted
 	Deliveries ports.WebhookDeliveryRepo
 	Events     *events.Emitter
+	Tx         database.TxRunner
+	Audit      *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -48,12 +51,7 @@ func (o *Operations) CreateWebhookEndpoint(ctx context.Context, input models.Cre
 	if input.EventTypes != nil {
 		endpoint.EventTypes = *input.EventTypes
 	}
-	created, err := o.Endpoints.Create(ctx, endpoint)
-	if err != nil {
-		return nil, err
-	}
-	o.log(ctx, "webhook_endpoint.create", created)
-	return created, nil
+	return o.save(ctx, models.AuditEndpointCreated, endpoint, o.Endpoints.Create)
 }
 
 func newSecret() string {
@@ -62,8 +60,23 @@ func newSecret() string {
 	return hex.EncodeToString(secret)
 }
 
-func (*Operations) log(ctx context.Context, action string, endpoint *models.WebhookEndpoint) {
-	audit.Log(ctx, action, slog.String("wallet_id", endpoint.WalletID.String()), slog.String("endpoint_id", endpoint.ID.String()))
+// save writes an endpoint and records it. The address isn't recorded: some
+// apps put a secret in theirs.
+func (o *Operations) save(ctx context.Context, action models.AuditAction, endpoint models.WebhookEndpoint, write func(context.Context, models.WebhookEndpoint) (*models.WebhookEndpoint, error)) (*models.WebhookEndpoint, error) {
+	event := audit.Event{Action: action, WalletID: &endpoint.WalletID, After: audit.Fields{
+		"name": endpoint.Name, "paused": endpoint.Paused, "event_types": endpoint.EventTypes,
+	}}
+	var saved *models.WebhookEndpoint
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		created, err := write(ctx, endpoint)
+		if err != nil {
+			return err
+		}
+		saved, event.Target = created, &created.ID
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return saved, err
 }
 
 // UpdateWebhookEndpoint changes what the request carries. While an endpoint is
@@ -90,7 +103,7 @@ func (o *Operations) UpdateWebhookEndpoint(ctx context.Context, input models.Upd
 	if input.Paused != nil {
 		endpoint.Paused = *input.Paused
 	}
-	updated, err := o.Endpoints.Update(ctx, *endpoint)
+	updated, err := o.save(ctx, models.AuditEndpointChanged, *endpoint, o.Endpoints.Update)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +114,6 @@ func (o *Operations) UpdateWebhookEndpoint(ctx context.Context, input models.Upd
 		}
 		o.Events.Send(ctx, events.Waiting(waiting))
 	}
-	o.log(ctx, "webhook_endpoint.update", updated)
 	return updated, nil
 }
 
@@ -113,12 +125,7 @@ func (o *Operations) RotateWebhookSecret(ctx context.Context, endpointID uuid.UU
 		return nil, err
 	}
 	endpoint.Secret = newSecret()
-	updated, err := o.Endpoints.Update(ctx, *endpoint)
-	if err != nil {
-		return nil, err
-	}
-	o.log(ctx, "webhook_endpoint.new_secret", updated)
-	return updated, nil
+	return o.save(ctx, models.AuditEndpointNewSecret, *endpoint, o.Endpoints.Update)
 }
 
 // TestWebhookEndpoint sends a test event to this endpoint only, paused or
@@ -128,6 +135,7 @@ func (o *Operations) TestWebhookEndpoint(ctx context.Context, endpointID uuid.UU
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.Event{Action: models.AuditEndpointTested, WalletID: &endpoint.WalletID, Target: &endpoint.ID})
 	return o.Events.Test(ctx, endpoint)
 }
 
@@ -141,12 +149,16 @@ func (o *Operations) DeleteWebhookEndpoint(ctx context.Context, endpointID uuid.
 		return err
 	}
 
-	err = o.Endpoints.Delete(ctx, endpointID)
-	if err != nil {
-		return err
-	}
-	o.log(ctx, "webhook_endpoint.delete", endpoint)
-	return nil
+	event := audit.Event{Action: models.AuditEndpointDeleted, WalletID: &endpoint.WalletID, Target: &endpoint.ID, Before: audit.Fields{"name": endpoint.Name}}
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Endpoints.Delete(ctx, endpointID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return err
 }
 
 func (o *Operations) GetWebhookEndpoint(ctx context.Context, endpointID uuid.UUID) (*models.WebhookEndpoint, error) {

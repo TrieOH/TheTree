@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"payssage/errs"
 	"payssage/internal/apps"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/internal/seal"
@@ -28,6 +29,7 @@ type Deps struct {
 	Wallets  ports.WalletRepo
 	Sellers  ports.SellerRepo
 	Authz    *authz.Service
+	Audit    *audit.Log
 	Apps     *apps.Apps
 	TestMode bool
 	// UniventsWalletID gets the events Univents knows, until its rework.
@@ -65,6 +67,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 		return nil, err
 	}
 
+	event := audit.Event{Action: models.AuditPaymentCancelled, WalletID: &intent.WalletID, Target: &intent.ID}
 	if intent.TransactionID() == "" {
 		// The checkout's answer was lost, so the payment is looked for first.
 		_ = provider.Refresh(ctx, intent)
@@ -79,10 +82,15 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 			slog.String("intent_id", intent.ID.String()),
 			telemetry.Err(err),
 		)
+		o.Audit.FailedIf(ctx, err, event)
 		return nil, err
 	}
 
-	return o.Settle(ctx, intent, nil)
+	settled, err := o.Settle(ctx, intent, nil)
+	if err == nil {
+		o.Audit.Observe(ctx, event)
+	}
+	return settled, err
 }
 
 // provider is the app the payment was made through, whatever the wallet uses
@@ -209,7 +217,20 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		o.checkLater(ctx, intent, nextCheck(intent))
 	}
 
-	return o.charge(ctx, provider, intent, payload.Charge, reused)
+	charged, err := o.charge(ctx, provider, intent, payload.Charge, reused)
+	o.auditCharge(ctx, intent, reused, err)
+	return charged, err
+}
+
+func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reused bool, err error) {
+	event := audit.Event{
+		Action: models.AuditPaymentCreated, WalletID: &intent.WalletID, Target: &intent.ID,
+		After: audit.Fields{"amount_cents": intent.AmountCents, "sandbox": intent.Sandbox},
+	}
+	o.Audit.FailedIf(ctx, err, event)
+	if err == nil && !reused {
+		o.Audit.Observe(ctx, event)
+	}
 }
 
 // charge makes the payment of a saved intent at the provider.

@@ -2,7 +2,6 @@ package orgs
 
 import (
 	"context"
-	"log/slog"
 	"payssage/errs"
 	"payssage/internal/audit"
 	"payssage/internal/notify"
@@ -27,6 +26,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditMemberInvited, OrganizationID: &organizationID, After: audit.Fields{"role": role}}
 	var invitation *models.Invitation
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		recent, err := o.Invitations.CountRecent(ctx, organizationID)
@@ -40,12 +40,16 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 			OrganizationID: organizationID, Email: strings.ToLower(strings.TrimSpace(email)), Role: role,
 			InvitedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(invitationTTL),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		event.Target = &invitation.ID // and never the address
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
-	audit.Log(ctx, "member.invite", slog.String("organization_id", organizationID.String()), slog.String("invitation_id", invitation.ID.String()), slog.String("role", string(role)))
 	notify.Enqueue(ctx, o.Jobs, notify.InvitationArgs{InvitationID: invitation.ID})
 	return o.Invitations.Get(ctx, invitation.ID)
 }
@@ -76,12 +80,16 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 	if invitation.OrganizationID != organizationID {
 		return errs.ErrInvitationNotFound
 	}
-	err = o.Invitations.Answer(ctx, invitationID, models.InvitationRevoked)
-	if err != nil {
-		return err
-	}
-	audit.Log(ctx, "member.uninvite", slog.String("organization_id", organizationID.String()), slog.String("invitation_id", invitationID.String()))
-	return nil
+	event := audit.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Invitations.Answer(ctx, invitationID, models.InvitationRevoked)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return err
 }
 
 // myEmail is the caller's own address. It has to be verified, or anyone could
@@ -130,17 +138,22 @@ func (o *Operations) AcceptInvitation(ctx context.Context, invitationID uuid.UUI
 	if err != nil {
 		return err
 	}
+	event := audit.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit.Fields{"role": invitation.Role}}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.Invitations.Answer(ctx, invitationID, models.InvitationAccepted)
 		if err != nil {
 			return err
 		}
-		return o.Orgs.AddMember(ctx, models.OrganizationMember{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
+		err = o.Orgs.AddMember(ctx, models.OrganizationMember{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return err
 	}
-	audit.Log(ctx, "member.join", slog.String("organization_id", invitation.OrganizationID.String()), slog.String("role", string(invitation.Role)))
 	notify.Enqueue(ctx, o.Jobs, notify.PersonArgs{
 		ActorID: invitation.InvitedBy, About: models.NotificationInvitationAccepted, Reference: invitationID,
 		Details: models.NotificationDetails{OrganizationID: &invitation.OrganizationID, Name: invitation.OrganizationName},

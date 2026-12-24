@@ -3,7 +3,6 @@ package orgs
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"payssage/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
@@ -24,6 +23,7 @@ type Deps struct {
 	IDX         *idx.Client
 	Authz       *authz.Service
 	Tx          database.TxRunner
+	Audit       *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -42,12 +42,14 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 		Slug:    in.Slug,
 	}
 
+	event := audit.Event{Action: models.AuditOrganizationCreated, After: audit.Fields{"name": in.Name}}
 	var created *models.Organization
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		created, err = o.Orgs.Create(ctx, org)
 		if err != nil {
 			return err
 		}
+		event.Target, event.OrganizationID = &created.ID, &created.ID
 
 		owner := models.OrganizationMember{
 			MemberID:       ident.Sub.ID,
@@ -55,8 +57,13 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 			Role:           models.OrganizationRoleOwner,
 		}
 
-		return o.Orgs.AddMember(ctx, owner)
+		err := o.Orgs.AddMember(ctx, owner)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -180,24 +187,30 @@ func (o *Operations) otherMember(ctx context.Context, organizationID, memberID u
 
 // removeMember also takes back the invitations they sent.
 func (o *Operations) removeMember(ctx context.Context, organizationID, memberID uuid.UUID) error {
+	event := audit.Event{Action: models.AuditMemberRemoved, OrganizationID: &organizationID, Target: &memberID}
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.Invitations.RevokeBy(ctx, organizationID, memberID)
 		if err != nil {
 			return err
 		}
-		return o.Orgs.RemoveMember(ctx, memberID, organizationID)
+		err = o.Orgs.RemoveMember(ctx, memberID, organizationID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
-	if err != nil {
-		return err
-	}
-	audit.Log(ctx, "member.remove", slog.String("organization_id", organizationID.String()), slog.String("member_id", memberID.String()))
-	return nil
+	o.Audit.FailedIf(ctx, err, event)
+	return err
 }
 
 func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organizationID, memberID uuid.UUID, role models.OrganizationRole) (*models.OrganizationMember, error) {
 	before, err := o.otherMember(ctx, organizationID, memberID)
 	if err != nil {
 		return nil, err
+	}
+	event := audit.Event{
+		Action: models.AuditMemberRole, OrganizationID: &organizationID, Target: &memberID,
+		Before: audit.Fields{"role": before.Role}, After: audit.Fields{"role": role},
 	}
 	var member *models.OrganizationMember
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -208,14 +221,13 @@ func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organization
 			}
 		}
 		member, err = o.Orgs.SetRole(ctx, memberID, organizationID, role)
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
-	if err != nil {
-		return nil, err
-	}
-	audit.Log(ctx, "member.role", slog.String("organization_id", organizationID.String()), slog.String("member_id", memberID.String()),
-		slog.String("from", string(before.Role)), slog.String("to", string(role)))
-	return member, nil
+	o.Audit.FailedIf(ctx, err, event)
+	return member, err
 }
 
 func (o *Operations) LeaveOrganization(ctx context.Context, organizationID uuid.UUID) error {

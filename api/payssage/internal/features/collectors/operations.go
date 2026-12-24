@@ -3,7 +3,6 @@ package collectors
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"payssage/errs"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
@@ -24,6 +23,7 @@ type Deps struct {
 	Apps       *apps.Apps
 	Vault      *seal.Vault
 	Tx         database.TxRunner
+	Audit      *audit.Log
 	// APIURL is where providers send webhooks, and RedirectURLs where they
 	// send a seller back to, by provider.
 	APIURL       string
@@ -52,6 +52,7 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditCollectorCreated, WalletID: &in.WalletID, After: audit.Fields{"name": in.Name, "provider": in.Provider}}
 	var saved *models.Collector
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		existing, err := o.Collectors.ListByWallet(ctx, in.WalletID)
@@ -59,16 +60,23 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 			return err
 		}
 		saved, err = o.Collectors.Create(ctx, collector)
-		if err != nil || len(existing) > 0 {
+		if err != nil {
 			return err
 		}
+		event.Target = &saved.ID
+		if len(existing) > 0 {
+			return o.Audit.Record(ctx, event)
+		}
 		saved, err = o.Collectors.Enable(ctx, *saved)
-		return err
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
-	audit.Log(ctx, "collector.create", slog.String("wallet_id", in.WalletID.String()), slog.String("collector_id", saved.ID.String()))
 	return o.withURLs(saved), nil
 }
 
@@ -151,11 +159,22 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 	if err != nil {
 		return nil, err
 	}
-	saved, err := o.Collectors.Update(ctx, *collector)
+	event := audit.Event{Action: models.AuditCollectorChanged, WalletID: &collector.WalletID, Target: &collector.ID, After: audit.Fields{"name": collector.Name}}
+	if in.ClientSecret != nil || in.WebhookSecret != nil || in.Sandbox != nil {
+		event.After["secrets"] = true // that they changed, and nothing about them
+	}
+	var saved *models.Collector
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		saved, err = o.Collectors.Update(ctx, *collector)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
-	audit.Log(ctx, "collector.update", slog.String("wallet_id", saved.WalletID.String()), slog.String("collector_id", saved.ID.String()))
 	return o.withURLs(saved), nil
 }
 
@@ -190,15 +209,20 @@ func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
+	event := audit.Event{Action: models.AuditCollectorEnabled, WalletID: &collector.WalletID, Target: &collector.ID}
+	var enabled *models.Collector
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		collector, err = o.Collectors.Enable(ctx, *collector)
-		return err
+		enabled, err = o.Collectors.Enable(ctx, *collector)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
-	audit.Log(ctx, "collector.enable", slog.String("wallet_id", collector.WalletID.String()), slog.String("collector_id", collector.ID.String()))
-	return o.withURLs(collector), nil
+	return o.withURLs(enabled), nil
 }
 
 func (o *Operations) managed(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {

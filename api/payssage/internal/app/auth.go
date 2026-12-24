@@ -30,6 +30,7 @@ func primitives(idx httpserver.Primitives, keys *wallet_keys.Operations, univent
 	apiKey := func(next http.Handler) http.Handler {
 		univents := idx.APIKey(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r = r.WithContext(authz.WithClaimedUser(r.Context(), r.Header.Get("X-Acting-User")))
 			raw := r.Header.Get("X-API-Key")
 			if raw == "" {
 				httpserver.WriteError(w, r, httpserver.ErrMissingAPIKey)

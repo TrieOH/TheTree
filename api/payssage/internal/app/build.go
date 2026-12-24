@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"payssage/internal/apps"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/config"
 	"payssage/internal/events"
 	"payssage/internal/fakes/mercadopago"
 	fakestripe "payssage/internal/fakes/stripe"
+	"payssage/internal/features/audit_log"
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/groups"
 	"payssage/internal/features/intents"
@@ -97,6 +99,8 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	deliveriesRepo := webhook_deliveries.NewRepo(q)
 	eventsRepo := webhook_events.NewRepo(q)
 	az := authz.New(orgsRepo, walletsRepo)
+	auditRepo := audit_log.NewRepo(q)
+	auditLog := &audit.Log{Entries: auditRepo, Jobs: d.Jobs}
 
 	mpLive := mercado_pago_provider.Settings{APIURL: cfg.MpAPIURL, AuthURL: cfg.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
 	mpFake := mercado_pago_provider.Settings{APIURL: sandboxMP.MpAPIURL, AuthURL: sandboxMP.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
@@ -124,12 +128,12 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
 	payments := intents.New(intents.Deps{
 		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Groups: groupsRepo, Wallets: walletsRepo, Apps: providerApps,
-		Sellers: sellersRepo, Authz: az, TestMode: cfg.TestMode, UniventsWalletID: cfg.UniventsWalletID,
-		Tx: d.Tx, Events: emitter, Jobs: d.Jobs, Vault: vault,
+		Sellers: sellersRepo, Authz: az, Tx: d.Tx, Audit: auditLog, TestMode: cfg.TestMode, UniventsWalletID: cfg.UniventsWalletID,
+		Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
 
 	connections := oauth.New(oauth.Deps{
-		Wallets: walletsRepo, OAuth: oauthRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps, Vault: vault, Tx: d.Tx,
+		Wallets: walletsRepo, OAuth: oauthRepo, Sellers: sellersRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Apps: providerApps, Vault: vault,
 		Events: emitter, Payments: payments, UniventsWalletID: cfg.UniventsWalletID,
 	})
 
@@ -147,40 +151,42 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		OAuth:      oauthRepo,
 		Sellers:    sellersRepo,
 		Vault:      vault,
+		Audit:      auditLog,
 		HTTPClient: trusted.NewClient(httpTimeout),
 		Enqueuer:   d.Jobs,
 	}), jobs.Periodic()...)
 
-	keys := wallet_keys.New(wallet_keys.Deps{Keys: wallet_keys.NewRepo(q), Authz: az, Secret: []byte(cfg.EncryptionKey)})
+	keys := wallet_keys.New(wallet_keys.Deps{Keys: wallet_keys.NewRepo(q), Authz: az, Tx: d.Tx, Audit: auditLog, Secret: []byte(cfg.EncryptionKey)})
 	srv := newServer(
+		audit_log.NewHandlers(audit_log.New(audit_log.Deps{Entries: auditRepo, Authz: az})),
 		collectors.NewHandlers(collectors.New(collectors.Deps{
 			Collectors: collectorsRepo, Intents: intentsRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps,
-			Vault: vault, Tx: d.Tx, APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
+			Vault: vault, Tx: d.Tx, Audit: auditLog, APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
 		})),
 		groups.NewHandlers(groups.New(groups.Deps{Groups: groupsRepo, Wallets: walletsRepo, Authz: az})),
 		intents.NewHandlers(payments),
 		notifications.NewHandlers(notifications.New(notifications.Deps{Notifications: notificationsRepo, Authz: az})),
 		oauth.NewHandlers(connections),
 		orgs.NewHandlers(orgs.New(orgs.Deps{
-			Orgs: orgsRepo, Invitations: invitationsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx, Jobs: d.Jobs,
+			Orgs: orgsRepo, Invitations: invitationsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs,
 		})),
 		sellers.NewHandlers(sellers.New(sellers.Deps{
 			Sellers: sellersRepo, Wallets: walletsRepo, Apps: providerApps, Authz: az,
 		})),
 		transfers.NewHandlers(transfers.New(transfers.Deps{
-			Transfers: transfers.NewRepo(q), Orgs: orgsRepo, Authz: az, Jobs: d.Jobs, Tx: d.Tx,
+			Transfers: transfers.NewRepo(q), Orgs: orgsRepo, Authz: az, Jobs: d.Jobs, Tx: d.Tx, Audit: auditLog,
 		})),
 		wallet_keys.NewHandlers(keys),
 		wallets.NewHandlers(wallets.New(wallets.Deps{
-			Wallets: walletsRepo, Orgs: orgsRepo, Apps: providerApps, Authz: az,
+			Wallets: walletsRepo, Orgs: orgsRepo, Apps: providerApps, Authz: az, Tx: d.Tx, Audit: auditLog,
 			Intents: intentsRepo, Sellers: sellersRepo,
 		})),
 		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
-			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Events: emitter,
+			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Events: emitter, Audit: auditLog,
 		})),
 		webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
 			Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			Trusted: trusted, Deliveries: deliveriesRepo, Events: emitter,
+			Trusted: trusted, Deliveries: deliveriesRepo, Events: emitter, Tx: d.Tx, Audit: auditLog,
 		})),
 		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 			Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,

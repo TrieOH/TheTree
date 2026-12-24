@@ -25,6 +25,10 @@ info:
     payments, and see and connect sellers. Refunds are off until an owner
     or admin turns them on for the key.
 
+    When an app acts for one of its own users, it can say so with
+    `X-Acting-User: <your user's ID>`. The audit log keeps it, as what the
+    app claims.
+
     ## Responses
 
     A successful response's body is the operation's payload itself; an
@@ -142,6 +146,9 @@ tags:
 
   - name: orgs
     description: Organization lifecycle and membership
+
+  - name: audit
+    description: Who did what, and when
 
   - name: transfers
     description: Handing things over to someone who has to accept

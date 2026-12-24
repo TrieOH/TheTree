@@ -3,7 +3,6 @@ package wallets
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"payssage/errs"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
@@ -11,6 +10,8 @@ import (
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -20,6 +21,8 @@ type Deps struct {
 	Intents ports.IntentRepo
 	Sellers ports.SellerRepo
 	Authz   *authz.Service
+	Tx      database.TxRunner
+	Audit   *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -59,7 +62,18 @@ func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWall
 		FeeBps:         0,
 	}
 
-	return o.Wallets.Create(ctx, wallet)
+	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: orgID, After: audit.Fields{"name": wallet.Name}}
+	var created *models.Wallet
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		created, err = o.Wallets.Create(ctx, wallet)
+		if err != nil {
+			return err
+		}
+		event.Target, event.WalletID = &created.ID, &created.ID
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return created, err
 }
 
 func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models.Wallet, error) {
@@ -111,12 +125,19 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		return err
 	}
 
-	err = o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
-	if err != nil {
-		return err
+	event := audit.Event{
+		Action: models.AuditWalletSandbox, WalletID: &wallet.ID, Target: &wallet.ID,
+		Before: audit.Fields{"sandbox": wallet.Sandbox}, After: audit.Fields{"sandbox": payload.Sandbox},
 	}
-	audit.Log(ctx, "wallet.sandbox", slog.String("wallet_id", wallet.ID.String()), slog.Bool("from", wallet.Sandbox), slog.Bool("to", payload.Sandbox))
-	return nil
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return err
 }
 
 // PreviewSandboxSwitch says what switching the wallet to its other side would
@@ -171,10 +192,23 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 			return nil, errs.ErrFeeNeedsCollector
 		}
 	}
-	after, err := o.Wallets.UpdateSettings(ctx, payload)
-	if err != nil {
-		return nil, err
+	event := audit.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
+	var after *models.Wallet
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		after, err = o.Wallets.UpdateSettings(ctx, payload)
+		if err != nil {
+			return err
+		}
+		event.After = settingsOf(after)
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return after, err
+}
+
+func settingsOf(w *models.Wallet) audit.Fields {
+	return audit.Fields{
+		"name": w.Name, "fee_bps": w.FeeBps, "refunds_allowed": w.RefundsAllowed, "donations_allowed": w.DonationsAllowed,
+		"notify": w.Notify, "card_attempt_limit": w.CardAttemptLimit, "default_deadline_minutes": w.DefaultDeadlineMinutes,
 	}
-	audit.Log(ctx, "wallet.settings", slog.String("wallet_id", before.ID.String()), slog.Any("from", before), slog.Any("to", after))
-	return after, nil
 }

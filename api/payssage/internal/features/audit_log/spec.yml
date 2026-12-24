@@ -1,0 +1,224 @@
+# The audit_log feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /wallets/{wallet_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listWalletAuditLog
+      summary: See what happened in a wallet
+      description: |
+        Who did what in the wallet, from where, and if it worked. Nobody can
+        change or delete an entry. Important ones are kept for 5 years, and
+        everyday ones for 6 months. For the owner and admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The entries, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /organizations/{organization_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listOrganizationAuditLog
+      summary: See what happened in an organization
+      description: |
+        The same as a wallet's, for the organization and all its wallets.
+        For the owner and admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The entries, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /me/audit-log:
+    get:
+      tags: [audit]
+      operationId: listMyAuditLog
+      summary: See what you did
+      description: |
+        Everything you did in Payssage yourself.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '#/components/parameters/AuditSince'
+        - $ref: '#/components/parameters/AuditUntil'
+        - $ref: '#/components/parameters/AuditCursor'
+        - $ref: '#/components/parameters/AuditLimit'
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: The entries, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+components:
+  parameters:
+    AuditAction:
+      name: action
+      in: query
+      required: false
+      description: Only this action, like `payment.refunded`.
+      schema:
+        type: string
+    AuditTarget:
+      name: target_id
+      in: query
+      required: false
+      description: Only what was done to this, like one payment.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AuditSince:
+      name: since
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    AuditUntil:
+      name: until
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    AuditCursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the page before.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    AuditLimit:
+      name: limit
+      in: query
+      required: false
+      description: How many at most, 50 if left out, and up to 200.
+      schema:
+        type: integer
+
+  schemas:
+    AuditEntry:
+      x-go-type: models.AuditEntry
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [id, occurred_at, action, important, failed, actor_kind, key_name, claimed_user, ip]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        occurred_at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          enum:
+            - payment.created
+            - payment.cancelled
+            - payment.refunded
+            - wallet.created
+            - wallet.settings_changed
+            - wallet.sandbox_switched
+            - wallet_key.created
+            - wallet_key.changed
+            - wallet_key.revoked
+            - collector.created
+            - collector.changed
+            - collector.enabled
+            - seller.connect_started
+            - seller.connected
+            - seller.disconnected
+            - webhook_endpoint.created
+            - webhook_endpoint.changed
+            - webhook_endpoint.secret_replaced
+            - webhook_endpoint.deleted
+            - webhook_endpoint.tested
+            - webhook_delivery.resent
+            - organization.created
+            - organization.offered
+            - organization.transferred
+            - member.invited
+            - member.uninvited
+            - member.joined
+            - member.role_changed
+            - member.removed
+        important:
+          type: boolean
+          description: Important entries are kept for 5 years, the others for 6 months.
+        failed:
+          type: boolean
+        actor_kind:
+          type: string
+          enum: [person, key, payssage]
+        actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The person, or the key.
+        key_name:
+          type: string
+          description: The key's name at the time.
+        claimed_user:
+          type: string
+          description: Who the app said it acted for, in `X-Acting-User`. Nothing proves it.
+        ip:
+          type: string
+          description: Where the call came from. Empty when nobody knows.
+        target_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: What it was done to. The action says what kind of thing it is.
+        wallet_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        before:
+          type: [ object, "null" ]
+          additionalProperties: true
+          description: What changed, as it was.
+        after:
+          type: [ object, "null" ]
+          additionalProperties: true
+          description: What changed, as it is now. A value that is never saved shows as `[redacted]`.
+
+    AuditEntryList:
+      x-go-type: models.AuditEntryList
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.

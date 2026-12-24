@@ -7,6 +7,7 @@ package jobs
 import (
 	"time"
 
+	"payssage/internal/audit"
 	"payssage/internal/features/intents"
 	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
@@ -28,6 +29,7 @@ type Deps struct {
 	Payments   *intents.Operations
 	Sandbox    *sandbox.Store
 	Notifier   *notify.Notifier
+	Audit      *audit.Log
 	Sellers    ports.SellerRepo
 	OAuth      ports.OAuthStateRepo
 	Vault      *seal.Vault
@@ -46,6 +48,8 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, d.Payments.CheckRefund)
 	libjobs.Register(reg, d.Payments.Sweep)
 	libjobs.Register(reg, d.Sandbox.Cleanup)
+	libjobs.Register(reg, d.Audit.Append)
+	libjobs.Register(reg, d.Audit.Cleanup)
 	libjobs.Register(reg, d.Notifier.Wallet)
 	libjobs.Register(reg, d.Notifier.TellPerson)
 	libjobs.Register(reg, d.Notifier.Invite)
@@ -67,6 +71,7 @@ func Periodic() []libjobs.Periodic {
 		{Job: webhooks.RedriveWebhookDeliveriesArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: intents.SweepArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: sandbox.CleanupArgs{}, Every: RedriveInterval, RunOnStart: true},
+		{Job: audit.CleanupArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: sellers.SealArgs{}, Every: RedriveInterval, RunOnStart: true},
 	}
 }

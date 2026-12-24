@@ -36,6 +36,7 @@ type Deps struct {
 	Apps    *apps.Apps
 	Vault   *seal.Vault
 	Tx      database.TxRunner
+	Audit   *audit.Log
 	Events  *events.Emitter
 	// Payments ends what a seller leaves open (intents.Operations).
 	Payments interface {
@@ -78,7 +79,6 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 	if err != nil {
 		return "", err
 	}
-	audit.Log(ctx, "seller.connect", slog.String("wallet_id", seller.WalletID.String()), slog.String("seller_id", seller.ID.String()))
 
 	if seller.WalletID == o.UniventsWalletID {
 		return fmt.Sprintf("%s?credential_id=%s&public_key=%s", oauthState.FinalRedirectURL, seller.ID, seller.PublicKey), nil
@@ -100,6 +100,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 	}
 	var seller *models.Seller
 	var outbox events.Outbox
+	event := audit.Event{Action: models.AuditSellerConnected, WalletID: state.WalletID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if state.SellerID != nil {
 			connection.ID = *state.SellerID
@@ -118,17 +119,24 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 			connection.ID = known // zero makes a new one
 		}
 		saved, err := o.Sellers.Connect(ctx, connection)
-		if err != nil || saved.WalletID == o.UniventsWalletID {
-			seller = saved // Univents only knows the redirect
+		if err != nil {
 			return err
 		}
-		seller = saved
+		seller, event.Target = saved, &saved.ID
+		if saved.WalletID == o.UniventsWalletID {
+			return o.Audit.Record(ctx, event) // Univents only knows the redirect
+		}
 		what := "connected"
 		if !saved.Ready {
 			what = "signing_up"
 		}
-		return o.Events.Save(ctx, &outbox, events.Seller(what, saved, state.Reference))
+		err = o.Events.Save(ctx, &outbox, events.Seller(what, saved, state.Reference))
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -214,6 +222,8 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 	if err != nil {
 		return "", err
 	}
+	// The browser that comes back says nothing about who asked for this.
+	o.Audit.Observe(ctx, audit.Event{Action: models.AuditSellerConnecting, WalletID: &wallet.ID, Target: payload.SellerID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}})
 	return page, nil
 }
 
@@ -319,18 +329,13 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 	if err != nil || !seller.Linked() {
 		return err
 	}
-	err = o.disconnect(ctx, seller, func() error {
+	return o.disconnect(ctx, seller, func() error {
 		provider, err := o.Apps.Provider(app)
 		if err != nil {
 			return err
 		}
 		return provider.Disconnect(ctx, seller)
 	})
-	if err != nil {
-		return err
-	}
-	audit.Log(ctx, "seller.disconnect", slog.String("wallet_id", seller.WalletID.String()), slog.String("seller_id", seller.ID.String()))
-	return nil
 }
 
 // AccountGone is the provider telling that an account disconnected from an app
@@ -360,15 +365,24 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 		telemetry.Log().ErrorContext(ctx, "seller not disconnected at the provider", slog.String("seller_id", seller.ID.String()), telemetry.Err(failed))
 	}
 	var outbox events.Outbox
+	event := audit.Event{Action: models.AuditSellerDisconnected, WalletID: &seller.WalletID, Target: &seller.ID, After: audit.Fields{"provider": seller.Provider, "sandbox": seller.Sandbox}}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := o.Sellers.Revoke(ctx, seller.ID, seller.App())
-		if err != nil || seller.WalletID == o.UniventsWalletID {
+		if err != nil {
 			return err
+		}
+		if seller.WalletID == o.UniventsWalletID {
+			return o.Audit.Record(ctx, event)
 		}
 		gone := *seller
 		gone.Connected = false
-		return o.Events.Save(ctx, &outbox, events.Seller("disconnected", &gone, ""))
+		err = o.Events.Save(ctx, &outbox, events.Seller("disconnected", &gone, ""))
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
 	})
+	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return err
 	}

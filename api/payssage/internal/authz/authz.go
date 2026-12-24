@@ -26,7 +26,31 @@ func New(orgs ports.OrganizationRepo, wallets ports.WalletRepo) *Service {
 type (
 	keyCtx         struct{}
 	univentsKeyCtx struct{}
+	claimedUserCtx struct{}
 )
+
+// WithClaimedUser keeps the user an app says it acts for.
+func WithClaimedUser(ctx context.Context, user string) context.Context {
+	return context.WithValue(ctx, claimedUserCtx{}, user)
+}
+
+// Actor is who is acting. None of them means Payssage itself.
+type Actor struct {
+	Key         *models.WalletKey
+	Person      *uuid.UUID
+	Univents    bool // Person is Univents' IdentityX key
+	ClaimedUser string
+}
+
+func Who(ctx context.Context) Actor {
+	who := Actor{Key: Key(ctx), Univents: ctx.Value(univentsKeyCtx{}) != nil}
+	who.ClaimedUser, _ = ctx.Value(claimedUserCtx{}).(string)
+	ident, err := idx.RequireIdentity(ctx)
+	if err == nil {
+		who.Person = &ident.Sub.ID
+	}
+	return who
+}
 
 // WithUniventsKey says the caller is Univents' IdentityX key, and not a person,
 // until its rework.

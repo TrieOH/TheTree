@@ -2,6 +2,7 @@ package webhook_deliveries
 
 import (
 	"context"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/models"
@@ -16,6 +17,7 @@ type Deps struct {
 	Orgs       ports.OrganizationRepo
 	Authz      *authz.Service
 	Events     *events.Emitter
+	Audit      *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -73,5 +75,6 @@ func (o *Operations) ResendWebhookDelivery(ctx context.Context, deliveryID uuid.
 		return nil, err
 	}
 	o.Events.Send(ctx, events.Waiting([]models.WebhookDelivery{*reset}))
+	o.Audit.Observe(ctx, audit.Event{Action: models.AuditDeliveryResent, WalletID: &endpoint.WalletID, Target: &deliveryID})
 	return reset, nil
 }
