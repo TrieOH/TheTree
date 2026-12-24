@@ -101,11 +101,11 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 		return fresh, err
 	}
 	for stored := seller; ; {
-		swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, p.sandbox, stored.Credentials, sealed)
+		swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, p.app.AppKey, stored.Credentials, sealed)
 		if err != nil || swapped {
 			return fresh, err
 		}
-		stored, err = p.sellers.GetByID(ctx, seller.ID, p.sandbox)
+		stored, err = p.sellers.GetByID(ctx, seller.ID, p.app.AppKey)
 		if err != nil {
 			return fresh, err
 		}
@@ -120,7 +120,7 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 }
 
 func (p *Provider) currentCreds(ctx context.Context, seller *models.Seller) (models.MercadoPagoCredentials, error) {
-	reread, err := p.sellers.GetByID(ctx, seller.ID, p.sandbox)
+	reread, err := p.sellers.GetByID(ctx, seller.ID, p.app.AppKey)
 	if err != nil {
 		return models.MercadoPagoCredentials{}, err
 	}
@@ -144,13 +144,13 @@ func (p *Provider) refreshToken(ctx context.Context, creds models.MercadoPagoCre
 		SetContext(ctx).
 		SetBody(map[string]any{
 			"grant_type":    "refresh_token",
-			"client_id":     p.cfg.MpClientID,
-			"client_secret": p.cfg.MpClientSecret,
+			"client_id":     p.app.ClientID,
+			"client_secret": p.app.ClientSecret,
 			"refresh_token": creds.RefreshToken,
 		}).
 		SetResult(&result).
 		SetResultError(&result).
-		Post(p.cfg.MpAPIURL + "/oauth/token")
+		Post(p.APIURL + "/oauth/token")
 	if err != nil {
 		return creds, fmt.Errorf("%w: mercadopago token refresh request: %w", errs.ErrProviderRequestFailed, err)
 	}

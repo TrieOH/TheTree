@@ -3,15 +3,6 @@
 # them into internal/problems and bundles them into api-spec.gen.yml.
 components:
   schemas:
-    NotResourceOwner:
-      x-problem:
-        slug: not-resource-owner
-        status: 403
-        title: Not Resource Owner
-        description: "Insufficient permissions."
-        error: ErrNotResourceOwner
-        detail: "this resource belongs to someone else's personal account, and only its owner may change it"
-
     NoPaymentAtProvider:
       x-problem:
         slug: no-payment-at-provider
@@ -208,12 +199,28 @@ components:
       required: [seller_id]
       properties:
         seller_id: { type: string, format: uuid, description: "The seller." }
+    CollectorNeeded:
+      x-problem:
+        slug: collector-needed
+        status: 409
+        title: Collector Needed
+        description: "The wallet has no collector, and there is no shared app to use."
+        error: ErrCollectorNeeded
+        detail: "this wallet has no provider app to sell through; add a collector to it first"
+    FeeNeedsCollector:
+      x-problem:
+        slug: fee-needs-collector
+        status: 409
+        title: Fee Needs Collector
+        description: "A wallet without its own collector can't have a fee."
+        error: ErrFeeNeedsCollector
+        detail: "the provider pays the fee to the owner of the app, so this wallet needs its own collector first; without one it can sell with its fee at 0"
     SellerNotConnected:
       x-problem:
         slug: seller-not-connected
         status: 409
         title: Seller Not Connected
-        description: "The seller has no connection on the side the wallet is on: real, or sandbox."
+        description: "The seller has no connection to the app the wallet uses, on the side it is on: real, or sandbox."
         error: SellerNotConnectedError
         detail: 'seller {seller_id} has no connection for a wallet with sandbox = {sandbox}; connect it first, with its seller_id'
       type: object
@@ -365,24 +372,6 @@ components:
         error: ErrOrgSlugTaken
         constraints: [uniq_organizations_slug]
         detail: "another organization already uses this slug, and slugs are unique; choose a different slug"
-    OrgCollectorConnected:
-      x-problem:
-        slug: org-collector-connected
-        status: 409
-        title: Org Collector Connected
-        description: "This collector is already connected to this organization."
-        error: ErrOrgCollectorConnected
-        constraints: [uniq_collectors_org_active]
-        detail: "this provider account is already connected to the organization as a collector; use the existing collector"
-    PersonalCollectorConnected:
-      x-problem:
-        slug: personal-collector-connected
-        status: 409
-        title: Personal Collector Connected
-        description: "This collector is already connected to your account."
-        error: ErrPersonalCollectorConnected
-        constraints: [uniq_collectors_personal_active]
-        detail: "this provider account is already connected to your account as a collector; use the existing collector"
     SellerConnected:
       x-problem:
         slug: seller-connected
@@ -390,7 +379,7 @@ components:
         title: Seller Connected
         description: "This seller is already connected to this wallet."
         error: ErrSellerConnected
-        constraints: [uniq_sellers_active]
+        constraints: [uniq_sellers_active, uniq_seller_connections_app]
         detail: "this provider account is already connected to the wallet as a seller; use the existing seller"
 
     # providerStatus answers a provider's own error by what the provider said:

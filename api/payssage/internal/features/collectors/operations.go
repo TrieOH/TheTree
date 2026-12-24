@@ -2,68 +2,189 @@ package collectors
 
 import (
 	"context"
+	"log/slog"
 	"payssage/errs"
+	"payssage/internal/apps"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
+	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
 	Collectors ports.CollectorRepo
-	Orgs       ports.OrganizationRepo
+	Intents    ports.IntentRepo
+	Sellers    ports.SellerRepo
 	Authz      *authz.Service
+	Apps       *apps.Apps
+	Vault      *seal.Vault
+	Tx         database.TxRunner
+	// APIURL is where providers send webhooks, and RedirectURLs where they
+	// send a seller back to, by provider.
+	APIURL       string
+	RedirectURLs map[string]string
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) GetCollector(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {
-	ident, err := o.Authz.Person(ctx)
+// CreateCollector saves a client's own provider app, once the provider says
+// its credentials are right. The wallet's first one is turned on.
+func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollectorInput) (*models.Collector, error) {
+	_, err := o.Authz.Wallet(ctx, in.WalletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
+	collector := models.Collector{WalletID: in.WalletID, Provider: in.Provider, Name: in.Name, ClientID: in.ClientID}
+	secrets := models.CollectorSecrets{ClientSecret: in.ClientSecret, WebhookSecret: in.WebhookSecret}
+	err = o.seal(ctx, &collector, secrets)
+	if err != nil {
+		return nil, err
+	}
+	var saved *models.Collector
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		existing, err := o.Collectors.ListByWallet(ctx, in.WalletID)
+		if err != nil {
+			return err
+		}
+		saved, err = o.Collectors.Create(ctx, collector)
+		if err != nil || len(existing) > 0 {
+			return err
+		}
+		saved, err = o.Collectors.Enable(ctx, *saved)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	audit.Log(ctx, "collector.create", slog.String("wallet_id", in.WalletID.String()), slog.String("collector_id", saved.ID.String()))
+	return o.withURLs(saved), nil
+}
 
+// seal checks the app at the provider and encrypts its secrets.
+func (o *Operations) seal(ctx context.Context, collector *models.Collector, secrets models.CollectorSecrets) error {
+	provider, err := o.Apps.Provider(models.ProviderApp{Provider: collector.Provider, ClientID: collector.ClientID, CollectorSecrets: secrets})
+	if err != nil {
+		return err
+	}
+	err = provider.CheckApp(ctx)
+	if err != nil {
+		return err
+	}
+	collector.Secrets, err = o.Vault.Seal(secrets)
+	return err
+}
+
+func (o *Operations) ListCollectors(ctx context.Context, walletID uuid.UUID) ([]models.Collector, error) {
+	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	list, err := o.Collectors.ListByWallet(ctx, walletID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		o.withURLs(&list[i])
+	}
+	return list, nil
+}
+
+// UpdateCollector renames a collector or replaces its secrets. Its sellers
+// stay connected, because the app is the same.
+func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollectorInput) (*models.Collector, error) {
+	collector, err := o.managed(ctx, in.CollectorID)
+	if err != nil {
+		return nil, err
+	}
+	if in.Name != nil {
+		collector.Name = *in.Name
+	}
+	if in.ClientSecret != nil || in.WebhookSecret != nil {
+		var secrets models.CollectorSecrets
+		err = o.Vault.Open(collector.Secrets, &secrets)
+		if err != nil {
+			return nil, err
+		}
+		if in.ClientSecret != nil {
+			secrets.ClientSecret = *in.ClientSecret
+		}
+		if in.WebhookSecret != nil {
+			secrets.WebhookSecret = *in.WebhookSecret
+		}
+		err = o.seal(ctx, collector, secrets)
+		if err != nil {
+			return nil, err
+		}
+	}
+	saved, err := o.Collectors.Update(ctx, *collector)
+	if err != nil {
+		return nil, err
+	}
+	audit.Log(ctx, "collector.update", slog.String("wallet_id", saved.WalletID.String()), slog.String("collector_id", saved.ID.String()))
+	return o.withURLs(saved), nil
+}
+
+// PreviewCollector says who has to connect again if this collector is turned
+// on, before anyone does it.
+func (o *Operations) PreviewCollector(ctx context.Context, collectorID uuid.UUID) (*models.CollectorSwitch, error) {
+	collector, err := o.managed(ctx, collectorID)
+	if err != nil {
+		return nil, err
+	}
+	open, err := o.Intents.CountOpen(ctx, collector.WalletID)
+	if err != nil {
+		return nil, err
+	}
+	sellers, err := o.Sellers.ListByWallet(ctx, collector.WalletID, models.AppKey{CollectorID: &collector.ID})
+	if err != nil {
+		return nil, err
+	}
+	preview := models.CollectorSwitch{OpenPayments: open, SellersToReconnect: []uuid.UUID{}}
+	for _, seller := range sellers {
+		if !seller.Connected {
+			preview.SellersToReconnect = append(preview.SellersToReconnect, seller.ID)
+		}
+	}
+	return &preview, nil
+}
+
+// EnableCollector makes new payments go through this collector. Payments
+// already made finish, and are refunded, through the one they started with.
+func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {
+	collector, err := o.managed(ctx, collectorID)
+	if err != nil {
+		return nil, err
+	}
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		collector, err = o.Collectors.Enable(ctx, *collector)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	audit.Log(ctx, "collector.enable", slog.String("wallet_id", collector.WalletID.String()), slog.String("collector_id", collector.ID.String()))
+	return o.withURLs(collector), nil
+}
+
+func (o *Operations) managed(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {
 	collector, err := o.Collectors.GetByID(ctx, collectorID)
 	if err != nil {
 		return nil, err
 	}
-
-	if collector.OrganizationID != nil {
-		_, err = o.Authz.Org(ctx, *collector.OrganizationID, models.OrganizationRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return collector, nil
+	_, err = o.Authz.Wallet(ctx, collector.WalletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, errs.ErrCollectorNotFound // someone else's answers like a missing one
 	}
-
-	if collector.OwnerID != ident.Sub.ID {
-		return nil, errs.ErrNotResourceOwner
-	}
-
 	return collector, nil
 }
 
-// ListCollectors lists an organization's collectors when organizationID is set,
-// and otherwise the caller's own.
-func (o *Operations) ListCollectors(ctx context.Context, organizationID *uuid.UUID) ([]models.Collector, error) {
-	if organizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *organizationID)
-		if err != nil {
-			return nil, err
-		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return o.Collectors.ListByOrg(ctx, org.ID)
-	}
-
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.Collectors.ListByOwner(ctx, ident.Sub.ID)
+func (o *Operations) withURLs(c *models.Collector) *models.Collector {
+	c.RedirectURL, c.WebhookURL = o.RedirectURLs[c.Provider], o.APIURL+"/webhooks/collectors/"+c.ID.String()
+	return c
 }

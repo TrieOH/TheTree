@@ -50,8 +50,8 @@ type WebhookDelivery struct {
 }
 
 type ReceiveWebhookInput struct {
-	Provider string
-	Sandbox  bool
+	App      AppKey
+	Provider string // named by the address, for our own app
 	Request  *http.Request
 	RawBody  []byte
 }

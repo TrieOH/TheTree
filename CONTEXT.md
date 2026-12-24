@@ -108,10 +108,10 @@ Univents never reads IdentityX profiles. The apps fetch names and pictures from 
 ## Payssage
 
 **Wallet**:
-What owns payments: its intents, sellers and webhooks hang off it. Univents uses one wallet for every event, with a 5% fee.
+What owns payments: its intents, sellers and webhooks hang off it. Univents uses one wallet for every event, with a 5% fee. A wallet without a collector sells through our app, with no fee.
 
 **Collector**:
-The wallet's own provider account, like a MercadoPago account. It receives the wallet's fee.
+A client's own app at a provider, like a MercadoPago app, saved on a wallet. The provider pays the wallet's cut to the app's owner, so sellers connect through it. A wallet can have several, with one on.
 
 **Seller**:
 A provider account a payment is split to, connected to a wallet through the provider's login. Each Univents event has its own seller.

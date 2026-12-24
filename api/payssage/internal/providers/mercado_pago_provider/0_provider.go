@@ -1,44 +1,75 @@
 package mercado_pago_provider
 
 import (
-	"errors"
-	"payssage/internal/config"
+	"context"
+	"fmt"
+	"net/http"
+	"payssage/errs"
 	"payssage/internal/seal"
+	"payssage/models"
 	"payssage/ports"
-
-	"github.com/TrieOH/ts/kit/errx"
 
 	"resty.dev/v3"
 )
 
-var _ ports.PaymentAbstractionLayer = (*Provider)(nil)
+var _ ports.Provider = (*Provider)(nil)
 
+// Settings are MercadoPago's addresses, and where a seller comes back to.
+type Settings struct {
+	APIURL      string
+	AuthURL     string
+	RedirectURL string
+}
+
+// Provider is one app on MercadoPago. It only sees the sellers and payments
+// of that app.
 type Provider struct {
-	cfg        config.MercadoPagoConfig
+	Settings
+
+	app        models.ProviderApp
 	intents    ports.IntentRepo
 	sellers    ports.SellerRepo
 	httpClient *resty.Client
 	vault      *seal.Vault
-	sandbox    bool // which side of the sellers and payments it works on
 }
 
 func NewProvider(
-	cfg config.MercadoPagoConfig,
+	settings Settings,
+	app models.ProviderApp,
 	intents ports.IntentRepo,
 	sellers ports.SellerRepo,
 	httpClient *resty.Client,
 	vault *seal.Vault,
-	sandbox bool,
 ) *Provider {
-	if cfg.MpAccessToken == "" {
-		errx.Exit(errors.New("missing mercado pago access token"), "error creating mercado pago provider")
-	}
 	return &Provider{
-		cfg:        cfg,
+		Settings:   settings,
+		app:        app,
 		intents:    intents,
 		sellers:    sellers,
 		httpClient: httpClient,
 		vault:      vault,
-		sandbox:    sandbox,
 	}
+}
+
+// CheckApp signs in as the app itself, which only works with the right ID and
+// secret.
+func (p *Provider) CheckApp(ctx context.Context) error {
+	var mpErr map[string]any
+	resp, err := p.httpClient.R().
+		SetContext(ctx).
+		SetBody(map[string]any{
+			"grant_type": "client_credentials", "client_id": p.app.ClientID, "client_secret": p.app.ClientSecret,
+		}).
+		SetResultError(&mpErr).
+		Post(p.APIURL + "/oauth/token")
+	if err != nil {
+		return fmt.Errorf("%w: mercadopago check app request: %w", errs.ErrProviderRequestFailed, err)
+	}
+	if resp.StatusCode() >= http.StatusInternalServerError {
+		return mapMPError(ctx, "check app", resp.StatusCode(), resp.ResultError())
+	}
+	if resp.IsStatusFailure() {
+		return errs.ErrCollectorCredentials
+	}
+	return nil
 }

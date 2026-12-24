@@ -2,6 +2,9 @@ package sellers
 
 import (
 	"context"
+	"errors"
+	"payssage/errs"
+	"payssage/internal/apps"
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
@@ -11,7 +14,7 @@ import (
 type Deps struct {
 	Sellers ports.SellerRepo
 	Wallets ports.WalletRepo
-	Orgs    ports.OrganizationRepo
+	Apps    *apps.Apps
 	Authz   *authz.Service
 }
 
@@ -30,5 +33,9 @@ func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID) 
 		return nil, err
 	}
 
-	return o.Sellers.ListByWallet(ctx, wallet.ID, wallet.Sandbox)
+	app, _, err := o.Apps.ForWallet(ctx, wallet)
+	if err != nil && !errors.Is(err, errs.ErrCollectorNeeded) {
+		return nil, err
+	}
+	return o.Sellers.ListByWallet(ctx, wallet.ID, app.AppKey)
 }

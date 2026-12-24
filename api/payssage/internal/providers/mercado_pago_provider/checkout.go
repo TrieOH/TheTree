@@ -14,7 +14,7 @@ import (
 )
 
 func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, charge *models.Charge) error {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
 	if err != nil {
 		return fmt.Errorf("resolve seller: %w", err)
 	}
@@ -42,7 +42,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, charge *
 	var mpErr map[string]any
 
 	resp, err := p.postIdempotent(ctx, accessToken, checkoutIdempotencyKey(intent.ID.String()),
-		p.cfg.MpAPIURL+"/v1/payments", headers, body, &mpResp, &mpErr)
+		p.APIURL+"/v1/payments", headers, body, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago create payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

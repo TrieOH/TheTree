@@ -29,7 +29,7 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 
 	account := w.mp.Approve(9000000002)
 	var pair map[string]any
-	w.exchange(account, &pair)
+	w.exchange("client-"+s.wallet, account, &pair)
 	plain := `{"access_token":"` + pair["access_token"].(string) + `","refresh_token":"` + pair["refresh_token"].(string) + `","expires_at":"2099-01-01T00:00:00Z"}`
 	_, err := w.pool.Exec(t.Context(), `UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, s.seller, plain)
 	if err != nil {
@@ -48,10 +48,10 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 }
 
 // exchange trades a code at the fake, as if Payssage weren't there.
-func (w *world) exchange(code string, pair any) {
+func (w *world) exchange(clientID, code string, pair any) {
 	w.t.Helper()
 	direct := &world{t: w.t, handler: w.mp}
 	direct.send("POST", "/oauth/token", object{
-		"client_id": "app", "client_secret": "app-secret", "grant_type": "authorization_code", "code": code,
+		"client_id": clientID, "client_secret": "secret-of-" + clientID, "grant_type": "authorization_code", "code": code,
 	}, http.Header{}).into(http.StatusOK, pair)
 }

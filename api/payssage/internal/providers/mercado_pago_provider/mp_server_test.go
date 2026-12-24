@@ -11,7 +11,6 @@ import (
 	"uuid"
 
 	"payssage/errs"
-	"payssage/internal/config"
 	"payssage/models"
 	"payssage/ports"
 
@@ -150,7 +149,8 @@ func newProvider(t *testing.T, mp *mpServer, d deps) *Provider {
 		d.sellers = mock.Mock[ports.SellerRepo](ctrl)
 	}
 	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN", MpClientID: "cid", MpClientSecret: "csecret", MpAPIURL: mp.url},
+		APIURL:     mp.url,
+		app:        models.ProviderApp{ClientID: "cid", CollectorSecrets: models.CollectorSecrets{ClientSecret: "csecret"}},
 		intents:    d.intents,
 		sellers:    d.sellers,
 		httpClient: resty.New(),
@@ -163,10 +163,10 @@ func sellerRepo(t *testing.T, seller *models.Seller) ports.SellerRepo {
 	t.Helper()
 	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
 	if seller == nil {
-		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[bool]())).
+		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.AppKey]())).
 			ThenReturn(nil, &database.NotFoundError{Named: errs.ErrSellerNotFound})
 		return sellers
 	}
-	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[bool]())).ThenReturn(seller, nil)
+	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey]())).ThenReturn(seller, nil)
 	return sellers
 }

@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"payssage/errs"
+	"payssage/internal/apps"
 	"payssage/internal/authz"
 	"payssage/internal/events"
-	"payssage/internal/providers"
 	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
@@ -22,15 +22,14 @@ import (
 )
 
 type Deps struct {
-	Intents    ports.IntentRepo
-	Refunds    ports.RefundRepo
-	Wallets    ports.WalletRepo
-	Orgs       ports.OrganizationRepo
-	Collectors ports.CollectorRepo
-	Sellers    ports.SellerRepo
-	Authz      *authz.Service
-	Registry   providers.PaymentProviders
-	TestMode   bool
+	Intents  ports.IntentRepo
+	Refunds  ports.RefundRepo
+	Wallets  ports.WalletRepo
+	Orgs     ports.OrganizationRepo
+	Sellers  ports.SellerRepo
+	Authz    *authz.Service
+	Apps     *apps.Apps
+	TestMode bool
 	// UniventsWalletID gets the events Univents knows, until its rework.
 	UniventsWalletID uuid.UUID
 	Tx               database.TxRunner
@@ -86,18 +85,14 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 	return o.Settle(ctx, intent, nil)
 }
 
-// provider is the one the payment was made with, on the side it was made on,
-// whatever side the wallet is on now.
+// provider is the app the payment was made through, whatever the wallet uses
+// now.
 func (o *Operations) provider(ctx context.Context, intent *models.Intent) (ports.PaymentAbstractionLayer, error) { //nolint:ireturn // the registry's
-	name, err := providers.FromString(ctx, intent.Provider)
+	app, err := o.Apps.ForPayment(ctx, intent)
 	if err != nil {
 		return nil, err
 	}
-	provider, ok := o.Registry.Payments[providers.Side{Name: name, Sandbox: intent.Sandbox}]
-	if !ok {
-		return nil, errs.ErrProviderNotImplemented
-	}
-	return provider, nil
+	return o.Apps.Provider(app)
 }
 
 func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
@@ -135,32 +130,26 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, err
 	}
 
-	seller, err := o.Sellers.GetByID(ctx, payload.SellerID, wallet.Sandbox)
+	app, own, err := o.Apps.ForWallet(ctx, wallet)
+	if err != nil {
+		return nil, err
+	}
+	if !own && wallet.FeeBps > 0 {
+		return nil, errs.ErrFeeNeedsCollector
+	}
+	seller, err := o.Sellers.GetByID(ctx, payload.SellerID, app.AppKey)
 	if err != nil {
 		return nil, err
 	}
 	if seller.WalletID != wallet.ID {
 		return nil, errs.ErrSellerNotInWallet
 	}
-	if !seller.Connected() {
-		// Never the other side: that would charge for real in sandbox, or
-		// hand out an order nobody paid.
+	if !seller.Connected {
+		// Never through another app or the other side: that would charge for
+		// real in sandbox, or pay the cut to someone else.
 		return nil, &errs.SellerNotConnectedError{SellerID: seller.ID, Sandbox: wallet.Sandbox}
 	}
-
-	var collectorID *uuid.UUID
-	if wallet.CollectorID != nil {
-		collector, err := o.Collectors.GetByID(ctx, *wallet.CollectorID)
-		if err != nil {
-			return nil, err
-		}
-		if collector.Provider != seller.Provider {
-			return nil, errors.New("seller and collector providers do not match")
-		}
-		collectorID = &collector.ID
-	}
-
-	provider, err := o.provider(ctx, &models.Intent{Provider: seller.Provider, Sandbox: wallet.Sandbox})
+	provider, err := o.Apps.Provider(app)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +163,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		ID:            uuid.NewV7(),
 		WalletID:      wallet.ID,
 		SellerID:      seller.ID,
-		CollectorID:   collectorID,
+		CollectorID:   app.CollectorID,
 		AmountCents:   payload.AmountCents,
 		Currency:      payload.Currency,
 		Sandbox:       wallet.Sandbox,

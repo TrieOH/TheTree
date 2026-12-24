@@ -1,31 +1,32 @@
 -- name: CreateCollector :one
-INSERT INTO collectors (owner_id, organization_id, provider, provider_user_id, credentials)
-VALUES (@owner_id, @organization_id, @provider, @provider_user_id, @credentials)
+INSERT INTO collectors (wallet_id, provider, name, client_id, secrets)
+VALUES (@wallet_id, @provider, @name, @client_id, @secrets)
 RETURNING *;
 
 -- name: GetCollectorByID :one
-SELECT *
-FROM collectors
-WHERE id = @id;
+SELECT * FROM collectors WHERE id = @id;
 
--- name: ListCollectors :many
-SELECT *
-FROM collectors;
+-- name: GetEnabledCollector :one
+SELECT * FROM collectors WHERE wallet_id = @wallet_id AND enabled;
 
--- name: ListCollectorsByOwner :many
-SELECT *
-FROM collectors
-WHERE owner_id = @owner_id
-  AND organization_id IS NULL;
+-- name: ListCollectorsByWallet :many
+SELECT * FROM collectors WHERE wallet_id = @wallet_id ORDER BY created_at;
 
--- name: ListCollectorsByOrg :many
-SELECT *
-FROM collectors
-WHERE organization_id = @organization_id;
-
--- name: RevokeCollector :exec
+-- name: UpdateCollector :one
 UPDATE collectors
-SET revoked_at = NOW(),
-    credentials = '{}'
+SET name = @name, secrets = @secrets
 WHERE id = @id
-  AND revoked_at IS NULL;
+RETURNING *;
+
+-- name: DisableCollectors :exec
+UPDATE collectors SET enabled = false WHERE wallet_id = @wallet_id AND enabled;
+
+-- name: EnableCollector :one
+UPDATE collectors SET enabled = true WHERE id = @id RETURNING *;
+
+-- name: AdoptSellerConnections :exec
+-- Everyone who connected through our app, back when it was a setting.
+UPDATE seller_connections SET collector_id = @collector_id WHERE NOT sandbox AND collector_id IS NULL;
+
+-- name: AdoptIntents :exec
+UPDATE intents SET collector_id = @collector_id WHERE NOT sandbox AND collector_id IS NULL;

@@ -35,21 +35,9 @@ func mapWallet(src sqlc.Wallet) models.Wallet {
 		Name:                   src.Name,
 		Sandbox:                src.Sandbox,
 		FeeBps:                 src.FeeBps,
-		CollectorID:            src.CollectorID,
 		CreatedAt:              src.CreatedAt,
 		DefaultDeadlineMinutes: src.DefaultDeadlineMinutes,
 	}
-}
-
-func (repo *Repo) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) (bool, error) {
-	n, err := repo.db(ctx).BindCollector(ctx, sqlc.BindCollectorParams{
-		ID:          walletID,
-		CollectorID: &collectorID,
-	})
-	if err != nil {
-		return false, repo.dbe(err)
-	}
-	return n == 1, nil
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Wallet) (*models.Wallet, error) {
@@ -119,8 +107,4 @@ func (repo *Repo) SetSandboxState(ctx context.Context, walletID uuid.UUID, state
 		ID:      walletID,
 	})
 	return repo.dbe(err)
-}
-
-func (repo *Repo) UnbindCollector(ctx context.Context, walletID uuid.UUID) error {
-	return repo.dbe(repo.db(ctx).UnbindCollector(ctx, walletID))
 }

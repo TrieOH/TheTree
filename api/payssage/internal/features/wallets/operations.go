@@ -2,8 +2,10 @@ package wallets
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"payssage/errs"
+	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/models"
@@ -12,73 +14,17 @@ import (
 )
 
 type Deps struct {
-	Wallets    ports.WalletRepo
-	Orgs       ports.OrganizationRepo
-	Collectors ports.CollectorRepo
-	Intents    ports.IntentRepo
-	Sellers    ports.SellerRepo
-	Authz      *authz.Service
+	Wallets ports.WalletRepo
+	Orgs    ports.OrganizationRepo
+	Apps    *apps.Apps
+	Intents ports.IntentRepo
+	Sellers ports.SellerRepo
+	Authz   *authz.Service
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
-
-func (o *Operations) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) error {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return err
-	}
-
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
-	if err != nil {
-		return err
-	}
-
-	if wallet.OrganizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *wallet.OrganizationID)
-		if err != nil {
-			return err
-		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
-		if err != nil {
-			return err
-		}
-	} else if wallet.OwnerID != ident.Sub.ID {
-		return errs.ErrNotResourceOwner
-	}
-
-	collector, err := o.Collectors.GetByID(ctx, collectorID)
-	if err != nil {
-		return err
-	}
-	// Someone else's collector answers like a missing one, so its ID can't be
-	// checked for.
-	if !sameAccount(wallet, collector) {
-		return errs.ErrCollectorNotFound
-	}
-	if collector.RevokedAt != nil {
-		return errs.ErrCollectorRevoked
-	}
-
-	bound, err := o.Wallets.BindCollector(ctx, walletID, collectorID)
-	if err != nil {
-		return err
-	}
-	if !bound {
-		return errs.ErrWalletHasCollector
-	}
-	return nil
-}
-
-// sameAccount reports whether a wallet and a collector belong to the same
-// organization, or are both personal ones of the same person.
-func sameAccount(wallet *models.Wallet, collector *models.Collector) bool {
-	if wallet.OrganizationID == nil || collector.OrganizationID == nil {
-		return wallet.OrganizationID == nil && collector.OrganizationID == nil && wallet.OwnerID == collector.OwnerID
-	}
-	return *wallet.OrganizationID == *collector.OrganizationID
-}
 
 func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
 	ident, err := o.Authz.Person(ctx)
@@ -164,6 +110,14 @@ func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSI
 		return err
 	}
 
+	if payload.FeeBps > 0 {
+		live := *wallet
+		live.Sandbox = false
+		_, own, err := o.Apps.ForWallet(ctx, &live)
+		if err != nil || !own {
+			return errs.ErrFeeNeedsCollector
+		}
+	}
 	err = o.Wallets.SetFeeBPS(ctx, wallet.ID, payload.FeeBps)
 	if err != nil {
 		return err
@@ -206,13 +160,19 @@ func (o *Operations) PreviewSandboxSwitch(ctx context.Context, walletID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	sellers, err := o.Sellers.ListByWallet(ctx, walletID, !wallet.Sandbox)
+	other := *wallet
+	other.Sandbox = !wallet.Sandbox
+	app, _, err := o.Apps.ForWallet(ctx, &other)
+	if err != nil && !errors.Is(err, errs.ErrCollectorNeeded) {
+		return nil, err
+	}
+	sellers, err := o.Sellers.ListByWallet(ctx, walletID, app.AppKey)
 	if err != nil {
 		return nil, err
 	}
 	preview := models.SandboxSwitch{Sandbox: !wallet.Sandbox, ChargesForReal: wallet.Sandbox, OpenPayments: open, SellersNotConnected: []uuid.UUID{}}
 	for _, seller := range sellers {
-		if !seller.Connected() {
+		if !seller.Connected {
 			preview.SellersNotConnected = append(preview.SellersNotConnected, seller.ID)
 		}
 	}
@@ -233,31 +193,4 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 		minutes = nil
 	}
 	return o.Wallets.SetDefaultDeadline(ctx, payload.WalletID, minutes)
-}
-
-func (o *Operations) UnbindCollector(ctx context.Context, walletID uuid.UUID) error {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return err
-	}
-
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
-	if err != nil {
-		return err
-	}
-
-	if wallet.OrganizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *wallet.OrganizationID)
-		if err != nil {
-			return err
-		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
-		if err != nil {
-			return err
-		}
-	} else if wallet.OwnerID != ident.Sub.ID {
-		return errs.ErrNotResourceOwner
-	}
-
-	return o.Wallets.UnbindCollector(ctx, walletID)
 }

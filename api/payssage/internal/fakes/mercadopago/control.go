@@ -165,9 +165,10 @@ type Webhook struct {
 }
 
 func (s *Server) notify(a *Account, p *payment, action string) {
+	app := s.appNamed(p.App)
 	id, requestID := strconv.FormatInt(p.ID, 10), uuid.New().String()
 	ts := strconv.FormatInt(s.Now().Unix(), 10)
-	mac := hmac.New(sha256.New, []byte(s.app.WebhookSecret))
+	mac := hmac.New(sha256.New, []byte(app.WebhookSecret))
 	_, _ = fmt.Fprintf(mac, "id:%s;request-id:%s;ts:%s;", id, requestID, ts)
 	body, _ := json.Marshal(map[string]any{
 		"action": action, "api_version": "v1", "type": "payment", "live_mode": true, "id": newID(),
@@ -177,7 +178,7 @@ func (s *Server) notify(a *Account, p *payment, action string) {
 	header.Set("Content-Type", "application/json")
 	header.Set("X-Request-Id", requestID)
 	header.Set("X-Signature", "ts="+ts+",v1="+hex.EncodeToString(mac.Sum(nil)))
-	a.hooks = append(a.hooks, Webhook{URL: s.app.WebhookURL + "?data.id=" + id + "&type=payment", Header: header, Body: body})
+	a.hooks = append(a.hooks, Webhook{URL: app.WebhookURL + "?data.id=" + id + "&type=payment", Header: header, Body: body})
 }
 
 // post sends a webhook on its own, like MercadoPago: Payssage's answer to the

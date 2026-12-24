@@ -86,7 +86,9 @@ paths:
       summary: Set a wallet's fee
       description: |
         Sets the wallet's marketplace fee in basis points (bps; 100 bps =
-        1%). The authenticated actor must own the wallet.
+        1%). A fee above 0 needs a collector of the wallet's own, because the
+        provider pays it to the owner of the app. The actor must own the
+        wallet.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -100,7 +102,7 @@ paths:
               $ref: '#/components/schemas/SetFeeBPSRequest'
             example:
               fee_bps: 100
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, fee-needs-collector]
       responses:
         '204':
           description: Fee updated
@@ -186,69 +188,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Wallet'
 
-  /wallets/{wallet_id}/collector:
-    post:
-      tags: [wallets]
-      operationId: bindCollector
-      summary: Bind a collector to a wallet
-      description: |
-        Binds the wallet's payment collector (the provider account that
-        receives funds) after an OAuth connect. The collector must belong
-        to the wallet's organization, or to the same person when the
-        wallet is a personal one. The actor must own the wallet. To
-        change a wallet's collector, unbind the current one first.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BindCollectorRequest'
-            example:
-              collector_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [insufficient-role, not-resource-owner, not-found, collector-revoked, wallet-has-collector]
-      responses:
-        '204':
-          description: Collector bound
-    delete:
-      tags: [wallets]
-      operationId: unbindCollector
-      summary: Unbind a collector from a wallet
-      description: |
-        Unbinds the wallet's payment collector. The actor must own the
-        wallet.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-resource-owner, not-found]
-      responses:
-        '204':
-          description: Collector unbound
-
 components:
   schemas:
-    CollectorRevoked:
-      x-problem:
-        slug: collector-revoked
-        status: 409
-        title: Collector Revoked
-        description: "The collector's provider account was disconnected."
-        error: ErrCollectorRevoked
-        detail: "that collector's provider account was disconnected; connect it again and bind the new collector"
-
-    WalletHasCollector:
-      x-problem:
-        slug: wallet-has-collector
-        status: 409
-        title: Wallet Has Collector
-        description: "The wallet already has another collector."
-        error: ErrWalletHasCollector
-        detail: "this wallet already has another collector; unbind it first, then bind this one"
-
     Wallet:
       x-go-type: models.Wallet
       x-go-type-import:
@@ -271,9 +212,6 @@ components:
         fee_bps:
           type: integer
           description: Marketplace fee in basis points (100 bps = 1%).
-        collector_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Bound collector, if any.
         default_deadline_minutes:
           type: [ integer, "null" ]
           description: The deadline of payments that don't bring their own, in minutes. Null means none.
@@ -315,16 +253,6 @@ components:
             validate: "required"
           type: integer
           description: Fee in basis points (100 bps = 1%).
-
-    BindCollectorRequest:
-      type: object
-      description: Request body for binding a collector to a wallet.
-      required: [collector_id]
-      properties:
-        collector_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          x-oapi-codegen-extra-tags:
-            validate: "required"
 
     SandboxSwitch:
       x-go-type: models.SandboxSwitch

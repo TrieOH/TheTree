@@ -4,16 +4,14 @@ import (
 	"net/url"
 	"testing"
 
-	"payssage/internal/config"
+	"payssage/models"
 )
 
 func newTestProvider() *Provider {
-	return &Provider{cfg: config.MercadoPagoConfig{
-		MpClientID:     "TEST_CLIENT_ID",
-		MpClientSecret: "TEST_CLIENT_SECRET",
-		MpAccessToken:  "TEST_ACCESS_TOKEN",
-		MpRedirectURI:  "https://pay.example/callback/mercado_pago",
-	}}
+	return &Provider{
+		RedirectURL: "https://pay.example/callback/mercado_pago",
+		app:         models.ProviderApp{ClientID: "TEST_CLIENT_ID", CollectorSecrets: models.CollectorSecrets{ClientSecret: "TEST_CLIENT_SECRET"}},
+	}
 }
 
 // TestBuildAuthURL_UsesConfiguredRedirectURI pins D7: the auth URL carries
@@ -28,8 +26,8 @@ func TestBuildAuthURL_UsesConfiguredRedirectURI(t *testing.T) {
 		t.Fatalf("auth url not parseable: %v", err)
 	}
 	q := parsed.Query()
-	if got := q.Get("redirect_uri"); got != p.cfg.MpRedirectURI {
-		t.Errorf("redirect_uri = %q, want %q", got, p.cfg.MpRedirectURI)
+	if got := q.Get("redirect_uri"); got != p.RedirectURL {
+		t.Errorf("redirect_uri = %q, want %q", got, p.RedirectURL)
 	}
 	if got := q.Get("state"); got != "state-token" {
 		t.Errorf("state = %q, want state-token", got)
@@ -46,8 +44,8 @@ func TestTokenRequestBody_UsesConfiguredRedirectURI(t *testing.T) {
 
 	body := p.tokenRequestBody("auth-code")
 
-	if got := body["redirect_uri"]; got != p.cfg.MpRedirectURI {
-		t.Errorf("redirect_uri = %v, want %q", got, p.cfg.MpRedirectURI)
+	if got := body["redirect_uri"]; got != p.RedirectURL {
+		t.Errorf("redirect_uri = %v, want %q", got, p.RedirectURL)
 	}
 	if got := body["code"]; got != "auth-code" {
 		t.Errorf("code = %v, want auth-code", got)

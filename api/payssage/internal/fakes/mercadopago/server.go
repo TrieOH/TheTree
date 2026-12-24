@@ -44,7 +44,8 @@ type Server struct {
 	Now func() time.Time
 
 	mux    *http.ServeMux
-	app    App
+	app    App            // the one it was made with
+	apps   map[string]App // every one, by client ID
 	store  Store
 	online bool
 
@@ -67,7 +68,7 @@ func NewOnline(app App, store Store) *Server { return newServer(app, store, true
 
 func newServer(app App, store Store, online bool) *Server {
 	s := &Server{
-		OnWebhook: post, Now: time.Now, app: app, store: store, online: online, mux: http.NewServeMux(),
+		OnWebhook: post, Now: time.Now, app: app, apps: map[string]App{app.ClientID: app}, store: store, online: online, mux: http.NewServeMux(),
 		owners: map[int64]int64{}, failures: map[Operation][]Failure{},
 	}
 	s.mux.HandleFunc("GET /authorization", s.consentPage)
@@ -97,6 +98,19 @@ type answer struct {
 }
 
 type handler func(a *Account, r *http.Request, body map[string]any) answer
+
+// AddApp adds another client's app.
+func (s *Server) AddApp(app App) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.apps[app.ClientID] = app
+}
+
+func (s *Server) appNamed(clientID string) App {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.apps[clientID]
+}
 
 // update runs fn on a seller's account, and sends the webhooks it caused once
 // it's saved.
@@ -131,7 +145,7 @@ func (s *Server) recorded(op Operation, sellerOf func(*http.Request, map[string]
 			seller := sellerOf(r, body)
 			out = unauthorized
 			err := s.update(r.Context(), seller, func(a *Account) error {
-				if op == OpToken || (a.Access != "" && a.Access == bearer(r)) {
+				if op == OpToken || (a.app(bearer(r)) != "") {
 					out = h(a, r, body)
 				}
 				return nil
@@ -183,7 +197,7 @@ func (s *Server) create(a *Account, r *http.Request, body map[string]any) answer
 	}
 
 	p := &payment{
-		Seller: bearerSeller(r, nil), Page: uuid.New().String(), Method: text(body["payment_method_id"]), Reference: text(body["external_reference"]),
+		Seller: bearerSeller(r, nil), Page: uuid.New().String(), App: a.app(bearer(r)), Method: text(body["payment_method_id"]), Reference: text(body["external_reference"]),
 		AmountCents: cents(body["transaction_amount"]), FeeCents: cents(body["application_fee"]), Created: s.Now(),
 	}
 	outcome := s.takeOutcome()
@@ -290,7 +304,7 @@ var idTail atomic.Uint32
 func (a *Account) payment(r *http.Request) (*payment, *answer) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	p := a.Payments[id]
-	if p == nil {
+	if p == nil || p.App != a.app(bearer(r)) {
 		return nil, new(problem(http.StatusNotFound, "Payment not found", 2000))
 	}
 	return p, nil

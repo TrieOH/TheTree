@@ -23,6 +23,7 @@ const (
 type payment struct {
 	ID          int64
 	Seller      int64
+	App         string // the client ID it was made through
 	Page        string // the unguessable part of its page's address
 	Method      string
 	Reference   string

@@ -56,7 +56,7 @@ func TestWalletKey_WhatItCanDo(t *testing.T) {
 	// These don't take a key at all, or need a person.
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/keys", nil).is(http.StatusUnauthorized)
 	w.callKey(key, "POST", "/wallets", object{"name": "mine"}).is(http.StatusForbidden)
-	w.callKey(key, "POST", "/providers/mercadopago/connect", object{"flow": "collector", "final_redirect_url": "https://app.test"}).is(http.StatusForbidden)
+	w.callKey(key, "POST", "/providers/mercadopago/connect", object{"flow": "collector", "final_redirect_url": "https://app.test"}).is(http.StatusBadRequest)
 }
 
 func TestWalletKey_RefundsAreSwitchedOn(t *testing.T) {

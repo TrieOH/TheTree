@@ -44,13 +44,14 @@ type Config struct {
 }
 
 type MercadoPagoConfig struct {
-	MpClientID        string `env:"MP_CLIENT_ID,required"`
-	MpClientSecret    string `env:"MP_CLIENT_SECRET,required"`
-	MpAccessToken     string `env:"MP_ACCESS_TOKEN,required"`
-	MpRedirectURI     string `env:"MP_REDIRECT_URI,required"`
-	MpWebhookSecret   string `env:"MP_WEBHOOK_SECRET,required"`
-	MpTestAccessToken string `env:"MP_TEST_ACCESS_TOKEN,required"`
-	MpTestPublicKey   string `env:"MP_TEST_PUBLIC_KEY,required"`
+	MpRedirectURI string `env:"MP_REDIRECT_URI,required"`
+
+	// Our own app, from before collectors. The first time it's needed it is
+	// saved as the collector of our own wallet (UNIVENTS_WALLET_ID), and then
+	// these three can be removed.
+	MpClientID      string `env:"MP_CLIENT_ID"`
+	MpClientSecret  string `env:"MP_CLIENT_SECRET"`
+	MpWebhookSecret string `env:"MP_WEBHOOK_SECRET"`
 
 	// MpAPIURL is MercadoPago's API, and MpAuthURL the site a seller approves
 	// the connection on. Empty means the real ones, or in test mode the fake
@@ -100,8 +101,8 @@ func (c *Config) SandboxMercadoPago() MercadoPagoConfig {
 	}
 	return MercadoPagoConfig{
 		MpClientID: "sandbox", MpClientSecret: secret("sandbox-client"), MpWebhookSecret: secret("sandbox-webhook"),
-		MpAccessToken: "sandbox", MpRedirectURI: c.MpRedirectURI,
-		MpAPIURL: c.LocalURL() + SandboxMercadoPagoPath, MpAuthURL: c.APIURL + SandboxMercadoPagoPath,
+		MpRedirectURI: c.MpRedirectURI,
+		MpAPIURL:      c.LocalURL() + SandboxMercadoPagoPath, MpAuthURL: c.APIURL + SandboxMercadoPagoPath,
 	}
 }
 

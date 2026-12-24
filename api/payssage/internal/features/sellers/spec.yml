@@ -52,12 +52,15 @@ components:
         sandbox:
           type: boolean
           description: The side `provider_user_id` and `revoked_at` are about.
-        connected_live:
+        collector_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The app it's connected through. Null in sandbox on MercadoPago, which needs none.
+        connected:
           type: boolean
-          description: Whether the seller can be charged for real.
-        connected_sandbox:
-          type: boolean
-          description: Whether the seller can be used in sandbox.
+          description: |
+            Whether the wallet can take payments for this seller now. False
+            when it has no connection to the app the wallet uses, on the
+            side the wallet is on.
         created_at:
           type: string
           format: date-time

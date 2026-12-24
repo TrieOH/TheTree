@@ -25,12 +25,12 @@ import (
 func credSellers(t *testing.T, swapped bool, reads ...*models.Seller) (ports.SellerRepo, matchers.ArgumentCaptor[json.RawMessage]) {
 	t.Helper()
 	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
-	answers := mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Any[bool]()))
+	answers := mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Any[models.AppKey]()))
 	for _, seller := range reads {
 		answers = answers.ThenReturn(seller, nil)
 	}
 	saved := mock.Captor[json.RawMessage]()
-	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Any[bool](), mock.Equal(reads[0].Credentials), saved.Capture())).
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Any[models.AppKey](), mock.Equal(reads[0].Credentials), saved.Capture())).
 		ThenReturn(swapped, nil)
 	return sellers, saved
 }
@@ -244,11 +244,11 @@ func TestSellerToken_SavesOverATokenEncryptedMeanwhile(t *testing.T) {
 	sealed.Credentials, _ = testVault(t).Seal(openCreds(t, seller.Credentials))
 
 	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
-	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[bool]())).ThenReturn(seller, nil).ThenReturn(&sealed, nil)
-	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[bool](), mock.Equal(seller.Credentials), mock.Any[json.RawMessage]())).
+	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey]())).ThenReturn(seller, nil).ThenReturn(&sealed, nil)
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey](), mock.Equal(seller.Credentials), mock.Any[json.RawMessage]())).
 		ThenReturn(false, nil)
 	saved := mock.Captor[json.RawMessage]()
-	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[bool](), mock.Equal(sealed.Credentials), saved.Capture())).
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey](), mock.Equal(sealed.Credentials), saved.Capture())).
 		ThenReturn(true, nil)
 	mp := tokenMP(t, ok(refreshed))
 

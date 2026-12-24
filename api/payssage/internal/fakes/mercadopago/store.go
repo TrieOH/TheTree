@@ -7,19 +7,31 @@ import (
 
 // Account is everything the fake remembers about one made-up seller.
 type Account struct {
-	Access, Refresh string // the live token pair
-	Codes           map[string]bool
-	Payments        map[int64]*payment
-	Keys            map[string]int64 // idempotency key to payment or refund ID
-	Used            map[string]bool  // card tokens already used
+	Tokens   map[string]tokenPair // the live one of each app, by client ID
+	Codes    map[string]bool
+	Payments map[int64]*payment
+	Keys     map[string]int64 // idempotency key to payment or refund ID
+	Used     map[string]bool  // card tokens already used
 
 	hooks []Webhook // to send once the account is saved
+}
+
+type tokenPair struct{ Access, Refresh string }
+
+// app is the client ID of the app an access token belongs to, or "".
+func (a *Account) app(access string) string {
+	for clientID, pair := range a.Tokens {
+		if pair.Access == access {
+			return clientID
+		}
+	}
+	return ""
 }
 
 func (a *Account) init() {
 	if a.Payments == nil {
 		a.Codes, a.Payments, a.Keys = map[string]bool{}, map[int64]*payment{}, map[string]int64{}
-		a.Used = map[string]bool{}
+		a.Used, a.Tokens = map[string]bool{}, map[string]tokenPair{}
 	}
 }
 

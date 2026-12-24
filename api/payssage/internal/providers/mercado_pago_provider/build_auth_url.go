@@ -7,10 +7,10 @@ import "net/url"
 // again at code exchange.
 func (p *Provider) BuildAuthURL(state string) string {
 	params := url.Values{}
-	params.Set("client_id", p.cfg.MpClientID)
+	params.Set("client_id", p.app.ClientID)
 	params.Set("response_type", "code")
 	params.Set("platform_id", "mp")
 	params.Set("state", state)
-	params.Set("redirect_uri", p.cfg.MpRedirectURI)
-	return p.cfg.MpAuthURL + "/authorization?" + params.Encode()
+	params.Set("redirect_uri", p.RedirectURL)
+	return p.AuthURL + "/authorization?" + params.Encode()
 }

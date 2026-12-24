@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"payssage/errs"
-	"payssage/internal/providers"
+	"payssage/internal/apps"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -15,7 +15,7 @@ import (
 
 type Deps struct {
 	Payments Settler
-	Registry providers.PaymentProviders
+	Apps     *apps.Apps
 }
 
 // Settler saves what a provider said about a payment (intents.Operations).
@@ -28,13 +28,16 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookInput) error {
-	providerEnum, err := providers.FromString(ctx, payload.Provider)
-	if err != nil {
+	app, err := o.Apps.ByKey(ctx, payload.App)
+	if errors.Is(err, database.ErrNotFound) || (err == nil && payload.App.CollectorID == nil && app.Provider != payload.Provider) {
 		return errs.ErrUnknownWebhookProvider
 	}
-	handler, ok := o.Registry.Webhooks[providers.Side{Name: providerEnum, Sandbox: payload.Sandbox}]
-	if !ok {
-		return errs.ErrWebhookNotImplemented
+	if err != nil {
+		return err
+	}
+	handler, err := o.Apps.Provider(app)
+	if err != nil {
+		return err
 	}
 
 	err = handler.VerifySignature(ctx, payload.Request, payload.RawBody)
@@ -46,7 +49,7 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 	if err != nil {
 		if ignorable(err) {
 			telemetry.Log().InfoContext(ctx, "webhook acknowledged, not processed",
-				slog.String("provider", payload.Provider),
+				slog.String("provider", app.Provider),
 				telemetry.Err(err),
 			)
 			return nil

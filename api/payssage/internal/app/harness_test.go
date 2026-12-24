@@ -87,7 +87,7 @@ func newWorld(t *testing.T) *world {
 		UniventsWalletID:  w.univents,
 		UniventsKeySHA256: hex.EncodeToString(univents[:]),
 		TestMode:          true, WebhookTrustedHosts: "127.0.0.1",
-		MpClientID: "app", MpClientSecret: "app-secret", MpAccessToken: "unused", MpWebhookSecret: "hook-secret",
+		MpClientID: "app", MpClientSecret: "app-secret", MpWebhookSecret: "hook-secret",
 		MpRedirectURI: "https://payssage.test/callback/mercadopago", MpAPIURL: provider.URL, MpAuthURL: provider.URL,
 	}
 	mux, handler := httpserver.NewRouter(httpserver.Config{
@@ -201,12 +201,45 @@ type shop struct {
 func (w *world) newShop() shop {
 	w.t.Helper()
 	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": uuid.New().String()}), http.StatusCreated)}
+	w.newCollector(s.wallet, "client-"+s.wallet)
 	w.call("PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 500}).is(http.StatusNoContent)
 	w.listen(s.wallet)
 	// Each shop has its own account: connecting one again kills its tokens.
 	w.shops++
 	s.seller = w.connect(s.wallet, 9000000001+w.shops)
 	return s
+}
+
+// univentsWallet is our own wallet, which has no collector of its own yet: its
+// app is still in the settings.
+func (w *world) univentsWallet() shop {
+	w.t.Helper()
+	_, err := w.pool.Exec(w.t.Context(), `INSERT INTO wallets (id, owner_id, name, fee_bps) VALUES ($1, $2, 'univents', 500)`, w.univents, w.owner)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	s := shop{wallet: w.univents.String()}
+	w.listen(s.wallet)
+	s.seller = w.connect(s.wallet, 9000000077)
+	return s
+}
+
+// newCollector is a client's own MercadoPago app, set up the way a person
+// would: the app at the provider, then the collector, then its webhook address
+// back in the app.
+func (w *world) newCollector(wallet, clientID string) (c models.Collector) {
+	w.t.Helper()
+	app := mercadopago.App{
+		ClientID: clientID, ClientSecret: "secret-of-" + clientID, WebhookSecret: "hook-of-" + clientID,
+		RedirectURI: "https://payssage.test/callback/mercadopago",
+	}
+	w.mp.AddApp(app)
+	w.call("POST", "/wallets/"+wallet+"/collectors", object{
+		"provider": "mercadopago", "name": clientID, "client_id": app.ClientID, "client_secret": app.ClientSecret, "webhook_secret": app.WebhookSecret,
+	}).into(http.StatusCreated, &c)
+	app.WebhookURL = strings.TrimPrefix(c.WebhookURL, "http://payssage.test")
+	w.mp.AddApp(app)
+	return c
 }
 
 // listen registers the tenant app's webhook endpoint on a wallet.
@@ -218,10 +251,18 @@ func (w *world) listen(wallet string) {
 // connect takes a seller through the provider's consent and back.
 func (w *world) connect(wallet string, account int64) (sellerID string) {
 	w.t.Helper()
+	return w.connectAs(shop{wallet: wallet}, "", account)
+}
+
+// connectAs connects a seller the wallet already has, or a new one.
+func (w *world) connectAs(s shop, seller string, account int64) (sellerID string) {
+	w.t.Helper()
+	body := object{"flow": "seller", "wallet_id": s.wallet, "final_redirect_url": "https://app.test/done"}
+	if seller != "" {
+		body["seller_id"] = seller
+	}
 	var consent string
-	w.call("POST", "/providers/mercadopago/connect", object{
-		"flow": "seller", "wallet_id": wallet, "final_redirect_url": "https://app.test/done",
-	}).into(http.StatusOK, &consent)
+	w.call("POST", "/providers/mercadopago/connect", body).into(http.StatusOK, &consent)
 	_, state, _ := strings.Cut(consent, "state=")
 	var back string
 	w.send("GET", "/providers/mercadopago/callback?code="+w.mp.Approve(account)+"&state="+state, nil, http.Header{}).

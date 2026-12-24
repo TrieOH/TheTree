@@ -114,12 +114,11 @@
 			"ENCRYPTION_KEY",
 			// Until Univents moves to a wallet key; see .example.env.
 			"UNIVENTS_KEY_SHA256",
+			// Our own app, until the first payment saves it as a collector.
+			// Remove these three from here and from Cloudflare after that.
 			"MP_CLIENT_ID",
 			"MP_CLIENT_SECRET",
-			"MP_ACCESS_TOKEN",
 			"MP_WEBHOOK_SECRET",
-			"MP_TEST_ACCESS_TOKEN",
-			"MP_TEST_PUBLIC_KEY",
 			// Authorization=Basic%20<base64(instanceID:token)>, from the stack's OpenTelemetry page.
 			"OTEL_EXPORTER_OTLP_HEADERS",
 		],

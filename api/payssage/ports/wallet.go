@@ -21,7 +21,4 @@ type WalletRepo interface {
 	SetFeeBPS(ctx context.Context, walletID uuid.UUID, feeBPS int) error
 	// SetDefaultDeadline takes nil for no default.
 	SetDefaultDeadline(ctx context.Context, walletID uuid.UUID, minutes *int) (*models.Wallet, error)
-	// BindCollector reports false when the wallet has another collector.
-	BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) (bool, error)
-	UnbindCollector(ctx context.Context, walletID uuid.UUID) error
 }

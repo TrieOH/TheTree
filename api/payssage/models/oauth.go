@@ -35,10 +35,11 @@ type OAuthState struct {
 	FinalRedirectURL string     `json:"final_redirect_url"`
 	// Sandbox is the side the connection is made on, and SellerID the seller
 	// it's added to, nil for a new one.
-	Sandbox   bool       `json:"sandbox"`
-	SellerID  *uuid.UUID `json:"seller_id"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt time.Time  `json:"expires_at"`
+	Sandbox     bool       `json:"sandbox"`
+	SellerID    *uuid.UUID `json:"seller_id"`
+	CollectorID *uuid.UUID `json:"collector_id"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
 }
 
 type ProviderCredential struct {

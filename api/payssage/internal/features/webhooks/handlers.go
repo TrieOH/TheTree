@@ -17,7 +17,7 @@ type Handlers struct {
 func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
 func (h *Handlers) ReceiveWebhook(ctx context.Context, req openapi.ReceiveWebhookRequestObject) (openapi.ReceiveWebhookResponseObject, error) {
-	err := h.receive(ctx, req.Provider, false)
+	err := h.receive(ctx, req.Provider, models.AppKey{})
 	if err != nil {
 		return nil, err
 	}
@@ -25,17 +25,25 @@ func (h *Handlers) ReceiveWebhook(ctx context.Context, req openapi.ReceiveWebhoo
 }
 
 func (h *Handlers) ReceiveSandboxWebhook(ctx context.Context, req openapi.ReceiveSandboxWebhookRequestObject) (openapi.ReceiveSandboxWebhookResponseObject, error) {
-	err := h.receive(ctx, req.Provider, true)
+	err := h.receive(ctx, req.Provider, models.AppKey{Sandbox: true})
 	if err != nil {
 		return nil, err
 	}
 	return openapi.ReceiveSandboxWebhook204Response{}, nil
 }
 
-func (h *Handlers) receive(ctx context.Context, provider string, sandbox bool) error {
+func (h *Handlers) ReceiveCollectorWebhook(ctx context.Context, req openapi.ReceiveCollectorWebhookRequestObject) (openapi.ReceiveCollectorWebhookResponseObject, error) {
+	err := h.receive(ctx, "", models.AppKey{CollectorID: &req.CollectorId})
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ReceiveCollectorWebhook204Response{}, nil
+}
+
+func (h *Handlers) receive(ctx context.Context, provider string, app models.AppKey) error {
 	raw := httpserver.RawRequestFrom(ctx)
 	if raw == nil {
 		return errs.ErrInvalidRequest
 	}
-	return h.ops.Receive(ctx, models.ReceiveWebhookInput{Provider: provider, Sandbox: sandbox, Request: raw.Req, RawBody: raw.Body})
+	return h.ops.Receive(ctx, models.ReceiveWebhookInput{Provider: provider, App: app, Request: raw.Req, RawBody: raw.Body})
 }

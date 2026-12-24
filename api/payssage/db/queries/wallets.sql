@@ -57,15 +57,3 @@ UPDATE wallets
 SET default_deadline_minutes = @default_deadline_minutes
 WHERE id = @id
 RETURNING *;
-
--- name: BindCollector :execrows
--- No row when the wallet has another collector.
-UPDATE wallets
-SET collector_id = @collector_id
-WHERE id = @id
-  AND (collector_id IS NULL OR collector_id = @collector_id);
-
--- name: UnbindCollector :exec
-UPDATE wallets
-SET collector_id = NULL
-WHERE id = @id;

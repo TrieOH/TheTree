@@ -38,8 +38,10 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	}
 
 	var mpResp *mpPaymentResponse
-	intent, err := p.intents.GetByProviderTransactionID(ctx, "mercadopago", p.sandbox, envelope.Data.ID)
+	intent, err := p.intents.GetByProviderTransactionID(ctx, "mercadopago", p.app.Sandbox, envelope.Data.ID)
 	switch {
+	case err == nil && !sameApp(intent.CollectorID, p.app.CollectorID):
+		return nil, &errs.WebhookIntentNotFoundError{PaymentID: envelope.Data.ID}
 	case err == nil:
 		mpResp, err = p.fetchIntentPayment(ctx, intent, envelope.Data.ID)
 	case errors.Is(err, database.ErrNotFound):
@@ -57,6 +59,8 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	}
 	return intent, nil
 }
+
+func sameApp(a, b *uuid.UUID) bool { return a == b || (a != nil && b != nil && *a == *b) }
 
 // Refresh reads the intent's payment again. One whose answer was lost has no
 // payment ID yet, and is found by its reference, the intent ID.
@@ -91,7 +95,7 @@ func (p *Provider) searchPayment(ctx context.Context, intent *models.Intent) (*m
 		SetQueryParam("external_reference", intent.ID.String()).
 		SetResult(&found).
 		SetResultError(&mpErr).
-		Get(p.cfg.MpAPIURL + "/v1/payments/search")
+		Get(p.APIURL + "/v1/payments/search")
 	if err != nil {
 		return nil, fmt.Errorf("%w: mercadopago search payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
@@ -114,7 +118,7 @@ func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent
 
 // intentToken is the access token of the intent's seller.
 func (p *Provider) intentToken(ctx context.Context, intent *models.Intent) (string, error) {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
 	if err != nil {
 		return "", fmt.Errorf("resolve seller: %w", err)
 	}
@@ -140,7 +144,7 @@ func (p *Provider) resolveByReference(ctx context.Context, mpUserID, paymentID s
 	if mpUserID == "" {
 		return nil, nil, notFound
 	}
-	sellers, err := p.sellers.ListActiveByProviderUserID(ctx, "mercadopago", p.sandbox, mpUserID)
+	sellers, err := p.sellers.ListActiveByProviderUserID(ctx, "mercadopago", p.app.AppKey, mpUserID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve sellers of MP user %s: %w", mpUserID, err)
 	}
@@ -198,7 +202,7 @@ func (p *Provider) fetchPayment(ctx context.Context, accessToken, paymentID stri
 		SetHeader("Authorization", "Bearer "+accessToken).
 		SetResult(&mpResp).
 		SetResultError(&mpErr).
-		Get(p.cfg.MpAPIURL + "/v1/payments/" + paymentID)
+		Get(p.APIURL + "/v1/payments/" + paymentID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: mercadopago fetch payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

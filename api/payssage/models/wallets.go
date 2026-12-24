@@ -12,7 +12,6 @@ type Wallet struct {
 	Name           string     `json:"name"`
 	Sandbox        bool       `json:"sandbox"`
 	FeeBps         int        `json:"fee_bps"`
-	CollectorID    *uuid.UUID `json:"collector_id"`
 	// DefaultDeadlineMinutes is the deadline of payments that don't bring
 	// their own. Nil means none.
 	DefaultDeadlineMinutes *int      `json:"default_deadline_minutes"`

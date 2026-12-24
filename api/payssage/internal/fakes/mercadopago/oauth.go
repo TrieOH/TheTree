@@ -27,7 +27,7 @@ var consent = template.Must(template.New("consent").Parse(`<!doctype html>
 
 func (s *Server) consentPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if q.Get("client_id") != s.app.ClientID || q.Get("redirect_uri") != s.app.RedirectURI {
+	if s.appNamed(q.Get("client_id")).ClientID == "" || q.Get("redirect_uri") != s.app.RedirectURI {
 		http.Error(w, "unknown client_id or redirect_uri", http.StatusBadRequest)
 		return
 	}
@@ -78,28 +78,32 @@ func (s *Server) Approve(seller int64) string {
 // Disconnect is a seller revoking the app: their tokens die.
 func (s *Server) Disconnect(seller int64) {
 	_ = s.update(context.Background(), seller, func(a *Account) error {
-		a.Access, a.Refresh = "", ""
+		a.Tokens = map[string]tokenPair{}
 		return nil
 	})
 }
 
 func (s *Server) token(a *Account, _ *http.Request, body map[string]any) answer {
-	if text(body["client_id"]) != s.app.ClientID || text(body["client_secret"]) != s.app.ClientSecret {
+	app := s.appNamed(text(body["client_id"]))
+	if app.ClientID == "" || text(body["client_secret"]) != app.ClientSecret {
 		return problem(http.StatusBadRequest, "invalid client_id or client_secret", 0)
 	}
 	code, refresh := text(body["code"]), text(body["refresh_token"])
 	switch {
+	case text(body["grant_type"]) == "client_credentials": // the app itself, to check its secret
+		return answer{http.StatusOK, map[string]any{"access_token": "APP_USR-app", "token_type": "Bearer", "expires_in": tokenSeconds}} //nolint:gosec // made up
 	case text(body["grant_type"]) == "authorization_code" && a.Codes[code]:
 		delete(a.Codes, code)
-	case text(body["grant_type"]) == "refresh_token" && refresh != "" && refresh == a.Refresh:
+	case text(body["grant_type"]) == "refresh_token" && refresh != "" && refresh == a.Tokens[app.ClientID].Refresh:
 	default:
 		return problem(http.StatusBadRequest, "Error validating grant. Your authorization code or refresh token is invalid", 0)
 	}
 	// The previous pair stops working at once.
 	seller := s.tokenSeller(nil, body)
-	a.Access, a.Refresh = secret("APP_USR", seller), secret("TG", seller)
+	pair := tokenPair{Access: secret("APP_USR", seller), Refresh: secret("TG", seller)}
+	a.Tokens[app.ClientID] = pair
 	return answer{http.StatusOK, map[string]any{
-		"access_token": a.Access, "refresh_token": a.Refresh, "token_type": "Bearer", "expires_in": tokenSeconds,
+		"access_token": pair.Access, "refresh_token": pair.Refresh, "token_type": "Bearer", "expires_in": tokenSeconds,
 		"scope": "offline_access read write", "user_id": seller, "public_key": "APP_USR-public-" + strconv.FormatInt(seller, 10),
 		"live_mode": true,
 	}}

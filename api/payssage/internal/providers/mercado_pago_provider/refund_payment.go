@@ -20,7 +20,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, refund *mo
 		return nil, errs.ErrNoTransactionToRefund
 	}
 
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
 	if err != nil {
 		return nil, fmt.Errorf("resolve seller: %w", err)
 	}
@@ -45,7 +45,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, refund *mo
 	}
 	// MP requires X-Idempotency-Key on refunds (error 4292 otherwise).
 	resp, err := p.postIdempotent(ctx, accessToken, refund.ID.String(),
-		p.cfg.MpAPIURL+"/v1/payments/"+transactionID+"/refunds", nil, body, &mpResp, &mpErr)
+		p.APIURL+"/v1/payments/"+transactionID+"/refunds", nil, body, &mpResp, &mpErr)
 	if err != nil {
 		return nil, fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
 	}

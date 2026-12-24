@@ -88,7 +88,7 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 		data.PixQRCodeB64 = cmp.Or(resp.PointOfInteraction.TransactionData.QRCodeBase64, data.PixQRCodeB64)
 	}
 	setToShow(intent, resp, &data)
-	if p.sandbox {
+	if p.app.Sandbox {
 		data.SandboxURL = cmp.Or(resp.PointOfInteraction.TransactionData.TicketURL, resp.TransactionDetails.ExternalResourceURL, data.SandboxURL)
 	}
 	if len(resp.FeeDetails) > 0 && string(resp.FeeDetails) != "null" {

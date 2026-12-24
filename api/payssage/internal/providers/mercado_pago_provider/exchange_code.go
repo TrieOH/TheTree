@@ -13,10 +13,10 @@ import (
 func (p *Provider) tokenRequestBody(code string) map[string]any {
 	return map[string]any{
 		"grant_type":    "authorization_code",
-		"client_id":     p.cfg.MpClientID,
-		"client_secret": p.cfg.MpClientSecret,
+		"client_id":     p.app.ClientID,
+		"client_secret": p.app.ClientSecret,
 		"code":          code,
-		"redirect_uri":  p.cfg.MpRedirectURI,
+		"redirect_uri":  p.RedirectURL,
 	}
 }
 
@@ -36,7 +36,7 @@ func (p *Provider) ExchangeCode(ctx context.Context, code string) (models.Provid
 		SetBody(p.tokenRequestBody(code)).
 		SetResult(&result).
 		SetResultError(&result).
-		Post(p.cfg.MpAPIURL + "/oauth/token")
+		Post(p.APIURL + "/oauth/token")
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error executing MP exchange code request", telemetry.Err(err))
 		return models.ProviderCredentialData{}, err
