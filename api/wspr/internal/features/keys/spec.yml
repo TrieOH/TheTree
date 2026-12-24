@@ -80,6 +80,33 @@ paths:
         '204':
           description: Revoked
 
+  /projects/{owner}/{project}/environments/{environment}/revoked-keys/{key_id}:
+    delete:
+      tags: [keys]
+      operationId: deleteRevokedKey
+      summary: Delete a revoked service key
+      description: |
+        Removes a revoked key from the list for good. Needs `manage`. A key
+        that still works isn't found here: revoke it first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            x-go-type: uuid.UUID
+            x-go-type-import: {path: uuid}
+      x-problems: [not-found, insufficient-role]
+      responses:
+        '204':
+          description: Deleted
+
   /bundle:
     get:
       tags: [keys]

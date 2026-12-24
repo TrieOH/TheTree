@@ -13,15 +13,8 @@ import (
 	fp "github.com/MintzyG/problematic"
 )
 
-// Problem answers what Payssage's problems can't name for themselves
-// (ADR-0019): the typed errors, which carry the problem's members, and the
-// named errors answered with a shared problem outside x-shared-errors. A
-// problem that names its sentinel (x-problem's error) and an error listed
-// in x-shared-errors are answered by problems.Mapper itself, which calls
-// Problem first and tries the shared cases last; Problem is nil for an
-// error it doesn't know. Named errors don't wrap named errors, so case
-// order never breaks a tie. The detail is the named error's message, never
-// the chain's.
+// Problem maps typed errors that carry problem fields (ADR-0019), returning
+// nil for errors handled directly by problems.Mapper.
 func Problem(err error) *fp.Problem {
 	var (
 		provider     *errs.ProviderError
@@ -29,24 +22,18 @@ func Problem(err error) *fp.Problem {
 		missingParam *errs.MissingParamError
 	)
 	switch {
-	// providers and intents
 	case errors.As(err, &provider):
 		return providerProblem(provider)
 	case errors.As(err, &revoked) && revoked.Op == "checkout":
 		return problems.SellerRevokedCheckout(revoked.Error(), revoked.SellerID)
 	case errors.As(err, &revoked):
 		return problems.SellerRevoked(revoked.Error(), revoked.SellerID)
-
-	// incoming webhooks
 	case errors.As(err, &missingParam):
 		return problems.Validation(missingParam.Error())
 	}
 	return nil
 }
 
-// providerProblem answers a provider's own error by what the provider said:
-// its auth failures are ours to fix (401), a provider outage is a bad
-// gateway, and its 4xx answers pass through.
 func providerProblem(e *errs.ProviderError) *fp.Problem {
 	detail := e.Error()
 	switch {

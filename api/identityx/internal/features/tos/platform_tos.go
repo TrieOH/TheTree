@@ -2,7 +2,7 @@ package tos
 
 import (
 	"IdentityX/internal/cachetags"
-	"IdentityX/models"
+	"IdentityX/internal/sqlc"
 	"context"
 	_ "embed"
 	"errors"
@@ -38,11 +38,10 @@ func (o *Operations) SyncPlatformTosWith(ctx context.Context, content string) er
 		return fmt.Errorf("sync platform tos: %w", err)
 	}
 
-	current, err := o.Tos.GetCurrent(ctx, nil)
+	current, err := o.DB.GetCurrentTos(ctx, nil)
 	switch {
 	case errors.Is(err, database.ErrNotFound):
-		created, createErr := o.Tos.Create(ctx, models.TermsOfService{
-			ProjectID:   nil,
+		created, createErr := o.DB.InsertTos(ctx, sqlc.InsertTosParams{
 			Version:     1,
 			Content:     content,
 			EffectiveAt: time.Now().Add(noticePeriod),
@@ -64,7 +63,9 @@ func (o *Operations) SyncPlatformTosWith(ctx context.Context, content string) er
 		return nil
 	}
 
-	updated, err := o.Tos.Update(ctx, nil, content, time.Now().Add(noticePeriod))
+	updated, err := o.DB.UpdateTosBumpVersion(ctx, sqlc.UpdateTosBumpVersionParams{
+		Content: content, EffectiveAt: time.Now().Add(noticePeriod),
+	})
 	if err != nil {
 		return fmt.Errorf("update platform tos: %w", err)
 	}

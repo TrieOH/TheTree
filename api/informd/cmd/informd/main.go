@@ -21,11 +21,12 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, problems.Constraints()),
+			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
 			identityx.Module(cfg.IdentityX),
 		},
-		Build:    app.Build,
-		Errors:   problems.Mapper(nil),
-		Problems: problems.Docs,
+		Build:      app.Build,
+		Errors:     problems.Mapper(nil),
+		Problems:   problems.Docs,
+		Operations: problems.Operations,
 	}), "informd exited with error")
 }

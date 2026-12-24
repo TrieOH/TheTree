@@ -6,10 +6,9 @@ import (
 	"lib/jsonschema"
 )
 
-// CheckoutData is the MercadoPago-specific payload carried in
-// CreateIntentRequest.ProviderData. Validate it against ProviderDataSchema
-// (via jsonschema.Validate) before unmarshaling — this struct assumes
-// the instance already conforms to the schema.
+// CheckoutData is the MercadoPago payload carried in
+// CreateIntentRequest.CheckoutProviderData. Construct via ParseCheckoutData so
+// CheckoutDataSchema is validated first.
 type CheckoutData struct {
 	Installments        int             `json:"installments"`
 	Token               string          `json:"token"`
@@ -37,9 +36,8 @@ type Item struct {
 	UnitPriceCents *int64 `json:"unit_price_cents,omitempty"` // nil -> fall back to intent's amount_cents
 }
 
-// ParseCheckoutData validates raw against CheckoutDataSchema, then unmarshals
-// it into a CheckoutData struct. Always use this instead of unmarshaling
-// provider_data directly.
+// ParseCheckoutData validates raw against CheckoutDataSchema before
+// unmarshaling into CheckoutData.
 func ParseCheckoutData(raw json.RawMessage) (*CheckoutData, error) {
 	err := jsonschema.Validate(CheckoutDataSchema, raw)
 	if err != nil {

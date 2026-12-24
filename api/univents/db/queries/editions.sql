@@ -1,3 +1,5 @@
+-- @not_found ErrEditionNotFound
+
 -- name: CreateEdition :one
 INSERT INTO editions (event_id, edition_name, slug, starts_at, ends_at, created_by)
 VALUES (@event_id, @edition_name, @slug, @starts_at, @ends_at, @created_by)
@@ -40,16 +42,16 @@ UPDATE editions
 SET
     edition_name           = @edition_name,
     slug                   = @slug,
-    tagline                = @tagline,
-    description            = @description,
-    registration_opens_at  = @registration_opens_at,
+    tagline                = CASE WHEN @set_tagline::bool THEN sqlc.narg('tagline')::text ELSE tagline END,
+    description            = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
+    registration_opens_at  = CASE WHEN @set_registration_opens_at::bool THEN sqlc.narg('registration_opens_at')::timestamptz ELSE registration_opens_at END,
     starts_at              = @starts_at,
     ends_at                = @ends_at,
-    location_name          = @location_name,
-    location_address       = @location_address,
-    logo_url               = @logo_url,
-    banner_url             = @banner_url,
-    contact_email          = @contact_email,
+    location_name          = CASE WHEN @set_location_name::bool THEN sqlc.narg('location_name')::text ELSE location_name END,
+    location_address       = CASE WHEN @set_location_address::bool THEN sqlc.narg('location_address')::text ELSE location_address END,
+    logo_url               = CASE WHEN @set_logo_url::bool THEN sqlc.narg('logo_url')::text ELSE logo_url END,
+    banner_url             = CASE WHEN @set_banner_url::bool THEN sqlc.narg('banner_url')::text ELSE banner_url END,
+    contact_email          = CASE WHEN @set_contact_email::bool THEN sqlc.narg('contact_email')::text ELSE contact_email END,
     updated_at             = now()
 WHERE id = @id
 RETURNING *;

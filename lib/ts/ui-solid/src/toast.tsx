@@ -259,7 +259,10 @@ const ICON_STYLE: Record<
     wrapper: "bg-primary text-primary-foreground",
     icon: CheckIcon,
   },
-  error: { wrapper: "bg-destructive text-primary", icon: ErrorIcon },
+  error: {
+    wrapper: "bg-destructive text-destructive-foreground",
+    icon: ErrorIcon,
+  },
   warning: { wrapper: "bg-accent text-accent-foreground", icon: WarningIcon },
   info: {
     wrapper: "bg-secondary text-secondary-foreground",

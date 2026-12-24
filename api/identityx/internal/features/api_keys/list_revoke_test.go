@@ -9,12 +9,9 @@ import (
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func TestListAPIKeysRequiresAdmin(t *testing.T) {
-	project := projectFixture()
 	for _, tc := range []struct {
 		name string
 		role models.ProjectRole
@@ -23,8 +20,8 @@ func TestListAPIKeysRequiresAdmin(t *testing.T) {
 		{"member", models.ProjectRoleMember},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			o := newTestOps(t, project, tc.role)
-			_, err := o.ops.ListAPIKeys(ctxAs(uuid.New()), project.ID)
+			f := newFixture(t, tc.role)
+			_, err := f.ops.ListAPIKeys(f.ctx, f.project.ID)
 			if !errors.Is(err, libauthz.ErrInsufficientRole) {
 				t.Fatalf("expected insufficient role, got %v", err)
 			}
@@ -33,54 +30,51 @@ func TestListAPIKeysRequiresAdmin(t *testing.T) {
 }
 
 func TestListAPIKeysAdminReturnsKeys(t *testing.T) {
-	project := projectFixture()
-	o := newTestOps(t, project, models.ProjectRoleAdmin)
-	want := []models.APIKey{
-		{ID: uuid.New(), SubjectID: uuid.New(), ProjectID: &project.ID, Name: "Univents Production"},
+	f := newFixture(t, models.ProjectRoleAdmin)
+	created, err := f.create(nil)
+	if err != nil {
+		t.Fatalf("create: %v", err)
 	}
-	mock.When(o.apiKeys.ListByProject(mock.AnyContext(), mock.Equal(project.ID))).
-		ThenReturn(want, nil)
 
-	got, err := o.ops.ListAPIKeys(ctxAs(uuid.New()), project.ID)
+	got, err := f.ops.ListAPIKeys(f.ctx, f.project.ID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(got) != 1 || got[0].ID != want[0].ID {
-		t.Fatalf("got %v, want %v", got, want)
+	if len(got) != 1 || got[0].ID != created.Key.ID {
+		t.Fatalf("got %v, want %v", got, created.Key)
 	}
 }
 
 func TestRevokeAPIKeyRequiresAdmin(t *testing.T) {
-	project := projectFixture()
-	o := newTestOps(t, project, models.ProjectRoleMember)
+	f := newFixture(t, models.ProjectRoleMember)
 
-	err := o.ops.RevokeAPIKey(ctxAs(uuid.New()), project.ID, uuid.New())
+	err := f.ops.RevokeAPIKey(f.ctx, f.project.ID, uuid.New())
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("expected insufficient role, got %v", err)
 	}
 }
 
 func TestRevokeAPIKeyAdminPasses(t *testing.T) {
-	project := projectFixture()
-	keyID := uuid.New()
-	o := newTestOps(t, project, models.ProjectRoleAdmin)
-	mock.When(o.apiKeys.RevokeByProject(mock.AnyContext(), mock.Equal(project.ID), mock.Equal(keyID))).
-		ThenReturn(&models.APIKey{ID: keyID, ProjectID: &project.ID}, nil)
+	f := newFixture(t, models.ProjectRoleAdmin)
+	created, err := f.create(nil)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
 
-	err := o.ops.RevokeAPIKey(ctxAs(uuid.New()), project.ID, keyID)
+	err = f.ops.RevokeAPIKey(f.ctx, f.project.ID, created.Key.ID)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	listed, err := f.ops.ListAPIKeys(f.ctx, f.project.ID)
+	if err != nil || len(listed) != 1 || listed[0].RevokedAt == nil {
+		t.Fatalf("listed %v, %v; want the key, revoked", listed, err)
 	}
 }
 
 func TestRevokeAPIKeyNotFound(t *testing.T) {
-	project := projectFixture()
-	keyID := uuid.New()
-	o := newTestOps(t, project, models.ProjectRoleAdmin)
-	mock.When(o.apiKeys.RevokeByProject(mock.AnyContext(), mock.Equal(project.ID), mock.Equal(keyID))).
-		ThenReturn((*models.APIKey)(nil), errs.ErrAPIKeyNotFound)
+	f := newFixture(t, models.ProjectRoleAdmin)
 
-	err := o.ops.RevokeAPIKey(ctxAs(uuid.New()), project.ID, keyID)
+	err := f.ops.RevokeAPIKey(f.ctx, f.project.ID, uuid.New())
 	if !errors.Is(err, errs.ErrAPIKeyNotFound) {
 		t.Fatalf("expected ErrAPIKeyNotFound, got %v", err)
 	}

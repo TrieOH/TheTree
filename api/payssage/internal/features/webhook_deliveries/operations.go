@@ -1,5 +1,3 @@
-// Package webhook_deliveries is the webhook deliveries feature: its repo,
-// handlers and operations. Build wires it.
 package webhook_deliveries
 
 import (

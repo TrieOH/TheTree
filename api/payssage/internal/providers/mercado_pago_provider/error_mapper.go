@@ -10,15 +10,12 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// mpErrorCause mirrors a single entry in MercadoPago's error response "cause" array.
 type mpErrorCause struct {
 	Code        int    `json:"code"`
 	Description string `json:"description"`
 	Data        string `json:"data,omitempty"`
 }
 
-// mpErrorBody mirrors MercadoPago's standard error response shape,
-// e.g. {"message":"...", "error":"bad_request", "status":400, "cause":[...]}
 type mpErrorBody struct {
 	Message string         `json:"message"`
 	Error   string         `json:"error"`
@@ -31,16 +28,11 @@ type mpErrorBody struct {
 // production — check CauseCode on logged errs.ProviderError values.
 var knownMPErrorCodes = map[int]string{
 	13253: "seller is not eligible for Pix: no active Pix key registered on their MercadoPago account",
-	// 2034: "invalid card token: token expired or already used",
-	// 4037: "invalid payment_method_id for this collector's country/account",
 }
 
-// mapMPError converts a MercadoPago error response into an
-// errs.ProviderError. statusCode is the HTTP status MP returned; resultErr
-// is whatever was populated via resty's SetResultError (map[string]any or
-// similar). Payssage's problem is picked from statusCode by the problem switch
-// (internal/app). It logs MP's error code and message under "MP <op>
-// failed" with attrs, never the response body: MP echoes the payer back.
+// mapMPError converts a MercadoPago error response into an errs.ProviderError
+// (mapped to a problem by internal/app/errmap). Logs error metadata only —
+// never the raw body, because MP echoes payer PII back.
 func mapMPError(ctx context.Context, op string, statusCode int, resultErr any, attrs ...any) error {
 	var body mpErrorBody
 	raw, err := json.Marshal(resultErr)

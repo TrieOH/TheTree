@@ -69,26 +69,26 @@ describe("uploadProfileImageEffect", () => {
       new Response(
         JSON.stringify({
           approved: true,
-          key: "profiles/images/avatar.png",
+          key: "profiles/images/avatar.webp",
         }),
         { status: 200 },
       ),
     );
 
-    const file = new File(["data"], "avatar.png", { type: "image/png" });
+    const file = new File(["data"], "avatar.webp", { type: "image/webp" });
     const url = await Effect.runPromise(uploadProfileImageEffect(file, "pfpUrl"));
 
-    expect(url).toBe("profiles/images/avatar.png");
+    expect(url).toBe("profiles/images/avatar.webp");
   });
 
   it("rejects an upload response that only supplies an absolute URL", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       approved: true,
-      publicUrl: "https://old-storage.test/avatar.png",
+      publicUrl: "https://old-storage.test/avatar.webp",
     }), { status: 200 }));
 
     const exit = await Effect.runPromiseExit(uploadProfileImageEffect(
-      new File(["data"], "avatar.png", { type: "image/png" }),
+      new File(["data"], "avatar.webp", { type: "image/webp" }),
       "pfpUrl",
     ));
     expect(Exit.isFailure(exit)).toBe(true);
@@ -128,13 +128,13 @@ describe("uploadProfileImageEffect", () => {
       return new Response(
         JSON.stringify({
           approved: true,
-          key: "recovered.png",
+          key: "recovered.webp",
         }),
         { status: 200 },
       );
     });
 
-    const file = new File(["data"], "avatar.jpg", { type: "image/jpeg" });
+    const file = new File(["data"], "avatar.webp", { type: "image/webp" });
     // Use an instant recurs schedule for fast unit testing
     const instantRetrySchedule = Schedule.recurs(3);
 
@@ -144,7 +144,7 @@ describe("uploadProfileImageEffect", () => {
       }),
     );
 
-    expect(url).toBe("recovered.png");
+    expect(url).toBe("recovered.webp");
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 
@@ -153,7 +153,7 @@ describe("uploadProfileImageEffect", () => {
       .spyOn(globalThis, "fetch")
       .mockRejectedValue(new Error("Persistent network down"));
 
-    const file = new File(["data"], "avatar.jpg", { type: "image/jpeg" });
+    const file = new File(["data"], "avatar.webp", { type: "image/webp" });
     const instantRetrySchedule = Schedule.recurs(2);
 
     const exit = await Effect.runPromiseExit(
@@ -178,7 +178,7 @@ describe("uploadProfileImagesBatch & uploadProfileImagesBatchEffect", () => {
           return new Response(
             JSON.stringify({
               approved: true,
-              key: "pfp.png",
+              key: "pfp.webp",
             }),
             { status: 200 },
           );
@@ -193,8 +193,8 @@ describe("uploadProfileImagesBatch & uploadProfileImagesBatchEffect", () => {
       },
     );
 
-    const avatarFile = new File(["a"], "avatar.png", { type: "image/png" });
-    const bannerFile = new File(["b"], "banner.jpg", { type: "image/jpeg" });
+    const avatarFile = new File(["a"], "avatar.webp", { type: "image/webp" });
+    const bannerFile = new File(["b"], "banner.webp", { type: "image/webp" });
 
     const batch = await uploadProfileImagesBatch([
       ["pfpUrl", avatarFile],
@@ -202,7 +202,7 @@ describe("uploadProfileImagesBatch & uploadProfileImagesBatchEffect", () => {
     ]);
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(batch.uploaded.pfpUrl).toBe("pfp.png");
+    expect(batch.uploaded.pfpUrl).toBe("pfp.webp");
     expect(batch.uploaded.bannerUrl).toBeUndefined();
     expect(batch.failed).toEqual(["banner"]);
   });

@@ -9,6 +9,9 @@
     "./edge": "./src/edge.ts",
     "./jobs": "./src/jobs.ts"
   },
+  "scripts": {
+    "test": "bun test src"
+  },
   "peerDependencies": {
     "@cloudflare/containers": "catalog:"
   }

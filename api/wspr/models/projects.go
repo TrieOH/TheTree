@@ -7,7 +7,7 @@ import (
 
 type Project struct {
 	ID        uuid.UUID `json:"id"`
-	Owner     string    `json:"owner"`
+	Owner     string    `db:",optional"    json:"owner"`
 	Slug      string    `json:"slug"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -20,18 +20,19 @@ type Environment struct {
 	ID   uuid.UUID `json:"id"`
 	Slug string    `json:"slug"`
 	// Version goes up on every write to the environment.
-	Version int64 `json:"version"`
-	// Role is what the caller may do in it.
-	Role      Role      `json:"role"`
+	Version   int64     `json:"version"`
+	Role      Role      `db:",optional"    json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// Derive gives the caller's role. Only a project's owner reaches its
+// environments so far, and an owner manages all of them.
+func (e *Environment) Derive() { e.Role = RoleManage }
 
 type CreateEnvironmentInput struct {
 	Slug string `json:"slug" validate:"required"`
 }
 
-// EnvironmentRef names an environment as people write it: owner/project and
-// the environment's slug.
 type EnvironmentRef struct {
 	Owner, Project, Environment string
 }

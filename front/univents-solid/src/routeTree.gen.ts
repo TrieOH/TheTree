@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ConfirmEmailChangeRouteImport } from './routes/confirm-email-change'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as OrganizarRouteImport } from './routes/organizar'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -71,6 +72,11 @@ const AdminRoute = AdminRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmEmailChangeRoute = ConfirmEmailChangeRouteImport.update({
+  id: '/confirm-email-change',
+  path: '/confirm-email-change',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -327,6 +333,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/contact': typeof ContactRoute
   '/organizar': typeof OrganizarRoute
   '/privacy': typeof PrivacyRoute
@@ -377,6 +384,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/contact': typeof ContactRoute
   '/organizar': typeof OrganizarRoute
   '/privacy': typeof PrivacyRoute
@@ -428,6 +436,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
+  '/confirm-email-change': typeof ConfirmEmailChangeRoute
   '/contact': typeof ContactRoute
   '/organizar': typeof OrganizarRoute
   '/privacy': typeof PrivacyRoute
@@ -480,6 +489,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/auth'
+    | '/confirm-email-change'
     | '/contact'
     | '/organizar'
     | '/privacy'
@@ -530,6 +540,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/auth'
+    | '/confirm-email-change'
     | '/contact'
     | '/organizar'
     | '/privacy'
@@ -580,6 +591,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/auth'
+    | '/confirm-email-change'
     | '/contact'
     | '/organizar'
     | '/privacy'
@@ -631,6 +643,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ConfirmEmailChangeRoute: typeof ConfirmEmailChangeRoute
   ContactRoute: typeof ContactRoute
   OrganizarRoute: typeof OrganizarRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -679,6 +692,13 @@ declare module '@tanstack/solid-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm-email-change': {
+      id: '/confirm-email-change'
+      path: '/confirm-email-change'
+      fullPath: '/confirm-email-change'
+      preLoaderRoute: typeof ConfirmEmailChangeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -1066,6 +1086,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRoute,
+  ConfirmEmailChangeRoute: ConfirmEmailChangeRoute,
   ContactRoute: ContactRoute,
   OrganizarRoute: OrganizarRoute,
   PrivacyRoute: PrivacyRoute,

@@ -1,5 +1,5 @@
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid"
-import type { PostHog } from "posthog-js"
+import type { PostHog, PostHogConfig as SDKConfig } from "posthog-js"
 import { createEffect, onSettled, type ParentProps } from "solid-js"
 
 export interface PostHogConfig {
@@ -10,6 +10,10 @@ export interface PostHogConfig {
    */
   capturePageview?: boolean | "history_change"
   personProfiles?: "identified_only" | "always" | "never"
+  options?: Pick<
+    Partial<SDKConfig>,
+    "autocapture" | "before_send" | "disable_session_recording" | "save_campaign_params"
+  >
 }
 
 /**
@@ -39,14 +43,17 @@ export function AuthenticatedPostHogProvider(
 ) {
   onSettled(() => initPostHog(props.config))
 
-  const { auth, isAuthenticated } = useAuth()
+  const { auth, isAuthenticated, isInitializing } = useAuth()
 
   createEffect(
     () => {
+      if (isInitializing()) return
       const subject = isAuthenticated() ? auth.profile() : null
       return [subject?.id, subject?.email] as const
     },
-    ([id, email]) => identify(id, email),
+    (subject) => {
+      if (subject) identify(...subject)
+    },
   )
 
   return props.children
@@ -94,6 +101,7 @@ function initPostHog(config: PostHogConfig) {
           person_profiles: config.personProfiles ?? "identified_only",
           capture_pageview: config.capturePageview ?? "history_change",
           defaults: "2026-05-30",
+          ...config.options,
         })
       }
       client = posthog

@@ -1,3 +1,4 @@
+import { env as worker } from "cloudflare:workers";
 import { createServerFn } from "@tanstack/react-start";
 import { createTanStackIdentityXBff } from "@trieoh/front-core-react/server";
 import * as z from "zod";
@@ -14,7 +15,10 @@ const bff = createTanStackIdentityXBff({
     secure: import.meta.env.PROD,
   },
   apiBaseURL: env.VITE_API_URL,
-  clientIPSecret: env.CLIENT_IP_SECRET,
+  // `vite dev` has no API Workers to bind to: it calls the VITE_* URLs.
+  bindings: import.meta.env.DEV
+    ? undefined
+    : { identityX: worker.IDENTITYX_API, api: worker.PAYSSAGE_API },
 });
 
 export const loginServerFn = createServerFn({ method: "POST" })

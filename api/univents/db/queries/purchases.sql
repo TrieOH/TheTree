@@ -1,11 +1,8 @@
+-- @not_found ErrPurchaseNotFound
+
 -- name: CreatePurchase :one
 INSERT INTO purchases (edition_id, purchaser_id, status, status_reason, total_cents, currency, payment_method, payssage_seller_id, payssage_intent_id, payer_email, qr_code, qr_code_base64, expires_at)
 VALUES (@edition_id, @purchaser_id, @status, @status_reason, @total_cents, @currency, @payment_method, @payssage_seller_id, @payssage_intent_id, @payer_email, @qr_code, @qr_code_base64, @expires_at)
-RETURNING *;
-
--- name: CreatePurchaseItem :one
-INSERT INTO purchase_items (purchase_id, item_type, item_id, quantity, unit_price_cents, registration_id, product_purchase_id)
-VALUES (@purchase_id, @item_type, @item_id, @quantity, @unit_price_cents, @registration_id, @product_purchase_id)
 RETURNING *;
 
 -- name: CreatePurchaseItems :many
@@ -53,17 +50,8 @@ WHERE edition_id = @edition_id
   AND deleted_at IS NULL
 ORDER BY created_at DESC;
 
--- name: UpdatePurchaseStatus :one
-UPDATE purchases
-SET
-    status        = @status,
-    status_reason = @status_reason,
-    updated_at    = now()
-WHERE id = @id
-  AND deleted_at IS NULL
-RETURNING *;
-
 -- name: UpdatePurchaseStatusIf :one
+-- @optional
 -- Guarded status transition (webhook receiver, split 4): only flips when
 -- the purchase is in the expected @from_status state, so a duplicate
 -- delivery is a no-op (idempotent webhook). Returns no rows when the guard

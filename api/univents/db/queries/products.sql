@@ -1,7 +1,4 @@
--- name: CreateProductPurchase :one
-INSERT INTO product_purchases (edition_id, variant_id, purchaser_id, registration_id, quantity, status, status_reason, payssage_intent_id)
-VALUES (@edition_id, @variant_id, @purchaser_id, @registration_id, @quantity, @status, @status_reason, @payssage_intent_id)
-RETURNING *;
+-- @not_found ErrProductNotFound
 
 -- name: CreateProductPurchases :many
 INSERT INTO product_purchases (edition_id, variant_id, purchaser_id, registration_id, quantity, status)
@@ -12,20 +9,6 @@ SELECT
     @registration_id,
     unnest(@quantities::int[]),
     @status
-RETURNING *;
-
--- name: GetProductPurchaseByID :one
-SELECT *
-FROM product_purchases
-WHERE id = @id;
-
--- name: UpdateProductPurchaseStatus :one
-UPDATE product_purchases
-SET
-    status        = @status,
-    status_reason = @status_reason,
-    updated_at    = now()
-WHERE id = @id
 RETURNING *;
 
 -- name: UpdateProductPurchaseStatuses :many
@@ -73,18 +56,9 @@ FROM product_variants
 WHERE id = @id
   AND deleted_at IS NULL;
 
--- name: GetProductVariantByIDForUpdate :one
--- Row-lock variant for the checkout tx (split 7): serializes concurrent
--- checkouts on the same variant before availability is checked.
-SELECT *
-FROM product_variants
-WHERE id = @id
-  AND deleted_at IS NULL
-FOR UPDATE;
-
 -- name: GetProductVariantsByIDsForUpdate :many
--- Batch row-lock variant: locks every requested variant in deterministic id
--- order in a single round trip.
+-- Row locks for the checkout tx (split 7): serializes concurrent checkouts on
+-- the same variants before availability is checked, in deterministic id order.
 SELECT *
 FROM product_variants
 WHERE id = ANY(@ids::uuid[])
@@ -121,9 +95,9 @@ UPDATE product_variants
 SET
     vendor_code  = @vendor_code,
     name         = @name,
-    description  = @description,
+    description  = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
     price        = @price,
-    stock        = @stock,
+    stock        = CASE WHEN @set_stock::bool THEN sqlc.narg('stock')::int ELSE stock END,
     gallery_urls = @gallery_urls,
     updated_at   = now()
 WHERE id = @id

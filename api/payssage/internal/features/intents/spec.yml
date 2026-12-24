@@ -139,6 +139,12 @@ paths:
         actor must own the wallet. See the `Intent` schema for the
         provider-specific checkout data carried in
         `checkout_provider_data`.
+
+        Send your order's ID as `external_id` to retry safely: while the
+        wallet has a `pending`, `processing` or `succeeded` intent with
+        that ID, the checkout returns it instead of charging again. If
+        that intent has another seller, amount or currency, the answer
+        is `external-id-in-use`.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -161,7 +167,7 @@ paths:
                   last_name: Doe
               metadata:
                 order_id: "1234"
-      x-problems: [invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '201':
           description: Intent created
@@ -448,6 +454,19 @@ components:
         description: "Seller does not belong to wallet."
         error: ErrSellerNotInWallet
         detail: "that seller isn't connected to this wallet; use one of the wallet's sellers, or connect this one to it first"
+
+    ExternalIDInUse:
+      x-problem:
+        slug: external-id-in-use
+        status: 409
+        title: External ID In Use
+        description: "The wallet has an open or paid intent with this external_id, for another seller, amount or currency."
+        error: ExternalIDInUseError
+        detail: 'intent {intent_id} already uses this external_id with another seller, amount or currency; cancel it first, or send a new external_id'
+      type: object
+      required: [intent_id]
+      properties:
+        intent_id: { type: string, format: uuid, description: "The intent that uses the external_id." }
 
   parameters:
     IntentID:

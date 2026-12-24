@@ -1,5 +1,3 @@
-// Package webhooks is the webhooks feature: its handlers and operations.
-// Build wires it.
 package webhooks
 
 import (
@@ -28,27 +26,16 @@ type Deps struct {
 	Deliveries ports.WebhookDeliveryRepo
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// dispatchDeliveries creates a pending delivery row for every webhook
-// endpoint registered on the event's wallet, then enqueues a delivery job
-// for each. If a wallet has no endpoints configured, this is a no-op — not
-// an error, since not every wallet will have webhooks set up.
-//
-// The rows are the source of truth; the job only tells a worker to go
-// deliver one. So the rows commit together in one transaction ("all
-// deliveries for this event exist together or none do"), and the jobs are
-// enqueued after the commit, outside it. An enqueue that fails is logged,
-// not returned: the row is safe, and the webhook.redrive sweep enqueues
-// pending rows that were never attempted. Enqueueing before the commit
-// would let a worker look for a row that is not visible yet.
+// dispatchDeliveries commits pending delivery rows before enqueueing jobs so
+// workers always see committed rows. Enqueue failures are logged rather than
+// returned; webhook.redrive sweeps unattempted pending rows.
 func (o *Operations) dispatchDeliveries(ctx context.Context, event *models.WebhookEvent) error {
 	endpoints, err := o.Endpoints.ListByWallet(ctx, event.WalletID)
 	if err != nil {
@@ -71,9 +58,6 @@ func (o *Operations) dispatchDeliveries(ctx context.Context, event *models.Webho
 			})
 			if err != nil {
 				if errors.Is(err, database.ErrUniqueViolation) {
-					// uniq_webhook_deliveries_event_endpoint — this event
-					// was already dispatched to this endpoint. Not an
-					// error, just skip enqueueing a duplicate job.
 					continue
 				}
 				return fmt.Errorf("create webhook delivery: %w", err)
@@ -110,16 +94,12 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 
 	err = handler.VerifySignature(ctx, payload.Request, payload.RawBody)
 	if err != nil {
-		return err // stays a real error — bad signature should NOT return 200
+		return err
 	}
 
 	result, err := handler.Parse(ctx, payload.Request, payload.RawBody)
 	if err != nil {
 		if ignorable(err) {
-			// Covers "no matching intent", "unhandled event type" and a
-			// payment the provider no longer has — expected-and-ignored
-			// cases, not failures. Acknowledge with 200 so the provider
-			// doesn't retry.
 			telemetry.Log().InfoContext(ctx, "webhook acknowledged, not processed",
 				slog.String("provider", payload.Provider),
 				telemetry.Err(err),
@@ -142,12 +122,6 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 	created, err := o.Events.Create(ctx, event)
 	if err != nil {
 		if errors.Is(err, database.ErrUniqueViolation) {
-			// Same (provider, external_id, event_type) already recorded and
-			// dispatched — an identical redelivery, nothing further to do.
-			// Note: DISTINCT event types for the same payment are NOT
-			// duplicates (payment.pending vs payment.succeeded) — the dedupe
-			// index keys on event_type too (migration 007), so the final
-			// status always dispatches.
 			return nil
 		}
 		return fmt.Errorf("persist webhook event: %w", err)

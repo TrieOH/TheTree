@@ -25,7 +25,6 @@ func NewRepo(q *sqlc.Queries) *Repo {
 	}
 }
 
-// db is the queries handle, on the context's transaction when it carries one.
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
 func mapWallet(src sqlc.Wallet) models.Wallet {
@@ -41,11 +40,15 @@ func mapWallet(src sqlc.Wallet) models.Wallet {
 	}
 }
 
-func (repo *Repo) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) error {
-	return repo.dbe(repo.db(ctx).BindCollector(ctx, sqlc.BindCollectorParams{
+func (repo *Repo) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) (bool, error) {
+	n, err := repo.db(ctx).BindCollector(ctx, sqlc.BindCollectorParams{
 		ID:          walletID,
 		CollectorID: &collectorID,
-	}))
+	})
+	if err != nil {
+		return false, repo.dbe(err)
+	}
+	return n == 1, nil
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Wallet) (*models.Wallet, error) {

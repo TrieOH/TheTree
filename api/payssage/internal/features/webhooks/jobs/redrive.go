@@ -25,7 +25,6 @@ const (
 	// sweep assumes its enqueue was lost; long enough that a delivery whose
 	// job is only queued is not enqueued twice.
 	redriveAfter = 2 * time.Minute
-	// redriveBatch bounds one sweep; the next one picks up the rest.
 	redriveBatch = 100
 )
 

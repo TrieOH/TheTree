@@ -83,7 +83,8 @@ paths:
       summary: Add an organization member
       description: |
         Adds an existing actor (by email) to the organization with the
-        given role. The actor must be an admin or owner.
+        given role, `member` or `admin`: an organization's only owner is
+        who created it. The actor must be an admin or owner.
       security:
         - bearerAuth: []
       parameters:
@@ -261,7 +262,7 @@ components:
           format: email
         role:
           x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
+            validate: "required,oneof=member admin"
           $ref: '#/components/schemas/OrganizationRole'
 
     RemoveOrganizationMemberRequest:

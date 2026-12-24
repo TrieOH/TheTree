@@ -6,7 +6,11 @@ import { Eye, EyeOff } from "./Icons";
 
 type InputType = NonNullable<Parameters<typeof InputLabel>[0]["type"]>;
 
-export interface FormInputProps {
+export interface FormInputProps
+  extends Pick<
+    Parameters<typeof InputLabel>[0],
+    "hint" | "required" | "minlength" | "maxlength"
+  > {
   label: string;
   type?: string;
   value?: string;
@@ -48,6 +52,10 @@ export function DefaultFormInput(props: FormInputProps) {
       value={props.value ?? ""}
       placeholder={props.placeholder}
       autocomplete={props.autocomplete}
+      hint={props.hint}
+      required={props.required}
+      minlength={props.minlength}
+      maxlength={props.maxlength}
       error={
         typeof props.error === "string" && props.error ? props.error : undefined
       }

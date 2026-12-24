@@ -49,12 +49,16 @@ type WebhookDelivery struct {
 	UpdatedAt       *time.Time            `json:"updated_at"`
 }
 
+// WebhookParseResult carries the normalized event returned by a webhook
+// provider: EventType is normalized (e.g. "payment.succeeded"), ExternalID is
+// the provider's event/resource ID used to deduplicate webhook_events, and
+// StatusDetail is a normalized IntentStatusDetail when applicable.
 type WebhookParseResult struct {
 	WalletID     uuid.UUID
 	IntentID     uuid.UUID
-	EventType    string  // normalized, e.g. "payment.succeeded" — not the provider's raw type string
-	ExternalID   string  // provider's own event/resource id, used for the webhook_events.sql dedupe index
-	StatusDetail *string // normalized outcome detail (models.IntentStatusDetail), e.g. "high_risk"
+	EventType    string
+	ExternalID   string
+	StatusDetail *string
 }
 
 type ReceiveWebhookInput struct {
@@ -63,11 +67,9 @@ type ReceiveWebhookInput struct {
 	RawBody  []byte
 }
 
-// UpdateDeliveryParams carries the fields written after a delivery
-// attempt (success or failure). Status, Attempts, and LastAttemptedAt
-// are always set; ResponseStatus/ResponseBody are pointers since a
-// request-level failure (timeout, connection refused) never produces
-// an HTTP response to record.
+// UpdateDeliveryParams carries the fields written when updating a webhook
+// delivery. Nullable fields are nil when a delivery failed before an attempt
+// or without an HTTP response.
 type UpdateDeliveryParams struct {
 	ID              uuid.UUID
 	Status          WebhookDeliveryStatus

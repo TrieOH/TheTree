@@ -1,3 +1,5 @@
+-- @not_found ErrStepNotFound
+
 -- name: CreateStep :one
 INSERT INTO steps (form_id, title, description, position_hint)
 VALUES (@form_id, @title, @description, @position_hint)
@@ -14,6 +16,7 @@ WHERE form_id = $1
 ORDER BY position_hint ASC;
 
 -- name: BulkEditSteps :batchexec
+-- @item id
 UPDATE steps
 SET title = @title,
     description = @description,

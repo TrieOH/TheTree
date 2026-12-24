@@ -22,6 +22,16 @@ export interface BffSession {
   clear(): void | Promise<void>;
 }
 
+export interface ApiBinding {
+  fetch(url: string, init: RequestInit): Promise<Response>;
+}
+
+export interface BffBindings {
+  identityX: ApiBinding;
+  /** The API at `apiBaseURL`. */
+  api: ApiBinding;
+}
+
 export interface IdentityXBffConfig {
   identityX: {
     baseURL: string;
@@ -44,25 +54,17 @@ export interface IdentityXBffConfig {
   /** Also per call: the proxy checks the origin of the incoming request. */
   request: () => Request;
   /**
-   * The CLIENT_IP_SECRET our APIs share with this front. With it, each
-   * upstream call names the user's IP (`X-Client-IP`), so the API rate limits
-   * per user instead of every user of the front sharing the Worker's egress
-   * address. Unset, nothing is sent.
+   * Service bindings to our APIs' `Website` entrypoints. Calls go through them
+   * and name the user's IP, so the APIs rate limit per user instead of every
+   * user of the front sharing the Worker's address. Unset (local dev), calls
+   * go over the network and name no IP.
    */
-  clientIPSecret?: string;
+  bindings?: BffBindings;
+  allowProxyRequest?: (input: ServerProxyRequest) => boolean;
   observability?: {
     log?: (event: IdentityXTransportLogEvent) => void;
     logSuccesses?: boolean;
   };
-}
-
-/**
- * A Worker env's CLIENT_IP_SECRET, when it's been set (`wrangler secret put
- * CLIENT_IP_SECRET`). Optional, so a deploy before it's set still works.
- */
-export function clientIPSecret(env: object): string | undefined {
-  const secret = (env as { CLIENT_IP_SECRET?: unknown }).CLIENT_IP_SECRET;
-  return typeof secret === "string" && secret !== "" ? secret : undefined;
 }
 
 type TokenResolution =
@@ -145,7 +147,8 @@ function getProfile(
     (!options.allowExpired && claims.exp * 1000 <= Date.now())
   )
     return null;
-  return claims.subject;
+  const hasPassword = tokens.has_password ?? (claims.password_setup_required ? false : undefined);
+  return hasPassword === undefined ? claims.subject : { ...claims.subject, has_password: hasPassword };
 }
 
 function normalize<T>(response: Response, answer: Answer<T>): ServerProxyResult<T> {
@@ -165,9 +168,15 @@ async function readAnswer<T>(response: Response): Promise<Answer<T>> {
     const body: unknown = await response.json();
     if (response.ok) return { data: body as T };
     const failure = readFailure(body);
+    const type = body && typeof body === "object" && "type" in body ? body.type : undefined;
+    const slug = typeof type === "string" ? type.split("/").pop() : undefined;
     return {
       ...(failure.message ? { message: failure.message } : {}),
-      ...(failure.code ? { error_id: failure.code } : {}),
+      ...(slug === "password-setup-required"
+        ? { error_id: "password-setup-required" }
+        : failure.code
+          ? { error_id: failure.code }
+          : {}),
     };
   } catch {
     return { message: response.statusText };
@@ -194,6 +203,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
   const session = () => config.session();
   const readTimeoutMs = config.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
 
+  const identityXOrigin = new URL(config.identityX.baseURL).origin;
+  const bindingFor = (url: string) =>
+    new URL(url).origin === identityXOrigin ? config.bindings?.identityX : config.bindings?.api;
+
   const observedFetch = async (
     operation: string,
     url: string,
@@ -212,15 +225,12 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       if (traceparent && !headers.has("traceparent")) {
         headers.set("traceparent", traceparent);
       }
-      // Cloudflare sets CF-Connecting-IP on the request the user made; the
-      // API trusts X-Client-IP only alongside the shared secret.
+      const binding = bindingFor(url);
+      // Cloudflare sets CF-Connecting-IP on the request the user made.
       const clientIP = config.request().headers.get("CF-Connecting-IP");
-      if (config.clientIPSecret && clientIP) {
-        headers.set("X-Client-IP", clientIP);
-        headers.set("X-Client-IP-Secret", config.clientIPSecret);
-      }
+      if (binding && clientIP) headers.set("X-Client-IP", clientIP);
 
-      const response = await fetch(url, {
+      const response = await (binding ? binding.fetch.bind(binding) : fetch)(url, {
         ...init,
         headers,
         ...(timeout && readTimeoutMs > 0 ? { signal: AbortSignal.timeout(readTimeoutMs) } : {}),
@@ -275,7 +285,12 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
 
     const current = await session();
     await current.write(answer.data);
-    return { ...normalized, profile: getProfile(answer.data) };
+    return {
+      success: true,
+      code: response.status,
+      has_password: answer.data.has_password,
+      profile: getProfile(answer.data),
+    };
   }
 
   async function refreshTokens(): Promise<TokenResolution> {
@@ -461,6 +476,23 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       });
     },
 
+    async setPassword(password: string): Promise<ServerAuthResult> {
+      const req = config.request();
+      const origin = req.headers.get("Origin");
+      if (origin && origin !== new URL(req.url).origin)
+        return { success: false, code: 403, message: "Invalid request origin" };
+      const resolution = await validTokens();
+      if (!resolution.success) return resolution.error;
+      return authenticate("/auth/set-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + resolution.tokens.access_token,
+        },
+        body: JSON.stringify({ password }),
+      });
+    },
+
     async login(email: string, password: string): Promise<ServerAuthResult> {
       return authenticate(`/auth/login${projectQuery()}`, {
         method: "POST",
@@ -526,10 +558,11 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       const resolution = await refreshTokens();
       return resolution.success
         ? {
-          success: true,
-          code: 200,
-          profile: getProfile(resolution.tokens),
-        }
+            success: true,
+            code: 200,
+            has_password: resolution.tokens.has_password,
+            profile: getProfile(resolution.tokens),
+          }
         : resolution.error;
     },
 
@@ -555,6 +588,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         return { success: false, code: 400, message: "Invalid service path" };
       }
 
+      if (config.allowProxyRequest && !config.allowProxyRequest(input)) {
+        return { success: false, code: 403, message: "Unsupported service request" };
+      }
+
       const request = config.request();
       const method = (input.method ?? "GET").toUpperCase();
       if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
@@ -572,6 +609,7 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           "/auth/resend-verification",
           "/auth/forgot-password",
           "/auth/reset-password",
+          "/auth/change-email:confirm",
         ].includes(input.path);
       const resolution = anonymousAuthRequest ? undefined : await validTokens();
       if (
@@ -596,23 +634,41 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       const operation = input.target === "identityx"
         ? "identityXRequest"
         : "apiRequest";
+      let hasPassword = resolution?.success ? resolution.tokens.has_password : undefined;
       const safe = isSafeMethod(method);
       const send = () =>
-        observedFetch(operation, joinURL(targetBaseURL, input.path), {
-          method,
-          headers,
-          body: input.body === undefined ? undefined : JSON.stringify(input.body),
-        }, { timeout: safe });
+        observedFetch(
+          operation,
+          joinURL(targetBaseURL, input.path),
+          {
+            method,
+            headers,
+            body: input.body === undefined ? undefined : JSON.stringify(input.body),
+          },
+          { timeout: safe },
+        );
 
       try {
         let response = await send();
         if (response.status === 401 && resolution?.success) {
           const refreshed = await refreshTokens();
           if (!refreshed.success) return refreshed.error;
+          hasPassword = refreshed.tokens.has_password;
           headers.set("Authorization", `Bearer ${refreshed.tokens.access_token}`);
           response = await send();
         }
-        return normalize(response, await readAnswer<T>(response));
+        const result = normalize(response, await readAnswer<T>(response));
+        if (
+          result.success &&
+          targetBaseURL === config.identityX.baseURL &&
+          method === "POST" &&
+          ["/auth/change-password", "/auth/deactivate", "/auth/logout-all"].includes(input.path)
+        ) {
+          // These operations revoke the caller's session at IdentityX.
+          await (await session()).clear();
+        }
+        if (hasPassword === false) return { ...result, has_password: false };
+        return result;
       } catch (error) {
         // A read that could not be completed is reported as an upstream
         // failure the client knows how to show, rather than a server error.
@@ -620,7 +676,12 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         if (!safe) throw error;
         return isTimeout(error)
           ? { success: false, code: 504, error_id: "UPSTREAM_TIMEOUT", message: "Upstream service timed out" }
-          : { success: false, code: 503, error_id: "UPSTREAM_UNAVAILABLE", message: "Upstream service unavailable" };
+          : {
+              success: false,
+              code: 503,
+              error_id: "UPSTREAM_UNAVAILABLE",
+              message: "Upstream service unavailable",
+            };
       }
     },
   };

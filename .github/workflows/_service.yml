@@ -51,6 +51,10 @@ jobs:
         with:
           expect: service
 
+      # before the slow steps: a release that needs its note stops here
+      - name: Patch note
+        run: python3 -I tools/patch-notes.py tag "$GITHUB_REF_NAME" --ci
+
       - name: Setup Go
         uses: ./.github/actions/setup/go
         with:
@@ -72,7 +76,7 @@ jobs:
         uses: ./.github/actions/scan/trivy
         with:
           mode: start
-          paths: ${{ steps.tag.outputs.dir }} lib/go tools/go
+          paths: ${{ steps.tag.outputs.dir }} lib/go tools/go cli/go
 
       - name: Tidy drift
         if: steps.tag.outputs.lane == 'full'

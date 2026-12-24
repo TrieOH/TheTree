@@ -6,6 +6,12 @@
     "nodejs_compat"
   ],
   "main": "@tanstack/react-start/server-entry",
+  // The private entrances of the APIs this website calls. Deploy the APIs
+  // before this Worker: the entrypoints must exist.
+  "services": [
+    { "binding": "IDENTITYX_API", "service": "identityx-api", "entrypoint": "Website" },
+    { "binding": "INFORMD_API", "service": "informd-api", "entrypoint": "Website" }
+  ],
   "observability": {
     "enabled": true,
     // exported to Grafana Cloud only (persist: false); destinations are account-level (Workers Observability)

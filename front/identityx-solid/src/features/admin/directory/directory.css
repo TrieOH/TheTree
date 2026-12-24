@@ -1,0 +1,19 @@
+.ix-org-header,
+.ix-entry-main {
+  --ink: oklch(81% 0.13 var(--hue));
+  --wash: color-mix(in srgb, var(--ink) 15%, transparent);
+  background-image: radial-gradient(
+    ellipse 74% 74% at 90% 0%,
+    var(--wash),
+    transparent
+  );
+}
+[data-theme="light"] .ix-org-header,
+[data-theme="light"] .ix-entry-main {
+  --ink: oklch(46% 0.14 var(--hue));
+}
+.ix-monogram {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 21%, transparent);
+  background: var(--wash);
+}

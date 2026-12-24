@@ -15,6 +15,11 @@ export default defineConfig({
       miniflare: {
         // Dummy S3 settings so `validateEnv` passes and the request reaches the
         // validation/moderation branches. Nothing ever leaves the isolate.
+        // The API Workers aren't part of these tests; each one stubs its answers.
+        serviceBindings: {
+          IDENTITYX_API: () => new Response(null, { status: 502 }),
+          UNIVENTS_API: () => new Response(null, { status: 502 }),
+        },
         bindings: {
           S3_ENDPOINT: "http://minio.test",
           S3_BUCKET: "univents-test",

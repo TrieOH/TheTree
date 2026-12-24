@@ -16,3 +16,28 @@ export {
 } from "./providers/tanstack-query"
 export type { QueryClientConfig } from "./providers/tanstack-query"
 export type { RouterSession } from "./providers/auth-context"
+export {
+  Schema,
+  createSchema,
+  getFieldErrors,
+  minLength,
+  maxLength,
+  pattern,
+  uuid,
+  min,
+  max,
+  positive,
+  nonNegative,
+  refine,
+} from "./lib/effect-schema"
+export type {
+  CheckOptions,
+  Infer,
+  StandardCompatibleSchema,
+  StandardSchemaProperties,
+  ValidationFailure,
+  ValidationResult,
+  ValidationSuccess,
+  Writable,
+} from "./lib/effect-schema"
+export { AccountGate } from "./providers/account-gate"

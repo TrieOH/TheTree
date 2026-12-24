@@ -14,7 +14,7 @@ import {
 
 import { cn } from "./lib/cn";
 import { Loading } from "./loading";
-import { Pagination } from "./pagination";
+import { Pagination, type PaginationProps } from "./pagination";
 import { Button } from "./button";
 import { DebouncedSearchInput } from "./search-input";
 
@@ -86,6 +86,11 @@ export interface PaginatedContainerProps<T> {
   onRetry?: () => void;
 
   defaultPage?: number;
+  locale?: PaginationProps["locale"];
+  paginationLocale?: PaginationProps["locale"];
+  hideSinglePage?: boolean;
+  /** Reset local pagination when external filters or sorting change. */
+  pageResetKey?: unknown;
 
   /** Sortable fields. */
   sortFields?: Array<SortField<T>>;
@@ -111,7 +116,7 @@ export interface PaginatedContainerProps<T> {
    *
    * When omitted, every searchable field in the item is searched.
    */
-  filterFields?: Array<keyof T>;
+  filterFields?: Array<keyof T | ((item: T) => unknown)>;
 
   /** Noun used in the footer counter, e.g. "eventos". */
   itemLabel?: string;
@@ -124,6 +129,7 @@ export interface PaginatedContainerProps<T> {
    */
   renderItems: (slice: T[], options: { animate: boolean }) => JSX.Element;
   emptyState?: JSX.Element;
+  renderHeading?: (filteredCount: number) => JSX.Element;
   headerActions?: JSX.Element;
   class?: string;
   layout?: LayoutMode;
@@ -204,7 +210,11 @@ function matchesSearch(
  * fewer columns instead of a page that overflows the screen.
  */
 export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
-  const [page, setPage] = createSignal(untrack(() => props.defaultPage ?? 1));
+  const en = () => props.locale === "en";
+  const [page, setPage] = createSignal(() => {
+    void props.pageResetKey;
+    return untrack(() => props.defaultPage ?? 1);
+  });
   const [internalSort, setInternalSort] = createSignal<
     SortState<T> | undefined
   >(
@@ -354,7 +364,10 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
     return props.items.filter((item) => {
       if (props.filterFields?.length) {
         return props.filterFields.some((key) =>
-          matchesSearch(item[key], search),
+          matchesSearch(
+            typeof key === "function" ? key(item) : item[key],
+            search,
+          ),
         );
       }
 
@@ -457,23 +470,26 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
     );
 
     if (direction === "asc") {
-      return field?.ascLabel ?? "Ascendente";
+      return field?.ascLabel ?? (en() ? "Ascending" : "Ascendente");
     }
 
-    return field?.descLabel ?? "Descendente";
+    return field?.descLabel ?? (en() ? "Descending" : "Descendente");
   };
 
   return (
     <div class={cn("flex w-full min-w-0 flex-col gap-4", props.class)}>
-      <header class="flex w-full flex-wrap items-center gap-2">
+      {props.renderHeading?.(totalItems() ?? props.items.length)}
+      <header class="flex w-full flex-wrap items-center gap-2 empty:hidden">
         {/* SEARCH */}
         <Show when={props.onFilterChange}>
           <DebouncedSearchInput
             class="min-w-0 flex-1 basis-40"
             value={props.filterValue ?? ""}
             delayMs={props.filterDebounceMs}
-            placeholder={props.filterPlaceholder ?? "Buscar…"}
-            aria-label={props.filterPlaceholder ?? "Buscar"}
+            placeholder={
+              props.filterPlaceholder ?? (en() ? "Search…" : "Buscar…")
+            }
+            aria-label={props.filterPlaceholder ?? (en() ? "Search" : "Buscar")}
             disabled={props.loading && !props.pagination}
             onValueChange={(value) => {
               if (!props.pagination) goTo(1);
@@ -497,8 +513,8 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
               >
                 <button
                   type="button"
-                  aria-label="Ordenar"
-                  title="Ordenar"
+                  aria-label={en() ? "Sort" : "Ordenar"}
+                  title={en() ? "Sort" : "Ordenar"}
                   aria-expanded={sortOpen() ? "true" : "false"}
                   aria-haspopup="dialog"
                   onClick={() => setSortOpen((open) => !open)}
@@ -515,7 +531,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
                       clampSortMenu(el);
                     }}
                     role="dialog"
-                    aria-label="Opções de ordenação"
+                    aria-label={en() ? "Sort options" : "Opções de ordenação"}
                     class="
                   absolute
                   right-0
@@ -536,7 +552,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
                     {/* HEADER */}
                     <div class="border-b border-border px-3 py-2">
                       <p class="text-xs font-medium text-muted-foreground">
-                        Ordenar por
+                        {en() ? "Sort by" : "Ordenar por"}
                       </p>
                     </div>
 
@@ -582,9 +598,9 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
 
                                 <Show when={isActive()}>
                                   <span class="mt-0.5 block truncate text-[11px] leading-tight text-muted-foreground">
-                                    {activeSort()?.direction === "asc"
-                                      ? (field.ascLabel ?? "Ascendente")
-                                      : (field.descLabel ?? "Descendente")}
+                                    {directionLabel(
+                                      activeSort()?.direction ?? "asc",
+                                    )}
                                   </span>
                                 </Show>
                               </span>
@@ -677,7 +693,12 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
       </header>
 
       <Show when={props.loading && sorted().length === 0}>
-        <Loading size="sm" tone="muted" class="py-6" label="Carregando…" />
+        <Loading
+          size="sm"
+          tone="muted"
+          class="py-6"
+          label={en() ? "Loading…" : "Carregando…"}
+        />
       </Show>
       <Show when={props.error}>
         <div role="alert" class="py-6 text-center text-sm">
@@ -689,7 +710,7 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
               class="mt-3"
               onClick={() => props.onRetry?.()}
             >
-              Tentar novamente
+              {en() ? "Try again" : "Tentar novamente"}
             </Button>
           </Show>
         </div>
@@ -730,28 +751,31 @@ export function PaginatedContainer<T>(props: PaginatedContainerProps<T>) {
           })}
         </Show>
 
-        <Pagination
-          class="border-t border-border pt-3"
-          page={currentPage()}
-          pageSize={pageSize()}
-          totalItems={totalItems()}
-          itemLabel={props.itemLabel}
-          disabled={props.loading || !!props.error}
-          hasNextPage={props.pagination?.hasNextPage}
-          hasPreviousPage={props.pagination?.hasPreviousPage}
-          onPageChange={goTo}
-          showPageSizeSelector={props.showPageSizeSelector}
-          pageSizeOptions={props.pageSizeOptions}
-          onPageSizeChange={
-            props.pagination?.onPageSizeChange ??
-            (props.onPageSizeChange
-              ? (size) => {
-                  props.onPageSizeChange?.(size);
-                  goTo(1);
-                }
-              : undefined)
-          }
-        />
+        <Show when={!props.hideSinglePage || totalPages() > 1}>
+          <Pagination
+            locale={props.paginationLocale ?? props.locale}
+            class="border-t border-border pt-3"
+            page={currentPage()}
+            pageSize={pageSize()}
+            totalItems={totalItems()}
+            itemLabel={props.itemLabel}
+            disabled={props.loading || !!props.error}
+            hasNextPage={props.pagination?.hasNextPage}
+            hasPreviousPage={props.pagination?.hasPreviousPage}
+            onPageChange={goTo}
+            showPageSizeSelector={props.showPageSizeSelector}
+            pageSizeOptions={props.pageSizeOptions}
+            onPageSizeChange={
+              props.pagination?.onPageSizeChange ??
+              (props.onPageSizeChange
+                ? (size) => {
+                    props.onPageSizeChange?.(size);
+                    goTo(1);
+                  }
+                : undefined)
+            }
+          />
+        </Show>
       </Show>
     </div>
   );

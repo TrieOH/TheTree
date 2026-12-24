@@ -7,5 +7,7 @@ export * from "./Modern/ModernVerifyEmail";
 export * from "./Modern/ModernResendVerification";
 export * from "./Modern/ModernAuth";
 export * from "./Modern/ModernSetup";
+export * from "./Modern/ModernSetPassword";
+export * from "./Modern/ModernConfirmEmailChange";
 export * from "./Modern/ModernProfile";
 export * from "./Modern/ModernIntrospect";

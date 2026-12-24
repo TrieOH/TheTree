@@ -1,5 +1,3 @@
-// Package intents is the intents feature: its repo, handlers and operations.
-// Build wires it.
 package intents
 
 import (
@@ -15,6 +13,7 @@ import (
 	"payssage/ports"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -28,16 +27,14 @@ type Deps struct {
 	Sellers    ports.SellerRepo
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
-	TestMode   bool // allows the /testmode routes
+	TestMode   bool
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-// cancellableStatuses is the set of intent statuses that can still be
-// canceled. Anything outside this set has already reached a terminal
-// or provider-settled state and cannot be canceled.
 var cancellableStatuses = map[models.IntentStatus]bool{
 	models.IntentStatusPending:    true,
 	models.IntentStatusProcessing: true,
@@ -84,8 +81,6 @@ func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*mod
 	return updated, nil
 }
 
-// Checkout encodes the request's provider data and metadata, then creates
-// the intent and runs the provider checkout.
 func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
 	checkoutData, err := json.Marshal(req.CheckoutProviderData)
 	if err != nil {
@@ -150,9 +145,8 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, errs.ErrProviderNotImplemented
 	}
 
-	id := uuid.NewV7()
-	intent := &models.Intent{
-		ID:            id,
+	intent, reused, err := o.openIntent(ctx, models.Intent{
+		ID:            uuid.NewV7(),
 		WalletID:      wallet.ID,
 		SellerID:      seller.ID,
 		CollectorID:   collectorID,
@@ -161,22 +155,25 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		Sandbox:       wallet.Sandbox,
 		Provider:      seller.Provider,
 		Status:        models.IntentStatusPending,
+		ProviderData:  json.RawMessage(`{}`), // the column is NOT NULL
 		Metadata:      payload.Metadata,
 		ExternalID:    payload.ExternalID,
 		ExternalGroup: payload.ExternalGroup,
-	}
-
-	// Save the intent before charging, so a charge never exists without its
-	// intent: the payment webhook finds it, and nothing is lost if the
-	// update below fails.
-	_, err = o.Intents.Create(ctx, *intent)
+	})
 	if err != nil {
 		return nil, err
+	}
+	if reused && !awaitsProvider(intent) {
+		return intent, nil
 	}
 
 	err = provider.Checkout(ctx, intent, payload.CheckoutData)
 	if err != nil {
-		o.failCheckout(ctx, intent, err)
+		// The earlier attempt of a reused intent may have charged, whatever
+		// this one's answer, so that intent stays open.
+		if !reused {
+			o.failCheckout(ctx, intent, err)
+		}
 		return nil, err
 	}
 
@@ -193,17 +190,67 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	return updated, nil
 }
 
+// openIntent saves the intent to charge. It is saved before charging, so a
+// charge never exists without its intent: the payment webhook finds it, and
+// nothing is lost if the update after the charge fails.
+//
+// A caller that retries a checkout sends the same external id. When the
+// wallet has an intent for it that is still open or paid, that one is
+// returned (reused) instead of a second one, which would be charged again.
+// A failed, rejected, cancelled or refunded one doesn't count, so the order
+// can be paid again.
+func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *models.Intent, reused bool, err error) {
+	if intent.ExternalID == nil || *intent.ExternalID == "" {
+		created, err := o.Intents.Create(ctx, intent)
+		return created, false, err
+	}
+
+	var opened *models.Intent
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Intents.LockExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		if err != nil {
+			return err
+		}
+		opened, err = o.Intents.GetActiveByExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		if errors.Is(err, database.ErrNotFound) {
+			opened, err = o.Intents.Create(ctx, intent)
+			return err
+		}
+		reused = true
+		return err
+	})
+	if err != nil {
+		return nil, false, err
+	}
+
+	if reused && (opened.SellerID != intent.SellerID || opened.AmountCents != intent.AmountCents || opened.Currency != intent.Currency) {
+		return nil, false, &errs.ExternalIDInUseError{IntentID: opened.ID}
+	}
+	return opened, reused, nil
+}
+
+// awaitsProvider reports whether a saved intent has no payment on record: its
+// checkout is still running, or its answer was lost. Charging it again is
+// safe, because the provider's idempotency key is the intent's id: a payment
+// it already made is answered again, not made twice.
+func awaitsProvider(intent *models.Intent) bool {
+	var data struct {
+		TransactionID string `json:"transaction_id"`
+	}
+	_ = json.Unmarshal(intent.ProviderData, &data)
+	return intent.Status == models.IntentStatusPending && data.TransactionID == ""
+}
+
 // failCheckout marks a saved intent failed when its checkout surely created
 // no payment. When the outcome is unknown (the request never got an answer,
 // or the provider answered 5xx) the intent stays pending: the provider may
-// have charged, and the payment webhook settles it.
+// have charged, and the payment webhook or a retry settles it.
 func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, cause error) {
 	var perr *errs.ProviderError
 	if errors.Is(cause, errs.ErrProviderRequestFailed) || (errors.As(cause, &perr) && perr.Status >= 500) {
 		return
 	}
-	intent.Status = models.IntentStatusFailed
-	_, err := o.Intents.Update(context.WithoutCancel(ctx), *intent)
+	err := o.Intents.FailUncharged(context.WithoutCancel(ctx), intent.ID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error marking intent failed",
 			slog.String("intent_id", intent.ID.String()),
@@ -225,8 +272,6 @@ func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models
 	return intent, nil
 }
 
-// HardCreateIntent encodes the request's provider data and metadata,
-// defaults Sandbox to false, then inserts the intent through HardCreate.
 func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreateIntentRequest) (*models.Intent, error) {
 	providerData, err := json.Marshal(req.ProviderData)
 	if err != nil {
@@ -321,10 +366,10 @@ func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID) 
 	return o.Intents.ListByWallet(ctx, walletID)
 }
 
-// RefundIntent reverses an approved (succeeded) payment intent — full refund only
-// in v1 (no amount). The provider records the refund in provider_data but
-// the intent status stays `succeeded`; the payment.refunded webhook is what
-// flips it (webhook-only confirmation, mirroring approval, D3).
+// RefundIntent issues a full refund for a succeeded intent and merges the
+// provider's refund marker into provider_data; status stays succeeded until
+// the payment.refunded webhook confirms it. Already-refunded intents are
+// returned as-is.
 func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	intent, err := o.Intents.GetByID(ctx, intentID)
 	if err != nil {
@@ -335,9 +380,6 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	// Guard: only succeeded intents are refundable. An already-refunded
-	// intent is an idempotent no-op (duplicate organizer clicks get the
-	// current intent back, never a second refund).
 	if intent.Status == models.IntentStatusRefunded {
 		return intent, nil
 	}
@@ -354,7 +396,7 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, errs.ErrProviderNotImplemented
 	}
 
-	err = provider.Refund(ctx, intent)
+	refund, err := provider.Refund(ctx, intent)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error refunding payment",
 			slog.String("provider", intent.Provider),
@@ -364,19 +406,14 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 		return nil, err
 	}
 
-	updated, err := o.Intents.Update(ctx, *intent)
-	if err != nil {
-		return nil, err
-	}
-
-	return updated, nil
+	// Only the refund's fields: the payment.refunded webhook may have
+	// updated the intent since it was read above.
+	return o.Intents.MergeProviderData(ctx, intent.ID, refund)
 }
 
-// TestmodeRefundIntent simulates a provider refund (only when TestMode is on, and
-// only for the wallet's admins): flips a succeeded intent to refunded and
-// stamps a fake refund marker in provider_data — no provider is contacted.
-// Mirrors the real refund's postconditions so downstream systems observe
-// the same state the payment.refunded webhook would produce.
+// TestmodeRefundIntent simulates a confirmed refund without contacting a
+// provider, flipping a succeeded intent to refunded and writing a synthetic
+// refund marker in provider_data.
 func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
 	if !o.TestMode {
 		return nil, errs.ErrTestModeOnly
@@ -390,7 +427,7 @@ func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUI
 		return nil, err
 	}
 	if intent.Status == models.IntentStatusRefunded {
-		return intent, nil // idempotent
+		return intent, nil
 	}
 	if intent.Status != models.IntentStatusSucceeded {
 		return nil, &errs.IntentStatusError{Action: "refunded", IntentStatus: string(intent.Status)}
@@ -398,10 +435,10 @@ func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUI
 
 	var pd models.MercadoPagoIntentData
 	_ = json.Unmarshal(intent.ProviderData, &pd)
-	fakeID := "testmode-refund-" + intent.ID.String()[:8]
-	pd.RefundID = &fakeID
-	status := "approved"
-	pd.RefundStatus = &status
+	fakeID := new("testmode-refund-" + intent.ID.String()[:8])
+	pd.RefundID = fakeID
+	status := new("approved")
+	pd.RefundStatus = status
 	pd.RefundAmountCents = &intent.AmountCents
 	raw, err := json.Marshal(&pd)
 	if err != nil {

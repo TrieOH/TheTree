@@ -1,3 +1,5 @@
+import { encodeWebP, isRasterImageType, postImageForModeration, putSignedUpload } from "@trieoh/front-core/storage/browser";
+import { SIGNED_UPLOAD_PATH } from "@trieoh/front-core/storage/routes";
 import { withSpan } from "@trieoh/front-core/tracing/browser";
 import type {
   StoragePreprocessResponse,
@@ -9,7 +11,6 @@ const UPLOAD_WEBP_QUALITY = 0.88;
 const MODERATION_MAX_EDGE = 448;
 const MODERATION_WEBP_QUALITY = 0.82;
 const IMAGE_PREPROCESS_TIMEOUT_MS = 30_000;
-const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export class StorageImageError extends Error {
   constructor(
@@ -22,63 +23,35 @@ export class StorageImageError extends Error {
   }
 }
 
-async function resizeImage(
+export async function convertToWebP(
   file: File,
-  maxEdge: number,
+  maxEdge = Infinity,
   quality = UPLOAD_WEBP_QUALITY,
 ): Promise<File> {
-  if (!file.type.startsWith("image/")) return file;
-
-  if (typeof createImageBitmap !== "function") return file;
-  if (typeof document === "undefined") return file;
+  if (!isRasterImageType(file.type)) {
+    throw new StorageImageError(
+      "Formato de imagem não suportado. Use PNG, JPG ou WebP.",
+      "UNSUPPORTED_IMAGE_TYPE",
+      400,
+    );
+  }
+  if (maxEdge === Infinity && file.type === "image/webp") return file;
 
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
-    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
-
-    if (
-      targetWidth === bitmap.width &&
-      targetHeight === bitmap.height &&
-      file.type === "image/webp"
-    ) {
-      bitmap.close();
-      return file;
-    }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-
-    const context = canvas.getContext("2d");
-    if (!context) {
-      bitmap.close();
-      return file;
-    }
-
-    context.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-    bitmap.close();
-
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(
-        (nextBlob) => resolve(nextBlob),
-        "image/webp",
-        quality,
-      );
-    });
-
-    if (!blob) return file;
-    // Only skip if not resized down and converted webp is not smaller than original
-    if (scale === 1 && blob.size >= file.size) return file;
+    const blob = await encodeWebP(file, { maxEdge, quality });
+    if (blob === file) return file;
 
     const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
     return new File([blob], `${baseName}.webp`, {
-      type: "image/webp",
+      type: blob.type,
       lastModified: file.lastModified,
     });
   } catch {
-    return file;
+    throw new StorageImageError(
+      "Não foi possível converter a imagem para WebP.",
+      "IMAGE_CONVERSION_FAILED",
+      422,
+    );
   }
 }
 
@@ -89,30 +62,12 @@ export async function preprocessImageUpload(
   maxUploadEdge?: number,
 ): Promise<string> {
   return withSpan("action:image-preprocess", async () => {
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      throw new StorageImageError(
-        "Formato de imagem não suportado. Use PNG, JPG ou WebP.",
-        "UNSUPPORTED_IMAGE_TYPE",
-        400,
-      );
-    }
-
-    const uploadFile = maxUploadEdge
-      ? await resizeImage(file, maxUploadEdge, UPLOAD_WEBP_QUALITY)
-      : file;
-    const moderationFile = await resizeImage(
+    const uploadFile = await convertToWebP(file, maxUploadEdge);
+    const moderationFile = await convertToWebP(
       uploadFile,
       MODERATION_MAX_EDGE,
       MODERATION_WEBP_QUALITY,
     );
-    const formData = new FormData();
-    formData.append("file", uploadFile);
-    if (moderationFile !== uploadFile) {
-      formData.append("moderationFile", moderationFile);
-    }
-    if (path) formData.append("path", path);
-    if (idempotencyKey) formData.append("idempotencyKey", idempotencyKey);
-
     let res: Response;
     const controller = new AbortController();
     const timeout = globalThis.setTimeout(
@@ -120,11 +75,11 @@ export async function preprocessImageUpload(
       IMAGE_PREPROCESS_TIMEOUT_MS,
     );
     try {
-      res = await fetch("/storage/image/preprocess", {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      });
+      res = await postImageForModeration(uploadFile, {
+        path: path || undefined,
+        idempotencyKey: idempotencyKey || undefined,
+        moderationFile: moderationFile === uploadFile ? undefined : moderationFile,
+      }, { signal: controller.signal });
     } catch {
       throw new StorageImageError(
         "Não foi possível conectar ao servidor.",
@@ -160,17 +115,18 @@ export async function preprocessImageUpload(
 
 export const uploadFile = async (file: File, path?: string): Promise<string> =>
   withSpan("action:file-upload", async () => {
+    const image = await convertToWebP(file);
     const filename = path
-      ? `${path}/${Date.now()}-${file.name}`
-      : `${Date.now()}-${file.name}`;
+      ? `${path}/${Date.now()}-${image.name}`
+      : `${Date.now()}-${image.name}`;
 
     const uploadPayload: StorageUploadRequest = {
       filename,
-      contentType: file.type,
-      size: file.size,
+      contentType: image.type,
+      size: image.size,
     };
 
-    const uploadRes = await fetch("/storage/upload", {
+    const uploadRes = await fetch(SIGNED_UPLOAD_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(uploadPayload),
@@ -185,11 +141,7 @@ export const uploadFile = async (file: File, path?: string): Promise<string> =>
 
     if (!key) throw new Error("Storage response is missing the object key");
 
-    const putRes = await fetch(uploadUrl, {
-      method: "PUT",
-      body: file,
-      headers: { "Content-Type": file.type },
-    });
+    const putRes = await putSignedUpload(uploadUrl, image, { "Content-Type": image.type });
 
     if (!putRes.ok) throw new Error("Failed to upload file");
 

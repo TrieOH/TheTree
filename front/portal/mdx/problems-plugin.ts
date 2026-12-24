@@ -8,7 +8,7 @@ import { parse } from "yaml";
 // and its features' spec.yml (ADR-0021), read at build time so the pages
 // ship JSON, not a YAML parser.
 
-const SERVICES = ["identityx", "payssage", "univents", "informd"] as const;
+const SERVICES = ["identityx", "payssage", "univents", "informd", "wspr"] as const;
 const ID = "virtual:problems";
 const RESOLVED = `\0${ID}`;
 const api = (path: string) => fileURLToPath(new URL(`../../../api/${path}`, import.meta.url));

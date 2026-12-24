@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"IdentityX/errs"
+	"IdentityX/internal/accounts"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -19,34 +21,14 @@ import (
 // account to the wrong account, and the sign-in callback refuses link
 // states altogether.
 
-// requireHumanCaller loads the authenticated actor and refuses anything but
-// a human, checking both the token claim and the stored actor type.
-func (o *Operations) requireHumanCaller(ctx context.Context) (*models.Actor, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if ident.Sub.Type != models.HumanActorType {
-		return nil, errs.ErrHumanOnly
-	}
-	actor, err := o.Actors.GetByID(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-	if actor.Type != models.HumanActorType {
-		return nil, errs.ErrHumanOnly
-	}
-	return actor, nil
-}
-
 // ListLinkedIdentities lists the providers linked to the caller's account,
 // oldest first, without any provider token.
-func (o *Operations) ListLinkedIdentities(ctx context.Context) ([]models.LinkedIdentity, error) {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) ListLinkedIdentities(ctx context.Context, caller *models.Identity) ([]models.LinkedIdentity, error) {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.External.ListByActor(ctx, actor.ID)
+	rows, err := o.DB.ListExternalIdentitiesByActor(ctx, actor.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -59,8 +41,8 @@ func (o *Operations) ListLinkedIdentities(ctx context.Context) ([]models.LinkedI
 
 // GetIdentityLinkConnect starts a link flow in the caller's own scope and
 // returns the provider's consent URL. The state remembers the caller.
-func (o *Operations) GetIdentityLinkConnect(ctx context.Context, provider string) (string, error) {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) GetIdentityLinkConnect(ctx context.Context, caller *models.Identity, provider string) (string, error) {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return "", err
 	}
@@ -90,8 +72,8 @@ func (o *Operations) GetIdentityLinkConnect(ctx context.Context, provider string
 // state the caller started, then the provider account is attached to the
 // caller. A provider account another account in the scope already holds
 // is refused; the caller's own is a no-op that refreshes its tokens.
-func (o *Operations) PostIdentityLinkCallback(ctx context.Context, provider, code, state string) (*models.LinkedIdentity, error) {
-	actor, err := o.requireHumanCaller(ctx)
+func (o *Operations) PostIdentityLinkCallback(ctx context.Context, caller *models.Identity, provider, code, state string) (*models.LinkedIdentity, error) {
+	actor, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +104,11 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, provider, cod
 		return nil, err
 	}
 
-	existing, err := o.External.GetByProviderAndSubject(ctx, provider, account.info.SubString(), actor.ProjectID)
+	existing, err := o.DB.GetExternalIdentityByProviderAndSubject(ctx, sqlc.GetExternalIdentityByProviderAndSubjectParams{
+		Provider:  models.OAuthProvider(provider),
+		Subject:   account.info.SubString(),
+		ProjectID: actor.ProjectID,
+	})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
@@ -130,14 +116,14 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, provider, cod
 		if existing.ActorID != actor.ID {
 			return nil, errs.ErrIdentityLinkedToAnotherAccount
 		}
-		_, err = o.External.UpdateTokens(ctx, account.identityRow(actor.ID), actor.ProjectID)
+		err = o.updateTokens(ctx, account, actor.ProjectID)
 		if err != nil {
 			return nil, err
 		}
 		return &models.LinkedIdentity{Provider: existing.Provider, CreatedAt: existing.CreatedAt}, nil
 	}
 
-	created, err := o.External.Create(ctx, account.identityRow(actor.ID))
+	created, err := o.DB.CreateExternalIdentity(ctx, account.identityOf(actor.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -148,17 +134,17 @@ func (o *Operations) PostIdentityLinkCallback(ctx context.Context, provider, cod
 // is the account's last way to sign in (no password, no other provider).
 // The actor row is locked while checking, so two unlinks (or an unlink and
 // a concurrent change) cannot both pass the check and strand the account.
-func (o *Operations) UnlinkIdentity(ctx context.Context, provider string) error {
-	caller, err := o.requireHumanCaller(ctx)
+func (o *Operations) UnlinkIdentity(ctx context.Context, caller *models.Identity, provider string) error {
+	human, err := accounts.Human(ctx, o.DB, caller)
 	if err != nil {
 		return err
 	}
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		actor, err := o.Actors.GetByIDForUpdate(ctx, caller.ID)
+		actor, err := o.DB.GetActorByIDForUpdate(ctx, human.ID)
 		if err != nil {
 			return err
 		}
-		rows, err := o.External.ListByActor(ctx, actor.ID)
+		rows, err := o.DB.ListExternalIdentitiesByActor(ctx, actor.ID)
 		if err != nil {
 			return err
 		}
@@ -176,28 +162,18 @@ func (o *Operations) UnlinkIdentity(ctx context.Context, provider string) error 
 		if actor.PasswordHash == nil && others == 0 {
 			return errs.ErrLastSignInMethod
 		}
-		deleted, err := o.External.DeleteByActorAndProvider(ctx, actor.ID, models.OAuthProvider(provider))
-		if err != nil {
-			return err
-		}
-		if !deleted {
-			return errs.ErrExternalIdentityNotFound
-		}
-		return nil
+		return o.DB.DeleteExternalIdentityByActorAndProvider(ctx, sqlc.DeleteExternalIdentityByActorAndProviderParams{ActorID: actor.ID, Provider: models.OAuthProvider(provider)})
 	})
 }
 
 // consumeState reads a one-time state and deletes it whatever happens next,
 // so it can never be replayed.
 func (o *Operations) consumeState(ctx context.Context, state string) (*models.OAuthLoginState, error) {
-	loginState, err := o.LoginStates.GetByState(ctx, state)
+	loginState, err := o.DB.GetOAuthLoginState(ctx, state)
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, errs.ErrOAuthStateNotFound
-		}
 		return nil, err
 	}
-	err = o.LoginStates.DeleteState(ctx, loginState.ID)
+	err = o.DB.DeleteOAuthLoginState(ctx, loginState.ID)
 	if err != nil {
 		return nil, err
 	}

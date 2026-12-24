@@ -4,6 +4,7 @@ import { createSignal, onCleanup } from "solid-js";
 import { Button } from "./button";
 import { cn } from "./lib/cn";
 import { type Shape } from "./lib/shape";
+import { toast } from "./toast";
 
 export interface CopyButtonProps {
   /** Text to copy; a function is read only when clicked. */
@@ -37,7 +38,8 @@ export function CopyButton(props: CopyButtonProps) {
       setCopied(true);
       clearTimeout(timer);
       timer = setTimeout(() => setCopied(false), 1500);
-      props.onCopied?.(text);
+      if (props.onCopied) props.onCopied(text);
+      else toast.success(props.copiedLabel ?? "Copiado");
     } catch (error) {
       props.onError?.(error);
     }
@@ -50,7 +52,11 @@ export function CopyButton(props: CopyButtonProps) {
       onClick={copy}
       aria-label={label()}
       title={label()}
-      class={cn("shrink-0 text-muted-foreground", size().button, props.class)}
+      class={cn(
+        "shrink-0 bg-transparent text-muted-foreground hover:bg-transparent hover:text-accent active:bg-transparent",
+        size().button,
+        props.class,
+      )}
     >
       {copied() ? (
         <CheckIcon class={size().icon} aria-hidden="true" />

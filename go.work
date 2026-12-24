@@ -6,6 +6,7 @@ use (
 	./api/payssage
 	./api/univents
 	./api/wspr
+	./cli/go/wspr
 	./lib/go
 	./sdk/go/IdentityX
 	./sdk/go/Payssage

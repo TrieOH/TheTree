@@ -58,18 +58,6 @@ type AddSignatureInput struct {
 }
 
 type CreateSignatureRequestInput struct {
-	EditionID       uuid.UUID  `json:"edition_id"`
-	SignatoryName   string     `json:"signatory_name"`
-	SignatoryTitle  *string    `json:"signatory_title"`
-	SignatoryEmail  *string    `json:"signatory_email"`
-	SignatoryUserID *uuid.UUID `json:"signatory_user_id"`
-	ExpiresInDays   int        `json:"expires_in_days"`
-}
-
-// CreateSignatureRequestRequest is the createSignatureRequest route's input
-// as the request carries it; Operations.CreateSignatureRequest defaults
-// ExpiresInDays into a CreateSignatureRequestInput.
-type CreateSignatureRequestRequest struct {
 	EditionID       uuid.UUID
 	SignatoryName   string
 	SignatoryTitle  *string

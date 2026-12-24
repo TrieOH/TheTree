@@ -1,3 +1,4 @@
+import { focusIndex } from "./focus";
 import CircleHelp from "~icons/lucide/circle-question-mark";
 import Component from "~icons/lucide/component";
 import IdCard from "~icons/lucide/id-card";
@@ -198,27 +199,8 @@ export function Features() {
   const [selected, select] = createSignal(1, { name: "projectTab" });
   const tabs: HTMLButtonElement[] = [];
   function navigateTabs(event: KeyboardEvent) {
-    const forward = compact() ? "ArrowRight" : "ArrowDown";
-    const back = compact() ? "ArrowLeft" : "ArrowUp";
-    const last = sections.length - 1;
-    const index = selected();
-    let next: number;
-    switch (event.key) {
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = last;
-        break;
-      case forward:
-        next = index === last ? 0 : index + 1;
-        break;
-      case back:
-        next = index === 0 ? last : index - 1;
-        break;
-      default:
-        return;
-    }
+    const next = focusIndex(event.key, selected(), sections.length, compact());
+    if (next === undefined) return;
     event.preventDefault();
     select(next);
     tabs[next].focus();

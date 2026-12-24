@@ -38,8 +38,6 @@ func newLimiter() *limiter {
 	return &limiter{byIP: map[string]*rate.Limiter{}, hashing: make(chan struct{}, parallelHashing)}
 }
 
-// admit waits until the attempt may check its password, and returns what to
-// call when the check is done.
 func (l *limiter) admit(ctx context.Context) (done func(), err error) {
 	wait, ok := l.take(clientIP(ctx))
 	if !ok {

@@ -78,7 +78,7 @@ func tokenMP(t *testing.T, token reply) *mpServer {
 	return newMP(t, created(mpApproved)).on("/oauth/token", token)
 }
 
-func at(d time.Duration) *time.Time { t := fixedNow.Add(d); return &t }
+func at(d time.Duration) *time.Time { t := new(fixedNow.Add(d)); return t }
 
 const refreshed = `{"access_token":"NEW_AT","refresh_token":"NEW_RT","expires_in":15552000,"user_id":7}`
 

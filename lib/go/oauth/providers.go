@@ -56,11 +56,8 @@ func (u UserInfo) SubString() string {
 	return s
 }
 
-// NewRegistry returns the supported providers. Credentials are deliberately
-// not here: callers resolve them per scope (project row or platform config)
-// and build the config via Provider.Config. redirects maps a provider name to
-// the redirect URI registered in its console; it is the same for every scope
-// (the callback path never carries the project).
+// NewRegistry returns the supported providers with their default redirect URIs.
+// Credentials are resolved per scope and passed to Provider.Config.
 func NewRegistry(redirects map[string]string) map[string]Provider {
 	return map[string]Provider{
 		"google": {

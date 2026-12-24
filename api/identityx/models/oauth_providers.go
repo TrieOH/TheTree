@@ -52,7 +52,7 @@ type LinkedIdentity struct {
 }
 
 // OAuthProviderDiscoveryItem is one provider a scope accepts logins with,
-// as GET /oauth/providers lists them.
+// as GET /auth/oauth-providers lists them.
 type OAuthProviderDiscoveryItem struct {
 	Provider OAuthProvider `json:"provider"`
 }

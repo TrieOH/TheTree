@@ -8,11 +8,12 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/internal/domains"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 )
 
-// SetProjectDomain registers raw as the project's domain, unverified, with a new
-// challenge token. The same domain again is a no-op, so a retried request
+// SetProjectDomain registers domain as the project's domain, unverified, with a
+// new challenge token. The same domain again is a no-op, so a retried request
 // doesn't invalidate a record the project already published.
 func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, domain string) (*models.Project, error) {
 	host, err := domains.Normalize(domain)
@@ -23,24 +24,22 @@ func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	project, err := o.Domains.GetByID(ctx, projectID)
+	project, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	if project.Domain != nil && *project.Domain == host {
 		return project, nil
 	}
-	token := domains.NewToken()
-	return o.Domains.SetDomain(ctx, projectID, &host, &token)
+	return o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: projectID, Domain: &host, DomainToken: new(domains.NewToken())})
 }
 
-// RemoveProjectDomain clears the project's domain and its verification.
 func (o *Operations) RemoveProjectDomain(ctx context.Context, projectID uuid.UUID) error {
 	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
 	}
-	_, err = o.Domains.SetDomain(ctx, projectID, nil, nil)
+	_, err = o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: projectID})
 	return err
 }
 
@@ -53,7 +52,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	project, err := o.Domains.GetByID(ctx, projectID)
+	project, err := o.DB.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +74,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 
 	var verified *models.Project
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		holder, err := o.Domains.GetVerifiedDomainHolder(ctx, domain)
+		holder, err := o.DB.GetVerifiedDomainHolder(ctx, &domain)
 		switch {
 		case errors.Is(err, errs.ErrProjectNotFound):
 		case err != nil:
@@ -84,12 +83,12 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 			if holder.DomainToken != nil && domains.Proves(values, *holder.DomainToken) {
 				return errs.ErrDomainTaken
 			}
-			err = o.Domains.UnverifyDomain(ctx, holder.ID)
+			err = o.DB.UnverifyProjectDomain(ctx, holder.ID)
 			if err != nil {
 				return err
 			}
 		}
-		verified, err = o.Domains.MarkDomainVerified(ctx, project.ID, domain, time.Now())
+		verified, err = o.DB.MarkProjectDomainVerified(ctx, sqlc.MarkProjectDomainVerifiedParams{ID: project.ID, Domain: &domain, Now: new(time.Now())})
 		return err
 	})
 	if err != nil {

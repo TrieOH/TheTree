@@ -8,6 +8,7 @@ import { Combobox } from "./combobox";
 import { cn } from "./lib/cn";
 
 export interface PaginationProps {
+  locale?: "pt-BR" | "en";
   /** One-based, controlled page. */
   page: number;
   onPageChange: (page: number) => void;
@@ -44,6 +45,7 @@ function pageNumbers(
 }
 
 export function Pagination(props: PaginationProps) {
+  const en = () => props.locale === "en";
   const size = () => Math.max(1, Math.floor(props.pageSize ?? 10));
   const total = () => Math.max(0, props.totalItems ?? 0);
   const pages = () => Math.max(1, Math.ceil(total() / size()));
@@ -71,7 +73,7 @@ export function Pagination(props: PaginationProps) {
   };
   return (
     <nav
-      aria-label={props["aria-label"] ?? "Paginação"}
+      aria-label={props["aria-label"] ?? (en() ? "Pagination" : "Paginação")}
       class={cn(
         "@container/pagination flex min-w-0 flex-wrap items-center justify-between gap-3",
         props.class,
@@ -81,11 +83,16 @@ export function Pagination(props: PaginationProps) {
         <span class="min-w-0 wrap-anywhere" aria-live="polite">
           <Show
             when={props.totalItems !== undefined}
-            fallback={<>Página {current()}</>}
+            fallback={
+              <>
+                {en() ? "Page" : "Página"} {current()}
+              </>
+            }
           >
-            Mostrando {total() === 0 ? 0 : (current() - 1) * size() + 1}–
-            {Math.min(current() * size(), total())} de {total()}{" "}
-            {props.itemLabel ?? "itens"}
+            {en() ? "Showing" : "Mostrando"}{" "}
+            {total() === 0 ? 0 : (current() - 1) * size() + 1}–
+            {Math.min(current() * size(), total())} {en() ? "of" : "de"}{" "}
+            {total()} {props.itemLabel ?? (en() ? "items" : "itens")}
           </Show>
         </span>
         <Show
@@ -96,8 +103,8 @@ export function Pagination(props: PaginationProps) {
             shape="soft"
             triggerClass="border-input shadow-xs"
             searchable={false}
-            aria-label="Itens por página"
-            placeholder="Itens por página"
+            aria-label={en() ? "Items per page" : "Itens por página"}
+            placeholder={en() ? "Items per page" : "Itens por página"}
             class="ml-auto w-32 max-w-full"
             value={String(size())}
             options={[
@@ -110,7 +117,7 @@ export function Pagination(props: PaginationProps) {
               .sort((a, b) => a - b)
               .map((value) => ({
                 value: String(value),
-                label: `${value} por página`,
+                label: `${value} ${en() ? "per page" : "por página"}`,
               }))}
             disabled={props.disabled}
             onChange={(value) => props.onPageSizeChange?.(Number(value))}
@@ -124,7 +131,7 @@ export function Pagination(props: PaginationProps) {
             variant="outline"
             shape="subtle"
             class="size-7 p-0 text-muted-foreground"
-            aria-label="Primeira página"
+            aria-label={en() ? "First page" : "Primeira página"}
             disabled={props.disabled || current() === 1}
             onClick={() => go(1)}
           >
@@ -137,7 +144,7 @@ export function Pagination(props: PaginationProps) {
           shape="subtle"
           disabled={props.disabled || !previous()}
           class="size-7 p-0 text-muted-foreground"
-          aria-label="Página anterior"
+          aria-label={en() ? "Previous page" : "Página anterior"}
           onClick={() => go(current() - 1)}
         >
           <PageArrow direction="previous" />
@@ -164,7 +171,7 @@ export function Pagination(props: PaginationProps) {
                         "border-primary/30 bg-primary/10 text-primary",
                     )}
                     aria-current={entry === current() ? "page" : undefined}
-                    aria-label={`Página ${entry}`}
+                    aria-label={`${en() ? "Page" : "Página"} ${entry}`}
                     disabled={props.disabled}
                     onClick={() => go(Number(entry))}
                   >
@@ -184,7 +191,7 @@ export function Pagination(props: PaginationProps) {
           shape="subtle"
           disabled={props.disabled || !next()}
           class="size-7 p-0 text-muted-foreground"
-          aria-label="Próxima página"
+          aria-label={en() ? "Next page" : "Próxima página"}
           onClick={() => go(current() + 1)}
         >
           <PageArrow direction="next" />
@@ -195,7 +202,7 @@ export function Pagination(props: PaginationProps) {
             variant="outline"
             shape="subtle"
             class="size-7 p-0 text-muted-foreground"
-            aria-label="Última página"
+            aria-label={en() ? "Last page" : "Última página"}
             disabled={props.disabled || current() === pages()}
             onClick={() => go(pages())}
           >

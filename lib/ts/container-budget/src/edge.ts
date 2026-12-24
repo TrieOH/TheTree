@@ -133,6 +133,20 @@ export function cached(ctx: ExecutionContext): CachedStub {
 	return (ctx as unknown as { exports: { Cached: CachedStub } }).exports.Cached;
 }
 
+// The request behind a call to an API Worker's `Website` entrypoint, with the
+// user's IP where the backend looks for it. Only a service binding reaches
+// that entrypoint, and binding to it takes our Cloudflare account, so the IP
+// one of our websites sends in X-Client-IP needs no key. Cloudflare sets
+// CF-Connecting-IP on public requests, not on these.
+export function fromWebsite(request: Request): Request {
+	const headers = new Headers(request.headers);
+	const ip = headers.get("X-Client-IP");
+	headers.delete("X-Client-IP");
+	if (ip) headers.set("CF-Connecting-IP", ip);
+	else headers.delete("CF-Connecting-IP");
+	return new Request(request, { headers });
+}
+
 // The read path. Each API Worker exports a subclass named `Cached` that
 // implements origin() (the container); wrangler.jsonc turns caching on for
 // it and off for the gateway.

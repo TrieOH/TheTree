@@ -1,3 +1,5 @@
+-- @not_found ErrRegistrationNotFound
+
 -- name: GetRegistrationByID :one
 SELECT *
 FROM registrations
@@ -7,11 +9,6 @@ WHERE id = @id;
 SELECT *
 FROM registrations
 WHERE id = ANY(@ids::uuid[]);
-
--- name: CreateRegistration :one
-INSERT INTO registrations (edition_id, ticket_type_id, purchaser_id, attendee_user_id, attendee_email, attendee_name, status, status_reason, payssage_intent_id)
-VALUES (@edition_id, @ticket_type_id, @purchaser_id, @attendee_user_id, @attendee_email, @attendee_name, @status, @status_reason, @payssage_intent_id)
-RETURNING *;
 
 -- name: CreateRegistrations :many
 INSERT INTO registrations (edition_id, ticket_type_id, purchaser_id, attendee_user_id, attendee_email, attendee_name, status)
@@ -33,22 +30,6 @@ SELECT *
 FROM registrations
 WHERE edition_id = @edition_id
   AND attendee_user_id = @attendee_user_id
-  AND status IN ('pending', 'confirmed')
-  AND deleted_at IS NULL
-LIMIT 1;
-
--- name: GetActiveByEditionAndAttendeeEmail :one
--- The email-only recipient's active (pending or confirmed) registration in
--- an edition — the one-ticket-per-person pre-check for gifted tickets to
--- recipients without an IdentityX account (attendee_user_id NULL). Only
--- rows with a NULL user id match: a recipient with an account is resolved
--- to a user id at checkout and covered by GetActiveByEditionAndAttendee.
--- Cancelled/expired registrations do not count.
-SELECT *
-FROM registrations
-WHERE edition_id = @edition_id
-  AND attendee_email = @attendee_email
-  AND attendee_user_id IS NULL
   AND status IN ('pending', 'confirmed')
   AND deleted_at IS NULL
 LIMIT 1;
@@ -80,15 +61,6 @@ WHERE edition_id = @edition_id
   AND status = 'confirmed'
   AND deleted_at IS NULL;
 
--- name: UpdateRegistrationStatus :one
-UPDATE registrations
-SET
-    status        = @status,
-    status_reason = @status_reason,
-    updated_at    = now()
-WHERE id = @id
-RETURNING *;
-
 -- name: UpdateRegistrationStatuses :many
 UPDATE registrations
 SET
@@ -99,6 +71,7 @@ WHERE id = ANY(@ids::uuid[])
 RETURNING *;
 
 -- name: ClaimRegistrationByEmail :one
+-- @optional
 -- Ties an email-only gifted registration (attendee_user_id NULL) to the
 -- recipient's newly created IdentityX account — the gift claim, fired
 -- lazily from the my-ticket read when the caller holds no ticket under

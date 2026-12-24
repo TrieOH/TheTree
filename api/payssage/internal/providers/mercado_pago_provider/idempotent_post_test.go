@@ -105,7 +105,7 @@ func TestRefund_SendsTheIntentRefundKey(t *testing.T) {
 	intent := refundTestIntent(wallet.ID)
 	mp := newMP(t, dropped, created(`{"id": 42, "status": "approved", "amount": 10.5}`))
 
-	err := scriptedProvider(t, seller, wallet, mp).Refund(context.Background(), intent)
+	_, err := scriptedProvider(t, seller, wallet, mp).Refund(context.Background(), intent)
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}

@@ -12,21 +12,12 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// authPrimitives builds the primitives IdentityX's spec-derived chains
-// resolve against. IdentityX issues the tokens, so it verifies them itself
-// instead of listing the kit's identityx module. The scope checkers come
-// from the Access-check module: adding a scope is one spec x-scope line plus
-// one entry in authz.ScopeCheckers.
 func authPrimitives(auths httpserver.Authenticators, authzSvc *authz.Service) httpserver.Primitives {
 	p := auths.Primitives()
 	p.Scopes = authzSvc.ScopeCheckers()
 	return p
 }
 
-// authenticators wires JWT and API-key authentication. Both cross the
-// Token-lifecycle module and the api_keys feature's Authenticate seam —
-// neither touches the repos directly, so verification logic lives where the
-// concept lives and this factory stays a thin binding.
 func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) httpserver.Authenticators {
 	jwtAuth := func(ctx context.Context, token string) (context.Context, error) {
 		claims := &models.AccessClaims{}
@@ -55,8 +46,6 @@ func authenticators(tokensMgr *tokens.Manager, apiKeys *api_keys.Operations) htt
 	return httpserver.Authenticators{JWT: jwtAuth, APIKey: apiKeyAuth}
 }
 
-// withCaller puts the caller's identity in ctx and records it on the
-// operation span.
 func withCaller(ctx context.Context, ident *models.Identity) context.Context {
 	project := ""
 	if ident.Sub.ProjectID != nil {

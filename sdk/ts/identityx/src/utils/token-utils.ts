@@ -50,6 +50,9 @@ export function saveAuthSession(
     return;
   }
 
+  if (tokens.has_password !== undefined) claims.subject.has_password = tokens.has_password;
+  if (tokens.has_password === false && typeof window !== "undefined")
+    window.dispatchEvent(new Event("identityx:password-required"));
   const accessExpiry = new Date(access_expires_at).getTime();
   const refreshExpiry = new Date(refresh_expires_at).getTime();
 
@@ -144,7 +147,8 @@ export function getUserInfo(
   const claims = getTokenClaims(store);
   if (!claims) return null;
 
-  return claims.access_data.subject;
+  const { subject, password_setup_required } = claims.access_data;
+  return password_setup_required ? { ...subject, has_password: false } : subject;
 }
 
 export function decodeJwtExp(token: string): number | null {

@@ -10,7 +10,7 @@ inputs:
     description: the service module, e.g. api/identityx
     required: true
   service:
-    description: the service, e.g. identityx (its main package is cmd/<service>, or cmd/<service>-server when it also has a command of its own name)
+    description: the service, e.g. identityx (its main package is cmd/<service>, or cmd/<service>-server when a command has that name)
     required: true
 runs:
   using: composite
@@ -30,7 +30,7 @@ runs:
         MAIN="./cmd/$SERVICE"
         [ -d "$MAIN-server" ] && MAIN="$MAIN-server"
         go build -o "$OUT/server" "$MAIN"
-        go build -trimpath -ldflags="-s -w" -o "$OUT/wspr" wspr/cmd/wspr
+        go build -trimpath -ldflags="-s -w" -o "$OUT/wspr" trieoh.com/wspr
         go build -o "$OUT/healthcheck" tools/healthcheck
         ls -l "$OUT"
 

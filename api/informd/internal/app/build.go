@@ -4,11 +4,9 @@ import (
 	"context"
 
 	"Informd/internal/authz"
-	"Informd/internal/features/answers"
 	"Informd/internal/features/fields"
 	"Informd/internal/features/forms"
 	"Informd/internal/features/namespaces"
-	"Informd/internal/features/responders"
 	"Informd/internal/features/responses"
 	"Informd/internal/features/steps"
 	"Informd/internal/openapi"
@@ -19,38 +17,16 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// Build wires Informd on the kit (ADR-0014): repos over the postgres
-// module, each feature's operations over the repos (ADR-0015), auth from
-// the identityx module, and the strict server.
 func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
-	q := sqlc.New(d.DB)
-	namespacesRepo := namespaces.NewRepo(q)
-	formsRepo := forms.NewRepo(q)
-	stepsRepo := steps.NewRepo(q)
-	fieldsRepo := fields.NewRepo(q)
-	answersRepo := answers.NewRepo(q)
-	respondersRepo := responders.NewRepo(q)
-	responsesRepo := responses.NewRepo(q)
-	az := authz.New(formsRepo, namespacesRepo)
+	db := sqlc.NewDB(d.DB)
+	az := authz.New(db)
 
 	srv := newServer(
-		fields.NewHandlers(fields.New(fields.Deps{
-			Forms: formsRepo, Steps: stepsRepo, Fields: fieldsRepo, Namespaces: namespacesRepo, Authz: az, Tx: d.Tx,
-		})),
-		forms.NewHandlers(forms.New(forms.Deps{
-			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Fields: fieldsRepo,
-			Answers: answersRepo, Responses: responsesRepo, Responders: respondersRepo, Authz: az, Tx: d.Tx,
-		})),
-		namespaces.NewHandlers(namespaces.New(namespaces.Deps{
-			Namespaces: namespacesRepo, Forms: formsRepo, Steps: stepsRepo, Fields: fieldsRepo,
-			Answers: answersRepo, Responses: responsesRepo, Responders: respondersRepo, Authz: az, Tx: d.Tx,
-		})),
-		responses.NewHandlers(responses.New(responses.Deps{
-			Responders: respondersRepo, Responses: responsesRepo, Answers: answersRepo, Forms: formsRepo, Tx: d.Tx,
-		})),
-		steps.NewHandlers(steps.New(steps.Deps{
-			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Authz: az,
-		})),
+		fields.NewHandlers(fields.New(fields.Deps{DB: db, Authz: az, Tx: d.Tx})),
+		forms.NewHandlers(forms.New(forms.Deps{DB: db, Authz: az, Tx: d.Tx})),
+		namespaces.NewHandlers(namespaces.New(namespaces.Deps{DB: db, Authz: az, Tx: d.Tx})),
+		responses.NewHandlers(responses.New(responses.Deps{DB: db, Tx: d.Tx})),
+		steps.NewHandlers(steps.New(steps.Deps{DB: db, Authz: az})),
 	)
 
 	chains, err := d.Chains(d.IDX.Auth)

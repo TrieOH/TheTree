@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { BffBindings } from "@trieoh/front-core/auth/bff/core";
 import { createBffHandler } from "@trieoh/front-core/auth/bff/handler";
 
 const PASSWORD = "b".repeat(40);
@@ -242,44 +243,128 @@ describe("BFF handler", () => {
   });
 });
 
-describe("BFF client IP", () => {
-  const secret = "c".repeat(40);
-  const sent: Headers[] = [];
-  const stub = () => {
-    sent.length = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-        sent.push(new Headers(init?.headers));
-        return Response.json(tokens);
-      }),
-    );
-  };
-  const login = (withSecret: boolean) =>
+describe("BFF bindings", () => {
+  const stub = () => vi.fn(async (_url: string, _init: RequestInit) => Response.json(tokens));
+  const call = (bindings: BffBindings | undefined, op: string, input: unknown, cookie = "") =>
     createBffHandler({
       identityX: { baseURL: "https://identityx.test", projectId: "project-1" },
       apiBaseURL: "https://api.test",
       session: { name: "univents-solid-auth", password: PASSWORD, secure: true },
-      ...(withSecret ? { clientIPSecret: secret } : {}),
+      bindings,
     })(
       new Request(`https://app.test${BFF_PATH}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.9" },
-        body: JSON.stringify({ op: "login", input: { email: "someone@example.test", password: "secret" } }),
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": "198.51.100.9",
+          Cookie: cookie,
+        },
+        body: JSON.stringify({ op, input }),
       }),
     );
+  const credentials = { email: "someone@example.test", password: "secret" };
 
-  it("names the user's IP to the API when it has the shared secret", async () => {
-    stub();
-    await login(true);
-    expect(sent[0]?.get("X-Client-IP")).toBe("198.51.100.9");
-    expect(sent[0]?.get("X-Client-IP-Secret")).toBe(secret);
+  it("calls each API through its own binding and names the user's IP", async () => {
+    const network = stub();
+    vi.stubGlobal("fetch", network);
+    const bindings = { identityX: { fetch: stub() }, api: { fetch: stub() } };
+    const login = await call(bindings, "login", credentials);
+    const cookie = login.headers.get("Set-Cookie")!.split(";", 1)[0];
+    await call(bindings, "request", { path: "/events" }, cookie);
+
+    for (const [binding, url] of [
+      [bindings.identityX, "https://identityx.test/auth/login"],
+      [bindings.api, "https://api.test/events"],
+    ] as const) {
+      expect(binding.fetch).toHaveBeenCalledOnce();
+      const [called, init] = binding.fetch.mock.calls[0]!;
+      expect(called.split("?")[0]).toBe(url);
+      expect(new Headers(init.headers).get("X-Client-IP")).toBe("198.51.100.9");
+    }
+    expect(network).not.toHaveBeenCalled();
   });
 
-  it("sends neither header without the secret", async () => {
-    stub();
-    await login(false);
-    expect(sent[0]?.has("X-Client-IP")).toBe(false);
-    expect(sent[0]?.has("X-Client-IP-Secret")).toBe(false);
+  it("names no IP without bindings", async () => {
+    const network = stub();
+    vi.stubGlobal("fetch", network);
+    await call(undefined, "login", credentials);
+    expect(new Headers(network.mock.calls[0]![1].headers).has("X-Client-IP")).toBe(false);
+  });
+});
+
+describe("Password setup", () => {
+  it("replaces the gated OAuth session and keeps both token pairs out of the response", async () => {
+    const upstream = stubIdentityX();
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...tokens, has_password: false }),
+    );
+    const login = await call("completeProviderLogin", {
+      provider: "google",
+      code: "code",
+      state: "state",
+    });
+    const snapshot = await login.json();
+    expect(snapshot).toMatchObject({
+      has_password: false,
+      profile: { has_password: false },
+    });
+    expect(snapshot).not.toHaveProperty("data");
+    const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+    const restored = await call("restore", undefined, cookie);
+    expect(await restored.json()).toMatchObject({
+      profile: { has_password: false },
+    });
+    upstream.mockResolvedValueOnce(
+      Response.json({
+        ...tokens,
+        has_password: true,
+        refresh_token: "new.refresh.token",
+      }),
+    );
+    const updated = await call(
+      "setPassword",
+      { password: "new-password" },
+      cookie,
+    );
+    const setup = await updated.json();
+    expect(setup).toMatchObject({ success: true, has_password: true });
+    expect(setup).not.toHaveProperty("data");
+    const [url, init] = upstream.mock.calls[1];
+    expect(String(url)).toBe("https://identityx.test/auth/set-password");
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer " + tokens.access_token,
+    );
+    const fresh = updated.headers.get("Set-Cookie")!.split(";")[0];
+    expect(fresh).not.toBe(cookie);
+    const after = await call("restore", undefined, fresh);
+    expect(await after.json()).toMatchObject({
+      profile: { has_password: true },
+    });
+  });
+  it("preserves the RFC problem slug on protected requests", async () => {
+    const upstream = stubIdentityX();
+    const login = await call("login", {
+      email: "a@example.org",
+      password: "test",
+    });
+    const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+    upstream.mockResolvedValueOnce(
+      Response.json(
+        {
+          type: "https://example.org/password-setup-required",
+          title: "Set your password",
+        },
+        { status: 403 },
+      ),
+    );
+    const response = await call(
+      "request",
+      { target: "identityx", path: "/me/organizations" },
+      cookie,
+    );
+    expect(await response.json()).toMatchObject({
+      code: 403,
+      error_id: "password-setup-required",
+    });
   });
 });

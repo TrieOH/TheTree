@@ -1,5 +1,6 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
-import { CachedEntrypoint, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
+import { CachedEntrypoint, fromWebsite, gateway, type PurgeJob } from "@trieoh/container-budget/edge";
 import {
 	type Job,
 	containerEnv,
@@ -16,9 +17,7 @@ import { ROUTES } from "./routes";
 // through this entrypoint.
 export { ContainerProxy } from "@cloudflare/containers";
 
-// How many container instances share the traffic. IdentityX keeps no state
-// between requests that matters across instances (the in-memory rate limit
-// is a per-instance backstop), so any instance can serve any request.
+// Pinned to a single Durable Object in enam, colocated with Neon.
 const DO_NAME = "enam-0";
 const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
@@ -50,6 +49,13 @@ const PERIODIC: Record<string, string[]> = {
 export class Cached extends CachedEntrypoint<Env> {
 	protected async origin(request: Request): Promise<Response> {
 		return (await instance(this.env)).fetch(request);
+	}
+}
+
+// The entrance for our own websites, reached only through a service binding.
+export class Website extends WorkerEntrypoint<Env> {
+	override fetch(request: Request): Promise<Response> {
+		return serve(fromWebsite(request), this.env, this.ctx);
 	}
 }
 
@@ -126,24 +132,27 @@ async function jwks(request: Request, env: Env, ctx: ExecutionContext): Promise<
 	return res;
 }
 
-// Drops every stored JWKS copy, so the next fetch reads the rotated keys.
+// Drops every KV JWKS copy; per-colo edge cache entries still expire after
+// JWKS_EDGE_TTL_SECONDS.
 async function forgetJWKS(env: Env): Promise<void> {
 	const { keys } = await env.BUDGET.list({ prefix: JWKS_KV_PREFIX });
 	await Promise.all(keys.map((k) => env.BUDGET.delete(k.name)));
 }
 
+async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	const { pathname } = new URL(request.url);
+	if (!isRoute(pathname, ROUTES)) return notFound();
+	if (pathname === JWKS_PATH && request.method === "GET") {
+		return jwks(request, env, ctx);
+	}
+	if (request.method === "POST" && CREATES_PROJECT.test(pathname)) {
+		ctx.waitUntil(forgetJWKS(env));
+	}
+	return gateway("identityx", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
+}
+
 export default {
-	async fetch(request, env, ctx) {
-		const { pathname } = new URL(request.url);
-		if (!isRoute(pathname, ROUTES)) return notFound();
-		if (pathname === JWKS_PATH && request.method === "GET") {
-			return jwks(request, env, ctx);
-		}
-		if (request.method === "POST" && CREATES_PROJECT.test(pathname)) {
-			ctx.waitUntil(forgetJWKS(env));
-		}
-		return gateway("identityx", request, env, ctx, async () => (await instance(env)).fetch(request), env.JOBS as Queue<PurgeJob>);
-	},
+	fetch: serve,
 
 	async queue(batch, env, ctx) {
 		await runJobs(batch, ctx, { deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)) });

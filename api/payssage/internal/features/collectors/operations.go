@@ -1,5 +1,3 @@
-// Package collectors is the collectors feature: its repo, handlers and
-// operations. Build wires it.
 package collectors
 
 import (

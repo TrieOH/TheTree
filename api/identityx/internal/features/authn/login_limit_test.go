@@ -10,12 +10,8 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/models"
-	"IdentityX/ports"
-	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const (
@@ -161,28 +157,20 @@ func TestAGivenUpLoginStopsWaiting(t *testing.T) {
 
 // PostLogin itself: a wrong password and an unknown email run out alike.
 func TestPostLoginIsLimited(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actor := testActor()
-	hash, err := crypto.Hash("Passw0rd!", crypto.Default)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actor.PasswordHash = &hash
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(*actor.Email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
-	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal("nobody@trieoh.com"), mock.Any[*uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
-	ops := emailOps(t, ctrl, actors, actionMgr(mock.Mock[ports.ActionTokenRepo](ctrl)))
+	f := newFixture(t)
+	actor := f.Actor("actor@trieoh.com", signsInWith(t, testPassword))
+	ops := f.ops
 
 	for _, email := range []string{*actor.Email, "nobody@trieoh.com"} {
 		in := models.IDXLoginInput{Email: email, Password: "wrong"}
 		for i := range 10 {
-			_, err = ops.PostLogin(t.Context(), in)
+			_, err := ops.PostLogin(t.Context(), in)
 			if !errors.Is(err, errs.ErrInvalidCredentials) {
 				t.Fatalf("%s, attempt %d: %v", email, i, err)
 			}
 		}
 		in.Email = " " + email // the same account
-		_, err = ops.PostLogin(t.Context(), in)
+		_, err := ops.PostLogin(t.Context(), in)
 		if !errors.Is(err, httpserver.ErrRateLimited) {
 			t.Errorf("%s, attempt 11: %v, want rate limited", email, err)
 		}
@@ -191,27 +179,23 @@ func TestPostLoginIsLimited(t *testing.T) {
 
 // A project's server names its users' IPs only for logins to that project.
 func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
-	mine, other := uuid.New(), uuid.New()
+	f := newFixture(t)
+	mine, other := f.AProject("mine").ID, &f.AProject("other").ID
 	cases := []struct {
 		name      string
-		key       string // the scope of the key the server sent
+		key       uuid.UUID // the project of the key the server sent
 		project   *uuid.UUID
 		separated bool
 	}{
-		{"its own project", mine.String(), &mine, true},
-		{"another project", mine.String(), &other, false},
-		{"the platform with a platform key", models.PlatformKeyScope, nil, true},
-		{"the platform with a project's key", mine.String(), nil, false},
-		{"a project with a platform key", models.PlatformKeyScope, &mine, false},
+		{"its own project", mine, &mine, true},
+		{"another project", mine, other, false},
+		{"IdentityX itself", mine, nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctrl := mock.NewMockController(t)
-			actors := mock.Mock[ports.ActorRepo](ctrl)
-			mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
-			ops := New(Deps{Actors: actors, Projects: mock.Mock[ports.ProjectRepo](ctrl)})
+			ops := on(t, f.World).ops // with no login counted yet
 			from := func(ip string) error {
-				ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.1", Project: tc.key, IP: ip})
+				ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.1", Project: tc.key.String(), IP: ip})
 				_, err := ops.PostLogin(ctx, models.IDXLoginInput{Email: "victim@trieoh.com", Password: "wrong", ProjectID: tc.project})
 				return err
 			}

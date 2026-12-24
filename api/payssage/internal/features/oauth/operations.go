@@ -1,5 +1,3 @@
-// Package oauth is the oauth feature: its repo, handlers and operations.
-// Build wires it.
 package oauth
 
 import (
@@ -169,8 +167,6 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		return "", err
 	}
 
-	// The provider redirect URI is Payssage's own callback (config-owned,
-	// D7) — the provider builds the auth URL with it internally.
 	return o.Registry.OAuth[provider].BuildAuthURL(stateToken), nil
 }
 

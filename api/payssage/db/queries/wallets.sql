@@ -52,11 +52,12 @@ SET
     fee_bps = @fee_bps
 WHERE id = @id;
 
--- name: BindCollector :exec
+-- name: BindCollector :execrows
+-- No row when the wallet has another collector.
 UPDATE wallets
 SET collector_id = @collector_id
 WHERE id = @id
-  AND collector_id IS NULL;
+  AND (collector_id IS NULL OR collector_id = @collector_id);
 
 -- name: UnbindCollector :exec
 UPDATE wallets

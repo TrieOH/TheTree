@@ -315,15 +315,17 @@ function DialogSurface(surfaceProps: {
             - custom-scrollbar applies the sleek, rounded thin scrollbar matching Profile Preferences.
             - -webkit-overflow-scrolling: touch ensures buttery-smooth mobile momentum scrolling.
           */}
-          <div
-            class={cn(
-              "flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-smooth custom-scrollbar p-5 sm:p-6",
-              props.contentClass,
-            )}
-            style={{ "-webkit-overflow-scrolling": "touch" }}
-          >
-            {displayChildren()}
-          </div>
+          <Show when={displayChildren()}>
+            <div
+              class={cn(
+                "flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-smooth custom-scrollbar p-5 sm:p-6",
+                props.contentClass,
+              )}
+              style={{ "-webkit-overflow-scrolling": "touch" }}
+            >
+              {displayChildren()}
+            </div>
+          </Show>
 
           {/* Footer */}
           <Show when={displayFooter()}>

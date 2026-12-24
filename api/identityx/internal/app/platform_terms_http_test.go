@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
-	"IdentityX/internal/authz"
-	"IdentityX/internal/features/profiles"
+	"IdentityX/internal/sqlc"
 
 	"github.com/TrieOH/ts/kit/database"
 )
@@ -18,13 +18,10 @@ import (
 func TestPlatformSignUpWithoutPublishedTermsRealDB(t *testing.T) {
 	ctx := context.Background()
 	f := newUnifiedFixture(t)
-	profilesOps := profiles.New(profiles.Deps{
-		Profiles: f.r.Profiles, Schemas: f.r.ProfileSchemas, Actors: f.r.Actors,
-		Authz: authz.New(f.r.Organizations, f.r.Projects, f.r.PlatformRoles),
-	})
-	mustNoErrApp(t, "startup sync", syncEmbeddedDefaults(ctx, operations{profiles: profilesOps, tos: f.tosOps}))
+	_, err := loadStartup(ctx, f.Pool, time.Now())
+	mustNoErrApp(t, "startup", err)
 
-	_, err := f.r.Tos.GetCurrent(ctx, nil)
+	_, err = f.DB.GetCurrentTos(ctx, nil)
 	if !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("startup must not publish platform terms, got err=%v", err)
 	}
@@ -44,7 +41,7 @@ func TestPlatformSignUpWithoutPublishedTermsRealDB(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("register with accepted_tos: %d %s", rec.Code, rec.Body.String())
 	}
-	version, err := f.r.Tos.LatestAcceptedVersion(ctx, f.actorByEmail(t, "terms@example.com", nil).ID, nil)
+	version, err := f.DB.GetLatestAcceptedTosVersion(ctx, sqlc.GetLatestAcceptedTosVersionParams{ActorID: f.actorByEmail(t, "terms@example.com", nil).ID})
 	if err != nil || version != 1 {
 		t.Fatalf("sign-up must record the platform acceptance, got version %d err=%v", version, err)
 	}

@@ -2,7 +2,7 @@ import { cleanup, render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatBytes, formatMs, formatPercent } from "../../src/features/metrics/format";
 import { blacksmithMinutes, cycleBounds, monthBounds } from "../../src/features/metrics/model";
-import { UsageBar } from "../../src/features/metrics/ui/UsageBar";
+import { PlanUsage } from "../../src/features/metrics/ui/PlanUsage";
 
 afterEach(cleanup);
 
@@ -36,41 +36,44 @@ describe("metrics formatting", () => {
   });
 });
 
-describe("<UsageBar>", () => {
-  it("warns when usage runs ahead of an even pace, and marks the guard's cut-off", () => {
-    const { container } = render(() => (
-      <UsageBar usage={{ resource: "containers_memory", used: 10, included: 25, stopsAt: 22.5 }} pace={0.3} />
-    ));
-
-    expect(container.textContent).toContain("10.0 GiB-h of 25.0 GiB-h");
-    expect(container.querySelector("[role='meter'] .bg-warning")).not.toBeNull();
-    expect(container.querySelector("[title='The container guard stops containers here']")).not.toBeNull();
-    expect(container.textContent).toContain("stops every API container at 22.5 GiB-h");
+describe("<PlanUsage>", () => {
+  const DAY = 86_400_000;
+  /** A cycle this many days in, with this many left. */
+  const cycle = (gone: number, left: number) => ({
+    start: new Date(Date.now() - gone * DAY).toISOString(),
+    end: new Date(Date.now() + left * DAY).toISOString(),
   });
 
-  it("paces Blacksmith minutes by their own month and marks where releases leave Blacksmith", () => {
-    const start = new Date(Date.now() - 20 * 86_400_000).toISOString();
-    const end = new Date(Date.now() + 10 * 86_400_000).toISOString();
+  it("warns when usage is on course to pass the plan, and says what the guard does", () => {
     const { container } = render(() => (
-      <UsageBar
-        usage={{ resource: "ci_minutes", used: 2_400, included: 3_000, stopsAt: 2_600, cycle: { start, end } }}
-        pace={0.05}
+      <PlanUsage usage={[{ resource: "containers_memory", used: 10, included: 25, stopsAt: 22.5 }]} cycle={cycle(9, 21)} />
+    ));
+    expect(container.textContent).toContain("Close to the limit: Container memory.");
+    expect(container.textContent).toContain("10.0 GiB-h of 25.0 GiB-h");
+    expect(container.textContent).toContain("Containers stop at 22.5 GiB-h");
+    expect(container.querySelector("[role=img] .bg-warn")).not.toBeNull();
+  });
+
+  it("paces Blacksmith minutes by their own month", () => {
+    const { container } = render(() => (
+      <PlanUsage
+        usage={[{ resource: "ci_minutes", used: 2_400, included: 3_000, stopsAt: 2_600, cycle: cycle(20, 10) }]}
+        cycle={cycle(1, 29)}
       />
     ));
-
     // 2,400 in two thirds of its month lands at 120%, whatever the Workers pace
-    expect(container.textContent).toContain("120% by the end");
-    expect(container.querySelector("[title=\"Releases move to GitHub's runners here\"]")).not.toBeNull();
-    expect(container.textContent).toContain("releases move to GitHub's runners at 2.6K min");
+    expect(container.textContent).toContain("it reaches 120%");
+    expect(container.textContent).toContain("At 2.6K, releases move to GitHub's own machines.");
   });
 
-  it("stays calm behind the pace", () => {
+  it("stays calm behind the pace, and gives small things one line", () => {
     const { container } = render(() => (
-      <UsageBar usage={{ resource: "workers_requests", used: 50_000, included: 10_000_000 }} pace={0.3} />
+      <PlanUsage usage={[{ resource: "workers_requests", used: 50_000, included: 10_000_000 }]} cycle={cycle(9, 21)} />
     ));
-
-    expect(container.querySelector("[role='meter'] .bg-warning")).toBeNull();
-    expect(container.querySelector("[role='meter'] .bg-success")).not.toBeNull();
+    expect(container.textContent).toContain("Nothing is close to its limit.");
+    expect(container.querySelector(".bg-warn")).toBeNull();
+    expect(container.querySelector("[role=img]")).toBeNull();
+    expect(container.textContent).toContain("Barely used");
   });
 });
 

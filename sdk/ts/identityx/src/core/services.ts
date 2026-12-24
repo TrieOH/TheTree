@@ -128,6 +128,15 @@ export const createAuthService = (apiInstance: Api, callbacks?: AuthCallbacks) =
     );
   },
 
+  setPassword: async (password: string) => {
+    const result = await apiInstance.post<AuthTokens>("/auth/set-password", { password });
+    if (result.success) saveAuthSession(result.data, tokensOf(apiInstance));
+    return result;
+  },
+
+  confirmEmailChange: (token: string) =>
+    apiInstance.post<void>("/auth/change-email:confirm", { token }, { requiresAuth: false }),
+
   resetPassword: async (token: string, password: string) => {
     const res = await apiInstance.post<void>(
       "/auth/reset-password",
@@ -158,10 +167,13 @@ export const createAuthService = (apiInstance: Api, callbacks?: AuthCallbacks) =
   },
 
   introspect: async (apiKey?: string) => {
-    return apiInstance.get<IntrospectResponse>("/auth/introspect", {
+    const response = await apiInstance.get<IntrospectResponse>("/auth/introspect", {
       requiresAuth: !apiKey,
       headers: apiKey ? { "X-API-KEY": apiKey } : undefined,
     });
+    if (!apiKey && response.success && response.data.has_password === false && typeof window !== "undefined")
+      window.dispatchEvent(new Event("identityx:password-required"));
+    return response;
   },
 
   getOAuthProviders: async (overrideProjectId?: string) => {

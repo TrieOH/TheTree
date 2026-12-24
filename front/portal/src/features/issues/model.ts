@@ -40,7 +40,7 @@ export interface Project {
   name: string;
   state: string | null;
   targetDate: string | null;
-  /** Issues in the project, canceled ones left out. */
+  /** Issues in the project, canceled and Security ones left out. */
   total: number;
   done: number;
 }
@@ -48,7 +48,7 @@ export interface Project {
 export interface IssuesPayload {
   /** The cycle running now, if any. */
   cycle: Cycle | null;
-  /** Every open issue, plus those completed in the last 30 days. */
+  /** Every open issue, plus those completed in the last 30 days. Never one labeled Security. */
   issues: Issue[];
   /** Projects not yet completed or canceled. */
   projects: Project[];

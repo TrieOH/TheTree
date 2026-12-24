@@ -1,22 +1,42 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { preprocessImageUpload, uploadFile } from "../../src/features/storage/api/index";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function mockWebPEncoder() {
+  vi.stubGlobal("createImageBitmap", vi.fn(async () => ({
+    width: 64,
+    height: 64,
+    close() {},
+  })));
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+    .mockImplementation(() => ({ drawImage() {} }) as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback, type) => {
+    callback(new Blob(["webp"], { type }));
+  });
+}
 
 describe("storage object references", () => {
-  it("returns only the key after a signed upload", async () => {
+  it("converts PNG before requesting a signed WebP upload and returns the key", async () => {
+    mockWebPEncoder();
     const fetchSpy = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(JSON.stringify({
-        uploadUrl: "https://s3.test/bucket/signatures/image.png?signature=abc",
-        key: "signatures/image.png",
+        uploadUrl: "https://s3.test/bucket/signatures/image.webp?signature=abc",
+        key: "signatures/image.webp",
       }), { status: 200 }))
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
     const key = await uploadFile(new File(["image"], "image.png", { type: "image/png" }), "signatures");
-    expect(key).toBe("signatures/image.png");
+    expect(key).toBe("signatures/image.webp");
+    const payload = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(payload).toMatchObject({ contentType: "image/webp", size: 4 });
+    expect(payload.filename).toMatch(/\.webp$/);
     expect(fetchSpy).toHaveBeenLastCalledWith(
-      "https://s3.test/bucket/signatures/image.png?signature=abc",
-      expect.objectContaining({ method: "PUT" }),
+      "https://s3.test/bucket/signatures/image.webp?signature=abc",
+      expect.objectContaining({ method: "PUT", headers: { "Content-Type": "image/webp" } }),
     );
   });
 
@@ -25,17 +45,20 @@ describe("storage object references", () => {
       uploadUrl: "https://s3.test/upload",
       publicUrl: "https://cdn.test/image.png",
     }), { status: 200 }));
-    await expect(uploadFile(new File(["image"], "image.png", { type: "image/png" })))
+    await expect(uploadFile(new File(["image"], "image.webp", { type: "image/webp" })))
       .rejects.toThrow("missing the object key");
     expect(fetchSpy).toHaveBeenCalledOnce();
   });
 
-  it("returns the moderated upload key", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+  it("sends a WebP image for moderation and returns its key", async () => {
+    mockWebPEncoder();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
       approved: true,
-      key: "profiles/images/avatar.png",
+      key: "profiles/images/avatar.webp",
     }), { status: 200 }));
     expect(await preprocessImageUpload(new File(["image"], "image.png", { type: "image/png" })))
-      .toBe("profiles/images/avatar.png");
+      .toBe("profiles/images/avatar.webp");
+    const form = fetchSpy.mock.calls[0][1]?.body as FormData;
+    expect((form.get("file") as File).type).toBe("image/webp");
   });
 });

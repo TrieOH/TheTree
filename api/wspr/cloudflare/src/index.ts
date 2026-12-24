@@ -1,9 +1,10 @@
 import { BudgetedContainer, isRoute, notFound } from "@trieoh/container-budget";
 import { CachedEntrypoint, gateway } from "@trieoh/container-budget/edge";
 import { containerEnv } from "@trieoh/container-budget/jobs";
+import { Bundles } from "./bundles";
 import { ROUTES } from "./routes";
 
-// One instance: the admin login limit is counted in its memory.
+// One instance: admin login limits live in memory, and Bundles requires every write to hit the same DO storage.
 const DO_NAME = "enam-0";
 const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
@@ -15,16 +16,21 @@ export class WsprContainer extends BudgetedContainer<Env> {
 	protected readonly app = "wspr";
 	protected readonly memoryGiB = 0.25; // lite
 	defaultPort = 8080;
-	// Idle time before the container sleeps; the next request cold-starts it.
 	sleepAfter = "2m";
+	private readonly bundles = new Bundles(this.ctx.storage);
 
 	constructor(ctx: DurableObjectState<{}>, env: Env) {
 		super(ctx, env);
 		this.envVars = containerEnv(env, { jobs: false });
 	}
+
+	// The kept bundles come first, so they also work with the container asleep,
+	// broken or over budget.
+	override async fetch(request: Request): Promise<Response> {
+		return this.bundles.fetch(request, () => super.fetch(request));
+	}
 }
 
-// Reads, with Workers Caching in front.
 export class Cached extends CachedEntrypoint<Env> {
 	protected async origin(request: Request): Promise<Response> {
 		return instance(this.env).fetch(request);

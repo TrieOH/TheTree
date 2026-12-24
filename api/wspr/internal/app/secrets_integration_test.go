@@ -15,11 +15,12 @@ import (
 	"wspr/internal/authz"
 	"wspr/internal/envwrite"
 	"wspr/internal/features/keys"
-	"wspr/internal/features/projects"
 	"wspr/internal/features/secrets"
 	"wspr/internal/seal"
 	"wspr/internal/sqlc"
 	"wspr/models"
+
+	"trieoh.com/wspr/servicekey"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/stretchr/testify/assert"
@@ -66,11 +67,11 @@ func (a *api) bundle(apiKey string) answer {
 // open does what wspr run does: fetch the bundle and decrypt it.
 func (a *api) open(raw string) (values map[string]string, version int64) {
 	a.t.Helper()
-	key, err := seal.DeriveServiceKey(raw)
+	key, err := servicekey.Derive(raw)
 	require.NoError(a.t, err)
 	var b models.Bundle
 	a.bundle(key.Lookup).into(http.StatusOK, &b)
-	values, err = seal.OpenBundle(key.BundleKey, b.KeyID, b.Version, b.Ciphertext)
+	values, err = servicekey.Open(key.BundleKey, b.KeyID, b.Version, b.Ciphertext)
 	require.NoError(a.t, err)
 	return values, b.Version
 }
@@ -129,7 +130,7 @@ func TestAWriteHappensWhollyOrNotAtAll(t *testing.T) {
 func TestOnlyTheLookupValueGetsABundle(t *testing.T) {
 	a, token := newProd(t)
 	key := a.newKey(token)
-	derived, err := seal.DeriveServiceKey(key.Key)
+	derived, err := servicekey.Derive(key.Key)
 	require.NoError(t, err)
 
 	a.bundle("").problem(http.StatusUnauthorized, "unauthenticated")
@@ -143,7 +144,7 @@ func TestOnlyTheLookupValueGetsABundle(t *testing.T) {
 func TestARevokedKeyStopsForGood(t *testing.T) {
 	a, token := newProd(t)
 	revoked, kept := a.newKey(token), a.newKey(token)
-	derived, err := seal.DeriveServiceKey(revoked.Key)
+	derived, err := servicekey.Derive(revoked.Key)
 	require.NoError(t, err)
 
 	for range 2 { // revoking twice is fine
@@ -168,6 +169,34 @@ func TestARevokedKeyStopsForGood(t *testing.T) {
 	a.call(token, http.MethodDelete, "/projects/sophia/shop/environments/dev/keys/"+kept.ID.String(), nil).
 		problem(http.StatusNotFound, "not-found")
 	a.open(kept.Key)
+}
+
+func TestOnlyRevokedKeysAreDeleted(t *testing.T) {
+	a, token := newProd(t)
+	revoked, kept := a.newKey(token), a.newKey(token)
+	remove := func(environment string, id uuid.UUID) answer {
+		return a.call(token, http.MethodDelete, "/projects/sophia/shop/environments/"+environment+"/revoked-keys/"+id.String(), nil)
+	}
+	remove("prod", revoked.ID).problem(http.StatusNotFound, "not-found") // it still works
+	require.Equal(t, http.StatusNoContent, a.call(token, http.MethodDelete, prod+"/keys/"+revoked.ID.String(), nil).Status)
+
+	a.call(token, http.MethodPost, "/projects/sophia/shop/environments", models.CreateEnvironmentInput{Slug: "dev"}).
+		into(http.StatusCreated, new(models.Environment))
+	remove("dev", revoked.ID).problem(http.StatusNotFound, "not-found") // not through another environment
+	a.call("", http.MethodDelete, prod+"/revoked-keys/"+revoked.ID.String(), nil).problem(http.StatusUnauthorized, "unauthenticated")
+
+	require.Equal(t, http.StatusNoContent, remove("prod", revoked.ID).Status)
+	remove("prod", revoked.ID).problem(http.StatusNotFound, "not-found")
+	remove("prod", kept.ID).problem(http.StatusNotFound, "not-found")
+
+	var all list[models.ServiceKey]
+	a.call(token, http.MethodGet, prod+"/keys", nil).into(http.StatusOK, &all)
+	require.Len(t, all.Items, 1)
+	require.Equal(t, kept.ID, all.Items[0].ID)
+	a.open(kept.Key)
+	derived, err := servicekey.Derive(revoked.Key)
+	require.NoError(t, err)
+	a.bundle(derived.Lookup).problem(http.StatusUnauthorized, "invalid-api-key")
 }
 
 // Every bundle read while writes are going on must hold exactly the secrets
@@ -249,7 +278,7 @@ func keysOf(m map[int64]string) func(func(int64) bool) {
 func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 	a, token := newProd(t)
 	key := a.newKey(token)
-	derived, err := seal.DeriveServiceKey(key.Key)
+	derived, err := servicekey.Derive(key.Key)
 	require.NoError(t, err)
 	a.change(token, models.ChangeSecretsInput{Set: map[string]string{"A": "very-secret-value"}})
 
@@ -265,13 +294,13 @@ func TestTheDatabaseHoldsNothingReadable(t *testing.T) {
 
 func TestAnotherRootKeyStopsTheBoot(t *testing.T) {
 	a, token := newProd(t)
-	repo := secrets.NewRepo(sqlc.New(a.pool))
+	db := sqlc.NewDB(a.pool)
 	other := seal.NewVault(bytes.Repeat([]byte{8}, 32))
-	require.NoError(t, checkRootKey(t.Context(), repo, other), "an empty database takes any")
+	require.NoError(t, checkRootKey(t.Context(), db, other), "an empty database takes any")
 
 	a.newKey(token)
-	require.NoError(t, checkRootKey(t.Context(), repo, testVault))
-	require.ErrorContains(t, checkRootKey(t.Context(), repo, other), testVault.RootKeyID())
+	require.NoError(t, checkRootKey(t.Context(), db, testVault))
+	require.ErrorContains(t, checkRootKey(t.Context(), db, other), testVault.RootKeyID())
 }
 
 func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
@@ -279,25 +308,24 @@ func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
 	key := a.newKey(token)
 	a.change(token, models.ChangeSecretsInput{Set: map[string]string{"A": "1"}})
 
-	q := sqlc.New(a.pool)
-	repo := projects.NewRepo(q)
-	az := authz.New(repo)
-	writer := envwrite.Writer{Projects: repo, Tx: database.NewPGXTxRunner(a.pool)}
-	secretOps := secrets.New(secrets.Deps{Secrets: secrets.NewRepo(q), Authz: az, Writer: writer, Vault: testVault})
-	keyOps := keys.New(keys.Deps{Keys: keys.NewRepo(q), Authz: az, Writer: writer, Vault: testVault})
+	db := sqlc.NewDB(a.pool)
+	az := authz.New(db)
+	writer := envwrite.Writer{DB: db, Tx: database.NewPGXTxRunner(a.pool)}
+	secretOps := secrets.New(secrets.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
+	keyOps := keys.New(keys.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
 	var other uuid.UUID
 	require.NoError(t, a.pool.QueryRow(t.Context(), "INSERT INTO owners (handle, kind) VALUES ('other', 'user') RETURNING id").Scan(&other))
-	ctx := authz.WithCaller(t.Context(), authz.Caller{OwnerID: other, Handle: "other"})
+	ctx, caller := t.Context(), authz.Caller{OwnerID: other, Handle: "other"}
 
-	_, err := secretOps.ListSecrets(ctx, "sophia", "shop", "prod", nil)
+	_, err := secretOps.ListSecrets(ctx, caller, "sophia", "shop", "prod", nil)
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = secretOps.ChangeSecrets(ctx, "sophia", "shop", "prod", models.ChangeSecretsInput{Set: map[string]string{"A": "2"}})
+	_, err = secretOps.ChangeSecrets(ctx, caller, "sophia", "shop", "prod", models.ChangeSecretsInput{Set: map[string]string{"A": "2"}})
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = keyOps.ListServiceKeys(ctx, "sophia", "shop", "prod")
+	_, err = keyOps.ListServiceKeys(ctx, caller, "sophia", "shop", "prod")
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	_, err = keyOps.CreateServiceKey(ctx, "sophia", "shop", "prod", models.CreateServiceKeyInput{Name: "x"})
+	_, err = keyOps.CreateServiceKey(ctx, caller, "sophia", "shop", "prod", models.CreateServiceKeyInput{Name: "x"})
 	require.ErrorIs(t, err, errs.ErrEnvironmentNotFound)
-	require.ErrorIs(t, keyOps.RevokeServiceKey(ctx, "sophia", "shop", "prod", key.ID), errs.ErrEnvironmentNotFound)
+	require.ErrorIs(t, keyOps.RevokeServiceKey(ctx, caller, "sophia", "shop", "prod", key.ID), errs.ErrEnvironmentNotFound)
 
 	values, version := a.open(key.Key)
 	require.Equal(t, map[string]string{"A": "1"}, values)

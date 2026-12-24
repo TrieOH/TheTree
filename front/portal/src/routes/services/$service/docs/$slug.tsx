@@ -1,11 +1,10 @@
-import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
-import { PageHeader } from "@trieoh/ui-solid";
 import { Dynamic } from "@solidjs/web";
+import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 import { findService } from "@/features/catalog/services";
 import { docComponents } from "@/features/docs/components";
-import { DocPager } from "@/features/docs/DocPager";
-import { AUDIENCES, findServiceDoc, serviceNeighbours, type ServiceDocLink } from "@/features/docs/service-docs";
+import { findServiceDoc, groupsOf, type ServiceDocLink } from "@/features/docs/service-docs";
+import { Reading } from "@/features/docs/ui/Page";
 
 export const Route = createFileRoute("/services/$service/docs/$slug")({
   loader: async ({ params }) => {
@@ -13,13 +12,9 @@ export const Route = createFileRoute("/services/$service/docs/$slug")({
     const doc = service && findServiceDoc(service.id, params.slug);
     if (!service || !doc) throw notFound();
     const { default: Content } = await doc.load();
-    return {
-      service,
-      meta: doc.meta,
-      audience: AUDIENCES.find((entry) => entry.id === doc.audience)!,
-      Content,
-      ...serviceNeighbours(doc),
-    };
+    // Read with the other pages for the same reader, in the order Guides lists them.
+    const set = groupsOf(service.id, doc.audience).flatMap((group) => group.docs);
+    return { service, meta: doc.meta, slug: doc.slug, file: doc.file, audience: doc.audience, set, Content };
   },
   head: ({ loaderData }) => ({
     meta: [{ title: `${loaderData?.meta.title ?? "Doc"} · ${loaderData?.service.name ?? ""} · TrieOH dev` }],
@@ -31,27 +26,28 @@ const hrefOf = (doc: ServiceDocLink) => `/services/${doc.service}/docs/${doc.slu
 
 function ServiceDocPage() {
   const data = Route.useLoaderData();
-
+  const at = () => data().set.findIndex((doc) => doc.slug === data().slug);
+  const next = () => data().set[at() + 1];
   return (
-    <>
-      <PageHeader title={data().meta.title}>
-        <nav class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-          <Link to="/services/$service/docs" params={{ service: data().service.id }} class="hover:text-foreground">
-            {data().service.name} docs
+    <Reading
+      eyebrow={
+        <>
+          <Link to="/services/$service/docs" params={{ service: data().service.id }} class="hover:text-accent">
+            {data().audience === "consumer" ? `Use ${data().service.name} in an app` : `Change ${data().service.name} itself`}
           </Link>
-          <span>/</span>
-          <span>{data().audience.label}</span>
-          <Show when={data().meta.group}>
-            <span>/</span>
-            <span>{data().meta.group}</span>
-          </Show>
-        </nav>
-      </PageHeader>
+          , {at() + 1} of {data().set.length}
+          <Show when={data().meta.group}>{(group) => <>, {group()}</>}</Show>
+        </>
+      }
+      title={data().meta.title}
+      file={data().file}
+      stops={data().set.map((doc) => ({ title: doc.meta.title ?? doc.slug, href: hrefOf(doc) }))}
+      next={next() && { label: `Next: ${next()!.meta.title ?? next()!.slug}`, note: `${at() + 2} of ${data().set.length}`, href: hrefOf(next()!) }}
+    >
       <article class="prose-doc">
         {/* Dynamic, so moving to another doc swaps the body, not just the header. */}
         <Dynamic component={data().Content} components={docComponents} />
       </article>
-      <DocPager previous={data().previous} next={data().next} href={hrefOf} />
-    </>
+    </Reading>
   );
 }

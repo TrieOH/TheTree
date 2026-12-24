@@ -20,6 +20,7 @@ COPY api/informd/go.mod api/informd/go.sum ./api/informd/
 COPY api/payssage/go.mod api/payssage/go.sum ./api/payssage/
 COPY api/univents/go.mod api/univents/go.sum ./api/univents/
 COPY api/wspr/go.mod api/wspr/go.sum ./api/wspr/
+COPY cli/go/wspr/go.mod cli/go/wspr/go.sum ./cli/go/wspr/
 RUN --mount=type=cache,id=go-mod,target=/go/pkg/mod,sharing=locked \
     go mod download
 # --- Source layer ---
@@ -27,6 +28,7 @@ COPY lib/go/ ./lib/go/
 COPY sdk/go/IdentityX/ ./sdk/go/IdentityX/
 COPY sdk/go/Payssage/ ./sdk/go/Payssage/
 COPY tools/go/ ./tools/go/
+COPY cli/go/wspr/ ./cli/go/wspr/
 COPY api/wspr/ ./api/wspr/
 COPY api/problems.yml ./api/problems.yml
 WORKDIR /app/api/wspr

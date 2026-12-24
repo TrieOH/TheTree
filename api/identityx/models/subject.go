@@ -10,7 +10,8 @@ import (
 	"IdentityX/errs"
 )
 
-// Subject represents the full 'sub' claim object
+// Subject is the authenticated actor's identity, derived from an access token's
+// "subject" claim or an API key's actor.
 type Subject struct {
 	ID         uuid.UUID        `json:"id"`
 	ProjectID  *uuid.UUID       `json:"project_id"`

@@ -58,6 +58,17 @@ const ptBR = {
   recoveryDescription: "Digite seu e-mail para receber instruções",
   remember: "Lembrou da senha?",
   return: "Voltar ao login",
+  setPasswordTitle: "Crie sua senha",
+  setPasswordDescription: "Defina uma senha para também entrar com seu e-mail.",
+  passwordHint: "Use de 8 a 72 caracteres.",
+  setPasswordAction: "Salvar senha e continuar",
+  saving: "Salvando…",
+  signOutAccount: "Sair da conta",
+  confirmEmailChangeTitle: "Confirmar alteração de e-mail",
+  confirmEmailChangeDescription:
+    "Confirme os dois endereços, antigo e novo, para concluir a alteração. Depois, entre novamente.",
+  emailChangeConfirmed: "Endereço confirmado.",
+  invalidLink: "Link inválido.",
 };
 
 const en: typeof ptBR = {
@@ -121,6 +132,18 @@ const en: typeof ptBR = {
   recoveryDescription: "Enter your email to receive a password reset link.",
   remember: "Remember your password?",
   return: "Back to sign in",
+  setPasswordTitle: "Set your password",
+  setPasswordDescription:
+    "Set a password so you can also sign in with your email.",
+  passwordHint: "Use 8 to 72 characters.",
+  setPasswordAction: "Save password and continue",
+  saving: "Saving…",
+  signOutAccount: "Sign out of account",
+  confirmEmailChangeTitle: "Confirm email change",
+  confirmEmailChangeDescription:
+    "Confirm both the old and new addresses to complete the change. You’ll then need to sign in again.",
+  emailChangeConfirmed: "Address confirmed.",
+  invalidLink: "Invalid link.",
 };
 
 export const messages = { "pt-BR": ptBR, en };

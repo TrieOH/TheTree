@@ -6,8 +6,6 @@ import (
 	"uuid"
 )
 
-// ProfileSchemaScope identifies whether a profile schema applies to actor
-// profiles or organization profiles.
 type ProfileSchemaScope string
 
 const (
@@ -28,17 +26,14 @@ type ProjectProfileSchema struct {
 	UpdatedAt time.Time          `json:"updated_at"`
 }
 
-// UpsertProfileSchemaRequest is the HTTP request body for setting a profile schema.
-
 type UpsertProfileSchemaInput struct {
 	ProjectID *uuid.UUID
 	Schema    json.RawMessage
 	Active    bool
 }
 
-// UpsertProfileRequest is the HTTP request body for upserting an actor's profile.
-// Handle is optional; when set it must be unique among profiles.
-
+// UpsertProfileInput is the input for upserting an actor's profile.
+// Handle is optional; when set it must be unique across profiles.
 type UpsertProfileInput struct {
 	ActorID    uuid.UUID
 	Handle     *string

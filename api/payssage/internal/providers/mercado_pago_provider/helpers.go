@@ -65,10 +65,10 @@ func truncateDescription(s string, limit int) string {
 	}
 	cut := s[:limit]
 	for len(cut) > 0 && !utf8.ValidString(cut) {
-		cut = cut[:len(cut)-1] // back off to a rune boundary (don't split ç, ã, …)
+		cut = cut[:len(cut)-1]
 	}
 	if i := strings.LastIndex(cut, ", "); i > 0 {
-		return cut[:i] // whole-item boundary — drop the tail items, keep them intact
+		return cut[:i]
 	}
 	return cut
 }
@@ -153,13 +153,13 @@ func (p *Provider) MapStatusDetail(statusDetail string) *models.IntentStatusDeta
 		detail = models.StatusDetailInvalidCard
 	case "cc_rejected_card_disabled":
 		detail = models.StatusDetailCardDisabled
-	case "cc_rejected_card_error":
-		detail = models.StatusDetailExpiredCard
 	case "cc_rejected_bad_filled_security_code":
 		detail = models.StatusDetailInvalidSecurityCode
 	case "pending_review_manual", "pending_contingency":
 		detail = models.StatusDetailPendingReview
 	default:
+		// Includes cc_rejected_card_error: the card couldn't be processed,
+		// and MercadoPago doesn't say why.
 		detail = models.StatusDetailOther
 	}
 

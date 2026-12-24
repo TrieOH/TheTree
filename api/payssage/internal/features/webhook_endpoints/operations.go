@@ -1,5 +1,3 @@
-// Package webhook_endpoints is the webhook endpoints feature: its repo,
-// handlers and operations. Build wires it.
 package webhook_endpoints
 
 import (
@@ -20,16 +18,19 @@ type Deps struct {
 	Wallets   ports.WalletRepo
 	Orgs      ports.OrganizationRepo
 	Authz     *authz.Service
-	// Trusted is the operator's allowlist of internal webhook hosts.
-	Trusted netguard.Trusted
+	Trusted   netguard.Trusted
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
+// Every operation asks for an admin, reads included: an endpoint receives
+// all of the wallet's payment events, and reading one returns the secret
+// that signs them.
+
 func (o *Operations) CreateWebhookEndpoint(ctx context.Context, input models.CreateWebhookEndpointInput) (*models.WebhookEndpoint, error) {
-	_, err := o.Authz.Wallet(ctx, input.WalletID, models.OrganizationRoleMember)
+	_, err := o.Authz.Wallet(ctx, input.WalletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +62,7 @@ func (o *Operations) DeleteWebhookEndpoint(ctx context.Context, endpointID uuid.
 	if err != nil {
 		return err
 	}
-	_, err = o.Authz.Wallet(ctx, endpoint.WalletID, models.OrganizationRoleMember)
+	_, err = o.Authz.Wallet(ctx, endpoint.WalletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return err
 	}
@@ -74,7 +75,7 @@ func (o *Operations) GetWebhookEndpoint(ctx context.Context, endpointID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	_, err = o.Authz.Wallet(ctx, endpoint.WalletID, models.OrganizationRoleMember)
+	_, err = o.Authz.Wallet(ctx, endpoint.WalletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +84,7 @@ func (o *Operations) GetWebhookEndpoint(ctx context.Context, endpointID uuid.UUI
 }
 
 func (o *Operations) ListWebhookEndpoints(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEndpoint, error) {
-	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
+	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}

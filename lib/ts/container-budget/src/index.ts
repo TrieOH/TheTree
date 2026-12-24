@@ -39,6 +39,19 @@ const WATCHDOG_MS = 60_000;
 
 const STARTED_AT = "budget:startedAt";
 const LAST_REQUEST = "budget:lastRequest";
+// Set while the pool is known to be spent.
+const SPENT = "budget:spent";
+
+// How often a starting container is asked whether its port answers. The
+// library asks every 300 ms, which adds about 150 ms to a cold start.
+const PORT_POLL_MS = 50;
+
+// A release stops the running container and gives its place to a new one.
+// Requests in between are held and sent again, for up to this long.
+const SWITCH_MS = 30_000;
+const RESEND_MS = 250;
+// Bodies up to this size are kept to be sent again.
+const RESEND_MAX_BYTES = 1024 * 1024;
 
 // COLD_STARTS is optional: an Analytics Engine dataset that gets one data
 // point per request that had to start the container. The dev portal reads it.
@@ -72,6 +85,28 @@ export async function spentGiBSeconds(kv: KVNamespace, now = new Date()): Promis
 	return values.reduce((sum, v) => sum + (Number(v) || 0), 0);
 }
 
+function resendable(request: Request): boolean {
+	if (request.body === null) return true;
+	const length = request.headers.get("Content-Length");
+	return length !== null && Number(length) <= RESEND_MAX_BYTES;
+}
+
+// Whether response is the library saying that no container handled the
+// request, so sending it again can't do anything twice. When the connection
+// dropped midway the container may have, so only reads go again.
+async function missed(response: Response, method: string): Promise<boolean> {
+	if (response.status !== 500 && response.status !== 503) return false;
+	// The library answers in plain text, our APIs in JSON.
+	if (response.headers.get("Content-Type")?.includes("json")) return false;
+	const text = (await response.clone().text()).toLowerCase();
+	if (text.startsWith("there is no container instance available")) return true;
+	if (text.startsWith("container suddenly disconnected")) return method === "GET" || method === "HEAD";
+	return (
+		text.startsWith("error proxying request to container") &&
+		(text.includes("container is not running") || text.includes("container is not listening"))
+	);
+}
+
 // A container that refuses to start once the shared pool is spent.
 export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container<Env> {
 	protected abstract readonly app: App;
@@ -91,6 +126,17 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 	private flushes: Promise<void> = Promise.resolve();
 
 	override async fetch(request: Request): Promise<Response> {
+		const until = Date.now() + SWITCH_MS;
+		for (;;) {
+			const again = resendable(request) ? request.clone() : undefined;
+			const response = await this.send(request);
+			if (!again || Date.now() >= until || !(await missed(response, request.method))) return response;
+			await new Promise((resolve) => setTimeout(resolve, RESEND_MS));
+			request = again as Request;
+		}
+	}
+
+	private async send(request: Request): Promise<Response> {
 		// Asleep when the request arrived: this request pays for the start,
 		// unless another request already started it.
 		const asleep = !this.ctx.container?.running;
@@ -104,7 +150,7 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 			// budget's bookkeeping never fails the request it was counting.
 			console.error(`${this.app} budget flush failed`, err);
 		}
-		if (await this.overBudget()) {
+		if (await this.paused()) {
 			return new Response("Paused: this month's compute budget is spent.", {
 				status: 503,
 				headers: { "Retry-After": "3600" },
@@ -198,12 +244,42 @@ export abstract class BudgetedContainer<Env extends BudgetEnv> extends Container
 		throw error;
 	}
 
+	// Every start goes through here. The library polls in two loops, one until
+	// the container runs and one until its port answers; this sets both.
+	override startAndWaitForPorts(...params: Parameters<Container["startAndWaitForPorts"]>): Promise<void> {
+		const [portsOrArgs, cancellationOptions, startOptions] = params;
+		const args =
+			typeof portsOrArgs === "object" && !Array.isArray(portsOrArgs)
+				? portsOrArgs
+				: { ports: portsOrArgs, cancellationOptions, startOptions };
+		return super.startAndWaitForPorts({
+			...args,
+			cancellationOptions: { waitInterval: PORT_POLL_MS, ...args.cancellationOptions },
+		});
+	}
+
+	// Whether to refuse this request because the pool is spent. Reading the
+	// total takes over 100 ms, so a request only waits for it when the last
+	// read found the pool spent. Otherwise the read runs next to the request,
+	// and a pool that has just run out refuses the next one.
+	private async paused(): Promise<boolean> {
+		if (await this.ctx.storage.get<boolean>(SPENT)) return this.overBudget();
+		this.ctx.waitUntil(
+			this.overBudget().catch((err) => {
+				console.error(`${this.app} budget read failed`, err);
+			}),
+		);
+		return false;
+	}
+
 	private async overBudget(): Promise<boolean> {
 		const now = Date.now();
 		if (!this.total || now - this.total.readAt > TOTAL_TTL_MS) {
 			this.total = { seconds: await spentGiBSeconds(this.env.BUDGET), readAt: now };
 		}
-		return this.total.seconds >= LIMIT_GIB_SECONDS;
+		const over = this.total.seconds >= LIMIT_GIB_SECONDS;
+		if (over !== ((await this.ctx.storage.get<boolean>(SPENT)) ?? false)) await this.ctx.storage.put(SPENT, over);
+		return over;
 	}
 
 	// Queues a flush behind any still running, so each one sees the start the

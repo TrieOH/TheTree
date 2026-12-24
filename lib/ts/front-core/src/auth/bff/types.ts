@@ -1,6 +1,7 @@
 import type { TokenSubject } from "@trieoh/identityx-sdk-ts";
 
 export interface BffIntrospectResponse {
+  has_password?: boolean;
   cred: { id?: string; type: "token" | "api_key" };
   subject: {
     id: string;
@@ -38,6 +39,7 @@ export interface IdentityXTransportLogEvent {
 }
 
 export interface ServerAuthResult {
+  has_password?: boolean;
   success: boolean;
   code: number;
   message?: string;
@@ -65,6 +67,7 @@ export interface ServerOperationResult<T extends SerializableValue = Serializabl
 }
 
 export interface ServerProxyResult<T = SerializableValue> {
+  has_password?: boolean;
   success: boolean;
   code: number;
   data?: T;

@@ -461,14 +461,20 @@ components:
         provider:
           $ref: '#/components/schemas/SupportedOAuthProviders'
         client_id:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
           type: string
           minLength: 1
           description: The provider-side client ID.
         client_secret:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
           type: string
           minLength: 1
           description: The provider-side client secret. Encrypted at rest.
         callback_url:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
           type: string
           format: uri
           minLength: 1
@@ -480,14 +486,20 @@ components:
       type: object
       properties:
         client_id:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=1"
           type: string
           minLength: 1
           description: The provider-side client ID. Omitted keeps the stored value.
         client_secret:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=1"
           type: string
           minLength: 1
           description: The provider-side client secret. Omitted keeps the stored value.
         callback_url:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=1"
           type: string
           format: uri
           minLength: 1

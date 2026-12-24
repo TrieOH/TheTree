@@ -93,6 +93,14 @@ components:
         description: "The account must set a password before using this route."
         error: ErrPasswordSetupRequired
         detail: "this account signs in only with an OAuth provider and has no password yet; set one with POST /auth/set-password, then retry"
+    PasswordQueueFull:
+      x-problem:
+        slug: password-queue-full
+        status: 503
+        title: Password Queue Full
+        description: "Too many passwords are being checked right now."
+        error: ErrPasswordQueueFull
+        detail: "too many people are signing in or setting a password right now, and this request waited 10 seconds for its turn; retry in a few seconds"
     NoPasswordSet:
       x-problem:
         slug: no-password-set

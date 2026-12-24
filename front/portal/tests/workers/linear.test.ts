@@ -213,6 +213,45 @@ describe("GET /api/issues", () => {
     expect(payload.cycle).toMatchObject({ id: "c-now", number: 2 });
     expect(payload.issues.map((issue) => issue.identifier)).toEqual(["TRI-2"]);
   });
+
+  it("leaves out issues labeled Security, open or completed, whatever the label's case", async () => {
+    const done = { state: { name: "Done", type: "completed" }, completedAt: new Date().toISOString() };
+    await deliver({ type: "Project", action: "create", data: payssage });
+    await deliver({ type: "Issue", action: "create", data: issueData() });
+    await deliver({
+      type: "Issue",
+      action: "create",
+      data: issueData({ id: "open", identifier: "TRI-2", title: "Secret hole", labels: [{ name: "Bug" }, { name: "Security" }] }),
+    });
+    await deliver({
+      type: "Issue",
+      action: "create",
+      data: issueData({ id: "done", identifier: "TRI-3", title: "Secret hole", labels: [{ name: "security" }], ...done }),
+    });
+
+    const payload = await readApi();
+    expect(payload.issues.map((issue) => issue.identifier)).toEqual(["TRI-1"]);
+    expect(payload.projects).toMatchObject([{ name: "Payssage", total: 1, done: 0 }]);
+    expect(JSON.stringify(payload)).not.toContain("Secret hole");
+  });
+
+  it("hides an issue once it is labeled, keeps it hidden from late updates, and shows it again without the label", async () => {
+    const shown = async () => (await readApi()).issues.map((issue) => issue.identifier);
+    const update = (updatedAt: string, labels: { name: string }[], title: string) =>
+      deliver({ type: "Issue", action: "update", data: issueData({ updatedAt, labels, title }) });
+
+    await deliver({ type: "Issue", action: "create", data: issueData() });
+    expect(await shown()).toEqual(["TRI-1"]);
+
+    await update("2026-11-03T10:00:00.000Z", [{ name: "Security" }], "Labeled");
+    expect(await shown()).toEqual([]);
+
+    await update("2026-11-02T12:00:00.000Z", [{ name: "Bug" }], "Sent before the label, arrived after");
+    expect(await shown()).toEqual([]);
+
+    await update("2026-11-04T10:00:00.000Z", [{ name: "Bug" }], "Fixed, label removed");
+    expect(await shown()).toEqual(["TRI-1"]);
+  });
 });
 
 describe("syncLinear", () => {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type Product struct {
@@ -16,10 +18,6 @@ type Product struct {
 	DeletedAt            *time.Time `json:"deleted_at"`
 }
 
-// ProductPurchase is one buyer's purchase of a product variant at an
-// edition (a purchase_items materialization, D4). Created pending at
-// checkout; flipped confirmed/cancelled/expired by the webhook receiver
-// (split 4) and the expiry worker (split 7).
 type ProductPurchaseStatus string
 
 const (
@@ -29,6 +27,9 @@ const (
 	ProductPurchaseStatusExpired   ProductPurchaseStatus = "expired"
 )
 
+// ProductPurchase is one buyer's purchase of a product variant at an edition.
+// Created pending at checkout; flipped confirmed/cancelled/expired by the
+// webhook receiver and expiry worker.
 type ProductPurchase struct {
 	ID               uuid.UUID             `json:"id"`
 	EditionID        uuid.UUID             `json:"edition_id"`
@@ -60,20 +61,16 @@ type ProductVariant struct {
 	DeletedAt   *time.Time      `json:"deleted_at"`
 }
 
-// ── Create Initial Product (product + first variant) ──────────────────────
-
 type CreateInitialProductInput struct {
 	EditionID            uuid.UUID `json:"edition_id"`
 	VendorCode           string    `json:"vendor_code"`
 	VariantVendorCode    string    `json:"variant_vendor_code"`
-	RequiresRegistration bool      `json:"requires_registration"`
+	RequiresRegistration *bool     `json:"requires_registration"`
 	Name                 string    `json:"name"`
 	Description          *string   `json:"description"`
 	Price                int64     `json:"price"`
 	Stock                *int      `json:"stock"`
 }
-
-// ── Create Product Variant ────────────────────────────────────────────────
 
 type CreateProductVariantInput struct {
 	ProductID   uuid.UUID `json:"product_id"`
@@ -84,55 +81,23 @@ type CreateProductVariantInput struct {
 	Stock       *int      `json:"stock"`
 }
 
-// ── Patch Product ─────────────────────────────────────────────────────────
-
 type PatchProductInput struct {
 	ProductID            uuid.UUID
 	VendorCode           string
 	RequiresRegistration bool
 }
 
-// ── Patch Product Variant ─────────────────────────────────────────────────
-
 type PatchProductVariantInput struct {
 	VariantID   uuid.UUID
 	VendorCode  string
 	Name        string
-	Description *string
+	Description patch.Field[string]
 	Price       int64
-	Stock       *int
-	GalleryURLs json.RawMessage
+	Stock       patch.Field[int]
+	GalleryURLs *[]string // nil keeps them
 }
 
-// CreateInitialProductRequest is the createInitialProduct route's input as
-// the request carries it; Operations.CreateInitialProduct defaults
-// RequiresRegistration into a CreateInitialProductInput.
-type CreateInitialProductRequest struct {
-	EditionID            uuid.UUID
-	RequiresRegistration *bool
-	VendorCode           string
-	VariantVendorCode    string
-	Name                 string
-	Description          *string
-	Price                int64
-	Stock                *int
-}
-
-// PatchProductVariantRequest is the patchProductVariant route's input as the
-// request carries it; Operations.PatchProductVariant encodes the gallery URLs
-// into a PatchProductVariantInput.
-type PatchProductVariantRequest struct {
-	VariantID   uuid.UUID
-	VendorCode  string
-	Name        string
-	Description *string
-	Price       int64
-	Stock       *int
-	GalleryURLs *[]string
-}
-
-// StoreStockItem is one purchasable item's stock position, as
-// listEditionStoreStock returns it. Stock nil = unlimited.
+// StoreStockItem represents an item's stock; a nil Stock means unlimited.
 type StoreStockItem struct {
 	ID       uuid.UUID `json:"id"`
 	ItemType string    `json:"item_type"`

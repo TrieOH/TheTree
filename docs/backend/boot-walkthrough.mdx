@@ -324,7 +324,7 @@ func NewRouter(cfg Config) (*chi.Mux, http.Handler) {
 ```go
 // ts/kit/httpserver/httpserver.go
 mwStack := []func(http.Handler) http.Handler{
-	realIP(cfg.ClientIPSecret),
+	realIP(cfg.ClientIPHeader),
 	requestID,
 	logs(telemetry.Log(), skipLog),
 	metrics(collectors, []string{"/health"}),
@@ -361,18 +361,12 @@ func build(ctx context.Context, app App, d *Deps, r chi.Router) error {
 ```go
 // api/informd/internal/app/build.go
 func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
-	q := sqlc.New(d.DB)
-	namespacesRepo := namespaces.NewRepo(q)
-	formsRepo := forms.NewRepo(q)
-	stepsRepo := steps.NewRepo(q)
-	// ... one line per repo
-	az := authz.New(formsRepo, namespacesRepo)
+	db := sqlc.NewDB(d.DB)
+	az := authz.New(db)
 
 	srv := newServer(
 		// ... one argument per feature, in folder order
-		steps.NewHandlers(steps.New(steps.Deps{
-			Forms: formsRepo, Steps: stepsRepo, Namespaces: namespacesRepo, Authz: az,
-		})),
+		steps.NewHandlers(steps.New(steps.Deps{DB: db, Authz: az})),
 	)
 
 	chains, err := d.Chains(d.IDX.Auth)
@@ -386,9 +380,9 @@ func Build(_ context.Context, d *backend.Deps, r chi.Router) error {
 
 Read it in three parts.
 
-**Repos.** `sqlc.New(d.DB)` is the generated query set over the pool from step 5. Every feature's repo wraps it.
+**The DB.** `sqlc.NewDB(d.DB)` is the generated query set over the pool from step 5. Every feature uses the same one.
 
-**Features.** Each feature gets a `Deps` literal with exactly the repos it uses. `New` builds its operations, and `NewHandlers` puts HTTP on top of them. The whole dependency graph is here, in order, in plain Go. If you want to know what a feature can touch, look at its `Deps`.
+**Features.** Each feature gets a `Deps` literal with exactly what it uses. `New` builds its operations, and `NewHandlers` puts HTTP on top of them. The whole dependency graph is here, in order, in plain Go. If you want to know what a feature can touch, look at its `Deps`.
 
 **The server.** `server` is generated (`internal/app/server.gen.go`). It embeds every feature's `Handlers`, so together they satisfy the generated `StrictServerInterface` without any glue code:
 
@@ -576,7 +570,7 @@ func (h *Handlers) CreateStep(ctx context.Context, req openapi.CreateStepRequest
 }
 ```
 
-The operation holds the rules. It validates the step, checks that the caller is an admin of the form, then asks the repo to save it:
+The operation holds the rules. It validates the step, checks that the caller is an admin of the form, then saves it:
 
 ```go
 // api/informd/internal/features/steps/operations.go
@@ -597,39 +591,39 @@ func (o *Operations) CreateStep(ctx context.Context, payload models.CreateFormSt
 		return nil, err
 	}
 
-	created, err := o.Steps.Create(ctx, *step)
-	if err != nil {
-		return nil, err
-	}
-
-	return created, nil
-}
-```
-
-The repo calls the sqlc query and maps the row to the domain type:
-
-```go
-// api/informd/internal/features/steps/repo.go
-func (repo *Repo) Create(ctx context.Context, toCreate models.Step) (*models.Step, error) {
-	sqlcStep, err := repo.db(ctx).CreateStep(ctx, sqlc.CreateStepParams{
-		FormID:       toCreate.FormID,
-		Title:        toCreate.Title,
-		Description:  toCreate.Description,
-		PositionHint: toCreate.PositionHint,
+	return o.DB.CreateStep(ctx, sqlc.CreateStepParams{
+		FormID:       step.FormID,
+		Title:        step.Title,
+		Description:  step.Description,
+		PositionHint: step.PositionHint,
 	})
-	return database.One(sqlcStep, err, repo.dbe, mapStep)
 }
 ```
+
+`CreateStep` on the DB is generated from the query of that name:
 
 ```sql
 -- api/informd/db/queries/steps.sql
+-- @not_found ErrStepNotFound
+
 -- name: CreateStep :one
 INSERT INTO steps (form_id, title, description, position_hint)
 VALUES (@form_id, @title, @description, @position_hint)
     RETURNING *;
 ```
 
-`repo.db(ctx)` uses the transaction on the context if there is one, and the pool otherwise. `database.One` either maps the row or turns the driver's error into one of Informd's named errors. The pgx tracer records the query as a span of its own, so the repo never opens one.
+```go
+// api/informd/internal/sqlc/db.gen.go
+func (d *DB) CreateStep(ctx context.Context, arg CreateStepParams) (*models.Step, error) {
+	row, err := d.q.CreateStep(ctx, arg)
+	if err != nil {
+		return nil, database.NamedError(err, errs.ErrStepNotFound)
+	}
+	return new(stepToStep(row)), nil
+}
+```
+
+It runs in the transaction on the context if there is one, and on the pool otherwise. `stepToStep` copies the row into the model, and `database.NamedError` turns the driver's error into one of Informd's named errors. The pgx tracer records the query as a span of its own.
 
 ### The way back out
 

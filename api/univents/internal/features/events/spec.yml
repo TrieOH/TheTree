@@ -6,6 +6,7 @@ paths:
     get:
       tags: [events]
       operationId: listPublicEvents
+      x-cache-tags: [Events]
       x-cache: shared
       summary: List public events
       description: |
@@ -60,6 +61,7 @@ paths:
     get:
       tags: [events]
       operationId: getEventBySlug
+      x-cache-tags: [Event(res.id)]
       x-cache: shared
       summary: Get an event by slug
       description: |
@@ -135,10 +137,12 @@ paths:
     patch:
       tags: [events]
       operationId: patchEvent
+      x-cache-purge: [Event(res.id), Events]
       summary: Update an event
       description: |
-        Updates event details. The actor must be an owner or admin of the
-        event.
+        Updates event details. An optional field you leave out keeps its
+        value; send `null` to clear it. The actor must be an owner or
+        admin of the event.
       security:
         - bearerAuth: []
       parameters:
@@ -162,6 +166,7 @@ paths:
     post:
       tags: [events]
       operationId: publishEvent
+      x-cache-purge: [Event(event_id), Events]
       summary: Publish an event
       description: |
         Moves the event from `draft` to `active`. Requires an owner or
@@ -179,6 +184,7 @@ paths:
     post:
       tags: [events]
       operationId: discontinueEvent
+      x-cache-purge: [Event(event_id), Events]
       summary: Discontinue an event
       description: |
         Discontinues an active event (status becomes `discontinued`).
@@ -225,7 +231,8 @@ paths:
       description: |
         Adds an actor (by email) to the event with the given role. The
         authenticated actor must be an owner or admin, and an owner to
-        grant the `owner` role.
+        grant the `owner` role. The person needs a Univents account
+        first; without one the answer is `member-account-not-found`.
       security:
         - bearerAuth: []
       parameters:
@@ -239,7 +246,7 @@ paths:
             example:
               email: user@example.com
               role: staff
-      x-problems: [insufficient-role, not-found, event-member-exists]
+      x-problems: [insufficient-role, not-found, event-member-exists, member-account-not-found]
       responses:
         '201':
           description: Member added
@@ -310,6 +317,10 @@ components:
           type: string
           minLength: 2
         acronym:
+          x-go-type: patch.Field[string]
+          x-go-type-import:
+            path: github.com/TrieOH/ts/kit/patch
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         slug:
           x-oapi-codegen-extra-tags:
@@ -317,15 +328,30 @@ components:
           type: string
           minLength: 2
         description:
+          x-go-type: patch.Field[string]
+          x-go-type-import:
+            path: github.com/TrieOH/ts/kit/patch
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         logo_url:
+          x-go-type: patch.Field[string]
+          x-go-type-import:
+            path: github.com/TrieOH/ts/kit/patch
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: uri
         banner_url:
+          x-go-type: patch.Field[string]
+          x-go-type-import:
+            path: github.com/TrieOH/ts/kit/patch
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: uri
         contact_email:
-          x-go-type: string
+          x-go-type: patch.Field[string]
+          x-go-type-import:
+            path: github.com/TrieOH/ts/kit/patch
+          x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: email
 
@@ -415,6 +441,15 @@ components:
         description: "Cannot remove owner of the event."
         error: ErrRemoveEventOwner
         detail: "the event's owner can't be removed from it"
+
+    MemberAccountNotFound:
+      x-problem:
+        slug: member-account-not-found
+        status: 404
+        title: Member Account Not Found
+        description: "No Univents account uses this email."
+        error: ErrMemberAccountNotFound
+        detail: "no Univents account uses this email; ask the person to sign up first, then add them"
 
     EventMemberExists:
       x-problem:

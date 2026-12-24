@@ -8,8 +8,8 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -18,14 +18,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// ActionTokenConfig carries the per-purpose lifetimes of single-use action
-// tokens. Resolved once at construction (wire time), exactly like Config.
+// ActionTokenConfig carries the per-purpose lifetimes of single-use action tokens.
 type ActionTokenConfig struct {
-	VerifyTTL time.Duration // email verification links
-	ResetTTL  time.Duration // password reset links
+	VerifyTTL time.Duration
+	ResetTTL  time.Duration
 }
 
-// ActionTokenOption configures an ActionTokenManager at construction.
 type ActionTokenOption func(*ActionTokenManager)
 
 // WithActionTokenClock overrides the ActionTokenManager's clock, so tests
@@ -34,25 +32,22 @@ func WithActionTokenClock(now func() time.Time) ActionTokenOption {
 	return func(m *ActionTokenManager) { m.now = now }
 }
 
-// ActionTokenManager owns the single-use token lifecycle: minting (sign +
-// persist the anti-replay record), redeeming (purpose scope + consume),
-// and sweeping expired records. emails.Sender crosses it to mint the link
-// tokens, authn crosses it to redeem them, and the cleanup job crosses it
-// to keep the anti-replay table bounded. The HMAC secret, the anti-replay
-// repo, and the purpose→TTL policy live here — not in the callers.
+// ActionTokenManager owns the single-use action-token lifecycle: minting (sign
+// + persist anti-replay record), redeeming (purpose scope + consume), and
+// sweeping expired records.
 type ActionTokenManager struct {
-	actionTokens ports.ActionTokenRepo
-	hmacSecret   []byte
-	cfg          ActionTokenConfig
-	now          func() time.Time
+	db         *sqlc.DB
+	hmacSecret []byte
+	cfg        ActionTokenConfig
+	now        func() time.Time
 }
 
-func NewActionTokenManager(actionTokens ports.ActionTokenRepo, hmacSecret []byte, cfg ActionTokenConfig, opts ...ActionTokenOption) *ActionTokenManager {
+func NewActionTokenManager(db *sqlc.DB, hmacSecret []byte, cfg ActionTokenConfig, opts ...ActionTokenOption) *ActionTokenManager {
 	m := &ActionTokenManager{
-		actionTokens: actionTokens,
-		hmacSecret:   hmacSecret,
-		cfg:          cfg,
-		now:          time.Now,
+		db:         db,
+		hmacSecret: hmacSecret,
+		cfg:        cfg,
+		now:        time.Now,
 	}
 	for _, o := range opts {
 		o(m)
@@ -89,12 +84,7 @@ func (m *ActionTokenManager) Mint(ctx context.Context, purpose models.ActionToke
 		return "", 0, err
 	}
 
-	_, err = m.actionTokens.Insert(ctx, models.ActionToken{
-		JTI:       jti,
-		Purpose:   purpose,
-		ActorID:   actorID,
-		ExpiresAt: expiresAt,
-	})
+	_, err = m.db.InsertActionToken(ctx, sqlc.InsertActionTokenParams{Jti: jti, Purpose: purpose, ActorID: actorID, ExpiresAt: expiresAt})
 	if err != nil {
 		return "", 0, err
 	}
@@ -130,7 +120,7 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 		return uuid.Nil(), errs.ErrActionTokenInvalid
 	}
 
-	record, err := m.actionTokens.GetByJTI(ctx, jti)
+	record, err := m.db.GetActionTokenByJTI(ctx, jti)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			return uuid.Nil(), errs.ErrActionTokenInvalid
@@ -143,7 +133,7 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 	if m.now().After(record.ExpiresAt) {
 		return actorID, errs.ErrActionTokenExpired
 	}
-	_, err = m.actionTokens.Consume(ctx, jti)
+	_, err = m.db.ConsumeActionToken(ctx, jti)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			// consumed concurrently; the token is dead either way.
@@ -159,11 +149,9 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 func (m *ActionTokenManager) DeleteExpired(ctx context.Context) error {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.ActionTokenDeleteExpired")
 	defer span.End()
-	return m.actionTokens.DeleteExpired(ctx)
+	return m.db.DeleteExpiredActionTokens(ctx)
 }
 
-// ttlFor resolves the lifetime for a purpose from the construction-time
-// config. An unknown purpose is a programming error, not a runtime one.
 func (m *ActionTokenManager) ttlFor(purpose models.ActionTokenPurpose) (time.Duration, error) {
 	switch purpose {
 	case models.EmailVerifyActionTokenPurpose:

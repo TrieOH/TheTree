@@ -42,7 +42,7 @@ const (
 )
 
 // account is what a login names: an email of a project, or of IdentityX
-// itself when project is nil. It may not exist.
+// itself when project is zero. It may not exist.
 type account struct {
 	project uuid.UUID
 	email   string

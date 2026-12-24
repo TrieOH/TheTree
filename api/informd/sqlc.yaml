@@ -16,6 +16,12 @@ overrides:
       - { db_type: "timestamptz", nullable: true, go_type: { import: "time", type: "Time", pointer: true } }
       - { db_type: "jsonb", nullable: false, go_type: { import: "encoding/json", type: "RawMessage" } }
       - { db_type: "jsonb", nullable: true, go_type: { import: "encoding/json", type: "RawMessage", pointer: true } }
+      - { column: "field_select_config.behaviour", go_type: { import: "Informd/models", type: "SelectBehaviour" } }
+      - { column: "field_select_config.value_type", go_type: { import: "Informd/models", type: "SelectValueType" } }
+      - { column: "fields.type", go_type: { import: "Informd/models", type: "FieldType" } }
+      - { column: "form_members.role", go_type: { import: "Informd/models", type: "FormMemberRole" } }
+      - { column: "forms.status", go_type: { import: "Informd/models", type: "FormStatus" } }
+      - { column: "namespace_members.role", go_type: { import: "Informd/models", type: "NamespaceMemberRole" } }
 
 sql:
   - engine: "postgresql"
@@ -28,3 +34,12 @@ sql:
         emit_json_tags: true
         emit_pointers_for_null_types: true
         out: "internal/sqlc"
+    # DB: the same queries with named errors and models, joining the context's
+    # transaction (ts help queries).
+    codegen:
+      - { plugin: "ts-db", out: "internal/sqlc" }
+
+plugins:
+  - name: "ts-db"
+    process: { cmd: "ts" }
+    env: ["PATH"]

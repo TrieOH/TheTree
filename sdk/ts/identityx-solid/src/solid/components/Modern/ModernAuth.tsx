@@ -1,4 +1,4 @@
-import { createSignal, type ParentProps } from "solid-js";
+import { createSignal, untrack, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Key } from "./Shared/Icons";
 import { AuthLayout, type AuthLayoutProps } from "./Shared/AuthLayout";
@@ -101,7 +101,9 @@ export function ModernAuth(props: ModernAuthProps) {
 
 function ModernAuthView(props: ModernAuthProps) {
   const ui = useAuthUI();
-  const [view, setView] = createSignal<AuthView>(props.initialView ?? "signin");
+  const [view, setView] = createSignal<AuthView>(
+    untrack(() => props.initialView ?? "signin"),
+  );
 
   const label = (view: AuthView, key: keyof AuthViewLabels) =>
     props.labels?.[view]?.[key] ?? ui.text[viewConfig[view][key]];

@@ -154,9 +154,9 @@ func TestVerifyAccessTokenRefusesAnotherProjectsAudience(t *testing.T) {
 func TestVerifyAccessTokenChecksPinnedDomain(t *testing.T) {
 	v := newVerifier(t)
 	v.client.domain = "payssage.trieoh.com"
-	other := "evil.example.com"
+	other := new("evil.example.com")
 
-	for name, domain := range map[string]*string{"missing": nil, "different": &other} {
+	for name, domain := range map[string]*string{"missing": nil, "different": other} {
 		token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: uuid.New(), Type: "human", Domain: domain}})
 		_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
 		if _, ok := errors.AsType[*InvalidDomainError](err); !ok {
@@ -164,8 +164,8 @@ func TestVerifyAccessTokenChecksPinnedDomain(t *testing.T) {
 		}
 	}
 
-	pinned := "payssage.trieoh.com"
-	token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: uuid.New(), Type: "human", Domain: &pinned}})
+	pinned := new("payssage.trieoh.com")
+	token := v.sign(t, &AccessClaims{RegisteredClaims: v.registered(), Sub: AccessSub{ID: uuid.New(), Type: "human", Domain: pinned}})
 	_, err := v.client.Tokens.VerifyAccessToken(context.Background(), token)
 	if err != nil {
 		t.Fatalf("pinned domain: %v", err)

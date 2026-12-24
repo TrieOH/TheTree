@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import { docsIn, findDoc, neighboursOf } from "../../src/features/docs/catalog";
 import {
   decisionsFor,
-  findServiceDoc,
   groupsOf,
   incidentsFor,
-  serviceNeighbours,
 } from "../../src/features/docs/service-docs";
 
 describe("docs catalog", () => {
@@ -48,14 +46,6 @@ describe("service docs", () => {
     expect(groups.every((group) => group.docs.every((doc) => doc.audience === "consumer"))).toBe(true);
   });
 
-  it("pages through a service's docs in the order its index lists them", () => {
-    const concepts = findServiceDoc("identityx", "concepts")!;
-
-    expect(serviceNeighbours(concepts).previous?.slug).toBe("overview");
-    expect(serviceNeighbours(concepts).next?.slug).toBe("sessions-and-tokens");
-    expect(serviceNeighbours(findServiceDoc("identityx", "overview")!).previous).toBeUndefined();
-  });
-
   it("finds the decisions and incidents that name a service", () => {
     expect(decisionsFor("identityx").map((doc) => doc.meta.number)).toContain("ADR-0006");
     expect(decisionsFor("identityx").map((doc) => doc.meta.number)).not.toContain("ADR-0007");
@@ -69,8 +59,8 @@ describe("doc neighbours", () => {
     const middle = decisions[1];
 
     expect(neighboursOf(middle)).toEqual({
-      previous: { category: "decisions", slug: decisions[0].slug, meta: decisions[0].meta },
-      next: { category: "decisions", slug: decisions[2].slug, meta: decisions[2].meta },
+      previous: { category: "decisions", slug: decisions[0].slug, meta: decisions[0].meta, file: decisions[0].file },
+      next: { category: "decisions", slug: decisions[2].slug, meta: decisions[2].meta, file: decisions[2].file },
     });
     expect(neighboursOf(decisions[0]).previous).toBeUndefined();
     expect(neighboursOf(decisions.at(-1)!).next).toBeUndefined();

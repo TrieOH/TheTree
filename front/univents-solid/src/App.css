@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@trieoh/front-core-solid/sources.css";
 @import "@trieoh/ui-solid/tailwind.css";
 @import "@trieoh/identityx-sdk-ts-solid/sources.css";
 

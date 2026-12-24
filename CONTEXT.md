@@ -66,7 +66,7 @@ A long-lived secret a service uses instead of signing in. It acts as the actor i
 A single-use link token, like the one in a verify or reset email.
 
 **Signing keys**:
-Every project, and the platform, always has signing and encryption keys. They rotate on their own, and new projects get theirs when they're created.
+Every project, and the platform, always has a signing key. It rotates on its own, and a new project gets one when it's created.
 
 ## Univents
 
@@ -167,8 +167,9 @@ An environment's secrets at one version, encrypted for one service key.
 **Root key**:
 The key that encrypts everything WSPR stores. Whoever hosts WSPR holds it, and losing it loses every secret.
 
-**Edge copy**:
-The optional copy of the bundles on Cloudflare, so services can boot while WSPR's API is down. Postgres is still the truth.
+**Kept answer**:
+The last bundle WSPR sent a service, kept in front of its API on Cloudflare so the service can start while WSPR sleeps or is down. Every write wipes them all.
+_Avoid_: edge copy
 
 ## Code
 
@@ -177,7 +178,11 @@ One of the five Go APIs. Each is its own process.
 _Avoid_: service, microservice
 
 **Feature**:
-One slice of a backend, like `intents`. It's a folder in `internal/features/` with its routes in `spec.yml`, plus `handlers.go`, `repo.go` and `operations.go`, all in one package.
+One slice of a backend, like `intents`. It's a folder in `internal/features/` with its routes in `spec.yml`, plus its operations and generated handlers, all in one package.
+
+**Generated DB**:
+`sqlc.DB`, a backend's queries as Go methods, which `just gen` writes from `db/queries`. It joins the context's transaction and returns models and named errors.
+_Avoid_: repo, repository
 
 **Named error**:
 A Go error for something a caller did wrong, like `errs.ErrProjectNotFound`. Code returns it and never picks an HTTP status. One mapper per backend turns it into a problem.
@@ -204,7 +209,7 @@ The front door of each API's Worker. It answers CORS and runs purges, and isn't 
 The TypeScript client generated from each backend's spec. It's plain functions, with no React or Solid in it.
 
 **Adapter**:
-The concrete thing behind an interface, like the MercadoPago provider or a SQL repo.
+The concrete thing behind an interface, like the MercadoPago provider.
 
 ## Releases
 

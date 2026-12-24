@@ -1,3 +1,5 @@
+-- @not_found ErrEmailTemplateNotFound
+
 -- name: UpsertEmailTemplate :one
 INSERT INTO email_templates (project_id, kind, subject, body)
 VALUES (@project_id, @kind, @subject, @body)

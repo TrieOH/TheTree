@@ -9,7 +9,7 @@ paths:
       summary: List a wallet's webhook endpoints
       description: |
         Lists the webhook endpoints registered on the wallet. The actor
-        must own the wallet.
+        must own the wallet or be an admin of its organization.
       security:
         - bearerAuth: []
       parameters:
@@ -38,7 +38,7 @@ paths:
         tenants" section for the delivery envelope and signature
         headers). The returned `secret` is used to verify the
         `X-Payssage-Signature` header on each delivery. The actor must
-        own the wallet.
+        own the wallet or be an admin of its organization.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -68,7 +68,8 @@ paths:
       operationId: getWebhookEndpoint
       summary: Get a webhook endpoint
       description: |
-        Fetches a single webhook endpoint by ID.
+        Fetches a single webhook endpoint by ID. The actor must own the
+        wallet or be an admin of its organization.
       security:
         - bearerAuth: []
       parameters:
@@ -86,7 +87,8 @@ paths:
       operationId: deleteWebhookEndpoint
       summary: Delete a webhook endpoint
       description: |
-        Deletes a webhook endpoint and stops future deliveries to it.
+        Deletes a webhook endpoint and stops future deliveries to it. The
+        actor must own the wallet or be an admin of its organization.
       security:
         - bearerAuth: []
       parameters:

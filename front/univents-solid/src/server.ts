@@ -1,3 +1,4 @@
+import { IMAGE_PREPROCESS_PATH, SIGNED_UPLOAD_PATH } from "@trieoh/front-core/storage/routes";
 import { TRACES_INGEST_PATH } from "@trieoh/front-core/tracing/constants";
 import { handleTracesIngest } from "@trieoh/front-core/tracing/ingest";
 import { BFF_PATH, handleBffRequest } from "./features/auths/api/bff-handler";
@@ -21,11 +22,11 @@ export default {
         return handleActorEmailsRequest(request, env);
       }
 
-      if (url.pathname === "/storage/image/preprocess") {
+      if (url.pathname === IMAGE_PREPROCESS_PATH) {
         return handleStorageImagePreprocess(request, env);
       }
 
-      if (url.pathname === "/storage/upload") {
+      if (url.pathname === SIGNED_UPLOAD_PATH) {
         return handleStorageUpload(request, env);
       }
 

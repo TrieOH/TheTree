@@ -12,6 +12,15 @@ const (
 	InvitationTargetKindProject      InvitationTargetKind = "project"
 )
 
+// NotificationKind is the kind of the notification that offers an invitation to
+// a target of kind k.
+func (k InvitationTargetKind) NotificationKind() string {
+	if k == InvitationTargetKindProject {
+		return "project_invitation"
+	}
+	return "org_invitation"
+}
+
 type InvitationRole string
 
 const (

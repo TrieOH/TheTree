@@ -5,7 +5,7 @@ import (
 	"errors"
 	"uuid"
 
-	"Informd/ports"
+	"Informd/internal/sqlc"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
@@ -14,17 +14,15 @@ import (
 )
 
 type Service struct {
-	forms      ports.FormsRepo
-	namespaces ports.NamespaceRepo
+	db *sqlc.DB
 }
 
-func New(forms ports.FormsRepo, namespaces ports.NamespaceRepo) *Service {
-	return &Service{forms: forms, namespaces: namespaces}
+func New(db *sqlc.DB) *Service {
+	return &Service{db: db}
 }
 
-// Form resolves the caller from the identity the auth middleware wrote and
-// checks they hold at least minRole on the form, directly or through its
-// namespace. It returns the caller, so operations don't look it up again.
+// Form verifies the caller holds at least minRole on formID, directly or via
+// its namespace.
 func (s *Service) Form(ctx context.Context, formID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -33,8 +31,6 @@ func (s *Service) Form(ctx context.Context, formID uuid.UUID, minRole libauthz.R
 	return ident, s.checkForm(ctx, ident.Sub.ID, formID, minRole)
 }
 
-// Namespace resolves the caller like Form and checks they hold at least
-// minRole on the namespace.
 func (s *Service) Namespace(ctx context.Context, namespaceID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {
@@ -44,37 +40,27 @@ func (s *Service) Namespace(ctx context.Context, namespaceID uuid.UUID, minRole 
 }
 
 func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minRole libauthz.Role) error {
-	form, err := s.forms.GetByID(ctx, formID)
+	form, err := s.db.GetFormByID(ctx, formID)
 	if err != nil {
 		return err
 	}
 
-	formRole, err := s.forms.GetRole(ctx, actorID, formID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := s.db.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: actorID, FormID: formID})
+	if err == nil {
+		err = libauthz.AtLeast(member.Role, minRole)
+	} else if !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
-	if err == nil && libauthz.AtLeast(formRole, minRole) == nil {
-		return nil
-	}
-
-	if form.NamespaceID == nil {
-		if err != nil {
-			return libauthz.DenyIfNotFound(err)
-		}
-		return libauthz.AtLeast(formRole, minRole)
-	}
-
-	namespaceRole, err := s.namespaces.GetRole(ctx, actorID, *form.NamespaceID)
-	if err != nil {
+	if err == nil || form.NamespaceID == nil {
 		return libauthz.DenyIfNotFound(err)
 	}
-	return libauthz.AtLeast(namespaceRole, minRole)
+	return s.checkNamespace(ctx, actorID, *form.NamespaceID, minRole)
 }
 
 func (s *Service) checkNamespace(ctx context.Context, actorID, namespaceID uuid.UUID, minRole libauthz.Role) error {
-	role, err := s.namespaces.GetRole(ctx, actorID, namespaceID)
+	member, err := s.db.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: actorID, NamespaceID: namespaceID})
 	if err != nil {
 		return libauthz.DenyIfNotFound(err)
 	}
-	return libauthz.AtLeast(role, minRole)
+	return libauthz.AtLeast(member.Role, minRole)
 }

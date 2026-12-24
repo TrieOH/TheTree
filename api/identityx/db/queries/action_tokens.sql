@@ -1,3 +1,5 @@
+-- @not_found ErrActionTokenNotFound
+
 -- name: InsertActionToken :one
 INSERT INTO action_tokens (jti, purpose, actor_id, expires_at)
 VALUES (@jti, @purpose, @actor_id, @expires_at)

@@ -2,6 +2,7 @@ package profiles
 
 import (
 	"IdentityX/internal/cachetags"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	_ "embed"
@@ -12,38 +13,16 @@ import (
 )
 
 //go:embed platform_profile.schema.json
-var embeddedPlatformProfileSchema []byte
+var embeddedPlatformProfileSchema json.RawMessage
 
-// EmbeddedPlatformProfileSchema returns the embedded platform actor profile
-// JSON Schema document.
-func EmbeddedPlatformProfileSchema() json.RawMessage {
-	return json.RawMessage(embeddedPlatformProfileSchema)
+// PlatformSchema is the platform actor profile schema, as startup writes it.
+func PlatformSchema() sqlc.UpsertProfileSchemaParams {
+	return sqlc.UpsertProfileSchemaParams{Scope: models.ProfileSchemaScopeActor, Schema: embeddedPlatformProfileSchema, Active: true}
 }
 
-// SyncPlatformProfileSchema upserts the embedded platform actor profile schema
-// on startup (idempotently) and migrates any platform actor profiles whose
-// schema_version is behind the active schema version.
-func (o *Operations) SyncPlatformProfileSchema(ctx context.Context) error {
-	return o.SyncPlatformProfileSchemaWith(ctx, EmbeddedPlatformProfileSchema())
-}
-
-// SyncPlatformProfileSchemaWith is the parameterized form of
-// SyncPlatformProfileSchema, allowing tests to exercise schema version bumps.
-func (o *Operations) SyncPlatformProfileSchemaWith(ctx context.Context, rawSchema json.RawMessage) error {
-	active, err := o.Schemas.Upsert(ctx, models.ProjectProfileSchema{
-		Scope:     models.ProfileSchemaScopeActor,
-		ProjectID: nil,
-		Schema:    rawSchema,
-		Active:    true,
-	})
-	if err != nil {
-		return fmt.Errorf("upsert platform actor profile schema: %w", err)
-	}
-
-	behind, err := o.Profiles.ListPlatformProfilesBehindVersion(ctx, active.Version)
-	if err != nil {
-		return fmt.Errorf("list platform actor profiles behind version %d: %w", active.Version, err)
-	}
+// MigratePlatformProfiles brings the platform actor profiles behind the active
+// schema up to it.
+func (o *Operations) MigratePlatformProfiles(ctx context.Context, active *models.ProjectProfileSchema, behind []models.ActorProfile) error {
 	if len(behind) == 0 {
 		return nil
 	}

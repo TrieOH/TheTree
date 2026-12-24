@@ -38,7 +38,9 @@ These packages boot and serve every backend. [From main to the first request](/d
 
 | Package | Reach for it when |
 | --- | --- |
-| `kit/database` | Every repo: `One`, `Many`, `BatchExec`, `Queries(ctx, q)`, `NewErrorHandler`, `TxRunner`. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
+| `kit/database` | Running several writes as one (`TxRunner`) and checking for a missing row (`ErrNotFound`). The generated DB is built on it. Also `Notifier`, for Postgres LISTEN/NOTIFY. |
+| `kit/patch` | A PATCH body: `patch.Field[T]` tells a field left out from one sent as `null` |
+| `kit/cache` | Keeping something in memory for a while (`cache.New`), with one load at a time for each key. It wraps [Otter](https://github.com/maypok86/otter). |
 | `kit/validator` | Validating a domain value in an operation (`validator.Validate`). Its errors are answered as the shared `validation` problem. |
 | `kit/fielderr` | Pointing an error at the request fields that caused it |
 | `kit/jobs` | Declaring, registering and enqueueing background jobs. `jobs/inprocess` and `jobs/httpjobs` are the carriers. |
@@ -46,14 +48,14 @@ These packages boot and serve every backend. [From main to the first request](/d
 | `kit/telemetry` | `Log()` and `StartSpan`, for the rare span worth adding by hand |
 | `kit/xslices` | `MapSlice`, for mapping rows to models and inputs to rows |
 | `kit/authz` | The role checks backends share. Each backend's access checks are built on it. |
-| `kit/email` | Building and sending messages, with header injection checks |
+| `kit/email` | Building and sending messages, with header injection checks, and rendering their templates (`Renderer`) |
 
 ## Kit packages for builds and tests
 
 | Package | What it does |
 | --- | --- |
 | `kit/edgeroutes` | Writes and checks the route list the API's Worker uses before waking the container |
-| `kit/testdb` | A disposable Postgres in a container for database tests, with the backend's migrations applied |
+| `kit/testdb` | A disposable Postgres in a container for database tests, with the backend's migrations applied. `Hook` runs a function before each query, to count them, fail one or change something in between, and `Clock` sets the time `now()` gives. |
 
 ## lib/go
 
@@ -63,7 +65,6 @@ These packages boot and serve every backend. [From main to the first request](/d
 | `lib/apikeys` | IdentityX | Hashing and checking API keys |
 | `lib/oauth` | IdentityX | OAuth provider definitions and their credentials |
 | `lib/jsonschema` | IdentityX, Payssage | Validating a JSON document against a JSON Schema |
-| `lib/objectstorage` | Univents | A thin S3-compatible client (R2) |
 
 ## The generators
 
@@ -72,10 +73,13 @@ The generators are part of the `ts` CLI and run as one command, `ts gen`, throug
 | Generator | What it writes |
 | --- | --- |
 | sqlc | The query code in `internal/sqlc`, from the backend's `sqlc.yaml` (when it has `db/`) |
+| `ts sqlc-plugin` | `internal/sqlc/db.gen.go`, the DB that operations call. sqlc runs it. |
 | `problemgen` | The bundled spec, the problems package, the named errors and the Worker's route list |
 | oapi-codegen | The types and the strict server in `internal/openapi` |
 | `gluegen` | The handlers that only translate a request into an `Operations` call |
 | `strictmount` | `Mount` and the `server` type that embeds every feature's handlers |
+
+`ts doctor` writes nothing. It checks the generated backends for what nothing uses, and runs with `just lint`.
 
 ## Changing lib/go
 

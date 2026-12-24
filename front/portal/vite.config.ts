@@ -9,10 +9,12 @@ import { fileURLToPath } from "node:url";
 import rehypeShiki from "@shikijs/rehype";
 import remarkGfm from "remark-gfm";
 import { apiModels } from "./mdx/api-plugin.ts";
+import { patchNotes } from "./mdx/patch-notes-plugin.ts";
 import { problems } from "./mdx/problems-plugin.ts";
 import { rehypeHeadingIds } from "./mdx/rehype-heading-ids.ts";
 import remarkFrontmatter from "remark-frontmatter";
 import { remarkAdr } from "./mdx/remark-adr.ts";
+import { remarkImages } from "./mdx/remark-images.ts";
 import { remarkMermaid } from "./mdx/remark-mermaid.ts";
 
 export default defineConfig(({ mode }) => ({
@@ -39,7 +41,7 @@ export default defineConfig(({ mode }) => ({
         jsxImportSource: fileURLToPath(new URL("./src/shared/mdx", import.meta.url)),
         mdExtensions: [".md"],
         mdxExtensions: [".mdx"],
-        remarkPlugins: [remarkFrontmatter, remarkAdr, remarkGfm, remarkMermaid],
+        remarkPlugins: [remarkFrontmatter, remarkAdr, remarkGfm, remarkMermaid, remarkImages],
         // Highlighted at build time, in both themes: App.css picks one.
         rehypePlugins: [
           rehypeHeadingIds,
@@ -48,6 +50,7 @@ export default defineConfig(({ mode }) => ({
       }),
     },
     problems(),
+    patchNotes(),
     apiModels(),
     // Scans src/routes and generates src/routeTree.gen.ts — the typed route
     // tree — on dev and build. Must be registered before solid().

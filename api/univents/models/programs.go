@@ -3,6 +3,8 @@ package models
 import (
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type ProgramKind string
@@ -47,24 +49,6 @@ const (
 	ProgramParticipationStatusCancelled  ProgramParticipationStatus = "cancelled"
 )
 
-// Valid reports whether p is one of ProgramParticipationStatus's values: request validation
-// refuses any other before the operation runs.
-func (p ProgramParticipationStatus) Valid() bool {
-	switch p {
-	case ProgramParticipationStatusRegistered,
-		ProgramParticipationStatusAttended,
-		ProgramParticipationStatusNoShow,
-		ProgramParticipationStatusCancelled:
-		return true
-	}
-	return false
-}
-
-// Values are ProgramParticipationStatus's values, in the spec's order.
-func (ProgramParticipationStatus) Values() []string {
-	return []string{"registered", "attended", "no_show", "cancelled"}
-}
-
 type ProgramParticipation struct {
 	ID             uuid.UUID                  `json:"id"`
 	EditionID      uuid.UUID                  `json:"edition_id"`
@@ -102,6 +86,7 @@ type ProgramParticipant struct {
 	RegistrationID uuid.UUID                  `json:"registration_id"`
 	Status         ProgramParticipationStatus `json:"status"`
 	CreatedAt      time.Time                  `json:"created_at"`
+	UpdatedAt      *time.Time                 `json:"updated_at"`
 
 	AttendeeUserID *uuid.UUID `json:"attendee_user_id"`
 	AttendeeEmail  string     `json:"attendee_email"`
@@ -114,42 +99,19 @@ type CreateProgramInput struct {
 	Name           string
 	Description    *string
 	MinAccessLevel *int
-	StaffOnly      bool
+	StaffOnly      *bool
 }
 
 type PatchProgramInput struct {
-	ProgramID      uuid.UUID
-	Kind           ProgramKind
-	Name           string
+	ProgramID uuid.UUID
+	Kind      ProgramKind
+	Name      string
+	// Description is cleared when left out: Univents' program form clears it
+	// that way. Once the form sends null, make it a patch.Field.
 	Description    *string
-	MinAccessLevel *int
-	StaffOnly      bool
-	BannerURL      *string
-}
-
-// CreateProgramRequest is the createProgram route's input as the request
-// carries it; Operations.CreateProgram defaults StaffOnly into a
-// CreateProgramInput.
-type CreateProgramRequest struct {
-	EditionID      uuid.UUID
-	Kind           ProgramKind
-	Name           string
-	Description    *string
-	MinAccessLevel *int
-	StaffOnly      *bool
-}
-
-// PatchProgramRequest is the patchProgram route's input as the request
-// carries it; Operations.PatchProgram defaults StaffOnly into a
-// PatchProgramInput.
-type PatchProgramRequest struct {
-	ProgramID      uuid.UUID
-	Kind           ProgramKind
-	Name           string
-	Description    *string
-	MinAccessLevel *int
-	StaffOnly      *bool
-	BannerURL      *string
+	MinAccessLevel patch.Field[int]
+	StaffOnly      *bool // nil keeps it
+	BannerURL      patch.Field[string]
 }
 
 type CreateProgramOccurrenceInput struct {
@@ -163,5 +125,7 @@ type PatchProgramOccurrenceInput struct {
 	OccurrenceID uuid.UUID
 	StartsAt     time.Time
 	EndsAt       time.Time
-	MaxCapacity  *int
+	// MaxCapacity is cleared (unlimited) when left out: Univents' session
+	// form clears it that way. Once the form sends null, make it a patch.Field.
+	MaxCapacity *int
 }

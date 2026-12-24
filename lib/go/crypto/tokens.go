@@ -66,7 +66,6 @@ func OpenUnverified(tokenStr string, claims jwt.Claims) (*jwt.Token, error) {
 	return token, nil
 }
 
-// ParseEd25519PublicKey decodes a PEM-encoded Ed25519 public key.
 func ParseEd25519PublicKey(pem string) (ed25519.PublicKey, error) {
 	pub, err := jwt.ParseEdPublicKeyFromPEM([]byte(pem))
 	if err != nil {

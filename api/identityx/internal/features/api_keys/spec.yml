@@ -90,79 +90,6 @@ paths:
         '204':
           description: API key revoked
 
-  /platform/api_keys:
-    get:
-      tags: [apikeys]
-      operationId: listPlatformAPIKeys
-      x-scope: platform-only
-      summary: List platform API keys
-      description: |
-        Lists the API keys of IdentityX itself, which belong to no project.
-        The caller must be a platform admin.
-      security:
-        - bearerAuth: []
-      x-problems: [insufficient-role, not-found]
-      responses:
-        '200':
-          description: Platform API keys
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/APIKey'
-    post:
-      tags: [apikeys]
-      operationId: createPlatformAPIKey
-      x-scope: platform-only
-      summary: Create a platform API key
-      description: |
-        Creates an API key of IdentityX itself, for a server that signs
-        people in to IdentityX and not to a project. The key has no role. It
-        lets that server name its users' IP addresses on `POST /auth/login`.
-        The full key is returned once, in `raw_key`. The caller must be a
-        platform admin.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreatePlatformAPIKeyRequest'
-            example:
-              name: identityx-website
-      x-problems: [insufficient-role, not-found, api-key-prefix-taken, email-taken-for-scope]
-      responses:
-        '201':
-          description: API key created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreateAPIKeyResponse'
-
-  /platform/api_keys/{api_key_id}:
-    delete:
-      tags: [apikeys]
-      operationId: revokePlatformAPIKey
-      x-scope: platform-only
-      summary: Revoke a platform API key
-      description: |
-        Revokes an API key of IdentityX itself. Revoking it again changes
-        nothing. The caller must be a platform admin.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/APIKeyID'
-      x-problems: [insufficient-role, not-found]
-      responses:
-        '204':
-          description: API key revoked
-
 components:
   parameters:
     APIKeyID:
@@ -225,23 +152,6 @@ components:
         env:
           type: string
           description: Environment tag (e.g. `production`, `sandbox`).
-        expires_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: Optional expiry; null = does not expire.
-
-    CreatePlatformAPIKeyRequest:
-      type: object
-      required: [name]
-      description: Request body for platform API key creation.
-      properties:
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=100"
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: What the key is for, such as the server that uses it.
         expires_at:
           type: [ string, "null" ]
           format: date-time

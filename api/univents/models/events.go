@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type EventStatus string
@@ -77,12 +79,12 @@ type CreateEventInput struct {
 type PatchEventInput struct {
 	EventID      uuid.UUID
 	FullName     string
-	Acronym      *string
+	Acronym      patch.Field[string]
 	Slug         string
-	Description  *string
-	LogoURL      *string
-	BannerURL    *string
-	ContactEmail *string
+	Description  patch.Field[string]
+	LogoURL      patch.Field[string]
+	BannerURL    patch.Field[string]
+	ContactEmail patch.Field[string]
 }
 
 type AddEventMemberInput struct {
@@ -90,8 +92,6 @@ type AddEventMemberInput struct {
 	Role  EventMemberRole `json:"role"  validate:"required,oneof=owner admin staff"`
 }
 
-// ConnectEventPaymentsResult is the connectEventPayments response: the
-// provider consent URL to send the user to, plus the event's wallet id.
 type ConnectEventPaymentsResult struct {
 	AuthURL  string    `json:"auth_url"`
 	WalletID uuid.UUID `json:"wallet_id"`
