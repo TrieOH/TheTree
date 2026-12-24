@@ -8,7 +8,7 @@ require (
 	github.com/TrieOH/ts/kit v0.8.2-0.20261224063124-25a72d1d3920
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/ovechkin-dm/mockio/v2 v2.0.5
+	github.com/oapi-codegen/runtime v1.10.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	golang.org/x/time v0.16.0
@@ -63,11 +63,8 @@ require (
 	github.com/moby/sys/user v0.4.1 // indirect
 	github.com/moby/sys/userns v0.1.0 // indirect
 	github.com/moby/term v0.5.2 // indirect
-	github.com/oapi-codegen/runtime v1.10.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
-	github.com/ovechkin-dm/go-dyno v0.5.3 // indirect
-	github.com/petermattis/goid v0.0.0-20260725062400-500c67a39b75 // indirect
 	github.com/power-devops/perfstat v0.0.0-20260805114148-88456608a4f6 // indirect
 	github.com/pressly/goose/v3 v3.30.2 // indirect
 	github.com/rs/cors v1.11.1 // indirect
