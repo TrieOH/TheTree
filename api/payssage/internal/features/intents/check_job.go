@@ -73,7 +73,14 @@ func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
 	if unreachable(err) {
 		// Nothing can be read or cancelled without the seller's token.
 		alerts.Raise(ctx, alerts.SellerDisconnected, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
-		return o.Intents.SetCheckAt(ctx, intent.ID, nil)
+		return o.Intents.Unfollow(ctx, intent.ID)
+	}
+	var perr *errs.ProviderError
+	if errors.As(err, &perr) && perr.Status == http.StatusUnauthorized {
+		// The token died, but the seller can connect again.
+		alerts.Raise(ctx, alerts.SellerDisconnected, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
+		o.checkLater(ctx, intent, time.Now().Add(firstCheck))
+		return nil
 	}
 	if err != nil {
 		return err // tried again, so a payment made in between is read then

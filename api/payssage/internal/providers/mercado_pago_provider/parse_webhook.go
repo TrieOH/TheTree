@@ -16,7 +16,7 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 )
 
-func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (*models.Intent, error) {
+func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (*models.ProviderNews, error) {
 	var envelope struct {
 		Type   string      `json:"type"`
 		Action string      `json:"action"`
@@ -30,6 +30,9 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		return nil, fmt.Errorf("%w: decode envelope: %w", errs.ErrWebhookPayloadInvalid, err)
 	}
 
+	if envelope.Type == "mp-connect" && envelope.Action == "application.deauthorized" {
+		return &models.ProviderNews{AccountGone: envelope.UserID.String()}, nil
+	}
 	if envelope.Type != "payment" {
 		return nil, &errs.UnhandledWebhookEventError{EventType: envelope.Type}
 	}
@@ -57,7 +60,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	if err != nil {
 		return nil, err
 	}
-	return intent, nil
+	return &models.ProviderNews{Payment: intent}, nil
 }
 
 func sameApp(a, b *uuid.UUID) bool { return a == b || (a != nil && b != nil && *a == *b) }

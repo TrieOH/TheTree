@@ -149,19 +149,22 @@ func TestRecovery_ChargeFoundAfterNoAnswer(t *testing.T) {
 	}
 }
 
-// Without the seller's token nothing can be read, so Payssage stops asking.
-func TestRecovery_SellerGone(t *testing.T) {
+// The seller left without a word, and their token died. Payssage keeps asking,
+// because they may come back, and tells us.
+func TestRecovery_TokenDied(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
-	w.call("POST", "/providers/mercadopago/revoke", object{"flow": "seller", "id": s.seller}).is(http.StatusNoContent)
+	intent := w.checkout(s, newPix(s.seller, "order-1"))
+	w.outcome(intent, mercadopago.Approved)
+	w.mp.Disconnect(9000000002, "client-"+s.wallet)
+	w.lose()
 	w.jobs.run(t, "payment.check")
-	var checks int
-	err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM intents WHERE check_at IS NOT NULL`).Scan(&checks)
-	if err != nil || checks != 0 {
-		t.Errorf("%d checks left (%v), want none", checks, err)
+	if got := w.intent(intent.ID.String()); got.Status != models.IntentStatusPending || got.Unfollowed {
+		t.Fatalf("payment = %s, unfollowed %t; want it still pending and followed", got.Status, got.Unfollowed)
 	}
-	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusPending {
-		t.Errorf("status = %s, want pending", got)
+	w.connectAs(s, s.seller, 9000000002)
+	w.jobs.run(t, "payment.check")
+	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusSucceeded {
+		t.Errorf("payment = %s once the seller is back, want succeeded", got)
 	}
 }

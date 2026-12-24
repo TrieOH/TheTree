@@ -19,7 +19,8 @@ type WebhookEndpoint struct {
 type WebhookEvent struct {
 	ID           uuid.UUID       `json:"id"`
 	WalletID     uuid.UUID       `json:"wallet_id"`
-	IntentID     uuid.UUID       `json:"intent_id"`
+	IntentID     *uuid.UUID      `json:"intent_id"` // nil when it's about a seller
+	Sandbox      bool            `json:"sandbox"`
 	Provider     string          `json:"provider"`
 	ExternalID   string          `json:"external_id"`
 	EventType    string          `json:"event_type"`
@@ -47,6 +48,13 @@ type WebhookDelivery struct {
 	ResponseBody    *string               `json:"response_body"`
 	CreatedAt       time.Time             `json:"created_at"`
 	UpdatedAt       *time.Time            `json:"updated_at"`
+}
+
+// ProviderNews is what a provider's webhook says: something about a payment,
+// or that an account disconnected from the app.
+type ProviderNews struct {
+	Payment     *Intent
+	AccountGone string
 }
 
 type ReceiveWebhookInput struct {

@@ -55,12 +55,13 @@ var outcomes = map[Outcome][2]string{
 type Operation string
 
 const (
-	OpToken  Operation = "token"
-	OpCreate Operation = "create"
-	OpRead   Operation = "read"
-	OpSearch Operation = "search"
-	OpCancel Operation = "cancel"
-	OpRefund Operation = "refund"
+	OpToken      Operation = "token"
+	OpCreate     Operation = "create"
+	OpRead       Operation = "read"
+	OpSearch     Operation = "search"
+	OpCancel     Operation = "cancel"
+	OpRefund     Operation = "refund"
+	OpDisconnect Operation = "disconnect"
 )
 
 // Failure is an error answer. AfterDoing makes it an error for something that
@@ -165,20 +166,22 @@ type Webhook struct {
 }
 
 func (s *Server) notify(a *Account, p *payment, action string) {
-	app := s.appNamed(p.App)
-	id, requestID := strconv.FormatInt(p.ID, 10), uuid.New().String()
-	ts := strconv.FormatInt(s.Now().Unix(), 10)
+	s.sign(a, s.appNamed(p.App), "payment", action, strconv.FormatInt(p.ID, 10), p.Seller)
+}
+
+func (s *Server) sign(a *Account, app App, kind, action, id string, seller int64) {
+	requestID, ts := uuid.New().String(), strconv.FormatInt(s.Now().Unix(), 10)
 	mac := hmac.New(sha256.New, []byte(app.WebhookSecret))
 	_, _ = fmt.Fprintf(mac, "id:%s;request-id:%s;ts:%s;", id, requestID, ts)
 	body, _ := json.Marshal(map[string]any{
-		"action": action, "api_version": "v1", "type": "payment", "live_mode": true, "id": newID(),
-		"data": map[string]any{"id": id}, "date_created": s.Now().UTC(), "user_id": strconv.FormatInt(p.Seller, 10),
+		"action": action, "api_version": "v1", "type": kind, "live_mode": true, "id": newID(),
+		"data": map[string]any{"id": id}, "date_created": s.Now().UTC(), "user_id": strconv.FormatInt(seller, 10),
 	})
 	header := http.Header{}
 	header.Set("Content-Type", "application/json")
 	header.Set("X-Request-Id", requestID)
 	header.Set("X-Signature", "ts="+ts+",v1="+hex.EncodeToString(mac.Sum(nil)))
-	a.hooks = append(a.hooks, Webhook{URL: app.WebhookURL + "?data.id=" + id + "&type=payment", Header: header, Body: body})
+	a.hooks = append(a.hooks, Webhook{URL: app.WebhookURL + "?data.id=" + id + "&type=" + kind, Header: header, Body: body})
 }
 
 // post sends a webhook on its own, like MercadoPago: Payssage's answer to the

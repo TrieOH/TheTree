@@ -17,7 +17,7 @@ func TestBuildEnvelope(t *testing.T) {
 	event := &models.WebhookEvent{
 		ID:         uuid.New(),
 		WalletID:   walletID,
-		IntentID:   intentID,
+		IntentID:   &intentID,
 		Provider:   "mercado_pago",
 		ExternalID: "1234567890",
 		EventType:  "payment.succeeded",
@@ -74,7 +74,7 @@ func TestEnvelopeSignatureCoversEnvelopeBytes(t *testing.T) {
 	secret := "test-secret"
 	statusDetail := new("high_risk")
 	event := &models.WebhookEvent{
-		IntentID:     uuid.New(),
+		IntentID:     new(uuid.New()),
 		WalletID:     uuid.New(),
 		Provider:     "mercado_pago",
 		ExternalID:   "42",

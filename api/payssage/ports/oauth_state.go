@@ -7,6 +7,7 @@ import (
 
 type OAuthStateRepo interface {
 	Create(ctx context.Context, state models.OAuthState) (*models.OAuthState, error)
-	Get(ctx context.Context, state string) (*models.OAuthState, error)
-	Delete(ctx context.Context, state string) error
+	// Take reads a state and ends it, so it works once.
+	Take(ctx context.Context, state string) (*models.OAuthState, error)
+	DeleteExpired(ctx context.Context) error
 }

@@ -109,7 +109,7 @@ func TestTokens_TheOldOneDies(t *testing.T) {
 	f.call("GET", path, nil, http.StatusUnauthorized)
 	f.token = fresh
 	f.call("GET", path, nil, http.StatusOK)
-	f.Disconnect(7)
+	f.Disconnect(7, "app")
 	f.call("GET", path, nil, http.StatusUnauthorized)
 	if old == fresh {
 		t.Error("the token was not replaced")

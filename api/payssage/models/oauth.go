@@ -38,6 +38,7 @@ type OAuthState struct {
 	Sandbox     bool       `json:"sandbox"`
 	SellerID    *uuid.UUID `json:"seller_id"`
 	CollectorID *uuid.UUID `json:"collector_id"`
+	Reference   string     `json:"reference"` // the app's own label
 	CreatedAt   time.Time  `json:"created_at"`
 	ExpiresAt   time.Time  `json:"expires_at"`
 }
@@ -65,7 +66,7 @@ type ConnectInput struct {
 	FinalRedirectURL string
 	WalletID         *uuid.UUID
 	SellerID         *uuid.UUID
-	OrganizationID   *uuid.UUID
+	Reference        *string
 }
 
 type RevokeInput struct {

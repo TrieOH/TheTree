@@ -55,6 +55,11 @@ components:
         collector_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
           description: The app it's connected through. Null in sandbox on MercadoPago, which needs none.
+        public_key:
+          type: string
+          description: |
+            What the provider's card form needs in the browser. Empty on
+            sellers who connected before it was kept.
         connected:
           type: boolean
           description: |

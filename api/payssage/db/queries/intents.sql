@@ -129,3 +129,16 @@ SELECT *
 FROM intents
 WHERE id = @id
 FOR UPDATE;
+
+-- name: ListOpenIntentsBySeller :many
+SELECT *
+FROM intents
+WHERE seller_id = @seller_id
+  AND sandbox = @sandbox
+  AND collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
+  AND status IN ('pending', 'processing', 'in_review');
+
+-- name: UnfollowIntent :exec
+UPDATE intents
+SET unfollowed = true, check_at = NULL, updated_at = now()
+WHERE id = @id;

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -203,10 +204,10 @@ func (w *world) newShop() shop {
 	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": uuid.New().String()}), http.StatusCreated)}
 	w.newCollector(s.wallet, "client-"+s.wallet)
 	w.call("PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 500}).is(http.StatusNoContent)
-	w.listen(s.wallet)
 	// Each shop has its own account: connecting one again kills its tokens.
 	w.shops++
 	s.seller = w.connect(s.wallet, 9000000001+w.shops)
+	w.listen(s.wallet)
 	return s
 }
 
@@ -267,9 +268,26 @@ func (w *world) connectAs(s shop, seller string, account int64) (sellerID string
 	var back string
 	w.send("GET", "/providers/mercadopago/callback?code="+w.mp.Approve(account)+"&state="+state, nil, http.Header{}).
 		into(http.StatusOK, &back)
-	_, sellerID, _ = strings.Cut(back, "credential_id=")
-	sellerID, _, _ = strings.Cut(sellerID, "&")
-	return sellerID
+	return w.sellerOf(s.wallet, strconv.FormatInt(account, 10))
+}
+
+// sellerOf is the wallet's seller for a provider account.
+func (w *world) sellerOf(wallet, account string) string {
+	w.t.Helper()
+	for _, seller := range w.sellers(wallet) {
+		if seller.ProviderUserID == account {
+			return seller.ID.String()
+		}
+	}
+	w.t.Fatalf("account %s is not a seller", account)
+	return ""
+}
+
+func (w *world) sellers(wallet string) []models.Seller {
+	w.t.Helper()
+	var list struct{ Items []models.Seller }
+	w.call("GET", "/wallets/"+wallet+"/sellers", nil).into(http.StatusOK, &list)
+	return list.Items
 }
 
 // receive delivers the webhooks the fake has sent so far, and runs the jobs
@@ -314,13 +332,18 @@ func newTenantApp(t *testing.T) *tenantApp {
 	return a
 }
 
-// events are the types of the events received so far, in order.
-func (a *tenantApp) events() []string {
+// events are the types of the events about payments received so far, in order.
+func (a *tenantApp) events() []string { return a.eventsAbout(false) }
+
+func (a *tenantApp) eventsAbout(sellers bool) []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	types := make([]string, 0, len(a.got))
 	for _, e := range a.got {
-		types = append(types, e["event_type"].(string))
+		kind := e["event_type"].(string)
+		if strings.HasPrefix(kind, "seller.") == sellers {
+			types = append(types, kind)
+		}
 	}
 	return types
 }

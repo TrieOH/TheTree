@@ -42,7 +42,7 @@ func Payment(intent *models.Intent, payload json.RawMessage) models.WebhookEvent
 		external = id
 	}
 	return models.WebhookEvent{
-		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: external,
+		WalletID: intent.WalletID, IntentID: &intent.ID, Sandbox: intent.Sandbox, Provider: intent.Provider, ExternalID: external,
 		EventType: "payment." + string(intent.Status), StatusDetail: (*string)(intent.StatusDetail), Payload: payload,
 	}
 }
@@ -51,7 +51,7 @@ func Payment(intent *models.Intent, payload json.RawMessage) models.WebhookEvent
 // payload.
 func Refund(intent *models.Intent, refund *models.Refund) models.WebhookEvent {
 	return models.WebhookEvent{
-		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: refund.ID.String(),
+		WalletID: intent.WalletID, IntentID: &intent.ID, Sandbox: intent.Sandbox, Provider: intent.Provider, ExternalID: refund.ID.String(),
 		EventType: "refund." + string(refund.Status), Payload: asJSON(refund),
 	}
 }
@@ -60,8 +60,21 @@ func Refund(intent *models.Intent, refund *models.Refund) models.WebhookEvent {
 // the payload.
 func Dispute(intent *models.Intent, dispute *models.Dispute) models.WebhookEvent {
 	return models.WebhookEvent{
-		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: dispute.ID.String(),
+		WalletID: intent.WalletID, IntentID: &intent.ID, Sandbox: intent.Sandbox, Provider: intent.Provider, ExternalID: dispute.ID.String(),
 		EventType: "dispute." + string(dispute.Status), Payload: asJSON(dispute),
+	}
+}
+
+// Seller is seller.connected or seller.disconnected. It is how an app learns
+// about a seller: nothing about them goes through the browser.
+func Seller(what string, seller *models.Seller, reference string) models.WebhookEvent {
+	return models.WebhookEvent{
+		WalletID: seller.WalletID, Sandbox: seller.Sandbox, Provider: seller.Provider, ExternalID: uuid.NewV7().String(),
+		EventType: "seller." + what, Payload: asJSON(struct {
+			*models.Seller
+
+			Reference string `json:"reference"`
+		}{seller, reference}),
 	}
 }
 
@@ -101,7 +114,7 @@ func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.Webhook
 		outbox.deliveries = append(outbox.deliveries, delivery.ID)
 	}
 	if event.StatusDetail != nil && *event.StatusDetail == string(models.StatusDetailHighRisk) {
-		alerts.Raise(ctx, alerts.HighRisk, slog.String("wallet_id", event.WalletID.String()), slog.String("intent_id", event.IntentID.String()))
+		alerts.Raise(ctx, alerts.HighRisk, slog.String("wallet_id", event.WalletID.String()), slog.Any("intent_id", event.IntentID))
 	}
 	return nil
 }

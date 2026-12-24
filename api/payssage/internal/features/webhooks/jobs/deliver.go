@@ -71,7 +71,7 @@ func NewDeliverWebhookWorker(
 // event failed/rejected — omitted otherwise.
 type webhookEnvelope struct {
 	EventID      uuid.UUID       `json:"event_id"`
-	IntentID     uuid.UUID       `json:"intent_id"`
+	IntentID     *uuid.UUID      `json:"intent_id"`
 	OrderID      *string         `json:"order_id"`
 	Sandbox      bool            `json:"sandbox"`
 	Late         bool            `json:"late,omitempty"`
@@ -84,19 +84,21 @@ type webhookEnvelope struct {
 }
 
 func buildEnvelope(event *models.WebhookEvent, intent *models.Intent) ([]byte, error) {
-	return json.Marshal(webhookEnvelope{
+	envelope := webhookEnvelope{
 		EventID:      event.ID,
 		IntentID:     event.IntentID,
-		OrderID:      intent.ExternalID,
-		Sandbox:      intent.Sandbox,
-		Late:         intent.Late,
+		Sandbox:      event.Sandbox,
 		WalletID:     event.WalletID,
 		Provider:     event.Provider,
 		ExternalID:   event.ExternalID,
 		EventType:    event.EventType,
 		StatusDetail: event.StatusDetail,
 		Payload:      event.Payload,
-	})
+	}
+	if intent != nil {
+		envelope.OrderID, envelope.Late = intent.ExternalID, intent.Late
+	}
+	return json.Marshal(envelope)
 }
 
 func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs) error {
@@ -131,9 +133,12 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 		return nil
 	}
 
-	intent, err := w.intents.GetByID(ctx, event.IntentID)
-	if err != nil {
-		return err // an event can't outlive its intent, so this is the database
+	var intent *models.Intent
+	if event.IntentID != nil {
+		intent, err = w.intents.GetByID(ctx, *event.IntentID)
+		if err != nil {
+			return err // an event can't outlive its intent, so this is the database
+		}
 	}
 
 	envelope, err := buildEnvelope(event, intent)

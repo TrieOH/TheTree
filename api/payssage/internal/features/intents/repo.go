@@ -37,6 +37,7 @@ func mapIntent(src sqlc.Intent) models.Intent {
 
 	intent := models.Intent{
 		RefundedCents:    src.RefundedCents,
+		Unfollowed:       src.Unfollowed,
 		Method:           (*models.PaymentMethod)(src.Method),
 		SandboxURL:       sandboxURL(src),
 		ExpiresAt:        src.ExpiresAt,
@@ -218,4 +219,13 @@ func (repo *Repo) DeleteOldCardAttempts(ctx context.Context) error {
 
 func (repo *Repo) SaveCardAttempt(ctx context.Context, id uuid.UUID, fingerprints [][]byte) error {
 	return repo.dbe(repo.db(ctx).SaveCardAttempt(ctx, sqlc.SaveCardAttemptParams{IntentID: id, Fingerprints: fingerprints}))
+}
+
+func (repo *Repo) ListOpenBySeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) ([]models.Intent, error) {
+	rows, err := repo.db(ctx).ListOpenIntentsBySeller(ctx, sqlc.ListOpenIntentsBySellerParams{SellerID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
+	return database.Many(rows, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) Unfollow(ctx context.Context, id uuid.UUID) error {
+	return repo.dbe(repo.db(ctx).UnfollowIntent(ctx, id))
 }

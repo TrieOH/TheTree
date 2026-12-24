@@ -46,8 +46,7 @@ func (w *world) connectSandbox(s shop, seller string) (sellerID string) {
 	back, _ := url.Parse(w.page("GET", "/sandbox/mercadopago/authorization/answer?"+q.Encode(), nil).Header.Get("Location"))
 	var done string
 	w.send("GET", "/providers/mercadopago/callback?"+back.RawQuery, nil, http.Header{}).into(http.StatusOK, &done)
-	to, _ := url.Parse(done)
-	return to.Query().Get("credential_id")
+	return w.sellerOf(s.wallet, account)
 }
 
 // wait gives the online fake's webhooks, which come on their own, time to

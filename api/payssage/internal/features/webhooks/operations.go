@@ -15,12 +15,18 @@ import (
 
 type Deps struct {
 	Payments Settler
+	Sellers  SellerKeeper
 	Apps     *apps.Apps
 }
 
 // Settler saves what a provider said about a payment (intents.Operations).
 type Settler interface {
 	Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error)
+}
+
+// SellerKeeper is told when a seller leaves at the provider (oauth.Operations).
+type SellerKeeper interface {
+	AccountGone(ctx context.Context, app models.ProviderApp, providerUserID string) error
 }
 
 type Operations struct{ Deps }
@@ -45,7 +51,7 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 		return err
 	}
 
-	intent, err := handler.Parse(ctx, payload.Request, payload.RawBody)
+	news, err := handler.Parse(ctx, payload.Request, payload.RawBody)
 	if err != nil {
 		if ignorable(err) {
 			telemetry.Log().InfoContext(ctx, "webhook acknowledged, not processed",
@@ -56,7 +62,10 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 		}
 		return err
 	}
-	_, err = o.Payments.Settle(ctx, intent, payload.RawBody)
+	if news.AccountGone != "" {
+		return o.Sellers.AccountGone(ctx, app, news.AccountGone)
+	}
+	_, err = o.Payments.Settle(ctx, news.Payment, payload.RawBody)
 	return err
 }
 
@@ -68,8 +77,10 @@ func ignorable(err error) bool {
 	}
 	var unhandled *errs.UnhandledWebhookEventError
 	var noIntent *errs.WebhookIntentNotFoundError
+	var gone *errs.WebhookSellerTokenMissingError // the seller left: nobody can read it
 	var perr *errs.ProviderError
 	return errors.As(err, &unhandled) ||
 		errors.As(err, &noIntent) ||
+		errors.As(err, &gone) ||
 		(errors.As(err, &perr) && perr.Status == http.StatusNotFound)
 }

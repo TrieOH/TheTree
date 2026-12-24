@@ -773,6 +773,11 @@ components:
           type: integer
           format: int64
           description: What was given back so far.
+        unfollowed:
+          type: boolean
+          description: |
+            The seller disconnected while this payment was open, so nobody
+            can read how it ended. Look at it on the provider's own site.
         next_steps:
           type: array
           description: |

@@ -14,6 +14,9 @@ type Provider interface {
 
 	// CheckApp asks the provider if the app's ID and secret are right.
 	CheckApp(ctx context.Context) error
+
+	// Disconnect ends the seller's connection at the provider.
+	Disconnect(ctx context.Context, seller *models.Seller) error
 }
 
 type WebhookProvider interface {
@@ -21,10 +24,10 @@ type WebhookProvider interface {
 	// called before Parse.
 	VerifySignature(ctx context.Context, r *http.Request, rawBody []byte) error
 
-	// Parse finds the payment an already-verified webhook is about.
+	// Parse finds what an already-verified webhook is about.
 	// Providers with thin payloads (like MercadoPago) fetch full state from the
 	// provider API. The caller saves the intent, with Settle.
-	Parse(ctx context.Context, r *http.Request, rawBody []byte) (*models.Intent, error)
+	Parse(ctx context.Context, r *http.Request, rawBody []byte) (*models.ProviderNews, error)
 }
 
 type OAuthProvider interface {

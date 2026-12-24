@@ -67,14 +67,17 @@ components:
         (e.g. `payment.succeeded`), `payload` is the raw provider payload
         as received, and `external_id` is the provider's own event id
         used for deduplication. Mirrors `models.WebhookEvent`.
-      required: [id, wallet_id, intent_id, provider, external_id, event_type, payload, received_at]
+      required: [id, wallet_id, sandbox, provider, external_id, event_type, payload, received_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         wallet_id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         intent_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Null when the event is about a seller.
+        sandbox:
+          type: boolean
         provider:
           type: string
         external_id:

@@ -19,7 +19,8 @@ type Seller struct {
 	CollectorID    *uuid.UUID      `json:"collector_id"`
 	Connected      bool            `json:"connected"`
 	ProviderUserID string          `json:"provider_user_id"`
-	Credentials    json.RawMessage `json:"-"` // sealed (internal/seal)
+	PublicKey      string          `json:"public_key"` // what the app's card form needs
+	Credentials    json.RawMessage `json:"-"`          // sealed (internal/seal)
 	RevokedAt      *time.Time      `json:"revoked_at"`
 
 	CreatedAt time.Time `json:"created_at"`

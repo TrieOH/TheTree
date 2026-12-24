@@ -16,6 +16,15 @@ paths:
         Payssage's own callback (`/providers/{provider}/callback`),
         configured on the server (`MP_REDIRECT_URI`) — callers never
         supply one. The response carries the URL to send the user to.
+
+        When it's done the app gets a `seller.connected` event with the
+        seller, and the browser goes back to the final redirect URL with
+        nothing in it. Connecting an account the wallet already has gives
+        the same seller, so one connection can serve everything the app
+        sells.
+
+        Tell sellers to try things on a sandbox wallet. Many small real
+        sales and refunds can make a provider's fraud check refuse cards.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -66,7 +75,7 @@ paths:
           description: CSRF state issued at connect time.
           schema:
             type: string
-      x-problems: [invalid-provider, seller-flow-needs-wallet, unsupported-provider, not-found, seller-connected, collector-needed]
+      x-problems: [invalid-provider, seller-flow-needs-wallet, unsupported-provider, not-found, seller-connected, collector-needed, seller-has-another-account]
       responses:
         '200':
           description: |
@@ -84,7 +93,10 @@ paths:
       operationId: revokeProvider
       summary: Revoke a payment-provider connection
       description: |
-        Disconnects a seller from the app its wallet uses now.
+        Disconnects a seller from the app its wallet uses now, here and at
+        the provider. Their open payments are cancelled first. One that
+        can't be is marked `unfollowed`. The app gets
+        `seller.disconnected`.
       security:
         - bearerAuth: []
       parameters:
@@ -135,8 +147,11 @@ components:
             A seller of the wallet to add this connection to. Use it to give
             a seller its sandbox connection, or its real one: the seller
             keeps its ID. The side is the one the wallet is on.
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        reference:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=200"
+          type: string
+          description: Your own label for this connection. It comes back in `seller.connected`.
 
     RevokeRequest:
       type: object
@@ -189,6 +204,15 @@ components:
         description: "Wallet_id is required for seller flow."
         error: ErrSellerFlowNeedsWallet
         detail: "connecting a seller needs the wallet to connect it to; send wallet_id"
+
+    SellerHasAnotherAccount:
+      x-problem:
+        slug: seller-has-another-account
+        status: 409
+        title: Seller Has Another Account
+        description: "The seller is a different provider account."
+        error: ErrSellerHasAnotherAccount
+        detail: "this seller belongs to another account at the provider; connect that account, or leave seller_id out to add a new seller"
     ProviderRedirectURL:
       type: string
       format: uri

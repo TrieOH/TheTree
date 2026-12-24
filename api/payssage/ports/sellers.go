@@ -14,6 +14,9 @@ type SellerRepo interface {
 	Connect(ctx context.Context, seller models.Seller) (*models.Seller, error)
 	GetByID(ctx context.Context, id uuid.UUID, app models.AppKey) (*models.Seller, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID, app models.AppKey) ([]models.Seller, error)
+	// FindAccount is the wallet's seller for a provider account, connected or
+	// not.
+	FindAccount(ctx context.Context, walletID uuid.UUID, app models.AppKey, providerUserID string) (uuid.UUID, error)
 	// ListActiveByProviderUserID lists the unrevoked sellers of one provider
 	// account, across wallets.
 	ListActiveByProviderUserID(ctx context.Context, provider string, app models.AppKey, providerUserID string) ([]models.Seller, error)

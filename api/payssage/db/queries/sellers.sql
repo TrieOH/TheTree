@@ -8,22 +8,23 @@ RETURNING *;
 
 -- name: SaveSellerConnection :exec
 -- Connects a seller to an app, or replaces the connection.
-INSERT INTO seller_connections (seller_id, sandbox, collector_id, wallet_id, provider_user_id, credentials)
-VALUES (@seller_id, @sandbox, @collector_id, @wallet_id, @provider_user_id, @credentials)
+INSERT INTO seller_connections (seller_id, sandbox, collector_id, wallet_id, provider_user_id, credentials, public_key)
+VALUES (@seller_id, @sandbox, @collector_id, @wallet_id, @provider_user_id, @credentials, @public_key)
 ON CONFLICT (seller_id, sandbox, collector_id) DO UPDATE
 SET provider_user_id = EXCLUDED.provider_user_id,
     credentials = EXCLUDED.credentials,
+    public_key = EXCLUDED.public_key,
     created_at = now(),
     revoked_at = NULL;
 
 -- name: GetSeller :one
-SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_key
 FROM sellers s
 LEFT JOIN seller_connections c ON c.seller_id = s.id AND c.sandbox = @sandbox AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
 WHERE s.id = @id;
 
 -- name: ListSellersByWallet :many
-SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_key
 FROM sellers s
 LEFT JOIN seller_connections c ON c.seller_id = s.id AND c.sandbox = @sandbox AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
 WHERE s.wallet_id = @wallet_id
@@ -39,6 +40,18 @@ WHERE s.provider = @provider
   AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
   AND c.provider_user_id = @provider_user_id
   AND c.revoked_at IS NULL;
+
+-- name: FindSellerAccount :one
+-- The wallet's seller for a provider account, connected or not.
+SELECT s.id
+FROM seller_connections c
+JOIN sellers s ON s.id = c.seller_id
+WHERE s.wallet_id = @wallet_id
+  AND c.sandbox = @sandbox
+  AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
+  AND c.provider_user_id = @provider_user_id
+ORDER BY c.revoked_at DESC NULLS FIRST
+LIMIT 1;
 
 -- name: RevokeSeller :exec
 UPDATE seller_connections

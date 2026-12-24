@@ -62,7 +62,7 @@ type MercadoPagoConfig struct {
 
 const (
 	mpAPIURL  = "https://api.mercadopago.com"
-	mpAuthURL = "https://auth.mercadopago.com"
+	mpAuthURL = "https://auth.mercadopago.com.br" // the .com one asks for the country first
 
 	// FakeMercadoPagoPath is the fake that takes MercadoPago's place in test
 	// mode, and SandboxMercadoPagoPath the one sandbox wallets use, on any

@@ -36,6 +36,7 @@ func mapWebhookEvent(src sqlc.WebhookEvent) models.WebhookEvent {
 		ID:           src.ID,
 		WalletID:     src.WalletID,
 		IntentID:     src.IntentID,
+		Sandbox:      src.Sandbox,
 		Provider:     src.Provider,
 		ExternalID:   externalID,
 		EventType:    src.EventType,
@@ -49,6 +50,7 @@ func (r *Repo) Create(ctx context.Context, toCreate models.WebhookEvent) (*model
 	row, err := r.db(ctx).CreateWebhookEvent(ctx, sqlc.CreateWebhookEventParams{
 		WalletID:     toCreate.WalletID,
 		IntentID:     toCreate.IntentID,
+		Sandbox:      toCreate.Sandbox,
 		Provider:     toCreate.Provider,
 		ExternalID:   &toCreate.ExternalID,
 		EventType:    toCreate.EventType,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"payssage/errs"
 	"payssage/internal/seal"
 	"payssage/models"
@@ -70,6 +71,28 @@ func (p *Provider) CheckApp(ctx context.Context) error {
 	}
 	if resp.IsStatusFailure() {
 		return errs.ErrCollectorCredentials
+	}
+	return nil
+}
+
+// Disconnect removes the app from the seller's account. MercadoPago takes a
+// while to apply it, so the token can work for some time after.
+func (p *Provider) Disconnect(ctx context.Context, seller *models.Seller) error {
+	accessToken, err := p.sellerAccessToken(ctx, seller)
+	if err != nil {
+		return err
+	}
+	var mpErr map[string]any
+	resp, err := p.httpClient.R().
+		SetContext(ctx).
+		SetHeader("Authorization", "Bearer "+accessToken).
+		SetResultError(&mpErr).
+		Delete(p.APIURL + "/users/" + url.PathEscape(seller.ProviderUserID) + "/applications/" + url.PathEscape(p.app.ClientID))
+	if err != nil {
+		return fmt.Errorf("%w: mercadopago disconnect request: %w", errs.ErrProviderRequestFailed, err)
+	}
+	if resp.IsStatusFailure() {
+		return mapMPError(ctx, "disconnect", resp.StatusCode(), resp.ResultError())
 	}
 	return nil
 }

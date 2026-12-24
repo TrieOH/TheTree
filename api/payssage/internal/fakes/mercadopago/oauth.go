@@ -75,12 +75,30 @@ func (s *Server) Approve(seller int64) string {
 	return code
 }
 
-// Disconnect is a seller revoking the app: their tokens die.
-func (s *Server) Disconnect(seller int64) {
+// Disconnect is a seller removing the app on MercadoPago's own site.
+func (s *Server) Disconnect(seller int64, clientID string) {
 	_ = s.update(context.Background(), seller, func(a *Account) error {
-		a.Tokens = map[string]tokenPair{}
+		s.forget(a, seller, clientID)
 		return nil
 	})
+}
+
+// disconnected is Payssage removing it. The path isn't in the recordings: it
+// is from MercadoPago's docs.
+func (s *Server) disconnected(a *Account, r *http.Request, _ map[string]any) answer {
+	seller, clientID := bearerSeller(r, nil), r.PathValue("app")
+	if r.PathValue("user") != strconv.FormatInt(seller, 10) || a.app(bearer(r)) != clientID {
+		return problem(http.StatusNotFound, "not found", 0)
+	}
+	s.forget(a, seller, clientID)
+	return answer{http.StatusOK, map[string]any{"user_id": seller, "app_id": clientID, "msg": "Autorización eliminada"}}
+}
+
+// forget kills the tokens and sends the webhook. Its shape is from the docs
+// too.
+func (s *Server) forget(a *Account, seller int64, clientID string) {
+	delete(a.Tokens, clientID)
+	s.sign(a, s.appNamed(clientID), "mp-connect", "application.deauthorized", strconv.FormatInt(newID(), 10), seller)
 }
 
 func (s *Server) token(a *Account, _ *http.Request, body map[string]any) answer {

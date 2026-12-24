@@ -113,6 +113,11 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Tx: d.Tx, Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
 
+	connections := oauth.New(oauth.Deps{
+		Wallets: walletsRepo, OAuth: oauthRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps, Vault: vault, Tx: d.Tx,
+		Events: emitter, Payments: payments, UniventsWalletID: cfg.UniventsWalletID,
+	})
+
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
 		Deliveries: deliveriesRepo,
 		Events:     eventsRepo,
@@ -120,6 +125,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Intents:    intentsRepo,
 		Payments:   payments,
 		Sandbox:    sandboxStore,
+		OAuth:      oauthRepo,
 		Sellers:    sellersRepo,
 		Vault:      vault,
 		HTTPClient: trusted.NewClient(httpTimeout),
@@ -133,9 +139,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			Vault: vault, Tx: d.Tx, APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
 		})),
 		intents.NewHandlers(payments),
-		oauth.NewHandlers(oauth.New(oauth.Deps{
-			Wallets: walletsRepo, OAuth: oauthRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps, Vault: vault, Tx: d.Tx,
-		})),
+		oauth.NewHandlers(connections),
 		orgs.NewHandlers(orgs.New(orgs.Deps{
 			Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
 		})),
@@ -157,7 +161,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 			Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 		})),
-		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Payments: payments, Apps: providerApps})),
+		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Payments: payments, Sellers: connections, Apps: providerApps})),
 	)
 
 	auth, err := resolve(primitives(d.IDX.Auth, keys, cfg.UniventsKeySHA256))

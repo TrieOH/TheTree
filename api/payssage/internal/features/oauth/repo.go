@@ -38,6 +38,7 @@ func mapState(src sqlc.OauthState) models.OAuthState {
 		Sandbox:          src.Sandbox,
 		SellerID:         src.SellerID,
 		CollectorID:      src.CollectorID,
+		Reference:        src.Reference,
 		CreatedAt:        src.CreatedAt,
 		ExpiresAt:        src.ExpiresAt,
 	}
@@ -55,17 +56,17 @@ func (repo *Repo) Create(ctx context.Context, state models.OAuthState) (*models.
 		Sandbox:          state.Sandbox,
 		SellerID:         state.SellerID,
 		CollectorID:      state.CollectorID,
+		Reference:        state.Reference,
 		ExpiresAt:        state.ExpiresAt,
 	})
 	return database.One(sqlcState, err, repo.dbe, mapState)
 }
 
-func (repo *Repo) Delete(ctx context.Context, state string) error {
-	err := repo.db(ctx).DeleteOAuthState(ctx, state)
-	return repo.dbe(err)
+func (repo *Repo) DeleteExpired(ctx context.Context) error {
+	return repo.dbe(repo.db(ctx).DeleteExpiredOAuthStates(ctx))
 }
 
-func (repo *Repo) Get(ctx context.Context, state string) (*models.OAuthState, error) {
-	sqlcState, err := repo.db(ctx).GetOAuthState(ctx, state)
+func (repo *Repo) Take(ctx context.Context, state string) (*models.OAuthState, error) {
+	sqlcState, err := repo.db(ctx).TakeOAuthState(ctx, state)
 	return database.One(sqlcState, err, repo.dbe, mapState)
 }

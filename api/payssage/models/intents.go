@@ -32,6 +32,8 @@ type Intent struct {
 	// Items are only filled in when one payment is read.
 	Items         []Item `json:"items,omitempty"`
 	RefundedCents int64  `json:"refunded_cents"`
+	// Unfollowed is a payment whose seller left while it was open.
+	Unfollowed bool `json:"unfollowed"`
 	// ProviderRefunds are the refunds the provider lists, on their way to
 	// Settle.
 	ProviderRefunds []ProviderRefund `json:"-"`

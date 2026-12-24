@@ -35,7 +35,7 @@ func mapSeller(app models.AppKey) func(sqlc.GetSellerRow) models.Seller {
 		seller := models.Seller{
 			ID: src.Seller.ID, WalletID: src.Seller.WalletID, Provider: src.Seller.Provider, CreatedAt: src.Seller.CreatedAt,
 			Sandbox: app.Sandbox, CollectorID: app.CollectorID, RevokedAt: src.RevokedAt,
-			ProviderUserID: *cmp.Or(src.ProviderUserID, new("")), Credentials: json.RawMessage(`{}`),
+			ProviderUserID: *cmp.Or(src.ProviderUserID, new("")), PublicKey: *cmp.Or(src.PublicKey, new("")), Credentials: json.RawMessage(`{}`),
 			Connected: src.ProviderUserID != nil && src.RevokedAt == nil,
 		}
 		if src.Credentials != nil {
@@ -55,12 +55,19 @@ func (repo *Repo) Connect(ctx context.Context, seller models.Seller) (*models.Se
 	}
 	err := repo.db(ctx).SaveSellerConnection(ctx, sqlc.SaveSellerConnectionParams{
 		SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID, WalletID: seller.WalletID,
-		ProviderUserID: seller.ProviderUserID, Credentials: seller.Credentials,
+		ProviderUserID: seller.ProviderUserID, Credentials: seller.Credentials, PublicKey: seller.PublicKey,
 	})
 	if err != nil {
 		return nil, repo.dbe(err)
 	}
 	return repo.GetByID(ctx, seller.ID, seller.App())
+}
+
+func (repo *Repo) FindAccount(ctx context.Context, walletID uuid.UUID, app models.AppKey, providerUserID string) (uuid.UUID, error) {
+	id, err := repo.db(ctx).FindSellerAccount(ctx, sqlc.FindSellerAccountParams{
+		WalletID: walletID, Sandbox: app.Sandbox, CollectorID: app.CollectorID, ProviderUserID: providerUserID,
+	})
+	return id, repo.dbe(err)
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID, app models.AppKey) (*models.Seller, error) {

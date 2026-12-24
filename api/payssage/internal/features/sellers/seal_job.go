@@ -7,19 +7,20 @@ import (
 	"payssage/ports"
 )
 
-// SealArgs encrypts the tokens saved before they were encrypted. Once they
-// all are, it finds nothing.
+// SealArgs encrypts the tokens saved before they were encrypted, and deletes
+// connections nobody finished.
 type SealArgs struct{}
 
 func (SealArgs) Kind() string { return "sellers.seal" }
 
 type SealWorker struct {
 	sellers ports.SellerRepo
+	states  ports.OAuthStateRepo
 	vault   *seal.Vault
 }
 
-func NewSealWorker(sellers ports.SellerRepo, vault *seal.Vault) *SealWorker {
-	return &SealWorker{sellers: sellers, vault: vault}
+func NewSealWorker(sellers ports.SellerRepo, states ports.OAuthStateRepo, vault *seal.Vault) *SealWorker {
+	return &SealWorker{sellers: sellers, states: states, vault: vault}
 }
 
 func (w *SealWorker) Work(ctx context.Context, _ SealArgs) error {
@@ -38,5 +39,5 @@ func (w *SealWorker) Work(ctx context.Context, _ SealArgs) error {
 			return err
 		}
 	}
-	return nil
+	return w.states.DeleteExpired(ctx)
 }

@@ -56,11 +56,11 @@ func TestParse_FindsIntentByExternalReference(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if res.ID != intent.ID || res.Status != models.IntentStatusSucceeded {
-		t.Fatalf("got intent %s, %s", res.ID, res.Status)
+	if res.Payment.ID != intent.ID || res.Payment.Status != models.IntentStatusSucceeded {
+		t.Fatalf("got intent %s, %s", res.Payment.ID, res.Payment.Status)
 	}
 	var data models.MercadoPagoIntentData
-	_ = json.Unmarshal(res.ProviderData, &data)
+	_ = json.Unmarshal(res.Payment.ProviderData, &data)
 	if data.TransactionID != "987" {
 		t.Fatalf("payment ID not set on the intent: %+v", data)
 	}

@@ -27,6 +27,7 @@ type Deps struct {
 	Payments   *intents.Operations
 	Sandbox    *sandbox.Store
 	Sellers    ports.SellerRepo
+	OAuth      ports.OAuthStateRepo
 	Vault      *seal.Vault
 	HTTPClient *resty.Client
 	Enqueuer   libjobs.Enqueuer
@@ -38,7 +39,7 @@ func Registry(d Deps) *libjobs.Registry {
 		libjobs.GiveUpWith(webhooks.FailDelivery))
 	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries).Work)
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
-	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.Vault).Work)
+	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.OAuth, d.Vault).Work)
 	libjobs.Register(reg, d.Payments.Check)
 	libjobs.Register(reg, d.Payments.CheckRefund)
 	libjobs.Register(reg, d.Payments.Sweep)

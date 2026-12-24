@@ -34,6 +34,9 @@ type IntentRepo interface {
 	SaveCardAttempt(ctx context.Context, id uuid.UUID, fingerprints [][]byte) error
 	CountRefusedCards(ctx context.Context, fingerprints [][]byte) (int, error)
 	DeleteOldCardAttempts(ctx context.Context) error
+	ListOpenBySeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) ([]models.Intent, error)
+	// Unfollow marks a payment nobody can read at the provider any more.
+	Unfollow(ctx context.Context, id uuid.UUID) error
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error)
 	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error)

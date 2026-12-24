@@ -1,22 +1,28 @@
 package oauth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"payssage/errs"
+	"payssage/internal/alerts"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
+	"payssage/internal/events"
 	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 type Deps struct {
@@ -27,6 +33,14 @@ type Deps struct {
 	Apps    *apps.Apps
 	Vault   *seal.Vault
 	Tx      database.TxRunner
+	Events  *events.Emitter
+	// Payments ends what a seller leaves open (intents.Operations).
+	Payments interface {
+		ReleaseSeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) error
+	}
+	// UniventsWalletID still gets the seller through the browser, until its
+	// rework.
+	UniventsWalletID uuid.UUID
 }
 
 type Operations struct{ Deps }
@@ -34,7 +48,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state string) (string, error) {
-	oauthState, err := o.OAuth.Get(ctx, state)
+	oauthState, err := o.OAuth.Take(ctx, state)
 	if err != nil {
 		return "", err
 	}
@@ -68,22 +82,57 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 		Sandbox:        app.Sandbox,
 		CollectorID:    app.CollectorID,
 		ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
+		PublicKey:      credentialData.PublicKey,
 		Credentials:    sealed,
 	}
-	if oauthState.SellerID != nil {
-		connection.ID = *oauthState.SellerID
-	}
-	var seller *models.Seller
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		seller, err = o.Sellers.Connect(ctx, connection)
-		return err
-	})
+	seller, err := o.saveSeller(ctx, connection, oauthState)
 	if err != nil {
 		return "", err
 	}
 	audit.Log(ctx, "seller.connect", slog.String("wallet_id", seller.WalletID.String()), slog.String("seller_id", seller.ID.String()))
 
-	return fmt.Sprintf("%s?credential_id=%s&public_key=%s", oauthState.FinalRedirectURL, seller.ID, credentialData.PublicKey), nil
+	if seller.WalletID == o.UniventsWalletID {
+		return fmt.Sprintf("%s?credential_id=%s&public_key=%s", oauthState.FinalRedirectURL, seller.ID, seller.PublicKey), nil
+	}
+	return oauthState.FinalRedirectURL, nil // the app hears the rest from seller.connected
+}
+
+// saveSeller connects an account to the seller the app named, or to the one
+// that already has it: the same account connected twice is one seller, however
+// many things the app uses it for.
+func (o *Operations) saveSeller(ctx context.Context, connection models.Seller, state *models.OAuthState) (*models.Seller, error) {
+	var seller *models.Seller
+	var outbox events.Outbox
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if state.SellerID != nil {
+			connection.ID = *state.SellerID
+			current, err := o.Sellers.GetByID(ctx, connection.ID, connection.App())
+			if err != nil {
+				return err
+			}
+			if current.ProviderUserID != "" && current.ProviderUserID != connection.ProviderUserID {
+				return errs.ErrSellerHasAnotherAccount
+			}
+		} else {
+			known, err := o.Sellers.FindAccount(ctx, connection.WalletID, connection.App(), connection.ProviderUserID)
+			if err != nil && !errors.Is(err, database.ErrNotFound) {
+				return err
+			}
+			connection.ID = known // zero makes a new one
+		}
+		saved, err := o.Sellers.Connect(ctx, connection)
+		if err != nil || saved.WalletID == o.UniventsWalletID {
+			seller = saved // Univents only knows the redirect
+			return err
+		}
+		seller = saved
+		return o.Events.Save(ctx, &outbox, events.Seller("connected", saved, state.Reference))
+	})
+	if err != nil {
+		return nil, err
+	}
+	o.Events.Send(ctx, &outbox)
+	return seller, nil
 }
 
 // ConnectProvider starts a seller's connection to the app its wallet uses, on
@@ -138,6 +187,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		Sandbox:          app.Sandbox,
 		CollectorID:      app.CollectorID,
 		SellerID:         payload.SellerID,
+		Reference:        *cmp.Or(payload.Reference, new("")),
 		ExpiresAt:        time.Now().Add(5 * time.Minute),
 	})
 	if err != nil {
@@ -179,10 +229,63 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 	if err != nil {
 		return err
 	}
-	err = o.Sellers.Revoke(ctx, input.ID, app.AppKey)
+	seller, err = o.Sellers.GetByID(ctx, input.ID, app.AppKey)
+	if err != nil || !seller.Connected {
+		return err
+	}
+	err = o.disconnect(ctx, seller, func() error {
+		provider, err := o.Apps.Provider(app)
+		if err != nil {
+			return err
+		}
+		return provider.Disconnect(ctx, seller)
+	})
 	if err != nil {
 		return err
 	}
 	audit.Log(ctx, "seller.disconnect", slog.String("wallet_id", seller.WalletID.String()), slog.String("seller_id", seller.ID.String()))
+	return nil
+}
+
+// AccountGone is the provider telling that an account disconnected from an app
+// on its own site.
+func (o *Operations) AccountGone(ctx context.Context, app models.ProviderApp, providerUserID string) error {
+	sellers, err := o.Sellers.ListActiveByProviderUserID(ctx, app.Provider, app.AppKey, providerUserID)
+	if err != nil {
+		return err
+	}
+	for i := range sellers {
+		alerts.Raise(ctx, alerts.SellerDisconnected, slog.String("seller_id", sellers[i].ID.String()))
+		err = errors.Join(err, o.disconnect(ctx, &sellers[i], func() error { return nil }))
+	}
+	return err
+}
+
+// disconnect ends a seller's open payments while the token may still work,
+// then the connection at the provider, and then here. The provider failing
+// doesn't keep the seller connected here.
+func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atProvider func() error) error {
+	err := o.Payments.ReleaseSeller(ctx, seller.ID, seller.App())
+	if err != nil {
+		return err
+	}
+	failed := atProvider()
+	if failed != nil {
+		telemetry.Log().ErrorContext(ctx, "seller not disconnected at the provider", slog.String("seller_id", seller.ID.String()), telemetry.Err(failed))
+	}
+	var outbox events.Outbox
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Sellers.Revoke(ctx, seller.ID, seller.App())
+		if err != nil || seller.WalletID == o.UniventsWalletID {
+			return err
+		}
+		gone := *seller
+		gone.Connected = false
+		return o.Events.Save(ctx, &outbox, events.Seller("disconnected", &gone, ""))
+	})
+	if err != nil {
+		return err
+	}
+	o.Events.Send(ctx, &outbox)
 	return nil
 }

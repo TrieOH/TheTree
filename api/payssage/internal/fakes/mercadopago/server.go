@@ -82,6 +82,7 @@ func newServer(app App, store Store, online bool) *Server {
 	s.mux.HandleFunc("GET /v1/payments/{id}", s.recorded(OpRead, bearerSeller, s.read))
 	s.mux.HandleFunc("PUT /v1/payments/{id}", s.recorded(OpCancel, bearerSeller, s.cancel))
 	s.mux.HandleFunc("POST /v1/payments/{id}/refunds", s.recorded(OpRefund, bearerSeller, s.refund))
+	s.mux.HandleFunc("DELETE /users/{user}/applications/{app}", s.recorded(OpDisconnect, bearerSeller, s.disconnected))
 	if !online {
 		s.mux.HandleFunc("POST /_fake/next", s.controlNext)
 		s.mux.HandleFunc("POST /_fake/payments/{id}", s.controlPayment)

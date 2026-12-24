@@ -79,7 +79,7 @@ func TestWebhooks_CarryTheOrder(t *testing.T) {
 	w.runJob(webhookjobs.RedriveWebhookDeliveriesArgs{})
 	event := w.app.last()
 	var id string
-	err = w.pool.QueryRow(t.Context(), `SELECT id FROM webhook_events`).Scan(&id)
+	err = w.pool.QueryRow(t.Context(), `SELECT id FROM webhook_events WHERE event_type LIKE 'payment.%'`).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
