@@ -133,11 +133,11 @@ func TestRefunds_Refused(t *testing.T) {
 	s := w.newShop()
 	order := w.newOrder(s)
 	w.receive()
-	w.mp.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusBadRequest, Message: "insufficient balance"})
+	w.mp.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusPreconditionRequired, Message: "insufficient_money_for_refund"})
 	w.refund(order, object{"idempotency_key": "1"}).problem(http.StatusBadRequest, "provider-rejected")
 	w.jobs.run(t)
 	wantEvents(t, w, "payment.succeeded", "refund.failed")
-	if payload := w.app.last()["payload"].(object); payload["failure"] != "mercadopago: insufficient balance" {
+	if payload := w.app.last()["payload"].(object); payload["failure"] != "the seller doesn't have enough money on MercadoPago for this refund" {
 		t.Errorf("payload = %v, want the reason", payload)
 	}
 	w.refund(order, object{"idempotency_key": "2"}).is(http.StatusCreated)

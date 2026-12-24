@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"payssage/errs"
 	"payssage/models"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -215,6 +216,14 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, r *models.
 	if err != nil {
 		return nil, err
 	}
+	if made.Status == "pending" {
+		// A Pix's takes some seconds. The same key only repeats this first
+		// answer, so how it ended is read apart.
+		err = p.call(ctx, request{method: http.MethodGet, url: p.APIURL + "/v1/refunds/" + url.PathEscape(made.ID), account: seller.ProviderUserID}, &made)
+		if err != nil {
+			return nil, errs.ErrRefundNotDone
+		}
+	}
 	switch made.Status {
 	case "succeeded":
 		return &models.ProviderRefund{ID: made.ID, AmountCents: made.Amount}, nil
@@ -238,7 +247,8 @@ func (p *Provider) apply(ctx context.Context, intent *models.Intent, accountID s
 	var c charge
 	if json.Unmarshal(pi.LatestCharge, &c) == nil && status == models.IntentStatusSucceeded {
 		applyCharge(intent, &c, &data)
-		if c.Refunded {
+		// Stripe says refunded while a Pix's refund can still fail.
+		if c.Refunded && !slices.ContainsFunc(c.Refunds.Data, func(r refund) bool { return r.Status == "pending" }) {
 			status = models.IntentStatusRefunded
 		}
 	} else {

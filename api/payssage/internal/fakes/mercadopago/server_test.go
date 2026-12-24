@@ -103,18 +103,35 @@ func TestCancel_OnlyWhatIsNotPaid(t *testing.T) {
 	f.call("PUT", f.pay(), map[string]any{"status": "cancelled"}, http.StatusBadRequest)
 }
 
-func TestTokens_TheOldOneDies(t *testing.T) {
+// As seen in the lab: each connection has its own tokens, and disconnecting
+// ends all of them.
+func TestTokens_OnePairPerConnection(t *testing.T) {
 	f := newFake(t)
 	path := f.pay()
-	old := f.token
-	fresh := f.connect()
-	f.call("GET", path, nil, http.StatusUnauthorized)
-	f.token = fresh
-	f.call("GET", path, nil, http.StatusOK)
+	first := f.token
+	second := f.connect()
+	for _, token := range []string{first, second} {
+		f.token = token
+		f.call("GET", path, nil, http.StatusOK)
+	}
 	f.Disconnect(7, "app")
-	f.call("GET", path, nil, http.StatusUnauthorized)
-	if old == fresh {
-		t.Error("the token was not replaced")
+	for _, token := range []string{first, second} {
+		f.token = token
+		f.call("GET", path, nil, http.StatusUnauthorized)
+	}
+}
+
+func TestTokens_RenewingReplacesOnlyThatPair(t *testing.T) {
+	f := newFake(t)
+	path, other := f.pay(), f.token
+	token := func(grant, name string, value any) map[string]any {
+		return f.call("POST", "/oauth/token", map[string]any{"client_id": "app", "client_secret": "secret", "grant_type": grant, name: value}, http.StatusOK)
+	}
+	first := token("authorization_code", "code", f.Approve(7))
+	renewed := token("refresh_token", "refresh_token", first["refresh_token"])
+	for access, want := range map[any]int{first["access_token"]: http.StatusUnauthorized, renewed["access_token"]: http.StatusOK, other: http.StatusOK} {
+		f.token = access.(string)
+		f.call("GET", path, nil, want)
 	}
 }
 

@@ -43,6 +43,7 @@ type payment struct {
 type refund struct {
 	ID                    string
 	AmountCents, FeeCents int64
+	Status                string // a Pix's is pending for some seconds
 }
 
 func (p *payment) apply(o Outcome, now time.Time) {
@@ -62,14 +63,18 @@ func (p *payment) apply(o Outcome, now time.Time) {
 
 func (p *payment) refunded() (total int64) {
 	for _, r := range p.Refunds {
-		total += r.AmountCents
+		if r.Status != "failed" {
+			total += r.AmountCents
+		}
 	}
 	return total
 }
 
 func (p *payment) feeRefunded() (total int64) {
 	for _, r := range p.Refunds {
-		total += r.FeeCents
+		if r.Status != "failed" {
+			total += r.FeeCents
+		}
 	}
 	return total
 }
@@ -143,7 +148,7 @@ func (p *payment) chargeBody(withFees bool) map[string]any {
 
 func (p *payment) refundBody(r refund) map[string]any {
 	b := realAnswer("refund")
-	b["id"], b["amount"], b["payment_intent"], b["charge"] = r.ID, r.AmountCents, p.ID, p.chargeID()
+	b["id"], b["amount"], b["payment_intent"], b["charge"], b["status"] = r.ID, r.AmountCents, p.ID, p.chargeID(), r.Status
 	return b
 }
 

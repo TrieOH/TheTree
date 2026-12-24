@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"uuid"
@@ -83,8 +84,7 @@ func (s *Server) Disconnect(seller int64, clientID string) {
 	})
 }
 
-// disconnected is Payssage removing it. The path isn't in the recordings: it
-// is from MercadoPago's docs.
+// disconnected is Payssage removing it.
 func (s *Server) disconnected(a *Account, r *http.Request, _ map[string]any) answer {
 	seller, clientID := bearerSeller(r, nil), r.PathValue("app")
 	if r.PathValue("user") != strconv.FormatInt(seller, 10) || a.app(bearer(r)) != clientID {
@@ -94,8 +94,8 @@ func (s *Server) disconnected(a *Account, r *http.Request, _ map[string]any) ans
 	return answer{http.StatusOK, map[string]any{"user_id": seller, "app_id": clientID, "msg": "Autorización eliminada"}}
 }
 
-// forget kills the tokens and sends the webhook. Its shape is from the docs
-// too.
+// forget kills the tokens of every connection to the app, and sends the
+// webhook. It comes whoever disconnected.
 func (s *Server) forget(a *Account, seller int64, clientID string) {
 	delete(a.Tokens, clientID)
 	s.sign(a, s.appNamed(clientID), "mp-connect", "application.deauthorized", strconv.FormatInt(newID(), 10), seller)
@@ -107,19 +107,27 @@ func (s *Server) token(a *Account, _ *http.Request, body map[string]any) answer 
 		return problem(http.StatusBadRequest, "invalid client_id or client_secret", 0)
 	}
 	code, refresh := text(body["code"]), text(body["refresh_token"])
+	live := a.Tokens[app.ClientID]
+	renewed := slices.IndexFunc(live, func(p tokenPair) bool { return p.Refresh == refresh })
 	switch {
 	case text(body["grant_type"]) == "client_credentials": // the app itself, to check its secret
 		return answer{http.StatusOK, map[string]any{"access_token": "APP_USR-app", "token_type": "Bearer", "expires_in": tokenSeconds}} //nolint:gosec // made up
 	case text(body["grant_type"]) == "authorization_code" && a.Codes[code]:
 		delete(a.Codes, code)
-	case text(body["grant_type"]) == "refresh_token" && refresh != "" && refresh == a.Tokens[app.ClientID].Refresh:
+	case text(body["grant_type"]) == "refresh_token" && renewed >= 0:
 	default:
 		return problem(http.StatusBadRequest, "Error validating grant. Your authorization code or refresh token is invalid", 0)
 	}
-	// The previous pair stops working at once.
 	seller := s.tokenSeller(nil, body)
 	pair := tokenPair{Access: secret("APP_USR", seller), Refresh: secret("TG", seller)}
-	a.Tokens[app.ClientID] = pair
+	// A connection has its own pair. Renewing replaces that one at once, and
+	// connecting again leaves the others alone.
+	if renewed >= 0 {
+		live[renewed] = pair
+	} else {
+		live = append(live, pair)
+	}
+	a.Tokens[app.ClientID] = live
 	return answer{http.StatusOK, map[string]any{
 		"access_token": pair.Access, "refresh_token": pair.Refresh, "token_type": "Bearer", "expires_in": tokenSeconds,
 		"scope": "offline_access read write", "user_id": seller, "public_key": "APP_USR-public-" + strconv.FormatInt(seller, 10),

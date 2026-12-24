@@ -217,7 +217,7 @@ func (w *world) newShop() shop {
 	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": uuid.New().String()}))}
 	w.newCollector(s.wallet, "client-"+s.wallet)
 	w.call("PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 500}).is(http.StatusNoContent)
-	// Each shop has its own account: connecting one again kills its tokens.
+	// Each shop has its own account.
 	w.shops++
 	s.seller = w.connect(s.wallet, 9000000001+w.shops)
 	w.listen(s.wallet)

@@ -312,6 +312,45 @@ func TestStripe_SellerWithoutBalance(t *testing.T) {
 	wantEvents(t, w, "payment.succeeded", "refund.failed")
 }
 
+// A Pix's refund is pending at first, and Stripe already calls the payment
+// refunded. It ends some seconds later.
+func TestStripe_PixRefund(t *testing.T) {
+	for _, end := range []struct {
+		name, status string
+		events       []string
+		payment      models.IntentStatus
+	}{
+		{"done", "succeeded", []string{"refund.succeeded", "payment.refunded"}, models.IntentStatusRefunded},
+		{"failed", "failed", []string{"refund.failed"}, models.IntentStatusSucceeded},
+	} {
+		t.Run(end.name, func(t *testing.T) {
+			w := newWorld(t)
+			s := w.newStripeShop()
+			intent := w.checkout(s, newPix(s.seller, "order-1"))
+			w.stripeOutcome(intent, stripe.Approved)
+			w.receive()
+			var refund models.Refund
+			w.refund(intent, object{"idempotency_key": "1"}).into(http.StatusCreated, &refund)
+			w.receive() // charge.refunded, too early
+			if got := w.intent(intent.ID.String()); refund.Status != models.RefundStatusPending || got.Status != models.IntentStatusSucceeded {
+				t.Fatalf("refund = %s and payment = %s, want pending and still paid", refund.Status, got.Status)
+			}
+			before := len(w.app.events())
+
+			w.stripe.EndRefunds(intent.TransactionID(), end.status)
+			w.receive()
+			w.jobs.run(t, "refund.check")
+			w.receive()
+			if got := w.app.events()[before:]; !slices.Equal(got, end.events) {
+				t.Errorf("events = %v, want %v, once", got, end.events)
+			}
+			if got := w.intent(intent.ID.String()).Status; got != end.payment {
+				t.Errorf("payment = %s, want %s", got, end.payment)
+			}
+		})
+	}
+}
+
 // signedByStripe signs a body the way Stripe does.
 func signedByStripe(secret string, body []byte, out *[]byte, at time.Time) http.Header {
 	ts := strconv.FormatInt(at.Unix(), 10)

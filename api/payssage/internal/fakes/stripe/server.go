@@ -77,6 +77,7 @@ func New(url string, apps ...App) *Server {
 	s.mux.HandleFunc("GET /v1/payment_intents/{id}", s.seller(OpRead, s.read))
 	s.mux.HandleFunc("POST /v1/payment_intents/{id}/cancel", s.seller(OpCancel, s.cancel))
 	s.mux.HandleFunc("POST /v1/refunds", s.seller(OpRefund, s.refund))
+	s.mux.HandleFunc("GET /v1/refunds/{id}", s.seller(OpRead, s.readRefund))
 	s.mux.HandleFunc("GET /v1/disputes", s.seller(OpDisputes, s.disputes))
 	s.mux.HandleFunc("POST /_fake/apps", s.controlApp)
 	return s
@@ -235,7 +236,10 @@ func (s *Server) refund(a *account, f form) answer {
 	case amount > left || amount <= 0:
 		return problem(http.StatusBadRequest, "", "Refund amount is greater than unrefunded amount on charge")
 	}
-	done := refund{ID: s.newID("re"), AmountCents: amount}
+	done := refund{ID: s.newID("re"), AmountCents: amount, Status: "succeeded"}
+	if p.Method == "pix" {
+		done.Status = "pending" // until EndRefunds
+	}
 	if f.FormValue("refund_application_fee") == "true" {
 		done.FeeCents = p.FeeCents * amount / p.AmountCents
 		if amount == left {
@@ -245,6 +249,32 @@ func (s *Server) refund(a *account, f form) answer {
 	p.Refunds = append(p.Refunds, done)
 	s.notify(p.Account, "charge.refunded", p.chargeBody(true))
 	return answer{http.StatusOK, p.refundBody(done)}
+}
+
+func (s *Server) readRefund(a *account, f form) answer {
+	for _, p := range s.payments {
+		for _, r := range p.Refunds {
+			if p.Account == a.ID && r.ID == f.PathValue("id") {
+				return answer{http.StatusOK, p.refundBody(r)}
+			}
+		}
+	}
+	return problem(http.StatusNotFound, "resource_missing", "No such refund")
+}
+
+// EndRefunds finishes a Pix's pending refunds, as Stripe does some seconds
+// later: "succeeded" or "failed". It says so in two webhooks.
+func (s *Server) EndRefunds(paymentID, status string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.payments[paymentID]
+	for i := range p.Refunds {
+		if p.Refunds[i].Status == "pending" {
+			p.Refunds[i].Status = status
+			s.notify(p.Account, "refund.updated", p.refundBody(p.Refunds[i]))
+			s.notify(p.Account, "charge.refund.updated", p.refundBody(p.Refunds[i]))
+		}
+	}
 }
 
 func (s *Server) disputes(a *account, f form) answer {
