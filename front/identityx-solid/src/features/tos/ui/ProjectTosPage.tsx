@@ -1,11 +1,13 @@
 import { useQuery } from "@trieoh/front-core-solid";
 import { getFieldErrors } from "@trieoh/front-core-solid/effect-schema";
-import { publishProjectLegalDocument } from "@trieoh/identityx-api";
-import type { LegalDocument } from "@trieoh/identityx-api/schemas";
-import { Avatar, Badge, Button, Checkbox, cn, CopyButton, EmptyState, InputLabel, toast } from "@trieoh/ui-solid";
-import { createSignal, For, Show } from "solid-js";
+import { postProjectTos, putProjectTos } from "@trieoh/identityx-api";
+import type { ProjectTos } from "@trieoh/identityx-api/schemas";
+import { Avatar, Badge, Button, cn, CopyButton, EmptyState, toast } from "@trieoh/ui-solid";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import CheckCircle2 from "~icons/lucide/check-circle-2";
+import Eye from "~icons/lucide/eye";
 import FileText from "~icons/lucide/file-text";
+import Pencil from "~icons/lucide/pencil";
 import Save from "~icons/lucide/save";
 import Users from "~icons/lucide/users";
 import { httpMessage } from "@/features/admin/shell/errors";
@@ -14,54 +16,48 @@ import { appQueryClient } from "@/shared/lib/query-client";
 import {
   projectTosAcceptancesQueryOptions,
   projectTosQueryOptions,
-  projectTosStatsQueryOptions,
   tosKeys,
 } from "../api";
 import { tosSchema } from "../model";
 import { TosEditor } from "./TosEditor";
 
-const TOS_DEFAULT = `# Terms of Service
+const TOS_DEFAULT = `<h1>Terms of Service</h1>
+<p>By accessing or using this service, you agree to be bound by these Terms of Service.</p>
 
-By accessing or using this service, you agree to be bound by these Terms of Service.
+<h2>1. Accounts &amp; Security</h2>
+<p>You are responsible for maintaining the confidentiality of your account credentials and for all activity under your account.</p>
 
-## 1. Accounts & Security
+<h2>2. Privacy &amp; Data</h2>
+<p>We process personal data in accordance with applicable data protection laws (including LGPD).</p>
 
-You are responsible for maintaining the confidentiality of your account credentials and for all activity under your account.
+<h2>3. Changes to Terms</h2>
+<p>We may update these terms from time to time. Existing users will be notified 30 days before changes take effect.</p>`;
 
-## 2. Privacy & Data
-
-We process personal data in accordance with applicable data protection laws (including LGPD).
-
-## 3. Changes to Terms
-
-We may update these terms from time to time. Existing users will be notified 30 days before changes take effect.`;
-
-const SOURCE_LABELS: Record<string, string> = {
-  sign_up: "Sign-up",
-  set_password: "First password",
-  signed_in: "Signed in",
-};
+function renderTosPreview(content: string): string {
+  const isHtml = /<[a-z][\s\S]*>/i.test(content);
+  const body = isHtml
+    ? content
+    : content
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+  return `<!doctype html><html><body style="font-family:system-ui,-apple-system,sans-serif;padding:24px;line-height:1.65;color:#18181b;margin:0;font-size:14px;${isHtml ? "" : "white-space:pre-wrap;"}">${body}</body></html>`;
+}
 
 export function ProjectTosPage(props: { projectId: string }) {
   const tosQuery = useQuery(() => projectTosQueryOptions(props.projectId));
-  const statsQuery = useQuery(() => projectTosStatsQueryOptions(props.projectId));
   const acceptancesQuery = useQuery(() => ({
     ...projectTosAcceptancesQueryOptions(props.projectId),
     enabled: Boolean(tosQuery().data),
   }));
 
   const [tab, setTab] = createSignal<"document" | "acceptances">("document");
+  const [viewMode, setViewMode] = createSignal<"edit" | "preview">("edit");
   const [draft, setDraft] = createSignal<{
     projectId: string;
     content: string;
   }>();
-  const [summary, setSummary] = createSignal("");
-  // A revision asks nobody to accept again; a first version is always a major.
-  const [revision, setRevision] = createSignal(false);
-  const [errors, setErrors] = createSignal<{
-    summary?: string;
-    content?: string;
-  }>({});
+  const [contentError, setContentError] = createSignal<string>();
   const [saving, setSaving] = createSignal(false);
 
   const serverTos = () => tosQuery().data ?? null;
@@ -72,52 +68,45 @@ export function ProjectTosPage(props: { projectId: string }) {
   };
   const setContent = (value: string) => {
     setDraft({ projectId: props.projectId, content: value });
-    setErrors({});
-  };
-  const discard = () => {
-    setDraft(undefined);
-    setSummary("");
-    setRevision(false);
-    setErrors({});
+    setContentError(undefined);
   };
   const isDirty = () =>
     !serverTos()
       ? Boolean(content().trim())
       : content() !== serverTos()!.content;
+  const previewHtml = createMemo(() => renderTosPreview(content()));
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (saving()) return;
-    const input = { summary: summary().trim(), content: content().trim() };
-    const parsed = tosSchema.safeParse(input);
+    const parsed = tosSchema.safeParse({ content: content().trim() });
     if (!parsed.success) {
-      setErrors(getFieldErrors<{ summary: string; content: string }>(parsed));
+      const errors = getFieldErrors<{ content: string }>(parsed);
+      setContentError(errors.content ?? "Enter the terms of service content.");
       return;
     }
 
     setSaving(true);
     try {
-      const change = serverTos() && revision() ? "revision" : "major";
-      // The owner confirms how many people a major reaches: the number the
-      // footer shows.
-      const affected_users =
-        change === "major" ? statsQuery().data?.active_users : undefined;
-      const res = await publishProjectLegalDocument(props.projectId, "terms", {
-        ...input,
-        change,
-        affected_users,
-      });
+      const existing = serverTos();
+      const res = existing
+        ? await putProjectTos(props.projectId, { content: content().trim() })
+        : await postProjectTos(props.projectId, { content: content().trim() });
 
       if (res.status === 200) {
-        appQueryClient.setQueryData<LegalDocument | null>(
+        const saved: ProjectTos = res.data;
+        appQueryClient.setQueryData<ProjectTos | null>(
           tosKeys.project(props.projectId),
-          res.data,
+          saved,
         );
-        discard();
-        toast.success(`Terms v${res.data.version} published.`);
+        setDraft(undefined);
+        toast.success(
+          existing
+            ? `Terms updated to v${saved.version}.`
+            : "Terms of service v1 published.",
+        );
       }
     } catch (err) {
-      void statsQuery().refetch();
       toast.error(httpMessage(err) ?? "Failed to publish terms of service.");
     } finally {
       setSaving(false);
@@ -219,7 +208,7 @@ export function ProjectTosPage(props: { projectId: string }) {
                   when={serverTos()}
                   fallback={
                     <span class="font-medium text-foreground">
-                      Draft document (Markdown)
+                      Draft document (plain text or HTML)
                     </span>
                   }
                 >
@@ -236,42 +225,54 @@ export function ProjectTosPage(props: { projectId: string }) {
                         Effective {formatTimestamp(tos().effective_at)}
                       </span>
                       <span class="hidden sm:inline">
-                        · Published {formatTimestamp(tos().published_at)}
+                        · Updated {formatTimestamp(tos().updated_at)}
                       </span>
                     </>
                   )}
                 </Show>
               </div>
+
+              <div class="flex items-center gap-2">
+                <div class="inline-flex rounded-md border border-border bg-card p-0.5">
+                  <button
+                    type="button"
+                    class={cn(
+                      "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
+                      viewMode() === "edit"
+                        ? "bg-accent/15 text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setViewMode("edit")}
+                  >
+                    <Pencil class="size-3" aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    class={cn(
+                      "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors",
+                      viewMode() === "preview"
+                        ? "bg-accent/15 text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => setViewMode("preview")}
+                  >
+                    <Eye class="size-3" aria-hidden="true" />
+                    Preview
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* What changed, and the text */}
-            <div class="flex flex-col gap-4 p-4 sm:p-5">
-              <InputLabel
-                label="What changed"
-                placeholder="First version."
-                value={summary()}
-                onInput={(e) => setSummary(e.currentTarget.value)}
-                error={errors().summary}
-                disabled={saving()}
-              />
-              <Show when={serverTos()}>
-                <Checkbox
-                  variant="plain"
-                  size="sm"
-                  checked={revision()}
-                  onChange={setRevision}
-                  disabled={saving()}
-                  label="Small fix"
-                  description="It applies at once, and nobody is emailed or has to accept again."
-                />
-              </Show>
-              <div>
+            {/* Editor and Preview */}
+            <div class="p-4 sm:p-5">
+              <div class={viewMode() === "edit" ? "block" : "hidden"}>
                 <TosEditor
                   value={content()}
                   onChange={setContent}
                   disabled={saving()}
                 />
-                <Show when={errors().content}>
+                <Show when={contentError()}>
                   {(err) => (
                     <p class="mt-1.5 text-xs text-destructive" role="alert">
                       {err()}
@@ -279,14 +280,32 @@ export function ProjectTosPage(props: { projectId: string }) {
                   )}
                 </Show>
               </div>
+              <div class={viewMode() === "preview" ? "block" : "hidden"}>
+                <Show
+                  when={content().trim()}
+                  fallback={
+                    <EmptyState
+                      variant="inline"
+                      class="h-95 justify-center"
+                      title="Nothing to preview yet."
+                    />
+                  }
+                >
+                  <iframe
+                    title="Terms of service preview"
+                    sandbox=""
+                    srcdoc={previewHtml()}
+                    class="h-95 w-full rounded-lg border border-border bg-white"
+                  />
+                </Show>
+              </div>
             </div>
 
             {/* Footer */}
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/30 px-4 py-3 sm:px-5">
               <p class="text-xs text-muted-foreground">
-                {serverTos() && revision()
-                  ? "A small fix applies at once."
-                  : `Publishing emails a change notice to your project's ${statsQuery().data?.active_users ?? 0} active users and takes effect in 30 days. Only the project's owner can do it.`}
+                Publishing emails existing human users a change notice and takes
+                effect in 30 days.
               </p>
               <div class="flex shrink-0 items-center gap-2">
                 <Show when={isDirty()}>
@@ -295,7 +314,10 @@ export function ProjectTosPage(props: { projectId: string }) {
                     variant="outline"
                     size="sm"
                     disabled={saving()}
-                    onClick={discard}
+                    onClick={() => {
+                      setDraft(undefined);
+                      setContentError(undefined);
+                    }}
                   >
                     Discard
                   </Button>
@@ -306,7 +328,9 @@ export function ProjectTosPage(props: { projectId: string }) {
                   disabled={!isDirty() || saving()}
                 >
                   <Save class="size-3.5" aria-hidden="true" />
-                  {saving() ? "Publishing..." : "Publish"}
+                  {saving()
+                    ? "Publishing..."
+                    : `Publish v${(serverTos()?.version ?? 0) + 1}`}
                 </Button>
               </div>
             </div>
@@ -362,11 +386,19 @@ export function ProjectTosPage(props: { projectId: string }) {
                           </div>
                         </div>
                         <div class="pl-11 sm:pl-0">
-                          <Badge variant="muted">v{item.version}</Badge>
+                          <Badge variant="muted">v{item.tos_version}</Badge>
                         </div>
                         <div class="pl-11 sm:pl-0">
-                          <Badge variant="success">
-                            {SOURCE_LABELS[item.source] ?? item.source}
+                          <Badge
+                            variant={
+                              item.source === "clickwrap"
+                                ? "success"
+                                : "outline"
+                            }
+                          >
+                            {item.source === "clickwrap"
+                              ? "Clickwrap"
+                              : "Continued use"}
                           </Badge>
                         </div>
                         <span class="pl-11 text-xs text-muted-foreground sm:pl-0">
