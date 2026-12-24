@@ -52,6 +52,12 @@ SET
     fee_bps = @fee_bps
 WHERE id = @id;
 
+-- name: SetWalletDefaultDeadline :one
+UPDATE wallets
+SET default_deadline_minutes = @default_deadline_minutes
+WHERE id = @id
+RETURNING *;
+
 -- name: BindCollector :execrows
 -- No row when the wallet has another collector.
 UPDATE wallets

@@ -7,6 +7,7 @@ package jobs
 import (
 	"time"
 
+	"payssage/internal/features/intents"
 	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
 	"payssage/internal/seal"
@@ -22,6 +23,7 @@ type Deps struct {
 	Events     ports.WebhookEventRepo
 	Endpoints  ports.WebhookEndpointRepo
 	Intents    ports.IntentRepo
+	Payments   *intents.Operations
 	Sellers    ports.SellerRepo
 	Vault      *seal.Vault
 	HTTPClient *resty.Client
@@ -35,6 +37,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries).Work)
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
 	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.Vault).Work)
+	libjobs.Register(reg, d.Payments.Check)
 	return reg
 }
 

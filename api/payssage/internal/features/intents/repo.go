@@ -35,6 +35,10 @@ func mapIntent(src sqlc.Intent) models.Intent {
 	}
 
 	return models.Intent{
+		ExpiresAt:        src.ExpiresAt,
+		PaidAt:           src.PaidAt,
+		Late:             src.PaidAt != nil && src.ExpiresAt != nil && src.PaidAt.After(*src.ExpiresAt),
+		CheckAt:          src.CheckAt,
 		ID:               src.ID,
 		WalletID:         src.WalletID,
 		SellerID:         src.SellerID,
@@ -81,6 +85,8 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.I
 		ExternalGroup: toCreate.ExternalGroup,
 		FeeBps:        toCreate.FeeBps,
 		FeeCents:      toCreate.FeeCents,
+		ExpiresAt:     toCreate.ExpiresAt,
+		CheckAt:       toCreate.CheckAt,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
@@ -144,6 +150,7 @@ func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.I
 		ProviderData:     toUpdate.ProviderData,
 		FeeReceivedCents: toUpdate.FeeReceivedCents,
 		FeeRefundedCents: toUpdate.FeeRefundedCents,
+		PaidAt:           toUpdate.PaidAt,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }

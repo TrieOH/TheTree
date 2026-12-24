@@ -16,7 +16,7 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 )
 
-func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (*models.WebhookParseResult, error) {
+func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (*models.Intent, error) {
 	var envelope struct {
 		Type   string      `json:"type"`
 		Action string      `json:"action"`
@@ -60,28 +60,77 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		return nil, fmt.Errorf("persist updated intent: %w", err)
 	}
 
-	return &models.WebhookParseResult{
-		WalletID:     updatedIntent.WalletID,
-		IntentID:     updatedIntent.ID,
-		ExternalID:   envelope.Data.ID,
-		EventType:    "payment." + string(updatedIntent.Status),
-		StatusDetail: (*string)(updatedIntent.StatusDetail),
-	}, nil
+	return updatedIntent, nil
 }
 
-func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent, paymentID string) (*mpPaymentResponse, error) {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
-	if err != nil {
-		return nil, fmt.Errorf("resolve seller: %w", err)
+// Refresh reads the intent's payment again. One whose answer was lost has no
+// payment ID yet, and is found by its reference, the intent ID.
+func (p *Provider) Refresh(ctx context.Context, intent *models.Intent) error {
+	paymentID := intent.TransactionID()
+	if paymentID == "" {
+		found, err := p.searchPayment(ctx, intent)
+		if err != nil {
+			return err
+		}
+		return p.apply(intent, found)
 	}
-	accessToken, err := p.sellerAccessToken(ctx, seller)
+	resp, err := p.fetchIntentPayment(ctx, intent, paymentID)
+	if err != nil {
+		return err
+	}
+	return p.apply(intent, resp)
+}
+
+func (p *Provider) searchPayment(ctx context.Context, intent *models.Intent) (*mpPaymentResponse, error) {
+	accessToken, err := p.intentToken(ctx, intent)
 	if err != nil {
 		return nil, err
 	}
-	if accessToken == "" {
-		return nil, &errs.WebhookSellerTokenMissingError{SellerID: seller.ID, IntentID: intent.ID}
+	var found struct {
+		Results []mpPaymentResponse `json:"results"`
+	}
+	var mpErr map[string]any
+	resp, err := p.httpClient.R().
+		SetContext(ctx).
+		SetHeader("Authorization", "Bearer "+accessToken).
+		SetQueryParam("external_reference", intent.ID.String()).
+		SetResult(&found).
+		SetResultError(&mpErr).
+		Get(p.cfg.MpAPIURL + "/v1/payments/search")
+	if err != nil {
+		return nil, fmt.Errorf("%w: mercadopago search payment request: %w", errs.ErrProviderRequestFailed, err)
+	}
+	if resp.IsStatusFailure() {
+		return nil, mapMPError(ctx, "search payment", resp.StatusCode(), resp.ResultError(), slog.String("intent_id", intent.ID.String()))
+	}
+	if len(found.Results) == 0 {
+		return nil, errs.ErrNoPaymentAtProvider
+	}
+	return &found.Results[0], nil
+}
+
+func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent, paymentID string) (*mpPaymentResponse, error) {
+	accessToken, err := p.intentToken(ctx, intent)
+	if err != nil {
+		return nil, err
 	}
 	return p.fetchPayment(ctx, accessToken, paymentID, slog.String("intent_id", intent.ID.String()))
+}
+
+// intentToken is the access token of the intent's seller.
+func (p *Provider) intentToken(ctx context.Context, intent *models.Intent) (string, error) {
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+	if err != nil {
+		return "", fmt.Errorf("resolve seller: %w", err)
+	}
+	accessToken, err := p.sellerAccessToken(ctx, seller)
+	if err != nil {
+		return "", err
+	}
+	if accessToken == "" {
+		return "", &errs.WebhookSellerTokenMissingError{SellerID: seller.ID, IntentID: intent.ID}
+	}
+	return accessToken, nil
 }
 
 // resolveByReference finds the intent of a payment that no intent knows yet:

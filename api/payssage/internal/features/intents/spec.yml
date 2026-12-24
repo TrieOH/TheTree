@@ -167,7 +167,7 @@ paths:
                   last_name: Doe
               metadata:
                 order_id: "1234"
-      x-problems: [external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [deadline-in-the-past, external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '201':
           description: Intent created
@@ -387,6 +387,16 @@ components:
         external_group:
           type: string
           description: Your own grouping key. Left out when the checkout had none.
+        expires_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: The payment's deadline. When it passes, Payssage cancels the payment at the provider.
+        paid_at:
+          type: [ string, "null" ]
+          format: date-time
+        late:
+          type: boolean
+          description: The payment got through after its deadline. Keep it or refund it - Payssage never refunds by itself.
         fee_bps:
           type: [ integer, "null" ]
           description: The wallet's fee when the payment was made. Null on payments from before it was recorded.
@@ -439,6 +449,13 @@ components:
         metadata:
           type: [ object, "null" ]
           additionalProperties: true
+        expires_at:
+          type: string
+          format: date-time
+          description: |
+            When the payment must be done by. Payssage then cancels it at
+            the provider, whatever the payment method. Left out, it's the
+            wallet's default deadline, or 30 minutes for a Pix.
         external_id:
           x-oapi-codegen-extra-tags:
             validate: "omitempty,max=200"
@@ -550,6 +567,15 @@ components:
         description: "Seller does not belong to wallet."
         error: ErrSellerNotInWallet
         detail: "that seller isn't connected to this wallet; use one of the wallet's sellers, or connect this one to it first"
+
+    DeadlineInThePast:
+      x-problem:
+        slug: deadline-in-the-past
+        status: 400
+        title: Deadline In The Past
+        description: "The payment's deadline has already passed."
+        error: ErrDeadlineInThePast
+        detail: "expires_at has already passed; send a time in the future"
 
     ExternalIDInUse:
       x-problem:

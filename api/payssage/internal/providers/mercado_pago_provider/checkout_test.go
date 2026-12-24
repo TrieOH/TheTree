@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 	"uuid"
 
@@ -132,8 +133,10 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
 func TestCheckout_PixPinsShape(t *testing.T) {
 	walletID := uuid.New()
 	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
+	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
+	intent.ExpiresAt = new(time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC))
 
-	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), json.RawMessage(pixCheckoutData))
+	err := p.Checkout(context.Background(), intent, json.RawMessage(pixCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -153,8 +156,8 @@ func TestCheckout_PixPinsShape(t *testing.T) {
 			t.Errorf("pix request must not carry %q", key)
 		}
 	}
-	if _, ok := body["date_of_expiration"]; !ok {
-		t.Error("pix request missing date_of_expiration")
+	if got := body["date_of_expiration"]; got != "2026-12-23T17:00:00.000-03:00" {
+		t.Errorf("date_of_expiration = %v, want the intent's deadline", got)
 	}
 }
 

@@ -59,8 +59,10 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 	}
 
 	if isPix {
-		loc := time.FixedZone("BRT", -3*60*60)
-		body["date_of_expiration"] = time.Now().In(loc).Add(30 * time.Minute).Format("2006-01-02T15:04:05.000-07:00")
+		if intent.ExpiresAt != nil {
+			loc := time.FixedZone("BRT", -3*60*60)
+			body["date_of_expiration"] = intent.ExpiresAt.In(loc).Format("2006-01-02T15:04:05.000-07:00")
+		}
 	} else {
 		body["installments"] = checkoutData.Installments
 		body["token"] = checkoutData.Token

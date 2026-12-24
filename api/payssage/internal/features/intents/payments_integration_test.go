@@ -22,6 +22,7 @@ import (
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
 )
 
@@ -83,12 +84,18 @@ func newPayments(t *testing.T) *payments {
 		Sellers:    sellers.NewRepo(q),
 		Authz:      authz.New(orgsRepo, walletsRepo),
 		Tx:         database.NewPGXTxRunner(pool),
+		Jobs:       noJobs{},
 		Registry: providers.PaymentProviders{
 			Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: p.provider},
 		},
 	})
 	return p
 }
+
+// noJobs drops the checks a checkout queues: these tests are about its answer.
+type noJobs struct{ libjobs.DelayedEnqueuer }
+
+func (noJobs) EnqueueAfter(context.Context, libjobs.Job, time.Duration) error { return nil }
 
 func (p *payments) saved(t *testing.T, status models.IntentStatus, providerData string) *models.Intent {
 	t.Helper()

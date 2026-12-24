@@ -63,8 +63,8 @@ func TestParse_FindsIntentByExternalReference(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if res.IntentID != intent.ID || res.EventType != "payment.succeeded" {
-		t.Fatalf("got intent %s event %s", res.IntentID, res.EventType)
+	if res.ID != intent.ID || res.Status != models.IntentStatusSucceeded {
+		t.Fatalf("got intent %s, %s", res.ID, res.Status)
 	}
 	if len(saved.Values()) != 1 {
 		t.Fatalf("want the intent saved once, got %d saves", len(saved.Values()))

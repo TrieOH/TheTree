@@ -81,7 +81,8 @@ info:
     `event_id` is the same when an event is sent again, so keep it to
     skip repeats. `order_id` is the `external_id` of your checkout, or
     null. `sandbox` is always there: when it is `true` no money moved, so
-    don't hand anything out.
+    don't hand anything out. `late` is only there, as `true`, when the
+    payment got through after its deadline: keep it or refund it.
 
     Verify the signature before trusting the payload. Deliveries are
     retried up to **5 attempts** (any 2xx counts as success; request

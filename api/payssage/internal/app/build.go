@@ -8,6 +8,7 @@ import (
 
 	"payssage/internal/authz"
 	"payssage/internal/config"
+	"payssage/internal/events"
 	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/intents"
@@ -90,11 +91,19 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Webhooks: map[providers.AvailableProviders]ports.WebhookProvider{providers.MercadoPagoProvider: mp},
 	}
 
+	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
+	payments := intents.New(intents.Deps{
+		Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
+		Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
+		Tx: d.Tx, Events: emitter, Jobs: d.Jobs,
+	})
+
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
 		Deliveries: deliveriesRepo,
 		Events:     eventsRepo,
 		Endpoints:  endpointsRepo,
 		Intents:    intentsRepo,
+		Payments:   payments,
 		Sellers:    sellersRepo,
 		Vault:      vault,
 		HTTPClient: trusted.NewClient(httpTimeout),
@@ -105,11 +114,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		collectors.NewHandlers(collectors.New(collectors.Deps{
 			Collectors: collectorsRepo, Orgs: orgsRepo, Authz: az,
 		})),
-		intents.NewHandlers(intents.New(intents.Deps{
-			Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
-			Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
-			Tx: d.Tx,
-		})),
+		intents.NewHandlers(payments),
 		oauth.NewHandlers(oauth.New(oauth.Deps{
 			Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
 			Sellers: sellersRepo, Authz: az, Registry: registry, Vault: vault,
@@ -133,10 +138,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 			Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 		})),
-		webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-			Jobs: d.Jobs, Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo,
-			Authz: az, Registry: registry, Tx: d.Tx,
-		})),
+		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Events: emitter, Registry: registry})),
 	)
 
 	auth, err := resolve(d.IDX.Auth)

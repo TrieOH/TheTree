@@ -11,8 +11,8 @@ type WebhookProvider interface {
 	// called before Parse.
 	VerifySignature(ctx context.Context, r *http.Request, rawBody []byte) error
 
-	// Parse resolves an already-verified webhook into a normalized event.
+	// Parse finds the payment an already-verified webhook is about.
 	// Providers with thin payloads (like MercadoPago) fetch full state from the
 	// provider API and persist the updated Intent before returning.
-	Parse(ctx context.Context, r *http.Request, rawBody []byte) (*models.WebhookParseResult, error)
+	Parse(ctx context.Context, r *http.Request, rawBody []byte) (*models.Intent, error)
 }

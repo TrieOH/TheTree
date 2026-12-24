@@ -1,6 +1,6 @@
 -- name: CreateIntent :one
-INSERT INTO intents (id, wallet_id, seller_id, collector_id, amount_cents, currency, sandbox, provider, status, status_detail, provider_data, metadata, external_id, external_group, fee_bps, fee_cents)
-VALUES (@id, @wallet_id, @seller_id, @collector_id, @amount_cents, @currency, @sandbox, @provider, @status, @status_detail, @provider_data, @metadata, @external_id, @external_group, @fee_bps, @fee_cents)
+INSERT INTO intents (id, wallet_id, seller_id, collector_id, amount_cents, currency, sandbox, provider, status, status_detail, provider_data, metadata, external_id, external_group, fee_bps, fee_cents, expires_at, check_at)
+VALUES (@id, @wallet_id, @seller_id, @collector_id, @amount_cents, @currency, @sandbox, @provider, @status, @status_detail, @provider_data, @metadata, @external_id, @external_group, @fee_bps, @fee_cents, @expires_at, @check_at)
 RETURNING *;
 
 -- name: GetIntentByID :one
@@ -60,6 +60,7 @@ ORDER BY i.created_at DESC;
 UPDATE intents
 SET status = CASE WHEN old.stale THEN intents.status ELSE @status END,
     status_detail = CASE WHEN old.stale THEN intents.status_detail ELSE @status_detail END,
+    paid_at = COALESCE(paid_at, @paid_at),
     fee_received_cents = COALESCE(@fee_received_cents, fee_received_cents),
     fee_refunded_cents = GREATEST(@fee_refunded_cents, fee_refunded_cents),
     provider_data = CASE

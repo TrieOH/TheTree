@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 
 	"payssage/models"
 )
@@ -16,6 +17,7 @@ type mpPaymentResponse struct {
 	ID                 int64           `json:"id"`
 	Status             string          `json:"status"`
 	StatusDetail       string          `json:"status_detail"`
+	DateApproved       *time.Time      `json:"date_approved"`
 	ExternalReference  string          `json:"external_reference"`
 	PaymentMethodID    string          `json:"payment_method_id"`
 	FeeDetails         json.RawMessage `json:"fee_details"`
@@ -82,6 +84,7 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 	}
 
 	intent.ProviderData = raw
+	intent.PaidAt = resp.DateApproved
 	intent.Status = p.NormalizeStatus(resp.Status)
 	intent.StatusDetail = p.MapStatusDetail(resp.StatusDetail)
 	if intent.Status == models.IntentStatusSucceeded || intent.Status == models.IntentStatusRefunded {

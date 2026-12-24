@@ -29,14 +29,15 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 
 func mapWallet(src sqlc.Wallet) models.Wallet {
 	return models.Wallet{
-		ID:             src.ID,
-		OwnerID:        src.OwnerID,
-		OrganizationID: src.OrganizationID,
-		Name:           src.Name,
-		Sandbox:        src.Sandbox,
-		FeeBps:         src.FeeBps,
-		CollectorID:    src.CollectorID,
-		CreatedAt:      src.CreatedAt,
+		ID:                     src.ID,
+		OwnerID:                src.OwnerID,
+		OrganizationID:         src.OrganizationID,
+		Name:                   src.Name,
+		Sandbox:                src.Sandbox,
+		FeeBps:                 src.FeeBps,
+		CollectorID:            src.CollectorID,
+		CreatedAt:              src.CreatedAt,
+		DefaultDeadlineMinutes: src.DefaultDeadlineMinutes,
 	}
 }
 
@@ -97,6 +98,11 @@ func (repo *Repo) List(ctx context.Context, ownerID uuid.UUID) ([]models.Wallet,
 func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wallet, error) {
 	sqlcWallets, err := repo.db(ctx).ListOrgWallets(ctx, &orgID)
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)
+}
+
+func (repo *Repo) SetDefaultDeadline(ctx context.Context, walletID uuid.UUID, minutes *int) (*models.Wallet, error) {
+	sqlcWallet, err := repo.db(ctx).SetWalletDefaultDeadline(ctx, sqlc.SetWalletDefaultDeadlineParams{ID: walletID, DefaultDeadlineMinutes: minutes})
+	return database.One(sqlcWallet, err, repo.dbe, mapWallet)
 }
 
 func (repo *Repo) SetFeeBPS(ctx context.Context, walletID uuid.UUID, feeBPS int) error {

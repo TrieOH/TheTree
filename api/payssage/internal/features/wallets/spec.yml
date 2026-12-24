@@ -131,6 +131,36 @@ paths:
         '204':
           description: Sandbox state updated
 
+  /wallets/{wallet_id}/settings:
+    patch:
+      tags: [wallets]
+      operationId: updateWalletSettings
+      summary: Change a wallet's settings
+      description: |
+        Changes only the settings the request carries, and returns the
+        wallet. The actor must own the wallet or be an admin of its
+        organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWalletSettingsRequest'
+            example:
+              default_deadline_minutes: 10
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The wallet with its new settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+
   /wallets/{wallet_id}/collector:
     post:
       tags: [wallets]
@@ -219,6 +249,9 @@ components:
         collector_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
           description: Bound collector, if any.
+        default_deadline_minutes:
+          type: [ integer, "null" ]
+          description: The deadline of payments that don't bring their own, in minutes. Null means none.
         created_at:
           type: string
           format: date-time
@@ -234,6 +267,18 @@ components:
           type: string
         organization_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+
+    UpdateWalletSettingsRequest:
+      type: object
+      description: Request body for changing settings. What's left out stays as it is.
+      properties:
+        default_deadline_minutes:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=0,max=43200"
+          type: integer
+          description: |
+            The deadline of payments that don't bring their own, in
+            minutes, up to 30 days. 0 turns it off.
 
     SetFeeBPSRequest:
       type: object

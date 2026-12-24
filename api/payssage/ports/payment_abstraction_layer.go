@@ -14,6 +14,11 @@ type PaymentAbstractionLayer interface {
 	// intent's ProviderData, Status, and StatusDetail on success.
 	Checkout(ctx context.Context, intent *models.Intent, checkoutData json.RawMessage) error
 
+	// Refresh reads the intent's payment at the provider and updates intent
+	// with it. It finds a payment whose answer was lost too, and answers
+	// errs.ErrNoPaymentAtProvider when there is none.
+	Refresh(ctx context.Context, intent *models.Intent) error
+
 	// CancelPendingPayment cancels a still-pending payment for intent and
 	// updates intent's ProviderData, Status, and StatusDetail on success.
 	CancelPendingPayment(ctx context.Context, intent *models.Intent) error

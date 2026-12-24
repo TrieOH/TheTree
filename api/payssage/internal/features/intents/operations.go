@@ -8,12 +8,15 @@ import (
 	"log/slog"
 	"payssage/errs"
 	"payssage/internal/authz"
+	"payssage/internal/events"
 	"payssage/internal/providers"
 	"payssage/models"
 	"payssage/ports"
+	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -29,6 +32,8 @@ type Deps struct {
 	Registry   providers.PaymentProviders
 	TestMode   bool
 	Tx         database.TxRunner
+	Events     *events.Emitter
+	Jobs       libjobs.DelayedEnqueuer
 }
 
 type Operations struct{ Deps }
@@ -53,13 +58,9 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 		return nil, &errs.IntentStatusError{Action: "cancelled", IntentStatus: string(intent.Status)}
 	}
 
-	providerEnum, err := providers.FromString(ctx, intent.Provider)
+	provider, err := o.provider(ctx, intent)
 	if err != nil {
 		return nil, err
-	}
-	provider, ok := o.Registry.Payments[providerEnum]
-	if !ok {
-		return nil, errs.ErrProviderNotImplemented
 	}
 
 	err = provider.CancelPendingPayment(ctx, intent)
@@ -76,8 +77,26 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 	if err != nil {
 		return nil, err
 	}
-
+	err = o.Events.Payment(ctx, updated, nil)
+	if err != nil {
+		// It is cancelled all the same, and the provider's webhook sends the
+		// event too.
+		telemetry.Log().ErrorContext(ctx, "cancelled but the app wasn't told",
+			slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
+	}
 	return updated, nil
+}
+
+func (o *Operations) provider(ctx context.Context, intent *models.Intent) (ports.PaymentAbstractionLayer, error) { //nolint:ireturn // the registry's
+	name, err := providers.FromString(ctx, intent.Provider)
+	if err != nil {
+		return nil, err
+	}
+	provider, ok := o.Registry.Payments[name]
+	if !ok {
+		return nil, errs.ErrProviderNotImplemented
+	}
+	return provider, nil
 }
 
 func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
@@ -99,6 +118,7 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 		AmountCents:   req.AmountCents,
 		CheckoutData:  checkoutData,
 		Metadata:      &metadata,
+		ExpiresAt:     req.ExpiresAt,
 		ExternalID:    req.ExternalID,
 		ExternalGroup: req.ExternalGroup,
 	})
@@ -144,6 +164,11 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, errs.ErrProviderNotImplemented
 	}
 
+	expiresAt, err := deadline(wallet, payload)
+	if err != nil {
+		return nil, err
+	}
+
 	intent, reused, err := o.openIntent(ctx, models.Intent{
 		ID:            uuid.NewV7(),
 		WalletID:      wallet.ID,
@@ -160,12 +185,17 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		ExternalGroup: payload.ExternalGroup,
 		FeeBps:        &wallet.FeeBps,
 		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
+		ExpiresAt:     expiresAt,
+		CheckAt:       expiresAt,
 	})
 	if err != nil {
 		return nil, err
 	}
-	if reused && !awaitsProvider(intent) {
+	if reused && (!awaitsProvider(intent) || intent.Expired(time.Now())) {
 		return intent, nil
+	}
+	if !reused {
+		o.checkLater(ctx, intent)
 	}
 
 	err = provider.Checkout(ctx, intent, payload.CheckoutData)
@@ -242,11 +272,7 @@ func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *m
 // safe, because the provider's idempotency key is the intent's id: a payment
 // it already made is answered again, not made twice.
 func awaitsProvider(intent *models.Intent) bool {
-	var data struct {
-		TransactionID string `json:"transaction_id"`
-	}
-	_ = json.Unmarshal(intent.ProviderData, &data)
-	return intent.Status == models.IntentStatusPending && data.TransactionID == ""
+	return intent.Status == models.IntentStatusPending && intent.TransactionID() == ""
 }
 
 // failCheckout marks a saved intent failed when its checkout surely created
@@ -399,13 +425,9 @@ func (o *Operations) refund(ctx context.Context, intent *models.Intent) (*models
 		return nil, &errs.IntentStatusError{Action: "refunded", IntentStatus: string(intent.Status)}
 	}
 
-	providerEnum, err := providers.FromString(ctx, intent.Provider)
+	provider, err := o.provider(ctx, intent)
 	if err != nil {
 		return nil, err
-	}
-	provider, ok := o.Registry.Payments[providerEnum]
-	if !ok {
-		return nil, errs.ErrProviderNotImplemented
 	}
 
 	refund, err := provider.Refund(ctx, intent)

@@ -26,12 +26,33 @@ type Intent struct {
 	// FeeBps and FeeCents are the wallet's cut when the payment was made.
 	// FeeReceivedCents is what the provider really paid us of it, nil until
 	// it says, and FeeRefundedCents what went back with refunds.
-	FeeBps           *int      `json:"fee_bps"`
-	FeeCents         int64     `json:"fee_cents"`
-	FeeReceivedCents *int64    `json:"fee_received_cents"`
-	FeeRefundedCents int64     `json:"fee_refunded_cents"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	FeeBps           *int   `json:"fee_bps"`
+	FeeCents         int64  `json:"fee_cents"`
+	FeeReceivedCents *int64 `json:"fee_received_cents"`
+	FeeRefundedCents int64  `json:"fee_refunded_cents"`
+	// ExpiresAt is the deadline. At it, Payssage cancels the payment at the
+	// provider. Late is a payment that still got through after it.
+	ExpiresAt *time.Time `json:"expires_at"`
+	PaidAt    *time.Time `json:"paid_at"`
+	Late      bool       `json:"late"`
+	CheckAt   *time.Time `json:"-"` // when Payssage looks at it again
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// Expired reports whether the payment's deadline has passed.
+func (i *Intent) Expired(now time.Time) bool {
+	return i.ExpiresAt != nil && !now.Before(*i.ExpiresAt)
+}
+
+// TransactionID is the provider's ID of the payment, or "" while the
+// provider hasn't answered with one.
+func (i *Intent) TransactionID() string {
+	var data struct {
+		TransactionID string `json:"transaction_id"`
+	}
+	_ = json.Unmarshal(i.ProviderData, &data)
+	return data.TransactionID
 }
 
 type IntentStatus string
@@ -71,6 +92,7 @@ type CreateIntentInput struct {
 	Currency      string
 	AmountCents   int64
 	CheckoutData  json.RawMessage
+	ExpiresAt     *time.Time
 	Metadata      *json.RawMessage
 	ExternalID    *string
 	ExternalGroup *string
@@ -83,6 +105,7 @@ type CheckoutRequest struct {
 	AmountCents          int64
 	CheckoutProviderData *map[string]any
 	Metadata             *map[string]any
+	ExpiresAt            *time.Time
 	ExternalID           *string
 	ExternalGroup        *string
 }

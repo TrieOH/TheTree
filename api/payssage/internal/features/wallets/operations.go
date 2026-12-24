@@ -179,6 +179,22 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 	return o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
 }
 
+// UpdateWalletSettings changes the settings the request carries.
+func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.UpdateWalletSettingsInput) (*models.Wallet, error) {
+	_, err := o.Authz.Wallet(ctx, payload.WalletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	if payload.DefaultDeadlineMinutes == nil {
+		return o.Wallets.GetByID(ctx, payload.WalletID)
+	}
+	minutes := payload.DefaultDeadlineMinutes
+	if *minutes == 0 {
+		minutes = nil
+	}
+	return o.Wallets.SetDefaultDeadline(ctx, payload.WalletID, minutes)
+}
+
 func (o *Operations) UnbindCollector(ctx context.Context, walletID uuid.UUID) error {
 	ident, err := idx.RequireIdentity(ctx)
 	if err != nil {

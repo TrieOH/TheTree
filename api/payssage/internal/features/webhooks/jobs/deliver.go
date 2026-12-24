@@ -64,6 +64,7 @@ func NewDeliverWebhookWorker(
 // EventID is the same on every try and every endpoint, so an app can skip
 // repeats. OrderID is the app's own ID for the payment. Sandbox is always
 // sent: true means no money moved, so the app must not hand anything out.
+// Late is a payment that got through after its deadline.
 // `payload` carries the raw provider event payload. The signature covers the
 // envelope bytes, not the inner payload. `status_detail` is the normalized
 // outcome detail (models.IntentStatusDetail, e.g. "high_risk") when the
@@ -73,6 +74,7 @@ type webhookEnvelope struct {
 	IntentID     uuid.UUID       `json:"intent_id"`
 	OrderID      *string         `json:"order_id"`
 	Sandbox      bool            `json:"sandbox"`
+	Late         bool            `json:"late,omitempty"`
 	WalletID     uuid.UUID       `json:"wallet_id"`
 	Provider     string          `json:"provider"`
 	ExternalID   string          `json:"external_id"`
@@ -87,6 +89,7 @@ func buildEnvelope(event *models.WebhookEvent, intent *models.Intent) ([]byte, e
 		IntentID:     event.IntentID,
 		OrderID:      intent.ExternalID,
 		Sandbox:      intent.Sandbox,
+		Late:         intent.Late,
 		WalletID:     event.WalletID,
 		Provider:     event.Provider,
 		ExternalID:   event.ExternalID,

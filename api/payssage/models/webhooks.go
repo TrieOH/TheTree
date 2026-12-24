@@ -49,18 +49,6 @@ type WebhookDelivery struct {
 	UpdatedAt       *time.Time            `json:"updated_at"`
 }
 
-// WebhookParseResult carries the normalized event returned by a webhook
-// provider: EventType is normalized (e.g. "payment.succeeded"), ExternalID is
-// the provider's event/resource ID used to deduplicate webhook_events, and
-// StatusDetail is a normalized IntentStatusDetail when applicable.
-type WebhookParseResult struct {
-	WalletID     uuid.UUID
-	IntentID     uuid.UUID
-	EventType    string
-	ExternalID   string
-	StatusDetail *string
-}
-
 type ReceiveWebhookInput struct {
 	Provider string
 	Request  *http.Request

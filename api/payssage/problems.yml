@@ -12,6 +12,14 @@ components:
         error: ErrNotResourceOwner
         detail: "this resource belongs to someone else's personal account, and only its owner may change it"
 
+    NoPaymentAtProvider:
+      x-problem:
+        slug: no-payment-at-provider
+        status: 409
+        title: No Payment At Provider
+        description: "The provider has no payment for this intent."
+        error: ErrNoPaymentAtProvider
+        detail: "the payment provider has no payment for this intent, so nothing was charged"
     ProviderRequestFailed:
       x-problem:
         slug: provider-request-failed
@@ -360,6 +368,9 @@ x-shared-errors:
     ErrNegativeFee:
       detail: "fee (bps) must be non-negative"
       constraints: [chk_wallets_fee_bps]
+    ErrInvalidDefaultDeadline:
+      detail: "the default deadline must be at least one minute"
+      constraints: [chk_wallets_default_deadline]
     ErrInvalidDeliveryStatus:
       detail: "webhook delivery status must be one of: pending, delivered, failed"
       constraints: [chk_webhook_deliveries_status]

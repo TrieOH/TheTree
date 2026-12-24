@@ -13,7 +13,10 @@ type Wallet struct {
 	Sandbox        bool       `json:"sandbox"`
 	FeeBps         int        `json:"fee_bps"`
 	CollectorID    *uuid.UUID `json:"collector_id"`
-	CreatedAt      time.Time  `json:"created_at"`
+	// DefaultDeadlineMinutes is the deadline of payments that don't bring
+	// their own. Nil means none.
+	DefaultDeadlineMinutes *int      `json:"default_deadline_minutes"`
+	CreatedAt              time.Time `json:"created_at"`
 }
 
 func (w *Wallet) OwnedBy(id uuid.UUID) bool {
@@ -23,6 +26,12 @@ func (w *Wallet) OwnedBy(id uuid.UUID) bool {
 type CreateWalletInput struct {
 	Name           string     `json:"name"`
 	OrganizationID *uuid.UUID `json:"organization_id"`
+}
+
+// UpdateWalletSettingsInput changes only the settings that are set.
+type UpdateWalletSettingsInput struct {
+	WalletID               uuid.UUID
+	DefaultDeadlineMinutes *int // 0 turns it off
 }
 
 type SetFeeBPSInput struct {
