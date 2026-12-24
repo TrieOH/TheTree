@@ -3,130 +3,69 @@ package badges_test
 import (
 	"context"
 	"testing"
-	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
-	libjobs "github.com/TrieOH/ts/kit/jobs"
-
-	"univents/internal/authz"
-	badges "univents/internal/features/badges"
+	"univents/internal/sqlc"
+	"univents/internal/testseed"
 	"univents/models"
-	"univents/ports"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
-// newOps builds a badges Operations with mocked ports. The caller wires the
-// behaviors it cares about; un-mocked methods return zero values. jobs may be
-// nil: a Jobs mock that accepts every job is used instead.
-func newOps(
-	t *testing.T, ctrl *matchers.MockController,
-	templates ports.BadgeTemplateRepo,
-	emissions ports.BadgeEmissionRepo,
-	registrations ports.RegistrationRepo,
-	editions ports.EditionRepo,
-	events ports.EventRepo,
-	jobs badges.Jobs,
-) *badges.Operations {
+// template creates a badge template of an edition: the default one, unless an
+// edit narrows its scope.
+func template(t *testing.T, w *testseed.World, edition *models.Edition, name string, edits ...func(*sqlc.CreateBadgeTemplateParams)) *models.BadgeTemplate {
 	t.Helper()
-	return newOpsWithDeps(t, templates, emissions, registrations, editions, events, actorsWith(t), jobs, mock.Mock[ports.EventRepo](ctrl))
-}
-
-// newOpsWithAuthz is newOps with control over the event repo used by authz
-// (stub GetRole to a role that passes feature checks).
-func newOpsWithAuthz(
-	t *testing.T,
-	templates ports.BadgeTemplateRepo,
-	emissions ports.BadgeEmissionRepo,
-	editions ports.EditionRepo,
-	authzEvents ports.EventRepo,
-) *badges.Operations {
-	t.Helper()
-	return newOpsWithDeps(t, templates, emissions, nil, editions, nil, actorsWith(t), nil, authzEvents)
-}
-
-// newOpsWithDeps is the full constructor: everything newOps provides plus the
-// actor resolver (the profile-badges gift claim needs the account email) and
-// the authz event repo.
-func newOpsWithDeps(
-	t *testing.T,
-	templates ports.BadgeTemplateRepo,
-	emissions ports.BadgeEmissionRepo,
-	registrations ports.RegistrationRepo,
-	editions ports.EditionRepo,
-	events ports.EventRepo,
-	actors ports.ActorResolver,
-	jobs badges.Jobs,
-	authzEvents ports.EventRepo,
-) *badges.Operations {
-	t.Helper()
-	if jobs == nil {
-		jobs = mock.Mock[badges.Jobs](mock.NewMockController(t))
+	in := sqlc.CreateBadgeTemplateParams{EditionID: edition.ID, Name: name, DesignData: []byte(`{"bg": "#fff"}`)}
+	for _, edit := range edits {
+		edit(&in)
 	}
-	return badges.New(badges.Deps{
-		Repo:          templates,
-		Emissions:     emissions,
-		Registrations: registrations,
-		Editions:      editions,
-		Events:        events,
-		Actors:        actors,
-		Jobs:          jobs,
-		AppURL:        "https://events.test",
-		Authz:         authz.New(authzEvents),
-	})
-}
-
-// recordJobs is a Jobs whose captor holds every enqueued job.
-func recordJobs(t *testing.T) (badges.Jobs, matchers.ArgumentCaptor[libjobs.Job]) {
-	t.Helper()
-	jobs := mock.Mock[badges.Jobs](mock.NewMockController(t))
-	enqueued := mock.Captor[libjobs.Job]()
-	_ = mock.When(jobs.EnqueueAfter(mock.AnyContext(), enqueued.Capture(), mock.Any[time.Duration]())).ThenReturn(nil)
-	return jobs, enqueued
-}
-
-// actorsWith is an actor resolver knowing only accounts, by id: any other
-// id or email has none (ports.ErrActorNotFound), so the claim
-// short-circuits unless seeded.
-func actorsWith(t *testing.T, accounts ...*idx.Actor) ports.ActorResolver {
-	t.Helper()
-	actors := mock.Mock[ports.ActorResolver](mock.NewMockController(t))
-	for _, a := range accounts {
-		_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(a.ID))).ThenReturn(a, nil)
+	tpl, err := w.DB.CreateBadgeTemplate(context.Background(), in)
+	if err != nil {
+		t.Fatalf("create badge template: %v", err)
 	}
-	_ = mock.When(actors.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, ports.ErrActorNotFound)
-	_ = mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string]())).ThenReturn(nil, ports.ErrActorNotFound)
-	return actors
+	return tpl
 }
 
-// ownerCtx returns a context with an authenticated identity for feature tests
-// that pass through RequireIdentity.
-func ownerCtx() context.Context {
-	return idx.WithIdentity(context.Background(), &idx.Identity{
-		Sub: idx.Subject{ID: uuid.New()},
-	})
+func forStaff(in *sqlc.CreateBadgeTemplateParams) { in.Origin = new(models.BadgeTemplateOriginStaff) }
+
+func forTicket(ticket *models.TicketType) func(*sqlc.CreateBadgeTemplateParams) {
+	return func(in *sqlc.CreateBadgeTemplateParams) { in.TicketTypeID = &ticket.ID }
 }
 
-func view(
-	id, editionID, userID uuid.UUID,
-	origin models.BadgeEmissionOrigin,
-	editionName string,
-	endsAt time.Time,
-	eventName string,
-	ticketTypeID *uuid.UUID,
-	ticketName *string,
-) models.BadgeEmissionView {
-	return models.BadgeEmissionView{
-		ID: id, EditionID: editionID, UserID: userID,
-		Origin: origin, Status: models.BadgeEmissionStatusActive,
-		EmittedAt:    time.Now(),
-		EditionName:  editionName,
-		EndsAt:       endsAt,
-		EventName:    eventName,
-		TicketTypeID: ticketTypeID,
-		TicketName:   ticketName,
+// ticketBadge gives a user a confirmed ticket and its badge.
+func ticketBadge(t *testing.T, w *testseed.World, ticket *models.TicketType, userID uuid.UUID) *models.BadgeEmission {
+	t.Helper()
+	return emit(t, w, w.Registration(ticket, userID, models.RegistrationStatusConfirmed))
+}
+
+func emit(t *testing.T, w *testseed.World, reg *models.Registration) *models.BadgeEmission {
+	t.Helper()
+	emission, err := w.Badges.EmitForConfirmedRegistration(context.Background(), reg.ID)
+	if err != nil {
+		t.Fatalf("EmitForConfirmedRegistration: %v", err)
+	}
+	return emission
+}
+
+// staffBadge gives a user the badge of an edition's staff.
+func staffBadge(t *testing.T, w *testseed.World, edition *models.Edition, userID uuid.UUID) *models.BadgeEmission {
+	t.Helper()
+	emission, err := w.DB.UpsertBadgeEmission(context.Background(), sqlc.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
+	if err != nil {
+		t.Fatalf("emit staff badge: %v", err)
+	}
+	return emission
+}
+
+func emissions(w *testseed.World) int64 {
+	return testseed.Read[int64](w, "SELECT count(*) FROM badge_emissions")
+}
+
+func wantTemplate(t *testing.T, got *uuid.UUID, want *models.BadgeTemplate) {
+	t.Helper()
+	switch {
+	case want == nil && got != nil:
+		t.Errorf("template = %s, want none (placeholder)", *got)
+	case want != nil && (got == nil || *got != want.ID):
+		t.Errorf("template = %v, want %q (%s)", got, want.Name, want.ID)
 	}
 }

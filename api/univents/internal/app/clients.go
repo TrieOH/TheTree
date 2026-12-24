@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"uuid"
 
-	"lib/objectstorage"
 	"univents/internal/config"
 
 	payssage "sdk/payssage"
@@ -29,14 +28,4 @@ func VerifyPayssageWallet(ctx context.Context, client *payssage.Client, walletID
 		return fmt.Errorf("payssage platform wallet check failed (PAYSSAGE_WALLET_ID): %w", err)
 	}
 	return nil
-}
-
-func SetupObjectStorage(ctx context.Context, cfg config.Config) (*objectstorage.Client, error) {
-	return objectstorage.New(ctx, objectstorage.Config{
-		Endpoint:  cfg.ObjStorageEndpoint,
-		AccessKey: cfg.ObjStorageAccessKey,
-		SecretKey: cfg.ObjStorageSecretKey,
-		UseSSL:    cfg.ObjStorageUseSSL,
-		Region:    cfg.ObjStorageRegion,
-	})
 }

@@ -9,49 +9,21 @@ import (
 	"univents/models"
 )
 
-// seedRegistration inserts one registration row for the edition (via the
-// repo's Create — no availability checks, the point is the count read, not
-// the buy flow).
-func seedRegistration(t *testing.T, r regRepo, editionID, ticketID uuid.UUID, status models.RegistrationStatus) {
-	t.Helper()
-	// One attendee per email: the active-per-edition email index enforces
-	// one ticket per person, and each seeded row is a different person.
-	attendeeID := uuid.New()
-	_, err := r.Create(context.Background(), &models.Registration{
-		EditionID:      editionID,
-		TicketTypeID:   ticketID,
-		PurchaserID:    attendeeID,
-		AttendeeUserID: &attendeeID,
-		AttendeeEmail:  "attendee-" + attendeeID.String() + "@example.com",
-		AttendeeName:   "Attendee",
-		Status:         status,
-	})
-	if err != nil {
-		t.Fatalf("seed registration (%s): %v", status, err)
-	}
-}
-
-// regRepo is the slice of the registration repo the seeding helper needs —
-// satisfied by *repos.Repos' Registrations field.
-type regRepo interface {
-	Create(ctx context.Context, toCreate *models.Registration) (*models.Registration, error)
-}
-
 // TestAttendeeCount_CountsConfirmedOnly pins the count semantics: only
 // confirmed (paid) registrations count; pending reservations and
 // cancelled/expired rows do not.
 func TestAttendeeCount_CountsConfirmedOnly(t *testing.T) {
-	r, ops, _ := newOps(t, nil)
-	fx := seedStore(t, r)
+	ops, fs := newOps(t, nil)
+	fx := fs.Store()
 
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusConfirmed)
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusConfirmed)
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusConfirmed)
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusPending)
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusCancelled)
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusExpired)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusConfirmed)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusConfirmed)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusConfirmed)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusPending)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusCancelled)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusExpired)
 
-	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.editionID)
+	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("AttendeeCount: %v", err)
 	}
@@ -63,15 +35,15 @@ func TestAttendeeCount_CountsConfirmedOnly(t *testing.T) {
 // TestAttendeeCount_OtherEditionExcluded pins edition scoping: registrations
 // of a sibling edition never leak into the count.
 func TestAttendeeCount_OtherEditionExcluded(t *testing.T) {
-	r, ops, _ := newOps(t, nil)
-	fx := seedStore(t, r)
-	other := seedStore(t, r)
+	ops, fs := newOps(t, nil)
+	fx := fs.Store()
+	other := fs.Store()
 
-	seedRegistration(t, r.Registrations, fx.editionID, fx.ticketID, models.RegistrationStatusConfirmed)
-	seedRegistration(t, r.Registrations, other.editionID, other.ticketID, models.RegistrationStatusConfirmed)
-	seedRegistration(t, r.Registrations, other.editionID, other.ticketID, models.RegistrationStatusConfirmed)
+	fs.Registration(fx.Ticket, uuid.New(), models.RegistrationStatusConfirmed)
+	fs.Registration(other.Ticket, uuid.New(), models.RegistrationStatusConfirmed)
+	fs.Registration(other.Ticket, uuid.New(), models.RegistrationStatusConfirmed)
 
-	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.editionID)
+	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("AttendeeCount: %v", err)
 	}
@@ -83,10 +55,10 @@ func TestAttendeeCount_OtherEditionExcluded(t *testing.T) {
 // TestAttendeeCount_EmptyEditionIsZero pins that an edition with no
 // confirmed registrations is 0, not an error.
 func TestAttendeeCount_EmptyEditionIsZero(t *testing.T) {
-	r, ops, _ := newOps(t, nil)
-	fx := seedStore(t, r)
+	ops, fs := newOps(t, nil)
+	fx := fs.Store()
 
-	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.editionID)
+	count, err := ops.GetEditionAttendeeCount(context.Background(), fx.Edition.ID)
 	if err != nil {
 		t.Fatalf("AttendeeCount: %v", err)
 	}
@@ -98,8 +70,8 @@ func TestAttendeeCount_EmptyEditionIsZero(t *testing.T) {
 // TestAttendeeCount_UnknownEditionNotFound pins the 404 contract: the count
 // read exists, the edition does not.
 func TestAttendeeCount_UnknownEditionNotFound(t *testing.T) {
-	r, ops, _ := newOps(t, nil)
-	seedStore(t, r)
+	ops, fs := newOps(t, nil)
+	fs.Store()
 
 	_, err := ops.GetEditionAttendeeCount(context.Background(), uuid.New())
 	if err == nil || statusOf(err) != http.StatusNotFound {

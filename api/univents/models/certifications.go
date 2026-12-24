@@ -63,26 +63,10 @@ type CreateCertificationTemplateInput struct {
 	Kind        CertificationTemplateKind
 	Name        string
 	Description *string
-	DesignData  json.RawMessage
-}
-
-type UpdateCertificationTemplateInput struct {
-	TemplateID  uuid.UUID
-	Kind        CertificationTemplateKind
-	Name        string
-	Description *string
-	DesignData  json.RawMessage
-}
-
-type CreateCertificationTemplateRequest struct {
-	EditionID   uuid.UUID
-	Kind        CertificationTemplateKind
-	Name        string
-	Description *string
 	DesignData  *map[string]any
 }
 
-type UpdateCertificationTemplateRequest struct {
+type UpdateCertificationTemplateInput struct {
 	TemplateID  uuid.UUID
 	Kind        CertificationTemplateKind
 	Name        string

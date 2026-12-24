@@ -1,3 +1,5 @@
+-- @not_found ErrSignatureNotFound
+
 -- name: CreateSignature :one
 INSERT INTO signatures (edition_id, created_by, signatory_name, signatory_title, signatory_email, signatory_user_id, image_url)
 VALUES (@edition_id, @created_by, @signatory_name, @signatory_title, @signatory_email, @signatory_user_id, @image_url)
@@ -29,12 +31,6 @@ INSERT INTO signature_requests (edition_id, created_by, signatory_name, signator
 VALUES (@edition_id, @created_by, @signatory_name, @signatory_title, @signatory_email, @signatory_user_id, @idempotency_key, 'pending', @expires_at)
 RETURNING *;
 
--- name: GetSignatureRequestByIdempotencyKey :one
-SELECT *
-FROM signature_requests
-WHERE idempotency_key = @idempotency_key
-  AND deleted_at IS NULL;
-
 -- name: GetSignatureRequestByID :one
 SELECT *
 FROM signature_requests
@@ -42,6 +38,7 @@ WHERE id = @id
   AND deleted_at IS NULL;
 
 -- name: CompleteSignatureRequest :execrows
+-- @not_found ErrSignatureRequestCompleted
 UPDATE signature_requests
 SET
     status = 'completed',
@@ -52,6 +49,7 @@ WHERE id = @id
   AND deleted_at IS NULL;
 
 -- name: CancelSignatureRequest :execrows
+-- @not_found ErrSignatureRequestHandled
 UPDATE signature_requests
 SET
     status = 'cancelled',

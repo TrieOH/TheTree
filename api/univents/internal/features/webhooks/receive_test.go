@@ -6,23 +6,23 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
 	"testing"
-	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
-	"net/http"
-
-	"github.com/TrieOH/ts/kit/database"
-
 	webhooks "univents/internal/features/webhooks"
+	"univents/internal/jobs"
+	"univents/internal/testseed"
 	"univents/models"
-	"univents/ports"
 )
 
 const testSecret = "webhook-test-secret" //nolint:gosec // test-only shared secret, not a credential
+
+func newOps(w *testseed.World) *webhooks.Operations {
+	return webhooks.New(webhooks.Deps{DB: w.DB, Badges: w.Badges, Changes: w.Changes, Jobs: w.Jobs, Tx: w.Tx, Secret: testSecret})
+}
 
 // sign reproduces payssage's X-Payssage-Signature over the raw body.
 func sign(body []byte) string {
@@ -31,33 +31,41 @@ func sign(body []byte) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func input(intentID uuid.UUID, eventType string, body []byte) webhooks.ReceiveInput {
-	return webhooks.ReceiveInput{
-		IntentID:  intentID,
-		EventType: eventType,
-		RawBody:   body,
-		Signature: sign(body),
+// receive delivers a signed event about an order's intent.
+func receive(t *testing.T, w *testseed.World, order testseed.Order, eventType string, reason *string) {
+	t.Helper()
+	err := newOps(w).Receive(context.Background(), input(*order.Purchase.PayssageIntentID, eventType, reason))
+	if err != nil {
+		t.Fatalf("Receive %s: %v", eventType, err)
 	}
 }
 
-func inputWithReason(intentID uuid.UUID, eventType, reason string, body []byte) webhooks.ReceiveInput {
-	in := input(intentID, eventType, body)
-	in.StatusReason = &reason
-	return in
+func input(intentID uuid.UUID, eventType string, reason *string) webhooks.ReceiveInput {
+	body := []byte(`{"event":"ok"}`)
+	return webhooks.ReceiveInput{IntentID: intentID, EventType: eventType, RawBody: body, Signature: sign(body), StatusReason: reason}
 }
 
-// recordNotify is a Notifier whose captor holds every payload.
-func recordNotify(t *testing.T) (webhooks.Notifier, matchers.ArgumentCaptor[string]) {
+// wantStatuses checks an order's purchase, and what it bought.
+func wantStatuses(t *testing.T, w *testseed.World, order testseed.Order, purchase, registration, product string) {
 	t.Helper()
-	notifier := mock.Mock[webhooks.Notifier](mock.NewMockController(t))
-	notified := mock.Captor[string]()
-	_ = mock.When(notifier.Notify(mock.AnyContext(), mock.Any[string](), notified.Capture())).ThenReturn(nil)
-	return notifier, notified
+	got := []string{
+		w.StatusOf("purchases", order.Purchase.ID),
+		w.StatusOf("registrations", order.Registration.ID),
+		w.StatusOf("product_purchases", order.Product.ID),
+	}
+	if want := []string{purchase, registration, product}; !slices.Equal(got, want) {
+		t.Fatalf("purchase, registration, product = %v, want %v", got, want)
+	}
 }
 
-// decodedNotify mirrors the notifier payload schema (split 6): kind stock or
+// badge is the status of the badge an order's ticket gave, "" without one.
+func badge(w *testseed.World, order testseed.Order) string {
+	return testseed.Read[string](w, "SELECT coalesce((SELECT status FROM badge_emissions WHERE registration_id = $1), '')", order.Registration.ID)
+}
+
+// change mirrors the notifier payload schema (split 6): kind stock or
 // purchase.
-type decodedNotify struct {
+type change struct {
 	Kind       string      `json:"kind"`
 	EditionID  uuid.UUID   `json:"edition_id"`
 	ItemIDs    []uuid.UUID `json:"item_ids"`
@@ -65,462 +73,260 @@ type decodedNotify struct {
 	Status     string      `json:"status"`
 }
 
-func decoded(notified matchers.ArgumentCaptor[string]) []decodedNotify {
-	payloads := notified.Values()
-	out := make([]decodedNotify, 0, len(payloads))
-	for _, p := range payloads {
-		var d decodedNotify
-		err := json.Unmarshal([]byte(p), &d)
-		if err != nil {
-			panic("bad notify payload: " + err.Error())
-		}
-		out = append(out, d)
-	}
-	return out
-}
-
-func purchase(id, intentID uuid.UUID, status models.PurchaseStatus) *models.Purchase {
-	return &models.Purchase{
-		ID:               id,
-		EditionID:        uuid.New(),
-		PurchaserID:      uuid.New(),
-		Status:           status,
-		TotalCents:       8000,
-		Currency:         "BRL",
-		PayssageIntentID: &intentID,
-		ExpiresAt:        time.Now().Add(10 * time.Minute),
-	}
-}
-
-type harness struct {
-	purchases        ports.PurchaseRepo
-	registrations    ports.RegistrationRepo
-	productPurchases ports.ProductPurchaseRepo
-	ticketTypes      ports.TicketTypeRepo
-	products         ports.ProductRepo
-	badges           webhooks.Badges
-	jobs             webhooks.Jobs
-	notified         matchers.ArgumentCaptor[string]
-	ops              *webhooks.Operations
-}
-
-func newHarness(t *testing.T) *harness {
+// wantPublished checks what the hub and the relay were told: the order's
+// stock changed and, unless status is "", the status its purchase reached.
+func wantPublished(t *testing.T, w *testseed.World, order testseed.Order, status string) {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
-	h := &harness{
-		purchases:        mock.Mock[ports.PurchaseRepo](ctrl),
-		registrations:    mock.Mock[ports.RegistrationRepo](ctrl),
-		productPurchases: mock.Mock[ports.ProductPurchaseRepo](ctrl),
-		ticketTypes:      mock.Mock[ports.TicketTypeRepo](ctrl),
-		products:         mock.Mock[ports.ProductRepo](ctrl),
-		badges:           mock.Mock[webhooks.Badges](ctrl),
-		jobs:             mock.Mock[webhooks.Jobs](ctrl),
-	}
-	notifier, notified := recordNotify(t)
-	h.notified = notified
-	h.ops = webhooks.New(webhooks.Deps{
-		Purchases:        h.purchases,
-		Registrations:    h.registrations,
-		ProductPurchases: h.productPurchases,
-		TicketTypes:      h.ticketTypes,
-		Products:         h.products,
-		Badges:           h.badges,
-		Notifier:         notifier,
-		Jobs:             h.jobs,
-		Tx:               database.NoTx{},
-		Secret:           testSecret,
-	})
-	h.ops.SetCardRaceWait(0)
-	return h
-}
-
-// stubApprove stubs the happy-path approval flow for a purchase with one
-// ticket item (registration + badge) and one product item.
-func stubApprove(h *harness, p *models.Purchase, items []models.PurchaseItem) {
-	approved := *p
-	approved.Status = models.PurchaseStatusApproved
-
-	mock.When(h.purchases.ListItemsByPurchase(mock.AnyContext(), mock.Equal(p.ID))).ThenReturn(items, nil)
-	mock.When(h.purchases.UpdateStatusIf(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(p.Status), mock.Equal(models.PurchaseStatusApproved), mock.Any[*string]())).
-		ThenReturn(&approved, nil)
-
-	var regIDs, ppIDs []uuid.UUID
-	var regs []models.Registration
-	var pps []models.ProductPurchase
-	for _, item := range items {
-		switch item.ItemType {
-		case models.PurchaseItemTypeTicket:
-			if item.RegistrationID == nil {
-				continue
-			}
-			regIDs = append(regIDs, *item.RegistrationID)
-			regs = append(regs, models.Registration{ID: *item.RegistrationID, Status: models.RegistrationStatusConfirmed})
-			mock.When(h.badges.EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(*item.RegistrationID))).
-				ThenReturn(&models.BadgeEmission{ID: uuid.New()}, nil)
-		case models.PurchaseItemTypeProduct:
-			if item.ProductPurchaseID == nil {
-				continue
-			}
-			ppIDs = append(ppIDs, *item.ProductPurchaseID)
-			pps = append(pps, models.ProductPurchase{ID: *item.ProductPurchaseID, Status: models.ProductPurchaseStatusConfirmed})
+	published := w.Published()
+	got := make([]change, 0, len(published))
+	for _, payload := range published {
+		var c change
+		err := json.Unmarshal([]byte(payload), &c)
+		if err != nil {
+			t.Fatalf("bad payload %q: %v", payload, err)
 		}
+		got = append(got, c)
 	}
-	if len(regIDs) > 0 {
-		mock.When(h.registrations.UpdateStatusBatch(mock.AnyContext(), mock.Equal(regIDs), mock.Equal(models.RegistrationStatusConfirmed), mock.Any[*string]())).
-			ThenReturn(regs, nil)
+	want := []change{{Kind: "stock", EditionID: order.Purchase.EditionID, ItemIDs: []uuid.UUID{order.Items[0].ItemID, order.Items[1].ItemID}}}
+	if status != "" {
+		want = append(want, change{Kind: "purchase", EditionID: order.Purchase.EditionID, PurchaseID: order.Purchase.ID, Status: status})
 	}
-	if len(ppIDs) > 0 {
-		mock.When(h.productPurchases.UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal(ppIDs), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())).
-			ThenReturn(pps, nil)
+	if !slices.EqualFunc(got, want, func(a, b change) bool {
+		return a.Kind == b.Kind && a.EditionID == b.EditionID && slices.Equal(a.ItemIDs, b.ItemIDs) && a.PurchaseID == b.PurchaseID && a.Status == b.Status
+	}) {
+		t.Fatalf("published %+v, want %+v", got, want)
 	}
 }
 
-func ticketItem(purchaseID, regID uuid.UUID) models.PurchaseItem {
-	return models.PurchaseItem{ID: uuid.New(), PurchaseID: purchaseID, ItemType: models.PurchaseItemTypeTicket, ItemID: uuid.New(), Quantity: 1, RegistrationID: &regID}
-}
-
-func productItem(purchaseID, ppID uuid.UUID) models.PurchaseItem {
-	return models.PurchaseItem{ID: uuid.New(), PurchaseID: purchaseID, ItemType: models.PurchaseItemTypeProduct, ItemID: uuid.New(), Quantity: 1, ProductPurchaseID: &ppID}
+func wantNothingPublished(t *testing.T, w *testseed.World) {
+	t.Helper()
+	if got := w.Published(); len(got) != 0 {
+		t.Fatalf("published %v, want nothing", got)
+	}
 }
 
 func TestReceive_RejectsBadSignature(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
+	// No correlation attempt happens before verification: a query would fail
+	// with a 500.
+	w := testseed.Broken(t, errors.New("queried before verifying"))
+	in := input(uuid.New(), "payment.succeeded", nil)
+	in.Signature = "deadbeef"
 
-	err := h.ops.Receive(context.Background(), webhooks.ReceiveInput{
-		IntentID:  intentID,
-		EventType: "payment.succeeded",
-		RawBody:   []byte(`{"intent_id":"` + intentID.String() + `"}`),
-		Signature: "deadbeef",
-	})
+	err := newOps(w).Receive(context.Background(), in)
 	if err == nil || statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("want bad request, got %v", err)
 	}
-	// No correlation attempt happens before verification.
-	_, _ = mock.Verify(h.purchases, mock.Never()).GetByIntentID(mock.AnyContext(), mock.Any[uuid.UUID]())
 }
 
-func TestReceive_ApproveHappyPath(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	purchaseID := uuid.New()
-	regID := uuid.New()
-	ppID := uuid.New()
-	p := purchase(purchaseID, intentID, models.PurchaseStatusPending)
-	items := []models.PurchaseItem{ticketItem(purchaseID, regID), productItem(purchaseID, ppID)}
+// TestReceive_Approve pins the approve path: pending→approved, what was
+// bought confirmed, the badge emitted, and the hub and the relay told.
+func TestReceive_Approve(t *testing.T) {
+	w := testseed.New(t)
+	order := w.Order(w.Store(), models.PurchaseStatusPending)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-	stubApprove(h, p, items)
+	receive(t, w, order, "payment.succeeded", nil)
 
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.succeeded", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
+	wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
+	if got := badge(w, order); got != "active" {
+		t.Fatalf("badge = %q, want active", got)
 	}
-
-	// Materialized flips + badge emit happened.
-	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatusBatch(mock.AnyContext(), mock.Equal([]uuid.UUID{regID}), mock.Equal(models.RegistrationStatusConfirmed), mock.Any[*string]())
-	_, _ = mock.Verify(h.badges, mock.Once()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(regID))
-	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusConfirmed), mock.Any[*string]())
-	// Notified: stock deltas + purchase.confirmed.
-	notifies := decoded(h.notified)
-	if len(notifies) != 2 {
-		t.Fatalf("notifications = %d, want 2 (stock + purchase)", len(notifies))
-	}
-	byKind := map[string]decodedNotify{}
-	for _, n := range notifies {
-		byKind[n.Kind] = n
-	}
-	if stock, ok := byKind["stock"]; !ok || stock.EditionID != p.EditionID || len(stock.ItemIDs) != 2 {
-		t.Fatalf("stock notify = %+v, want edition %s + 2 item ids", byKind["stock"], p.EditionID)
-	}
-	if purch, ok := byKind["purchase"]; !ok || purch.PurchaseID != purchaseID || purch.Status != "approved" {
-		t.Fatalf("purchase notify = %+v, want purchase.confirmed", byKind["purchase"])
+	wantPublished(t, w, order, "approved")
+	// Account holders never get the gift email.
+	if got := testseed.Enqueued[jobs.SendGiftEmailArgs](w); len(got) != 0 {
+		t.Fatalf("gift emails = %v, want none (attendee has an account)", got)
 	}
 }
 
-func TestReceive_DuplicateApprovalIsNoOp(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	p := purchase(uuid.New(), intentID, models.PurchaseStatusApproved)
+// TestReceive_ApproveGiftEmailOnly pins the gifted-ticket email trigger:
+// approving a purchase whose ticket attendee has no account yet (email-only
+// gift) confirms the registration, defers the badge, and enqueues
+// gifts.send_email in the same tx.
+func TestReceive_ApproveGiftEmailOnly(t *testing.T) {
+	w := testseed.New(t)
+	order := w.Order(w.Store(), models.PurchaseStatusPending)
+	w.Exec("UPDATE registrations SET attendee_user_id = NULL WHERE id = $1", order.Registration.ID)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
+	receive(t, w, order, "payment.succeeded", nil)
 
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.succeeded", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
+	wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
+	// The badge is emitted when the recipient claims the ticket.
+	if got := badge(w, order); got != "" {
+		t.Fatalf("badge = %q, want none (no profile to attach it to)", got)
 	}
-	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	_, _ = mock.Verify(h.registrations, mock.Never()).UpdateStatusBatch(mock.AnyContext(), mock.Any[[]uuid.UUID](), mock.Any[models.RegistrationStatus](), mock.Any[*string]())
-	if got := h.notified.Values(); len(got) != 0 {
-		t.Fatalf("duplicate delivery published %d notifications", len(got))
+	want := []jobs.SendGiftEmailArgs{{RegistrationID: order.Registration.ID}}
+	if got := testseed.Enqueued[jobs.SendGiftEmailArgs](w); !slices.Equal(got, want) {
+		t.Fatalf("gift emails = %v, want %v", got, want)
 	}
 }
 
-func TestReceive_CardRaceResolvesOnRequery(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	purchaseID := uuid.New()
-	regID := uuid.New()
-	p := purchase(purchaseID, intentID, models.PurchaseStatusPending)
-	items := []models.PurchaseItem{ticketItem(purchaseID, regID)}
+// TestReceive_DuplicateDeliveryIsNoOp pins idempotency: a second delivery
+// finds the purchase already approved, and nothing happens again.
+func TestReceive_DuplicateDeliveryIsNoOp(t *testing.T) {
+	w := testseed.New(t)
+	order := w.Order(w.Store(), models.PurchaseStatusPending)
 
-	// First lookup misses (checkout tx not committed yet, D3) — the second
-	// (after the ~1s wait, zeroed in tests) finds it.
-	calls := 0
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).
-		ThenAnswer(func(_ []any) []any {
-			calls++
-			if calls == 1 {
-				return []any{nil, database.ErrNotFound}
-			}
-			return []any{p, nil}
-		})
-	stubApprove(h, p, items)
+	receive(t, w, order, "payment.succeeded", nil)
+	receive(t, w, order, "payment.succeeded", nil)
 
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.succeeded", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
+	wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
+	wantPublished(t, w, order, "approved") // by the first delivery only
+	if got := testseed.Enqueued[jobs.SendBadgeEmailArgs](w); len(got) != 1 {
+		t.Fatalf("badge emits = %d, want 1", len(got))
 	}
-	_, _ = mock.Verify(h.purchases, mock.Times(2)).GetByIntentID(mock.AnyContext(), mock.Equal(intentID))
-	_, _ = mock.Verify(h.badges, mock.Once()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(regID))
+}
+
+// TestReceive_ConcurrentDeliveryIsNoOp pins the guard in the update itself:
+// both deliveries read a pending purchase, and the one that comes second
+// changes nothing.
+func TestReceive_ConcurrentDeliveryIsNoOp(t *testing.T) {
+	first := testseed.New(t)
+	order := first.Order(first.Store(), models.PurchaseStatusPending)
+	interleaved := false
+	second := first.Hook(func(sql string) error {
+		if !interleaved && testseed.IsQuery(sql, "UpdatePurchaseStatusIf") {
+			interleaved = true
+			first.Exec("UPDATE purchases SET status = 'approved' WHERE id = $1", order.Purchase.ID)
+		}
+		return nil
+	})
+
+	receive(t, second, order, "payment.rejected", new("high_risk"))
+
+	wantStatuses(t, first, order, "approved", "pending", "pending")
+	wantNothingPublished(t, second)
+}
+
+// TestReceive_CardRace pins D3: a card's payment can settle before the
+// checkout stores its intent, so a miss is looked up again a second later.
+func TestReceive_CardRace(t *testing.T) {
+	first := testseed.New(t)
+	order := first.Order(first.Store(), models.PurchaseStatusPending)
+	first.Exec("UPDATE purchases SET payssage_intent_id = NULL WHERE id = $1", order.Purchase.ID)
+
+	lookups := 0
+	w := first.Hook(func(sql string) error {
+		if !testseed.IsQuery(sql, "GetPurchaseByIntentID") {
+			return nil
+		}
+		lookups++
+		if lookups == 2 { // the checkout commits while the webhook waits
+			first.Exec("UPDATE purchases SET payssage_intent_id = $2 WHERE id = $1", order.Purchase.ID, order.Purchase.PayssageIntentID)
+		}
+		return nil
+	})
+	receive(t, w, order, "payment.succeeded", nil)
+
+	wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 }
 
 func TestReceive_CardRaceStillMissingReturnsNon2xx(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).
-		ThenReturn(nil, database.ErrNotFound)
-
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.succeeded", []byte(`{}`)))
+	err := newOps(testseed.New(t)).Receive(context.Background(), input(uuid.New(), "payment.succeeded", nil))
 	if err == nil || statusOf(err) != http.StatusInternalServerError {
 		t.Fatalf("want internal (non-2xx → payssage retries), got %v", err)
 	}
-	_, _ = mock.Verify(h.purchases, mock.Times(2)).GetByIntentID(mock.AnyContext(), mock.Equal(intentID))
 }
 
 func TestReceive_LateApprovalHonoredWithFullStock(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	purchaseID := uuid.New()
-	regID := uuid.New()
-	itemID := uuid.New()
-	p := purchase(purchaseID, intentID, models.PurchaseStatusExpired)
-	items := []models.PurchaseItem{{
-		ID: uuid.New(), PurchaseID: purchaseID, ItemType: models.PurchaseItemTypeTicket,
-		ItemID: itemID, Quantity: 2, RegistrationID: &regID,
-	}}
+	w := testseed.New(t)
+	order := w.Order(w.Store(), models.PurchaseStatusExpired)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-	mock.When(h.purchases.Availability(mock.AnyContext(), mock.Equal(p.EditionID))).
-		ThenReturn([]models.ItemAvailability{{ItemType: models.PurchaseItemTypeTicket, ItemID: itemID, BaseQuantity: new(int(10)), ReservedQuantity: 3}}, nil)
-	stubApprove(h, p, items)
+	receive(t, w, order, "payment.approved", nil)
 
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.approved", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
+	wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
+	if got := badge(w, order); got != "active" {
+		t.Fatalf("badge = %q, want active", got)
 	}
-	_, _ = mock.Verify(h.purchases, mock.Once()).UpdateStatusIf(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusExpired), mock.Equal(models.PurchaseStatusApproved), mock.Any[*string]())
-	_, _ = mock.Verify(h.badges, mock.Once()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Equal(regID))
+	wantPublished(t, w, order, "approved")
 }
 
+// TestReceive_LateApprovalWithoutStockDefersRefund pins D1: the purchase
+// stays expired with the reason set; no approval, no badge.
 func TestReceive_LateApprovalWithoutStockDefersRefund(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	purchaseID := uuid.New()
-	regID := new(uuid.New())
-	itemID := uuid.New()
-	p := purchase(purchaseID, intentID, models.PurchaseStatusExpired)
-	items := []models.PurchaseItem{{
-		ID: uuid.New(), PurchaseID: purchaseID, ItemType: models.PurchaseItemTypeTicket,
-		ItemID: itemID, Quantity: 2, RegistrationID: regID,
-	}}
+	w := testseed.New(t)
+	store := w.Store()
+	order := w.Order(store, models.PurchaseStatusExpired)
+	w.Order(store, models.PurchaseStatusApproved) // took the last one
+	w.Exec("UPDATE product_variants SET stock = 1 WHERE id = $1", store.Variant.ID)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-	mock.When(h.purchases.ListItemsByPurchase(mock.AnyContext(), mock.Equal(purchaseID))).ThenReturn(items, nil)
-	mock.When(h.purchases.Availability(mock.AnyContext(), mock.Equal(p.EditionID))).
-		ThenReturn([]models.ItemAvailability{{ItemType: models.PurchaseItemTypeTicket, ItemID: itemID, BaseQuantity: new(int(2)), ReservedQuantity: 2}}, nil)
+	receive(t, w, order, "payment.succeeded", nil)
 
-	var gotReason *string
-	mock.When(h.purchases.UpdateStatus(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusExpired), mock.Any[*string]())).
-		ThenAnswer(func(args []any) []any {
-			gotReason = args[3].(*string)
-			return []any{p, nil}
-		})
-
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.succeeded", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
+	wantStatuses(t, w, order, "expired", "expired", "expired")
+	reason := testseed.Read[string](w, "SELECT coalesce(status_reason, '') FROM purchases WHERE id = $1", order.Purchase.ID)
+	if reason != "refunded_after_expiry" {
+		t.Fatalf("status_reason = %q, want refunded_after_expiry", reason)
 	}
-	// Refund deferred (D1): stays expired, reason set, no approval, no badge.
-	if gotReason == nil || *gotReason != "refunded_after_expiry" {
-		t.Fatalf("status_reason = %v, want refunded_after_expiry", gotReason)
+	if got := badge(w, order); got != "" {
+		t.Fatalf("badge = %q, want none", got)
 	}
-	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	_, _ = mock.Verify(h.badges, mock.Never()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Any[uuid.UUID]())
-	// Notified with the expired purchase event.
-	notifies := decoded(h.notified)
-	statuses := map[string]bool{}
-	for _, n := range notifies {
-		statuses[n.Kind] = true
-		if n.Kind == "purchase" && n.Status != "expired" {
-			t.Fatalf("purchase notify status = %s, want expired", n.Status)
-		}
-	}
-	if !statuses["stock"] || !statuses["purchase"] {
-		t.Fatalf("want stock + purchase notifications, got %v", notifies)
-	}
+	wantPublished(t, w, order, "expired")
 }
 
+// TestReceive_FailureCancelsPendingPurchase pins the failures: each lands on
+// its own status with the provider's reason, and frees what was reserved.
 func TestReceive_FailureCancelsPendingPurchase(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	purchaseID := uuid.New()
-	regID := uuid.New()
-	ppID := uuid.New()
-	p := purchase(purchaseID, intentID, models.PurchaseStatusPending)
-	items := []models.PurchaseItem{
-		ticketItem(purchaseID, regID),
-		productItem(purchaseID, ppID),
-	}
-	rejected := *p
-	rejected.Status = models.PurchaseStatusRejected
-	reason := "high_risk"
+	for eventType, status := range map[string]string{
+		"payment.failed": "failed", "payment.rejected": "rejected", "payment.cancelled": "cancelled",
+	} {
+		t.Run(status, func(t *testing.T) {
+			w := testseed.New(t)
+			order := w.Order(w.Store(), models.PurchaseStatusPending)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-	mock.When(h.purchases.ListItemsByPurchase(mock.AnyContext(), mock.Equal(purchaseID))).ThenReturn(items, nil)
-	mock.When(h.purchases.UpdateStatusIf(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusPending), mock.Equal(models.PurchaseStatusRejected), mock.Equal(&reason))).
-		ThenReturn(&rejected, nil)
-	mock.When(h.registrations.UpdateStatusBatch(mock.AnyContext(), mock.Equal([]uuid.UUID{regID}), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())).
-		ThenReturn([]models.Registration{{ID: regID, Status: models.RegistrationStatusCancelled}}, nil)
-	mock.When(h.productPurchases.UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())).
-		ThenReturn([]models.ProductPurchase{{ID: ppID, Status: models.ProductPurchaseStatusCancelled}}, nil)
+			receive(t, w, order, eventType, new("invalid_card"))
 
-	err := h.ops.Receive(context.Background(), inputWithReason(intentID, "payment.rejected", reason, []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-	_, _ = mock.Verify(h.registrations, mock.Once()).UpdateStatusBatch(mock.AnyContext(), mock.Equal([]uuid.UUID{regID}), mock.Equal(models.RegistrationStatusCancelled), mock.Any[*string]())
-	_, _ = mock.Verify(h.productPurchases, mock.Once()).UpdateProductPurchaseStatuses(mock.AnyContext(), mock.Equal([]uuid.UUID{ppID}), mock.Equal(models.ProductPurchaseStatusCancelled), mock.Any[*string]())
-	// No badge emit on failure.
-	_, _ = mock.Verify(h.badges, mock.Never()).EmitForConfirmedRegistration(mock.AnyContext(), mock.Any[uuid.UUID]())
-}
-
-func TestReceive_FailedDeliveryLandsFailedWithReason(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	purchaseID := uuid.New()
-	p := purchase(purchaseID, intentID, models.PurchaseStatusPending)
-	failed := *p
-	failed.Status = models.PurchaseStatusFailed
-	reason := "invalid_card"
-
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-	mock.When(h.purchases.ListItemsByPurchase(mock.AnyContext(), mock.Equal(purchaseID))).ThenReturn(nil, nil)
-	mock.When(h.purchases.UpdateStatusIf(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusPending), mock.Equal(models.PurchaseStatusFailed), mock.Equal(&reason))).
-		ThenReturn(&failed, nil)
-
-	err := h.ops.Receive(context.Background(), inputWithReason(intentID, "payment.failed", reason, []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-	_, _ = mock.Verify(h.purchases, mock.Once()).UpdateStatusIf(mock.AnyContext(), mock.Equal(purchaseID), mock.Equal(models.PurchaseStatusPending), mock.Equal(models.PurchaseStatusFailed), mock.Equal(&reason))
-	// Notified with the failed purchase event, stock freed.
-	statuses := map[string]bool{}
-	for _, n := range decoded(h.notified) {
-		statuses[n.Kind] = true
-		if n.Kind == "purchase" && n.Status != "failed" {
-			t.Fatalf("purchase notify status = %s, want failed", n.Status)
-		}
-	}
-	if !statuses["stock"] || !statuses["purchase"] {
-		t.Fatalf("want stock + purchase notifications, got %v", decoded(h.notified))
+			wantStatuses(t, w, order, status, "cancelled", "cancelled")
+			reason := testseed.Read[string](w, "SELECT coalesce(status_reason, '') FROM purchases WHERE id = $1", order.Purchase.ID)
+			if reason != "invalid_card" {
+				t.Fatalf("status_reason = %q, want invalid_card", reason)
+			}
+			if got := badge(w, order); got != "" {
+				t.Fatalf("badge = %q, want none", got)
+			}
+			wantPublished(t, w, order, status)
+		})
 	}
 }
 
-func TestReceive_FailureForNonPendingPurchaseIgnored(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	p := purchase(uuid.New(), intentID, models.PurchaseStatusApproved)
+// TestReceive_RefundEndToEnd drives the full refund path (refund plan slice
+// 3): approve via payment.succeeded, then flip via payment.refunded —
+// purchase → refunded, materialized rows → cancelled, badge revoked, stock
+// NOTIFYed (no purchase event).
+func TestReceive_RefundEndToEnd(t *testing.T) {
+	w := testseed.New(t)
+	order := w.Order(w.Store(), models.PurchaseStatusPending)
+	receive(t, w, order, "payment.succeeded", nil)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
+	refunds := testseed.On(t, w.Pool) // publishes apart from the approval
+	receive(t, refunds, order, "payment.refunded", nil)
 
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.cancelled", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
+	wantStatuses(t, w, order, "refunded", "cancelled", "cancelled")
+	if got := badge(w, order); got != "revoked" {
+		t.Fatalf("badge = %q, want revoked", got)
 	}
-	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	if got := h.notified.Values(); len(got) != 0 {
-		t.Fatalf("stale failure published %d notifications", len(got))
-	}
+	wantPublished(t, refunds, order, "")
 }
 
-func TestReceive_RefundedFlipsApproved(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	p := purchase(uuid.New(), intentID, models.PurchaseStatusApproved)
+// TestReceive_Ignored pins the events that change nothing: they are
+// acknowledged, and nobody is told anything.
+func TestReceive_Ignored(t *testing.T) {
+	for name, tt := range map[string]struct {
+		status    models.PurchaseStatus
+		eventType string
+	}{
+		"approval of an approved purchase": {models.PurchaseStatusApproved, "payment.succeeded"},
+		"approval of a refunded purchase":  {models.PurchaseStatusRefunded, "payment.succeeded"},
+		"failure of an approved purchase":  {models.PurchaseStatusApproved, "payment.cancelled"},
+		"refund of a pending purchase":     {models.PurchaseStatusPending, "payment.refunded"},
+		"pending":                          {models.PurchaseStatusPending, "payment.pending"},
+		"an event nobody knows":            {models.PurchaseStatusPending, "payment.whatsapp"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := testseed.New(t)
+			order := w.Order(w.Store(), tt.status)
 
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-	updated := purchase(uuid.New(), intentID, models.PurchaseStatusRefunded)
-	mock.When(h.purchases.UpdateStatusIf(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(models.PurchaseStatusApproved), mock.Equal(models.PurchaseStatusRefunded), mock.Any[*string]())).ThenReturn(updated, nil)
-	mock.When(h.purchases.ListItemsByPurchase(mock.AnyContext(), mock.Equal(p.ID))).ThenReturn([]models.PurchaseItem{}, nil)
+			receive(t, w, order, tt.eventType, nil)
 
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.refunded", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-	_, _ = mock.Verify(h.purchases, mock.Once()).UpdateStatusIf(mock.AnyContext(), mock.Equal(p.ID), mock.Equal(models.PurchaseStatusApproved), mock.Equal(models.PurchaseStatusRefunded), mock.Any[*string]())
-	if got := h.notified.Values(); len(got) != 1 {
-		t.Fatalf("refunded published %d notifications, want 1 (stock only)", len(got))
-	}
-}
-
-func TestReceive_RefundedForNonApprovedIgnored(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	p := purchase(uuid.New(), intentID, models.PurchaseStatusPending)
-
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.refunded", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	if got := h.notified.Values(); len(got) != 0 {
-		t.Fatalf("refunded published %d notifications", len(got))
-	}
-}
-
-func TestReceive_PendingEventIsAck(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	p := purchase(uuid.New(), intentID, models.PurchaseStatusPending)
-
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.pending", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-	_, _ = mock.Verify(h.purchases, mock.Never()).UpdateStatusIf(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.PurchaseStatus](), mock.Any[models.PurchaseStatus](), mock.Any[*string]())
-	if got := h.notified.Values(); len(got) != 0 {
-		t.Fatalf("pending ack published %d notifications", len(got))
-	}
-}
-
-func TestReceive_UnhandledEventTypeAcked(t *testing.T) {
-	h := newHarness(t)
-	intentID := uuid.New()
-	p := purchase(uuid.New(), intentID, models.PurchaseStatusPending)
-
-	mock.When(h.purchases.GetByIntentID(mock.AnyContext(), mock.Equal(intentID))).ThenReturn(p, nil)
-
-	err := h.ops.Receive(context.Background(), input(intentID, "payment.whatsapp", []byte(`{}`)))
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-	if got := h.notified.Values(); len(got) != 0 {
-		t.Fatalf("unknown event published %d notifications", len(got))
+			wantStatuses(t, w, order, string(tt.status), string(order.Registration.Status), string(order.Product.Status))
+			wantNothingPublished(t, w)
+		})
 	}
 }

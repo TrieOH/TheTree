@@ -6,6 +6,7 @@ paths:
     get:
       tags: [badges]
       operationId: listBadgeTemplates
+      x-cache-tags: [EditionBadges(edition_id)]
       summary: List an edition's badge templates
       description: |
         Lists the badge templates of the edition (including design data).
@@ -32,6 +33,7 @@ paths:
     post:
       tags: [badges]
       operationId: createBadgeTemplate
+      x-cache-purge: [EditionBadges(res.edition_id)]
       summary: Create a badge template
       description: |
         Creates a badge template for the edition (design data is
@@ -66,6 +68,7 @@ paths:
     get:
       tags: [badges]
       operationId: getBadgeTemplate
+      x-cache-tags: [BadgeTemplate(res.id), EditionBadges(res.edition_id)]
       summary: Get a badge template
       description: |
         Fetches a single badge template (including design data). Public
@@ -111,6 +114,7 @@ paths:
     patch:
       tags: [badges]
       operationId: updateBadgeTemplate
+      x-cache-purge: [BadgeTemplate(res.id), EditionBadges(res.edition_id)]
       summary: Update a badge template
       description: |
         Updates a badge template's name and/or design data. The target

@@ -36,6 +36,7 @@ paths:
     post:
       tags: [events]
       operationId: completeEventPayments
+      x-cache-purge: [Event(event_id), Events]
       summary: Persist the connected seller on the event
       description: |
         Persists the seller and provider public key delivered by the OAuth
@@ -65,6 +66,7 @@ paths:
     delete:
       tags: [events]
       operationId: disconnectEventPayments
+      x-cache-purge: [Event(event_id), Events]
       summary: Disconnect the event's seller (unlink only)
       description: |
         Clears the seller and provider public key from the event. The wallet

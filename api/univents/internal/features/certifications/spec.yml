@@ -37,6 +37,7 @@ paths:
     get:
       tags: [certifications]
       operationId: listCertificationTemplates
+      x-cache-tags: [EditionCertTemplates(edition_id)]
       x-cache: shared
       summary: List an edition's certification templates
       description: |
@@ -61,6 +62,7 @@ paths:
     post:
       tags: [certifications]
       operationId: createCertificationTemplate
+      x-cache-purge: [EditionCertTemplates(res.edition_id)]
       summary: Create a certification template
       description: |
         Creates a certification template for the edition (`edition_attendance`
@@ -95,6 +97,7 @@ paths:
     get:
       tags: [certifications]
       operationId: getCertificationTemplate
+      x-cache-tags: [CertTemplate(res.id), EditionCertTemplates(res.edition_id)]
       x-cache: shared
       summary: Get a certification template
       description: Fetches a single certification template. Public.
@@ -117,6 +120,7 @@ paths:
     put:
       tags: [certifications]
       operationId: updateCertificationTemplate
+      x-cache-purge: [CertTemplate(res.id), EditionCertTemplates(res.edition_id)]
       summary: Update a certification template
       description: |
         Updates a certification template's details and design. The actor
@@ -169,6 +173,7 @@ paths:
     post:
       tags: [certifications]
       operationId: linkCertificationTemplate
+      x-cache-purge: [CertTemplateLinks(template_id)]
       summary: Link a program to a certification template
       description: |
         Links a program to a `program_attendance` certification
@@ -198,6 +203,7 @@ paths:
     delete:
       tags: [certifications]
       operationId: unlinkCertificationTemplate
+      x-cache-purge: [CertTemplateLinks(template_id)]
       summary: Unlink a program from a certification template
       description: |
         Removes a program link from a certification template. The actor
@@ -360,6 +366,7 @@ paths:
     post:
       tags: [certifications]
       operationId: invalidateCertification
+      x-cache-purge: [Certification(cert_id)]
       summary: Invalidate a certification
       description: |
         Invalidates an emitted certification with a reason. The actor

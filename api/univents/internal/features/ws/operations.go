@@ -9,12 +9,12 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	payssage "sdk/payssage"
 	"sync"
 	"time"
 	"univents/internal/notify"
+	"univents/internal/purchasing"
+	"univents/internal/sqlc"
 	"univents/models"
-	"univents/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -32,47 +32,30 @@ type Notifier interface {
 	Subscribe(channel string, handler func(payload string))
 }
 
-type IntentClient interface {
-	GetIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
-}
-
 type Deps struct {
-	Tokens    ports.WsTokenRepo
-	Purchases ports.PurchaseRepo
-	Intents   IntentClient
-	Notifier  Notifier
+	DB       *sqlc.DB
+	Intents  purchasing.IntentClient
+	Notifier Notifier
 }
 
 type Operations struct {
 	Deps
 
-	hub              *Hub
-	intentAttempts   int
-	intentRetryDelay time.Duration
+	hub *Hub
 }
 
 func New(d Deps) *Operations {
-	o := &Operations{
-		Deps:             d,
-		intentAttempts:   3,
-		intentRetryDelay: 250 * time.Millisecond,
-	}
-	o.hub = newHub(d.Purchases, d.Intents)
+	o := &Operations{Deps: d, hub: newHub(d.DB, d.Intents)}
 	d.Notifier.Subscribe(notify.Channel, func(payload string) {
 		go o.hub.handleNotification(payload)
 	})
 	return o
 }
 
-func (o *Operations) SetIntentRetry(attempts int, delay time.Duration) {
-	o.intentAttempts = attempts
-	o.intentRetryDelay = delay
-}
-
 // IssueToken creates a one-time WS handshake token for the purchase owner,
 // storing only its SHA-256 hash.
 func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUID) (string, time.Time, error) {
-	_, err := o.Purchases.GetByIDForOwner(ctx, purchaseID, userID)
+	_, err := o.DB.GetPurchaseByIDForOwner(ctx, sqlc.GetPurchaseByIDForOwnerParams{ID: purchaseID, PurchaserID: userID})
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -82,7 +65,7 @@ func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUI
 		return "", time.Time{}, err
 	}
 	expires := time.Now().UTC().Add(tokenTTL)
-	_, err = o.Tokens.Create(ctx, &models.WsToken{
+	_, err = o.DB.CreateWsToken(ctx, sqlc.CreateWsTokenParams{
 		PurchaseID: purchaseID,
 		UserID:     userID,
 		TokenHash:  hashToken(raw),
@@ -94,12 +77,8 @@ func (o *Operations) IssueToken(ctx context.Context, purchaseID, userID uuid.UUI
 	return raw, expires, nil
 }
 
-func (o *Operations) GetWsToken(ctx context.Context, purchaseID uuid.UUID) (*models.WsTokenView, error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	token, expiresAt, err := o.IssueToken(ctx, purchaseID, ident.Sub.ID)
+func (o *Operations) GetWsToken(ctx context.Context, caller *idx.Identity, purchaseID uuid.UUID) (*models.WsTokenView, error) {
+	token, expiresAt, err := o.IssueToken(ctx, purchaseID, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -130,13 +109,6 @@ const (
 	frameRejected  = "purchase.rejected"
 )
 
-const (
-	intentSucceeded = "succeeded"
-	intentCancelled = "cancelled"
-	intentFailed    = "failed"
-	intentRejected  = "rejected"
-)
-
 type frame struct {
 	Type    string          `json:"type"`
 	Payload json.RawMessage `json:"payload"`
@@ -151,27 +123,20 @@ func marshalFrame(typ string, payload any) ([]byte, error) {
 }
 
 type snapshotPayload struct {
-	PurchaseID    uuid.UUID             `json:"purchase_id"`
-	EditionID     uuid.UUID             `json:"edition_id"`
-	Status        models.PurchaseStatus `json:"status"`
-	StatusReason  *string               `json:"status_reason,omitempty"`
-	TotalCents    int64                 `json:"total_cents"`
-	Currency      string                `json:"currency"`
-	PaymentMethod *string               `json:"payment_method,omitempty"`
-	IntentID      *uuid.UUID            `json:"intent_id,omitempty"`
-	IntentStatus  *string               `json:"intent_status,omitempty"`
-	Items         []snapshotItem        `json:"items"`
-	QRCode        *string               `json:"qr_code,omitempty"`
-	QRCodeBase64  *string               `json:"qr_code_base64,omitempty"`
-	ExpiresAt     time.Time             `json:"expires_at"`
-	CreatedAt     time.Time             `json:"created_at"`
-}
-
-type snapshotItem struct {
-	ItemType       models.PurchaseItemType `json:"item_type"`
-	ItemID         uuid.UUID               `json:"item_id"`
-	Quantity       int                     `json:"quantity"`
-	UnitPriceCents int64                   `json:"unit_price_cents"`
+	PurchaseID    uuid.UUID                 `json:"purchase_id"`
+	EditionID     uuid.UUID                 `json:"edition_id"`
+	Status        models.PurchaseStatus     `json:"status"`
+	StatusReason  *string                   `json:"status_reason,omitempty"`
+	TotalCents    int64                     `json:"total_cents"`
+	Currency      string                    `json:"currency"`
+	PaymentMethod *string                   `json:"payment_method,omitempty"`
+	IntentID      *uuid.UUID                `json:"intent_id,omitempty"`
+	IntentStatus  *string                   `json:"intent_status,omitempty"`
+	Items         []models.PurchaseItemView `json:"items"`
+	QRCode        *string                   `json:"qr_code,omitempty"`
+	QRCodeBase64  *string                   `json:"qr_code_base64,omitempty"`
+	ExpiresAt     time.Time                 `json:"expires_at"`
+	CreatedAt     time.Time                 `json:"created_at"`
 }
 
 // intentUpdatedPayload is pushed on intent status changes (succeeded, cancelled, failed, or rejected).
@@ -197,21 +162,21 @@ const (
 // Hub fans out purchase notifications to connected WebSockets and closes
 // sockets after delivering a terminal event (confirmed, expired, cancelled, failed, or rejected).
 type Hub struct {
-	purchases ports.PurchaseRepo
-	intents   IntentClient
+	db      *sqlc.DB
+	intents purchasing.IntentClient
 
 	mu         sync.Mutex
 	clients    map[uuid.UUID]map[*client]struct{}
-	intentIDs  map[uuid.UUID]uuid.UUID
+	intentIDs  map[uuid.UUID]*uuid.UUID
 	lastStatus map[uuid.UUID]string
 }
 
-func newHub(purchases ports.PurchaseRepo, intents IntentClient) *Hub {
+func newHub(db *sqlc.DB, intents purchasing.IntentClient) *Hub {
 	return &Hub{
-		purchases:  purchases,
+		db:         db,
 		intents:    intents,
 		clients:    make(map[uuid.UUID]map[*client]struct{}),
-		intentIDs:  make(map[uuid.UUID]uuid.UUID),
+		intentIDs:  make(map[uuid.UUID]*uuid.UUID),
 		lastStatus: make(map[uuid.UUID]string),
 	}
 }
@@ -225,7 +190,6 @@ type client struct {
 }
 
 type outbound struct {
-	typ      string
 	data     []byte
 	terminal bool
 }
@@ -250,7 +214,7 @@ func (h *Hub) register(conn *websocket.Conn, purchase *models.Purchase) *client 
 	}
 	h.clients[purchase.ID][c] = struct{}{}
 	if purchase.PayssageIntentID != nil {
-		h.intentIDs[purchase.ID] = *purchase.PayssageIntentID
+		h.intentIDs[purchase.ID] = purchase.PayssageIntentID
 	}
 	h.mu.Unlock()
 	return c
@@ -337,80 +301,63 @@ func (h *Hub) handleNotification(payload string) {
 		h.mu.Unlock()
 		return
 	}
-	intentID, hasIntent := h.intentIDs[purchase.PurchaseID]
+	intentID := h.intentIDs[purchase.PurchaseID]
 	statusChanged := h.lastStatus[purchase.PurchaseID] != purchase.Status
 	h.lastStatus[purchase.PurchaseID] = purchase.Status
 	h.mu.Unlock()
 
-	if !hasIntent {
-		p, err := h.purchases.GetByID(context.Background(), purchase.PurchaseID)
-		if err == nil && p.PayssageIntentID != nil {
-			intentID, hasIntent = *p.PayssageIntentID, true
+	if intentID == nil {
+		p, err := h.db.GetPurchaseByID(context.Background(), purchase.PurchaseID)
+		if err == nil {
+			intentID = p.PayssageIntentID
 		}
 	}
 
-	frames := h.framesFor(purchase.Status, purchase.PurchaseID, intentID, hasIntent, statusChanged)
+	frames := h.framesFor(purchase.Status, purchase.PurchaseID, intentID, statusChanged)
 	h.enqueue(clients, frames)
 }
 
-// framesFor maps a purchase status to outbound frames: approved, cancelled,
-// failed, and rejected emit intent.updated (on status change) followed by a
-// terminal purchase frame; expired emits only purchase.expired.
-func (h *Hub) framesFor(status string, purchaseID, intentID uuid.UUID, hasIntent, statusChanged bool) []outbound {
-	//nolint:exhaustive // derived from the notifier's purchase status string
-	switch models.PurchaseStatus(status) {
-	case models.PurchaseStatusApproved:
-		frames := make([]outbound, 0, 2)
-		if hasIntent && statusChanged {
-			frames = append(frames, h.intentFrame(intentUpdatedPayload{purchaseID, intentID, intentSucceeded}))
-		}
-		frames = append(frames, h.terminalFrame(frameConfirmed, purchaseEventPayload{PurchaseID: purchaseID}))
-		return frames
-	case models.PurchaseStatusCancelled:
-		frames := make([]outbound, 0, 2)
-		if hasIntent && statusChanged {
-			frames = append(frames, h.intentFrame(intentUpdatedPayload{purchaseID, intentID, intentCancelled}))
-		}
-		frames = append(frames, h.terminalFrame(frameCancelled, purchaseEventPayload{
-			PurchaseID:   purchaseID,
-			StatusDetail: h.statusDetail(intentID, hasIntent),
-		}))
-		return frames
-	case models.PurchaseStatusFailed:
-		frames := make([]outbound, 0, 2)
-		if hasIntent && statusChanged {
-			frames = append(frames, h.intentFrame(intentUpdatedPayload{purchaseID, intentID, intentFailed}))
-		}
-		frames = append(frames, h.terminalFrame(frameFailed, purchaseEventPayload{
-			PurchaseID:   purchaseID,
-			StatusDetail: h.statusDetail(intentID, hasIntent),
-		}))
-		return frames
-	case models.PurchaseStatusRejected:
-		frames := make([]outbound, 0, 2)
-		if hasIntent && statusChanged {
-			frames = append(frames, h.intentFrame(intentUpdatedPayload{purchaseID, intentID, intentRejected}))
-		}
-		frames = append(frames, h.terminalFrame(frameRejected, purchaseEventPayload{
-			PurchaseID:   purchaseID,
-			StatusDetail: h.statusDetail(intentID, hasIntent),
-		}))
-		return frames
-	case models.PurchaseStatusExpired:
-		return []outbound{h.terminalFrame(frameExpired, purchaseEventPayload{PurchaseID: purchaseID})}
-	default:
+// resolution is how the socket tells a purchase's final status: the intent's
+// new status, "" when it has none to tell, and the terminal frame, with the
+// provider's detail when something went wrong.
+type resolution struct {
+	intent string
+	frame  string
+	detail bool
+}
+
+var resolutions = map[string]resolution{
+	string(models.PurchaseStatusApproved):  {intent: "succeeded", frame: frameConfirmed},
+	string(models.PurchaseStatusCancelled): {intent: "cancelled", frame: frameCancelled, detail: true},
+	string(models.PurchaseStatusFailed):    {intent: "failed", frame: frameFailed, detail: true},
+	string(models.PurchaseStatusRejected):  {intent: "rejected", frame: frameRejected, detail: true},
+	string(models.PurchaseStatusExpired):   {frame: frameExpired},
+}
+
+// framesFor maps a purchase status to outbound frames: intent.updated, when
+// the purchase has an intent and its status changed, and the terminal
+// purchase frame.
+func (h *Hub) framesFor(status string, purchaseID uuid.UUID, intentID *uuid.UUID, statusChanged bool) []outbound {
+	r, ok := resolutions[status]
+	if !ok {
 		telemetry.Log().WarnContext(context.Background(), "ws: unhandled purchase status in notification",
 			slog.String("status", status),
 			slog.String("purchase_id", purchaseID.String()))
 		return nil
 	}
+	var frames []outbound
+	if r.intent != "" && intentID != nil && statusChanged {
+		frames = append(frames, outbound{data: mustFrame(frameIntent, intentUpdatedPayload{purchaseID, *intentID, r.intent})})
+	}
+	payload := purchaseEventPayload{PurchaseID: purchaseID}
+	if r.detail && intentID != nil {
+		payload.StatusDetail = h.statusDetail(*intentID)
+	}
+	return append(frames, outbound{data: mustFrame(r.frame, payload), terminal: true})
 }
 
 // statusDetail fetches the provider's status_detail for cancelled, failed, or rejected frames (best-effort).
-func (h *Hub) statusDetail(intentID uuid.UUID, hasIntent bool) *string {
-	if !hasIntent {
-		return nil
-	}
+func (h *Hub) statusDetail(intentID uuid.UUID) *string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	intent, err := h.intents.GetIntent(ctx, intentID)
@@ -436,14 +383,6 @@ func (h *Hub) enqueue(clients []*client, frames []outbound) {
 	}
 }
 
-func (h *Hub) intentFrame(payload intentUpdatedPayload) outbound {
-	return outbound{typ: frameIntent, data: mustFrame(frameIntent, payload)}
-}
-
-func (h *Hub) terminalFrame(typ string, payload purchaseEventPayload) outbound {
-	return outbound{typ: typ, data: mustFrame(typ, payload), terminal: true}
-}
-
 func mustFrame(typ string, payload any) []byte {
 	b, err := marshalFrame(typ, payload)
 	if err != nil {
@@ -462,7 +401,7 @@ func (o *Operations) ServeWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tok, err := o.Tokens.Consume(r.Context(), hashToken(raw))
+	tok, err := o.DB.ConsumeWsToken(r.Context(), hashToken(raw))
 	if err != nil {
 		telemetry.Log().ErrorContext(r.Context(), "ws: token consume failed",
 			slog.String("purchase_id", r.URL.Query().Get("purchase_id")),
@@ -475,7 +414,7 @@ func (o *Operations) ServeWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	purchase, err := o.Purchases.GetByID(r.Context(), tok.PurchaseID)
+	purchase, err := o.DB.GetPurchaseByID(r.Context(), tok.PurchaseID)
 	if err != nil {
 		http.Error(w, "purchase not found", http.StatusNotFound)
 		return
@@ -512,7 +451,7 @@ func (o *Operations) ServeWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func (o *Operations) snapshot(ctx context.Context, purchase *models.Purchase) ([]byte, error) {
-	items, err := o.Purchases.ListItemsByPurchase(ctx, purchase.ID)
+	items, err := o.DB.ListPurchaseItemsByPurchase(ctx, purchase.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -526,48 +465,12 @@ func (o *Operations) snapshot(ctx context.Context, purchase *models.Purchase) ([
 		Currency:      purchase.Currency,
 		PaymentMethod: purchase.PaymentMethod,
 		IntentID:      purchase.PayssageIntentID,
-		Items:         make([]snapshotItem, 0, len(items)),
+		IntentStatus:  purchasing.IntentStatus(ctx, o.Intents, purchase),
+		Items:         purchasing.ItemViews(items),
 		QRCode:        purchase.QRCode,
 		QRCodeBase64:  purchase.QRCodeBase64,
 		ExpiresAt:     purchase.ExpiresAt,
 		CreatedAt:     purchase.CreatedAt,
 	}
-	for _, item := range items {
-		payload.Items = append(payload.Items, snapshotItem{
-			ItemType:       item.ItemType,
-			ItemID:         item.ItemID,
-			Quantity:       item.Quantity,
-			UnitPriceCents: item.UnitPriceCents,
-		})
-	}
-	if purchase.Status == models.PurchaseStatusPending && purchase.PayssageIntentID != nil {
-		payload.IntentStatus = o.intentStatus(ctx, *purchase.PayssageIntentID)
-	}
 	return marshalFrame(frameSnapshot, payload)
-}
-
-func (o *Operations) intentStatus(ctx context.Context, intentID uuid.UUID) *string {
-	var lastErr error
-	for attempt := 1; attempt <= o.intentAttempts; attempt++ {
-		intent, err := o.Intents.GetIntent(ctx, intentID)
-		if err == nil {
-			return new(string(intent.Status))
-		}
-		lastErr = err
-		if attempt < o.intentAttempts {
-			select {
-			case <-ctx.Done():
-				telemetry.Log().WarnContext(ctx, "ws: intent status fetch cancelled",
-					slog.String("intent_id", intentID.String()),
-					telemetry.Err(ctx.Err()))
-				return nil
-			case <-time.After(o.intentRetryDelay):
-			}
-		}
-	}
-	telemetry.Log().ErrorContext(ctx, "ws: intent status unavailable after retries — degrading (purchases table remains the source of truth)",
-		slog.String("intent_id", intentID.String()),
-		slog.Int("attempts", o.intentAttempts),
-		telemetry.Err(lastErr))
-	return nil
 }

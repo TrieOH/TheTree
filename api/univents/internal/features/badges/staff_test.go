@@ -6,131 +6,81 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ovechkin-dm/mockio/v2/mock"
-
+	"univents/internal/testseed"
 	"univents/models"
-	"univents/ports"
 )
 
+// editions are a past, a current, a future and a draft edition of an event.
+func editions(w *testseed.World, event *models.Event) (past, current, future, draft *models.Edition) {
+	return w.Edition(event, testseed.Ending(time.Now().Add(-time.Hour))),
+		w.Edition(event, testseed.Ending(time.Now().Add(23*time.Hour))),
+		w.Edition(event, testseed.Ending(time.Now().Add(72*time.Hour))),
+		w.Draft(event, testseed.Ending(time.Now().Add(240*time.Hour)))
+}
+
+// staffStatus is the status of a user's staff badge of an edition, "" when
+// they have none.
+func staffStatus(w *testseed.World, edition *models.Edition, userID uuid.UUID) string {
+	return testseed.Read[string](w, `SELECT coalesce((
+		SELECT status FROM badge_emissions WHERE edition_id = $1 AND user_id = $2 AND origin = 'staff'), '')`, edition.ID, userID)
+}
+
 func TestAwardStaffBadgesForUser_OnlyPublishedCurrentOrFuture(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-
-	eventID := uuid.New()
+	w := testseed.New(t)
+	event := w.Event()
 	userID := uuid.New()
-	now := time.Now()
+	past, current, future, draft := editions(w, event)
 
-	past := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(-time.Hour)}
-	active := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(time.Hour)}
-	future := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(72 * time.Hour)}
-
-	editions := mock.Mock[ports.EditionRepo](ctrl)
-	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
-
-	mock.When(editions.ListPublic(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn([]models.Edition{*past, *active, *future}, nil)
-
-	upserted := map[uuid.UUID]bool{}
-	mock.When(emissions.Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())).
-		ThenAnswer(func(args []any) []any {
-			e := args[1].(*models.BadgeEmission)
-			upserted[e.EditionID] = true
-			return []any{e, nil}
-		})
-
-	ops := newOps(t, ctrl, nil, emissions, nil, editions, nil, nil)
-
-	err := ops.AwardStaffBadgesForUser(context.Background(), eventID, userID)
+	err := w.Badges.AwardStaffBadgesForUser(context.Background(), event.ID, userID)
 	if err != nil {
 		t.Fatalf("AwardStaffBadgesForUser: %v", err)
 	}
-
-	if len(upserted) != 2 {
-		t.Fatalf("want badges for active+future only, got %d upserts", len(upserted))
-	}
-	for _, id := range []uuid.UUID{active.ID, future.ID} {
-		if !upserted[id] {
-			t.Errorf("missing upsert for edition %s", id)
+	for _, ed := range []*models.Edition{current, future} {
+		if got := staffStatus(w, ed, userID); got != "active" {
+			t.Errorf("badge of the edition ending %s = %q, want active", ed.EndsAt, got)
 		}
 	}
-	if upserted[past.ID] {
-		t.Error("past edition must not be awarded")
+	for _, ed := range []*models.Edition{past, draft} {
+		if got := staffStatus(w, ed, userID); got != "" {
+			t.Errorf("badge of the edition ending %s (draft: %v) = %q, want none", ed.EndsAt, ed.IsDraft, got)
+		}
 	}
 }
 
 func TestRevokeStaffBadgesForUser_KeepsPast(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-
-	eventID := uuid.New()
+	w := testseed.New(t)
+	event := w.Event()
 	userID := uuid.New()
-	now := time.Now()
+	past, current, _, _ := editions(w, event)
+	staffBadge(t, w, past, userID)
+	staffBadge(t, w, current, userID)
 
-	past := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(-time.Hour)}
-	active := &models.Edition{ID: uuid.New(), EventID: eventID, IsDraft: false, EndsAt: now.Add(time.Hour)}
-
-	editions := mock.Mock[ports.EditionRepo](ctrl)
-	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
-
-	mock.When(editions.ListPublic(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn([]models.Edition{*past, *active}, nil)
-
-	revoked := map[uuid.UUID]bool{}
-	mock.When(emissions.Revoke(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[uuid.UUID](), mock.Any[models.BadgeEmissionOrigin](), mock.Any[string]())).
-		ThenAnswer(func(args []any) []any {
-			editionID := args[1].(uuid.UUID)
-			revoked[editionID] = true
-			return []any{nil}
-		})
-
-	ops := newOps(t, ctrl, nil, emissions, nil, editions, nil, nil)
-
-	err := ops.RevokeStaffBadgesForUser(context.Background(), eventID, userID)
+	err := w.Badges.RevokeStaffBadgesForUser(context.Background(), event.ID, userID)
 	if err != nil {
 		t.Fatalf("RevokeStaffBadgesForUser: %v", err)
 	}
-
-	if !revoked[active.ID] {
-		t.Error("current edition badge must be revoked")
+	if got := staffStatus(w, current, userID); got != "revoked" {
+		t.Errorf("current edition badge = %q, want revoked", got)
 	}
-	if revoked[past.ID] {
-		t.Error("past edition badge must be kept (keepsake)")
+	if got := staffStatus(w, past, userID); got != "active" {
+		t.Errorf("past edition badge = %q, want it kept (keepsake)", got)
 	}
 }
 
 func TestAwardStaffBadgesForEdition_AllMembers(t *testing.T) {
-	ctrl := mock.NewMockController(t)
+	w := testseed.New(t)
+	event := w.Event()
+	edition := w.Edition(event)
+	staff := uuid.New()
+	w.Member(event, staff, models.EventMemberRoleStaff)
 
-	editionID := uuid.New()
-	eventID := uuid.New()
-	memberA := uuid.New()
-	memberB := uuid.New()
-
-	editions := mock.Mock[ports.EditionRepo](ctrl)
-	events := mock.Mock[ports.EventRepo](ctrl)
-	emissions := mock.Mock[ports.BadgeEmissionRepo](ctrl)
-
-	mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn(&models.Edition{ID: editionID, EventID: eventID}, nil)
-	mock.When(events.ListEventMembers(mock.AnyContext(), mock.Any[uuid.UUID]())).
-		ThenReturn([]models.EventMember{
-			{UserID: memberA}, {UserID: memberB},
-		}, nil)
-
-	upserted := map[uuid.UUID]bool{}
-	mock.When(emissions.Upsert(mock.AnyContext(), mock.Any[*models.BadgeEmission]())).
-		ThenAnswer(func(args []any) []any {
-			e := args[1].(*models.BadgeEmission)
-			upserted[e.UserID] = true
-			return []any{e, nil}
-		})
-
-	ops := newOps(t, ctrl, nil, emissions, nil, editions, events, nil)
-
-	err := ops.AwardStaffBadgesForEdition(context.Background(), editionID)
+	err := w.Badges.AwardStaffBadgesForEdition(context.Background(), edition.ID)
 	if err != nil {
 		t.Fatalf("AwardStaffBadgesForEdition: %v", err)
 	}
-
-	if !upserted[memberA] || !upserted[memberB] {
-		t.Errorf("want both members upserted, got %v", upserted)
+	for _, member := range []uuid.UUID{event.OwnerID, staff} {
+		if got := staffStatus(w, edition, member); got != "active" {
+			t.Errorf("badge of member %s = %q, want active", member, got)
+		}
 	}
 }

@@ -15,8 +15,8 @@ import (
 // the live map, or unregister (map write) during iteration panics / races.
 // Run with -race: a data race here fails the test.
 func TestHubConcurrentNotifyAndDisconnect(t *testing.T) {
-	ops, _, purchases, fire := newOps(t)
-	p := seedPending(purchases)
+	ops, w, fire := newOps(t)
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -63,8 +63,8 @@ func TestHubConcurrentNotifyAndDisconnect(t *testing.T) {
 // send queue) while the notify goroutine is iterating — the exact case that
 // used to panic "concurrent map iteration and map write".
 func TestHubSlowClientDroppedWithoutPanic(t *testing.T) {
-	ops, _, purchases, fire := newOps(t)
-	p := seedPending(purchases)
+	ops, w, fire := newOps(t)
+	p := seedPending(w)
 	ts := newServer(t, ops)
 
 	token, _, err := ops.IssueToken(context.Background(), p.ID, p.PurchaserID)

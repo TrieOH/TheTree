@@ -6,6 +6,7 @@ paths:
     get:
       tags: [ticket_types]
       operationId: listTicketTypes
+      x-cache-tags: [EditionTicketTypes(edition_id)]
       x-cache: shared
       summary: List an edition's ticket types
       description: |
@@ -30,6 +31,7 @@ paths:
     post:
       tags: [ticket_types]
       operationId: createTicketType
+      x-cache-purge: [EditionTicketTypes(res.edition_id)]
       summary: Create a ticket type
       description: |
         Creates a ticket type for the edition (price in cents, optional
@@ -64,6 +66,7 @@ paths:
     get:
       tags: [ticket_types]
       operationId: getTicketType
+      x-cache-tags: [TicketType(res.id), EditionTicketTypes(res.edition_id)]
       x-cache: shared
       summary: Get a ticket type
       description: Fetches a single ticket type. Public.
@@ -86,6 +89,7 @@ paths:
     patch:
       tags: [ticket_types]
       operationId: patchTicketType
+      x-cache-purge: [TicketType(res.id), EditionTicketTypes(res.edition_id)]
       summary: Update a ticket type
       description: |
         Updates ticket type details. An optional field you leave out
@@ -155,9 +159,9 @@ components:
           type: string
           minLength: 2
         description:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         access_level:
@@ -172,8 +176,8 @@ components:
           format: int64
           minimum: 0
         max_quantity:
-          x-go-type: models.PatchField[int]
+          x-go-type: patch.Field[int]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ integer, "null" ]

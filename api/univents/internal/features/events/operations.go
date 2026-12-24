@@ -3,29 +3,27 @@ package events
 import (
 	"context"
 	"errors"
-	"lib/objectstorage"
 	"log/slog"
 	"univents/errs"
+	"univents/internal/accounts"
 	"univents/internal/authz"
-	"univents/internal/cachetags"
+	"univents/internal/features/badges"
+	"univents/internal/sqlc"
 	"univents/models"
-	"univents/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
-	Events ports.EventRepo
-	Obj    *objectstorage.Client
-	Actors ports.ActorResolver
-	Badges ports.BadgeStaffOps
-	Authz  *authz.Service
-	Tx     database.TxRunner
+	DB       *sqlc.DB
+	Accounts accounts.Finder
+	Badges   *badges.Operations
+	Authz    *authz.Service
+	Tx       database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -33,7 +31,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payload models.AddEventMemberInput) (*models.EventMember, error) {
-	event, err := o.Events.GetByID(ctx, eventID)
+	_, err := o.DB.GetEventByID(ctx, eventID)
 	if err != nil {
 		return nil, err
 	}
@@ -42,20 +40,20 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 	if payload.Role == models.EventMemberRoleOwner {
 		minRole = models.EventMemberRoleOwner
 	}
-	_, err = o.Authz.Event(ctx, event.ID, minRole)
+	err = o.Authz.Event(ctx, eventID, minRole)
 	if err != nil {
 		return nil, err
 	}
 
-	actor, err := o.Actors.GetByEmail(ctx, payload.Email)
-	if errors.Is(err, ports.ErrActorNotFound) {
+	actor, err := o.Accounts.GetByEmail(ctx, payload.Email)
+	if errors.Is(err, accounts.ErrNotFound) {
 		return nil, errs.ErrMemberAccountNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	member, err := o.Events.AddEventMember(ctx, eventID, actor.ID, payload.Role)
+	member, err := o.DB.AddEventMember(ctx, sqlc.AddEventMemberParams{EventID: eventID, UserID: actor.ID, Role: payload.Role})
 	if err != nil {
 		return nil, err
 	}
@@ -67,38 +65,27 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 			slog.String("user_id", actor.ID.String()),
 			telemetry.Err(err))
 	}
-
 	return member, nil
 }
 
-func (o *Operations) CreateEvent(ctx context.Context, payload models.CreateEventInput) (*models.Event, error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	event := &models.Event{
-		OwnerID:      ident.Sub.ID,
-		FullName:     payload.FullName,
-		Acronym:      payload.Acronym,
-		Slug:         payload.Slug,
-		Description:  payload.Description,
-		Status:       models.EventStatusDraft,
-		ContactEmail: payload.ContactEmail,
-	}
-
+func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payload models.CreateEventInput) (*models.Event, error) {
 	var created *models.Event
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err = o.Events.Create(ctx, event)
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = o.DB.CreateEvent(ctx, sqlc.CreateEventParams{
+			OwnerID:      caller.Sub.ID,
+			FullName:     payload.FullName,
+			Acronym:      payload.Acronym,
+			Slug:         payload.Slug,
+			Description:  payload.Description,
+			Status:       models.EventStatusDraft,
+			ContactEmail: payload.ContactEmail,
+		})
 		if err != nil {
 			return err
 		}
-
-		_, err = o.Events.AddEventMember(ctx, created.ID, ident.Sub.ID, models.EventMemberRoleOwner)
-		if err != nil {
-			return err
-		}
-		return nil
+		_, err = o.DB.AddEventMember(ctx, sqlc.AddEventMemberParams{EventID: created.ID, UserID: caller.Sub.ID, Role: models.EventMemberRoleOwner})
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -106,157 +93,113 @@ func (o *Operations) CreateEvent(ctx context.Context, payload models.CreateEvent
 	return created, nil
 }
 
-func (o *Operations) Discontinue(ctx context.Context, eventID uuid.UUID) error {
-	event, err := o.Events.GetByID(ctx, eventID)
+func (o *Operations) DiscontinueEvent(ctx context.Context, eventID uuid.UUID) error {
+	event, err := o.DB.GetEventByID(ctx, eventID)
 	if err != nil {
 		return err
 	}
-
 	if event.Status != models.EventStatusActive {
 		return errs.ErrEventNotActive
 	}
-
-	_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleAdmin)
+	err = o.Authz.Event(ctx, eventID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
-
-	return o.Events.Discontinue(ctx, eventID)
+	return o.DB.DiscontinueEvent(ctx, eventID)
 }
 
-func (o *Operations) GetBySlug(ctx context.Context, slug string) (*models.Event, error) {
-	return o.Events.GetBySlug(ctx, slug)
+func (o *Operations) GetEventBySlug(ctx context.Context, eventSlug string) (*models.Event, error) {
+	return o.DB.GetEventBySlug(ctx, eventSlug)
 }
 
-func (o *Operations) ListJoinedEvents(ctx context.Context) ([]models.Event, error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (o *Operations) ListJoinedEvents(ctx context.Context, caller *idx.Identity) ([]models.Event, error) {
+	return o.DB.ListJoinedEvents(ctx, caller.Sub.ID)
+}
 
-	events, err := o.Events.ListJoined(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
+func (o *Operations) ListOwnedEvents(ctx context.Context, caller *idx.Identity) ([]models.Event, error) {
+	return o.DB.ListOwnedEvents(ctx, caller.Sub.ID)
+}
 
-	return events, nil
+func (o *Operations) ListPublicEvents(ctx context.Context) ([]models.Event, error) {
+	return o.DB.ListPublicEvents(ctx)
 }
 
 func (o *Operations) ListEventMembers(ctx context.Context, eventID uuid.UUID) ([]models.EventMember, error) {
-	event, err := o.Events.GetByID(ctx, eventID)
+	_, err := o.DB.GetEventByID(ctx, eventID)
 	if err != nil {
 		return nil, err
 	}
-
-	_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleStaff)
+	err = o.Authz.Event(ctx, eventID, models.EventMemberRoleStaff)
 	if err != nil {
 		return nil, err
 	}
-
-	members, err := o.Events.ListEventMembers(ctx, eventID)
-	if err != nil {
-		return nil, err
-	}
-
-	return members, nil
+	return o.DB.ListEventMembers(ctx, eventID)
 }
 
-func (o *Operations) ListOwnedEvents(ctx context.Context) ([]models.Event, error) {
-	ident, err := idx.RequireIdentity(ctx)
+// PatchEvent updates the event's details. An optional field the payload leaves
+// out keeps its value, and one sent as null is cleared.
+func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventInput) (*models.Event, error) {
+	_, err := o.DB.GetEventByID(ctx, payload.EventID)
 	if err != nil {
 		return nil, err
 	}
-
-	events, err := o.Events.ListOwned(ctx, ident.Sub.ID)
+	err = o.Authz.Event(ctx, payload.EventID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-
-	return events, nil
+	return o.DB.PatchEvent(ctx, sqlc.PatchEventParams{
+		ID:       payload.EventID,
+		FullName: payload.FullName, Slug: payload.Slug,
+		SetAcronym: payload.Acronym.Set, Acronym: payload.Acronym.Value,
+		SetDescription: payload.Description.Set, Description: payload.Description.Value,
+		SetLogoUrl: payload.LogoURL.Set, LogoUrl: payload.LogoURL.Value,
+		SetBannerUrl: payload.BannerURL.Set, BannerUrl: payload.BannerURL.Value,
+		SetContactEmail: payload.ContactEmail.Set, ContactEmail: payload.ContactEmail.Value,
+	})
 }
 
-func (o *Operations) ListPublic(ctx context.Context) ([]models.Event, error) {
-	events, err := o.Events.ListPublic(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return events, nil
-}
-
-// Patch updates the event's details. An optional field the payload leaves out
-// keeps its value, and one sent as null is cleared.
-func (o *Operations) Patch(ctx context.Context, payload models.PatchEventInput) (*models.Event, error) {
-	existing, err := o.Events.GetByID(ctx, payload.EventID)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = o.Authz.Event(ctx, existing.ID, models.EventMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	event := &models.Event{
-		FullName:     payload.FullName,
-		Acronym:      payload.Acronym.Or(existing.Acronym),
-		Slug:         payload.Slug,
-		Description:  payload.Description.Or(existing.Description),
-		LogoURL:      payload.LogoURL.Or(existing.LogoURL),
-		BannerURL:    payload.BannerURL.Or(existing.BannerURL),
-		ContactEmail: payload.ContactEmail.Or(existing.ContactEmail),
-	}
-
-	return o.Events.Patch(ctx, payload.EventID, event)
-}
-
-func (o *Operations) Publish(ctx context.Context, eventID uuid.UUID) error {
-	event, err := o.Events.GetByID(ctx, eventID)
+func (o *Operations) PublishEvent(ctx context.Context, eventID uuid.UUID) error {
+	event, err := o.DB.GetEventByID(ctx, eventID)
 	if err != nil {
 		return err
 	}
-
 	if event.Status != models.EventStatusDraft {
 		return errs.ErrEventNotDraft
 	}
-
-	_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleAdmin)
+	err = o.Authz.Event(ctx, eventID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
-
-	return o.Events.Publish(ctx, eventID)
+	return o.DB.PublishEvent(ctx, eventID)
 }
 
 func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid.UUID) error {
-	event, err := o.Events.GetByID(ctx, eventID)
+	event, err := o.DB.GetEventByID(ctx, eventID)
 	if err != nil {
 		return err
 	}
-
-	_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleAdmin)
+	err = o.Authz.Event(ctx, eventID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
-
 	if userID == event.OwnerID {
 		return errs.ErrRemoveEventOwner
 	}
 
 	// only an owner removes another owner; removing someone who isn't a
 	// member stays a no-op
-	role, err := o.Events.GetRole(ctx, userID, event.ID)
+	member, err := o.DB.GetEventMember(ctx, sqlc.GetEventMemberParams{EventID: eventID, UserID: userID})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
-	if err == nil && role == models.EventMemberRoleOwner {
-		_, err = o.Authz.Event(ctx, event.ID, models.EventMemberRoleOwner)
+	if err == nil && member.Role == models.EventMemberRoleOwner {
+		err = o.Authz.Event(ctx, eventID, models.EventMemberRoleOwner)
 		if err != nil {
 			return err
 		}
 	}
 
-	err = o.Events.RemoveEventMember(ctx, eventID, userID)
+	err = o.DB.RemoveEventMember(ctx, sqlc.RemoveEventMemberParams{EventID: eventID, UserID: userID})
 	if err != nil {
 		return err
 	}
@@ -268,51 +211,5 @@ func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid
 			slog.String("user_id", userID.String()),
 			telemetry.Err(err))
 	}
-
-	return nil
-}
-
-func (o *Operations) DiscontinueEvent(ctx context.Context, eventID uuid.UUID) error {
-	err := o.Discontinue(ctx, eventID)
-	if err != nil {
-		return err
-	}
-	httpcache.Purge(ctx, cachetags.Event(eventID), cachetags.Events)
-	return nil
-}
-
-func (o *Operations) GetEventBySlug(ctx context.Context, eventSlug string) (*models.Event, error) {
-	event, err := o.GetBySlug(ctx, eventSlug)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.Event(event.ID))
-	return event, nil
-}
-
-func (o *Operations) ListPublicEvents(ctx context.Context) ([]models.Event, error) {
-	events, err := o.ListPublic(ctx)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.Events)
-	return events, nil
-}
-
-func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventInput) (*models.Event, error) {
-	event, err := o.Patch(ctx, payload)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Purge(ctx, cachetags.Event(event.ID), cachetags.Events)
-	return event, nil
-}
-
-func (o *Operations) PublishEvent(ctx context.Context, eventID uuid.UUID) error {
-	err := o.Publish(ctx, eventID)
-	if err != nil {
-		return err
-	}
-	httpcache.Purge(ctx, cachetags.Event(eventID), cachetags.Events)
 	return nil
 }

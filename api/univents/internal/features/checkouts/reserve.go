@@ -2,186 +2,125 @@ package checkouts
 
 import (
 	"context"
-	"errors"
-	"sort"
 	"time"
 	"univents/errs"
+	"univents/internal/jobs"
+	"univents/internal/purchasing"
+	"univents/internal/sqlc"
 	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/fielderr"
 )
 
 // reserve locks items in deterministic order, prices and validates stock,
 // creates the purchase and materialized rows, schedules expiry (paid orders),
 // and issues the WS token in a single transaction.
-func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UUID, lines []CheckoutLine, in CheckoutInput) (*reservation, error) {
-	expiresAt := time.Now().UTC().Add(reservationDuration)
-	var res reservation
-
+func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UUID, body models.CreateCheckoutRequest) (*reservation, error) {
+	res := &reservation{}
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		priced, err := o.lockAndPrice(ctx, editionID, lines)
+		var err error
+		res.lines, err = o.lockAndPrice(ctx, editionID, body.Items)
+		if err != nil {
+			return err
+		}
+		err = checkNoFreeGifts(res.lines, purchaserID)
+		if err != nil {
+			return err
+		}
+		// The current purchase isn't inserted yet, so it never counts itself.
+		short, err := purchasing.Short(ctx, o.DB, editionID, askedFor(body.Items))
+		if err != nil {
+			return err
+		}
+		if len(short) > 0 {
+			return outOfStockError(short)
+		}
+		err = o.checkOneTicketPerPerson(ctx, editionID, res.lines)
 		if err != nil {
 			return err
 		}
 
-		err = checkNoFreeGifts(priced, purchaserID)
-		if err != nil {
-			return err
-		}
-
-		unavailable, err := o.checkAvailability(ctx, editionID, priced)
-		if err != nil {
-			return err
-		}
-		if len(unavailable) > 0 {
-			return outOfStockError(unavailable)
-		}
-
-		err = o.checkOneTicketPerPerson(ctx, editionID, priced)
-		if err != nil {
-			return err
-		}
-
-		total := int64(0)
-		for _, pl := range priced {
-			total += int64(pl.Line.Quantity) * pl.UnitPrice
-		}
-		free := total == 0
-
-		purchase := &models.Purchase{
+		purchase := sqlc.CreatePurchaseParams{
 			EditionID:     editionID,
 			PurchaserID:   purchaserID,
 			Status:        models.PurchaseStatusPending,
-			TotalCents:    total,
 			Currency:      currencyBRL,
-			PaymentMethod: new(string(in.PaymentMethod)),
-			ExpiresAt:     expiresAt,
+			PaymentMethod: (*string)(body.PaymentMethod),
+			ExpiresAt:     time.Now().UTC().Add(reservationDuration),
 		}
-		if in.Payer.Email != "" {
-			purchase.PayerEmail = new(in.Payer.Email)
+		if body.Payer != nil && body.Payer.Email != "" {
+			purchase.PayerEmail = &body.Payer.Email
 		}
-		if free {
+		for _, line := range res.lines {
+			purchase.TotalCents += int64(line.Quantity) * line.UnitPrice
+		}
+		if purchase.TotalCents == 0 {
 			purchase.Status = models.PurchaseStatusApproved
 			purchase.PaymentMethod = nil
 		}
-
-		created, err := o.Purchases.CreatePurchase(ctx, purchase)
+		res.purchase, err = o.DB.CreatePurchase(ctx, purchase)
 		if err != nil {
 			return err
 		}
-		res.purchase = created
-
-		items, err := o.materialize(ctx, created, priced, free)
+		res.items, err = o.materialize(ctx, res)
 		if err != nil {
 			return err
 		}
-		res.items = items
-
-		if !free {
-			err = o.enqueueExpiry(ctx, created.ID, expiresAt)
+		if !res.free() {
+			err = o.enqueueExpiry(ctx, res.purchase)
 			if err != nil {
 				return err
 			}
 		}
-
-		raw, tokenExp, err := o.Tokens.IssueToken(ctx, created.ID, purchaserID)
-		if err != nil {
-			return err
-		}
-		res.wsToken = raw
-		res.wsTokenExp = tokenExp
-		res.free = free
-		res.priced = priced
-		return nil
+		res.wsToken, res.wsTokenExp, err = o.Sockets.IssueToken(ctx, res.purchase.ID, purchaserID)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &res, nil
+	return res, nil
 }
 
-// lockAndPrice loads every requested item row FOR UPDATE in a deterministic
-// order (item type, then id — two checkouts locking in different orders
-// could deadlock), verifies the item belongs to the edition, and computes
-// the server-side unit price. The locks serialize concurrent checkouts on
-// the same items before availability is checked — no oversell on the last
-// unit.
-func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, lines []CheckoutLine) ([]pricedLine, error) {
-	sorted := append([]CheckoutLine(nil), lines...)
-	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].ItemType != sorted[j].ItemType {
-			return sorted[i].ItemType < sorted[j].ItemType
-		}
-		return sorted[i].ItemID.String() < sorted[j].ItemID.String()
-	})
+func askedFor(items []models.CheckoutItem) []purchasing.Line {
+	out := make([]purchasing.Line, len(items))
+	for i, item := range items {
+		out[i] = purchasing.Line{ItemType: item.ItemType, ItemID: item.ItemID, Quantity: item.Quantity}
+	}
+	return out
+}
 
-	var ticketIDs, variantIDs []uuid.UUID
-	seenTicket := make(map[uuid.UUID]bool)
-	seenVariant := make(map[uuid.UUID]bool)
-	for _, line := range sorted {
-		switch line.ItemType {
-		case models.PurchaseItemTypeTicket:
-			if !seenTicket[line.ItemID] {
-				seenTicket[line.ItemID] = true
-				ticketIDs = append(ticketIDs, line.ItemID)
-			}
-		case models.PurchaseItemTypeProduct:
-			if !seenVariant[line.ItemID] {
-				seenVariant[line.ItemID] = true
-				variantIDs = append(variantIDs, line.ItemID)
-			}
-		default:
-			return nil, fielderr.On(errs.ErrInvalidItemType, "items[].item_type", string(line.ItemType))
-		}
+// lockAndPrice locks every requested item's row, verifies the item belongs to
+// the edition, and computes the server-side unit price. The locks serialize
+// concurrent checkouts on the same items before availability is checked — no
+// oversell on the last unit.
+func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, items []models.CheckoutItem) ([]pricedLine, error) {
+	tickets, variants, err := purchasing.Lock(ctx, o.DB, askedFor(items))
+	if err != nil {
+		return nil, err
 	}
 
-	ticketsByID := make(map[uuid.UUID]models.TicketType, len(ticketIDs))
-	if len(ticketIDs) > 0 {
-		locked, err := o.TicketTypes.GetByIDsForUpdate(ctx, ticketIDs)
-		if err != nil {
-			return nil, err
+	out := make([]pricedLine, 0, len(items))
+	for _, item := range items {
+		line := pricedLine{CheckoutItem: item}
+		var itemEdition uuid.UUID
+		var ok bool
+		if item.ItemType == models.PurchaseItemTypeTicket {
+			var t models.TicketType
+			t, ok = tickets[item.ItemID]
+			itemEdition, line.UnitPrice, line.Name = t.EditionID, t.PriceCents, t.Name
+		} else {
+			var v models.ProductVariant
+			v, ok = variants[item.ItemID]
+			itemEdition, line.UnitPrice, line.Name = v.EditionID, v.Price, v.Name
 		}
-		for _, tt := range locked {
-			ticketsByID[tt.ID] = tt
+		if !ok {
+			return nil, itemError(errs.ErrUnknownItem, item)
 		}
-	}
-
-	variantsByID := make(map[uuid.UUID]models.ProductVariant, len(variantIDs))
-	if len(variantIDs) > 0 {
-		locked, err := o.Products.GetVariantsByIDsForUpdate(ctx, variantIDs)
-		if err != nil {
-			return nil, err
+		if itemEdition != editionID {
+			return nil, itemError(errs.ErrItemNotInEdition, item)
 		}
-		for _, v := range locked {
-			variantsByID[v.ID] = v
-		}
-	}
-
-	out := make([]pricedLine, 0, len(sorted))
-	for _, line := range sorted {
-		switch line.ItemType {
-		case models.PurchaseItemTypeTicket:
-			tt, ok := ticketsByID[line.ItemID]
-			if !ok {
-				return nil, o.mapItemLoadError(database.ErrNotFound, line)
-			}
-			if tt.EditionID != editionID {
-				return nil, itemNotInEditionError(line)
-			}
-			out = append(out, pricedLine{Line: line, UnitPrice: tt.PriceCents, Base: tt.MaxQuantity, Name: tt.Name})
-
-		case models.PurchaseItemTypeProduct:
-			v, ok := variantsByID[line.ItemID]
-			if !ok {
-				return nil, o.mapItemLoadError(database.ErrNotFound, line)
-			}
-			if v.EditionID != editionID {
-				return nil, itemNotInEditionError(line)
-			}
-			out = append(out, pricedLine{Line: line, UnitPrice: v.Price, Base: v.Stock, Name: v.Name})
-		}
+		out = append(out, line)
 	}
 	return out, nil
 }
@@ -191,205 +130,140 @@ func (o *Operations) lockAndPrice(ctx context.Context, editionID uuid.UUID, line
 // for others. Runs after pricing (the price is read from the locked row)
 // and after resolveAttendees, which ties the purchaser's own lines to
 // their id.
-func checkNoFreeGifts(priced []pricedLine, purchaserID uuid.UUID) error {
-	for _, pl := range priced {
-		if pl.Line.ItemType != models.PurchaseItemTypeTicket || pl.UnitPrice != 0 {
+func checkNoFreeGifts(lines []pricedLine, purchaserID uuid.UUID) error {
+	for _, pl := range lines {
+		if pl.ItemType != models.PurchaseItemTypeTicket || pl.UnitPrice != 0 {
 			continue
 		}
-		a := pl.Line.Attendee
+		a := pl.Attendee
 		if a == nil || a.UserID == nil || *a.UserID != purchaserID {
-			return fielderr.On(errs.ErrFreeTicketGift, "items[].attendee", pl.Line.ItemID.String())
+			return fielderr.On(errs.ErrFreeTicketGift, "items[].attendee", pl.ItemID.String())
 		}
 	}
 	return nil
 }
 
-// checkAvailability reads the edition's stock position inside the tx (the
-// availability ledger sums purchase_items of pending/approved purchases;
-// the current purchase is not inserted yet, so it never counts itself) and
-// reports the items that cannot be fully satisfied.
-func (o *Operations) checkAvailability(ctx context.Context, editionID uuid.UUID, priced []pricedLine) ([]uuid.UUID, error) {
-	avail, err := o.Purchases.Availability(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	stock := make(map[uuid.UUID]models.ItemAvailability, len(avail))
-	for _, a := range avail {
-		stock[a.ItemID] = a
-	}
-
-	requested := make(map[uuid.UUID]int64, len(priced))
-	var order []uuid.UUID
-	for _, pl := range priced {
-		if _, ok := requested[pl.Line.ItemID]; !ok {
-			order = append(order, pl.Line.ItemID)
-		}
-		requested[pl.Line.ItemID] += int64(pl.Line.Quantity)
-	}
-
-	var unavailable []uuid.UUID
-	for _, id := range order {
-		a, ok := stock[id]
-		if !ok {
-			unavailable = append(unavailable, id)
-			continue
-		}
-		if a.BaseQuantity == nil {
-			continue
-		}
-		if int64(*a.BaseQuantity)-a.ReservedQuantity < requested[id] {
-			unavailable = append(unavailable, id)
-		}
-	}
-	return unavailable, nil
-}
-
 // materialize creates registrations, product purchases, and purchase_items
 // inside the checkout transaction. Tickets are created first so products can
 // link to the first ticket's registration.
-func (o *Operations) materialize(ctx context.Context, purchase *models.Purchase, priced []pricedLine, free bool) ([]models.PurchaseItem, error) {
-	var ticketLines, productLines []pricedLine
-	for _, pl := range priced {
-		switch pl.Line.ItemType {
-		case models.PurchaseItemTypeTicket:
-			ticketLines = append(ticketLines, pl)
-		case models.PurchaseItemTypeProduct:
-			productLines = append(productLines, pl)
-		}
+func (o *Operations) materialize(ctx context.Context, res *reservation) ([]models.PurchaseItem, error) {
+	items := sqlc.CreatePurchaseItemsParams{PurchaseID: res.purchase.ID}
+	add := func(line pricedLine, registrationID, productPurchaseID uuid.UUID) {
+		items.ItemTypes = append(items.ItemTypes, string(line.ItemType))
+		items.ItemIds = append(items.ItemIds, line.ItemID)
+		items.Quantities = append(items.Quantities, line.Quantity)
+		items.UnitPriceCents = append(items.UnitPriceCents, line.UnitPrice)
+		items.RegistrationIds = append(items.RegistrationIds, registrationID)
+		items.ProductPurchaseIds = append(items.ProductPurchaseIds, productPurchaseID)
 	}
 
-	pendingItems := make([]models.PurchaseItem, 0, len(priced))
-
-	ticketItems, firstTicketRegID, err := o.materializeTickets(ctx, purchase, ticketLines, free)
+	registrations, tickets, err := o.register(ctx, res)
 	if err != nil {
 		return nil, err
 	}
-	pendingItems = append(pendingItems, ticketItems...)
+	for i := range registrations {
+		add(tickets[i], registrations[i].ID, uuid.UUID{})
+	}
 
-	productItems, err := o.materializeProducts(ctx, purchase, productLines, firstTicketRegID, free)
+	var registrationID *uuid.UUID
+	if len(registrations) > 0 {
+		registrationID = &registrations[0].ID
+	}
+	products, variants, err := o.buyProducts(ctx, res, registrationID)
 	if err != nil {
 		return nil, err
 	}
-	pendingItems = append(pendingItems, productItems...)
-
-	return o.Purchases.CreatePurchaseItems(ctx, purchase.ID, pendingItems)
+	for i := range products {
+		add(variants[i], uuid.UUID{}, products[i].ID)
+	}
+	return o.DB.CreatePurchaseItems(ctx, items)
 }
 
-func (o *Operations) materializeTickets(ctx context.Context, purchase *models.Purchase, ticketLines []pricedLine, free bool) ([]models.PurchaseItem, *uuid.UUID, error) {
-	if len(ticketLines) == 0 {
+// register creates the registration of each ticket line. A free order's are
+// confirmed at once, with their badges and gift emails.
+func (o *Operations) register(ctx context.Context, res *reservation) ([]models.Registration, []pricedLine, error) {
+	params := sqlc.CreateRegistrationsParams{EditionID: res.purchase.EditionID, PurchaserID: res.purchase.PurchaserID, Status: models.RegistrationStatusPending}
+	if res.free() {
+		params.Status = models.RegistrationStatusConfirmed
+	}
+	var lines []pricedLine
+	for _, line := range res.lines {
+		if line.ItemType != models.PurchaseItemTypeTicket {
+			continue
+		}
+		lines = append(lines, line)
+		var userID uuid.UUID // the query stores the zero ID as null
+		if line.Attendee.UserID != nil {
+			userID = *line.Attendee.UserID
+		}
+		params.TicketTypeIds = append(params.TicketTypeIds, line.ItemID)
+		params.AttendeeUserIds = append(params.AttendeeUserIds, userID)
+		params.AttendeeEmails = append(params.AttendeeEmails, line.Attendee.Email)
+		params.AttendeeNames = append(params.AttendeeNames, line.Attendee.Name)
+	}
+	if len(lines) == 0 {
 		return nil, nil, nil
 	}
-	status := models.RegistrationStatusPending
-	if free {
-		status = models.RegistrationStatusConfirmed
-	}
-	toCreate := make([]models.Registration, len(ticketLines))
-	for i, pl := range ticketLines {
-		toCreate[i] = models.Registration{
-			TicketTypeID:   pl.Line.ItemID,
-			AttendeeUserID: pl.Line.Attendee.UserID,
-			AttendeeEmail:  pl.Line.Attendee.Email,
-			AttendeeName:   pl.Line.Attendee.Name,
-		}
-	}
-	regs, err := o.Registrations.CreateBatch(ctx, purchase.EditionID, purchase.PurchaserID, status, toCreate)
+	registrations, err := o.DB.CreateRegistrations(ctx, params)
 	if err != nil {
 		return nil, nil, err
 	}
-
-	items := make([]models.PurchaseItem, 0, len(regs))
-	var firstTicketRegID *uuid.UUID
-	for i := range regs {
-		reg := &regs[i]
-		if firstTicketRegID == nil {
-			firstTicketRegID = &reg.ID
-		}
-		if free {
-			_, err := o.Badges.EmitForConfirmedRegistration(ctx, reg.ID)
+	if res.free() {
+		for i := range registrations {
+			_, err = o.Badges.EmitForConfirmedRegistration(ctx, registrations[i].ID)
 			if err != nil {
 				return nil, nil, err
 			}
-			o.enqueueGiftEmail(ctx, reg)
+			jobs.EnqueueGiftEmail(ctx, o.Jobs, &registrations[i])
 		}
-		items = append(items, models.PurchaseItem{
-			PurchaseID:     purchase.ID,
-			ItemType:       models.PurchaseItemTypeTicket,
-			ItemID:         ticketLines[i].Line.ItemID,
-			Quantity:       1,
-			UnitPriceCents: ticketLines[i].UnitPrice,
-			RegistrationID: &reg.ID,
-		})
 	}
-	return items, firstTicketRegID, nil
+	return registrations, lines, nil
 }
 
-func (o *Operations) materializeProducts(ctx context.Context, purchase *models.Purchase, productLines []pricedLine, firstTicketRegID *uuid.UUID, free bool) ([]models.PurchaseItem, error) {
-	if len(productLines) == 0 {
-		return nil, nil
+// buyProducts creates the product purchase of each product line.
+func (o *Operations) buyProducts(ctx context.Context, res *reservation, registrationID *uuid.UUID) ([]models.ProductPurchase, []pricedLine, error) {
+	params := sqlc.CreateProductPurchasesParams{
+		EditionID: res.purchase.EditionID, PurchaserID: res.purchase.PurchaserID, RegistrationID: registrationID,
+		Status: models.ProductPurchaseStatusPending,
 	}
-	status := models.ProductPurchaseStatusPending
-	if free {
-		status = models.ProductPurchaseStatusConfirmed
+	if res.free() {
+		params.Status = models.ProductPurchaseStatusConfirmed
 	}
-	toCreate := make([]models.ProductPurchase, len(productLines))
-	for i, pl := range productLines {
-		toCreate[i] = models.ProductPurchase{
-			VariantID: pl.Line.ItemID,
-			Quantity:  pl.Line.Quantity,
+	var lines []pricedLine
+	for _, line := range res.lines {
+		if line.ItemType != models.PurchaseItemTypeProduct {
+			continue
 		}
+		lines = append(lines, line)
+		params.VariantIds = append(params.VariantIds, line.ItemID)
+		params.Quantities = append(params.Quantities, line.Quantity)
 	}
-	pps, err := o.ProductPurchases.CreateProductPurchases(ctx, purchase.EditionID, purchase.PurchaserID, firstTicketRegID, status, toCreate)
-	if err != nil {
-		return nil, err
+	if len(lines) == 0 {
+		return nil, nil, nil
 	}
-	items := make([]models.PurchaseItem, 0, len(pps))
-	for i := range pps {
-		ppID := new(pps[i].ID)
-		items = append(items, models.PurchaseItem{
-			PurchaseID:        purchase.ID,
-			ItemType:          models.PurchaseItemTypeProduct,
-			ItemID:            productLines[i].Line.ItemID,
-			Quantity:          productLines[i].Line.Quantity,
-			UnitPriceCents:    productLines[i].UnitPrice,
-			ProductPurchaseID: ppID,
-		})
-	}
-	return items, nil
-}
-
-// activeRegistrationFor returns the attendee's active registration in the
-// edition, or (nil, nil) if none exists.
-func (o *Operations) activeRegistrationFor(ctx context.Context, editionID, attendeeID uuid.UUID) (*models.Registration, error) {
-	reg, err := o.Registrations.GetActiveByEditionAndAttendee(ctx, editionID, attendeeID)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			//nolint:nilnil // holds no ticket is a normal state, not an error
-			return nil, nil
-		}
-		return nil, err
-	}
-	return reg, nil
+	products, err := o.DB.CreateProductPurchases(ctx, params)
+	return products, lines, err
 }
 
 // checkOneTicketPerPerson rejects ticket lines whose attendee already holds an
 // active registration in the edition (by user ID or email). Partial unique
 // indexes enforce the same invariant under concurrency.
-func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid.UUID, priced []pricedLine) error {
+func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid.UUID, lines []pricedLine) error {
 	var userIDs []uuid.UUID
 	var emails []string
-	for _, pl := range priced {
-		if pl.Line.ItemType != models.PurchaseItemTypeTicket {
+	for _, pl := range lines {
+		if pl.ItemType != models.PurchaseItemTypeTicket {
 			continue
 		}
-		if pl.Line.Attendee.UserID != nil {
-			userIDs = append(userIDs, *pl.Line.Attendee.UserID)
+		if pl.Attendee.UserID != nil {
+			userIDs = append(userIDs, *pl.Attendee.UserID)
 		} else {
-			emails = append(emails, pl.Line.Attendee.Email)
+			emails = append(emails, pl.Attendee.Email)
 		}
 	}
 
 	if len(userIDs) > 0 {
-		existing, err := o.Registrations.ListActiveByEditionAndAttendees(ctx, editionID, userIDs)
+		existing, err := o.DB.ListActiveByEditionAndAttendees(ctx, sqlc.ListActiveByEditionAndAttendeesParams{EditionID: editionID, AttendeeUserIds: userIDs})
 		if err != nil {
 			return err
 		}
@@ -399,7 +273,7 @@ func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid
 	}
 
 	if len(emails) > 0 {
-		existing, err := o.Registrations.ListActiveByEditionAndAttendeeEmails(ctx, editionID, emails)
+		existing, err := o.DB.ListActiveByEditionAndAttendeeEmails(ctx, sqlc.ListActiveByEditionAndAttendeeEmailsParams{EditionID: editionID, AttendeeEmails: emails})
 		if err != nil {
 			return err
 		}

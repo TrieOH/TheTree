@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"univents/internal/accounts"
 	"univents/internal/authz"
 	"univents/internal/config"
 	"univents/internal/features/badges"
@@ -14,14 +15,13 @@ import (
 	"univents/internal/features/products"
 	"univents/internal/features/programs"
 	"univents/internal/features/purchases"
-	"univents/internal/features/registrations"
 	"univents/internal/features/signatures"
 	"univents/internal/features/store"
 	"univents/internal/features/ticket_types"
 	"univents/internal/features/webhooks"
 	"univents/internal/features/ws"
-	"univents/internal/features/ws_tokens"
 	"univents/internal/jobs"
+	"univents/internal/notify"
 	"univents/internal/openapi"
 	"univents/internal/sqlc"
 
@@ -33,105 +33,54 @@ import (
 )
 
 // Build wires Univents on the kit (ADR-0014). Univents-only infrastructure
-// — object storage, the Payssage client and its wallet check, the store
-// notifier — is opened here rather than as modules: no other Backend uses
-// it.
+// — the Payssage client and its wallet check, the store notifier — is opened
+// here rather than as modules: no other Backend uses it.
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(ctx context.Context, d *backend.Deps, r chi.Router) error {
-		storage, err := SetupObjectStorage(ctx, cfg)
-		if err != nil {
-			return err
-		}
 		pay := SetupPayssage(cfg)
 		if cfg.PayssageVerifyWalletOnBoot {
-			err = VerifyPayssageWallet(ctx, pay, cfg.PayssageWalletID)
+			err := VerifyPayssageWallet(ctx, pay, cfg.PayssageWalletID)
 			if err != nil {
 				return err
 			}
 		}
 		notifier := database.NewNotifier(d.DB.Config().ConnString())
 
-		q := sqlc.New(d.DB)
-		eventsRepo := events.NewRepo(q)
-		editionsRepo := editions.NewRepo(q)
-		ticketTypesRepo := ticket_types.NewRepo(q)
-		productsRepo := products.NewRepo(q)
-		programsRepo := programs.NewRepo(q)
-		badgesRepo := badges.NewRepo(q)
-		signaturesRepo := signatures.NewRepo(q)
-		certsRepo := certifications.NewRepo(q)
-		registrationsRepo := registrations.NewRepo(q)
-		purchasesRepo := purchases.NewRepo(q)
-		wsTokensRepo := ws_tokens.NewRepo(q)
-		az := authz.New(eventsRepo)
-		actors := checkouts.NewSDKActorResolver(d.IDX.Client.Actors)
+		changes := notify.Publisher{Notifier: notifier}
+
+		db := sqlc.NewDB(d.DB)
+		az := authz.New(db)
+		people := accounts.New(d.IDX.Client.Actors)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			Certs:            certsRepo,
-			BadgeEmissions:   badgesRepo,
-			Editions:         editionsRepo,
-			Events:           eventsRepo,
-			Purchases:        purchasesRepo,
-			Registrations:    registrationsRepo,
-			ProductPurchases: productsRepo,
-			TicketTypes:      ticketTypesRepo,
-			Email:            d.Email,
-			Notifier:         notifier,
-			Tx:               d.Tx,
-			AppURL:           cfg.AppURL,
-			HmacSecret:       cfg.HmacSecret,
+			DB: db, Tx: d.Tx, Email: d.Email, Changes: changes, AppURL: cfg.AppURL, HmacSecret: cfg.HmacSecret,
 		}))
 
-		badgesOps := badges.New(badges.Deps{
-			Repo: badgesRepo, Emissions: badgesRepo, Registrations: registrationsRepo, Editions: editionsRepo,
-			Events: eventsRepo, Actors: actors, Jobs: d.Jobs, Authz: az, AppURL: cfg.AppURL,
-		})
-		wsOps := ws.New(ws.Deps{Tokens: wsTokensRepo, Purchases: purchasesRepo, Intents: pay, Notifier: notifier})
+		badgesOps := badges.New(badges.Deps{DB: db, Accounts: people, Jobs: d.Jobs, Authz: az, AppURL: cfg.AppURL})
+		wsOps := ws.New(ws.Deps{DB: db, Intents: pay, Notifier: notifier})
 
 		srv := newServer(
 			badges.NewHandlers(badgesOps),
-			certifications.NewHandlers(certifications.New(certifications.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Certs: certsRepo, Programs: programsRepo,
-				Email: d.Email, Jobs: d.Jobs, Authz: az,
-			})),
+			certifications.NewHandlers(certifications.New(certifications.Deps{DB: db, Jobs: d.Jobs, Authz: az})),
 			checkouts.NewHandlers(checkouts.New(checkouts.Deps{
-				Purchases: purchasesRepo, Editions: editionsRepo, Events: eventsRepo, TicketTypes: ticketTypesRepo,
-				Products: productsRepo, Registrations: registrationsRepo, ProductPurchases: productsRepo,
-				Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx, Intents: pay, Payssage: pay,
-				WalletID: cfg.PayssageWalletID, Tokens: wsOps, Actors: actors, Authz: az,
+				DB: db, Tx: d.Tx, Authz: az, Badges: badgesOps, Sockets: wsOps, Accounts: people,
+				Payssage: pay, WalletID: cfg.PayssageWalletID, Jobs: d.Jobs, Changes: changes,
 			})),
-			editions.NewHandlers(editions.New(editions.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Authz: az, Badges: badgesOps,
-			})),
-			events.NewHandlers(events.New(events.Deps{
-				Events: eventsRepo, Obj: storage, Actors: actors, Authz: az, Badges: badgesOps, Tx: d.Tx,
-			})),
+			editions.NewHandlers(editions.New(editions.Deps{DB: db, Authz: az, Badges: badgesOps})),
+			events.NewHandlers(events.New(events.Deps{DB: db, Accounts: people, Authz: az, Badges: badgesOps, Tx: d.Tx})),
 			payments.NewHandlers(payments.New(payments.Deps{
-				Events: eventsRepo, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
+				DB: db, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
 			})),
-			products.NewHandlers(products.New(products.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Products: productsRepo, Authz: az, Tx: d.Tx,
-			})),
-			programs.NewHandlers(programs.New(programs.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Programs: programsRepo, Occurrences: programsRepo,
-				Registrations: registrationsRepo, TicketTypes: ticketTypesRepo, Participations: programsRepo,
-				Authz: az, Notifier: notifier, Tx: d.Tx,
-			})),
-			purchases.NewHandlers(purchases.New(purchases.Deps{Purchases: purchasesRepo})),
+			products.NewHandlers(products.New(products.Deps{DB: db, Authz: az, Tx: d.Tx})),
+			programs.NewHandlers(programs.New(programs.Deps{DB: db, Authz: az, Changes: changes, Tx: d.Tx})),
+			purchases.NewHandlers(purchases.New(purchases.Deps{DB: db})),
 			signatures.NewHandlers(signatures.New(signatures.Deps{
-				Events: eventsRepo, Editions: editionsRepo, Signatures: signaturesRepo, Requests: signaturesRepo,
-				Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
+				DB: db, Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
 			})),
-			store.NewHandlers(store.New(store.Deps{
-				Avail: purchasesRepo, Editions: editionsRepo, Notifier: notifier,
-			})),
-			ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{
-				Events: eventsRepo, Editions: editionsRepo, TicketTypes: ticketTypesRepo, Authz: az,
-			})),
+			store.NewHandlers(store.New(store.Deps{DB: db, Notifier: notifier})),
+			ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: db, Authz: az})),
 			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				Purchases: purchasesRepo, Registrations: registrationsRepo, ProductPurchases: productsRepo,
-				TicketTypes: ticketTypesRepo, Products: productsRepo, Badges: badgesOps, Notifier: notifier, Jobs: d.Jobs, Tx: d.Tx,
-				Secret: cfg.PayssageWebhookSecret,
+				DB: db, Badges: badgesOps, Changes: changes, Jobs: d.Jobs, Tx: d.Tx, Secret: cfg.PayssageWebhookSecret,
 			})),
 			ws.NewHandlers(wsOps),
 		)

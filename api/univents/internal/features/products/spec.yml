@@ -6,6 +6,7 @@ paths:
     get:
       tags: [products]
       operationId: listEditionProducts
+      x-cache-tags: [EditionProducts(edition_id)]
       x-cache: shared
       summary: List an edition's products
       description: |
@@ -31,6 +32,7 @@ paths:
     post:
       tags: [products]
       operationId: createInitialProduct
+      x-cache-purge: [EditionProducts(res.edition_id)]
       summary: Create a product with its first variant
       description: |
         Creates a product and its first variant in one call. The actor
@@ -66,6 +68,7 @@ paths:
     get:
       tags: [products]
       operationId: getProductByVendorCode
+      x-cache-tags: [Product(res.id), EditionProducts(res.edition_id)]
       x-cache: shared
       summary: Get an edition product by vendor code
       description: |
@@ -93,6 +96,7 @@ paths:
     get:
       tags: [products]
       operationId: getVariantByVendorCode
+      x-cache-tags: [Variant(res.id), Product(res.product_id), EditionProducts(res.edition_id)]
       x-cache: shared
       summary: Get an edition variant by vendor code
       description: |
@@ -120,6 +124,7 @@ paths:
     get:
       tags: [products]
       operationId: getProduct
+      x-cache-tags: [Product(res.id), EditionProducts(res.edition_id)]
       x-cache: shared
       summary: Get a product
       description: Fetches a single product. Public.
@@ -142,6 +147,7 @@ paths:
     patch:
       tags: [products]
       operationId: patchProduct
+      x-cache-purge: [Product(res.id), EditionProducts(res.edition_id)]
       summary: Update a product
       description: |
         Updates product details. The actor must be an owner or admin of
@@ -194,6 +200,7 @@ paths:
     get:
       tags: [products]
       operationId: listProductVariants
+      x-cache-tags: [Product(product_id)]
       x-cache: shared
       summary: List a product's variants
       description: Lists the variants of a product. Public.
@@ -222,6 +229,7 @@ paths:
     post:
       tags: [products]
       operationId: createProductVariant
+      x-cache-purge: [Product(res.product_id), EditionProducts(res.edition_id)]
       summary: Create a product variant
       description: |
         Adds a variant to an existing product. The actor must be an
@@ -260,6 +268,7 @@ paths:
     patch:
       tags: [products]
       operationId: patchProductVariant
+      x-cache-purge: [Variant(res.id), Product(res.product_id), EditionProducts(res.edition_id)]
       summary: Update a product variant
       description: |
         Updates variant details. An optional field you leave out keeps
@@ -478,9 +487,9 @@ components:
           type: string
           minLength: 2
         description:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
         price:
@@ -490,9 +499,9 @@ components:
           format: int64
           minimum: 0
         stock:
-          x-go-type: models.PatchField[int]
+          x-go-type: patch.Field[int]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ integer, "null" ]
           minimum: 0

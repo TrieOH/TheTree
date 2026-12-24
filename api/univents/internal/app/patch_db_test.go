@@ -1,28 +1,20 @@
 package app_test
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"reflect"
 	"testing"
 	"time"
-	"uuid"
 
-	"github.com/TrieOH/ts/kit/testdb"
-
-	"univents/internal/authz"
 	"univents/internal/features/editions"
 	"univents/internal/features/events"
 	"univents/internal/features/products"
 	"univents/internal/features/programs"
 	"univents/internal/features/ticket_types"
 	"univents/internal/openapi"
-	"univents/internal/sqlc"
-	"univents/internal/testrepos"
+	"univents/internal/testseed"
 	"univents/models"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // decode reads a request body the way the server does.
@@ -39,39 +31,19 @@ func decode[T any](t *testing.T, body string) *T {
 // A PATCH keeps the optional fields it leaves out and clears those sent as
 // null, from the JSON body down to the row and back.
 func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
-	r := testrepos.New(sqlc.New(testdb.Postgres(t, "../../db/migrations")))
-	ownerID := uuid.New()
-	ctx := idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: ownerID}})
-	az := authz.New(r.Events)
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	w := testseed.New(t)
+	event := w.Event()
+	edition := w.Edition(event)
+	ticket := w.Ticket(edition, 0, nil)
+	variant := w.Variant(edition, 0, nil)
+	program := w.Program(edition, models.ProgramKindActivity)
+	ctx := testseed.As(event.OwnerID)
 
-	event, err := r.Events.Create(ctx, &models.Event{OwnerID: ownerID, FullName: "Event", Slug: "event", Status: models.EventStatusActive})
-	must(err)
-	_, err = r.Events.AddEventMember(ctx, event.ID, ownerID, models.EventMemberRoleOwner)
-	must(err)
-	edition, err := r.Editions.Create(ctx, &models.Edition{
-		EventID: event.ID, Name: "Edition", Slug: "edition", CreatedBy: ownerID, StartsAt: time.Now(), EndsAt: time.Now().Add(time.Hour),
-	})
-	must(err)
-	ticket, err := r.TicketTypes.Create(ctx, &models.TicketType{EditionID: edition.ID, Name: "Ticket"})
-	must(err)
-	product, err := r.Products.CreateProduct(ctx, &models.Product{EditionID: edition.ID, VendorCode: "P1"})
-	must(err)
-	variant, err := r.Products.CreateVariant(ctx, &models.ProductVariant{EditionID: edition.ID, ProductID: product.ID, VendorCode: "V1", Name: "Variant"})
-	must(err)
-	program, err := r.Programs.Create(ctx, &models.Program{EditionID: edition.ID, Kind: models.ProgramKindActivity, Name: "Program"})
-	must(err)
-
-	eventsH := events.NewHandlers(events.New(events.Deps{Events: r.Events, Authz: az}))
-	editionsH := editions.NewHandlers(editions.New(editions.Deps{Events: r.Events, Editions: r.Editions, Authz: az}))
-	ticketsH := ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{Events: r.Events, Editions: r.Editions, TicketTypes: r.TicketTypes, Authz: az}))
-	productsH := products.NewHandlers(products.New(products.Deps{Events: r.Events, Editions: r.Editions, Products: r.Products, Authz: az}))
-	programsH := programs.NewHandlers(programs.New(programs.Deps{Programs: r.Programs, Occurrences: r.Occurrences, Editions: r.Editions, Authz: az}))
+	eventsH := events.NewHandlers(events.New(events.Deps{DB: w.DB, Authz: w.Authz}))
+	editionsH := editions.NewHandlers(editions.New(editions.Deps{DB: w.DB, Authz: w.Authz}))
+	ticketsH := ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: w.DB, Authz: w.Authz}))
+	productsH := products.NewHandlers(products.New(products.Deps{DB: w.DB, Authz: w.Authz}))
+	programsH := programs.NewHandlers(programs.New(programs.Deps{DB: w.DB, Authz: w.Authz}))
 
 	for name, c := range map[string]struct {
 		patch    func(body string) (any, error)
@@ -162,9 +134,13 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 		}{{`,"registration_opens_at":"2027-01-01T12:00:00Z"`, opens}, {``, opens}, {`,"registration_opens_at":null`, nil}} {
 			body := `{"name":"Edition","slug":"edition","starts_at":"2027-03-01T12:00:00Z","ends_at":"2027-03-02T12:00:00Z"` + step.field + `}`
 			_, err := editionsH.PatchEdition(ctx, openapi.PatchEditionRequestObject{EditionId: edition.ID, Body: decode[openapi.PatchEditionJSONRequestBody](t, body)})
-			must(err)
-			saved, err := r.Editions.GetByID(ctx, edition.ID)
-			must(err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, err := w.DB.GetEditionByID(ctx, edition.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
 			got := saved.RegistrationOpensAt
 			if (got == nil) != (step.want == nil) || got != nil && !got.Equal(*step.want) {
 				t.Errorf("after %s: %v, want %v", body, got, step.want)

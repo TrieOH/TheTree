@@ -9,16 +9,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"uuid"
 
 	store "univents/internal/features/store"
 	"univents/internal/notify"
+	"univents/internal/testseed"
 	"univents/models"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
@@ -109,170 +108,119 @@ func (c *sseClient) readEvent(t *testing.T) (event, bool) {
 
 // ── tests ────────────────────────────────────────────────────────────────
 
-// newStore wires the store over Mockio seams for one known edition. It
-// returns setAvail, which sets what the availability read answers from then
-// on, and fire, which replays a payload to the store the way LISTEN/NOTIFY
-// would.
-func newStore(t *testing.T, editionID uuid.UUID) (*store.Operations, func([]models.ItemAvailability), func(payload string)) {
+// newStore wires the store on an edition selling ten tickets, three of them
+// sold, a product without a limit and an activity with room for five. fire
+// replays a payload to the store the way LISTEN/NOTIFY would.
+func newStore(t *testing.T) (ops *store.Operations, fx fixture, fire func(payload string)) {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
+	w := testseed.New(t)
+	fx = fixture{World: w, edition: w.Edition(w.Event())}
+	fx.ticket = w.Ticket(fx.edition, 1000, new(10))
+	fx.variant = w.Variant(fx.edition, 5000, nil)
+	fx.occurrence = w.Occurrence(w.Program(fx.edition, models.ProgramKindActivity), new(5))
+	fx.sell(3)
 
-	var mu sync.Mutex
-	var current []models.ItemAvailability
-	setAvail := func(items []models.ItemAvailability) {
-		mu.Lock()
-		defer mu.Unlock()
-		current = items
-	}
-	avail := mock.Mock[store.AvailabilityReader](ctrl)
-	_ = mock.When(avail.Availability(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenAnswer(func([]any) []any {
-		mu.Lock()
-		defer mu.Unlock()
-		return []any{append([]models.ItemAvailability(nil), current...), nil}
-	})
-
-	editions := mock.Mock[store.EditionRepo](ctrl)
-	_ = mock.When(editions.GetByID(mock.AnyContext(), mock.Equal(editionID))).ThenReturn(&models.Edition{ID: editionID}, nil)
-	_ = mock.When(editions.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
-
-	notifier := mock.Mock[store.Notifier](ctrl)
-	ops := store.New(store.Deps{Avail: avail, Editions: editions, Notifier: notifier})
+	notifier := mock.Mock[store.Notifier](mock.NewMockController(t))
+	ops = store.New(store.Deps{DB: w.DB, Notifier: notifier})
 	handlers := mock.Captor[func(string)]()
 	mock.Verify(notifier, mock.Once()).Subscribe(mock.Any[string](), handlers.Capture())
-	fire := func(payload string) {
+	return ops, fx, func(payload string) {
 		for _, h := range handlers.Values() {
 			h(payload)
 		}
 	}
-	return ops, setAvail, fire
 }
 
-func TestStock(t *testing.T) {
-	editionID := uuid.New()
-	ops, setAvail, _ := newStore(t, editionID)
-	ticketID, variantID := uuid.New(), uuid.New()
-	setAvail([]models.ItemAvailability{
-		{ItemType: models.PurchaseItemTypeTicket, ItemID: ticketID, BaseQuantity: new(int(10)), ReservedQuantity: 3},
-		{ItemType: models.PurchaseItemTypeProduct, ItemID: variantID, BaseQuantity: nil, ReservedQuantity: 0}, // unlimited
-	})
+type fixture struct {
+	*testseed.World
 
-	items, err := ops.Stock(context.Background(), editionID)
-	if err != nil {
-		t.Fatalf("Stock: %v", err)
-	}
-	if len(items) != 2 {
-		t.Fatalf("items = %d, want 2", len(items))
-	}
-	byID := map[uuid.UUID]struct {
-		ItemType string
-		Stock    *int
-	}{}
-	for _, it := range items {
-		byID[it.ID] = struct {
-			ItemType string
-			Stock    *int
-		}{it.ItemType, it.Stock}
-	}
-	if s := byID[ticketID]; s.ItemType != "ticket" || s.Stock == nil || *s.Stock != 7 {
-		t.Fatalf("ticket = %+v, want ticket stock 7 (10-3)", s)
-	}
-	if s := byID[variantID]; s.ItemType != "product" || s.Stock != nil {
-		t.Fatalf("unlimited variant = %+v, want product stock null", s)
-	}
+	edition    *models.Edition
+	ticket     *models.TicketType
+	variant    *models.ProductVariant
+	occurrence *models.ProgramOccurrence
 }
 
-func TestStockUnknownEdition(t *testing.T) {
-	ops, _, _ := newStore(t, uuid.New())
-	_, err := ops.Stock(context.Background(), uuid.New())
-	if err == nil {
-		t.Fatal("Stock on unknown edition: want error, got nil")
-	}
+func (fx fixture) sell(tickets int) {
+	fx.Items(fx.Purchase(fx.edition, models.PurchaseStatusApproved),
+		models.PurchaseItem{ItemType: models.PurchaseItemTypeTicket, ItemID: fx.ticket.ID, Quantity: tickets})
 }
 
-func TestSSESnapshotShape(t *testing.T) {
-	editionID := uuid.New()
-	ops, setAvail, _ := newStore(t, editionID)
-	ticketID, variantID, occurrenceID := uuid.New(), uuid.New(), uuid.New()
-	setAvail([]models.ItemAvailability{
-		{ItemType: models.PurchaseItemTypeTicket, ItemID: ticketID, BaseQuantity: new(int(10)), ReservedQuantity: 3},
-		{ItemType: models.PurchaseItemTypeProduct, ItemID: variantID, BaseQuantity: nil, ReservedQuantity: 0}, // unlimited
-		{ItemType: models.PurchaseItemTypeProgramOccurrence, ItemID: occurrenceID, BaseQuantity: new(int(5)), ReservedQuantity: 0},
-	})
-
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ops.ServeStream(w, r, editionID)
-	}))
-	t.Cleanup(ts.Close)
-
-	c := dialSSE(t, ts, editionID)
-	ev, ok := c.readEvent(t)
-	if !ok {
-		t.Fatal("no snapshot event")
-	}
-	if ev.name != "snapshot" {
-		t.Fatalf("event name = %q, want snapshot", ev.name)
-	}
-	var items []struct {
-		ID       uuid.UUID `json:"id"`
-		ItemType string    `json:"item_type"`
-		Stock    *int      `json:"stock"`
-	}
-	err := json.Unmarshal([]byte(ev.data), &items)
-	if err != nil {
-		t.Fatalf("snapshot data: %v", err)
-	}
+// wantStock checks a stock listing against what newStore sells.
+func wantStock(t *testing.T, fx fixture, items []models.StoreStockItem) {
+	t.Helper()
 	if len(items) != 3 {
-		t.Fatalf("snapshot items = %d, want 3", len(items))
+		t.Fatalf("items = %d, want 3", len(items))
 	}
-	byID := map[uuid.UUID]struct {
-		ItemType string
-		Stock    *int
-	}{}
+	byID := map[uuid.UUID]models.StoreStockItem{}
 	for _, it := range items {
-		byID[it.ID] = struct {
-			ItemType string
-			Stock    *int
-		}{it.ItemType, it.Stock}
+		byID[it.ID] = it
 	}
-	if s := byID[ticketID]; s.ItemType != "ticket" || s.Stock == nil || *s.Stock != 7 {
+	if s := byID[fx.ticket.ID]; s.ItemType != "ticket" || s.Stock == nil || *s.Stock != 7 {
 		t.Fatalf("ticket = %+v, want ticket stock 7 (10-3)", s)
 	}
-	if s := byID[variantID]; s.ItemType != "product" || s.Stock != nil {
+	if s := byID[fx.variant.ID]; s.ItemType != "product" || s.Stock != nil {
 		t.Fatalf("unlimited variant = %+v, want product stock null", s)
 	}
-	if s := byID[occurrenceID]; s.ItemType != "program_occurrence" || s.Stock == nil || *s.Stock != 5 {
+	if s := byID[fx.occurrence.ID]; s.ItemType != "program_occurrence" || s.Stock == nil || *s.Stock != 5 {
 		t.Fatalf("occurrence = %+v, want program_occurrence stock 5", s)
 	}
 }
 
-func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
-	editionID := uuid.New()
-	ops, setAvail, fire := newStore(t, editionID)
-	itemID := uuid.New()
-	// Publisher says nothing about numbers — the relay must re-query.
-	setAvail([]models.ItemAvailability{
-		{ItemType: models.PurchaseItemTypeTicket, ItemID: itemID, BaseQuantity: new(int(10)), ReservedQuantity: 0},
-	})
+func TestListEditionStoreStock(t *testing.T) {
+	ops, fx, _ := newStore(t)
+	items, err := ops.ListEditionStoreStock(context.Background(), fx.edition.ID)
+	if err != nil {
+		t.Fatalf("ListEditionStoreStock: %v", err)
+	}
+	wantStock(t, fx, items)
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	_, err = ops.ListEditionStoreStock(context.Background(), uuid.New())
+	if err == nil {
+		t.Fatal("unknown edition: want error, got nil")
+	}
+}
+
+// serve is a server streaming an edition's stock, behind a middleware.
+func serve(t *testing.T, ops *store.Operations, editionID uuid.UUID, middleware func(http.Handler) http.Handler) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ops.ServeStream(w, r, editionID)
-	}))
+	})))
 	t.Cleanup(ts.Close)
+	return ts
+}
 
-	c := dialSSE(t, ts, editionID)
+func plain(next http.Handler) http.Handler { return next }
+
+func TestSSESnapshotShape(t *testing.T) {
+	ops, fx, _ := newStore(t)
+	c := dialSSE(t, serve(t, ops, fx.edition.ID, plain), fx.edition.ID)
+	ev, ok := c.readEvent(t)
+	if !ok || ev.name != "snapshot" {
+		t.Fatalf("event = %+v (%v), want snapshot", ev, ok)
+	}
+	var items []models.StoreStockItem
+	err := json.Unmarshal([]byte(ev.data), &items)
+	if err != nil {
+		t.Fatalf("snapshot data: %v", err)
+	}
+	wantStock(t, fx, items)
+}
+
+func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
+	ops, fx, fire := newStore(t)
+	c := dialSSE(t, serve(t, ops, fx.edition.ID, plain), fx.edition.ID)
 	if ev, ok := c.readEvent(t); !ok || ev.name != "snapshot" {
 		t.Fatal("no snapshot first")
 	}
 
 	// A purchase reserves 4 units → the relay re-reads and broadcasts the
-	// recomputed number (10-4=6), never a publisher-provided value.
-	setAvail([]models.ItemAvailability{
-		{ItemType: models.PurchaseItemTypeTicket, ItemID: itemID, BaseQuantity: new(int(10)), ReservedQuantity: 4},
-	})
+	// recomputed number (7-4=3), never a publisher-provided value.
+	fx.sell(4)
 	raw, _ := json.Marshal(notify.StockNotification{
 		Kind:      notify.KindStock,
-		EditionID: editionID,
-		ItemIDs:   []uuid.UUID{itemID},
+		EditionID: fx.edition.ID,
+		ItemIDs:   []uuid.UUID{fx.ticket.ID},
 	})
 	fire(string(raw))
 
@@ -283,17 +231,13 @@ func TestSSEDeltaRecomputesStockFromDB(t *testing.T) {
 	if ev.name != "stock" {
 		t.Fatalf("event name = %q, want stock", ev.name)
 	}
-	var delta struct {
-		ID       uuid.UUID `json:"id"`
-		ItemType string    `json:"item_type"`
-		Stock    int       `json:"stock"`
-	}
+	var delta models.StoreStockItem
 	err := json.Unmarshal([]byte(ev.data), &delta)
 	if err != nil {
 		t.Fatalf("delta data: %v", err)
 	}
-	if delta.ID != itemID || delta.ItemType != "ticket" || delta.Stock != 6 {
-		t.Fatalf("delta = %+v, want ticket stock 6 (recomputed from DB)", delta)
+	if delta.ID != fx.ticket.ID || delta.ItemType != "ticket" || delta.Stock == nil || *delta.Stock != 3 {
+		t.Fatalf("delta = %+v, want ticket stock 3 (recomputed from DB)", delta)
 	}
 }
 
@@ -321,21 +265,20 @@ func headToMap(head []string) map[string]string {
 // EventSource. Origin absent → no CORS headers emitted (plain clients still
 // work).
 func TestSSECORSHeaders(t *testing.T) {
-	editionID := uuid.New()
-	ops, setAvail, _ := newStore(t, editionID)
-	setAvail(nil)
+	ops, fx, _ := newStore(t)
 
 	// Simulate rs/cors handleActualRequest with AllowCredentials: true.
 	origin := "http://localhost:3002"
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
-		w.Header().Add("Vary", "Origin")
-		ops.ServeStream(w, r, editionID)
-	}))
-	t.Cleanup(ts.Close)
+	ts := serve(t, ops, fx.edition.ID, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Add("Vary", "Origin")
+			next.ServeHTTP(w, r)
+		})
+	})
 
-	c, head := dialSSEHead(t, ts, editionID, "")
+	c, head := dialSSEHead(t, ts, fx.edition.ID, "")
 	defer func() { _ = c.conn.Close() }()
 	got := headToMap(head)
 	if v := got["Access-Control-Allow-Origin"]; v != origin {
@@ -365,18 +308,12 @@ func TestSSECORSHeaders(t *testing.T) {
 // middleware stamped on the ResponseWriter before the hijack. A disallowed
 // origin must get no Allow-Origin header (the browser still blocks it).
 func TestSSECORSViaHarnessMiddleware(t *testing.T) {
-	editionID := uuid.New()
-	ops, setAvail, _ := newStore(t, editionID)
-	setAvail(nil)
+	ops, fx, _ := newStore(t)
 
-	cors := httpserver.CORS("http://localhost:3002", "") // CORS_ALLOWED_ORIGINS in .env
-	ts := httptest.NewServer(cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ops.ServeStream(w, r, editionID)
-	})))
-	t.Cleanup(ts.Close)
+	ts := serve(t, ops, fx.edition.ID, httpserver.CORS("http://localhost:3002", "")) // CORS_ALLOWED_ORIGINS in .env
 
 	// Allowed origin → the configured setting appears on the stream head.
-	c, head := dialSSEHead(t, ts, editionID, "Origin: http://localhost:3002\r\n")
+	c, head := dialSSEHead(t, ts, fx.edition.ID, "Origin: http://localhost:3002\r\n")
 	defer func() { _ = c.conn.Close() }()
 	got := headToMap(head)
 	if v := got["Access-Control-Allow-Origin"]; v != "http://localhost:3002" {
@@ -394,7 +331,7 @@ func TestSSECORSViaHarnessMiddleware(t *testing.T) {
 
 	// Disallowed origin → the middleware stamps nothing, so the hijacked
 	// head carries no Allow-Origin and the browser keeps blocking.
-	c2, head2 := dialSSEHead(t, ts, editionID, "Origin: http://evil.example\r\n")
+	c2, head2 := dialSSEHead(t, ts, fx.edition.ID, "Origin: http://evil.example\r\n")
 	defer func() { _ = c2.conn.Close() }()
 	if v := headToMap(head2)["Access-Control-Allow-Origin"]; v != "" {
 		t.Fatalf("disallowed origin got Access-Control-Allow-Origin = %q, want none", v)
@@ -409,16 +346,9 @@ func TestSSEKeepalive(t *testing.T) {
 	store.SetSseKeepaliveInterval(200 * time.Millisecond)
 	defer store.SetSseKeepaliveInterval(old)
 
-	editionID := uuid.New()
-	ops, setAvail, _ := newStore(t, editionID)
-	setAvail(nil)
+	ops, fx, _ := newStore(t)
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ops.ServeStream(w, r, editionID)
-	}))
-	t.Cleanup(ts.Close)
-
-	c := dialSSE(t, ts, editionID)
+	c := dialSSE(t, serve(t, ops, fx.edition.ID, plain), fx.edition.ID)
 	if _, ok := c.readEvent(t); !ok {
 		t.Fatal("no snapshot")
 	}
@@ -435,11 +365,8 @@ func TestSSEKeepalive(t *testing.T) {
 }
 
 func TestSSEUnknownEdition404(t *testing.T) {
-	ops, _, _ := newStore(t, uuid.New())
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ops.ServeStream(w, r, uuid.New())
-	}))
-	t.Cleanup(ts.Close)
+	ops, _, _ := newStore(t)
+	ts := serve(t, ops, uuid.New(), plain)
 
 	resp, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+"/editions/"+uuid.New().String()+"/store/stream", nil)
 	if err != nil {

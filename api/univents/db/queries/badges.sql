@@ -1,3 +1,5 @@
+-- @not_found ErrBadgeTemplateNotFound
+
 -- name: CreateBadgeTemplate :one
 INSERT INTO badge_templates (
     edition_id, ticket_type_id, origin, name, design_data

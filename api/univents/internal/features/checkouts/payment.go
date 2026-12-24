@@ -14,18 +14,6 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-func (o *Operations) attachIntent(ctx context.Context, res *reservation, intent *payssage.Intent) error {
-	qr, qrB64 := pixQR(intent.ProviderData)
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		updated, err := o.Purchases.AttachIntent(ctx, res.purchase.ID, intent.SellerID, intent.ID, qr, qrB64)
-		if err != nil {
-			return err
-		}
-		res.purchase = updated
-		return nil
-	})
-}
-
 // cancelIntentBestEffort attempts to cancel an orphaned intent after a DB
 // attachment failure. Failures are logged only (charged cards cannot be
 // cancelled).
@@ -40,15 +28,19 @@ func (o *Operations) cancelIntentBestEffort(ctx context.Context, intentID uuid.U
 
 // buildIntentRequest builds the Payssage intent payload, including
 // additional_info.items so the provider risk engine sees line items.
-func (o *Operations) buildIntentRequest(purchase *models.Purchase, in CheckoutInput, sellerID uuid.UUID, priced []pricedLine) payssage.CreateIntentRequest {
+func buildIntentRequest(res *reservation, in models.CreateCheckoutRequest, sellerID uuid.UUID) payssage.CreateIntentRequest {
+	var payer models.CheckoutPayer
+	if in.Payer != nil {
+		payer = *in.Payer
+	}
 	providerData := map[string]any{
 		"payer": map[string]any{
-			"email":                 in.Payer.Email,
-			"identification_type":   in.Payer.IdentificationType,
-			"identification_number": in.Payer.IdentificationNumber,
+			"email":                 payer.Email,
+			"identification_type":   payer.IdentificationType,
+			"identification_number": payer.IdentificationNumber,
 		},
 	}
-	switch in.PaymentMethod {
+	switch *in.PaymentMethod {
 	case models.CheckoutPaymentMethodPix:
 		providerData["payment_method_id"] = string(models.CheckoutPaymentMethodPix)
 	case models.CheckoutPaymentMethodCreditCard, models.CheckoutPaymentMethodDebitCard:
@@ -64,30 +56,28 @@ func (o *Operations) buildIntentRequest(purchase *models.Purchase, in CheckoutIn
 		}
 	}
 
-	if len(priced) > 0 {
-		items := make([]map[string]any, 0, len(priced))
-		for _, pl := range priced {
-			items = append(items, map[string]any{
-				"title":            pl.Name,
-				"quantity":         pl.Line.Quantity,
-				"unit_price_cents": pl.UnitPrice,
-			})
-		}
-		providerData["additional_info"] = map[string]any{"items": items}
+	items := make([]map[string]any, 0, len(res.lines))
+	for _, line := range res.lines {
+		items = append(items, map[string]any{
+			"title":            line.Name,
+			"quantity":         line.Quantity,
+			"unit_price_cents": line.UnitPrice,
+		})
 	}
+	providerData["additional_info"] = map[string]any{"items": items}
 
 	return payssage.CreateIntentRequest{
 		SellerID:             sellerID,
 		Currency:             currencyBRL,
-		AmountCents:          purchase.TotalCents,
+		AmountCents:          res.purchase.TotalCents,
 		CheckoutProviderData: providerData,
 		Metadata: map[string]any{
-			"purchase_id": purchase.ID.String(),
-			"edition_id":  purchase.EditionID.String(),
+			"purchase_id": res.purchase.ID.String(),
+			"edition_id":  res.purchase.EditionID.String(),
 		},
 		// Metadata copies are kept alongside ExternalID/ExternalGroup for compatibility.
-		ExternalID:    new(purchase.ID.String()),
-		ExternalGroup: new(purchase.EditionID.String()),
+		ExternalID:    new(res.purchase.ID.String()),
+		ExternalGroup: new(res.purchase.EditionID.String()),
 	}
 }
 

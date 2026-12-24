@@ -6,6 +6,7 @@ paths:
     get:
       tags: [programs]
       operationId: listEditionPrograms
+      x-cache-tags: [EditionPrograms(edition_id)]
       x-cache: shared
       summary: List an edition's programs
       description: |
@@ -31,6 +32,7 @@ paths:
     post:
       tags: [programs]
       operationId: createProgram
+      x-cache-purge: [EditionPrograms(res.edition_id)]
       summary: Create a program
       description: |
         Creates a program (activity or checkpoint) for the edition. The
@@ -64,6 +66,7 @@ paths:
     get:
       tags: [programs]
       operationId: getProgram
+      x-cache-tags: [Program(res.id), EditionPrograms(res.edition_id)]
       x-cache: shared
       summary: Get a program
       description: Fetches a single program. Public.
@@ -86,6 +89,7 @@ paths:
     patch:
       tags: [programs]
       operationId: patchProgram
+      x-cache-purge: [Program(res.id), EditionPrograms(res.edition_id)]
       summary: Update a program
       description: |
         Updates program details. An optional field you leave out keeps
@@ -118,6 +122,7 @@ paths:
     delete:
       tags: [programs]
       operationId: deleteProgram
+      x-cache-purge: [Program(res.id), ProgramOccurrences(res.id), EditionPrograms(res.edition_id), EditionOccurrences(res.edition_id)]
       summary: Delete a program
       description: |
         Soft-deletes a program and its occurrences. The actor must be an
@@ -144,6 +149,7 @@ paths:
     get:
       tags: [programs]
       operationId: listProgramOccurrences
+      x-cache-tags: [ProgramOccurrences(program_id)]
       x-cache: shared
       summary: List a program's occurrences
       description: |
@@ -173,6 +179,7 @@ paths:
     post:
       tags: [programs]
       operationId: createProgramOccurrence
+      x-cache-purge: [ProgramOccurrences(res.program_id), EditionOccurrences(res.edition_id)]
       summary: Create a program occurrence
       description: |
         Adds a dated occurrence to a program. The actor must be an owner
@@ -209,6 +216,7 @@ paths:
     get:
       tags: [programs]
       operationId: listEditionOccurrences
+      x-cache-tags: [EditionOccurrences(edition_id)]
       x-cache: shared
       summary: List an edition's occurrences
       description: |
@@ -235,6 +243,7 @@ paths:
     get:
       tags: [programs]
       operationId: getOccurrence
+      x-cache-tags: [Occurrence(res.id), ProgramOccurrences(res.program_id), EditionOccurrences(res.edition_id)]
       x-cache: shared
       summary: Get an occurrence
       description: Fetches a single program occurrence. Public.
@@ -257,6 +266,7 @@ paths:
     patch:
       tags: [programs]
       operationId: patchOccurrence
+      x-cache-purge: [Occurrence(res.id), ProgramOccurrences(res.program_id), EditionOccurrences(res.edition_id)]
       summary: Update an occurrence
       description: |
         Updates occurrence times and capacity. Leaving `max_capacity` out
@@ -288,6 +298,7 @@ paths:
     delete:
       tags: [programs]
       operationId: deleteOccurrence
+      x-cache-purge: [Occurrence(res.id), ProgramOccurrences(res.program_id), EditionOccurrences(res.edition_id)]
       summary: Delete an occurrence
       description: |
         Soft-deletes an occurrence. The actor must be an owner or admin
@@ -607,18 +618,18 @@ components:
         description:
           type: [ string, "null" ]
         min_access_level:
-          x-go-type: models.PatchField[int]
+          x-go-type: patch.Field[int]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ integer, "null" ]
           minimum: 0
         staff_only:
           type: boolean
         banner_url:
-          x-go-type: models.PatchField[string]
+          x-go-type: patch.Field[string]
           x-go-type-import:
-            path: univents/models
+            path: github.com/TrieOH/ts/kit/patch
           x-go-type-skip-optional-pointer: true
           type: [ string, "null" ]
           format: uri

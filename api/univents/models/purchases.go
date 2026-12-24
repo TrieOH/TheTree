@@ -140,41 +140,19 @@ type PurchaseView struct {
 	TotalCents       int64              `json:"total_cents"`
 }
 
+// CheckoutResultView is the created purchase plus the one-time WS handshake
+// token, so the front can open the socket immediately.
 type CheckoutResultView struct {
-	CreatedAt        *time.Time         `json:"created_at,omitempty"`
-	Currency         string             `json:"currency"`
-	EditionID        uuid.UUID          `json:"edition_id"`
-	ExpiresAt        time.Time          `json:"expires_at"`
-	Items            []PurchaseItemView `json:"items"`
-	PayerEmail       *string            `json:"payer_email"`
-	PaymentMethod    *string            `json:"payment_method"`
-	PayssageIntentID *uuid.UUID         `json:"payssage_intent_id"`
-	PurchaseID       uuid.UUID          `json:"purchase_id"`
-	QRCode           *string            `json:"qr_code"`
-	QRCodeBase64     *string            `json:"qr_code_base64"`
-	Status           PurchaseStatus     `json:"status"`
-	StatusReason     *string            `json:"status_reason"`
-	TotalCents       int64              `json:"total_cents"`
-	WsToken          string             `json:"ws_token"`
-	WsTokenExpiresAt *time.Time         `json:"ws_token_expires_at,omitempty"`
+	PurchaseView
+
+	WsToken          string     `json:"ws_token"`
+	WsTokenExpiresAt *time.Time `json:"ws_token_expires_at,omitempty"`
 }
 
 type CheckoutView struct {
-	CreatedAt        *time.Time         `json:"created_at,omitempty"`
-	Currency         string             `json:"currency"`
-	EditionID        uuid.UUID          `json:"edition_id"`
-	ExpiresAt        time.Time          `json:"expires_at"`
-	IntentStatus     *string            `json:"intent_status"`
-	Items            []PurchaseItemView `json:"items"`
-	PayerEmail       *string            `json:"payer_email"`
-	PaymentMethod    *string            `json:"payment_method"`
-	PayssageIntentID *uuid.UUID         `json:"payssage_intent_id"`
-	PurchaseID       uuid.UUID          `json:"purchase_id"`
-	QRCode           *string            `json:"qr_code"`
-	QRCodeBase64     *string            `json:"qr_code_base64"`
-	Status           PurchaseStatus     `json:"status"`
-	StatusReason     *string            `json:"status_reason"`
-	TotalCents       int64              `json:"total_cents"`
+	PurchaseView
+
+	IntentStatus *string `json:"intent_status"`
 }
 
 type EditionPurchaseView struct {
@@ -182,6 +160,7 @@ type EditionPurchaseView struct {
 	CreatedAt        *time.Time             `json:"created_at,omitempty"`
 	Currency         string                 `json:"currency"`
 	EditionID        uuid.UUID              `json:"edition_id"`
+	ExpiresAt        time.Time              `json:"expires_at"`
 	Items            []PurchaseItemView     `json:"items"`
 	PayerEmail       *string                `json:"payer_email"`
 	PaymentMethod    *string                `json:"payment_method"`

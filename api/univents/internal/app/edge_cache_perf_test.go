@@ -14,28 +14,23 @@ import (
 	"uuid"
 
 	spec "univents"
-	"univents/internal/authz"
 	"univents/internal/features/certifications"
 	"univents/internal/features/editions"
 	"univents/internal/features/events"
 	"univents/internal/features/products"
 	"univents/internal/features/programs"
-	"univents/internal/features/registrations"
 	"univents/internal/features/ticket_types"
 	"univents/internal/openapi"
 	"univents/internal/problems"
 	"univents/internal/sqlc"
+	"univents/internal/testseed"
 	"univents/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type univentsEdgeEntry struct {
@@ -122,21 +117,12 @@ func splitUniventsTags(raw string) []string {
 	return out
 }
 
-type univentsSQLCounter struct{ count atomic.Int64 }
-
-func (c *univentsSQLCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	c.count.Add(1)
-	return ctx
-}
-func (c *univentsSQLCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
 type univentsEdgeFixture struct {
 	proxy     *univentsEdgeProxy
 	ownerID   uuid.UUID
 	ev        *models.Event
 	ed        *models.Edition
 	tt        *models.TicketType
-	prod      *models.Product
 	variant   *models.ProductVariant
 	prog      *models.Program
 	occ       *models.ProgramOccurrence
@@ -145,91 +131,42 @@ type univentsEdgeFixture struct {
 	endpoints []struct{ name, path string }
 }
 
-func setupUniventsEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool.Pool) *univentsEdgeFixture {
+func setupUniventsEdgeFixture(ctx context.Context, tb testing.TB, w *testseed.World) *univentsEdgeFixture {
 	tb.Helper()
-	q := sqlc.New(pool)
-	tx := database.NewPGXTxRunner(pool)
-	eventsRepo := events.NewRepo(q)
-	editionsRepo := editions.NewRepo(q)
-	ticketTypesRepo := ticket_types.NewRepo(q)
-	productsRepo := products.NewRepo(q)
-	programsRepo := programs.NewRepo(q)
-	registrationsRepo := registrations.NewRepo(q)
-	certsRepo := certifications.NewRepo(q)
-	az := authz.New(eventsRepo)
+	fx := &univentsEdgeFixture{ev: w.Event()}
+	fx.ownerID = fx.ev.OwnerID
+	fx.ed = w.Edition(fx.ev)
+	fx.tt = w.Ticket(fx.ed, 10000, nil)
+	fx.variant = w.Variant(fx.ed, 5000, nil)
+	fx.prog = w.Program(fx.ed, models.ProgramKindActivity)
+	fx.occ = w.Occurrence(fx.prog, nil)
+	reg := w.Registration(fx.tt, fx.ownerID, models.RegistrationStatusConfirmed)
 
-	fx := &univentsEdgeFixture{ownerID: uuid.New()}
-	var err error
-	fx.ev, err = eventsRepo.Create(ctx, &models.Event{FullName: "Perf Conf", Slug: "perf-conf", OwnerID: fx.ownerID, Status: models.EventStatusDraft})
+	db := w.DB
+	prod, err := db.GetProductByID(ctx, fx.variant.ProductID)
 	if err != nil {
-		tb.Fatalf("seed event: %v", err)
+		tb.Fatalf("get product: %v", err)
 	}
-	_, err = eventsRepo.AddEventMember(ctx, fx.ev.ID, fx.ownerID, models.EventMemberRoleOwner)
-	if err != nil {
-		tb.Fatalf("seed event member: %v", err)
-	}
-	err = eventsRepo.Publish(ctx, fx.ev.ID)
-	if err != nil {
-		tb.Fatalf("publish event: %v", err)
-	}
-	fx.ed, err = editionsRepo.Create(ctx, &models.Edition{
-		EventID: fx.ev.ID, Name: "2026", Slug: "2026", IsDraft: true,
-		StartsAt: time.Now().Add(24 * time.Hour), EndsAt: time.Now().Add(72 * time.Hour), CreatedBy: fx.ownerID,
-	})
-	if err != nil {
-		tb.Fatalf("seed edition: %v", err)
-	}
-	err = editionsRepo.Publish(ctx, fx.ed.ID)
-	if err != nil {
-		tb.Fatalf("publish edition: %v", err)
-	}
-	fx.tt, err = ticketTypesRepo.Create(ctx, &models.TicketType{EditionID: fx.ed.ID, Name: "GA", PriceCents: 10000})
-	if err != nil {
-		tb.Fatalf("seed ticket type: %v", err)
-	}
-	fx.prod, err = productsRepo.CreateProduct(ctx, &models.Product{EditionID: fx.ed.ID, VendorCode: "TEE-2026"})
-	if err != nil {
-		tb.Fatalf("seed product: %v", err)
-	}
-	fx.variant, err = productsRepo.CreateVariant(ctx, &models.ProductVariant{
-		EditionID: fx.ed.ID, ProductID: fx.prod.ID, VendorCode: "TEE-2026-M", Name: "Tee M", Price: 5000,
-	})
-	if err != nil {
-		tb.Fatalf("seed variant: %v", err)
-	}
-	fx.prog, err = programsRepo.Create(ctx, &models.Program{EditionID: fx.ed.ID, Kind: models.ProgramKindActivity, Name: "Keynote"})
-	if err != nil {
-		tb.Fatalf("seed program: %v", err)
-	}
-	fx.occ, err = programsRepo.CreateOccurrence(ctx, &models.ProgramOccurrence{
-		EditionID: fx.ed.ID, ProgramID: fx.prog.ID,
-		StartsAt: time.Now().Add(25 * time.Hour), EndsAt: time.Now().Add(26 * time.Hour),
-	})
-	if err != nil {
-		tb.Fatalf("seed occurrence: %v", err)
-	}
-	fx.tpl, err = certsRepo.CreateTemplate(ctx, models.CreateCertificationTemplateInput{
-		EditionID: fx.ed.ID, Kind: models.CertificationTemplateKindProgramAttendance,
-		Name: "Attendance Cert", DesignData: json.RawMessage(`{"bg":"#fff"}`),
+	fx.tpl, err = db.CreateCertificationTemplate(ctx, sqlc.CreateCertificationTemplateParams{
+		EditionID:  fx.ed.ID,
+		Kind:       models.CertificationTemplateKindProgramAttendance,
+		Name:       "Attendance Cert",
+		DesignData: json.RawMessage(`{"bg":"#fff"}`),
 	})
 	if err != nil {
 		tb.Fatalf("seed cert template: %v", err)
 	}
-	err = certsRepo.LinkCertTemplate(ctx, fx.tpl.ID, fx.prog.ID)
+	err = db.CreateCertificationTemplateProgram(ctx, sqlc.CreateCertificationTemplateProgramParams{TemplateID: fx.tpl.ID, ProgramID: fx.prog.ID})
 	if err != nil {
 		tb.Fatalf("link cert template: %v", err)
 	}
-	reg, err := registrationsRepo.Create(ctx, &models.Registration{
-		EditionID: fx.ed.ID, TicketTypeID: fx.tt.ID, PurchaserID: fx.ownerID,
-		AttendeeUserID: &fx.ownerID, AttendeeEmail: "ada@perf.test", AttendeeName: "Ada Lovelace",
-		Status: models.RegistrationStatusConfirmed,
-	})
-	if err != nil {
-		tb.Fatalf("seed registration: %v", err)
-	}
-	fx.cert, err = certsRepo.Certify(ctx, models.CertifyInput{
-		EditionID: fx.ed.ID, RegistrationID: reg.ID, UserID: fx.ownerID,
-		TemplateID: &fx.tpl.ID, ProgramID: &fx.prog.ID, VerificationHash: "verify-perf-hash-001",
+	fx.cert, err = db.CreateCertification(ctx, sqlc.CreateCertificationParams{
+		EditionID:        fx.ed.ID,
+		TemplateID:       &fx.tpl.ID,
+		RegistrationID:   reg.ID,
+		UserID:           fx.ownerID,
+		ProgramID:        &fx.prog.ID,
+		VerificationHash: "verify-perf-hash-001",
 	})
 	if err != nil {
 		tb.Fatalf("seed cert: %v", err)
@@ -237,24 +174,15 @@ func setupUniventsEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool.
 
 	srv := newServer(
 		nil,
-		certifications.NewHandlers(certifications.New(certifications.Deps{
-			Events: eventsRepo, Editions: editionsRepo, Certs: certsRepo, Programs: programsRepo, Authz: az,
-		})),
+		certifications.NewHandlers(certifications.New(certifications.Deps{DB: db, Authz: w.Authz})),
 		nil,
-		editions.NewHandlers(editions.New(editions.Deps{Events: eventsRepo, Editions: editionsRepo, Authz: az})),
-		events.NewHandlers(events.New(events.Deps{Events: eventsRepo, Authz: az, Tx: tx})),
+		editions.NewHandlers(editions.New(editions.Deps{DB: db, Authz: w.Authz})),
+		events.NewHandlers(events.New(events.Deps{DB: db, Authz: w.Authz, Tx: w.Tx})),
 		nil,
-		products.NewHandlers(products.New(products.Deps{
-			Events: eventsRepo, Editions: editionsRepo, Products: productsRepo, Authz: az, Tx: tx,
-		})),
-		programs.NewHandlers(programs.New(programs.Deps{
-			Events: eventsRepo, Editions: editionsRepo, Programs: programsRepo, Occurrences: programsRepo,
-			TicketTypes: ticketTypesRepo, Participations: programsRepo, Authz: az, Tx: tx,
-		})),
+		products.NewHandlers(products.New(products.Deps{DB: db, Authz: w.Authz, Tx: w.Tx})),
+		programs.NewHandlers(programs.New(programs.Deps{DB: db, Authz: w.Authz, Tx: w.Tx})),
 		nil, nil, nil,
-		ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{
-			Events: eventsRepo, Editions: editionsRepo, TicketTypes: ticketTypesRepo, Authz: az,
-		})),
+		ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: db, Authz: w.Authz})),
 		nil, nil,
 	)
 
@@ -276,9 +204,9 @@ func setupUniventsEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool.
 	fx.proxy = newUniventsEdgeProxy(r)
 	fx.endpoints = []struct{ name, path string }{
 		{"getEditionBySlug", "/events/" + fx.ev.Slug + ":by-slug/editions/" + fx.ed.Slug + ":by-slug"},
-		{"getProduct", "/products/" + fx.prod.ID.String()},
-		{"getProductByVendorCode", "/editions/" + fx.ed.ID.String() + "/products/" + fx.prod.VendorCode + ":by-code"},
-		{"listProductVariants", "/products/" + fx.prod.ID.String() + "/variants"},
+		{"getProduct", "/products/" + prod.ID.String()},
+		{"getProductByVendorCode", "/editions/" + fx.ed.ID.String() + "/products/" + prod.VendorCode + ":by-code"},
+		{"listProductVariants", "/products/" + prod.ID.String() + "/variants"},
 		{"getVariantByVendorCode", "/editions/" + fx.ed.ID.String() + "/variants/" + fx.variant.VendorCode + ":by-code"},
 		{"getProgram", "/programs/" + fx.prog.ID.String()},
 		{"listProgramOccurrences", "/programs/" + fx.prog.ID.String() + "/occurrences"},
@@ -316,18 +244,12 @@ func TestMeasureUniventsEdgeCachePerf(t *testing.T) {
 		t.Skip("skipping real DB edge cache perf test in -short mode")
 	}
 
-	basePool := testdb.Postgres(t, "../../db/migrations")
-	sqlCounter := &univentsSQLCounter{}
-	cfg := basePool.Config().Copy()
-	cfg.ConnConfig.Tracer = sqlCounter
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("pgxpool: %v", err)
-	}
-	defer pool.Close()
-
+	var queries atomic.Int64
 	ctx := context.Background()
-	fx := setupUniventsEdgeFixture(ctx, t, pool)
+	fx := setupUniventsEdgeFixture(ctx, t, testseed.New(t).Hook(func(string) error {
+		queries.Add(1)
+		return nil
+	}))
 
 	const n = 200
 	var totalOrigin, totalEdge, totalSQL int64
@@ -335,7 +257,7 @@ func TestMeasureUniventsEdgeCachePerf(t *testing.T) {
 	for _, ep := range fx.endpoints {
 		fx.proxy.originHits.Store(0)
 		fx.proxy.edgeHits.Store(0)
-		sqlCounter.count.Store(0)
+		queries.Store(0)
 		durs := make([]time.Duration, n)
 		for i := range n {
 			req := httptest.NewRequestWithContext(ctx, http.MethodGet, ep.path, nil)
@@ -348,7 +270,7 @@ func TestMeasureUniventsEdgeCachePerf(t *testing.T) {
 		}
 		oHits := fx.proxy.originHits.Load()
 		eHits := fx.proxy.edgeHits.Load()
-		sHits := sqlCounter.count.Load()
+		sHits := queries.Load()
 		if oHits != 1 || eHits != n-1 {
 			t.Fatalf("%s expected 1 origin hit and %d edge hits, got origin=%d edge=%d", ep.name, n-1, oHits, eHits)
 		}
@@ -377,7 +299,7 @@ func TestMeasureUniventsEdgeCachePerf(t *testing.T) {
 	ends := fx.ed.EndsAt.UTC().Format(time.RFC3339)
 	assertUniventsPurgeEvicts(ctx, t, fx, http.MethodPatch,
 		"/editions/"+fx.ed.ID.String(),
-		fmt.Sprintf(`{"name":"Edition 2026 Renamed","slug":"2026","starts_at":%q,"ends_at":%q}`, starts, ends),
+		fmt.Sprintf(`{"name":"Edition 2026 Renamed","slug":%q,"starts_at":%q,"ends_at":%q}`, fx.ed.Slug, starts, ends),
 		"/events/"+fx.ev.Slug+":by-slug/editions/"+fx.ed.Slug+":by-slug", "Edition 2026 Renamed")
 	assertUniventsPurgeEvicts(ctx, t, fx, http.MethodPatch,
 		"/ticket-types/"+fx.tt.ID.String(),
@@ -385,8 +307,8 @@ func TestMeasureUniventsEdgeCachePerf(t *testing.T) {
 		"/ticket-types/"+fx.tt.ID.String(), "GA Updated")
 	assertUniventsPurgeEvicts(ctx, t, fx, http.MethodPatch,
 		"/variants/"+fx.variant.ID.String(),
-		`{"vendor_code":"TEE-2026-M","name":"Tee M Updated","price":5500}`,
-		"/products/"+fx.prod.ID.String()+"/variants", "Tee M Updated")
+		`{"vendor_code":"TEE","name":"Tee M Updated","price":5500}`,
+		"/products/"+fx.variant.ProductID.String()+"/variants", "Tee M Updated")
 	assertUniventsPurgeEvicts(ctx, t, fx, http.MethodPatch,
 		"/programs/"+fx.prog.ID.String(),
 		`{"kind":"activity","name":"Keynote Updated","min_access_level":0}`,

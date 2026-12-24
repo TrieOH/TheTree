@@ -4,15 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 	"univents/errs"
+	"univents/internal/accounts"
 	"univents/internal/authz"
 	"univents/internal/cachetags"
-	"univents/internal/features/badges/jobs"
+	"univents/internal/jobs"
+	"univents/internal/sqlc"
 	"univents/models"
-	"univents/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/httpcache"
@@ -20,20 +22,12 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-type Jobs interface {
-	EnqueueAfter(ctx context.Context, job libjobs.Job, delay time.Duration) error
-}
-
 type Deps struct {
-	Repo          ports.BadgeTemplateRepo
-	Emissions     ports.BadgeEmissionRepo
-	Registrations ports.RegistrationRepo
-	Editions      ports.EditionRepo
-	Events        ports.EventRepo
-	Actors        ports.ActorResolver
-	Jobs          Jobs
-	Authz         *authz.Service
-	AppURL        string
+	DB       *sqlc.DB
+	Accounts accounts.Finder
+	Jobs     libjobs.DelayedEnqueuer
+	Authz    *authz.Service
+	AppURL   string
 }
 
 type Operations struct{ Deps }
@@ -44,18 +38,18 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 // edition's event. Called when an edition is published so staff added before
 // publication still get their badge.
 func (o *Operations) AwardStaffBadgesForEdition(ctx context.Context, editionID uuid.UUID) error {
-	edition, err := o.Editions.GetByID(ctx, editionID)
+	edition, err := o.DB.GetEditionByID(ctx, editionID)
 	if err != nil {
 		return err
 	}
 
-	members, err := o.Events.ListEventMembers(ctx, edition.EventID)
+	members, err := o.DB.ListEventMembers(ctx, edition.EventID)
 	if err != nil {
 		return err
 	}
 
 	for _, member := range members {
-		_, err = o.Emissions.Upsert(ctx, &models.BadgeEmission{
+		_, err = o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{
 			EditionID: edition.ID,
 			UserID:    member.UserID,
 			Origin:    models.BadgeEmissionOriginStaff,
@@ -72,7 +66,7 @@ func (o *Operations) AwardStaffBadgesForEdition(ctx context.Context, editionID u
 // editions are never awarded retroactively; draft editions are awarded when
 // published (see AwardStaffBadgesForEdition).
 func (o *Operations) AwardStaffBadgesForUser(ctx context.Context, eventID, userID uuid.UUID) error {
-	editions, err := o.Editions.ListPublic(ctx, eventID)
+	editions, err := o.DB.ListPublicEditions(ctx, eventID)
 	if err != nil {
 		return err
 	}
@@ -82,11 +76,7 @@ func (o *Operations) AwardStaffBadgesForUser(ctx context.Context, eventID, userI
 		if edition.EndsAt.Before(now) {
 			continue
 		}
-		_, err = o.Emissions.Upsert(ctx, &models.BadgeEmission{
-			EditionID: edition.ID,
-			UserID:    userID,
-			Origin:    models.BadgeEmissionOriginStaff,
-		})
+		_, err = o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{EditionID: edition.ID, UserID: userID, Origin: models.BadgeEmissionOriginStaff})
 		if err != nil {
 			return err
 		}
@@ -94,37 +84,26 @@ func (o *Operations) AwardStaffBadgesForUser(ctx context.Context, eventID, userI
 	return nil
 }
 
-func (o *Operations) CreateTemplate(ctx context.Context, input models.CreateBadgeTemplateInput) (*models.BadgeTemplate, error) {
-	err := validateTemplateScope(input)
+func (o *Operations) CreateBadgeTemplate(ctx context.Context, input models.CreateBadgeTemplateInput) (*models.BadgeTemplate, error) {
+	design, err := json.Marshal(input.DesignData)
+	if err != nil {
+		return nil, errs.ErrInvalidDesignData
+	}
+	err = validateTemplateScope(input)
 	if err != nil {
 		return nil, err
 	}
-
-	edition, err := o.Editions.GetByID(ctx, input.EditionID)
+	_, err = o.Authz.Edition(ctx, input.EditionID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	template := &models.BadgeTemplate{
-		ID:           uuid.New(),
+	return o.DB.CreateBadgeTemplate(ctx, sqlc.CreateBadgeTemplateParams{
 		EditionID:    input.EditionID,
 		TicketTypeID: input.TicketTypeID,
 		Origin:       input.Origin,
 		Name:         input.Name,
-		DesignData:   input.DesignData,
-	}
-
-	created, err := o.Repo.Create(ctx, template)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Purge(ctx, cachetags.EditionBadges(input.EditionID))
-	return created, nil
+		DesignData:   design,
+	})
 }
 
 // validateTemplateScope keeps template scopes canonical: origin is either nil
@@ -144,23 +123,46 @@ func validateTemplateScope(input models.CreateBadgeTemplateInput) error {
 	return nil
 }
 
+// UpdateBadgeTemplate changes a template's name and design; what the request
+// leaves out stays. ticket_type_id is intentionally immutable: a template's
+// target is set at creation and changed by delete + create, keeping
+// holder↔template mapping consistent (designs are derived at read time
+// anyway).
+func (o *Operations) UpdateBadgeTemplate(ctx context.Context, input models.UpdateBadgeTemplateInput) (*models.BadgeTemplate, error) {
+	template, err := o.DB.GetBadgeTemplateByID(ctx, input.TemplateID)
+	if err != nil {
+		return nil, err
+	}
+	_, err = o.Authz.Edition(ctx, template.EditionID, models.EventMemberRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+
+	params := sqlc.UpdateBadgeTemplateParams{ID: template.ID, Name: template.Name, DesignData: template.DesignData}
+	if input.Name != nil {
+		params.Name = *input.Name
+	}
+	if input.DesignData != nil {
+		params.DesignData, err = json.Marshal(input.DesignData)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return o.DB.UpdateBadgeTemplate(ctx, params)
+}
+
 func (o *Operations) DeleteBadgeTemplate(ctx context.Context, templateID uuid.UUID) error {
-	template, err := o.Repo.GetByID(ctx, templateID)
+	template, err := o.DB.GetBadgeTemplateByID(ctx, templateID)
 	if err != nil {
 		return err
 	}
 
-	edition, err := o.Editions.GetByID(ctx, template.EditionID)
+	_, err = o.Authz.Edition(ctx, template.EditionID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return err
 	}
 
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
-	if err != nil {
-		return err
-	}
-
-	err = o.Repo.Delete(ctx, templateID)
+	err = o.DB.DeleteBadgeTemplate(ctx, templateID)
 	if err != nil {
 		return err
 	}
@@ -168,17 +170,12 @@ func (o *Operations) DeleteBadgeTemplate(ctx context.Context, templateID uuid.UU
 	return nil
 }
 
-// badgeEmailDelay holds the badge email back long enough for the caller's tx
-// to commit: it is enqueued inside the tx, before commit. On rollback the job
-// finds no confirmed registration and no-ops.
-const badgeEmailDelay = 30 * time.Second
-
 // EmitForConfirmedRegistration emits the participant badge for a confirmed
 // registration and enqueues an at-least-once email guarded by email_sent_at.
 // Called by checkout and gift claims; no-ops on unconfirmed or accountless
 // registrations.
 func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrationID uuid.UUID) (*models.BadgeEmission, error) {
-	reg, err := o.Registrations.GetByID(ctx, registrationID)
+	reg, err := o.DB.GetRegistrationByID(ctx, registrationID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +190,7 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 		return nil, nil
 	}
 
-	emission, err := o.Emissions.Upsert(ctx, &models.BadgeEmission{
+	emission, err := o.DB.UpsertBadgeEmission(ctx, sqlc.UpsertBadgeEmissionParams{
 		EditionID:      reg.EditionID,
 		UserID:         *reg.AttendeeUserID,
 		Origin:         models.BadgeEmissionOriginParticipant,
@@ -204,38 +201,24 @@ func (o *Operations) EmitForConfirmedRegistration(ctx context.Context, registrat
 	}
 
 	if emission.EmailSentAt == nil {
-		err = o.Jobs.EnqueueAfter(ctx, jobs.SendBadgeEmailArgs{EmissionID: emission.ID, RegistrationID: reg.ID}, badgeEmailDelay)
-		if err != nil {
-			telemetry.Log().ErrorContext(ctx, "failed to enqueue badge email",
-				slog.String("registration_id", reg.ID.String()),
-				telemetry.Err(err))
-		}
+		jobs.EnqueueBadgeEmail(ctx, o.Jobs, emission, reg)
 	}
 	return emission, nil
 }
 
 func (o *Operations) GetBadgeTemplate(ctx context.Context, templateID uuid.UUID) (*models.BadgeTemplate, error) {
-	tpl, err := o.Repo.GetByID(ctx, templateID)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.BadgeTemplate(tpl.ID), cachetags.EditionBadges(tpl.EditionID))
-	return tpl, nil
+	return o.DB.GetBadgeTemplateByID(ctx, templateID)
 }
 
 // ListEditionBadgeEmissions returns all emissions of an edition for the owner/admin to
 // browse (all statuses; holder names are derived front-side).
 func (o *Operations) ListEditionBadgeEmissions(ctx context.Context, editionID uuid.UUID) ([]models.BadgeEditionEmission, error) {
-	edition, err := o.Editions.GetByID(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
+	_, err := o.Authz.Edition(ctx, editionID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := o.Emissions.ListViewsByEdition(ctx, editionID)
+	views, err := o.DB.ListBadgeEmissionViewsByEdition(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
@@ -257,10 +240,8 @@ func (o *Operations) ListEditionBadgeEmissions(ctx context.Context, editionID uu
 			UpdatedAt:    v.UpdatedAt,
 		}
 		if t := idx.match(v.EditionID, v.TicketTypeID, v.Origin); t != nil {
-			id := new(t.ID)
-			name := new(t.Name)
-			item.TemplateID = id
-			item.TemplateName = name
+			item.TemplateID = &t.ID
+			item.TemplateName = &t.Name
 		}
 		items = append(items, item)
 	}
@@ -273,7 +254,7 @@ func (o *Operations) ListEditionBadgeEmissions(ctx context.Context, editionID uu
 func (o *Operations) ListUserBadges(ctx context.Context, userID uuid.UUID) (*models.BadgeProfileGroups, error) {
 	o.claimGiftsForUser(ctx, userID)
 
-	views, err := o.Emissions.ListViewsByUser(ctx, userID)
+	views, err := o.DB.ListBadgeEmissionViewsByUser(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -313,21 +294,18 @@ func (o *Operations) ListUserBadges(ctx context.Context, userID uuid.UUID) (*mod
 // email to their account and emits deferred badges. Best-effort so profile
 // reads still succeed if IdentityX is unavailable.
 func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
-	actor, err := o.Actors.GetByID(ctx, userID)
+	actor, err := o.Accounts.GetByID(ctx, userID)
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "badge claim: actor lookup failed",
 			slog.String("user_id", userID.String()), telemetry.Err(err))
 		return
 	}
-	if actor.Email == nil || actor.VerifiedAt == nil {
-		return
-	}
-	email := strings.TrimSpace(strings.ToLower(*actor.Email))
+	email := accounts.VerifiedEmail(actor)
 	if email == "" {
 		return
 	}
 
-	claimed, err := o.Registrations.ClaimAllByAttendeeEmail(ctx, email, userID)
+	claimed, err := o.DB.ClaimAllByAttendeeEmail(ctx, sqlc.ClaimAllByAttendeeEmailParams{AttendeeEmail: email, AttendeeUserID: &userID})
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "badge claim: gift claim failed",
 			slog.String("user_id", userID.String()), telemetry.Err(err))
@@ -343,27 +321,18 @@ func (o *Operations) claimGiftsForUser(ctx context.Context, userID uuid.UUID) {
 }
 
 func (o *Operations) ListBadgeTemplates(ctx context.Context, editionID uuid.UUID) ([]models.BadgeTemplate, error) {
-	tpls, err := o.Repo.ListByEdition(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.EditionBadges(editionID))
-	return tpls, nil
+	return o.DB.ListBadgeTemplatesByEdition(ctx, editionID)
 }
 
-// PrintByEdition returns the print payload for the edition's active emissions,
+// GetEditionBadgesPrint returns the print payload for the edition's active emissions,
 // optionally filtered to specific emission ids. Owner/admin only.
-func (o *Operations) PrintByEdition(ctx context.Context, editionID uuid.UUID, emissionIDs []uuid.UUID) ([]models.BadgePrintItem, error) {
-	edition, err := o.Editions.GetByID(ctx, editionID)
-	if err != nil {
-		return nil, err
-	}
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
+func (o *Operations) GetEditionBadgesPrint(ctx context.Context, editionID uuid.UUID, emissionIDs *[]uuid.UUID) ([]models.BadgePrintItem, error) {
+	_, err := o.Authz.Edition(ctx, editionID, models.EventMemberRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := o.Emissions.ListViewsByEdition(ctx, editionID)
+	views, err := o.DB.ListBadgeEmissionViewsByEdition(ctx, editionID)
 	if err != nil {
 		return nil, err
 	}
@@ -372,20 +341,13 @@ func (o *Operations) PrintByEdition(ctx context.Context, editionID uuid.UUID, em
 		return nil, err
 	}
 
-	include := map[uuid.UUID]struct{}{}
-	for _, id := range emissionIDs {
-		include[id] = struct{}{}
-	}
-
 	items := make([]models.BadgePrintItem, 0, len(views))
 	for _, v := range views {
 		if v.Status != models.BadgeEmissionStatusActive {
 			continue
 		}
-		if len(include) > 0 {
-			if _, ok := include[v.ID]; !ok {
-				continue
-			}
+		if emissionIDs != nil && len(*emissionIDs) > 0 && !slices.Contains(*emissionIDs, v.ID) {
+			continue
 		}
 		item := models.BadgePrintItem{
 			EmissionID:  v.ID,
@@ -397,10 +359,8 @@ func (o *Operations) PrintByEdition(ctx context.Context, editionID uuid.UUID, em
 			ActionURL:   o.profileURL(v.UserID),
 		}
 		if t := idx.match(v.EditionID, v.TicketTypeID, v.Origin); t != nil {
-			id := new(t.ID)
-			name := new(t.Name)
-			item.TemplateID = id
-			item.TemplateName = name
+			item.TemplateID = &t.ID
+			item.TemplateName = &t.Name
 		}
 		items = append(items, item)
 	}
@@ -416,13 +376,13 @@ func (o *Operations) profileURL(userID uuid.UUID) string {
 // RevokeForRegistration revokes a participant badge when its registration is
 // cancelled or expires. Called by the checkout feature.
 func (o *Operations) RevokeForRegistration(ctx context.Context, registrationID uuid.UUID, reason string) error {
-	return o.Emissions.RevokeByRegistration(ctx, registrationID, reason)
+	return o.DB.RevokeBadgeEmissionByRegistration(ctx, sqlc.RevokeBadgeEmissionByRegistrationParams{RegistrationID: new(registrationID), Reason: new(reason)})
 }
 
 // RevokeStaffBadgesForUser revokes the user's staff badges on current and
 // future editions of the event. Past-edition badges are kept as keepsakes.
 func (o *Operations) RevokeStaffBadgesForUser(ctx context.Context, eventID, userID uuid.UUID) error {
-	editions, err := o.Editions.ListPublic(ctx, eventID)
+	editions, err := o.DB.ListPublicEditions(ctx, eventID)
 	if err != nil {
 		return err
 	}
@@ -432,7 +392,12 @@ func (o *Operations) RevokeStaffBadgesForUser(ctx context.Context, eventID, user
 		if edition.EndsAt.Before(now) {
 			continue
 		}
-		err = o.Emissions.Revoke(ctx, edition.ID, userID, models.BadgeEmissionOriginStaff, "staff removed")
+		err = o.DB.RevokeBadgeEmission(ctx, sqlc.RevokeBadgeEmissionParams{
+			EditionID: edition.ID,
+			UserID:    userID,
+			Origin:    models.BadgeEmissionOriginStaff,
+			Reason:    new("staff removed"),
+		})
 		if err != nil {
 			return err
 		}
@@ -503,7 +468,7 @@ func (o *Operations) loadTemplateIndex(ctx context.Context, views []models.Badge
 	if len(editionIDs) == 0 {
 		return templateIndex{}, nil
 	}
-	templates, err := o.Repo.ListByEditionIDs(ctx, editionIDs)
+	templates, err := o.DB.ListBadgeTemplatesByEditionIDs(ctx, editionIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -522,10 +487,8 @@ func (o *Operations) profileBadge(v models.BadgeEmissionView, idx templateIndex)
 		ActionURL:   o.profileURL(v.UserID),
 	}
 	if t != nil {
-		id := new(t.ID)
-		name := new(t.Name)
-		badge.TemplateID = id
-		badge.TemplateName = name
+		badge.TemplateID = &t.ID
+		badge.TemplateName = &t.Name
 		badge.DesignData = t.DesignData
 	}
 	return badge
@@ -552,80 +515,4 @@ func flatten(current, past []profileBadgeEntry) models.BadgeOriginGroup {
 		g.Past = append(g.Past, e.badge)
 	}
 	return g
-}
-
-func (o *Operations) UpdateTemplate(ctx context.Context, input models.UpdateBadgeTemplateInput) (*models.BadgeTemplate, error) {
-	template, err := o.Repo.GetByID(ctx, input.TemplateID)
-	if err != nil {
-		return nil, err
-	}
-
-	edition, err := o.Editions.GetByID(ctx, template.EditionID)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = o.Authz.Event(ctx, edition.EventID, models.EventMemberRoleAdmin)
-	if err != nil {
-		return nil, err
-	}
-
-	name := template.Name
-	if input.Name != nil {
-		name = *input.Name
-	}
-	designData := template.DesignData
-	if input.DesignData != nil {
-		designData = input.DesignData
-	}
-
-	// ticket_type_id is intentionally immutable: a template's target is set at
-	// creation and changed by delete + create, keeping holder↔template mapping
-	// consistent (designs are derived at read time anyway).
-	updated, err := o.Repo.Update(ctx, template.ID, name, designData)
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Purge(ctx, cachetags.BadgeTemplate(template.ID), cachetags.EditionBadges(template.EditionID))
-	return updated, nil
-}
-
-func (o *Operations) CreateBadgeTemplate(ctx context.Context, editionID uuid.UUID, ticketTypeID *uuid.UUID, origin *models.BadgeTemplateOrigin, name string, designData map[string]any) (*models.BadgeTemplate, error) {
-	design, err := json.Marshal(designData)
-	if err != nil {
-		return nil, errs.ErrInvalidDesignData
-	}
-	return o.CreateTemplate(ctx, models.CreateBadgeTemplateInput{
-		EditionID:    editionID,
-		TicketTypeID: ticketTypeID,
-		Origin:       origin,
-		Name:         name,
-		DesignData:   design,
-	})
-}
-
-func (o *Operations) UpdateBadgeTemplate(ctx context.Context, templateID uuid.UUID, name *string, designData *map[string]any) (*models.BadgeTemplate, error) {
-	input := models.UpdateBadgeTemplateInput{TemplateID: templateID}
-
-	if name != nil {
-		nameCopy := new(*name)
-		input.Name = nameCopy
-	}
-	if designData != nil {
-		design, err := json.Marshal(designData)
-		if err != nil {
-			return nil, err
-		}
-		input.DesignData = design
-	}
-
-	return o.UpdateTemplate(ctx, input)
-}
-
-func (o *Operations) GetEditionBadgesPrint(ctx context.Context, editionID uuid.UUID, emissionIDs *[]uuid.UUID) ([]models.BadgePrintItem, error) {
-	var ids []uuid.UUID
-	if emissionIDs != nil {
-		ids = *emissionIDs
-	}
-	return o.PrintByEdition(ctx, editionID, ids)
 }
