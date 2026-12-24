@@ -16,6 +16,7 @@ const (
 	NotificationInvitation         NotificationKind = "invitation"
 	NotificationInvitationAccepted NotificationKind = "invitation_accepted"
 	NotificationTransferOffered    NotificationKind = "transfer_offered"
+	NotificationTransferAccepted   NotificationKind = "transfer_accepted"
 )
 
 // Notification is something one person should know. ReferenceID is what it is

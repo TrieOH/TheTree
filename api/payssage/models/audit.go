@@ -16,6 +16,8 @@ const (
 	AuditWalletCreated           AuditAction = "wallet.created"
 	AuditWalletSettings          AuditAction = "wallet.settings_changed"
 	AuditWalletSandbox           AuditAction = "wallet.sandbox_switched"
+	AuditWalletOffered           AuditAction = "wallet.offered"
+	AuditWalletTransferred       AuditAction = "wallet.transferred"
 	AuditKeyCreated              AuditAction = "wallet_key.created"
 	AuditKeyChanged              AuditAction = "wallet_key.changed"
 	AuditKeyRevoked              AuditAction = "wallet_key.revoked"

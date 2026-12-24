@@ -58,3 +58,12 @@ SET name = COALESCE(sqlc.narg('name'), name),
     default_deadline_minutes = NULLIF(COALESCE(sqlc.narg('default_deadline_minutes'), default_deadline_minutes), 0)
 WHERE id = @id
 RETURNING *;
+
+-- name: HandOverWallet :one
+-- Only while whoever offered it still owns it. An organization's wallets
+-- belong to its owner.
+UPDATE wallets
+SET organization_id = sqlc.narg(to_organization)::uuid,
+    owner_id = COALESCE((SELECT o.owner_id FROM organizations o WHERE o.id = sqlc.narg(to_organization)::uuid), sqlc.narg(to_actor)::uuid)
+WHERE wallets.id = @id AND wallets.owner_id = @offered_by
+RETURNING *;

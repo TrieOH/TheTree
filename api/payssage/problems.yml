@@ -483,6 +483,9 @@ x-shared-errors:
     ErrInvalidInvitationStatus:
       detail: "invitation status must be one of: pending, accepted, declined, revoked, expired"
       constraints: [chk_invitations_status]
+    ErrTransferTarget:
+      detail: "offer a wallet to an organization you are in (organization_id), or an organization's wallet to one of its members (member_id)"
+      constraints: [chk_transfers_what]
     ErrInvalidTransferStatus:
       detail: "transfer status must be one of: pending, accepted, declined, cancelled, expired"
       constraints: [chk_transfers_status]

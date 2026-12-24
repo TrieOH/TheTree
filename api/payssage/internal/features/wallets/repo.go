@@ -107,3 +107,8 @@ func (repo *Repo) SetSandboxState(ctx context.Context, walletID uuid.UUID, state
 	})
 	return repo.dbe(err)
 }
+
+func (repo *Repo) HandOver(ctx context.Context, walletID, from uuid.UUID, toActor, toOrganization *uuid.UUID) error {
+	_, err := repo.db(ctx).HandOverWallet(ctx, sqlc.HandOverWalletParams{ID: walletID, OfferedBy: from, ToActor: toActor, ToOrganization: toOrganization})
+	return repo.dbe(err)
+}

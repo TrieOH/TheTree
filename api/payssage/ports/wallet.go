@@ -17,6 +17,9 @@ type WalletRepo interface {
 	GetEffectiveRole(ctx context.Context, actorID, walletID uuid.UUID) (models.OrganizationRole, error)
 	List(ctx context.Context, ownerID uuid.UUID) ([]models.Wallet, error)
 	ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wallet, error)
+	// HandOver moves a wallet to a person or an organization, if from still
+	// owns it.
+	HandOver(ctx context.Context, walletID, from uuid.UUID, toActor, toOrganization *uuid.UUID) error
 	SetSandboxState(ctx context.Context, walletID uuid.UUID, state bool) error
 	// UpdateSettings changes only what's set.
 	UpdateSettings(ctx context.Context, settings models.UpdateWalletSettingsInput) (*models.Wallet, error)

@@ -25,7 +25,7 @@ An offer to join an organization, for whoever has an email address. Nobody is in
 _Avoid_: adding a member
 
 **Transfer**:
-Something handed over to someone else, like the ownership of an organization. Nothing moves until they accept.
+An organization handed over to one of its members, or a wallet to an organization or a person. Nothing moves until they accept.
 
 **Finance**:
 An organization role that also refunds and reads reports, but changes nothing else.
@@ -160,7 +160,7 @@ An offer to join an organization, for whoever has an email address. Nobody is in
 _Avoid_: adding a member
 
 **Transfer**:
-Something handed over to someone else, like the ownership of an organization. Nothing moves until they accept.
+An organization handed over to one of its members, or a wallet to an organization or a person. Nothing moves until they accept.
 
 **Finance**:
 An organization role that also refunds and reads reports, but changes nothing else.

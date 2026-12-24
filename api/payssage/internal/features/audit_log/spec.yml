@@ -149,6 +149,8 @@ components:
             - wallet.created
             - wallet.settings_changed
             - wallet.sandbox_switched
+            - wallet.offered
+            - wallet.transferred
             - wallet_key.created
             - wallet_key.changed
             - wallet_key.revoked

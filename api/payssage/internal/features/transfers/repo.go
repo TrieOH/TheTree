@@ -26,7 +26,8 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 
 func mapTransfer(src sqlc.Transfer, name string) models.Transfer {
 	return models.Transfer{
-		ID: src.ID, OrganizationID: src.OrganizationID, Name: name, ToActorID: src.ToActorID, OfferedBy: src.OfferedBy,
+		ID: src.ID, OrganizationID: src.OrganizationID, WalletID: src.WalletID, Name: name,
+		ToActorID: src.ToActorID, ToOrganizationID: src.ToOrganizationID, OfferedBy: src.OfferedBy,
 		Status: src.Status, ExpiresAt: src.ExpiresAt, CreatedAt: src.CreatedAt,
 	}
 }
@@ -37,13 +38,14 @@ func (repo *Repo) Create(ctx context.Context, t models.Transfer) (*models.Transf
 		return nil, repo.dbe(err)
 	}
 	row, err := repo.db(ctx).CreateTransfer(ctx, sqlc.CreateTransferParams{
-		OrganizationID: t.OrganizationID, ToActorID: t.ToActorID, OfferedBy: t.OfferedBy, ExpiresAt: t.ExpiresAt,
+		OrganizationID: t.OrganizationID, WalletID: t.WalletID, ToActorID: t.ToActorID, ToOrganizationID: t.ToOrganizationID,
+		OfferedBy: t.OfferedBy, ExpiresAt: t.ExpiresAt,
 	})
 	return database.One(row, err, repo.dbe, func(src sqlc.Transfer) models.Transfer { return mapTransfer(src, t.Name) })
 }
 
 func (repo *Repo) ListOpen(ctx context.Context, actorID uuid.UUID) ([]models.Transfer, error) {
-	rows, err := repo.db(ctx).ListTransfers(ctx, actorID)
+	rows, err := repo.db(ctx).ListTransfers(ctx, &actorID)
 	return database.Many(rows, err, repo.dbe, func(src sqlc.ListTransfersRow) models.Transfer { return mapTransfer(src.Transfer, src.Name) })
 }
 

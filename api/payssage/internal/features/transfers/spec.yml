@@ -34,12 +34,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/Transfer'
 
+  /wallets/{wallet_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerWallet
+      summary: Offer a wallet to an organization or a person
+      description: |
+        Offers the wallet to an organization you are in, or an
+        organization's wallet to one of its members. An admin of the
+        organization, or the member, has to accept within 7 days. Only the
+        owner can offer it.
+
+        Everything goes with the wallet: payments, sellers, collectors,
+        webhooks and keys. The keys keep working, so nothing stops, but
+        whoever knew them still does.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two.
+              properties:
+                organization_id:
+                  $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+                member_id:
+                  $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self]
+      responses:
+        '201':
+          description: Offered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+
   /me/transfers:
     get:
       tags: [transfers]
       operationId: listMyTransfers
       summary: List open offers
-      description: Lists what you were offered, and what you offered, that nobody answered yet.
+      description: Lists what you can accept, for yourself or an organization, and what you offered, that nobody answered yet.
       security:
         - bearerAuth: []
       x-problems: [insufficient-role]
@@ -66,7 +105,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TransferID'
-      x-problems: [insufficient-role, not-found, personal-wallet-taken, transfer-pending]
+      x-problems: [insufficient-role, not-found, personal-wallet-taken, transfer-pending, not-org-member, org-wallet-name-taken]
       responses:
         '204':
           description: It's yours
@@ -100,17 +139,23 @@ components:
       x-go-type-import:
         path: payssage/models
       type: object
-      required: [id, organization_id, name, to_actor_id, offered_by, status, expires_at, created_at]
+      required: [id, name, offered_by, status, expires_at, created_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The organization that is handed over, or null.
+        wallet_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: The wallet that is handed over, or null.
         name:
           type: string
           description: The name of what is handed over.
         to_actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        to_organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
         offered_by:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         status:
@@ -130,7 +175,7 @@ components:
         title: Transfer Pending
         description: "It was already offered to someone."
         error: ErrTransferPending
-        constraints: [uniq_transfers_pending_organization]
+        constraints: [uniq_transfers_pending_organization, uniq_transfers_pending_wallet]
         detail: "this was already offered to someone who hasn't answered; take that offer back first"
 
     TransferToSelf:

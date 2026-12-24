@@ -84,17 +84,22 @@ const (
 	InvitationRevoked  = "revoked"
 )
 
-// Transfer is an organization its owner offered to one of its members.
+// Transfer is something its owner offered to someone: an organization to one
+// of its members, or a wallet to an organization or a person.
 type Transfer struct {
-	ID             uuid.UUID `json:"id"`
-	OrganizationID uuid.UUID `json:"organization_id"`
+	ID uuid.UUID `json:"id"`
+	// One of these is what is handed over.
+	OrganizationID *uuid.UUID `json:"organization_id"`
+	WalletID       *uuid.UUID `json:"wallet_id"`
 	// Name is what is handed over.
-	Name      string    `json:"name"`
-	ToActorID uuid.UUID `json:"to_actor_id"`
-	OfferedBy uuid.UUID `json:"offered_by"`
-	Status    string    `json:"status"`
-	ExpiresAt time.Time `json:"expires_at"`
-	CreatedAt time.Time `json:"created_at"`
+	Name string `json:"name"`
+	// One of these gets it. For an organization, its owner or an admin accepts.
+	ToActorID        *uuid.UUID `json:"to_actor_id"`
+	ToOrganizationID *uuid.UUID `json:"to_organization_id"`
+	OfferedBy        uuid.UUID  `json:"offered_by"`
+	Status           string     `json:"status"`
+	ExpiresAt        time.Time  `json:"expires_at"`
+	CreatedAt        time.Time  `json:"created_at"`
 }
 
 const (

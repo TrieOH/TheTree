@@ -219,6 +219,8 @@ func words(kind models.NotificationKind, name string) (title, text string) {
 		return "Someone joined " + name, "An invitation you sent was accepted."
 	case models.NotificationTransferOffered:
 		return "You were offered " + name, "Its owner wants to hand it over to you. Nothing changes until you accept. The offer is good for 7 days."
+	case models.NotificationTransferAccepted:
+		return name + " was handed over", "What you offered was accepted. For a wallet, its new owners may want to replace its keys."
 	}
 	return "News about " + name, "Open Payssage to see it."
 }

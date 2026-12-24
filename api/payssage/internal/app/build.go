@@ -174,7 +174,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			Sellers: sellersRepo, Wallets: walletsRepo, Apps: providerApps, Authz: az,
 		})),
 		transfers.NewHandlers(transfers.New(transfers.Deps{
-			Transfers: transfers.NewRepo(q), Orgs: orgsRepo, Authz: az, Jobs: d.Jobs, Tx: d.Tx, Audit: auditLog,
+			Transfers: transfers.NewRepo(q), Orgs: orgsRepo, Wallets: walletsRepo, Authz: az, Jobs: d.Jobs, Tx: d.Tx, Audit: auditLog,
 		})),
 		wallet_keys.NewHandlers(keys),
 		wallets.NewHandlers(wallets.New(wallets.Deps{

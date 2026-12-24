@@ -86,7 +86,7 @@ components:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         kind:
           type: string
-          enum: [seller_disconnected, webhook_failing, dispute_opened, dispute_lost, high_refunds, invitation, invitation_accepted, transfer_offered]
+          enum: [seller_disconnected, webhook_failing, dispute_opened, dispute_lost, high_refunds, invitation, invitation_accepted, transfer_offered, transfer_accepted]
         reference_id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
           description: What it is about - the payment of a dispute, the seller, the webhook endpoint, the invitation, or the offer.
