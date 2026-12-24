@@ -30,8 +30,7 @@ Each backend declares its jobs in one place, `internal/jobs`. A short handler li
 // api/payssage/internal/jobs/jobs.go
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
-	libjobs.Register(reg, webhooks.NewDeliverWebhookWorker(d.Deliveries, d.Events, d.Endpoints, d.HTTPClient).Work,
-		libjobs.GiveUpWith(webhooks.FailDelivery))
+	libjobs.Register(reg, d.Webhooks.Deliver, libjobs.GiveUpWith(webhooks.FailDelivery))
 	// ...
 	return reg
 }
@@ -41,12 +40,12 @@ func Registry(d Deps) *libjobs.Registry {
 
 ```go
 // api/payssage/internal/app/build.go
-d.Jobs.Serve(jobs.Registry(jobs.Deps{ /* ... */ Enqueuer: d.Jobs }), jobs.Periodic()...)
+d.Jobs.Serve(jobs.Registry(jobs.Deps{ /* ... */ Payments: payments }), jobs.Periodic()...)
 ```
 
 ```go
-// api/payssage/internal/features/webhooks/operations.go
-err = o.Jobs.Enqueue(ctx, jobs.DeliverWebhookArgs{DeliveryID: id})
+// api/payssage/internal/events/events.go
+err := e.Jobs.Enqueue(ctx, jobs.DeliverWebhookArgs{DeliveryID: id})
 ```
 
 If the jobs module is listed but `Serve` never runs, the boot fails. Otherwise every job would be dropped without anyone noticing.

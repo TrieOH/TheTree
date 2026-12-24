@@ -46,8 +46,6 @@ A feature folder, using `internal/features/projects`:
 | `handlers.gen.go` | HTTP in and out, generated |
 | `operations.go` | The logic: `Deps`, `Operations`, `New` and every operation. It calls the queries on the generated `sqlc.DB`. |
 
-Payssage still has a `ports/` folder and a `repo.go` in each feature, between the operations and the queries, until its rework lands.
-
 To find the code for a route, find the route in a feature's `spec.yml`. The handler and the operation are right next to it.
 
 ## Inside `front/`
