@@ -84,3 +84,7 @@ FROM seller_connections c
 JOIN sellers s ON s.id = c.seller_id
 WHERE jsonb_typeof(c.credentials) = 'object'
   AND c.credentials <> '{}';
+
+-- name: PauseSeller :one
+UPDATE sellers SET paused = @paused WHERE id = @id AND wallet_id = @wallet_id
+RETURNING id;

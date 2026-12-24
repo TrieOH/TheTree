@@ -24,18 +24,44 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 const exportPage = 1000
 
-// ExportPayments is every real payment of a wallet as CSV. It works on a
-// deleted wallet too, so nothing is lost by mistake.
-func (o *Operations) ExportPayments(ctx context.Context, walletID uuid.UUID) (*bytes.Buffer, error) {
+// ReportSellers is what each seller was paid.
+func (o *Operations) ReportSellers(ctx context.Context, walletID uuid.UUID, filter models.ReportFilter) ([]models.SellerReport, error) {
+	_, _, err := o.Authz.AnyWallet(ctx, walletID, models.OrganizationRoleFinance)
+	if err != nil {
+		return nil, err
+	}
+	return o.Reports.Sellers(ctx, walletID, filter)
+}
+
+// ExportSellers is ReportSellers as CSV.
+func (o *Operations) ExportSellers(ctx context.Context, walletID uuid.UUID, filter models.ReportFilter) (*bytes.Buffer, error) {
+	report, err := o.ReportSellers(ctx, walletID, filter)
+	if err != nil {
+		return nil, err
+	}
+	table := newTable("seller_id", "currency", "sales", "sales_cents", "donations", "donations_cents", "refunded_cents", "charged_back_cents",
+		"provider_fee_cents", "fee_cents", "net_cents", "net_unknown", "to_release_cents", "refund_rate", "dispute_rate")
+	for _, s := range report {
+		table.row(s.SellerID.String(), s.Currency, number(&s.Sales), number(&s.SalesCents), number(&s.Donations), number(&s.DonationsCents),
+			number(&s.RefundedCents), number(&s.ChargedBackCents), number(&s.ProviderFeeCents), number(&s.FeeCents), number(&s.NetCents),
+			number(&s.NetUnknown), number(&s.ToReleaseCents), rate(s.RefundRate), rate(s.DisputeRate))
+	}
+	return table.done(), nil
+}
+
+// ExportPayments is a wallet's payments as CSV. It works on a deleted wallet
+// too, so nothing is lost by mistake.
+func (o *Operations) ExportPayments(ctx context.Context, walletID uuid.UUID, filter models.ReportFilter) (*bytes.Buffer, error) {
 	_, _, err := o.Authz.AnyWallet(ctx, walletID, models.OrganizationRoleFinance)
 	if err != nil {
 		return nil, err
 	}
 	table := newTable("id", "order_id", "group_id", "seller_id", "provider", "provider_payment_id", "method", "status", "donation", "currency",
-		"amount_cents", "refunded_cents", "fee_cents", "fee_received_cents", "fee_refunded_cents", "created_at", "paid_at")
+		"amount_cents", "refunded_cents", "fee_cents", "fee_received_cents", "fee_refunded_cents",
+		"net_received_cents", "created_at", "paid_at", "released_at")
 	after := uuid.UUID{}
 	for {
-		page, err := o.Reports.Payments(ctx, walletID, after, exportPage)
+		page, err := o.Reports.Payments(ctx, walletID, filter, after, exportPage)
 		if err != nil {
 			return nil, err
 		}
@@ -43,7 +69,7 @@ func (o *Operations) ExportPayments(ctx context.Context, walletID uuid.UUID) (*b
 			table.row(p.ID.String(), text(p.ExternalID), text(p.GroupID), p.SellerID.String(), p.Provider, p.TransactionID(),
 				text((*string)(p.Method)), string(p.Status), strconv.FormatBool(p.Donation), p.Currency,
 				number(&p.AmountCents), number(&p.RefundedCents), number(&p.FeeCents), number(p.FeeReceivedCents), number(&p.FeeRefundedCents),
-				p.CreatedAt.UTC().Format(time.RFC3339), date(p.PaidAt))
+				number(p.Money.NetCents), date(&p.CreatedAt), date(p.PaidAt), text(p.Money.ReleasedAt))
 			after = p.ID
 		}
 		if len(page) < exportPage {
@@ -93,6 +119,8 @@ func number(n *int64) string {
 	}
 	return strconv.FormatInt(*n, 10)
 }
+
+func rate(r float64) string { return strconv.FormatFloat(r, 'f', 4, 64) }
 
 func date(t *time.Time) string {
 	if t == nil {

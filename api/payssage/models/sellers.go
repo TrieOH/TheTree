@@ -26,6 +26,9 @@ type Seller struct {
 	Credentials    json.RawMessage `json:"-"`          // sealed (internal/seal)
 	RevokedAt      *time.Time      `json:"revoked_at"`
 
+	// Paused is a person stopping the seller's new payments, on every side.
+	Paused bool `json:"paused"`
+
 	CreatedAt time.Time `json:"created_at"`
 }
 

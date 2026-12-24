@@ -296,7 +296,7 @@ paths:
                 email: buyer@example.com
                 document: "12345678909"
                 phone: "+5511999998888"
-      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted]
+      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted, seller-paused]
       responses:
         '201':
           description: Intent created

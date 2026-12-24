@@ -33,7 +33,7 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 func mapSeller(app models.AppKey) func(sqlc.GetSellerRow) models.Seller {
 	return func(src sqlc.GetSellerRow) models.Seller {
 		seller := models.Seller{
-			ID: src.Seller.ID, WalletID: src.Seller.WalletID, Provider: src.Seller.Provider, CreatedAt: src.Seller.CreatedAt,
+			ID: src.Seller.ID, WalletID: src.Seller.WalletID, Provider: src.Seller.Provider, CreatedAt: src.Seller.CreatedAt, Paused: src.Seller.Paused,
 			Sandbox: app.Sandbox, CollectorID: app.CollectorID, RevokedAt: src.RevokedAt,
 			ProviderUserID: *cmp.Or(src.ProviderUserID, new("")), PublicKey: *cmp.Or(src.PublicKey, new("")), Credentials: json.RawMessage(`{}`),
 			Ready: src.Ready != nil && *src.Ready, Methods: []models.PaymentMethod{},
@@ -126,4 +126,9 @@ func (repo *Repo) ReplaceCredentials(ctx context.Context, id uuid.UUID, app mode
 
 func (repo *Repo) Revoke(ctx context.Context, id uuid.UUID, app models.AppKey) error {
 	return repo.dbe(repo.db(ctx).RevokeSeller(ctx, sqlc.RevokeSellerParams{SellerID: id, Sandbox: app.Sandbox, CollectorID: app.CollectorID}))
+}
+
+func (repo *Repo) SetPaused(ctx context.Context, walletID, id uuid.UUID, paused bool) error {
+	_, err := repo.db(ctx).PauseSeller(ctx, sqlc.PauseSellerParams{ID: id, WalletID: walletID, Paused: paused})
+	return repo.dbe(err)
 }

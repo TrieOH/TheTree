@@ -6,15 +6,24 @@ paths:
     get:
       tags: [reports]
       operationId: exportPayments
-      summary: Download all the wallet's payments
+      summary: Download the wallet's payments
       description: |
-        Every real payment, the oldest first, as a CSV file. It works on a
-        deleted wallet until it is erased. For the owner, admins and
-        finance.
+        Every payment, the oldest first, as a CSV file, with what the seller
+        got and when the provider releases it. It works on a deleted wallet
+        until it is erased. For the owner, admins and finance.
       security:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - name: sandbox
+          in: query
+          required: false
+          description: About sandbox payments instead of real ones.
+          schema:
+            type: boolean
       x-problems: [insufficient-role, not-found]
       responses:
         '200':
@@ -23,3 +32,143 @@ paths:
             text/csv:
               schema:
                 type: string
+
+  /wallets/{wallet_id}/reports/sellers:
+    get:
+      tags: [reports]
+      operationId: reportSellers
+      summary: See what each seller was paid
+      description: |
+        Per seller and currency: sales, donations, refunds, the provider's
+        fee, the wallet's cut, what the seller keeps, what the provider still
+        holds, and how many payments were refunded or disputed. The dates are
+        when the payments were made. For the owner, admins and finance.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - name: sandbox
+          in: query
+          required: false
+          description: About sandbox payments instead of real ones.
+          schema:
+            type: boolean
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SellerReport'
+
+  /wallets/{wallet_id}/reports/sellers.csv:
+    get:
+      tags: [reports]
+      operationId: exportSellers
+      summary: Download what each seller was paid
+      description: The same report, as a CSV file.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - name: sandbox
+          in: query
+          required: false
+          description: About sandbox payments instead of real ones.
+          schema:
+            type: boolean
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The report
+          content:
+            text/csv:
+              schema:
+                type: string
+
+components:
+  schemas:
+    SellerReport:
+      x-go-type: models.SellerReport
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [seller_id, currency, sales, sales_cents, donations, donations_cents, refunded_cents, charged_back_cents, fee_cents, provider_fee_cents, net_cents, net_unknown, to_release_cents, refunded_payments, disputed_payments, refund_rate, dispute_rate]
+      properties:
+        seller_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        currency:
+          type: string
+        sales:
+          type: integer
+          format: int64
+          description: How many sales were paid, refunded ones included.
+        sales_cents:
+          type: integer
+          format: int64
+          description: What they add up to, before any fee.
+        donations:
+          type: integer
+          format: int64
+          description: How many donations.
+        donations_cents:
+          type: integer
+          format: int64
+          description: What they add up to.
+        refunded_cents:
+          type: integer
+          format: int64
+          description: What was given back.
+        charged_back_cents:
+          type: integer
+          format: int64
+          description: What was lost in disputes.
+        fee_cents:
+          type: integer
+          format: int64
+          description: The wallet's cut that was received and not given back.
+        provider_fee_cents:
+          type: integer
+          format: int64
+          description: The provider's own fee. It isn't known for the payments in `net_unknown`.
+        net_cents:
+          type: integer
+          format: int64
+          description: What the seller keeps, without the payments in `net_unknown`.
+        net_unknown:
+          type: integer
+          format: int64
+          description: Payments the provider hasn't told the net of yet.
+        to_release_cents:
+          type: integer
+          format: int64
+          description: What the provider still holds.
+        refunded_payments:
+          type: integer
+          format: int64
+          description: Payments with any refund.
+        disputed_payments:
+          type: integer
+          format: int64
+          description: Payments with any dispute.
+        refund_rate:
+          type: number
+          format: double
+          description: The part of paid payments that had a refund, from 0 to 1.
+        dispute_rate:
+          type: number
+          format: double
+          description: The part of paid payments that had a dispute, from 0 to 1.

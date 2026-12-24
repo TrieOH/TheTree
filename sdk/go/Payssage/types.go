@@ -26,6 +26,8 @@ type Seller struct {
 	// Connected is whether the wallet can take payments for this seller now.
 	Connected bool `json:"connected"`
 	Sandbox   bool `json:"sandbox"`
+	// Paused sellers take no new payments.
+	Paused bool `json:"paused"`
 	// PublicKey is what the provider's card form needs in the browser.
 	PublicKey string `json:"public_key"`
 }

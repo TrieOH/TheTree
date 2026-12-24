@@ -134,6 +134,7 @@ components:
             - collector.enabled
             - seller.connect_started
             - seller.connected
+            - seller.paused
             - seller.disconnected
             - webhook_endpoint.created
             - webhook_endpoint.changed

@@ -7,6 +7,7 @@ import (
 )
 
 type ReportRepo interface {
-	// Payments is a page of a wallet's real payments, the oldest first.
-	Payments(ctx context.Context, walletID, after uuid.UUID, limit int) ([]models.Intent, error)
+	// Payments is a page of a wallet's payments, the oldest first.
+	Payments(ctx context.Context, walletID uuid.UUID, filter models.ReportFilter, after uuid.UUID, limit int) ([]models.ExportedPayment, error)
+	Sellers(ctx context.Context, walletID uuid.UUID, filter models.ReportFilter) ([]models.SellerReport, error)
 }

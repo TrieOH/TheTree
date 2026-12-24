@@ -158,7 +158,7 @@ tags:
     description: Deleting and restoring wallets and organizations
 
   - name: reports
-    description: Files with a wallet's payments
+    description: What each seller was paid, and files with a wallet's payments
 
   - name: transfers
     description: Handing things over to someone who has to accept

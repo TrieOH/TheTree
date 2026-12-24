@@ -31,6 +31,39 @@ paths:
                     items:
                       $ref: '#/components/schemas/Seller'
 
+  /wallets/{wallet_id}/sellers/{seller_id}:
+    patch:
+      tags: [sellers]
+      operationId: updateWalletSeller
+      summary: Pause a seller
+      description: |
+        A paused seller takes no new payments, and stays connected. Payments
+        already made finish, and can be refunded. The actor must own the
+        wallet or be an admin of its organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - name: seller_id
+          in: path
+          required: true
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paused]
+              properties:
+                paused:
+                  type: boolean
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '204':
+          description: Changed
+
 components:
   schemas:
     Seller:
@@ -70,6 +103,9 @@ components:
           description: |
             What the provider's card form needs in the browser. Empty on
             sellers who connected before it was kept.
+        paused:
+          type: boolean
+          description: Whether someone paused the seller's new payments.
         connected:
           type: boolean
           description: |

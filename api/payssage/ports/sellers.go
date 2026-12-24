@@ -14,6 +14,7 @@ type SellerRepo interface {
 	Connect(ctx context.Context, seller models.Seller) (*models.Seller, error)
 	GetByID(ctx context.Context, id uuid.UUID, app models.AppKey) (*models.Seller, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID, app models.AppKey) ([]models.Seller, error)
+	SetPaused(ctx context.Context, walletID, id uuid.UUID, paused bool) error
 	// ListByGroup is the ones who sold in a group.
 	ListByGroup(ctx context.Context, walletID uuid.UUID, app models.AppKey, groupID *string) ([]models.Seller, error)
 	// FindAccount is the wallet's seller for a provider account, connected or

@@ -29,6 +29,7 @@ const (
 	AuditCollectorEnabled        AuditAction = "collector.enabled"
 	AuditSellerConnecting        AuditAction = "seller.connect_started"
 	AuditSellerConnected         AuditAction = "seller.connected"
+	AuditSellerPaused            AuditAction = "seller.paused"
 	AuditSellerDisconnected      AuditAction = "seller.disconnected"
 	AuditEndpointCreated         AuditAction = "webhook_endpoint.created"
 	AuditEndpointChanged         AuditAction = "webhook_endpoint.changed"

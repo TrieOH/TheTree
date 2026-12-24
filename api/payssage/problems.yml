@@ -253,6 +253,18 @@ components:
       properties:
         seller_id: { type: string, format: uuid, description: "The seller." }
         sandbox: { type: boolean, description: "The side the wallet is on." }
+    SellerPaused:
+      x-problem:
+        slug: seller-paused
+        status: 409
+        title: Seller Paused
+        description: "Someone paused the seller's new payments."
+        error: SellerPausedError
+        detail: 'seller {seller_id} is paused and takes no new payments; an owner or admin of the wallet can resume it'
+      type: object
+      required: [seller_id]
+      properties:
+        seller_id: { type: string, format: uuid, description: "The seller." }
     SellerReconnectRequired:
       x-problem:
         slug: seller-reconnect-required
