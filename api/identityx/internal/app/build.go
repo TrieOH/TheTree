@@ -125,9 +125,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		// Setup is complete once any actor exists.
 		setupState := loaded.setupState(db.HasAnyActor)
 
-		// The batch wrote these schemas, so nothing has to read them. It leaves
-		// the embedded platform terms out on purpose: they are placeholder text,
-		// and publishing them emails every platform user.
+		// The batch wrote these schemas, so nothing has to read them.
 		schemas := profileschemas.NewStore(db)
 		schemas.Keep(loaded.orgSchema)
 		schemas.Keep(loaded.platformSchema)
@@ -177,6 +175,11 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return err
 		}
 		err = ops.profiles.MigratePlatformProfiles(ctx, &loaded.platformSchema, loaded.platformProfilesBehind)
+		if err != nil {
+			return err
+		}
+		// Publish the platform's legal documents that left draft.
+		err = legalOps.SyncPlatformDocuments(audit.AsSystem(ctx))
 		if err != nil {
 			return err
 		}
