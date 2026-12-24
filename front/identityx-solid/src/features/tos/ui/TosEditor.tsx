@@ -9,6 +9,50 @@ import Italic from "~icons/lucide/italic";
 import Link2 from "~icons/lucide/link-2";
 import List from "~icons/lucide/list";
 
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function highlightTag(rawTag: string): string {
+  return rawTag.replace(
+    /^(&lt;\/?)([\w-]+)([\s\S]*?)(\/?&gt;)$/,
+    (_m, open: string, name: string, rest: string, close: string) => {
+      const highlightedRest = rest.replace(
+        /([\w:-]+)(=)("[^"]*"|'[^']*')/g,
+        '<span class="text-violet-600 dark:text-violet-400">$1</span>$2<span class="text-emerald-600 dark:text-emerald-400">$3</span>',
+      );
+      return `<span class="text-muted-foreground">${open}</span><span class="text-sky-600 dark:text-sky-400">${name}</span>${highlightedRest}<span class="text-muted-foreground">${close}</span>`;
+    },
+  );
+}
+
+const HTML_TOKEN_RE = /(<!--[\s\S]*?-->|<\/?[\w-]+(?:\s+[^<>]*)?\/?>)/g;
+
+function highlightHtml(source: string): string {
+  let out = "";
+  let lastIndex = 0;
+  for (const match of source.matchAll(HTML_TOKEN_RE)) {
+    const idx = match.index ?? 0;
+    if (idx > lastIndex) {
+      out += escapeHtml(source.slice(lastIndex, idx));
+    }
+    const token = match[0];
+    if (token.startsWith("<!--")) {
+      out += `<span class="italic text-muted-foreground/70">${escapeHtml(token)}</span>`;
+    } else {
+      out += highlightTag(escapeHtml(token));
+    }
+    lastIndex = idx + token.length;
+  }
+  if (lastIndex < source.length) {
+    out += escapeHtml(source.slice(lastIndex));
+  }
+  return out;
+}
+
 export function TosEditor(props: {
   value: string;
   onChange: (next: string) => void;
@@ -16,14 +60,20 @@ export function TosEditor(props: {
 }) {
   const [copied, setCopied] = createSignal(false);
   let textareaRef: HTMLTextAreaElement | undefined;
+  let preRef: HTMLPreElement | undefined;
   let gutterRef: HTMLDivElement | undefined;
 
   const lineCount = createMemo(() =>
     Math.max(1, props.value.split("\n").length),
   );
+  const highlighted = createMemo(() => `${highlightHtml(props.value)}\n`);
 
   function syncScroll() {
     if (!textareaRef) return;
+    if (preRef) {
+      preRef.scrollTop = textareaRef.scrollTop;
+      preRef.scrollLeft = textareaRef.scrollLeft;
+    }
     if (gutterRef) {
       gutterRef.scrollTop = textareaRef.scrollTop;
     }
@@ -95,7 +145,7 @@ export function TosEditor(props: {
             aria-label="Insert heading"
             disabled={props.disabled}
             class="size-7 p-0"
-            onClick={() => wrapSelection("## ", "", "Section title")}
+            onClick={() => wrapSelection("<h2>", "</h2>", "Section title")}
           >
             <Heading2 class="size-3.5" aria-hidden="true" />
           </Button>
@@ -106,7 +156,7 @@ export function TosEditor(props: {
             aria-label="Bold"
             disabled={props.disabled}
             class="size-7 p-0"
-            onClick={() => wrapSelection("**", "**", "bold text")}
+            onClick={() => wrapSelection("<strong>", "</strong>", "bold text")}
           >
             <Bold class="size-3.5" aria-hidden="true" />
           </Button>
@@ -117,7 +167,7 @@ export function TosEditor(props: {
             aria-label="Italic"
             disabled={props.disabled}
             class="size-7 p-0"
-            onClick={() => wrapSelection("*", "*", "italic text")}
+            onClick={() => wrapSelection("<em>", "</em>", "italic text")}
           >
             <Italic class="size-3.5" aria-hidden="true" />
           </Button>
@@ -128,7 +178,9 @@ export function TosEditor(props: {
             aria-label="Insert list"
             disabled={props.disabled}
             class="size-7 p-0"
-            onClick={() => wrapSelection("- ", "", "List item")}
+            onClick={() =>
+              wrapSelection("<ul>\n  <li>", "</li>\n</ul>", "List item")
+            }
           >
             <List class="size-3.5" aria-hidden="true" />
           </Button>
@@ -139,7 +191,9 @@ export function TosEditor(props: {
             aria-label="Insert link"
             disabled={props.disabled}
             class="size-7 p-0"
-            onClick={() => wrapSelection("[", "](https://)", "link text")}
+            onClick={() =>
+              wrapSelection('<a href="https://">', "</a>", "link text")
+            }
           >
             <Link2 class="size-3.5" aria-hidden="true" />
           </Button>
@@ -176,6 +230,14 @@ export function TosEditor(props: {
         </div>
 
         <div class="relative min-w-0 flex-1 overflow-hidden">
+          <pre
+            ref={(el) => {
+              preRef = el;
+            }}
+            aria-hidden="true"
+            class="pointer-events-none m-0 h-full w-full overflow-hidden whitespace-pre-wrap wrap-break-word p-3 font-mono text-xs leading-6 text-foreground"
+            innerHTML={highlighted()}
+          />
           <textarea
             ref={(el) => {
               textareaRef = el;
@@ -187,7 +249,7 @@ export function TosEditor(props: {
             onInput={(e) => props.onChange(e.currentTarget.value)}
             onScroll={syncScroll}
             onKeyDown={handleKeyDown}
-            class="absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre-wrap wrap-break-word bg-transparent p-3 font-mono text-xs leading-6 text-foreground outline-none selection:bg-accent/25"
+            class="absolute inset-0 h-full w-full resize-none overflow-auto whitespace-pre-wrap wrap-break-word bg-transparent p-3 font-mono text-xs leading-6 text-transparent caret-foreground outline-none selection:bg-accent/25"
           />
         </div>
       </div>
