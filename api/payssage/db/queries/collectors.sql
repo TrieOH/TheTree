@@ -1,3 +1,5 @@
+-- @not_found ErrCollectorNotFound
+
 -- name: CreateCollector :one
 INSERT INTO collectors (wallet_id, provider, name, client_id, secrets, public_key, sandbox_client_id, sandbox_public_key, sandbox_secrets)
 VALUES (@wallet_id, @provider, @name, @client_id, @secrets, @public_key, @sandbox_client_id, @sandbox_public_key, @sandbox_secrets)

@@ -5,11 +5,13 @@ import (
 	"payssage/errs"
 	"payssage/internal/audit"
 	"payssage/internal/notify"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"strings"
 	"time"
 	"uuid"
 
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/backend/identityx"
 )
 
@@ -29,14 +31,18 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 	event := audit.Event{Action: models.AuditMemberInvited, OrganizationID: &organizationID, After: audit.Fields{"role": role}}
 	var invitation *models.Invitation
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		recent, err := o.Invitations.CountRecent(ctx, organizationID)
+		recent, err := o.DB.CountRecentInvitations(ctx, organizationID)
 		if err != nil {
 			return err
 		}
 		if recent >= invitationsPerDay {
 			return errs.ErrTooManyInvitations
 		}
-		invitation, err = o.Invitations.Create(ctx, models.Invitation{
+		err = o.DB.ExpireInvitations(ctx, organizationID) // so an old one doesn't keep a new one out
+		if err != nil {
+			return err
+		}
+		invitation, err = o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
 			OrganizationID: organizationID, Email: strings.ToLower(strings.TrimSpace(email)), Role: role,
 			InvitedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(invitationTTL),
 		})
@@ -51,7 +57,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 		return nil, err
 	}
 	notify.Enqueue(ctx, o.Jobs, notify.InvitationArgs{InvitationID: invitation.ID})
-	return o.Invitations.Get(ctx, invitation.ID)
+	return o.DB.GetInvitation(ctx, invitation.ID)
 }
 
 // AddOrganizationMember is how the website asks for an invitation.
@@ -65,7 +71,7 @@ func (o *Operations) ListInvitations(ctx context.Context, organizationID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	return o.Invitations.ListOpen(ctx, &organizationID, nil)
+	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &organizationID, Email: nil})
 }
 
 func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invitationID uuid.UUID) error {
@@ -73,7 +79,7 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 	if err != nil {
 		return err
 	}
-	invitation, err := o.Invitations.Get(ctx, invitationID)
+	invitation, err := o.DB.GetInvitation(ctx, invitationID)
 	if err != nil {
 		return err
 	}
@@ -82,7 +88,7 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 	}
 	event := audit.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Invitations.Answer(ctx, invitationID, models.InvitationRevoked)
+		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
 		if err != nil {
 			return err
 		}
@@ -94,12 +100,8 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 
 // myEmail is the caller's own address. It has to be verified, or anyone could
 // sign up with someone else's and take their invitations.
-func (o *Operations) myEmail(ctx context.Context) (uuid.UUID, string, error) {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return uuid.UUID{}, "", err
-	}
-	actor, err := o.IDX.Actors.GetByID(ctx, ident.Sub.ID)
+func (o *Operations) myEmail(ctx context.Context, caller *idx.Identity) (uuid.UUID, string, error) {
+	actor, err := o.IDX.Actors.GetByID(ctx, caller.Sub.ID)
 	if err != nil {
 		return uuid.UUID{}, "", err
 	}
@@ -109,21 +111,21 @@ func (o *Operations) myEmail(ctx context.Context) (uuid.UUID, string, error) {
 	return actor.ID, strings.ToLower(*actor.Email), nil
 }
 
-func (o *Operations) ListMyInvitations(ctx context.Context) ([]models.Invitation, error) {
-	_, email, err := o.myEmail(ctx)
+func (o *Operations) ListMyInvitations(ctx context.Context, caller *idx.Identity) ([]models.Invitation, error) {
+	_, email, err := o.myEmail(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
-	return o.Invitations.ListOpen(ctx, nil, &email)
+	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{Email: &email})
 }
 
 // mine finds an invitation of the caller's. Anyone else's doesn't exist.
-func (o *Operations) mine(ctx context.Context, invitationID uuid.UUID) (uuid.UUID, *models.Invitation, error) {
-	me, email, err := o.myEmail(ctx)
+func (o *Operations) mine(ctx context.Context, caller *idx.Identity, invitationID uuid.UUID) (uuid.UUID, *models.Invitation, error) {
+	me, email, err := o.myEmail(ctx, caller)
 	if err != nil {
 		return me, nil, err
 	}
-	invitation, err := o.Invitations.Get(ctx, invitationID)
+	invitation, err := o.DB.GetInvitation(ctx, invitationID)
 	if err != nil {
 		return me, nil, err
 	}
@@ -133,18 +135,18 @@ func (o *Operations) mine(ctx context.Context, invitationID uuid.UUID) (uuid.UUI
 	return me, invitation, nil
 }
 
-func (o *Operations) AcceptInvitation(ctx context.Context, invitationID uuid.UUID) error {
-	me, invitation, err := o.mine(ctx, invitationID)
+func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity, invitationID uuid.UUID) error {
+	me, invitation, err := o.mine(ctx, caller, invitationID)
 	if err != nil {
 		return err
 	}
 	event := audit.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit.Fields{"role": invitation.Role}}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Invitations.Answer(ctx, invitationID, models.InvitationAccepted)
+		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
 		if err != nil {
 			return err
 		}
-		err = o.Orgs.AddMember(ctx, models.OrganizationMember{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
+		err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{OrganizationID: invitation.OrganizationID, MemberID: me, Role: invitation.Role})
 		if err != nil {
 			return err
 		}
@@ -161,10 +163,10 @@ func (o *Operations) AcceptInvitation(ctx context.Context, invitationID uuid.UUI
 	return nil
 }
 
-func (o *Operations) DeclineInvitation(ctx context.Context, invitationID uuid.UUID) error {
-	_, _, err := o.mine(ctx, invitationID)
+func (o *Operations) DeclineInvitation(ctx context.Context, caller *idx.Identity, invitationID uuid.UUID) error {
+	_, _, err := o.mine(ctx, caller, invitationID)
 	if err != nil {
 		return err
 	}
-	return o.Invitations.Answer(ctx, invitationID, models.InvitationDeclined)
+	return o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationDeclined})
 }

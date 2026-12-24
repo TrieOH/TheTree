@@ -19,7 +19,7 @@ func fastRetries(t *testing.T) {
 
 func scriptedProvider(t *testing.T, seller *models.Seller, mp *mpServer) *Provider {
 	t.Helper()
-	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
+	return newProvider(t, mp, newDB(t, seller))
 }
 
 // keys are the idempotency keys of every attempt, in order.

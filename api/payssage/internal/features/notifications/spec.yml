@@ -22,7 +22,7 @@ paths:
             type: boolean
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [not-found]
       responses:
         '200':
           description: Your notifications
@@ -38,7 +38,7 @@ paths:
       summary: Mark all your notifications as read
       security:
         - bearerAuth: []
-      x-problems: [insufficient-role]
+      x-problems: []
       responses:
         '204':
           description: Marked as read
@@ -56,7 +56,7 @@ paths:
           required: true
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [not-found]
       responses:
         '204':
           description: Marked as read

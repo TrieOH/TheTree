@@ -1,3 +1,5 @@
+-- @not_found ErrWebhookEndpointNotFound
+
 -- name: CreateWebhookEndpoint :one
 INSERT INTO webhook_endpoints (wallet_id, name, url, secret, event_types)
 VALUES (@wallet_id, @name, @url, @secret, @event_types)

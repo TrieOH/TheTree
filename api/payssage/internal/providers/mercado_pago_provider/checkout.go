@@ -13,7 +13,7 @@ import (
 )
 
 func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, charge *models.Charge) error {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return fmt.Errorf("resolve seller: %w", err)
 	}

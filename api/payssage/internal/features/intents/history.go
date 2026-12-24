@@ -2,30 +2,30 @@ package intents
 
 import (
 	"context"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"slices"
 	"uuid"
+
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 // ListIntentsByProfile lists the payments of an organization's wallets when
 // OrganizationID is set, and otherwise of the caller's own.
-func (o *Operations) ListIntentsByProfile(ctx context.Context, organizationID *uuid.UUID, filter models.IntentFilter) (*models.IntentPage, error) {
+func (o *Operations) ListIntentsByProfile(ctx context.Context, caller *idx.Identity, organizationID *uuid.UUID, filter models.IntentFilter) (*models.IntentPage, error) {
 	var wallets []models.Wallet
 	if organizationID != nil {
 		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		wallets, err = o.Wallets.ListFromOrg(ctx, *organizationID, false)
+		wallets, err = o.DB.ListOrgWallets(ctx, sqlc.ListOrgWalletsParams{OrganizationID: organizationID})
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		ident, err := o.Authz.Person(ctx)
-		if err != nil {
-			return nil, err
-		}
-		wallets, err = o.Wallets.List(ctx, ident.Sub.ID, false)
+		var err error
+		wallets, err = o.DB.ListWallets(ctx, sqlc.ListWalletsParams{OwnerID: caller.Sub.ID})
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +47,10 @@ func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID, 
 
 func (o *Operations) page(ctx context.Context, wallets []uuid.UUID, filter models.IntentFilter) (*models.IntentPage, error) {
 	return models.NewPage(filter.Limit, func(i *models.Intent) uuid.UUID { return i.ID }, func(limit int) ([]models.Intent, error) {
-		return o.Intents.List(ctx, wallets, filter, limit)
+		return o.DB.ListIntents(ctx, sqlc.ListIntentsParams{
+			WalletIds: wallets, Status: (*string)(filter.Status), GroupID: filter.GroupID, SellerID: filter.SellerID, Method: (*string)(filter.Method),
+			Sandbox: filter.Sandbox, Donation: filter.Donation, Since: filter.Since, Until: filter.Until, Cursor: filter.Cursor, MaxRows: limit,
+		})
 	})
 }
 
@@ -57,7 +60,9 @@ func (o *Operations) ListWalletRefunds(ctx context.Context, walletID uuid.UUID, 
 		return nil, err
 	}
 	return models.NewPage(filter.Limit, func(r *models.Refund) uuid.UUID { return r.ID }, func(limit int) ([]models.Refund, error) {
-		return o.Refunds.ListByWallet(ctx, walletID, filter, limit)
+		return o.DB.ListWalletRefunds(ctx, sqlc.ListWalletRefundsParams{
+			WalletID: walletID, Status: filter.Status, GroupID: filter.GroupID, SellerID: filter.SellerID, Sandbox: filter.Sandbox, Cursor: filter.Cursor, MaxRows: limit,
+		})
 	})
 }
 
@@ -67,7 +72,9 @@ func (o *Operations) ListWalletDisputes(ctx context.Context, walletID uuid.UUID,
 		return nil, err
 	}
 	return models.NewPage(filter.Limit, func(d *models.Dispute) uuid.UUID { return d.ID }, func(limit int) ([]models.Dispute, error) {
-		return o.Refunds.ListDisputesByWallet(ctx, walletID, filter, limit)
+		return o.DB.ListWalletDisputes(ctx, sqlc.ListWalletDisputesParams{
+			WalletID: walletID, Status: filter.Status, GroupID: filter.GroupID, SellerID: filter.SellerID, Sandbox: filter.Sandbox, Cursor: filter.Cursor, MaxRows: limit,
+		})
 	})
 }
 
@@ -78,11 +85,11 @@ func (o *Operations) GetTimeline(ctx context.Context, intentID uuid.UUID) ([]mod
 	if err != nil {
 		return nil, err
 	}
-	happened, err := o.Events.Events.ListByIntent(ctx, intentID)
+	happened, err := o.DB.ListWebhookEventsByIntent(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}
-	refunds, err := o.Refunds.ListByIntent(ctx, intentID)
+	refunds, err := o.refunds(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}

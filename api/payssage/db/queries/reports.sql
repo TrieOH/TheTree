@@ -11,6 +11,7 @@ ORDER BY i.id
 LIMIT sqlc.arg(max_rows)::int;
 
 -- name: ReportSellers :many
+-- @returns models.SellerReport
 -- What each seller was paid, per currency. The provider tells its net some
 -- time after the payment, so the ones without it are counted apart.
 SELECT i.seller_id, i.currency,

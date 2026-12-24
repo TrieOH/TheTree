@@ -5,19 +5,16 @@ import (
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/events"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"uuid"
 )
 
 type Deps struct {
-	Deliveries ports.WebhookDeliveryRepo
-	Endpoints  ports.WebhookEndpointRepo
-	Wallets    ports.WalletRepo
-	Orgs       ports.OrganizationRepo
-	Authz      *authz.Service
-	Events     *events.Emitter
-	Audit      *audit.Log
+	DB     *sqlc.DB
+	Authz  *authz.Service
+	Events *events.Emitter
+	Audit  *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -25,12 +22,12 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) GetWebhookDelivery(ctx context.Context, deliveryID uuid.UUID) (*models.WebhookDelivery, error) {
-	delivery, err := o.Deliveries.GetByID(ctx, deliveryID)
+	delivery, err := o.DB.GetWebhookDeliveryByID(ctx, deliveryID)
 	if err != nil {
 		return nil, err
 	}
 
-	endpoint, err := o.Endpoints.GetByID(ctx, delivery.EndpointID)
+	endpoint, err := o.DB.GetWebhookEndpointByID(ctx, delivery.EndpointID)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +40,7 @@ func (o *Operations) GetWebhookDelivery(ctx context.Context, deliveryID uuid.UUI
 }
 
 func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.UUID, status *string, cursor *uuid.UUID, limit *int) (*models.DeliveryPage, error) {
-	endpoint, err := o.Endpoints.GetByID(ctx, endpointID)
+	endpoint, err := o.DB.GetWebhookEndpointByID(ctx, endpointID)
 	if err != nil {
 		return nil, err
 	}
@@ -53,18 +50,20 @@ func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.
 	}
 
 	return models.NewPage(limit, func(d *models.WebhookDelivery) uuid.UUID { return d.ID }, func(limit int) ([]models.WebhookDelivery, error) {
-		return o.Deliveries.ListByEndpoint(ctx, endpointID, status, cursor, limit)
+		return o.DB.ListWebhookDeliveriesByEndpoint(ctx, sqlc.ListWebhookDeliveriesByEndpointParams{
+			EndpointID: endpointID, Status: status, Cursor: cursor, MaxRows: limit,
+		})
 	})
 }
 
 // ResendWebhookDelivery sends an event to its endpoint again, delivered before
 // or not. It carries the same event_id, so the app can tell.
 func (o *Operations) ResendWebhookDelivery(ctx context.Context, deliveryID uuid.UUID) (*models.WebhookDelivery, error) {
-	delivery, err := o.Deliveries.GetByID(ctx, deliveryID)
+	delivery, err := o.DB.GetWebhookDeliveryByID(ctx, deliveryID)
 	if err != nil {
 		return nil, err
 	}
-	endpoint, err := o.Endpoints.GetByID(ctx, delivery.EndpointID)
+	endpoint, err := o.DB.GetWebhookEndpointByID(ctx, delivery.EndpointID)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +71,7 @@ func (o *Operations) ResendWebhookDelivery(ctx context.Context, deliveryID uuid.
 	if err != nil {
 		return nil, err
 	}
-	reset, err := o.Deliveries.Reset(ctx, deliveryID)
+	reset, err := o.DB.ResetWebhookDelivery(ctx, deliveryID)
 	if err != nil {
 		return nil, err
 	}

@@ -1,3 +1,5 @@
+-- @not_found ErrNothingToRestore
+
 -- Each of these is about one wallet, or all the wallets of an organization.
 
 -- name: LockWallets :exec
@@ -8,6 +10,7 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: CountContents :one
+-- @returns models.Deletion
 WITH w AS (
     SELECT id FROM wallets WHERE id = sqlc.narg(wallet_id)::uuid OR organization_id = sqlc.narg(organization_id)::uuid
 ), i AS (
@@ -19,21 +22,21 @@ SELECT (SELECT count(*) FROM w) AS wallets,
     (SELECT count(*) FROM refunds r WHERE r.status = 'pending' AND r.intent_id IN (SELECT id FROM i)) AS open_refunds,
     (SELECT count(*) FROM sellers s WHERE s.wallet_id IN (SELECT id FROM w)) AS sellers;
 
--- name: SetWalletDeleted :one
+-- name: SetWalletDeleted :execrows
+-- @not_found ErrNothingToRestore
 -- Null restores it, for 30 days. No row when there is nothing to do, or it's
 -- too late.
 UPDATE wallets SET deleted_at = sqlc.narg(deleted_at)::timestamptz
 WHERE id = @id
   AND (deleted_at IS NULL) = (sqlc.narg(deleted_at)::timestamptz IS NOT NULL)
-  AND (deleted_at IS NULL OR deleted_at > now() - interval '30 days')
-RETURNING id;
+  AND (deleted_at IS NULL OR deleted_at > now() - interval '30 days');
 
--- name: SetOrganizationDeleted :one
+-- name: SetOrganizationDeleted :execrows
+-- @not_found ErrNothingToRestore
 UPDATE organizations SET deleted_at = sqlc.narg(deleted_at)::timestamptz
 WHERE id = @id
   AND (deleted_at IS NULL) = (sqlc.narg(deleted_at)::timestamptz IS NOT NULL)
-  AND (deleted_at IS NULL OR deleted_at > now() - interval '30 days')
-RETURNING id;
+  AND (deleted_at IS NULL OR deleted_at > now() - interval '30 days');
 
 -- name: ListWalletsToErase :many
 SELECT w.id FROM wallets w

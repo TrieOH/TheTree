@@ -20,7 +20,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, refund *mo
 		return nil, errs.ErrNoTransactionToRefund
 	}
 
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve seller: %w", err)
 	}

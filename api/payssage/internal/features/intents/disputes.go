@@ -2,12 +2,10 @@ package intents
 
 import (
 	"context"
-	"errors"
 	"payssage/internal/events"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 func (o *Operations) ListDisputes(ctx context.Context, intentID uuid.UUID) ([]models.Dispute, error) {
@@ -15,7 +13,7 @@ func (o *Operations) ListDisputes(ctx context.Context, intentID uuid.UUID) ([]mo
 	if err != nil {
 		return nil, err
 	}
-	return o.Refunds.ListDisputes(ctx, intent.ID)
+	return o.DB.ListDisputes(ctx, intent.ID)
 }
 
 // recordDispute saves what the provider says about a dispute, and its event
@@ -26,11 +24,11 @@ func (o *Operations) recordDispute(ctx context.Context, intent *models.Intent, o
 	}
 	theirs := *intent.ProviderDispute
 	theirs.IntentID = intent.ID
-	dispute, err := o.Refunds.SaveDispute(ctx, theirs)
-	if errors.Is(err, database.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
+	dispute, err := o.DB.SaveDispute(ctx, sqlc.SaveDisputeParams{
+		IntentID: theirs.IntentID, ProviderDisputeID: theirs.ProviderDisputeID, AmountCents: theirs.AmountCents,
+		Status: theirs.Status, Reason: theirs.Reason, RespondBy: theirs.RespondBy,
+	})
+	if err != nil || dispute == nil { // nothing new
 		return err
 	}
 	return o.Events.Save(ctx, outbox, events.Dispute(intent, dispute))

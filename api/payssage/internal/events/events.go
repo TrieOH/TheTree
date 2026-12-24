@@ -11,8 +11,8 @@ import (
 	"payssage/internal/alerts"
 	"payssage/internal/features/webhooks/jobs"
 	"payssage/internal/notify"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -24,11 +24,9 @@ import (
 func Internal(doing string, err error) error { return errors.New(doing + ": " + err.Error()) }
 
 type Emitter struct {
-	Events     ports.WebhookEventRepo
-	Endpoints  ports.WebhookEndpointRepo
-	Deliveries ports.WebhookDeliveryRepo
-	Jobs       libjobs.Enqueuer
-	Tx         database.TxRunner
+	DB   *sqlc.DB
+	Jobs libjobs.Enqueuer
+	Tx   database.TxRunner
 }
 
 // Payment is payment.<status> for an intent. payload is the provider's
@@ -108,14 +106,14 @@ func Waiting(deliveries []models.WebhookDelivery) *Outbox {
 func (e *Emitter) Test(ctx context.Context, endpoint *models.WebhookEndpoint) (*models.WebhookDelivery, error) {
 	var delivery *models.WebhookDelivery
 	err := e.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		event, err := e.Events.Create(ctx, models.WebhookEvent{
+		event, err := e.create(ctx, models.WebhookEvent{
 			WalletID: endpoint.WalletID, Sandbox: true, Provider: "payssage", ExternalID: uuid.NewV7().String(),
 			EventType: models.WebhookEventTest, Payload: json.RawMessage(`{"hello":"from Payssage"}`),
 		})
 		if err != nil {
 			return Internal("save test event", err)
 		}
-		delivery, err = e.Deliveries.Create(ctx, models.WebhookDelivery{
+		delivery, err = e.DB.CreateWebhookDelivery(ctx, sqlc.CreateWebhookDeliveryParams{
 			EndpointID: endpoint.ID, EventID: event.ID, Status: models.WebhookDeliveryStatusPending,
 		})
 		if err != nil {
@@ -137,18 +135,26 @@ var notices = map[string]models.NotificationKind{
 	"refund.succeeded": models.NotificationHighRefunds, // if there were many
 }
 
+// create saves an event, or answers nil when it was saved before.
+func (e *Emitter) create(ctx context.Context, event models.WebhookEvent) (*models.WebhookEvent, error) {
+	return e.DB.CreateWebhookEvent(ctx, sqlc.CreateWebhookEventParams{
+		WalletID: event.WalletID, IntentID: event.IntentID, Sandbox: event.Sandbox, Provider: event.Provider,
+		ExternalID: &event.ExternalID, EventType: event.EventType, StatusDetail: event.StatusDetail, Payload: event.Payload,
+	})
+}
+
 // Save writes an event with a delivery per endpoint, in the caller's
 // transaction, so what happened and its event are saved together. Once it
 // commits, pass the outbox to Send. An event saved before adds nothing.
 func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.WebhookEvent) error {
-	created, err := e.Events.Create(ctx, event)
-	if errors.Is(err, database.ErrNotFound) {
+	created, err := e.create(ctx, event)
+	if err == nil && created == nil {
 		return nil
 	}
 	if err != nil {
 		return Internal("save webhook event", err)
 	}
-	endpoints, err := e.Endpoints.ListByWallet(ctx, event.WalletID)
+	endpoints, err := e.DB.ListWebhookEndpointsByWallet(ctx, event.WalletID)
 	if err != nil {
 		return Internal("save webhook event", err)
 	}
@@ -156,7 +162,7 @@ func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.Webhook
 		if !endpoint.Wants(event.EventType) {
 			continue
 		}
-		delivery, err := e.Deliveries.Create(ctx, models.WebhookDelivery{
+		delivery, err := e.DB.CreateWebhookDelivery(ctx, sqlc.CreateWebhookDeliveryParams{
 			EndpointID: endpoint.ID, EventID: created.ID, Status: models.WebhookDeliveryStatusPending,
 		})
 		if err != nil {

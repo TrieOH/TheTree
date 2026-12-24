@@ -9,8 +9,8 @@ import (
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/notify"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"time"
 	"uuid"
 
@@ -21,13 +21,11 @@ import (
 const keepFor = 30 * 24 * time.Hour // as in db/queries/deletion.sql
 
 type Deps struct {
-	Deletion ports.DeletionRepo
-	Wallets  ports.WalletRepo
-	Orgs     ports.OrganizationRepo
-	Authz    *authz.Service
-	Tx       database.TxRunner
-	Audit    *audit.Log
-	Jobs     libjobs.Enqueuer
+	DB    *sqlc.DB
+	Authz *authz.Service
+	Tx    database.TxRunner
+	Audit *audit.Log
+	Jobs  libjobs.Enqueuer
 	// Sellers ends a wallet's connections at the providers (oauth.Operations).
 	Sellers interface {
 		LeaveWallet(ctx context.Context, walletID uuid.UUID) error
@@ -45,7 +43,7 @@ func (o *Operations) PreviewWalletDeletion(ctx context.Context, walletID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +55,7 @@ func (o *Operations) PreviewOrganizationDeletion(ctx context.Context, organizati
 	if err != nil {
 		return nil, err
 	}
-	org, err := o.Orgs.GetByID(ctx, organizationID)
+	org, err := o.DB.GetOrganizationByID(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +63,7 @@ func (o *Operations) PreviewOrganizationDeletion(ctx context.Context, organizati
 }
 
 func (o *Operations) preview(ctx context.Context, walletID, orgID *uuid.UUID, deletedAt *time.Time) (*models.Deletion, error) {
-	deletion, err := o.Deletion.Count(ctx, walletID, orgID)
+	deletion, err := o.DB.CountContents(ctx, sqlc.CountContentsParams{WalletID: walletID, OrganizationID: orgID})
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +97,7 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 	if err != nil {
 		return err
 	}
-	org, err := o.Orgs.GetByID(ctx, organizationID)
+	org, err := o.DB.GetOrganizationByID(ctx, organizationID)
 	if err != nil {
 		return err
 	}
@@ -108,7 +106,7 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 	if err != nil {
 		return err
 	}
-	members, err := o.Orgs.ListMembers(ctx, organizationID)
+	members, err := o.DB.ListOrganizationMembers(ctx, organizationID)
 	for _, member := range members {
 		notify.Enqueue(ctx, o.Jobs, notify.PersonArgs{
 			ActorID: member.MemberID, About: models.NotificationDeleted, Reference: organizationID, Again: true,
@@ -120,18 +118,18 @@ func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid
 
 func (o *Operations) delete(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Deletion.Lock(ctx, walletID, orgID)
+		err := o.DB.LockWallets(ctx, sqlc.LockWalletsParams{WalletID: walletID, OrganizationID: orgID})
 		if err != nil {
 			return err
 		}
-		contents, err := o.Deletion.Count(ctx, walletID, orgID)
+		contents, err := o.DB.CountContents(ctx, sqlc.CountContentsParams{WalletID: walletID, OrganizationID: orgID})
 		if err != nil {
 			return err
 		}
 		if contents.OpenPayments+contents.OpenRefunds > 0 {
 			return &errs.PaymentsInProgressError{Payments: int(contents.OpenPayments), Refunds: int(contents.OpenRefunds)}
 		}
-		err = o.Deletion.SetDeleted(ctx, walletID, orgID, new(time.Now()))
+		err = o.setDeleted(ctx, walletID, orgID, new(time.Now()))
 		if err != nil {
 			return err
 		}
@@ -159,7 +157,7 @@ func (o *Operations) RestoreOrganization(ctx context.Context, organizationID uui
 
 func (o *Operations) restore(ctx context.Context, event audit.Event, walletID, orgID *uuid.UUID) error {
 	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Deletion.SetDeleted(ctx, walletID, orgID, nil)
+		err := o.setDeleted(ctx, walletID, orgID, nil)
 		if err != nil {
 			return err
 		}
@@ -167,13 +165,26 @@ func (o *Operations) restore(ctx context.Context, event audit.Event, walletID, o
 	})
 }
 
-// EraseArgs erases what was deleted 30 days ago, except its audit log.
-type EraseArgs struct{}
+// setDeleted turns a wallet or an organization off, or on again when at is nil.
+func (o *Operations) setDeleted(ctx context.Context, walletID, orgID *uuid.UUID, at *time.Time) error {
+	if orgID != nil {
+		return o.DB.SetOrganizationDeleted(ctx, sqlc.SetOrganizationDeletedParams{ID: *orgID, DeletedAt: at})
+	}
+	return o.DB.SetWalletDeleted(ctx, sqlc.SetWalletDeletedParams{ID: *walletID, DeletedAt: at})
+}
 
-func (EraseArgs) Kind() string { return "deletion.erase" }
+// EraseJob erases what was deleted 30 days ago, except its audit log.
+const EraseJob = "deletion.erase"
 
-func (o *Operations) Erase(ctx context.Context, _ EraseArgs) error {
-	wallets, orgs, err := o.Deletion.ListExpired(ctx)
+func (o *Operations) Erase(ctx context.Context) error {
+	wallets, err := o.DB.ListWalletsToErase(ctx)
+	if err != nil {
+		return err
+	}
+	orgs, err := o.DB.ListOrganizationsToErase(ctx)
+	if err != nil {
+		return err
+	}
 	for _, id := range wallets {
 		left := o.Sellers.LeaveWallet(ctx, id)
 		if left != nil {
@@ -197,6 +208,21 @@ func (o *Operations) erase(ctx context.Context, event audit.Event, walletID, org
 		if err != nil {
 			return err
 		}
-		return o.Deletion.Erase(ctx, walletID, orgID)
+		if orgID != nil {
+			err = o.DB.EraseNotifications(ctx, orgID.String())
+			if err != nil {
+				return err
+			}
+			return o.DB.EraseOrganization(ctx, *orgID)
+		}
+		err = o.DB.EraseWalletPayments(ctx, *walletID)
+		if err != nil {
+			return err
+		}
+		err = o.DB.EraseNotifications(ctx, walletID.String())
+		if err != nil {
+			return err
+		}
+		return o.DB.EraseWallet(ctx, *walletID)
 	})
 }

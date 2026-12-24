@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+
 	webhookjobs "payssage/internal/features/webhooks/jobs"
 	"payssage/models"
 )
@@ -25,7 +27,7 @@ func TestOldProviderMessagesGo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w.runJob(webhookjobs.ForgetMessagesArgs{})
+		w.runJob(libjobs.New(webhookjobs.ForgetJob, nil))
 	}
 	age(89)
 	if got := w.count(messages); count == 0 || got != count {

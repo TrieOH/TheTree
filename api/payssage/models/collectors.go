@@ -23,9 +23,9 @@ type Collector struct {
 	Enabled          bool             `json:"enabled"`
 	CreatedAt        time.Time        `json:"created_at"`
 	// RedirectURL and WebhookURL are what to copy into the provider's app.
-	RedirectURL       string `json:"redirect_url"`
-	WebhookURL        string `json:"webhook_url"`
-	SandboxWebhookURL string `json:"sandbox_webhook_url"`
+	RedirectURL       string `db:",optional" json:"redirect_url"`
+	WebhookURL        string `db:",optional" json:"webhook_url"`
+	SandboxWebhookURL string `db:",optional" json:"sandbox_webhook_url"`
 }
 
 type CollectorSecrets struct {

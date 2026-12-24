@@ -14,7 +14,7 @@ type Group struct {
 	CreatedAt time.Time `json:"created_at"`
 	// Totals has one entry per currency, and is only filled in when one group
 	// is read.
-	Totals []Totals `json:"totals,omitempty"`
+	Totals []Totals `db:",optional" json:"totals,omitempty"`
 }
 
 // GroupRef names a payment's group. Without a label, the one it has stays.

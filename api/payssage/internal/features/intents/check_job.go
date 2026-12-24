@@ -8,6 +8,7 @@ import (
 	"payssage/errs"
 	"payssage/internal/alerts"
 	"payssage/internal/events"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -25,11 +26,9 @@ type CheckArgs struct {
 
 func (CheckArgs) Kind() string { return "payment.check" }
 
-// SweepArgs queues the checks that got lost, of payments and refunds,
+// SweepJob queues the checks that got lost, of payments and refunds,
 // and deletes old card attempts. It runs beside webhook.redrive.
-type SweepArgs struct{}
-
-func (SweepArgs) Kind() string { return "payment.sweep" }
+const SweepJob = "payment.sweep"
 
 const (
 	// settledCheck is when a finished payment is looked at. The provider's
@@ -48,7 +47,7 @@ const (
 // what's still open. When it was paid after all, that's what the app hears:
 // Payssage never refunds by itself.
 func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
-	intent, err := o.Intents.GetByID(ctx, args.IntentID)
+	intent, err := o.DB.GetIntentByID(ctx, args.IntentID)
 	if err != nil {
 		return err
 	}
@@ -73,7 +72,7 @@ func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
 	if unreachable(err) {
 		// Nothing can be read or cancelled without the seller's token.
 		o.Events.SellerLost(ctx, intent.WalletID, intent.SellerID, intent.Sandbox, slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
-		return o.Intents.Unfollow(ctx, intent.ID)
+		return o.DB.UnfollowIntent(ctx, intent.ID)
 	}
 	var perr *errs.ProviderError
 	if errors.As(err, &perr) && perr.Status == http.StatusUnauthorized {
@@ -95,7 +94,7 @@ func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
 	}
 	if time.Since(updated.CreatedAt) > stuckAfter {
 		alerts.Raise(ctx, alerts.PaymentStuck, slog.String("intent_id", updated.ID.String()))
-		return o.Intents.SetCheckAt(ctx, updated.ID, nil)
+		return o.DB.SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: updated.ID, CheckAt: nil})
 	}
 	o.checkLater(ctx, updated, nextCheck(updated))
 	return nil
@@ -130,19 +129,19 @@ func (o *Operations) checkSettled(ctx context.Context, intent *models.Intent) er
 			alerts.Raise(ctx, alerts.CutMissing, slog.String("intent_id", intent.ID.String()), slog.Int64("fee_cents", intent.FeeCents))
 		}
 	}
-	return o.Intents.SetCheckAt(ctx, intent.ID, nil)
+	return o.DB.SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: intent.ID, CheckAt: nil})
 }
 
 // Sweep queues the checks that are overdue: their job was lost, or gave up.
-func (o *Operations) Sweep(ctx context.Context, _ SweepArgs) error {
-	overdue, err := o.Intents.ListOverdue(ctx, time.Now().Add(-sweepAfter), sweepBatch)
+func (o *Operations) Sweep(ctx context.Context) error {
+	overdue, err := o.DB.ListOverdueIntents(ctx, sqlc.ListOverdueIntentsParams{Before: time.Now().Add(-sweepAfter), MaxRows: sweepBatch})
 	if err != nil {
 		return err
 	}
 	for _, id := range overdue {
 		err = errors.Join(err, o.Jobs.Enqueue(ctx, CheckArgs{IntentID: id}))
 	}
-	return errors.Join(err, o.sweepRefunds(ctx), o.Intents.DeleteOldCardAttempts(ctx))
+	return errors.Join(err, o.sweepRefunds(ctx), o.DB.DeleteOldCardAttempts(ctx))
 }
 
 // nextCheck waits as long as the payment is old, so one that takes days isn't
@@ -160,7 +159,7 @@ func nextCheck(intent *models.Intent) time.Time {
 // finds the check.
 func (o *Operations) checkLater(ctx context.Context, intent *models.Intent, at time.Time) {
 	ctx = context.WithoutCancel(ctx)
-	err := o.Intents.SetCheckAt(ctx, intent.ID, &at)
+	err := o.DB.SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: intent.ID, CheckAt: &at})
 	if err == nil {
 		err = o.Jobs.EnqueueAfter(ctx, CheckArgs{IntentID: intent.ID}, max(time.Until(at), 0))
 	}

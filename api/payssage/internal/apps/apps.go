@@ -8,8 +8,8 @@ import (
 
 	"payssage/errs"
 	"payssage/internal/seal"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
 	"github.com/TrieOH/ts/kit/database"
 )
@@ -20,11 +20,11 @@ const (
 )
 
 type Apps struct {
-	Collectors ports.CollectorRepo
-	Vault      *seal.Vault
+	DB    *sqlc.DB
+	Vault *seal.Vault
 
 	// Providers build an app's provider, by name.
-	Providers map[string]func(models.ProviderApp) ports.Provider
+	Providers map[string]func(models.ProviderApp) Provider
 	// Sandbox is the app on our fake MercadoPago. It needs no collector.
 	Sandbox models.ProviderApp
 
@@ -37,7 +37,7 @@ type Apps struct {
 // is on. A wallet without a collector uses Payssage's, and own is false: the
 // provider would pay its cut to Payssage, so it can't have one.
 func (a *Apps) ForWallet(ctx context.Context, wallet *models.Wallet) (app models.ProviderApp, own bool, err error) {
-	collector, err := a.Collectors.GetEnabled(ctx, wallet.ID)
+	collector, err := a.DB.GetEnabledCollector(ctx, wallet.ID)
 	none := errors.Is(err, database.ErrNotFound)
 	if wallet.Sandbox && (none || (err == nil && collector.Provider == MercadoPago)) {
 		return a.Sandbox, true, nil
@@ -66,7 +66,7 @@ func (a *Apps) ByKey(ctx context.Context, key models.AppKey) (models.ProviderApp
 		}
 		return a.platform()
 	}
-	collector, err := a.Collectors.GetByID(ctx, *key.CollectorID)
+	collector, err := a.DB.GetCollectorByID(ctx, *key.CollectorID)
 	if err != nil {
 		return models.ProviderApp{}, err
 	}
@@ -74,7 +74,7 @@ func (a *Apps) ByKey(ctx context.Context, key models.AppKey) (models.ProviderApp
 }
 
 // Provider is the app's provider, ready to use.
-func (a *Apps) Provider(app models.ProviderApp) (ports.Provider, error) { //nolint:ireturn // providers are chosen by name
+func (a *Apps) Provider(app models.ProviderApp) (Provider, error) { //nolint:ireturn // providers are chosen by name
 	build, ok := a.Providers[app.Provider]
 	if !ok {
 		return nil, &errs.UnsupportedProviderError{Provider: app.Provider}

@@ -5,6 +5,7 @@
 package jobs
 
 import (
+	"context"
 	"time"
 
 	"payssage/internal/audit"
@@ -15,52 +16,44 @@ import (
 	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
 	"payssage/internal/notify"
-	"payssage/internal/seal"
-	"payssage/ports"
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
-
-	"resty.dev/v3"
 )
 
 type Deps struct {
-	Deliveries ports.WebhookDeliveryRepo
-	Events     ports.WebhookEventRepo
-	Endpoints  ports.WebhookEndpointRepo
-	Intents    ports.IntentRepo
-	Payments   *intents.Operations
-	Sandbox    *sandbox.Store
-	Notifier   *notify.Notifier
-	Audit      *audit.Log
-	Deletion   *deletion.Operations
-	Accounts   *accounts.Operations
-	Sellers    ports.SellerRepo
-	OAuth      ports.OAuthStateRepo
-	Vault      *seal.Vault
-	HTTPClient *resty.Client
-	Enqueuer   libjobs.Enqueuer
+	Webhooks webhooks.Deps
+	Payments *intents.Operations
+	Sandbox  *sandbox.Store
+	Notifier *notify.Notifier
+	Audit    *audit.Log
+	Deletion *deletion.Operations
+	Accounts *accounts.Operations
+	Sellers  *sellers.Operations
 }
 
 func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
-	libjobs.Register(reg, webhooks.NewDeliverWebhookWorker(d.Deliveries, d.Events, d.Intents, d.Endpoints, d.HTTPClient).Work,
-		libjobs.GiveUpWith(webhooks.FailDelivery))
-	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries, d.Endpoints, d.Enqueuer).Work)
-	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
-	libjobs.Register(reg, webhooks.NewForgetMessagesWorker(d.Events).Work)
-	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.OAuth, d.Vault).Work)
+	libjobs.Register(reg, d.Webhooks.Deliver, libjobs.GiveUpWith(webhooks.FailDelivery))
+	libjobs.Register(reg, d.Webhooks.Fail)
 	libjobs.Register(reg, d.Payments.Check)
 	libjobs.Register(reg, d.Payments.CheckRefund)
-	libjobs.Register(reg, d.Payments.Sweep)
-	libjobs.Register(reg, d.Sandbox.Cleanup)
 	libjobs.Register(reg, d.Audit.Append)
-	libjobs.Register(reg, d.Audit.Cleanup)
-	libjobs.Register(reg, d.Deletion.Erase)
-	libjobs.Register(reg, d.Accounts.Check)
 	libjobs.Register(reg, d.Notifier.Wallet)
 	libjobs.Register(reg, d.Notifier.TellPerson)
 	libjobs.Register(reg, d.Notifier.Invite)
 	libjobs.Register(reg, d.Notifier.SendEmail)
+	for name, work := range map[string]func(context.Context) error{
+		webhooks.RedriveJob: d.Webhooks.Redrive,
+		webhooks.ForgetJob:  d.Webhooks.Forget,
+		intents.SweepJob:    d.Payments.Sweep,
+		sandbox.CleanupJob:  d.Sandbox.Cleanup,
+		deletion.EraseJob:   d.Deletion.Erase,
+		accounts.CheckJob:   d.Accounts.Check,
+		audit.CleanupJob:    d.Audit.Cleanup,
+		sellers.SealJob:     d.Sellers.Seal,
+	} {
+		libjobs.RegisterFunc(reg, name, func(ctx context.Context, _ struct{}) error { return work(ctx) })
+	}
 	return reg
 }
 
@@ -74,14 +67,12 @@ const RedriveInterval = 6 * time.Hour
 // tickers; on Cloudflare the Worker's cron triggers fire the same kinds, so
 // keep its crons in step with these cadences.
 func Periodic() []libjobs.Periodic {
-	return []libjobs.Periodic{
-		{Job: webhooks.RedriveWebhookDeliveriesArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: webhooks.ForgetMessagesArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: intents.SweepArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: sandbox.CleanupArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: deletion.EraseArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: accounts.CheckArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: audit.CleanupArgs{}, Every: RedriveInterval, RunOnStart: true},
-		{Job: sellers.SealArgs{}, Every: RedriveInterval, RunOnStart: true},
+	names := []string{
+		webhooks.RedriveJob, webhooks.ForgetJob, intents.SweepJob, sandbox.CleanupJob, deletion.EraseJob, accounts.CheckJob, audit.CleanupJob, sellers.SealJob,
 	}
+	periodic := make([]libjobs.Periodic, 0, len(names))
+	for _, name := range names {
+		periodic = append(periodic, libjobs.Periodic{Job: libjobs.New(name, nil), Every: RedriveInterval, RunOnStart: true})
+	}
+	return periodic
 }

@@ -18,7 +18,7 @@ const mpApproved = `{"id": 123456789, "status": "approved", "status_detail": "ac
 func newCheckoutTestProvider(t *testing.T, seller *models.Seller) (*Provider, *mpServer) {
 	t.Helper()
 	mp := newMP(t, created(mpApproved))
-	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)}), mp
+	return newProvider(t, mp, newDB(t, seller)), mp
 }
 
 func cardCharge() *models.Charge {
@@ -99,9 +99,7 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
   "money_release_date": "2026-08-19T03:00:00.000-04:00",
   "money_release_status": "released"
 }`
-	p := newProvider(t, newMP(t, created(body)), deps{
-		sellers: sellerRepo(t, testSeller(walletID)),
-	})
+	p := newProvider(t, newMP(t, created(body)), newDB(t, testSeller(walletID)))
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	err := p.Checkout(context.Background(), intent, pixCharge())

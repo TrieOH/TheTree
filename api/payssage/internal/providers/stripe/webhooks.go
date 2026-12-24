@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"payssage/errs"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"strconv"
 	"strings"
@@ -113,13 +114,13 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 // hasn't been saved yet. The seller has to be the account it came from.
 func (p *Provider) find(ctx context.Context, accountID, paymentID, intentID string) (*models.Intent, error) {
 	notFound := &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
-	intent, err := p.intents.GetByProviderTransactionID(ctx, Name, p.app.Sandbox, paymentID)
+	intent, err := p.db.GetIntentByProviderTransactionID(ctx, sqlc.GetIntentByProviderTransactionIDParams{Provider: Name, Sandbox: p.app.Sandbox, TransactionID: paymentID})
 	if errors.Is(err, database.ErrNotFound) {
 		id, bad := uuid.Parse(intentID)
 		if bad != nil {
 			return nil, notFound
 		}
-		intent, err = p.intents.GetByID(ctx, id)
+		intent, err = p.db.GetIntentByID(ctx, id)
 	}
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, notFound
@@ -127,7 +128,7 @@ func (p *Provider) find(ctx context.Context, accountID, paymentID, intentID stri
 	if err != nil {
 		return nil, err
 	}
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return nil, err
 	}

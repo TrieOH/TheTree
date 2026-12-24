@@ -73,7 +73,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
         - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
-      x-problems: [insufficient-role]
+      x-problems: []
       responses:
         '200':
           description: The entries, the newest first

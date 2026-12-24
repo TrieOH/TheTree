@@ -1,3 +1,5 @@
+-- @not_found ErrWalletKeyNotFound
+
 -- name: CreateWalletKey :one
 INSERT INTO wallet_keys (wallet_id, name, prefix, hash, can_refund, created_by)
 VALUES (@wallet_id, @name, @prefix, @hash, @can_refund, @created_by)
@@ -28,12 +30,12 @@ WHERE id = @id
   AND revoked_at IS NULL
 RETURNING *;
 
--- name: RevokeWalletKey :one
+-- name: RevokeWalletKey :execrows
+-- @not_found ErrWalletKeyNotFound
 UPDATE wallet_keys
 SET revoked_at = COALESCE(revoked_at, now())
 WHERE id = @id
-  AND wallet_id = @wallet_id
-RETURNING *;
+  AND wallet_id = @wallet_id;
 
 -- name: TouchWalletKey :exec
 -- At most once an hour, so a busy app doesn't write on every request.

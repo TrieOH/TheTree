@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"payssage/errs"
+	"payssage/internal/sqlc"
 	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -93,7 +94,7 @@ func needsRefresh(creds models.MercadoPagoCredentials) bool {
 // saveRefreshed stores the new pair if the stored refresh token is still the
 // one this refresh started from; otherwise another call won the race, and
 // its pair (re-read) is the one to use. The same token stored in other bytes
-// was only encrypted in the meantime (sellers.SealWorker), so the new pair
+// was only encrypted in the meantime (sellers.seal), so the new pair
 // still replaces it.
 func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old, fresh models.MercadoPagoCredentials) (models.MercadoPagoCredentials, error) {
 	sealed, err := p.vault.Seal(fresh)
@@ -101,11 +102,13 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 		return fresh, err
 	}
 	for stored := seller; ; {
-		swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, p.app.AppKey, stored.Credentials, sealed)
-		if err != nil || swapped {
+		swapped, err := p.db.ReplaceSellerCredentials(ctx, sqlc.ReplaceSellerCredentialsParams{
+			SellerID: seller.ID, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID, OldCredentials: stored.Credentials, Credentials: sealed,
+		})
+		if err != nil || swapped == 1 {
 			return fresh, err
 		}
-		stored, err = p.sellers.GetByID(ctx, seller.ID, p.app.AppKey)
+		stored, err = p.seller(ctx, seller.ID)
 		if err != nil {
 			return fresh, err
 		}
@@ -120,7 +123,7 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 }
 
 func (p *Provider) currentCreds(ctx context.Context, seller *models.Seller) (models.MercadoPagoCredentials, error) {
-	reread, err := p.sellers.GetByID(ctx, seller.ID, p.app.AppKey)
+	reread, err := p.seller(ctx, seller.ID)
 	if err != nil {
 		return models.MercadoPagoCredentials{}, err
 	}

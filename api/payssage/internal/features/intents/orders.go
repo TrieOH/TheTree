@@ -3,6 +3,7 @@ package intents
 import (
 	"context"
 	"errors"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 
@@ -52,13 +53,13 @@ func (o *Operations) CreateOrderRefund(ctx context.Context, walletID uuid.UUID, 
 // order looks on the side the wallet is on first, and then on the other one:
 // what was open before a switch still finishes normally.
 func (o *Operations) order(ctx context.Context, walletID uuid.UUID, orderID string) (*models.Intent, error) {
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
-	intent, err := o.Intents.GetByExternalID(ctx, walletID, wallet.Sandbox, orderID)
+	intent, err := o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: wallet.Sandbox, ExternalID: orderID})
 	if errors.Is(err, database.ErrNotFound) {
-		return o.Intents.GetByExternalID(ctx, walletID, !wallet.Sandbox, orderID)
+		return o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: !wallet.Sandbox, ExternalID: orderID})
 	}
 	return intent, err
 }

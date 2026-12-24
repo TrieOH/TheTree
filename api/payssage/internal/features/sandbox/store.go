@@ -17,16 +17,15 @@ import (
 const keepFor = 90 * 24 * time.Hour
 
 type Store struct {
-	Queries *sqlc.Queries
-	Tx      database.TxRunner
+	DB *sqlc.DB
+	Tx database.TxRunner
 }
 
 var _ mercadopago.Store = (*Store)(nil)
 
 func (s *Store) Update(ctx context.Context, seller int64, fn func(*mercadopago.Account) error) error {
 	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		q := database.Queries(ctx, s.Queries)
-		data, err := q.LockSandboxAccount(ctx, seller)
+		data, err := s.DB.LockSandboxAccount(ctx, seller)
 		if err != nil {
 			return err
 		}
@@ -43,21 +42,19 @@ func (s *Store) Update(ctx context.Context, seller int64, fn func(*mercadopago.A
 		if err != nil {
 			return err
 		}
-		return q.SaveSandboxAccount(ctx, sqlc.SaveSandboxAccountParams{Seller: seller, Data: data})
+		return s.DB.SaveSandboxAccount(ctx, sqlc.SaveSandboxAccountParams{Seller: seller, Data: data})
 	})
 }
 
-// CleanupArgs deletes sandbox payments and made-up sellers nobody has used
+// CleanupJob deletes sandbox payments and made-up sellers nobody has used
 // for a while.
-type CleanupArgs struct{}
+const CleanupJob = "sandbox.cleanup"
 
-func (CleanupArgs) Kind() string { return "sandbox.cleanup" }
-
-func (s *Store) Cleanup(ctx context.Context, _ CleanupArgs) error {
+func (s *Store) Cleanup(ctx context.Context) error {
 	before := time.Now().Add(-keepFor)
-	err := s.Queries.DeleteOldSandboxIntents(ctx, before)
+	err := s.DB.DeleteOldSandboxIntents(ctx, before)
 	if err != nil {
 		return err
 	}
-	return s.Queries.DeleteOldSandboxAccounts(ctx, before)
+	return s.DB.DeleteOldSandboxAccounts(ctx, before)
 }

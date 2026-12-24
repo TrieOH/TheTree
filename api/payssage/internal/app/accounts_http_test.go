@@ -7,6 +7,8 @@ import (
 	"time"
 	"uuid"
 
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+
 	"payssage/internal/features/accounts"
 	"payssage/internal/features/deletion"
 	"payssage/models"
@@ -26,7 +28,7 @@ func TestClosing_ComesBackTogether(t *testing.T) {
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/sellers", nil).is(http.StatusUnauthorized)
 	// A token from before works for some minutes, and brings nothing back.
 	w.call("GET", "/wallets", nil).is(http.StatusOK)
-	w.runJob(accounts.CheckArgs{})
+	w.runJob(libjobs.New(accounts.CheckJob, nil))
 	w.call("GET", "/wallets/"+s.wallet, nil).problem(http.StatusConflict, "wallet-deleted")
 
 	w.closed.Delete(w.owner) // they signed in again
@@ -91,7 +93,7 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	pix := w.checkout(s, newPix(s.seller, "order-1"))
 	at := time.Now().Add(-time.Hour)
 	w.closed.Store(w.owner, at)
-	w.runJob(accounts.CheckArgs{})
+	w.runJob(libjobs.New(accounts.CheckJob, nil))
 	w.callKey(key, "GET", "/wallets/"+s.wallet+"/sellers", nil).is(http.StatusUnauthorized)
 	if n := w.count(`SELECT count(*) FROM intents WHERE id = $1`, pix.ID); n != 1 {
 		t.Error("the open payment is gone")
@@ -106,8 +108,8 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.runJob(deletion.EraseArgs{})
-	w.runJob(accounts.CheckArgs{})
+	w.runJob(libjobs.New(deletion.EraseJob, nil))
+	w.runJob(libjobs.New(accounts.CheckJob, nil))
 	if n := w.count(`SELECT (SELECT count(*) FROM closed_accounts) + (SELECT count(*) FROM wallets WHERE id = $1)`, s.wallet); n != 0 {
 		t.Errorf("%d rows are left", n)
 	}

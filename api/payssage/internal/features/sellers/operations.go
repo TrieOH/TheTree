@@ -7,20 +7,21 @@ import (
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
+	"payssage/internal/seal"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
-	Sellers ports.SellerRepo
-	Wallets ports.WalletRepo
-	Apps    *apps.Apps
-	Authz   *authz.Service
-	Tx      database.TxRunner
-	Audit   *audit.Log
+	DB    *sqlc.DB
+	Apps  *apps.Apps
+	Vault *seal.Vault
+	Authz *authz.Service
+	Tx    database.TxRunner
+	Audit *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -28,7 +29,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID, groupID *string) ([]models.Seller, error) {
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +43,7 @@ func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID, 
 	if err != nil && !errors.Is(err, errs.ErrCollectorNeeded) {
 		return nil, err
 	}
-	return o.Sellers.ListByGroup(ctx, wallet.ID, app.AppKey, groupID)
+	return o.DB.ListSellersByWallet(ctx, sqlc.ListSellersByWalletParams{WalletID: wallet.ID, Sandbox: app.Sandbox, CollectorID: app.CollectorID, GroupID: groupID})
 }
 
 // UpdateWalletSeller pauses a seller, or lets them sell again. Payments
@@ -54,7 +55,7 @@ func (o *Operations) UpdateWalletSeller(ctx context.Context, walletID, sellerID 
 	}
 	event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Sellers.SetPaused(ctx, walletID, sellerID, paused)
+		err := o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
 		if err != nil {
 			return err
 		}

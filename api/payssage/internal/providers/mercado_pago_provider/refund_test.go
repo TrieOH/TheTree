@@ -27,7 +27,7 @@ func refundTestIntent(walletID uuid.UUID) *models.Intent {
 func TestRefund_SendsFullRefund(t *testing.T) {
 	walletID := uuid.New()
 	mp := newMP(t, created(`{"id": 987654321, "status": "approved", "status_detail": "refunded", "amount": 1000.0}`))
-	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
+	p := newProvider(t, mp, newDB(t, testSeller(walletID)))
 
 	intent := refundTestIntent(walletID)
 	got, err := p.Refund(context.Background(), intent, fullRefund(intent))
@@ -62,7 +62,7 @@ func fullRefund(intent *models.Intent) *models.Refund {
 func TestRefund_NoTransactionIDConflicts(t *testing.T) {
 	walletID := uuid.New()
 	mp := newMP(t, created("{}"))
-	p := newProvider(t, mp, deps{sellers: sellerRepo(t, testSeller(walletID))})
+	p := newProvider(t, mp, newDB(t, testSeller(walletID)))
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	// Valid provider_data JSON but no transaction id — the real pre-checkout
@@ -83,7 +83,7 @@ func TestRefund_RevokedSellerConflicts(t *testing.T) {
 	revokedAt := new(time.Now())
 	seller.RevokedAt = revokedAt
 	mp := newMP(t, created("{}"))
-	p := newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
+	p := newProvider(t, mp, newDB(t, seller))
 
 	_, err := p.Refund(context.Background(), refundTestIntent(walletID), &models.Refund{AmountCents: 1})
 	if !errors.As(err, new(*errs.SellerRevokedError)) {

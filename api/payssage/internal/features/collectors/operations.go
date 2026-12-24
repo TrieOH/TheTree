@@ -8,22 +8,20 @@ import (
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/seal"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
-	Collectors ports.CollectorRepo
-	Intents    ports.IntentRepo
-	Sellers    ports.SellerRepo
-	Authz      *authz.Service
-	Apps       *apps.Apps
-	Vault      *seal.Vault
-	Tx         database.TxRunner
-	Audit      *audit.Log
+	DB    *sqlc.DB
+	Authz *authz.Service
+	Apps  *apps.Apps
+	Vault *seal.Vault
+	Tx    database.TxRunner
+	Audit *audit.Log
 	// APIURL is where providers send webhooks, and RedirectURLs where they
 	// send a seller back to, by provider.
 	APIURL       string
@@ -55,11 +53,15 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 	event := audit.Event{Action: models.AuditCollectorCreated, WalletID: &in.WalletID, After: audit.Fields{"name": in.Name, "provider": in.Provider}}
 	var saved *models.Collector
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		existing, err := o.Collectors.ListByWallet(ctx, in.WalletID)
+		existing, err := o.DB.ListCollectorsByWallet(ctx, in.WalletID)
 		if err != nil {
 			return err
 		}
-		saved, err = o.Collectors.Create(ctx, collector)
+		saved, err = o.DB.CreateCollector(ctx, sqlc.CreateCollectorParams{
+			WalletID: collector.WalletID, Provider: collector.Provider, Name: collector.Name, ClientID: collector.ClientID,
+			Secrets: collector.Secrets, PublicKey: collector.PublicKey,
+			SandboxClientID: collector.SandboxClientID, SandboxPublicKey: collector.SandboxPublicKey, SandboxSecrets: collector.SandboxSecrets,
+		})
 		if err != nil {
 			return err
 		}
@@ -67,7 +69,7 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 		if len(existing) > 0 {
 			return o.Audit.Record(ctx, event)
 		}
-		saved, err = o.Collectors.Enable(ctx, *saved)
+		saved, err = o.enable(ctx, saved)
 		if err != nil {
 			return err
 		}
@@ -115,7 +117,7 @@ func (o *Operations) ListCollectors(ctx context.Context, walletID uuid.UUID) ([]
 	if err != nil {
 		return nil, err
 	}
-	list, err := o.Collectors.ListByWallet(ctx, walletID)
+	list, err := o.DB.ListCollectorsByWallet(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +167,10 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 	}
 	var saved *models.Collector
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		saved, err = o.Collectors.Update(ctx, *collector)
+		saved, err = o.DB.UpdateCollector(ctx, sqlc.UpdateCollectorParams{
+			ID: collector.ID, Name: collector.Name, Secrets: collector.Secrets, PublicKey: collector.PublicKey,
+			SandboxClientID: collector.SandboxClientID, SandboxPublicKey: collector.SandboxPublicKey, SandboxSecrets: collector.SandboxSecrets,
+		})
 		if err != nil {
 			return err
 		}
@@ -185,11 +190,11 @@ func (o *Operations) PreviewCollector(ctx context.Context, collectorID uuid.UUID
 	if err != nil {
 		return nil, err
 	}
-	open, err := o.Intents.CountOpen(ctx, collector.WalletID)
+	open, err := o.DB.CountOpenIntents(ctx, collector.WalletID)
 	if err != nil {
 		return nil, err
 	}
-	sellers, err := o.Sellers.ListByWallet(ctx, collector.WalletID, models.AppKey{CollectorID: &collector.ID})
+	sellers, err := o.DB.ListSellersByWallet(ctx, sqlc.ListSellersByWalletParams{WalletID: collector.WalletID, CollectorID: &collector.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +217,7 @@ func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID)
 	event := audit.Event{Action: models.AuditCollectorEnabled, WalletID: &collector.WalletID, Target: &collector.ID}
 	var enabled *models.Collector
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		enabled, err = o.Collectors.Enable(ctx, *collector)
+		enabled, err = o.enable(ctx, collector)
 		if err != nil {
 			return err
 		}
@@ -225,8 +230,18 @@ func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID)
 	return o.withURLs(enabled), nil
 }
 
+// enable turns a collector on and the wallet's others off. It needs a
+// transaction.
+func (o *Operations) enable(ctx context.Context, collector *models.Collector) (*models.Collector, error) {
+	err := o.DB.DisableCollectors(ctx, collector.WalletID)
+	if err != nil {
+		return nil, err
+	}
+	return o.DB.EnableCollector(ctx, collector.ID)
+}
+
 func (o *Operations) managed(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {
-	collector, err := o.Collectors.GetByID(ctx, collectorID)
+	collector, err := o.DB.GetCollectorByID(ctx, collectorID)
 	if err != nil {
 		return nil, err
 	}

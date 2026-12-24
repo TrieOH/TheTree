@@ -2,42 +2,30 @@ package sellers
 
 import (
 	"context"
-
-	"payssage/internal/seal"
-	"payssage/ports"
+	"payssage/internal/sqlc"
 )
 
-// SealArgs encrypts the tokens saved before they were encrypted, and deletes
+// SealJob encrypts the tokens saved before they were encrypted, and deletes
 // connections nobody finished.
-type SealArgs struct{}
+const SealJob = "sellers.seal"
 
-func (SealArgs) Kind() string { return "sellers.seal" }
-
-type SealWorker struct {
-	sellers ports.SellerRepo
-	states  ports.OAuthStateRepo
-	vault   *seal.Vault
-}
-
-func NewSealWorker(sellers ports.SellerRepo, states ports.OAuthStateRepo, vault *seal.Vault) *SealWorker {
-	return &SealWorker{sellers: sellers, states: states, vault: vault}
-}
-
-func (w *SealWorker) Work(ctx context.Context, _ SealArgs) error {
-	plain, err := w.sellers.ListPlain(ctx)
+func (o *Operations) Seal(ctx context.Context) error {
+	plain, err := o.DB.ListPlainSellers(ctx)
 	if err != nil {
 		return err
 	}
 	for _, seller := range plain {
-		sealed, err := w.vault.Seal(seller.Credentials)
+		sealed, err := o.Vault.Seal(seller.Credentials)
 		if err != nil {
 			return err
 		}
 		// Not replaced means a refresh saved a new pair, already sealed.
-		_, err = w.sellers.ReplaceCredentials(ctx, seller.ID, seller.App(), seller.Credentials, sealed)
+		_, err = o.DB.ReplaceSellerCredentials(ctx, sqlc.ReplaceSellerCredentialsParams{
+			SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID, OldCredentials: seller.Credentials, Credentials: sealed,
+		})
 		if err != nil {
 			return err
 		}
 	}
-	return w.states.DeleteExpired(ctx)
+	return o.DB.DeleteExpiredOAuthStates(ctx)
 }

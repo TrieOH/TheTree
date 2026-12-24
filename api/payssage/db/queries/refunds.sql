@@ -1,13 +1,16 @@
+-- @not_found ErrRefundNotFound
+
 -- name: CreateIntentItem :exec
 INSERT INTO intent_items (intent_id, item_id, name, quantity, unit_price_cents)
 VALUES (@intent_id, @item_id, @name, @quantity, @unit_price_cents);
 
 -- name: ListIntentItems :many
+-- @returns models.Item
 -- Each item with how many of it were refunded, or are being refunded.
-SELECT sqlc.embed(i), COALESCE((
+SELECT i.*, COALESCE((
     SELECT sum(ri.quantity) FROM refund_items ri JOIN refunds r ON r.id = ri.refund_id
     WHERE ri.item_id = i.id AND r.status <> 'failed'
-), 0)::int AS refunded
+), 0)::int AS refunded_quantity
 FROM intent_items i
 WHERE i.intent_id = @intent_id
 ORDER BY i.id;
@@ -28,6 +31,7 @@ SELECT * FROM refunds WHERE id = @id;
 SELECT * FROM refunds WHERE intent_id = @intent_id ORDER BY created_at, id;
 
 -- name: ListRefundItems :many
+-- @returns row
 SELECT ri.*
 FROM refund_items ri
 JOIN refunds r ON r.id = ri.refund_id
@@ -54,6 +58,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: SumIntentRefunds :one
+-- @not_found ErrIntentNotFound
 -- Keeps the payment's total in step with its refunds.
 UPDATE intents
 SET refunded_cents = (SELECT COALESCE(sum(amount_cents), 0) FROM refunds WHERE intent_id = @id AND status = 'succeeded')

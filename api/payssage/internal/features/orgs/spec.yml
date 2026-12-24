@@ -18,7 +18,7 @@ paths:
           description: List the deleted ones instead, which can be restored for 30 days.
           schema:
             type: boolean
-      x-problems: [insufficient-role]
+      x-problems: []
       responses:
         '200':
           description: Organizations the actor belongs to
@@ -49,7 +49,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [insufficient-role, not-found, org-slug-taken]
+      x-problems: [not-found, org-slug-taken]
       responses:
         '201':
           description: Organization created
@@ -220,7 +220,7 @@ paths:
       description: Lists the open invitations for your email address, which has to be verified.
       security:
         - bearerAuth: []
-      x-problems: [insufficient-role, email-not-verified]
+      x-problems: [email-not-verified]
       responses:
         '200':
           description: Your invitations
@@ -238,7 +238,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/InvitationID'
-      x-problems: [insufficient-role, not-found, email-not-verified, invitation-pending]
+      x-problems: [not-found, email-not-verified, invitation-pending]
       responses:
         '204':
           description: You joined
@@ -252,7 +252,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/InvitationID'
-      x-problems: [insufficient-role, not-found, email-not-verified, invitation-pending]
+      x-problems: [not-found, email-not-verified, invitation-pending]
       responses:
         '204':
           description: Declined

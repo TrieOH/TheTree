@@ -68,7 +68,7 @@ type RemoveOrganizationMemberInput struct {
 type Invitation struct {
 	ID               uuid.UUID        `json:"id"`
 	OrganizationID   uuid.UUID        `json:"organization_id"`
-	OrganizationName string           `json:"organization_name"`
+	OrganizationName string           `db:",optional"         json:"organization_name"`
 	Email            string           `json:"email"`
 	Role             OrganizationRole `json:"role"`
 	InvitedBy        uuid.UUID        `json:"invited_by"`
@@ -92,7 +92,7 @@ type Transfer struct {
 	OrganizationID *uuid.UUID `json:"organization_id"`
 	WalletID       *uuid.UUID `json:"wallet_id"`
 	// Name is what is handed over.
-	Name string `json:"name"`
+	Name string `db:",optional" json:"name"`
 	// One of these gets it. For an organization, its owner or an admin accepts.
 	ToActorID        *uuid.UUID `json:"to_actor_id"`
 	ToOrganizationID *uuid.UUID `json:"to_organization_id"`

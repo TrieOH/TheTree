@@ -70,7 +70,7 @@ type paymentData struct {
 }
 
 func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, c *models.Charge) error {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ var expanded = []string{"latest_charge.balance_transaction", "latest_charge.appl
 // Refresh reads the payment. One whose answer was lost is found by the intent
 // ID we put in its metadata.
 func (p *Provider) Refresh(ctx context.Context, intent *models.Intent) error {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 	if id == "" {
 		return errs.ErrNoTransactionToCancel
 	}
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent, r *models.
 	if id == "" {
 		return nil, errs.ErrNoTransactionToRefund
 	}
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return nil, err
 	}

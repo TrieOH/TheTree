@@ -8,6 +8,7 @@ VALUES (@id, @occurred_at, @action, @important, @failed, @actor_kind, @actor_id,
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ListAuditEntries :many
+-- @returns models.AuditEntry
 -- Whoever asks names one scope: a wallet, an organization with the wallets it
 -- has now, or what one person did.
 SELECT * FROM audit_log

@@ -2,19 +2,18 @@
 package notify
 
 import (
-	"bytes"
 	"context"
+	"embed"
 	_ "embed" // the email's template
 	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"time"
 	"uuid"
 
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
@@ -31,13 +30,11 @@ const (
 )
 
 type Deps struct {
-	Notifications ports.NotificationRepo
-	Wallets       ports.WalletRepo
-	Invitations   ports.InvitationRepo
-	IDX           *idx.Client
-	Email         email.Sender
-	Jobs          libjobs.Enqueuer
-	AppURL        string
+	DB     *sqlc.DB
+	IDX    *idx.Client
+	Email  email.Sender
+	Jobs   libjobs.Enqueuer
+	AppURL string
 }
 
 type Notifier struct{ Deps }
@@ -61,18 +58,18 @@ func (n *Notifier) Wallet(ctx context.Context, args WalletArgs) error {
 	case models.NotificationSellerDisconnected, models.NotificationWebhookFailing, models.NotificationDeleted:
 		occasion = time.Now().UTC().Format(time.DateOnly)
 	case models.NotificationHighRefunds:
-		rate, err := n.Notifications.RefundRate(ctx, args.Reference)
+		rate, err := n.DB.SellerRefundRate(ctx, args.Reference)
 		if err != nil || rate.Paid < highRefundSales || rate.Refunded*100 < rate.Paid*highRefundPercent {
 			return ignoreGone(err)
 		}
 		args.Reference = rate.SellerID
 		occasion = time.Now().UTC().Format("2006-01")
 	}
-	wallet, err := n.Wallets.GetByID(ctx, args.WalletID)
+	wallet, err := n.DB.GetWalletByID(ctx, args.WalletID)
 	if err != nil {
 		return ignoreGone(err)
 	}
-	people, err := n.Notifications.ListWalletNotified(ctx, wallet.ID)
+	people, err := n.DB.ListWalletNotified(ctx, wallet.ID)
 	for _, person := range people {
 		err = errors.Join(err, n.Person(ctx, models.Notification{
 			ActorID: person, Kind: args.About, ReferenceID: args.Reference, Occasion: occasion,
@@ -84,9 +81,11 @@ func (n *Notifier) Wallet(ctx context.Context, args WalletArgs) error {
 
 // Person saves a notification and queues its email, once per occasion.
 func (n *Notifier) Person(ctx context.Context, notification models.Notification) error {
-	created, err := n.Notifications.Create(ctx, notification)
-	if err != nil {
-		return ignoreGone(err)
+	created, err := n.DB.CreateNotification(ctx, sqlc.CreateNotificationParams{
+		ActorID: notification.ActorID, Kind: notification.Kind, ReferenceID: notification.ReferenceID, Details: notification.Details, Occasion: notification.Occasion,
+	})
+	if err != nil || created == nil { // they were told already
+		return err
 	}
 	return n.Jobs.Enqueue(ctx, EmailArgs{NotificationID: created.ID})
 }
@@ -129,7 +128,7 @@ func (InvitationArgs) Kind() string { return "notification.invitation" }
 // Invite sends an invitation: in the app and by email to someone with an
 // account, and only by email to anyone else.
 func (n *Notifier) Invite(ctx context.Context, args InvitationArgs) error {
-	invitation, err := n.Invitations.Get(ctx, args.InvitationID)
+	invitation, err := n.DB.GetInvitation(ctx, args.InvitationID)
 	if err != nil || invitation.Status != models.InvitationPending {
 		return ignoreGone(err)
 	}
@@ -169,7 +168,7 @@ func (EmailArgs) Kind() string { return "notification.email" }
 // SendEmail sends a notification to its person. Payssage doesn't keep email
 // addresses, so it asks IdentityX for it.
 func (n *Notifier) SendEmail(ctx context.Context, args EmailArgs) error {
-	notification, err := n.Notifications.Get(ctx, args.NotificationID)
+	notification, err := n.DB.GetNotification(ctx, args.NotificationID)
 	if err != nil {
 		return ignoreGone(err)
 	}
@@ -187,19 +186,18 @@ func (n *Notifier) SendEmail(ctx context.Context, args EmailArgs) error {
 }
 
 //go:embed email.html
-var emailHTML string
+var files embed.FS
 
-var emailTemplate = template.Must(template.New("email").Parse(emailHTML))
+var emails = email.NewRenderer(files, "*.html")
 
 func (n *Notifier) send(ctx context.Context, notification *models.Notification, to string) error {
 	name := notification.Details.Name
 	title, text := words(notification.Kind, name)
-	var body bytes.Buffer
-	err := emailTemplate.Execute(&body, struct{ Title, Text, Name, Link string }{title, text, name, n.AppURL})
+	body, err := emails.Render("email.html", struct{ Title, Text, Name, Link string }{title, text, name, n.AppURL})
 	if err != nil {
 		return err
 	}
-	return n.Email.Send(ctx, email.Message{To: []string{to}, Subject: title, Body: body.String(), HTML: true})
+	return n.Email.Send(ctx, email.Message{To: []string{to}, Subject: title, Body: body, HTML: true})
 }
 
 func words(kind models.NotificationKind, name string) (title, text string) {

@@ -14,15 +14,7 @@ type ReportFilter struct {
 	Sandbox *bool
 }
 
-// ExportedPayment is a payment with what the provider says about its money.
-type ExportedPayment struct {
-	Intent
-
-	Money struct {
-		NetCents   *int64  `json:"net_received_amount_cents"`
-		ReleasedAt *string `json:"money_release_date"`
-	}
-}
+func (f ReportFilter) OnSandbox() bool { return f.Sandbox != nil && *f.Sandbox }
 
 // SellerReport is what a seller was paid in one currency.
 type SellerReport struct {
@@ -41,6 +33,13 @@ type SellerReport struct {
 	RefundedPayments int64 `json:"refunded_payments"`
 	DisputedPayments int64 `json:"disputed_payments"`
 	// The rates are parts of all paid payments, from 0 to 1.
-	RefundRate  float64 `json:"refund_rate"`
-	DisputeRate float64 `json:"dispute_rate"`
+	RefundRate  float64 `db:",optional" json:"refund_rate"`
+	DisputeRate float64 `db:",optional" json:"dispute_rate"`
+}
+
+// Derive works out the rates. There is always a payment: the row exists.
+func (r *SellerReport) Derive() {
+	paid := float64(r.Sales + r.Donations)
+	r.RefundRate = float64(r.RefundedPayments) / paid
+	r.DisputeRate = float64(r.DisputedPayments) / paid
 }

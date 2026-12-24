@@ -1,4 +1,7 @@
+-- @not_found ErrNotificationNotFound
+
 -- name: CreateNotification :one
+-- @optional
 -- No row when they were told already.
 INSERT INTO notifications (actor_id, kind, reference_id, details, occasion)
 VALUES (@actor_id, @kind, @reference_id, @details, @occasion)
@@ -35,6 +38,7 @@ JOIN org_members om ON om.organization_id = w.organization_id
 WHERE w.id = @wallet_id AND w.notify = 'admins' AND om.role IN ('owner', 'admin');
 
 -- name: SellerRefundRate :one
+-- @returns models.RefundRate
 -- The last 30 days of the seller who got a payment.
 SELECT i.seller_id, count(*) AS paid, count(*) FILTER (WHERE i.refunded_cents > 0) AS refunded
 FROM intents i

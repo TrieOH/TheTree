@@ -10,39 +10,35 @@ import (
 
 	"payssage/errs"
 	"payssage/models"
-	"payssage/ports"
-
-	"github.com/TrieOH/ts/kit/database"
-
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 func refSeller(id uuid.UUID) models.Seller {
 	expires := new(time.Now().Add(time.Hour))
 	//nolint:gosec // test fixture, not a real credential
 	creds, _ := json.Marshal(models.MercadoPagoCredentials{AccessToken: "TEST_SELLER_AT", ExpiresAt: expires})
-	return models.Seller{ID: id, Provider: "mercadopago", ProviderUserID: "555", Credentials: creds}
+	return models.Seller{ID: id, WalletID: uuid.NewV7(), Provider: "mercadopago", ProviderUserID: "555", Credentials: creds}
 }
 
-// newRefProvider is a Provider whose intents know intent by ID and none by
-// payment ID, like an intent saved before its charge answered, and whose
-// MercadoPago answers with the intent's payment.
-func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Seller) *Provider {
+// newRefProvider is a Provider with intent saved without its payment's ID,
+// like one whose charge never answered, and whose MercadoPago answers with the
+// intent's payment.
+func newRefProvider(t *testing.T, intent *models.Intent, seller models.Seller) *Provider {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
-	notFound := &database.NotFoundError{Named: errs.ErrIntentNotFound}
-
-	intents := mock.Mock[ports.IntentRepo](ctrl)
-	_ = mock.When(intents.GetByProviderTransactionID(mock.AnyContext(), mock.Any[string](), mock.Any[bool](), mock.Any[string]())).ThenReturn(nil, notFound)
-	stored := new(*intent)
-	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Equal(intent.ID))).ThenReturn(stored, nil)
-	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, notFound)
-
-	sellerRepo := mock.Mock[ports.SellerRepo](ctrl)
-	_ = mock.When(sellerRepo.ListActiveByProviderUserID(mock.AnyContext(), mock.Any[string](), mock.Any[models.AppKey](), mock.Equal("555"))).ThenReturn(sellers, nil)
+	db := newDB(t, &seller)
+	if intent.SellerID != seller.ID {
+		other := refSeller(intent.SellerID)
+		other.ProviderUserID = "556"
+		db.addSeller(&other)
+	}
+	data := intent.ProviderData
+	if data == nil {
+		data = json.RawMessage(`{}`)
+	}
+	db.exec(`INSERT INTO intents (id, wallet_id, seller_id, amount_cents, currency, provider, status, provider_data)
+		SELECT $1, wallet_id, id, 1000, 'BRL', $3, 'pending', $4 FROM sellers WHERE id = $2`, intent.ID, intent.SellerID, intent.Provider, data)
 
 	mp := newMP(t, ok(`{"id": 987, "status": "approved", "status_detail": "accredited", "external_reference": "`+intent.ID.String()+`"}`))
-	return newProvider(t, mp, deps{intents: intents, sellers: sellerRepo})
+	return newProvider(t, mp, db)
 }
 
 const refWebhook = `{"type": "payment", "action": "payment.updated", "user_id": 555, "data": {"id": "987"}}`

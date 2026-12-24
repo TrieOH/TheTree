@@ -1,4 +1,7 @@
+-- @not_found ErrWebhookEventNotFound
+
 -- name: CreateWebhookEvent :one
+-- @optional
 -- No row when the event was saved before.
 INSERT INTO webhook_events (wallet_id, intent_id, provider, external_id, event_type, status_detail, payload, sandbox)
 VALUES (@wallet_id, @intent_id, @provider, @external_id, @event_type, @status_detail, @payload, @sandbox)

@@ -12,15 +12,10 @@ import (
 	"payssage/errs"
 	"payssage/internal/apps"
 	"payssage/internal/authz"
-	"payssage/internal/features/collectors"
 	"payssage/internal/features/intents"
-	"payssage/internal/features/orgs"
-	"payssage/internal/features/sellers"
-	"payssage/internal/features/wallets"
 	"payssage/internal/seal"
 	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
@@ -30,7 +25,7 @@ import (
 
 // scriptedProvider is a payment provider whose answers the test writes.
 type scriptedProvider struct {
-	ports.Provider
+	apps.Provider
 
 	checkout func(ctx context.Context, intent *models.Intent) error
 }
@@ -47,7 +42,7 @@ func (p *scriptedProvider) Refresh(context.Context, *models.Intent) error {
 // wallet and its seller. ctx carries the wallet's owner.
 type payments struct {
 	ops      *intents.Operations
-	repo     *intents.Repo
+	db       *sqlc.DB
 	provider *scriptedProvider
 	ctx      context.Context //nolint:containedctx // the test's signed-in caller
 	walletID uuid.UUID
@@ -57,10 +52,9 @@ type payments struct {
 func newPayments(t *testing.T) *payments {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../../db/migrations")
-	q := sqlc.New(pool)
 	ownerID := uuid.NewV7()
 	p := &payments{
-		repo:     intents.NewRepo(q),
+		db:       sqlc.NewDB(pool),
 		provider: &scriptedProvider{},
 		ctx:      idx.WithIdentity(context.Background(), &idx.Identity{Sub: idx.Subject{ID: ownerID}}),
 	}
@@ -83,20 +77,15 @@ func newPayments(t *testing.T) *payments {
 	if err != nil {
 		t.Fatal(err)
 	}
-	collectorsRepo := collectors.NewRepo(q)
-	orgsRepo, walletsRepo := orgs.NewRepo(q), wallets.NewRepo(q)
 	p.ops = intents.New(intents.Deps{
-		Intents: p.repo,
-		Refunds: intents.NewRefundRepo(q),
-		Wallets: walletsRepo,
-		Sellers: sellers.NewRepo(q),
-		Authz:   authz.New(orgsRepo, walletsRepo),
-		Tx:      database.NewPGXTxRunner(pool),
-		Jobs:    noJobs{},
-		Vault:   vault,
+		DB:    p.db,
+		Authz: authz.New(p.db),
+		Tx:    database.NewPGXTxRunner(pool),
+		Jobs:  noJobs{},
+		Vault: vault,
 		Apps: &apps.Apps{
-			Collectors: collectorsRepo, Vault: vault,
-			Providers: map[string]func(models.ProviderApp) ports.Provider{apps.MercadoPago: func(models.ProviderApp) ports.Provider { return p.provider }},
+			DB: p.db, Vault: vault,
+			Providers: map[string]func(models.ProviderApp) apps.Provider{apps.MercadoPago: func(models.ProviderApp) apps.Provider { return p.provider }},
 		},
 	})
 	return p
@@ -109,7 +98,7 @@ func (noJobs) EnqueueAfter(context.Context, libjobs.Job, time.Duration) error { 
 
 func (p *payments) saved(t *testing.T, status models.IntentStatus, providerData string) *models.Intent {
 	t.Helper()
-	intent, err := p.repo.Create(p.ctx, models.Intent{
+	intent, err := p.db.CreateIntent(p.ctx, sqlc.CreateIntentParams{
 		ID: uuid.NewV7(), WalletID: p.walletID, SellerID: p.sellerID, AmountCents: 1000, Currency: "BRL",
 		Provider: "mercadopago", Status: status, ProviderData: json.RawMessage(providerData),
 	})
@@ -172,7 +161,7 @@ func TestCheckout_MarksARefusedIntentFailed(t *testing.T) {
 	if !errors.As(err, new(*errs.ProviderError)) {
 		t.Fatalf("err = %v, want the provider's", err)
 	}
-	got, err := p.repo.GetByID(p.ctx, id)
+	got, err := p.db.GetIntentByID(p.ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,11 +303,11 @@ func TestCheckout_WaitsForASimultaneousOne(t *testing.T) {
 	var first *models.Intent
 	second := make(chan *models.Intent, 1)
 	err := p.ops.Tx.WithinTx(p.ctx, func(ctx context.Context) error {
-		err := p.repo.LockExternalID(ctx, p.walletID, *req.ExternalID)
+		err := p.db.LockIntentExternalID(ctx, p.walletID.String()+":"+*req.ExternalID)
 		if err != nil {
 			return err
 		}
-		first, err = p.repo.Create(ctx, models.Intent{
+		first, err = p.db.CreateIntent(ctx, sqlc.CreateIntentParams{
 			ID: uuid.NewV7(), WalletID: p.walletID, SellerID: p.sellerID, AmountCents: req.AmountCents, Currency: req.Currency,
 			Provider: "mercadopago", Status: models.IntentStatusPending, ProviderData: json.RawMessage(`{}`), ExternalID: req.ExternalID,
 		})
@@ -353,11 +342,11 @@ func TestCheckout_WaitsForASimultaneousOne(t *testing.T) {
 func TestFailUncharged_KeepsARecordedPayment(t *testing.T) {
 	p := newPayments(t)
 	charged := p.saved(t, models.IntentStatusPending, `{"transaction_id":"42"}`)
-	err := p.repo.FailUncharged(p.ctx, charged.ID)
+	err := p.db.FailUnchargedIntent(p.ctx, charged.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := p.repo.GetByID(p.ctx, charged.ID)
+	got, err := p.db.GetIntentByID(p.ctx, charged.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

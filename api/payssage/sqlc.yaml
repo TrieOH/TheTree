@@ -2,7 +2,7 @@ version: "2"
 
 # `ts gen` runs sqlc with this file when the Backend has db/.
 
-# Only the types where sqlc's default isn't what the repos want. Everything
+# Only the types where sqlc's default isn't what the models want. Everything
 # else (text, varchar, bool, int8, ...) already maps to the plain Go type,
 # and a nullable column to a pointer, through emit_pointers_for_null_types.
 overrides:
@@ -16,6 +16,21 @@ overrides:
       - { db_type: "timestamptz", nullable: true, go_type: { import: "time", type: "Time", pointer: true } }
       - { db_type: "jsonb", nullable: false, go_type: { import: "encoding/json", type: "RawMessage" } }
       - { db_type: "jsonb", nullable: true, go_type: { import: "encoding/json", type: "RawMessage", pointer: true } }
+      - { column: "audit_log.action", go_type: { import: "payssage/models", type: "AuditAction" } }
+      - { column: "audit_log.actor_kind", go_type: { import: "payssage/models", type: "AuditActorKind" } }
+      - { column: "disputes.status", go_type: { import: "payssage/models", type: "DisputeStatus" } }
+      - { column: "intents.checkout", go_type: { import: "payssage/models", type: "Checkout", pointer: true } }
+      - { column: "intents.method", go_type: { import: "payssage/models", type: "PaymentMethod", pointer: true } }
+      - { column: "intents.status", go_type: { import: "payssage/models", type: "IntentStatus" } }
+      - { column: "intents.status_detail", go_type: { import: "payssage/models", type: "IntentStatusDetail", pointer: true } }
+      - { column: "invitations.role", go_type: { import: "payssage/models", type: "OrganizationRole" } }
+      - { column: "notifications.details", go_type: { import: "payssage/models", type: "NotificationDetails" } }
+      - { column: "notifications.kind", go_type: { import: "payssage/models", type: "NotificationKind" } }
+      - { column: "oauth_states.flow", go_type: { import: "payssage/models", type: "OAuthFlow" } }
+      - { column: "org_members.role", go_type: { import: "payssage/models", type: "OrganizationRole" } }
+      - { column: "refunds.status", go_type: { import: "payssage/models", type: "RefundStatus" } }
+      - { column: "seller_connections.methods", go_type: { import: "payssage/models", type: "PaymentMethod", slice: true } }
+      - { column: "webhook_deliveries.status", go_type: { import: "payssage/models", type: "WebhookDeliveryStatus" } }
 
 sql:
   - engine: "postgresql"
@@ -28,3 +43,12 @@ sql:
         emit_json_tags: true
         emit_pointers_for_null_types: true
         out: "internal/sqlc"
+    # DB: the same queries with named errors and models, joining the context's
+    # transaction (ts help queries).
+    codegen:
+      - { plugin: "ts-db", out: "internal/sqlc" }
+
+plugins:
+  - name: "ts-db"
+    process: { cmd: "ts" }
+    env: ["PATH"]

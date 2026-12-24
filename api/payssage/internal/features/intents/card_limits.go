@@ -33,11 +33,11 @@ func (o *Operations) checkCardLimit(ctx context.Context, wallet *models.Wallet, 
 		return nil
 	}
 	// Counted one at a time per wallet, so sending many at once doesn't help.
-	err := o.Intents.LockExternalID(ctx, wallet.ID, "card attempts")
+	err := o.DB.LockIntentExternalID(ctx, orderKey(wallet.ID, "card attempts"))
 	if err != nil {
 		return err
 	}
-	refused, err := o.Intents.CountRefusedCards(ctx, fingerprints)
+	refused, err := o.DB.CountRefusedCards(ctx, fingerprints)
 	if err != nil {
 		return err
 	}

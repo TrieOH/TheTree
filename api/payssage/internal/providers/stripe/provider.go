@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"payssage/errs"
+	"payssage/internal/apps"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 
@@ -28,7 +30,7 @@ const Name = "stripe"
 // answer in another shape.
 const apiVersion = "2024-06-20"
 
-var _ ports.Provider = (*Provider)(nil)
+var _ apps.Provider = (*Provider)(nil)
 
 // Settings are Stripe's addresses, and ours for a browser to come back to.
 type Settings struct {
@@ -45,13 +47,12 @@ type Provider struct {
 	Settings
 
 	app        models.ProviderApp
-	intents    ports.IntentRepo
-	sellers    ports.SellerRepo
+	db         *sqlc.DB
 	httpClient *resty.Client
 }
 
-func NewProvider(settings Settings, app models.ProviderApp, intents ports.IntentRepo, sellers ports.SellerRepo, httpClient *resty.Client) *Provider {
-	return &Provider{Settings: settings, app: app, intents: intents, sellers: sellers, httpClient: httpClient}
+func NewProvider(settings Settings, app models.ProviderApp, db *sqlc.DB, httpClient *resty.Client) *Provider {
+	return &Provider{Settings: settings, app: app, db: db, httpClient: httpClient}
 }
 
 const (
@@ -155,4 +156,9 @@ func (*Provider) Capabilities() models.ProviderCapabilities {
 		Provider: Name, Methods: []models.PaymentMethod{models.PaymentMethodPix, models.PaymentMethodCard},
 		PartialRefunds: true, CanKeepCutOnRefund: true, SellerSignsUp: true,
 	}
+}
+
+// seller is the one a payment goes to, as this app sees them.
+func (p *Provider) seller(ctx context.Context, id uuid.UUID) (*models.Seller, error) {
+	return p.db.GetSeller(ctx, sqlc.GetSellerParams{ID: id, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID})
 }

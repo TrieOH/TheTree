@@ -20,8 +20,8 @@ import (
 	"uuid"
 
 	"payssage/internal/authz"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -48,8 +48,8 @@ type Event struct {
 
 // Log writes entries. A nil one records nothing, for tests of something else.
 type Log struct {
-	Entries ports.AuditRepo
-	Jobs    libjobs.Enqueuer
+	DB   *sqlc.DB
+	Jobs libjobs.Enqueuer
 }
 
 // Record writes an entry in the transaction ctx carries. The caller returns
@@ -61,7 +61,7 @@ func (l *Log) Record(ctx context.Context, event Event) error {
 	if ctx.Value(database.TxKeyValue) == nil {
 		return errors.New("audit: " + string(event.Action) + " recorded outside a transaction")
 	}
-	err := l.Entries.Append(ctx, entryOf(ctx, event))
+	err := l.write(ctx, entryOf(ctx, event))
 	if err != nil {
 		return errors.New("record " + string(event.Action) + ": " + err.Error())
 	}
@@ -91,7 +91,7 @@ func (l *Log) Observe(ctx context.Context, event Event) {
 	ctx = context.WithoutCancel(database.WithoutTx(ctx))
 	quick, cancel := context.WithTimeout(ctx, observeTimeout)
 	defer cancel()
-	err := l.Entries.Append(quick, entry)
+	err := l.write(quick, entry)
 	if err == nil {
 		return
 	}
@@ -110,15 +110,21 @@ type AppendArgs struct {
 func (AppendArgs) Kind() string { return "audit.append" }
 
 func (l *Log) Append(ctx context.Context, args AppendArgs) error {
-	return l.Entries.Append(ctx, args.Entry)
+	return l.write(ctx, args.Entry)
 }
 
-type CleanupArgs struct{}
+func (l *Log) write(ctx context.Context, e models.AuditEntry) error {
+	return l.DB.AppendAuditEntry(ctx, sqlc.AppendAuditEntryParams{
+		ID: e.ID, OccurredAt: e.OccurredAt, Action: e.Action, Important: e.Important, Failed: e.Failed,
+		ActorKind: e.ActorKind, ActorID: e.ActorID, KeyName: e.KeyName, ClaimedUser: e.ClaimedUser, Ip: e.IP,
+		TargetID: e.TargetID, WalletID: e.WalletID, OrganizationID: e.OrganizationID, Before: e.Before, After: e.After,
+	})
+}
 
-func (CleanupArgs) Kind() string { return "audit.cleanup" }
+const CleanupJob = "audit.cleanup"
 
-func (l *Log) Cleanup(ctx context.Context, _ CleanupArgs) error {
-	return l.Entries.DeleteExpired(ctx)
+func (l *Log) Cleanup(ctx context.Context) error {
+	return l.DB.DeleteExpiredAuditEntries(ctx)
 }
 
 func entryOf(ctx context.Context, event Event) models.AuditEntry {

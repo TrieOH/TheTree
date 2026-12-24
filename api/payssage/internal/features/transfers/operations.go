@@ -7,11 +7,12 @@ import (
 	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/notify"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"time"
 	"uuid"
 
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 )
@@ -19,13 +20,11 @@ import (
 const offerTTL = 7 * 24 * time.Hour
 
 type Deps struct {
-	Transfers ports.TransferRepo
-	Orgs      ports.OrganizationRepo
-	Wallets   ports.WalletRepo
-	Authz     *authz.Service
-	Jobs      libjobs.Enqueuer
-	Tx        database.TxRunner
-	Audit     *audit.Log
+	DB    *sqlc.DB
+	Authz *authz.Service
+	Jobs  libjobs.Enqueuer
+	Tx    database.TxRunner
+	Audit *audit.Log
 }
 
 type Operations struct{ Deps }
@@ -38,7 +37,7 @@ func (o *Operations) OfferOrganization(ctx context.Context, organizationID, memb
 	if err != nil {
 		return nil, err
 	}
-	org, err := o.Orgs.GetByID(ctx, organizationID)
+	org, err := o.DB.GetOrganizationByID(ctx, organizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +59,7 @@ func (o *Operations) OfferWallet(ctx context.Context, walletID uuid.UUID, organi
 	if err != nil {
 		return nil, err
 	}
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +88,7 @@ func (o *Operations) OfferWallet(ctx context.Context, walletID uuid.UUID, organi
 }
 
 func (o *Operations) isMember(ctx context.Context, actorID, organizationID uuid.UUID) error {
-	_, err := o.Orgs.GetMember(ctx, actorID, organizationID)
+	_, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{MemberID: actorID, OrganizationID: organizationID})
 	if errors.Is(err, database.ErrNotFound) {
 		return errs.ErrNotOrgMember
 	}
@@ -102,7 +101,7 @@ func (o *Operations) admins(ctx context.Context, organizationID uuid.UUID) (admi
 	if err != nil {
 		return nil, err
 	}
-	members, err := o.Orgs.ListMembers(ctx, organizationID)
+	members, err := o.DB.ListOrganizationMembers(ctx, organizationID)
 	for _, member := range members {
 		if member.Role.Rank() >= models.OrganizationRoleAdmin.Rank() {
 			admins = append(admins, member.MemberID)
@@ -115,10 +114,18 @@ func (o *Operations) offer(ctx context.Context, event audit.Event, offered model
 	offered.ExpiresAt = time.Now().Add(offerTTL)
 	var transfer *models.Transfer
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err := o.Transfers.Create(ctx, offered)
+		err := o.DB.ExpireTransfers(ctx) // so an old offer doesn't keep a new one out
 		if err != nil {
 			return err
 		}
+		created, err := o.DB.CreateTransfer(ctx, sqlc.CreateTransferParams{
+			OrganizationID: offered.OrganizationID, WalletID: offered.WalletID, ToActorID: offered.ToActorID, ToOrganizationID: offered.ToOrganizationID,
+			OfferedBy: offered.OfferedBy, ExpiresAt: offered.ExpiresAt,
+		})
+		if err != nil {
+			return err
+		}
+		created.Name = offered.Name
 		transfer = created
 		return o.Audit.Record(ctx, event)
 	})
@@ -139,31 +146,23 @@ func (o *Operations) tell(ctx context.Context, person uuid.UUID, about models.No
 	})
 }
 
-func (o *Operations) ListMyTransfers(ctx context.Context) ([]models.Transfer, error) {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.Transfers.ListOpen(ctx, ident.Sub.ID)
+func (o *Operations) ListMyTransfers(ctx context.Context, caller *idx.Identity) ([]models.Transfer, error) {
+	return o.DB.ListTransfers(ctx, &caller.Sub.ID)
 }
 
-func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID) error {
-	ident, err := o.Authz.Person(ctx)
+func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, transferID uuid.UUID) error {
+	transfer, err := o.DB.GetOpenTransfer(ctx, transferID)
 	if err != nil {
 		return err
 	}
-	transfer, err := o.Transfers.GetOpen(ctx, transferID)
-	if err != nil {
-		return err
-	}
-	if !o.receives(ctx, transfer, ident.Sub.ID) {
+	if !o.receives(ctx, transfer, caller.Sub.ID) {
 		return errs.ErrTransferNotFound
 	}
-	event := audit.Event{After: audit.Fields{"from": transfer.OfferedBy, "to": ident.Sub.ID}}
+	event := audit.Event{After: audit.Fields{"from": transfer.OfferedBy, "to": caller.Sub.ID}}
 	if transfer.OrganizationID != nil {
 		event.Action, event.OrganizationID, event.Target = models.AuditOrganizationTransferred, transfer.OrganizationID, transfer.OrganizationID
 		// They may have left since.
-		err = o.isMember(ctx, ident.Sub.ID, *transfer.OrganizationID)
+		err = o.isMember(ctx, caller.Sub.ID, *transfer.OrganizationID)
 	} else {
 		event.Action, event.WalletID, event.Target = models.AuditWalletTransferred, transfer.WalletID, transfer.WalletID
 		// The organization it leaves sees that it left. The one it goes to
@@ -174,14 +173,16 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID) e
 		return err
 	}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Transfers.Answer(ctx, transferID, models.TransferAccepted)
+		err := o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
 		if err != nil {
 			return err
 		}
 		if transfer.OrganizationID != nil {
-			err = o.Orgs.HandOver(ctx, *transfer.OrganizationID, transfer.OfferedBy, ident.Sub.ID)
+			err = o.DB.HandOverOrganization(ctx, sqlc.HandOverOrganizationParams{ID: *transfer.OrganizationID, OldOwner: transfer.OfferedBy, NewOwner: caller.Sub.ID})
 		} else {
-			err = o.Wallets.HandOver(ctx, *transfer.WalletID, transfer.OfferedBy, transfer.ToActorID, transfer.ToOrganizationID)
+			err = o.DB.HandOverWallet(ctx, sqlc.HandOverWalletParams{
+				ID: *transfer.WalletID, OfferedBy: transfer.OfferedBy, ToActor: transfer.ToActorID, ToOrganization: transfer.ToOrganizationID,
+			})
 		}
 		if err != nil {
 			return err
@@ -200,7 +201,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, transferID uuid.UUID) e
 }
 
 func (o *Operations) leaving(ctx context.Context, walletID uuid.UUID) (*uuid.UUID, error) {
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -217,20 +218,16 @@ func (o *Operations) receives(ctx context.Context, transfer *models.Transfer, ca
 }
 
 // EndTransfer is the one who offered taking it back, or the other saying no.
-func (o *Operations) EndTransfer(ctx context.Context, transferID uuid.UUID) error {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return err
-	}
-	transfer, err := o.Transfers.GetOpen(ctx, transferID)
+func (o *Operations) EndTransfer(ctx context.Context, caller *idx.Identity, transferID uuid.UUID) error {
+	transfer, err := o.DB.GetOpenTransfer(ctx, transferID)
 	if err != nil {
 		return err
 	}
 	switch {
-	case ident.Sub.ID == transfer.OfferedBy:
-		return o.Transfers.Answer(ctx, transferID, models.TransferCancelled)
-	case o.receives(ctx, transfer, ident.Sub.ID):
-		return o.Transfers.Answer(ctx, transferID, models.TransferDeclined)
+	case caller.Sub.ID == transfer.OfferedBy:
+		return o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferCancelled})
+	case o.receives(ctx, transfer, caller.Sub.ID):
+		return o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferDeclined})
 	}
 	return errs.ErrTransferNotFound
 }

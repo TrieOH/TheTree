@@ -12,8 +12,8 @@ import (
 	"payssage/internal/authz"
 	"payssage/internal/events"
 	"payssage/internal/seal"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"time"
 	"uuid"
 
@@ -23,11 +23,7 @@ import (
 )
 
 type Deps struct {
-	Intents  ports.IntentRepo
-	Refunds  ports.RefundRepo
-	Groups   ports.GroupRepo
-	Wallets  ports.WalletRepo
-	Sellers  ports.SellerRepo
+	DB       *sqlc.DB
 	Authz    *authz.Service
 	Audit    *audit.Log
 	Apps     *apps.Apps
@@ -43,7 +39,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
-	intent, err := o.Intents.GetByID(ctx, intentID)
+	intent, err := o.DB.GetIntentByID(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +89,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 
 // provider is the app the payment was made through, whatever the wallet uses
 // now.
-func (o *Operations) provider(ctx context.Context, intent *models.Intent) (ports.PaymentAbstractionLayer, error) { //nolint:ireturn // the registry's
+func (o *Operations) provider(ctx context.Context, intent *models.Intent) (apps.Provider, error) { //nolint:ireturn // the registry's
 	app, err := o.Apps.ForPayment(ctx, intent)
 	if err != nil {
 		return nil, err
@@ -106,29 +102,11 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 	if err != nil {
 		return nil, err
 	}
-	var metadata json.RawMessage
-	if req.Metadata != nil {
-		metadata, err = json.Marshal(req.Metadata)
-		if err != nil {
-			return nil, errs.ErrInvalidMetadata
-		}
+	metadata, err := metadataOf(req.Metadata)
+	if err != nil {
+		return nil, err
 	}
-	return o.checkout(ctx, models.CreateIntentInput{
-		WalletID:    req.WalletID,
-		SellerID:    req.SellerID,
-		Currency:    req.Currency,
-		AmountCents: req.AmountCents,
-		Charge:      charge,
-		Metadata:    &metadata,
-		ExpiresAt:   req.ExpiresAt,
-		Donation:    req.Donation != nil && *req.Donation,
-		ExternalID:  req.ExternalID,
-		Group:       req.Group,
-	})
-}
-
-func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
-	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
+	wallet, err := o.DB.GetWalletByID(ctx, req.WalletID)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +120,8 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, err
 	}
 	feeBps := wallet.FeeBps
-	if payload.Donation {
+	donation := req.Donation != nil && *req.Donation
+	if donation {
 		if !wallet.DonationsAllowed {
 			return nil, errs.ErrDonationsOff
 		}
@@ -151,7 +130,71 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	if !own && feeBps > 0 {
 		return nil, errs.ErrFeeNeedsCollector
 	}
-	seller, err := o.Sellers.GetByID(ctx, payload.SellerID, app.AppKey)
+	seller, err := o.sellerFor(ctx, wallet, app, req.SellerID, charge.Method)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := o.Apps.Provider(app)
+	if err != nil {
+		return nil, err
+	}
+
+	expiresAt, err := deadline(wallet, req.ExpiresAt, charge.Method)
+	if err != nil {
+		return nil, err
+	}
+
+	intent, reused, err := o.openIntent(ctx, wallet, req.Group, models.Intent{
+		ID:           uuid.NewV7(),
+		WalletID:     wallet.ID,
+		SellerID:     seller.ID,
+		CollectorID:  app.CollectorID,
+		AmountCents:  req.AmountCents,
+		Currency:     req.Currency,
+		Sandbox:      wallet.Sandbox,
+		Provider:     seller.Provider,
+		Status:       models.IntentStatusPending,
+		ProviderData: json.RawMessage(`{}`), // the column is NOT NULL
+		Metadata:     metadata,
+		ExternalID:   req.ExternalID,
+		Donation:     donation,
+		FeeBps:       &feeBps,
+		FeeCents:     feeCents(req.AmountCents, feeBps),
+		ExpiresAt:    expiresAt,
+		Method:       &charge.Method,
+	}, charge)
+	if err != nil {
+		return nil, err
+	}
+	if reused && (!awaitsProvider(intent) || intent.Expired(time.Now())) {
+		return intent, nil
+	}
+	if !reused {
+		// Before charging, so a lost answer is looked for even if Payssage
+		// stops right here.
+		o.checkLater(ctx, intent, nextCheck(intent))
+	}
+
+	charged, err := o.charge(ctx, provider, intent, charge, reused)
+	o.auditCharge(ctx, intent, reused, err)
+	return charged, err
+}
+
+func metadataOf(metadata *map[string]any) (*json.RawMessage, error) {
+	var raw json.RawMessage
+	if metadata != nil {
+		var err error
+		raw, err = json.Marshal(metadata)
+		if err != nil {
+			return nil, errs.ErrInvalidMetadata
+		}
+	}
+	return &raw, nil
+}
+
+// sellerFor is a wallet's seller, when they can take a new payment.
+func (o *Operations) sellerFor(ctx context.Context, wallet *models.Wallet, app models.ProviderApp, sellerID uuid.UUID, method models.PaymentMethod) (*models.Seller, error) {
+	seller, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil {
 		return nil, err
 	}
@@ -166,53 +209,10 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	if seller.Paused {
 		return nil, &errs.SellerPausedError{SellerID: seller.ID}
 	}
-	if !seller.Takes(payload.Charge.Method) {
-		return nil, &errs.MethodNotAvailableError{SellerID: seller.ID, Method: string(payload.Charge.Method)}
+	if !seller.Takes(method) {
+		return nil, &errs.MethodNotAvailableError{SellerID: seller.ID, Method: string(method)}
 	}
-	provider, err := o.Apps.Provider(app)
-	if err != nil {
-		return nil, err
-	}
-
-	expiresAt, err := deadline(wallet, payload)
-	if err != nil {
-		return nil, err
-	}
-
-	intent, reused, err := o.openIntent(ctx, wallet, payload.Group, models.Intent{
-		ID:           uuid.NewV7(),
-		WalletID:     wallet.ID,
-		SellerID:     seller.ID,
-		CollectorID:  app.CollectorID,
-		AmountCents:  payload.AmountCents,
-		Currency:     payload.Currency,
-		Sandbox:      wallet.Sandbox,
-		Provider:     seller.Provider,
-		Status:       models.IntentStatusPending,
-		ProviderData: json.RawMessage(`{}`), // the column is NOT NULL
-		Metadata:     payload.Metadata,
-		ExternalID:   payload.ExternalID,
-		Donation:     payload.Donation,
-		FeeBps:       &feeBps,
-		FeeCents:     feeCents(payload.AmountCents, feeBps),
-		ExpiresAt:    expiresAt,
-		Method:       &payload.Charge.Method,
-	}, payload.Charge)
-	if err != nil {
-		return nil, err
-	}
-	if reused && (!awaitsProvider(intent) || intent.Expired(time.Now())) {
-		return intent, nil
-	}
-	if !reused {
-		// Before charging, so a lost answer is looked for even if Payssage
-		// stops right here.
-		o.checkLater(ctx, intent, nextCheck(intent))
-	}
-
-	charged, err := o.charge(ctx, provider, intent, payload.Charge, reused)
-	o.auditCharge(ctx, intent, reused, err)
-	return charged, err
+	return seller, nil
 }
 
 func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reused bool, err error) {
@@ -227,7 +227,7 @@ func (o *Operations) auditCharge(ctx context.Context, intent *models.Intent, reu
 }
 
 // charge makes the payment of a saved intent at the provider.
-func (o *Operations) charge(ctx context.Context, provider ports.PaymentAbstractionLayer, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
+func (o *Operations) charge(ctx context.Context, provider apps.Provider, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
 	err := provider.Checkout(ctx, intent, charge)
 	if unknownOutcome(err) {
 		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.TransactionID() != "" })
@@ -241,7 +241,7 @@ func (o *Operations) charge(ctx context.Context, provider ports.PaymentAbstracti
 		return nil, err
 	}
 
-	updated, err := o.Intents.Update(ctx, *intent)
+	updated, err := o.save(ctx, intent)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "checkout charged but intent update failed",
 			slog.String("provider", intent.Provider),
@@ -279,30 +279,30 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 			return nil, err
 		}
 		if group != nil {
-			err = o.Groups.Save(ctx, wallet.ID, *group)
+			err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: wallet.ID, ID: group.ID, Label: group.Label})
 			if err != nil {
 				return nil, err
 			}
 			intent.GroupID = &group.ID
 		}
-		created, err := o.Intents.Create(ctx, intent)
+		created, err := o.create(ctx, &intent)
 		if err != nil {
 			return nil, err
 		}
 		// Saving it waited for a deletion of the wallet to finish, if there
 		// was one, so this sees it.
-		deleted, err := o.Wallets.IsDeleted(ctx, wallet.ID)
+		deleted, err := o.DB.IsWalletDeleted(ctx, wallet.ID)
 		if err != nil {
 			return nil, err
 		}
 		if deleted {
 			return nil, errs.ErrWalletDeleted
 		}
-		err = o.Intents.SaveCardAttempt(ctx, created.ID, fingerprints)
+		err = o.DB.SaveCardAttempt(ctx, sqlc.SaveCardAttemptParams{IntentID: created.ID, Fingerprints: fingerprints})
 		if err != nil {
 			return nil, err
 		}
-		return created, o.Refunds.CreateItems(ctx, created.ID, charge.Items)
+		return created, o.saveItems(ctx, created.ID, charge.Items)
 	}
 	var opened *models.Intent
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -310,11 +310,11 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 			opened, err = create(ctx)
 			return err
 		}
-		err := o.Intents.LockExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		err := o.DB.LockIntentExternalID(ctx, orderKey(intent.WalletID, *intent.ExternalID))
 		if err != nil {
 			return err
 		}
-		opened, err = o.Intents.GetByExternalID(ctx, intent.WalletID, intent.Sandbox, *intent.ExternalID)
+		opened, err = o.DB.GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: intent.WalletID, Sandbox: intent.Sandbox, ExternalID: *intent.ExternalID})
 		switch {
 		case errors.Is(err, database.ErrNotFound):
 		case err != nil:
@@ -334,6 +334,39 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 	return opened, reused, nil
 }
 
+func (o *Operations) saveItems(ctx context.Context, intentID uuid.UUID, items []models.Item) error {
+	for _, item := range items {
+		err := o.DB.CreateIntentItem(ctx, sqlc.CreateIntentItemParams{
+			IntentID: intentID, ItemID: item.ItemID, Name: item.Name, Quantity: item.Quantity, UnitPriceCents: item.UnitPriceCents,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (o *Operations) create(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
+	return o.DB.CreateIntent(ctx, sqlc.CreateIntentParams{
+		ID: intent.ID, WalletID: intent.WalletID, SellerID: intent.SellerID, CollectorID: intent.CollectorID, AmountCents: intent.AmountCents,
+		Currency: intent.Currency, Sandbox: intent.Sandbox, Provider: intent.Provider, Status: intent.Status, StatusDetail: intent.StatusDetail,
+		ProviderData: intent.ProviderData, Metadata: intent.Metadata, ExternalID: intent.ExternalID, GroupID: intent.GroupID, FeeBps: intent.FeeBps,
+		FeeCents: intent.FeeCents, ExpiresAt: intent.ExpiresAt, Method: intent.Method, Donation: intent.Donation,
+	})
+}
+
+// save writes what the provider changed on a payment.
+func (o *Operations) save(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
+	return o.DB.UpdateIntent(ctx, sqlc.UpdateIntentParams{
+		ID: intent.ID, Status: intent.Status, StatusDetail: intent.StatusDetail, ProviderData: intent.ProviderData,
+		FeeReceivedCents: intent.FeeReceivedCents, FeeRefundedCents: intent.FeeRefundedCents, PaidAt: intent.PaidAt,
+		Checkout: &models.Checkout{Pix: intent.Pix, NextAction: intent.NextAction},
+	})
+}
+
+// orderKey names an order's lock, inside its wallet.
+func orderKey(walletID uuid.UUID, orderID string) string { return walletID.String() + ":" + orderID }
+
 // awaitsProvider reports whether a saved intent has no payment on record: its
 // checkout is still running, or its answer was lost. Charging it again is
 // safe, because the provider's idempotency key is the intent's id: a payment
@@ -349,7 +382,7 @@ func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, ca
 	if unknownOutcome(cause) {
 		return
 	}
-	err := o.Intents.FailUncharged(context.WithoutCancel(ctx), intent.ID)
+	err := o.DB.FailUnchargedIntent(context.WithoutCancel(ctx), intent.ID)
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error marking intent failed",
 			slog.String("intent_id", intent.ID.String()),
@@ -359,7 +392,7 @@ func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, ca
 }
 
 func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
-	intent, err := o.Intents.GetByID(ctx, intentID)
+	intent, err := o.DB.GetIntentByID(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +405,7 @@ func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models
 }
 
 func (o *Operations) withItems(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
-	items, err := o.Refunds.ListItems(ctx, intent.ID)
+	items, err := o.DB.ListIntentItems(ctx, intent.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -380,72 +413,37 @@ func (o *Operations) withItems(ctx context.Context, intent *models.Intent) (*mod
 	return intent, nil
 }
 
+// HardCreateIntent saves a payment as it is, for tests of an app.
 func (o *Operations) HardCreateIntent(ctx context.Context, req models.HardCreateIntentRequest) (*models.Intent, error) {
 	providerData, err := json.Marshal(req.ProviderData)
 	if err != nil {
 		return nil, errs.ErrInvalidProviderData
 	}
-	var metadata json.RawMessage
-	if req.Metadata != nil {
-		metadata, err = json.Marshal(req.Metadata)
-		if err != nil {
-			return nil, errs.ErrInvalidMetadata
-		}
+	metadata, err := metadataOf(req.Metadata)
+	if err != nil {
+		return nil, err
 	}
-	sandbox := false
-	if req.Sandbox != nil {
-		sandbox = *req.Sandbox
-	}
-	return o.HardCreate(ctx, models.HardCreateIntentInput{
-		WalletID:     req.WalletID,
-		SellerID:     req.SellerID,
-		CollectorID:  req.CollectorID,
-		AmountCents:  req.AmountCents,
-		Currency:     req.Currency,
-		Sandbox:      sandbox,
-		Provider:     req.Provider,
-		Status:       req.Status,
-		ProviderData: providerData,
-		Metadata:     &metadata,
-		ExternalID:   req.ExternalID,
-		Group:        req.Group,
-	})
-}
-
-func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntentInput) (*models.Intent, error) {
 	if !o.TestMode {
 		return nil, errs.ErrTestModeOnly
 	}
-	_, err := o.Authz.Wallet(ctx, req.WalletID, models.OrganizationRoleAdmin)
+	_, err = o.Authz.Wallet(ctx, req.WalletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	id := uuid.NewV7()
-
 	intent := &models.Intent{
-		ID:           id,
-		WalletID:     req.WalletID,
-		SellerID:     req.SellerID,
-		CollectorID:  req.CollectorID,
-		AmountCents:  req.AmountCents,
-		Currency:     req.Currency,
-		Sandbox:      req.Sandbox,
-		Provider:     req.Provider,
-		Status:       req.Status,
-		ProviderData: req.ProviderData,
-		Metadata:     req.Metadata,
-		ExternalID:   req.ExternalID,
+		ID: uuid.NewV7(), WalletID: req.WalletID, SellerID: req.SellerID, CollectorID: req.CollectorID, AmountCents: req.AmountCents,
+		Currency: req.Currency, Sandbox: req.Sandbox != nil && *req.Sandbox, Provider: req.Provider, Status: req.Status,
+		ProviderData: providerData, Metadata: metadata, ExternalID: req.ExternalID,
 	}
 	if req.Group != nil {
-		err = o.Groups.Save(ctx, req.WalletID, *req.Group)
+		err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: req.WalletID, ID: req.Group.ID, Label: req.Group.Label})
 		if err != nil {
 			return nil, err
 		}
 		intent.GroupID = &req.Group.ID
 	}
-
-	return o.Intents.Create(ctx, *intent)
+	return o.create(ctx, intent)
 }
 
 // TestmodeRefundIntent simulates a confirmed refund without contacting a
@@ -455,7 +453,7 @@ func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUI
 	if !o.TestMode {
 		return nil, errs.ErrTestModeOnly
 	}
-	intent, err := o.Intents.GetByID(ctx, intentID)
+	intent, err := o.DB.GetIntentByID(ctx, intentID)
 	if err != nil {
 		return nil, err
 	}
@@ -484,5 +482,5 @@ func (o *Operations) TestmodeRefundIntent(ctx context.Context, intentID uuid.UUI
 	intent.ProviderData = raw
 	intent.Status = models.IntentStatusRefunded
 
-	return o.Intents.Update(ctx, *intent)
+	return o.save(ctx, intent)
 }

@@ -8,8 +8,8 @@ import (
 	"payssage/errs"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -17,7 +17,7 @@ import (
 )
 
 type Deps struct {
-	Keys  ports.WalletKeyRepo
+	DB    *sqlc.DB
 	Authz *authz.Service
 	Tx    database.TxRunner
 	Audit *audit.Log
@@ -43,7 +43,7 @@ func (o *Operations) CreateWalletKey(ctx context.Context, walletID uuid.UUID, na
 	event := audit.Event{Action: models.AuditKeyCreated, WalletID: &walletID, After: audit.Fields{"name": name, "can_refund": refunds}}
 	var key *models.WalletKey
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		key, err = o.Keys.Create(ctx, models.WalletKey{
+		key, err = o.DB.CreateWalletKey(ctx, sqlc.CreateWalletKeyParams{
 			WalletID: walletID, Name: name, Prefix: generated.DisplayPrefix, Hash: generated.Hash, CanRefund: refunds, CreatedBy: ident.Sub.ID,
 		})
 		if err != nil {
@@ -64,7 +64,7 @@ func (o *Operations) ListWalletKeys(ctx context.Context, walletID uuid.UUID) ([]
 	if err != nil {
 		return nil, err
 	}
-	return o.Keys.List(ctx, walletID)
+	return o.DB.ListWalletKeys(ctx, walletID)
 }
 
 func (o *Operations) UpdateWalletKey(ctx context.Context, walletID, keyID uuid.UUID, canRefund bool) (*models.WalletKey, error) {
@@ -75,7 +75,7 @@ func (o *Operations) UpdateWalletKey(ctx context.Context, walletID, keyID uuid.U
 	event := audit.Event{Action: models.AuditKeyChanged, WalletID: &walletID, Target: &keyID, After: audit.Fields{"can_refund": canRefund}}
 	var key *models.WalletKey
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		key, err = o.Keys.SetRefunds(ctx, walletID, keyID, canRefund)
+		key, err = o.DB.SetWalletKeyRefunds(ctx, sqlc.SetWalletKeyRefundsParams{WalletID: walletID, ID: keyID, CanRefund: canRefund})
 		if err != nil {
 			return err
 		}
@@ -92,7 +92,7 @@ func (o *Operations) RevokeWalletKey(ctx context.Context, walletID, keyID uuid.U
 	}
 	event := audit.Event{Action: models.AuditKeyRevoked, WalletID: &walletID, Target: &keyID}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		_, err := o.Keys.Revoke(ctx, walletID, keyID)
+		err := o.DB.RevokeWalletKey(ctx, sqlc.RevokeWalletKeyParams{WalletID: walletID, ID: keyID})
 		if err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func (o *Operations) Authenticate(ctx context.Context, raw string) (*models.Wall
 	if err != nil {
 		return nil, errs.ErrInvalidWalletKey
 	}
-	key, err := o.Keys.GetActive(ctx, parsed.DisplayPrefix)
+	key, err := o.DB.GetActiveWalletKey(ctx, parsed.DisplayPrefix)
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, errs.ErrInvalidWalletKey
 	}
@@ -119,7 +119,7 @@ func (o *Operations) Authenticate(ctx context.Context, raw string) (*models.Wall
 	if !apikeys.VerifyAPIKey(raw, key.Hash, o.Secret) {
 		return nil, errs.ErrInvalidWalletKey
 	}
-	err = o.Keys.Touch(ctx, key.ID)
+	err = o.DB.TouchWalletKey(ctx, key.ID)
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "wallet key use not recorded", slog.String("key_id", key.ID.String()), telemetry.Err(err))
 	}

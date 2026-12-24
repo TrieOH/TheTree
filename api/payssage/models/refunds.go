@@ -29,10 +29,13 @@ type Refund struct {
 	RequestedByID    string       `json:"requested_by_id"`
 	IdempotencyKey   *string      `json:"-"`
 	ProviderRefundID *string      `json:"provider_refund_id"`
-	Items            []RefundItem `json:"items"`
+	Items            []RefundItem `db:",optional"            json:"items"`
 	CreatedAt        time.Time    `json:"created_at"`
 	UpdatedAt        time.Time    `json:"updated_at"`
 }
+
+// Derive makes a refund of no particular items say so with an empty list.
+func (r *Refund) Derive() { r.Items = []RefundItem{} }
 
 type RefundItem struct {
 	ItemID   uuid.UUID `json:"item_id"  validate:"required"`

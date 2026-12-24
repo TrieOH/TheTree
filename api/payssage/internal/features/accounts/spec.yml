@@ -12,7 +12,7 @@ paths:
         when they are erased.
       security:
         - bearerAuth: []
-      x-problems: [insufficient-role]
+      x-problems: []
       responses:
         '200':
           description: What closing does
@@ -32,7 +32,7 @@ paths:
         refunds in progress.
       security:
         - bearerAuth: []
-      x-problems: [insufficient-role, account-in-use, account-not-closed, identity-unavailable]
+      x-problems: [account-in-use, account-not-closed, identity-unavailable]
       responses:
         '204':
           description: Closed, and every session ended

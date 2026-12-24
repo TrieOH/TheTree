@@ -12,18 +12,18 @@ const pixDeadline = 30 * time.Minute
 
 // deadline is when a new payment expires: what the app asked for, else the
 // wallet's default. A card without either has none.
-func deadline(wallet *models.Wallet, payload models.CreateIntentInput) (*time.Time, error) {
+func deadline(wallet *models.Wallet, askedFor *time.Time, method models.PaymentMethod) (*time.Time, error) {
 	now := time.Now()
-	if payload.ExpiresAt != nil {
-		if !payload.ExpiresAt.After(now) {
+	if askedFor != nil {
+		if !askedFor.After(now) {
 			return nil, errs.ErrDeadlineInThePast
 		}
-		return payload.ExpiresAt, nil
+		return askedFor, nil
 	}
 	if wallet.DefaultDeadlineMinutes != nil {
 		return new(now.Add(time.Duration(*wallet.DefaultDeadlineMinutes) * time.Minute)), nil
 	}
-	if payload.Charge.Method == models.PaymentMethodPix {
+	if method == models.PaymentMethodPix {
 		return new(now.Add(pixDeadline)), nil
 	}
 	return nil, nil //nolint:nilnil // no deadline is an answer

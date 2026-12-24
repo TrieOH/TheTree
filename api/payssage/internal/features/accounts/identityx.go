@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"payssage/errs"
-	"payssage/ports"
 	"time"
 	"uuid"
 
@@ -20,7 +19,7 @@ type IdentityX struct {
 	HTTP   *resty.Client
 }
 
-var _ ports.AccountProvider = (*IdentityX)(nil)
+var _ Provider = (*IdentityX)(nil)
 
 func (c *IdentityX) Deactivate(ctx context.Context, session string) error {
 	res, err := c.HTTP.R().SetContext(ctx).SetAuthToken(session).SetBody(struct{}{}).Post(c.Config.URL + "/auth/deactivate")

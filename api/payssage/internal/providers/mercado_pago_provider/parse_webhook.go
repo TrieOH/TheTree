@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"payssage/errs"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"slices"
 	"strings"
@@ -71,7 +72,9 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	}
 
 	var mpResp *mpPaymentResponse
-	intent, err := p.intents.GetByProviderTransactionID(ctx, "mercadopago", p.app.Sandbox, paymentID)
+	intent, err := p.db.GetIntentByProviderTransactionID(ctx, sqlc.GetIntentByProviderTransactionIDParams{
+		Provider: "mercadopago", Sandbox: p.app.Sandbox, TransactionID: paymentID,
+	})
 	switch {
 	case err == nil && !sameApp(intent.CollectorID, p.app.CollectorID):
 		return nil, &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
@@ -151,7 +154,7 @@ func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent
 
 // intentToken is the access token of the intent's seller.
 func (p *Provider) intentToken(ctx context.Context, intent *models.Intent) (string, error) {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
+	seller, err := p.seller(ctx, intent.SellerID)
 	if err != nil {
 		return "", fmt.Errorf("resolve seller: %w", err)
 	}
@@ -190,7 +193,7 @@ func (p *Provider) resolveByReference(ctx context.Context, mpUserID, paymentID s
 	if err != nil {
 		return nil, nil, notFound
 	}
-	intent, err := p.intents.GetByID(ctx, intentID)
+	intent, err := p.db.GetIntentByID(ctx, intentID)
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, nil, notFound
 	}
@@ -215,7 +218,9 @@ func (p *Provider) accountToken(ctx context.Context, mpUserID string) ([]models.
 	if mpUserID == "" {
 		return nil, "", nil
 	}
-	sellers, err := p.sellers.ListActiveByProviderUserID(ctx, "mercadopago", p.app.AppKey, mpUserID)
+	sellers, err := p.db.ListActiveSellersByProviderUserID(ctx, sqlc.ListActiveSellersByProviderUserIDParams{
+		Provider: "mercadopago", Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID, ProviderUserID: mpUserID,
+	})
 	if err != nil {
 		return nil, "", fmt.Errorf("resolve sellers of MP user %s: %w", mpUserID, err)
 	}

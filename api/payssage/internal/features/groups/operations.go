@@ -3,15 +3,14 @@ package groups
 import (
 	"context"
 	"payssage/internal/authz"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"uuid"
 )
 
 type Deps struct {
-	Groups  ports.GroupRepo
-	Wallets ports.WalletRepo
-	Authz   *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -23,7 +22,7 @@ func (o *Operations) ListGroups(ctx context.Context, walletID uuid.UUID) ([]mode
 	if err != nil {
 		return nil, err
 	}
-	return o.Groups.List(ctx, walletID)
+	return o.DB.ListGroups(ctx, walletID)
 }
 
 // GetGroup answers a group with its totals, on the side the wallet is on
@@ -33,18 +32,18 @@ func (o *Operations) GetGroup(ctx context.Context, walletID uuid.UUID, groupID s
 	if err != nil {
 		return nil, err
 	}
-	group, err := o.Groups.Get(ctx, walletID, groupID)
+	group, err := o.DB.GetGroup(ctx, sqlc.GetGroupParams{WalletID: walletID, ID: groupID})
 	if err != nil {
 		return nil, err
 	}
 	if sandbox == nil {
-		wallet, err := o.Wallets.GetByID(ctx, walletID)
+		wallet, err := o.DB.GetWalletByID(ctx, walletID)
 		if err != nil {
 			return nil, err
 		}
 		sandbox = &wallet.Sandbox
 	}
-	group.Totals, err = o.Groups.Totals(ctx, walletID, groupID, *sandbox)
+	group.Totals, err = o.DB.GroupTotals(ctx, sqlc.GroupTotalsParams{WalletID: walletID, GroupID: groupID, Sandbox: *sandbox})
 	return group, err
 }
 
@@ -53,9 +52,9 @@ func (o *Operations) SaveGroup(ctx context.Context, walletID uuid.UUID, groupID,
 	if err != nil {
 		return nil, err
 	}
-	err = o.Groups.Save(ctx, walletID, models.GroupRef{ID: groupID, Label: &label})
+	err = o.DB.SaveGroup(ctx, sqlc.SaveGroupParams{WalletID: walletID, ID: groupID, Label: &label})
 	if err != nil {
 		return nil, err
 	}
-	return o.Groups.Get(ctx, walletID, groupID)
+	return o.DB.GetGroup(ctx, sqlc.GetGroupParams{WalletID: walletID, ID: groupID})
 }

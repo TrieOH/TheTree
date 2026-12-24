@@ -1,3 +1,5 @@
+-- @not_found ErrIntentNotFound
+
 -- name: CreateIntent :one
 INSERT INTO intents (id, wallet_id, seller_id, collector_id, amount_cents, currency, sandbox, provider, status, status_detail, provider_data, metadata, external_id, group_id, fee_bps, fee_cents, expires_at, check_at, method, donation)
 VALUES (@id, @wallet_id, @seller_id, @collector_id, @amount_cents, @currency, @sandbox, @provider, @status, @status_detail, @provider_data, @metadata, @external_id, @group_id, @fee_bps, @fee_cents, @expires_at, @check_at, @method, @donation)
@@ -7,18 +9,6 @@ RETURNING *;
 SELECT *
 FROM intents
 WHERE id = @id;
-
--- name: GetIntentBySellerID :one
-SELECT *
-FROM intents
-WHERE seller_id = @seller_id
-LIMIT 1;
-
--- name: GetIntentByCollectorID :one
-SELECT *
-FROM intents
-WHERE collector_id = @collector_id
-LIMIT 1;
 
 -- name: ListIntents :many
 SELECT *

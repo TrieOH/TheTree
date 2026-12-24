@@ -1,3 +1,5 @@
+-- @not_found ErrTransferNotFound
+
 -- name: ExpireTransfers :exec
 UPDATE transfers SET status = 'expired' WHERE status = 'pending' AND expires_at <= now();
 
@@ -7,8 +9,9 @@ VALUES (@organization_id, @wallet_id, @to_actor_id, @to_organization_id, @offere
 RETURNING *;
 
 -- name: ListTransfers :many
+-- @returns models.Transfer
 -- The open ones someone offered, or can accept.
-SELECT sqlc.embed(t), COALESCE(o.name, w.name)::text AS name
+SELECT t.*, COALESCE(o.name, w.name)::text AS name
 FROM transfers t
 LEFT JOIN organizations o ON o.id = t.organization_id
 LEFT JOIN wallets w ON w.id = t.wallet_id
@@ -18,14 +21,15 @@ WHERE (t.to_actor_id = @actor_id OR t.offered_by = @actor_id OR t.to_organizatio
 ORDER BY t.id;
 
 -- name: GetOpenTransfer :one
-SELECT sqlc.embed(t), COALESCE(o.name, w.name)::text AS name
+-- @returns models.Transfer
+SELECT t.*, COALESCE(o.name, w.name)::text AS name
 FROM transfers t
 LEFT JOIN organizations o ON o.id = t.organization_id
 LEFT JOIN wallets w ON w.id = t.wallet_id
 WHERE t.id = @id AND t.status = 'pending' AND t.expires_at > now();
 
--- name: AnswerTransfer :one
--- No row when it isn't open any more.
+-- name: AnswerTransfer :execrows
+-- @not_found ErrTransferNotFound
+-- Only while it is open.
 UPDATE transfers SET status = @status, responded_at = now()
-WHERE id = @id AND status = 'pending' AND expires_at > now()
-RETURNING *;
+WHERE id = @id AND status = 'pending' AND expires_at > now();

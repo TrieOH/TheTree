@@ -5,6 +5,8 @@ import (
 	"testing"
 	"uuid"
 
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+
 	"payssage/internal/fakes/mercadopago"
 	webhookjobs "payssage/internal/features/webhooks/jobs"
 	"payssage/models"
@@ -76,7 +78,7 @@ func TestWebhooks_CarryTheOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.runJob(webhookjobs.RedriveWebhookDeliveriesArgs{})
+	w.runJob(libjobs.New(webhookjobs.RedriveJob, nil))
 	event := w.app.last()
 	var id string
 	err = w.pool.QueryRow(t.Context(), `SELECT id FROM webhook_events WHERE event_type LIKE 'payment.%'`).Scan(&id)

@@ -18,7 +18,7 @@ type Seller struct {
 	// The connection to the app it was read for: empty when there is none.
 	Sandbox        bool            `json:"sandbox"`
 	CollectorID    *uuid.UUID      `json:"collector_id"`
-	Connected      bool            `json:"connected"`
+	Connected      bool            `db:",optional"          json:"connected"`
 	Ready          bool            `json:"ready"` // false while they sign up at the provider
 	Methods        []PaymentMethod `json:"methods"`
 	ProviderUserID string          `json:"provider_user_id"`
@@ -30,6 +30,14 @@ type Seller struct {
 	Paused bool `json:"paused"`
 
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Derive works out if the seller can take payments.
+func (s *Seller) Derive() {
+	s.Connected = s.Linked() && s.Ready
+	if s.Methods == nil {
+		s.Methods = []PaymentMethod{}
+	}
 }
 
 // Linked reports whether there's a connection at all. A linked seller who

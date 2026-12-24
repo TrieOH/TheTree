@@ -1,3 +1,5 @@
+-- @not_found ErrWalletNotFound
+
 -- name: CreateWallet :one
 INSERT INTO wallets (owner_id, organization_id, name, sandbox, fee_bps)
 VALUES (@owner_id, @organization_id, @name, @sandbox, @fee_bps)
@@ -9,6 +11,7 @@ FROM wallets
 WHERE id = @id;
 
 -- name: GetWalletAccess :one
+-- @returns models.Access
 -- Checks wallet existence and resolves the caller's effective role (direct
 -- owner, or role in the wallet's organization) in a single round trip. An
 -- empty role is no access.
@@ -63,11 +66,11 @@ SET name = COALESCE(sqlc.narg('name'), name),
 WHERE id = @id
 RETURNING *;
 
--- name: HandOverWallet :one
+-- name: HandOverWallet :execrows
+-- @not_found ErrWalletNotFound
 -- Only while whoever offered it still owns it. An organization's wallets
 -- belong to its owner.
 UPDATE wallets
 SET organization_id = sqlc.narg(to_organization)::uuid,
     owner_id = COALESCE((SELECT o.owner_id FROM organizations o WHERE o.id = sqlc.narg(to_organization)::uuid), sqlc.narg(to_actor)::uuid)
-WHERE wallets.id = @id AND wallets.owner_id = @offered_by AND wallets.deleted_at IS NULL
-RETURNING *;
+WHERE wallets.id = @id AND wallets.owner_id = @offered_by AND wallets.deleted_at IS NULL;

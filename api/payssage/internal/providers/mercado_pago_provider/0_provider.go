@@ -6,14 +6,16 @@ import (
 	"net/http"
 	"net/url"
 	"payssage/errs"
+	"payssage/internal/apps"
 	"payssage/internal/seal"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
+	"uuid"
 
 	"resty.dev/v3"
 )
 
-var _ ports.Provider = (*Provider)(nil)
+var _ apps.Provider = (*Provider)(nil)
 
 // Settings are MercadoPago's addresses, and where a seller comes back to.
 type Settings struct {
@@ -28,8 +30,7 @@ type Provider struct {
 	Settings
 
 	app        models.ProviderApp
-	intents    ports.IntentRepo
-	sellers    ports.SellerRepo
+	db         *sqlc.DB
 	httpClient *resty.Client
 	vault      *seal.Vault
 }
@@ -37,16 +38,14 @@ type Provider struct {
 func NewProvider(
 	settings Settings,
 	app models.ProviderApp,
-	intents ports.IntentRepo,
-	sellers ports.SellerRepo,
+	db *sqlc.DB,
 	httpClient *resty.Client,
 	vault *seal.Vault,
 ) *Provider {
 	return &Provider{
 		Settings:   settings,
 		app:        app,
-		intents:    intents,
-		sellers:    sellers,
+		db:         db,
 		httpClient: httpClient,
 		vault:      vault,
 	}
@@ -95,4 +94,9 @@ func (p *Provider) Disconnect(ctx context.Context, seller *models.Seller) error 
 		return mapMPError(ctx, "disconnect", resp.StatusCode(), resp.ResultError())
 	}
 	return nil
+}
+
+// seller is the one a payment goes to, as this app sees them.
+func (p *Provider) seller(ctx context.Context, id uuid.UUID) (*models.Seller, error) {
+	return p.db.GetSeller(ctx, sqlc.GetSellerParams{ID: id, Sandbox: p.app.Sandbox, CollectorID: p.app.CollectorID})
 }

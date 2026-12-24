@@ -1,3 +1,5 @@
+-- @not_found ErrWebhookDeliveryNotFound
+
 -- name: CreateWebhookDelivery :one
 INSERT INTO webhook_deliveries (endpoint_id, event_id, status)
 VALUES (@endpoint_id, @event_id, @status)
@@ -16,32 +18,6 @@ WHERE endpoint_id = @endpoint_id
   AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
 ORDER BY id DESC
 LIMIT sqlc.arg(max_rows)::int;
-
--- name: MarkDeliveryDelivered :one
-UPDATE webhook_deliveries
-SET
-    status = 'delivered',
-    last_attempted_at = NOW(),
-    attempts = attempts + 1
-WHERE id = @id
-    RETURNING *;
-
--- name: MarkDeliveryFailed :one
-UPDATE webhook_deliveries
-SET
-    status = 'failed',
-    last_attempted_at = NOW(),
-    attempts = attempts + 1
-WHERE id = @id
-    RETURNING *;
-
--- name: IncrementDeliveryAttempt :one
-UPDATE webhook_deliveries
-SET
-    attempts = attempts + 1,
-    last_attempted_at = NOW()
-WHERE id = @id
-    RETURNING *;
 
 -- name: UpdateWebhookDelivery :one
 UPDATE webhook_deliveries

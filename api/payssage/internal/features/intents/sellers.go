@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
 
@@ -14,7 +15,7 @@ import (
 // still can. What can't be cancelled is marked as unfollowed: without the
 // seller's token nobody will know how it ends.
 func (o *Operations) ReleaseSeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) error {
-	open, err := o.Intents.ListOpenBySeller(ctx, sellerID, app)
+	open, err := o.DB.ListOpenIntentsBySeller(ctx, sqlc.ListOpenIntentsBySellerParams{SellerID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil {
 		return err
 	}
@@ -24,7 +25,7 @@ func (o *Operations) ReleaseSeller(ctx context.Context, sellerID uuid.UUID, app 
 			continue
 		}
 		telemetry.Log().WarnContext(ctx, "payment no longer followed", slog.String("intent_id", open[i].ID.String()), telemetry.Err(failed))
-		err = errors.Join(err, o.Intents.Unfollow(ctx, open[i].ID))
+		err = errors.Join(err, o.DB.UnfollowIntent(ctx, open[i].ID))
 	}
 	return err
 }

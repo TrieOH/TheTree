@@ -1,4 +1,5 @@
 -- name: SaveDispute :one
+-- @optional
 -- No row when nothing changed.
 INSERT INTO disputes (intent_id, provider_dispute_id, amount_cents, status, reason, respond_by)
 VALUES (@intent_id, @provider_dispute_id, @amount_cents, @status, @reason, @respond_by)

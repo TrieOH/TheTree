@@ -17,5 +17,5 @@ type Deletion struct {
 	OpenPayments int64 `json:"open_payments"`
 	OpenRefunds  int64 `json:"open_refunds"`
 	// ErasedAt is when it can't be restored any more.
-	ErasedAt time.Time `json:"erased_at"`
+	ErasedAt time.Time `db:",optional" json:"erased_at"`
 }

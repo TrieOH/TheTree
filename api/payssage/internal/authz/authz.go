@@ -5,8 +5,8 @@ import (
 	"uuid"
 
 	"payssage/errs"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 
@@ -14,12 +14,11 @@ import (
 )
 
 type Service struct {
-	orgs    ports.OrganizationRepo
-	wallets ports.WalletRepo
+	db *sqlc.DB
 }
 
-func New(orgs ports.OrganizationRepo, wallets ports.WalletRepo) *Service {
-	return &Service{orgs: orgs, wallets: wallets}
+func New(db *sqlc.DB) *Service {
+	return &Service{db: db}
 }
 
 type (
@@ -113,7 +112,7 @@ func (s *Service) Refunds(ctx context.Context, walletID uuid.UUID) error {
 	if !key.CanRefund {
 		return errs.ErrWalletKeyCantRefund
 	}
-	wallet, err := s.wallets.GetByID(ctx, walletID)
+	wallet, err := s.db.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return err
 	}
@@ -143,7 +142,7 @@ func (s *Service) AnyOrg(ctx context.Context, orgID uuid.UUID, minRole libauthz.
 	}
 	// An organization doesn't exist for who isn't in it, so this comes before
 	// anything else is looked up.
-	access, err := s.orgs.GetAccess(ctx, ident.Sub.ID, orgID)
+	access, err := s.db.GetOrganizationAccess(ctx, sqlc.GetOrganizationAccessParams{ActorID: ident.Sub.ID, OrganizationID: orgID})
 	if err != nil {
 		return nil, false, err
 	}
@@ -166,7 +165,7 @@ func (s *Service) AnyWallet(ctx context.Context, walletID uuid.UUID, minRole lib
 	if err != nil {
 		return nil, false, err
 	}
-	access, err := s.wallets.GetAccess(ctx, ident.Sub.ID, walletID)
+	access, err := s.db.GetWalletAccess(ctx, sqlc.GetWalletAccessParams{ActorID: ident.Sub.ID, WalletID: walletID})
 	if err != nil {
 		return nil, false, err
 	}

@@ -1,3 +1,5 @@
+-- @not_found ErrGroupNotFound
+
 -- name: SaveGroup :exec
 -- Leaves the row alone when nothing changes, so payments of the same group
 -- don't wait for each other.
@@ -13,6 +15,7 @@ SELECT * FROM groups WHERE wallet_id = @wallet_id AND id = @id;
 SELECT * FROM groups WHERE wallet_id = @wallet_id ORDER BY created_at DESC, id;
 
 -- name: GroupTotals :many
+-- @returns models.Totals
 SELECT currency,
     count(*) FILTER (WHERE NOT donation) AS sales,
     COALESCE(sum(amount_cents) FILTER (WHERE NOT donation), 0)::bigint AS sales_cents,

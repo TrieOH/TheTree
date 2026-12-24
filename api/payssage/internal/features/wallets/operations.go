@@ -7,19 +7,17 @@ import (
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"uuid"
 
+	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
-	Wallets  ports.WalletRepo
-	Orgs     ports.OrganizationRepo
+	DB       *sqlc.DB
 	Apps     *apps.Apps
-	Intents  ports.IntentRepo
-	Sellers  ports.SellerRepo
 	Authz    *authz.Service
 	Tx       database.TxRunner
 	Audit    *audit.Log
@@ -32,43 +30,24 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	var org *models.Organization
+func (o *Operations) CreateWallet(ctx context.Context, caller *idx.Identity, payload models.CreateWalletInput) (*models.Wallet, error) {
+	ownerID := caller.Sub.ID
 	if payload.OrganizationID != nil {
-		_, err = o.Authz.Org(ctx, *payload.OrganizationID, models.OrganizationRoleAdmin)
+		_, err := o.Authz.Org(ctx, *payload.OrganizationID, models.OrganizationRoleAdmin)
 		if err != nil {
 			return nil, err
 		}
-		org, err = o.Orgs.GetByID(ctx, *payload.OrganizationID)
+		org, err := o.DB.GetOrganizationByID(ctx, *payload.OrganizationID)
 		if err != nil {
 			return nil, err
 		}
-	}
-
-	ownerID := ident.Sub.ID
-	var orgID *uuid.UUID
-	if org != nil {
 		ownerID = org.OwnerID
-		orgID = &org.ID
 	}
 
-	wallet := models.Wallet{
-		OwnerID:        ownerID,
-		OrganizationID: orgID,
-		Name:           payload.Name,
-		Sandbox:        false,
-		FeeBps:         0,
-	}
-
-	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: orgID, After: audit.Fields{"name": wallet.Name}}
+	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: payload.OrganizationID, After: audit.Fields{"name": payload.Name}}
 	var created *models.Wallet
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err = o.Wallets.Create(ctx, wallet)
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) (err error) {
+		created, err = o.DB.CreateWallet(ctx, sqlc.CreateWalletParams{OwnerID: ownerID, OrganizationID: payload.OrganizationID, Name: payload.Name})
 		if err != nil {
 			return err
 		}
@@ -80,7 +59,7 @@ func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWall
 }
 
 func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models.Wallet, error) {
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -96,26 +75,21 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 // ListWallets lists an organization's wallets when organizationID is set, and
 // otherwise the caller's own. The deleted ones, which can still be restored,
 // are apart.
-func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID, deleted *bool) ([]models.Wallet, error) {
+func (o *Operations) ListWallets(ctx context.Context, caller *idx.Identity, organizationID *uuid.UUID, deleted *bool) ([]models.Wallet, error) {
 	onlyDeleted := deleted != nil && *deleted
 	if organizationID != nil {
 		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		return o.Wallets.ListFromOrg(ctx, *organizationID, onlyDeleted)
+		return o.DB.ListOrgWallets(ctx, sqlc.ListOrgWalletsParams{OrganizationID: organizationID, Deleted: onlyDeleted})
 	}
 
-	ident, err := o.Authz.Person(ctx)
+	err := o.Accounts.Returned(ctx, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	err = o.Accounts.Returned(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-	return o.Wallets.List(ctx, ident.Sub.ID, onlyDeleted)
+	return o.DB.ListWallets(ctx, sqlc.ListWalletsParams{OwnerID: caller.Sub.ID, Deleted: onlyDeleted})
 }
 
 func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSInput) error {
@@ -124,7 +98,7 @@ func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSI
 }
 
 func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSandboxInput) error {
-	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
+	wallet, err := o.DB.GetWalletByID(ctx, payload.WalletID)
 	if err != nil {
 		return err
 	}
@@ -139,7 +113,7 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		Before: audit.Fields{"sandbox": wallet.Sandbox}, After: audit.Fields{"sandbox": payload.Sandbox},
 	}
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
+		err := o.DB.SetWalletSandboxState(ctx, sqlc.SetWalletSandboxStateParams{ID: wallet.ID, Sandbox: payload.Sandbox})
 		if err != nil {
 			return err
 		}
@@ -156,11 +130,11 @@ func (o *Operations) PreviewSandboxSwitch(ctx context.Context, walletID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	wallet, err := o.DB.GetWalletByID(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
-	open, err := o.Intents.CountOpen(ctx, walletID)
+	open, err := o.DB.CountOpenIntents(ctx, walletID)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +144,7 @@ func (o *Operations) PreviewSandboxSwitch(ctx context.Context, walletID uuid.UUI
 	if err != nil && !errors.Is(err, errs.ErrCollectorNeeded) {
 		return nil, err
 	}
-	sellers, err := o.Sellers.ListByWallet(ctx, walletID, app.AppKey)
+	sellers, err := o.DB.ListSellersByWallet(ctx, sqlc.ListSellersByWalletParams{WalletID: walletID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +163,7 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	if err != nil {
 		return nil, err
 	}
-	before, err := o.Wallets.GetByID(ctx, payload.WalletID)
+	before, err := o.DB.GetWalletByID(ctx, payload.WalletID)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +178,10 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	event := audit.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
 	var after *models.Wallet
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		after, err = o.Wallets.UpdateSettings(ctx, payload)
+		after, err = o.DB.UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
+			ID: payload.WalletID, Name: payload.Name, FeeBps: payload.FeeBps, RefundsAllowed: payload.RefundsAllowed, DonationsAllowed: payload.DonationsAllowed,
+			Notify: payload.Notify, CardAttemptLimit: payload.CardAttemptLimit, DefaultDeadlineMinutes: payload.DefaultDeadlineMinutes,
+		})
 		if err != nil {
 			return err
 		}

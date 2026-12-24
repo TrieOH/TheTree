@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	libjobs "github.com/TrieOH/ts/kit/jobs"
+
 	"payssage/internal/features/sandbox"
 	"payssage/models"
 )
@@ -184,7 +186,7 @@ func TestSandbox_OldDataGoes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w.runJob(sandbox.CleanupArgs{})
+	w.runJob(libjobs.New(sandbox.CleanupJob, nil))
 	w.call("GET", "/intents/"+test.ID.String(), nil).is(http.StatusNotFound)
 	w.call("GET", "/intents/"+live.ID.String(), nil).is(http.StatusOK)
 }

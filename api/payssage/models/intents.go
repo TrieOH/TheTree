@@ -16,7 +16,7 @@ type Intent struct {
 	Sandbox     bool       `json:"sandbox"`
 	// SandboxURL is the page where a person picks what happens to a sandbox
 	// payment.
-	SandboxURL   string              `json:"sandbox_url,omitempty"`
+	SandboxURL   string              `db:",optional"       json:"sandbox_url,omitempty"`
 	Provider     string              `json:"provider"`
 	Status       IntentStatus        `json:"status"`
 	StatusDetail *IntentStatusDetail `json:"status_detail"`
@@ -26,11 +26,13 @@ type Intent struct {
 	Method *PaymentMethod `json:"method"`
 	// Pix and NextAction are what to show the buyer, while there is something
 	// to do. NextSteps is what to offer after a refused card.
-	Pix        *Pix          `json:"pix"`
-	NextAction *NextAction   `json:"next_action"`
-	NextSteps  []RefusalStep `json:"next_steps,omitempty"`
+	Pix        *Pix          `db:",optional" json:"pix"`
+	NextAction *NextAction   `db:",optional" json:"next_action"`
+	NextSteps  []RefusalStep `db:",optional" json:"next_steps,omitempty"`
+	// Checkout is where Pix and NextAction are saved.
+	Checkout *Checkout `json:"-"`
 	// Items are only filled in when one payment is read.
-	Items         []Item `json:"items,omitempty"`
+	Items         []Item `db:",optional"        json:"items,omitempty"`
 	RefundedCents int64  `json:"refunded_cents"`
 	// Unfollowed is a payment whose seller left while it was open.
 	Unfollowed bool `json:"unfollowed"`
@@ -38,10 +40,10 @@ type Intent struct {
 	Donation bool `json:"donation"`
 	// ProviderRefunds are the refunds the provider lists, on their way to
 	// Settle.
-	ProviderRefunds []ProviderRefund `json:"-"`
+	ProviderRefunds []ProviderRefund `db:",optional" json:"-"`
 	// ProviderDispute is the dispute the provider tells about, on its way to
 	// Settle too.
-	ProviderDispute *Dispute `json:"-"`
+	ProviderDispute *Dispute `db:",optional" json:"-"`
 	// ExternalID is the app's own order ID.
 	ExternalID *string `json:"external_id,omitempty"`
 	// GroupID is the app's own ID for the group the payment is in.
@@ -57,15 +59,33 @@ type Intent struct {
 	// provider. Late is a payment that still got through after it.
 	ExpiresAt *time.Time `json:"expires_at"`
 	PaidAt    *time.Time `json:"paid_at"`
-	Late      bool       `json:"late"`
+	Late      bool       `db:",optional"    json:"late"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
-// SetNextSteps fills in what to offer after a refused card.
-func (i *Intent) SetNextSteps() {
+// Checkout is what the buyer still needs to see.
+type Checkout struct {
+	Pix        *Pix        `json:"pix,omitempty"`
+	NextAction *NextAction `json:"next_action,omitempty"`
+}
+
+// Derive fills in what a saved payment says about itself: what to show the
+// buyer now, what to offer after a refused card, and if it was paid late.
+func (i *Intent) Derive() {
+	if i.Checkout != nil {
+		i.Pix, i.NextAction = i.Checkout.Pix, i.Checkout.NextAction
+	}
 	if i.Status == IntentStatusRejected {
 		i.NextSteps = refusalSteps(i.StatusDetail)
+	}
+	i.Late = i.PaidAt != nil && i.ExpiresAt != nil && i.PaidAt.After(*i.ExpiresAt)
+	if i.Sandbox {
+		var data struct {
+			SandboxURL string `json:"sandbox_url"`
+		}
+		_ = json.Unmarshal(i.ProviderData, &data)
+		i.SandboxURL = data.SandboxURL
 	}
 }
 
@@ -87,6 +107,16 @@ func (i *Intent) TransactionID() string {
 	}
 	_ = json.Unmarshal(i.ProviderData, &data)
 	return data.TransactionID
+}
+
+// Money is what the provider says the seller gets, and when. Nil until it says.
+func (i *Intent) Money() (netCents *int64, releasedAt *string) {
+	var data struct {
+		NetCents   *int64  `json:"net_received_amount_cents"`
+		ReleasedAt *string `json:"money_release_date"`
+	}
+	_ = json.Unmarshal(i.ProviderData, &data)
+	return data.NetCents, data.ReleasedAt
 }
 
 type IntentStatus string
@@ -123,19 +153,6 @@ const (
 	StatusDetailOther               IntentStatusDetail = "other"
 )
 
-type CreateIntentInput struct {
-	WalletID    uuid.UUID
-	SellerID    uuid.UUID
-	Currency    string
-	AmountCents int64
-	Charge      *Charge
-	ExpiresAt   *time.Time
-	Donation    bool
-	Metadata    *json.RawMessage
-	ExternalID  *string
-	Group       *GroupRef
-}
-
 type CheckoutRequest struct {
 	WalletID    uuid.UUID
 	SellerID    uuid.UUID
@@ -165,20 +182,5 @@ type HardCreateIntentRequest struct {
 	ProviderData *map[string]any
 	Metadata     *map[string]any
 	ExternalID   *string
-	Group        *GroupRef
-}
-
-type HardCreateIntentInput struct {
-	WalletID     uuid.UUID        `json:"wallet_id"`
-	SellerID     uuid.UUID        `json:"seller_id"`
-	CollectorID  *uuid.UUID       `json:"collector_id"`
-	AmountCents  int64            `json:"amount_cents"`
-	Currency     string           `json:"currency"`
-	Sandbox      bool             `json:"sandbox"`
-	Provider     string           `json:"provider"`
-	Status       IntentStatus     `json:"status"`
-	ProviderData json.RawMessage  `json:"provider_data"`
-	Metadata     *json.RawMessage `json:"metadata"`
-	ExternalID   *string          `json:"external_id"`
 	Group        *GroupRef
 }

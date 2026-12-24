@@ -21,10 +21,8 @@ import (
 	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/fakes/script"
 	"payssage/internal/fakes/stripe"
-	"payssage/internal/features/intents"
 	"payssage/internal/problems"
 	"payssage/internal/seal"
-	"payssage/internal/sqlc"
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -409,8 +407,6 @@ func (j *testJobs) run(t *testing.T, delayed ...string) {
 		}
 	}
 }
-
-func (w *world) intentsRepo() *intents.Repo { return intents.NewRepo(sqlc.New(w.pool)) }
 
 func (w *world) runJob(job libjobs.Job) {
 	w.t.Helper()

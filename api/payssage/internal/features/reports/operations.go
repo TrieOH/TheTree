@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/csv"
 	"payssage/internal/authz"
+	"payssage/internal/sqlc"
 	"payssage/models"
-	"payssage/ports"
 	"strconv"
 	"strings"
 	"time"
@@ -14,8 +14,8 @@ import (
 )
 
 type Deps struct {
-	Reports ports.ReportRepo
-	Authz   *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -30,7 +30,9 @@ func (o *Operations) ReportSellers(ctx context.Context, walletID uuid.UUID, filt
 	if err != nil {
 		return nil, err
 	}
-	return o.Reports.Sellers(ctx, walletID, filter)
+	return o.DB.ReportSellers(ctx, sqlc.ReportSellersParams{
+		WalletID: walletID, Sandbox: filter.OnSandbox(), GroupID: filter.GroupID, Since: filter.Since, Until: filter.Until,
+	})
 }
 
 // ExportSellers is ReportSellers as CSV.
@@ -61,15 +63,20 @@ func (o *Operations) ExportPayments(ctx context.Context, walletID uuid.UUID, fil
 		"net_received_cents", "created_at", "paid_at", "released_at")
 	after := uuid.UUID{}
 	for {
-		page, err := o.Reports.Payments(ctx, walletID, filter, after, exportPage)
+		page, err := o.DB.ExportPayments(ctx, sqlc.ExportPaymentsParams{
+			WalletID: walletID, Sandbox: filter.OnSandbox(), GroupID: filter.GroupID, Since: filter.Since, Until: filter.Until,
+			After: after, MaxRows: exportPage,
+		})
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range page {
+		for i := range page {
+			p := &page[i]
+			net, releasedAt := p.Money()
 			table.row(p.ID.String(), text(p.ExternalID), text(p.GroupID), p.SellerID.String(), p.Provider, p.TransactionID(),
 				text((*string)(p.Method)), string(p.Status), strconv.FormatBool(p.Donation), p.Currency,
 				number(&p.AmountCents), number(&p.RefundedCents), number(&p.FeeCents), number(p.FeeReceivedCents), number(&p.FeeRefundedCents),
-				number(p.Money.NetCents), date(&p.CreatedAt), date(p.PaidAt), text(p.Money.ReleasedAt))
+				number(net), date(&p.CreatedAt), date(p.PaidAt), text(releasedAt))
 			after = p.ID
 		}
 		if len(page) < exportPage {
