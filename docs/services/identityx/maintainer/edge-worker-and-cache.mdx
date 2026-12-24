@@ -65,8 +65,8 @@ The tags are named in `internal/cachetags`. The Go side sets `Cache-Tag` and `Ca
 To add a cached read:
 
 1. Mark the route `x-cache: shared` in its `spec.yml`.
-2. In the handler, call `httpcache.Tag` with what the answer holds.
-3. In every write that changes it, call `httpcache.Purge` with the same tags.
+2. Next to it, name what the answer holds in `x-cache-tags`.
+3. Name the same tags in the `x-cache-purge` of every write that changes it. When a write can't tell from its request or its answer which tags those are, its operation calls `httpcache.Purge`.
 
 Only a `200` is cached. A route without `x-cache: shared` is never cached.
 

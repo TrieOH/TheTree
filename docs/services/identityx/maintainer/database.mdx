@@ -88,7 +88,7 @@ Every constraint and unique index in the schema needs to be named in the spec, s
 2. `just gen` runs sqlc, which writes typed Go functions into `internal/sqlc`, and the `DB` over them that returns `models` types and named errors. That folder is generated and not committed.
 3. The operations call that `DB`, which they get in their `Deps`.
 
-The `DB` uses the transaction in `ctx` when there is one, and the pool otherwise. To run several writes as one, wrap them in `o.Tx.WithinTx(ctx, func(ctx context.Context) error { ... })`. Every query run with that inner `ctx` joins the transaction. Creating a project with its keys, and resetting a password, both work this way.
+The `DB` uses the transaction in `ctx` when there is one, and the pool otherwise. To run several writes as one, wrap them in `o.DB.WithTx(ctx, func(ctx context.Context) error { ... })`. Every query run with that inner `ctx` joins the transaction. Creating a project with its keys, and resetting a password, both work this way.
 
 ## Tables worth knowing
 

@@ -198,9 +198,8 @@ func start(ctx context.Context, app App, ops []openapispec.Operation) (http.Hand
 ```go
 // ts/kit/backend/backend.go
 type Deps struct {
-	// postgres
+	// postgres: the pool. The Backend makes its sqlc.DB of it.
 	DB *pgxpool.Pool
-	Tx database.TxRunner
 	// identityx: the SDK client and the auth primitives built on it.
 	IDX *IdentityX
 	// email: the SMTP client (it satisfies email.Sender).
@@ -239,7 +238,6 @@ Open: func(ctx context.Context, d *backend.Deps) (backend.Close, error) {
 		return nil, err
 	}
 	d.DB = pool
-	d.Tx = database.NewPGXTxRunner(pool)
 	return func(context.Context) error {
 		database.CloseDB(pool)
 		return nil
@@ -263,7 +261,7 @@ If they've drifted apart, it logs a warning and the boot carries on. The tests a
 
 The module never runs migrations. The schema changes only through `just migrate informd`, so a schema change is always a deliberate step.
 
-After this, `d.DB` is the connection pool and `d.Tx` runs a function inside a transaction.
+After this, `d.DB` is the connection pool. `Build` makes the backend's `sqlc.DB` of it, which runs the queries and opens transactions (`WithTx`).
 
 ### The identityx module
 

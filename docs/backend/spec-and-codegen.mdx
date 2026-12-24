@@ -107,4 +107,4 @@ Since the generated server is an interface, adding an operation to a spec breaks
 
 The spec and the SQL are the contract. The compiler checks the code against them, so you don't have to remember to.
 
-The compiler doesn't see what nothing uses, so `just lint` also runs `ts doctor`. It fails on a config variable nothing reads, a `Deps` field its feature never uses, an interface method nobody calls and a query nothing runs. Delete what it names.
+The compiler doesn't see what nothing uses, so `just lint` also runs `ts doctor`. It fails on a config variable nothing reads, a `Deps` field its feature never uses, an interface method nobody calls and a query nothing runs. Delete what it names. It also fails when a Worker's `cloudflare/src/routes.ts` doesn't match the spec, so commit that file whenever `just gen` changes it.

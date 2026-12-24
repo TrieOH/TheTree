@@ -79,7 +79,7 @@ x-cache-tags: [EventEditions(event_id)]                           # listPublicEd
 x-cache-purge: [Edition(res.id), EventEditions(res.event_id)]     # patchEdition
 ```
 
-`Edition(res.id)` calls `cachetags.Edition` with the `ID` of what the operation returned, and `EventEditions(event_id)` calls it with a value from the request. The generated handler makes the calls once the operation succeeds. When the ID is in neither, like the event of an edition being published, the operation calls `httpcache.Purge` itself.
+`Edition(res.id)` calls `cachetags.Edition` with the `ID` of what the operation returned, and `EventEditions(event_id)` calls it with a value from the request. The generated handler makes the calls once the operation succeeds. A name that takes several values goes in quotes: `"LegalDocument(project_id, kind)"`. When the ID is in neither, like the event of an edition being published, or the tag depends on more than an ID, the operation calls `httpcache.Purge` itself.
 
 The edge reads those headers, removes them, and purges on writes. A cached response never includes data from other entities. For example, Univents' edition list carries no ticket stock, so a purge never has to reach past the data it names. `d.Chains` refuses `x-cache` on anything other than a public GET, because a cached response is the same for every caller.
 
