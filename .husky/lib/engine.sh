@@ -47,17 +47,12 @@ engine_split() { engine_scope_awk split "$1"; }
 #
 #   The broad escape hatch (plan §3.7): a workspace-level file can break any
 #   module it affects, so it fans out — but by what it can actually break:
-#     root-go → all Go members · root-ts → all root-workspace TS members.
-#   (front/univents-solid has its own lockfile/workspace — root lock files
-#   don't affect it, so it only checks when directly changed.)
+#     root-go → all Go members · root-ts → all TS members.
 engine_targets() {
     list=$1
     : >"$ENGINE_TMP/targets"
 
     add_target() {
-        # the retired IdentityX website uses API routes that are gone, so its
-        # checks can't pass; front/identityx-solid replaced it
-        [ "$1" = ts:front/identityx ] && return 0
         grep -qxF "$1" "$ENGINE_TMP/targets" || printf '%s\n' "$1" >>"$ENGINE_TMP/targets"
     }
 
@@ -72,7 +67,6 @@ engine_targets() {
         for d in front/*/; do
             d=${d%/}
             [ -d "$d" ] || continue
-            case "$d" in front/univents-solid) continue ;; esac   # independent workspace
             add_target "ts:$d"
         done
         for d in lib/ts/*/; do [ -d "$d" ] && add_target "ts:${d%/}"; done

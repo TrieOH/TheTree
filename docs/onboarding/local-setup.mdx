@@ -34,7 +34,7 @@ cp .example.env .env
 for api in identityx univents payssage informd wspr; do
   cp api/$api/.example.env api/$api/.env
 done
-cp front/identityx/.env.example front/identityx/.env
+cp front/identityx-solid/.env.example front/identityx-solid/.env
 ```
 
 The APIs name their example file `.example.env`. The apps use `.env.example`.
@@ -49,7 +49,7 @@ Fill these in now. For secrets, `openssl rand -hex 32` prints a good value.
 | `api/payssage/.env` | `POSTGRES_PASSWORD` and `PAYSSAGE_POSTGRES_PASSWORD`: the same value |
 | `api/informd/.env` | `INFORMD_POSTGRES_PASSWORD`: any value. `IDENTITY_X_URL=http://identityx:8080`. |
 | `api/wspr/.env` | `WSPR_POSTGRES_PASSWORD`: any value. `WSPR_ROOT_KEY`: a secret. |
-| `front/identityx/.env` | `AUTH_SESSION_PASSWORD`: a secret |
+| `front/identityx-solid/.env` | `AUTH_SESSION_PASSWORD`: a secret |
 
 Payssage, Informd and Univents also need an IdentityX project ID and API key. You'll make those in step 4, and Univents' Payssage values in step 5.
 

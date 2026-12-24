@@ -11,14 +11,10 @@
 #                     are the deploy lane's R6 job — Docker NOT required)
 #        ts:<dir>  → package.json scripts run if present:
 #                    check → tsc / typecheck → test
-#                    front/univents-solid is a nested independent workspace;
-#                    `bun --cwd=<dir>` works for it identically.
 #
 # Workspace-level files fan out by what they can actually break:
 #   go.work / go.work.sum / .golangci.yml → all Go members
-#   bun.lock / bunfig.toml / package.json / patches → all
-#   root-workspace TS members (univents-solid has its own lockfile — root
-#   lock files don't affect it).
+#   bun.lock / bunfig.toml / package.json / patches → all TS members
 #   api/<svc>/api-spec.yml, its problems.yml or a feature's spec.yml
 #     → also lib/ts/<svc> + the fronts importing
 #   @trieoh/<svc>-api; the gitignored orval clients are regenerated first.

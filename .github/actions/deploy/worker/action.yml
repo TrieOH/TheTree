@@ -10,7 +10,7 @@ description: >
   setup/bun with the package installed.
 inputs:
   dir:
-    description: the package dir, e.g. front/identityx
+    description: the package dir, e.g. front/identityx-solid
     required: true
   mode:
     description: upload or deploy

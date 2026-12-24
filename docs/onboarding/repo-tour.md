@@ -54,9 +54,7 @@ To find the code for a route, find the route in a feature's `spec.yml`. The hand
 | --- | --- | --- |
 | `payssage`, `informd` | The product apps | React, TanStack Start |
 | `identityx-solid` | The IdentityX app | Solid |
-| `identityx` | The legacy IdentityX app, package `identityx-legacy` | React, TanStack Start |
 | `univents-solid` | The Univents app | Solid |
-| `univents` | The old Univents app, replaced by `univents-solid` | React, TanStack Start |
 | `portal` | This portal | Solid |
 | `trieoh` | The TrieOH company site | Solid |
 | `trieoh-style-guide` | The design system, at `styles.trieoh.com` | Solid |
