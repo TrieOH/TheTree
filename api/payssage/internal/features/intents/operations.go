@@ -149,6 +149,9 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		// real in sandbox, or pay the cut to someone else.
 		return nil, &errs.SellerNotConnectedError{SellerID: seller.ID, Sandbox: wallet.Sandbox}
 	}
+	if !seller.Takes(payload.Charge.Method) {
+		return nil, &errs.MethodNotAvailableError{SellerID: seller.ID, Method: string(payload.Charge.Method)}
+	}
 	provider, err := o.Apps.Provider(app)
 	if err != nil {
 		return nil, err

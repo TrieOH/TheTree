@@ -19,7 +19,7 @@ func newTestProvider() *Provider {
 func TestBuildAuthURL_UsesConfiguredRedirectURI(t *testing.T) {
 	p := newTestProvider()
 
-	authURL := p.BuildAuthURL("state-token")
+	authURL := p.authURL("state-token")
 
 	parsed, err := url.Parse(authURL)
 	if err != nil {

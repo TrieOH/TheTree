@@ -39,6 +39,7 @@ func mapState(src sqlc.OauthState) models.OAuthState {
 		SellerID:         src.SellerID,
 		CollectorID:      src.CollectorID,
 		Reference:        src.Reference,
+		ProviderAccount:  src.ProviderAccount,
 		CreatedAt:        src.CreatedAt,
 		ExpiresAt:        src.ExpiresAt,
 	}
@@ -57,6 +58,7 @@ func (repo *Repo) Create(ctx context.Context, state models.OAuthState) (*models.
 		SellerID:         state.SellerID,
 		CollectorID:      state.CollectorID,
 		Reference:        state.Reference,
+		ProviderAccount:  state.ProviderAccount,
 		ExpiresAt:        state.ExpiresAt,
 	})
 	return database.One(sqlcState, err, repo.dbe, mapState)

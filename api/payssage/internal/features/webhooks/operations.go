@@ -24,9 +24,10 @@ type Settler interface {
 	Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error)
 }
 
-// SellerKeeper is told when a seller leaves at the provider (oauth.Operations).
+// SellerKeeper is told when a seller changes at the provider (oauth.Operations).
 type SellerKeeper interface {
 	AccountGone(ctx context.Context, app models.ProviderApp, providerUserID string) error
+	AccountChanged(ctx context.Context, app models.ProviderApp, account *models.ProviderAccount) error
 }
 
 type Operations struct{ Deps }
@@ -65,7 +66,13 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 	if news.AccountGone != "" {
 		return o.Sellers.AccountGone(ctx, app, news.AccountGone)
 	}
-	_, err = o.Payments.Settle(ctx, news.Payment, payload.RawBody)
+	if news.Account != nil {
+		return o.Sellers.AccountChanged(ctx, app, news.Account)
+	}
+	if news.Payload == nil {
+		news.Payload = payload.RawBody
+	}
+	_, err = o.Payments.Settle(ctx, news.Payment, news.Payload)
 	return err
 }
 

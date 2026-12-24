@@ -28,7 +28,7 @@ func newPix(seller, order string) object {
 
 func newCard(seller, order, token string) object {
 	body := newPix(seller, order)
-	body["method"], body["card"] = "card", object{"token": token, "brand": "visa", "installments": 2}
+	body["method"], body["card"] = "card", object{"token": token, "brand": "visa"}
 	return body
 }
 
@@ -38,6 +38,7 @@ func TestFormat_BuyerIsPassedOnAndNotSaved(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	body := newCard(s.seller, "order-1", "card-1")
+	body["card"].(object)["installments"] = 2
 	body["mercadopago"] = object{"device_id": "device-1", "issuer_id": "24"}
 	intent := w.checkout(s, body)
 	w.receive()

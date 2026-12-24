@@ -2,6 +2,33 @@
 # they use. api-spec.yml imports the paths; tools/problemgen bundles
 # everything into api-spec.gen.yml.
 paths:
+  /providers:
+    get:
+      tags: [oauth]
+      operationId: listProviders
+      summary: What each provider can do
+      description: |
+        The payment providers and what they support, so an app can ask
+        instead of guessing. What one seller can take is on the seller, in
+        `methods`.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      x-problems: [unsupported-provider]
+      responses:
+        '200':
+          description: The providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderCapabilities'
+
   /providers/{provider}/connect:
     post:
       tags: [oauth]
@@ -23,6 +50,20 @@ paths:
         the same seller, so one connection can serve everything the app
         sells.
 
+        On Stripe the seller makes a full account of their own, about 10
+        pages with an ID and a selfie. Send `business` to fill in part of
+        it. They get `seller.signing_up` first, and `seller.connected` once
+        Stripe approves them. To go on after leaving halfway, connect again
+        with their `seller_id`. Tell them before they start:
+
+        - Their personal phone becomes the public support phone, unless
+          they change it.
+        - One page offers a paid fraud plan. The free one is a small link.
+        - The bank account has to be under their own CPF or CNPJ. A person
+          without a CNPJ can sell.
+        - Stripe keeps its fee when a payment is refunded, and a dispute
+          costs R$ 55 on top of the amount.
+
         Tell sellers to try things on a sandbox wallet. Many small real
         sales and refunds can make a provider's fraud check refuse cards.
       security:
@@ -40,7 +81,7 @@ paths:
               flow: seller
               final_redirect_url: https://app.trieoh.com/settings/payments
               wallet_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [invalid-flow, seller-flow-needs-wallet, unsupported-provider, insufficient-role, not-found, collector-needed, provider-mismatch]
+      x-problems: [invalid-flow, seller-flow-needs-wallet, unsupported-provider, insufficient-role, not-found, collector-needed, provider-mismatch, provider-conflict, provider-not-found, provider-rate-limited, provider-rejected, provider-request-failed, provider-unauthorized, provider-unavailable, sandbox-keys-needed, seller-connected, seller-has-another-account]
       responses:
         '200':
           description: Redirect URL for the provider consent screen
@@ -75,7 +116,7 @@ paths:
           description: CSRF state issued at connect time.
           schema:
             type: string
-      x-problems: [invalid-provider, seller-flow-needs-wallet, unsupported-provider, not-found, seller-connected, collector-needed, seller-has-another-account]
+      x-problems: [invalid-provider, seller-flow-needs-wallet, unsupported-provider, not-found, seller-connected, collector-needed, seller-has-another-account, provider-conflict, provider-not-found, provider-rate-limited, provider-rejected, provider-request-failed, provider-unauthorized, provider-unavailable, sandbox-keys-needed]
       responses:
         '200':
           description: |
@@ -110,7 +151,7 @@ paths:
             example:
               flow: seller
               id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [invalid-flow, provider-mismatch, insufficient-role, not-found, seller-connected, collector-needed]
+      x-problems: [invalid-flow, provider-mismatch, insufficient-role, not-found, seller-connected, collector-needed, sandbox-keys-needed]
       responses:
         '204':
           description: Connection revoked
@@ -147,11 +188,59 @@ components:
             A seller of the wallet to add this connection to. Use it to give
             a seller its sandbox connection, or its real one: the seller
             keeps its ID. The side is the one the wallet is on.
+        business:
+          $ref: '#/components/schemas/SellerBusiness'
         reference:
           x-oapi-codegen-extra-tags:
             validate: "omitempty,max=200"
           type: string
           description: Your own label for this connection. It comes back in `seller.connected`.
+
+    SellerBusiness:
+      x-go-type: models.SellerBusiness
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      description: What you know about the seller, to fill in part of the provider's sign-up. MercadoPago needs none.
+      properties:
+        type:
+          type: string
+          enum: [person, organization]
+        name:
+          type: string
+        email:
+          type: string
+        url:
+          type: string
+          description: The seller's website. It has to be a real one.
+        category:
+          type: string
+          description: Merchant category code, 4 digits.
+
+    ProviderCapabilities:
+      x-go-type: models.ProviderCapabilities
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [provider, methods, installments, partial_refunds, can_keep_cut_on_refund, seller_signs_up]
+      properties:
+        provider:
+          type: string
+        methods:
+          type: array
+          items:
+            type: string
+            enum: [pix, card]
+        installments:
+          type: boolean
+        partial_refunds:
+          type: boolean
+        can_keep_cut_on_refund:
+          type: boolean
+          description: Whether the provider would let the wallet keep its cut on a refund. Payssage always gives it back.
+        seller_signs_up:
+          type: boolean
+          description: The seller makes a new account, with documents, instead of approving one they have.
 
     RevokeRequest:
       type: object

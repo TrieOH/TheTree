@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"payssage/errs"
 	"payssage/internal/alerts"
 	"payssage/internal/apps"
@@ -17,12 +18,15 @@ import (
 	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
-	"strconv"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/go-chi/chi/v5"
 )
 
 type Deps struct {
@@ -67,25 +71,11 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 	if err != nil {
 		return "", err
 	}
-	credentialData, err := oauthProvider.ExchangeCode(ctx, code)
+	account, err := oauthProvider.FinishConnect(ctx, code, oauthState.ProviderAccount)
 	if err != nil {
 		return "", err
 	}
-	sealed, err := o.Vault.Seal(credentialData)
-	if err != nil {
-		return "", err
-	}
-
-	connection := models.Seller{
-		WalletID:       *oauthState.WalletID,
-		Provider:       provider,
-		Sandbox:        app.Sandbox,
-		CollectorID:    app.CollectorID,
-		ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
-		PublicKey:      credentialData.PublicKey,
-		Credentials:    sealed,
-	}
-	seller, err := o.saveSeller(ctx, connection, oauthState)
+	seller, err := o.saveSeller(ctx, app, account, oauthState)
 	if err != nil {
 		return "", err
 	}
@@ -100,10 +90,18 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 // saveSeller connects an account to the seller the app named, or to the one
 // that already has it: the same account connected twice is one seller, however
 // many things the app uses it for.
-func (o *Operations) saveSeller(ctx context.Context, connection models.Seller, state *models.OAuthState) (*models.Seller, error) {
+func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, account *models.ProviderAccount, state *models.OAuthState) (*models.Seller, error) {
+	sealed, err := o.Vault.Seal(account.Credentials)
+	if err != nil {
+		return nil, err
+	}
+	connection := models.Seller{
+		WalletID: *state.WalletID, Provider: app.Provider, Sandbox: app.Sandbox, CollectorID: app.CollectorID,
+		ProviderUserID: account.ID, PublicKey: account.PublicKey, Ready: account.Ready, Methods: account.Methods, Credentials: sealed,
+	}
 	var seller *models.Seller
 	var outbox events.Outbox
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if state.SellerID != nil {
 			connection.ID = *state.SellerID
 			current, err := o.Sellers.GetByID(ctx, connection.ID, connection.App())
@@ -126,7 +124,11 @@ func (o *Operations) saveSeller(ctx context.Context, connection models.Seller, s
 			return err
 		}
 		seller = saved
-		return o.Events.Save(ctx, &outbox, events.Seller("connected", saved, state.Reference))
+		what := "connected"
+		if !saved.Ready {
+			what = "signing_up"
+		}
+		return o.Events.Save(ctx, &outbox, events.Seller(what, saved, state.Reference))
 	})
 	if err != nil {
 		return nil, err
@@ -159,11 +161,13 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 	if app.Provider != payload.Provider {
 		return "", errs.ErrProviderMismatch
 	}
+	var started string // the account of a seller who left halfway
 	if payload.SellerID != nil {
 		seller, err := o.Sellers.GetByID(ctx, *payload.SellerID, app.AppKey)
 		if err != nil {
 			return "", err
 		}
+		started = seller.ProviderUserID
 		if seller.WalletID != wallet.ID || seller.Provider != app.Provider {
 			return "", errs.ErrSellerNotFound
 		}
@@ -177,7 +181,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 	if err != nil {
 		return "", err
 	}
-	_, err = o.OAuth.Create(ctx, models.OAuthState{
+	state := models.OAuthState{
 		State:            stateToken,
 		WalletID:         &wallet.ID,
 		OwnerID:          wallet.OwnerID,
@@ -188,12 +192,95 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		CollectorID:      app.CollectorID,
 		SellerID:         payload.SellerID,
 		Reference:        *cmp.Or(payload.Reference, new("")),
-		ExpiresAt:        time.Now().Add(5 * time.Minute),
-	})
+		ProviderAccount:  started,
+		ExpiresAt:        time.Now().Add(approvalTime),
+	}
+	if provider.Capabilities().SellerSignsUp {
+		state.ExpiresAt = time.Now().Add(signUpTime)
+	}
+	page, made, err := provider.StartConnect(ctx, models.ConnectStart{State: stateToken, Account: started, Business: payload.Business})
 	if err != nil {
 		return "", err
 	}
-	return provider.BuildAuthURL(stateToken), nil
+	if made != nil {
+		// Saved before they go, so their sign-up counts even if the browser
+		// never comes back.
+		state.ProviderAccount = made.ID
+		_, err = o.saveSeller(ctx, app, made, &state)
+		if err != nil {
+			return "", err
+		}
+	}
+	_, err = o.OAuth.Create(ctx, state)
+	if err != nil {
+		return "", err
+	}
+	return page, nil
+}
+
+const (
+	approvalTime = 5 * time.Minute
+	signUpTime   = 7 * 24 * time.Hour // with documents to find
+)
+
+// ListProviders says what each provider can do.
+func (o *Operations) ListProviders(context.Context) ([]models.ProviderCapabilities, error) {
+	list := make([]models.ProviderCapabilities, 0, len(o.Apps.Providers))
+	for name := range o.Apps.Providers {
+		provider, err := o.Apps.Provider(models.ProviderApp{Provider: name})
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, provider.Capabilities())
+	}
+	slices.SortFunc(list, func(a, b models.ProviderCapabilities) int { return strings.Compare(a.Provider, b.Provider) })
+	return list, nil
+}
+
+// Return is where a provider's sign-up page sends the browser back to. It
+// goes on to the app's page.
+func (o *Operations) Return(w http.ResponseWriter, r *http.Request) {
+	state := r.URL.Query().Get("state")
+	if state == "" { // back from a buyer's bank, with no page of the app's to go to
+		_, _ = w.Write([]byte("You can close this page and go back to the shop."))
+		return
+	}
+	to, err := o.ProviderCallback(r.Context(), chi.URLParam(r, "provider"), "", state)
+	if err != nil {
+		httpserver.WriteError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, to, http.StatusFound) //nolint:gosec // the page the wallet's app named when it started this
+}
+
+// AccountChanged is the provider telling that a seller can sell now, or can't
+// any more.
+func (o *Operations) AccountChanged(ctx context.Context, app models.ProviderApp, account *models.ProviderAccount) error {
+	sellers, err := o.Sellers.ListActiveByProviderUserID(ctx, app.Provider, app.AppKey, account.ID)
+	if err != nil {
+		return err
+	}
+	for i := range sellers {
+		was := sellers[i].Ready
+		sellers[i].Ready, sellers[i].Methods, sellers[i].PublicKey = account.Ready, account.Methods, app.PublicKey
+		var outbox events.Outbox
+		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			saved, err := o.Sellers.Connect(ctx, sellers[i])
+			if err != nil || was == account.Ready {
+				return err
+			}
+			what := "connected"
+			if !saved.Ready {
+				what = "blocked"
+			}
+			return o.Events.Save(ctx, &outbox, events.Seller(what, saved, ""))
+		})
+		if err != nil {
+			return events.Internal("save a seller's change", err)
+		}
+		o.Events.Send(ctx, &outbox)
+	}
+	return nil
 }
 
 func generateState() (string, error) {
@@ -230,7 +317,7 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 		return err
 	}
 	seller, err = o.Sellers.GetByID(ctx, input.ID, app.AppKey)
-	if err != nil || !seller.Connected {
+	if err != nil || !seller.Linked() {
 		return err
 	}
 	err = o.disconnect(ctx, seller, func() error {

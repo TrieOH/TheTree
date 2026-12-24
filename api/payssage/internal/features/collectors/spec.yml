@@ -56,7 +56,7 @@ paths:
               client_id: "1234567890123456"
               client_secret: the app's client secret
               webhook_secret: the app's webhook secret
-      x-problems: [insufficient-role, not-found, unsupported-provider, collector-credentials, collector-exists, collector-enabled, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable]
+      x-problems: [insufficient-role, not-found, unsupported-provider, collector-credentials, collector-exists, collector-enabled, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode]
       responses:
         '201':
           description: Collector added
@@ -86,7 +86,7 @@ paths:
               $ref: '#/components/schemas/UpdateCollectorRequest'
             example:
               client_secret: the app's new client secret
-      x-problems: [not-found, unsupported-provider, collector-credentials, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable]
+      x-problems: [not-found, unsupported-provider, collector-credentials, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode]
       responses:
         '200':
           description: The collector
@@ -175,6 +175,15 @@ components:
         webhook_url:
           type: string
           description: The webhook address to set in the app, on the provider's site.
+        sandbox_webhook_url:
+          type: string
+          description: The same for the provider's test mode. Empty without sandbox keys.
+        public_key:
+          type: string
+        sandbox_client_id:
+          type: string
+        sandbox_public_key:
+          type: string
         created_at:
           type: string
           format: date-time
@@ -202,7 +211,7 @@ components:
           x-oapi-codegen-extra-tags:
             validate: "required"
           type: string
-          description: "`mercadopago`."
+          description: "`mercadopago` or `stripe`. On Stripe `client_id` is your platform's `ca_...`, and `client_secret` its secret key."
         name:
           x-oapi-codegen-extra-tags:
             validate: "required,max=100"
@@ -220,6 +229,13 @@ components:
             validate: "required,max=500"
           type: string
           description: What the provider signs its webhooks with.
+        public_key:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=500"
+          type: string
+          description: The app's public key, for card forms. Stripe needs it; MercadoPago gives one per seller.
+        sandbox:
+          $ref: '#/components/schemas/CollectorKeys'
 
     UpdateCollectorRequest:
       type: object
@@ -236,6 +252,36 @@ components:
           x-oapi-codegen-extra-tags:
             validate: "omitempty,min=1,max=500"
           type: string
+        public_key:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=500"
+          type: string
+        sandbox:
+          $ref: '#/components/schemas/CollectorKeys'
+
+    CollectorKeys:
+      x-go-type: models.CollectorKeys
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      description: |
+        The app's keys for the provider's own test mode, which sandbox
+        wallets use. Stripe needs them. MercadoPago doesn't.
+      required: [client_id, client_secret, webhook_secret]
+      properties:
+        client_id: { type: string }
+        client_secret: { type: string }
+        webhook_secret: { type: string }
+        public_key: { type: string }
+
+    CollectorKeyMode:
+      x-problem:
+        slug: collector-key-mode
+        status: 400
+        title: Collector Key Mode
+        description: "A test key was sent as a real one, or the other way round."
+        error: ErrCollectorKeyMode
+        detail: "a real key (sk_live_) goes in client_secret, and a test key (sk_test_) in sandbox.client_secret; one of them is in the other's place"
 
     CollectorCredentials:
       x-problem:

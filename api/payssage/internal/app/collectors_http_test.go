@@ -12,7 +12,7 @@ import (
 
 func TestCollector_CredentialsAreCheckedAndHidden(t *testing.T) {
 	w := newWorld(t)
-	wallet := w.id(w.call("POST", "/wallets", object{"name": "w"}), http.StatusCreated)
+	wallet := w.id(w.call("POST", "/wallets", object{"name": "w"}))
 	bad := object{"provider": "mercadopago", "name": "x", "client_id": "nobody", "client_secret": "wrong", "webhook_secret": "x"}
 	w.call("POST", "/wallets/"+wallet+"/collectors", bad).problem(http.StatusBadRequest, "collector-credentials")
 
@@ -111,7 +111,7 @@ func TestCollector_SecretsAreReplacedWithoutDisconnecting(t *testing.T) {
 func TestCollector_WalletWithoutOne(t *testing.T) {
 	w := newWorld(t)
 	w.univentsWallet()
-	wallet := w.id(w.call("POST", "/wallets", object{"name": "w"}), http.StatusCreated)
+	wallet := w.id(w.call("POST", "/wallets", object{"name": "w"}))
 	w.call("PATCH", "/wallets/"+wallet+"/fee", object{"fee_bps": 100}).problem(http.StatusConflict, "fee-needs-collector")
 	s := shop{wallet: wallet, seller: w.connect(wallet, 9000000055)}
 	if got := w.checkout(s, newCard(s.seller, "order-1", "card-1")); got.Status != models.IntentStatusSucceeded || got.FeeCents != 0 {

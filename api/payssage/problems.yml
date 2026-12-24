@@ -215,6 +215,14 @@ components:
         description: "A wallet without its own collector can't have a fee."
         error: ErrFeeNeedsCollector
         detail: "the provider pays the fee to the owner of the app, so this wallet needs its own collector first; without one it can sell with its fee at 0"
+    SandboxKeysNeeded:
+      x-problem:
+        slug: sandbox-keys-needed
+        status: 409
+        title: Sandbox Keys Needed
+        description: "The wallet is in sandbox, and its collector has no test keys."
+        error: ErrSandboxKeysNeeded
+        detail: "this wallet is in sandbox, but its collector has no keys for the provider's test mode; add them to the collector"
     SellerNotConnected:
       x-problem:
         slug: seller-not-connected

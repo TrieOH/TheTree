@@ -76,10 +76,12 @@ type WebhookDelivery struct {
 }
 
 // ProviderNews is what a provider's webhook says: something about a payment,
-// or that an account disconnected from the app.
+// or that an account changed or disconnected from the app.
 type ProviderNews struct {
 	Payment     *Intent
+	Payload     []byte // what to keep of the message, nil for all of it
 	AccountGone string
+	Account     *ProviderAccount // changed, like being able to sell
 }
 
 type ReceiveWebhookInput struct {

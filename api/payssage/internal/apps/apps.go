@@ -15,7 +15,10 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 )
 
-const MercadoPago = "mercadopago"
+const (
+	MercadoPago = "mercadopago"
+	Stripe      = "stripe"
+)
 
 type Apps struct {
 	Collectors ports.CollectorRepo
@@ -88,9 +91,16 @@ func (a *Apps) Provider(app models.ProviderApp) (ports.Provider, error) { //noli
 
 func (a *Apps) open(collector *models.Collector, sandbox bool) (models.ProviderApp, error) {
 	app := models.ProviderApp{
-		Sandbox: sandbox, CollectorID: &collector.ID, Provider: collector.Provider, ClientID: collector.ClientID,
+		Sandbox: sandbox, CollectorID: &collector.ID, Provider: collector.Provider, ClientID: collector.ClientID, PublicKey: collector.PublicKey,
 	}
-	return app, a.Vault.Open(collector.Secrets, &app.CollectorSecrets)
+	secrets := collector.Secrets
+	if sandbox {
+		if collector.SandboxSecrets == nil {
+			return app, errs.ErrSandboxKeysNeeded
+		}
+		app.ClientID, app.PublicKey, secrets = collector.SandboxClientID, collector.SandboxPublicKey, *collector.SandboxSecrets
+	}
+	return app, a.Vault.Open(secrets, &app.CollectorSecrets)
 }
 
 // ours is the collector of our own wallet.

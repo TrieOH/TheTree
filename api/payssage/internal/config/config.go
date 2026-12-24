@@ -1,7 +1,6 @@
 package config
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -31,6 +30,11 @@ type Config struct {
 	UniventsKeySHA256 string `env:"UNIVENTS_KEY_SHA256,required"`
 	// UniventsWalletID is the wallet that still gets what only Univents needs.
 	UniventsWalletID uuid.UUID `env:"UNIVENTS_WALLET_ID"`
+
+	// StripeAPIURL and StripeConnectURL are Stripe's addresses. Empty means
+	// the real ones, or in test mode the fake this server runs.
+	StripeAPIURL     string `env:"STRIPE_API_URL"`
+	StripeConnectURL string `env:"STRIPE_CONNECT_URL"`
 
 	// TestMode is about the whole server, for local development, CI and
 	// tests: every provider address is a fake, and the /testmode routes are
@@ -69,24 +73,39 @@ const (
 	// server.
 	FakeMercadoPagoPath    = "/testmode/mercadopago"
 	SandboxMercadoPagoPath = "/sandbox/mercadopago"
+
+	stripeAPIURL     = "https://api.stripe.com"
+	stripeConnectURL = "https://connect.stripe.com"
+	// FakeStripePath is the fake Stripe of test mode. Sandbox wallets use
+	// Stripe's own test mode instead.
+	FakeStripePath = "/testmode/stripe"
 )
 
 // ErrProviderAddress stops the boot: money must never go through a fake, and
-// a test must never reach the real provider.
-var ErrProviderAddress = errors.New("MP_API_URL and MP_AUTH_URL must be MercadoPago's own addresses, and in TEST_MODE they must not be")
+// a test must never reach a real provider.
+var ErrProviderAddress = errors.New("the MP_*_URL and STRIPE_*_URL settings must be the providers' own addresses, and in TEST_MODE they must not be")
 
 // ResolveProviders fills in the provider addresses that aren't set, and
 // refuses ones that don't fit the mode.
 func (c *Config) ResolveProviders() error {
-	api, auth := mpAPIURL, mpAuthURL
-	if c.TestMode {
-		api, auth = c.LocalURL()+FakeMercadoPagoPath, c.APIURL+FakeMercadoPagoPath
-	}
-	c.MpAPIURL, c.MpAuthURL = cmp.Or(c.MpAPIURL, api), cmp.Or(c.MpAuthURL, auth)
-	live := c.MpAPIURL == mpAPIURL && c.MpAuthURL == mpAuthURL
-	fake := c.MpAPIURL != mpAPIURL && c.MpAuthURL != mpAuthURL
-	if (c.TestMode && !fake) || (!c.TestMode && !live) {
-		return ErrProviderAddress
+	for _, address := range []struct {
+		setting    *string
+		real, fake string
+	}{
+		{&c.MpAPIURL, mpAPIURL, c.LocalURL() + FakeMercadoPagoPath},
+		{&c.MpAuthURL, mpAuthURL, c.APIURL + FakeMercadoPagoPath},
+		{&c.StripeAPIURL, stripeAPIURL, c.LocalURL() + FakeStripePath},
+		{&c.StripeConnectURL, stripeConnectURL, c.LocalURL() + FakeStripePath},
+	} {
+		if *address.setting == "" {
+			*address.setting = address.real
+			if c.TestMode {
+				*address.setting = address.fake
+			}
+		}
+		if (*address.setting == address.real) == c.TestMode {
+			return ErrProviderAddress
+		}
 	}
 	return nil
 }

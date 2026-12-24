@@ -36,8 +36,12 @@ func mapSeller(app models.AppKey) func(sqlc.GetSellerRow) models.Seller {
 			ID: src.Seller.ID, WalletID: src.Seller.WalletID, Provider: src.Seller.Provider, CreatedAt: src.Seller.CreatedAt,
 			Sandbox: app.Sandbox, CollectorID: app.CollectorID, RevokedAt: src.RevokedAt,
 			ProviderUserID: *cmp.Or(src.ProviderUserID, new("")), PublicKey: *cmp.Or(src.PublicKey, new("")), Credentials: json.RawMessage(`{}`),
-			Connected: src.ProviderUserID != nil && src.RevokedAt == nil,
+			Ready: src.Ready != nil && *src.Ready, Methods: []models.PaymentMethod{},
 		}
+		for _, method := range src.Methods {
+			seller.Methods = append(seller.Methods, models.PaymentMethod(method))
+		}
+		seller.Connected = seller.Linked() && seller.Ready
 		if src.Credentials != nil {
 			seller.Credentials = *src.Credentials
 		}
@@ -53,9 +57,13 @@ func (repo *Repo) Connect(ctx context.Context, seller models.Seller) (*models.Se
 		}
 		seller.ID = created.ID
 	}
+	methods := make([]string, 0, len(seller.Methods))
+	for _, method := range seller.Methods {
+		methods = append(methods, string(method))
+	}
 	err := repo.db(ctx).SaveSellerConnection(ctx, sqlc.SaveSellerConnectionParams{
 		SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID, WalletID: seller.WalletID,
-		ProviderUserID: seller.ProviderUserID, Credentials: seller.Credentials, PublicKey: seller.PublicKey,
+		ProviderUserID: seller.ProviderUserID, Credentials: seller.Credentials, PublicKey: seller.PublicKey, Ready: seller.Ready, Methods: methods,
 	})
 	if err != nil {
 		return nil, repo.dbe(err)
@@ -87,7 +95,9 @@ func (repo *Repo) ListActiveByProviderUserID(ctx context.Context, provider strin
 		Provider: provider, Sandbox: app.Sandbox, CollectorID: app.CollectorID, ProviderUserID: providerUserID,
 	})
 	return database.Many(rows, err, repo.dbe, func(row sqlc.ListActiveSellersByProviderUserIDRow) models.Seller {
-		return mapSeller(app)(sqlc.GetSellerRow{Seller: row.Seller, ProviderUserID: &row.ProviderUserID, Credentials: &row.Credentials})
+		return mapSeller(app)(sqlc.GetSellerRow{
+			Seller: row.Seller, ProviderUserID: &row.ProviderUserID, Credentials: &row.Credentials, Ready: &row.Ready, Methods: row.Methods,
+		})
 	})
 }
 

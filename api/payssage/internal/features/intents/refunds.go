@@ -203,7 +203,9 @@ func (o *Operations) sendRefund(ctx context.Context, intent *models.Intent, refu
 		audit.Log(ctx, "payment.refund", slog.String("intent_id", intent.ID.String()), slog.String("refund_id", refund.ID.String()), slog.Int64("amount_cents", refund.AmountCents))
 		return refund, nil
 	case unknownOutcome(cause):
-		alerts.Raise(ctx, alerts.ProviderDown, slog.String("provider", intent.Provider), telemetry.Err(cause))
+		if !errors.Is(cause, errs.ErrRefundNotDone) {
+			alerts.Raise(ctx, alerts.ProviderDown, slog.String("provider", intent.Provider), telemetry.Err(cause))
+		}
 		enqueued := o.Jobs.EnqueueAfter(ctx, CheckRefundArgs{RefundID: refund.ID}, settledCheck)
 		if enqueued != nil {
 			telemetry.Log().ErrorContext(ctx, "refund check not queued", slog.String("refund_id", refund.ID.String()), telemetry.Err(enqueued))

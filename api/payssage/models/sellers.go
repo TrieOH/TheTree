@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 	"uuid"
 )
@@ -18,6 +19,8 @@ type Seller struct {
 	Sandbox        bool            `json:"sandbox"`
 	CollectorID    *uuid.UUID      `json:"collector_id"`
 	Connected      bool            `json:"connected"`
+	Ready          bool            `json:"ready"` // false while they sign up at the provider
+	Methods        []PaymentMethod `json:"methods"`
 	ProviderUserID string          `json:"provider_user_id"`
 	PublicKey      string          `json:"public_key"` // what the app's card form needs
 	Credentials    json.RawMessage `json:"-"`          // sealed (internal/seal)
@@ -25,5 +28,13 @@ type Seller struct {
 
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// Linked reports whether there's a connection at all. A linked seller who
+// isn't ready can't take new payments, but old ones can still be read and
+// refunded.
+func (s *Seller) Linked() bool { return s.ProviderUserID != "" && s.RevokedAt == nil }
+
+// Takes reports whether the seller's account can be paid this way.
+func (s *Seller) Takes(method PaymentMethod) bool { return slices.Contains(s.Methods, method) }
 
 func (s *Seller) App() AppKey { return AppKey{Sandbox: s.Sandbox, CollectorID: s.CollectorID} }

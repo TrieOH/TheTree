@@ -2,6 +2,7 @@ package collectors
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"payssage/errs"
 	"payssage/internal/apps"
@@ -41,8 +42,13 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 		return nil, err
 	}
 	collector := models.Collector{WalletID: in.WalletID, Provider: in.Provider, Name: in.Name, ClientID: in.ClientID}
-	secrets := models.CollectorSecrets{ClientSecret: in.ClientSecret, WebhookSecret: in.WebhookSecret}
-	err = o.seal(ctx, &collector, secrets)
+	if in.PublicKey != nil {
+		collector.PublicKey = *in.PublicKey
+	}
+	err = o.seal(ctx, &collector, models.CollectorSecrets{ClientSecret: in.ClientSecret, WebhookSecret: in.WebhookSecret})
+	if err == nil {
+		err = o.sealSandbox(ctx, &collector, in.Sandbox)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -67,17 +73,33 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 }
 
 // seal checks the app at the provider and encrypts its secrets.
-func (o *Operations) seal(ctx context.Context, collector *models.Collector, secrets models.CollectorSecrets) error {
-	provider, err := o.Apps.Provider(models.ProviderApp{Provider: collector.Provider, ClientID: collector.ClientID, CollectorSecrets: secrets})
+func (o *Operations) seal(ctx context.Context, collector *models.Collector, secrets models.CollectorSecrets) (err error) {
+	collector.Secrets, err = o.checked(ctx, models.ProviderApp{Provider: collector.Provider, ClientID: collector.ClientID, CollectorSecrets: secrets})
+	return err
+}
+
+// sealSandbox is seal for the keys of the provider's own test mode.
+func (o *Operations) sealSandbox(ctx context.Context, collector *models.Collector, keys *models.CollectorKeys) error {
+	if keys == nil {
+		return nil
+	}
+	sealed, err := o.checked(ctx, models.ProviderApp{
+		Sandbox: true, Provider: collector.Provider, ClientID: keys.ClientID, ClientSecret: keys.ClientSecret, WebhookSecret: keys.WebhookSecret,
+	})
+	collector.SandboxClientID, collector.SandboxPublicKey, collector.SandboxSecrets = keys.ClientID, keys.PublicKey, &sealed
+	return err
+}
+
+func (o *Operations) checked(ctx context.Context, app models.ProviderApp) (json.RawMessage, error) {
+	provider, err := o.Apps.Provider(app)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	err = provider.CheckApp(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	collector.Secrets, err = o.Vault.Seal(secrets)
-	return err
+	return o.Vault.Seal(app.CollectorSecrets)
 }
 
 func (o *Operations) ListCollectors(ctx context.Context, walletID uuid.UUID) ([]models.Collector, error) {
@@ -121,6 +143,13 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 		if err != nil {
 			return nil, err
 		}
+	}
+	if in.PublicKey != nil {
+		collector.PublicKey = *in.PublicKey
+	}
+	err = o.sealSandbox(ctx, collector, in.Sandbox)
+	if err != nil {
+		return nil, err
 	}
 	saved, err := o.Collectors.Update(ctx, *collector)
 	if err != nil {
@@ -186,5 +215,8 @@ func (o *Operations) managed(ctx context.Context, collectorID uuid.UUID) (*model
 
 func (o *Operations) withURLs(c *models.Collector) *models.Collector {
 	c.RedirectURL, c.WebhookURL = o.RedirectURLs[c.Provider], o.APIURL+"/webhooks/collectors/"+c.ID.String()
+	if c.SandboxSecrets != nil {
+		c.SandboxWebhookURL = c.WebhookURL + "/sandbox"
+	}
 	return c
 }

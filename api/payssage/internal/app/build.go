@@ -11,6 +11,7 @@ import (
 	"payssage/internal/config"
 	"payssage/internal/events"
 	"payssage/internal/fakes/mercadopago"
+	fakestripe "payssage/internal/fakes/stripe"
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/intents"
 	"payssage/internal/features/oauth"
@@ -27,6 +28,7 @@ import (
 	"payssage/internal/netguard"
 	"payssage/internal/openapi"
 	"payssage/internal/providers/mercado_pago_provider"
+	"payssage/internal/providers/stripe"
 	"payssage/internal/seal"
 	"payssage/internal/sqlc"
 	"payssage/models"
@@ -62,6 +64,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	if cfg.TestMode {
 		r.Mount(config.FakeMercadoPagoPath, http.StripPrefix(config.FakeMercadoPagoPath,
 			mercadopago.New(fakeApp(cfg, cfg.MercadoPagoConfig, "/webhooks/mercadopago"))))
+		r.Mount(config.FakeStripePath, http.StripPrefix(config.FakeStripePath, fakestripe.New(cfg.APIURL+config.FakeStripePath)))
 	}
 	sandboxStore := &sandbox.Store{Queries: sqlc.New(d.DB), Tx: d.Tx}
 	sandboxMP := cfg.SandboxMercadoPago()
@@ -91,6 +94,9 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 
 	mpLive := mercado_pago_provider.Settings{APIURL: cfg.MpAPIURL, AuthURL: cfg.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
 	mpFake := mercado_pago_provider.Settings{APIURL: sandboxMP.MpAPIURL, AuthURL: sandboxMP.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
+	stripeSettings := stripe.Settings{
+		APIURL: cfg.StripeAPIURL, ConnectURL: cfg.StripeConnectURL, ReturnURL: cfg.APIURL + "/providers/stripe/return", AnyKey: cfg.TestMode,
+	}
 	providerApps := &apps.Apps{
 		Collectors: collectorsRepo, Vault: vault, Tx: d.Tx, OurOwner: cfg.UniventsWalletID,
 		Ours:    mercadoPagoApp(cfg.MercadoPagoConfig, false),
@@ -102,6 +108,9 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 					settings = mpFake
 				}
 				return mercado_pago_provider.NewProvider(settings, app, intentsRepo, sellersRepo, httpClient, vault)
+			},
+			apps.Stripe: func(app models.ProviderApp) ports.Provider {
+				return stripe.NewProvider(stripeSettings, app, intentsRepo, sellersRepo, httpClient)
 			},
 		},
 	}
@@ -164,6 +173,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Payments: payments, Sellers: connections, Apps: providerApps})),
 	)
 
+	r.Get("/providers/{provider}/return", connections.Return)
 	auth, err := resolve(primitives(d.IDX.Auth, keys, cfg.UniventsKeySHA256))
 	if err != nil {
 		return err

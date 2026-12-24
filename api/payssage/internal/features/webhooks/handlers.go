@@ -40,6 +40,14 @@ func (h *Handlers) ReceiveCollectorWebhook(ctx context.Context, req openapi.Rece
 	return openapi.ReceiveCollectorWebhook204Response{}, nil
 }
 
+func (h *Handlers) ReceiveCollectorSandboxWebhook(ctx context.Context, req openapi.ReceiveCollectorSandboxWebhookRequestObject) (openapi.ReceiveCollectorSandboxWebhookResponseObject, error) {
+	err := h.receive(ctx, "", models.AppKey{Sandbox: true, CollectorID: &req.CollectorId})
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ReceiveCollectorSandboxWebhook204Response{}, nil
+}
+
 func (h *Handlers) receive(ctx context.Context, provider string, app models.AppKey) error {
 	raw := httpserver.RawRequestFrom(ctx)
 	if raw == nil {

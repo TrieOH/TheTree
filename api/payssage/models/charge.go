@@ -102,6 +102,8 @@ type Card struct {
 	Installments int    `json:"installments" validate:"min=0,max=48"`
 	// ThreeDSecure lets the buyer's bank ask them to confirm the purchase.
 	ThreeDSecure bool `json:"three_d_secure"`
+	// ReturnURL is where the bank's page sends the buyer back to.
+	ReturnURL string `json:"return_url" validate:"omitempty,url"`
 }
 
 // MercadoPagoExtras is what only MercadoPago asks for.

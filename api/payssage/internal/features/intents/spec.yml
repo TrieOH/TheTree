@@ -66,7 +66,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed]
       responses:
         '200':
           description: Intent cancelled
@@ -90,7 +90,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed]
       responses:
         '200':
           description: Intent refunded (or refund initiated)
@@ -170,7 +170,7 @@ paths:
                 email: buyer@example.com
                 document: "12345678909"
                 phone: "+5511999998888"
-      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector]
+      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed]
       responses:
         '201':
           description: Intent created
@@ -216,7 +216,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/OrderID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed]
       responses:
         '200':
           description: Intent cancelled
@@ -258,7 +258,7 @@ paths:
               amount_cents: 2500
               reason: The buyer gave up one ticket
               idempotency_key: order-1234-refund-1
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed]
       responses:
         '201':
           description: The refund
@@ -325,7 +325,7 @@ paths:
               amount_cents: 2500
               reason: The buyer gave up one ticket
               idempotency_key: order-1234-refund-1
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed]
       responses:
         '201':
           description: The refund
@@ -532,13 +532,16 @@ components:
           description: The one-time token from the provider's form. After a refused try, make a new one.
         brand:
           type: string
-          description: The card's brand as the provider's form names it, like `visa`. MercadoPago needs it.
+          description: The card's brand as the provider's form names it, like `visa`. MercadoPago needs it, and Stripe ignores it.
         installments:
           type: integer
           description: 1 when left out.
         three_d_secure:
           type: boolean
           description: Lets the buyer's bank ask them to confirm. The answer can then carry `next_action`.
+        return_url:
+          type: string
+          description: Your page for the buyer to come back to from the bank's. Stripe uses it.
 
     Item:
       x-go-type: models.Item
@@ -1004,6 +1007,29 @@ components:
         description: "The payment's deadline has already passed."
         error: ErrDeadlineInThePast
         detail: "expires_at has already passed; send a time in the future"
+
+    MethodNotAvailable:
+      x-problem:
+        slug: method-not-available
+        status: 409
+        title: Method Not Available
+        description: "The seller's account can't be paid this way."
+        error: MethodNotAvailableError
+        detail: "seller {seller_id} can't be paid by {method}; their methods field says what they take"
+      type: object
+      required: [seller_id, method]
+      properties:
+        seller_id: { type: string, format: uuid, description: "The seller." }
+        method: { type: string, description: "The method that was asked for." }
+
+    NoInstallments:
+      x-problem:
+        slug: no-installments
+        status: 400
+        title: No Installments
+        description: "The provider doesn't take installments."
+        error: ErrNoInstallments
+        detail: "this wallet's provider doesn't take installments; charge the card at once"
 
     TooManyCards:
       x-problem:

@@ -15,7 +15,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, sandbox-keys-needed]
       responses:
         '200':
           description: Wallet sellers
@@ -55,6 +55,15 @@ components:
         collector_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
           description: The app it's connected through. Null in sandbox on MercadoPago, which needs none.
+        ready:
+          type: boolean
+          description: False while the seller is still signing up at the provider, or was blocked there.
+        methods:
+          type: array
+          description: What the seller can be paid with. On Stripe, Pix is only there when their own account has it.
+          items:
+            type: string
+            enum: [pix, card]
         public_key:
           type: string
           description: |

@@ -8,23 +8,25 @@ RETURNING *;
 
 -- name: SaveSellerConnection :exec
 -- Connects a seller to an app, or replaces the connection.
-INSERT INTO seller_connections (seller_id, sandbox, collector_id, wallet_id, provider_user_id, credentials, public_key)
-VALUES (@seller_id, @sandbox, @collector_id, @wallet_id, @provider_user_id, @credentials, @public_key)
+INSERT INTO seller_connections (seller_id, sandbox, collector_id, wallet_id, provider_user_id, credentials, public_key, ready, methods)
+VALUES (@seller_id, @sandbox, @collector_id, @wallet_id, @provider_user_id, @credentials, @public_key, @ready, @methods)
 ON CONFLICT (seller_id, sandbox, collector_id) DO UPDATE
 SET provider_user_id = EXCLUDED.provider_user_id,
     credentials = EXCLUDED.credentials,
     public_key = EXCLUDED.public_key,
+    ready = EXCLUDED.ready,
+    methods = EXCLUDED.methods,
     created_at = now(),
     revoked_at = NULL;
 
 -- name: GetSeller :one
-SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_key
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_key, c.ready, c.methods
 FROM sellers s
 LEFT JOIN seller_connections c ON c.seller_id = s.id AND c.sandbox = @sandbox AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
 WHERE s.id = @id;
 
 -- name: ListSellersByWallet :many
-SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_key
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.revoked_at, c.public_key, c.ready, c.methods
 FROM sellers s
 LEFT JOIN seller_connections c ON c.seller_id = s.id AND c.sandbox = @sandbox AND c.collector_id IS NOT DISTINCT FROM sqlc.narg(collector_id)
 WHERE s.wallet_id = @wallet_id
@@ -32,7 +34,7 @@ ORDER BY s.created_at;
 
 -- name: ListActiveSellersByProviderUserID :many
 -- One provider account can be a seller in several wallets.
-SELECT sqlc.embed(s), c.provider_user_id, c.credentials
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.ready, c.methods
 FROM seller_connections c
 JOIN sellers s ON s.id = c.seller_id
 WHERE s.provider = @provider

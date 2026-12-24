@@ -175,7 +175,7 @@ func (o *Operations) checkLater(ctx context.Context, intent *models.Intent, at t
 // answered while going through.
 func unknownOutcome(err error) bool {
 	var perr *errs.ProviderError
-	return errors.Is(err, errs.ErrProviderRequestFailed) ||
+	return errors.Is(err, errs.ErrProviderRequestFailed) || errors.Is(err, errs.ErrRefundNotDone) ||
 		(errors.As(err, &perr) && (perr.Status >= http.StatusInternalServerError || perr.Status == http.StatusTooManyRequests))
 }
 

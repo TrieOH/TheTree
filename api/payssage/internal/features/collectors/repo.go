@@ -30,6 +30,7 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 func mapCollector(src sqlc.Collector) models.Collector {
 	return models.Collector{
 		ID: src.ID, WalletID: src.WalletID, Provider: src.Provider, Name: src.Name, ClientID: src.ClientID,
+		PublicKey: src.PublicKey, SandboxClientID: src.SandboxClientID, SandboxPublicKey: src.SandboxPublicKey, SandboxSecrets: src.SandboxSecrets,
 		Secrets: src.Secrets, Enabled: src.Enabled, CreatedAt: src.CreatedAt,
 	}
 }
@@ -45,6 +46,7 @@ func (repo *Repo) Adopt(ctx context.Context, collectorID uuid.UUID) error {
 func (repo *Repo) Create(ctx context.Context, toCreate models.Collector) (*models.Collector, error) {
 	row, err := repo.db(ctx).CreateCollector(ctx, sqlc.CreateCollectorParams{
 		WalletID: toCreate.WalletID, Provider: toCreate.Provider, Name: toCreate.Name, ClientID: toCreate.ClientID, Secrets: toCreate.Secrets,
+		PublicKey: toCreate.PublicKey, SandboxClientID: toCreate.SandboxClientID, SandboxPublicKey: toCreate.SandboxPublicKey, SandboxSecrets: toCreate.SandboxSecrets,
 	})
 	return database.One(row, err, repo.dbe, mapCollector)
 }
@@ -74,6 +76,9 @@ func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]model
 }
 
 func (repo *Repo) Update(ctx context.Context, toUpdate models.Collector) (*models.Collector, error) {
-	row, err := repo.db(ctx).UpdateCollector(ctx, sqlc.UpdateCollectorParams{ID: toUpdate.ID, Name: toUpdate.Name, Secrets: toUpdate.Secrets})
+	row, err := repo.db(ctx).UpdateCollector(ctx, sqlc.UpdateCollectorParams{
+		ID: toUpdate.ID, Name: toUpdate.Name, Secrets: toUpdate.Secrets, PublicKey: toUpdate.PublicKey,
+		SandboxClientID: toUpdate.SandboxClientID, SandboxPublicKey: toUpdate.SandboxPublicKey, SandboxSecrets: toUpdate.SandboxSecrets,
+	})
 	return database.One(row, err, repo.dbe, mapCollector)
 }

@@ -78,6 +78,7 @@ func New(url string, apps ...App) *Server {
 	s.mux.HandleFunc("POST /v1/payment_intents/{id}/cancel", s.seller(OpCancel, s.cancel))
 	s.mux.HandleFunc("POST /v1/refunds", s.seller(OpRefund, s.refund))
 	s.mux.HandleFunc("GET /v1/disputes", s.seller(OpDisputes, s.disputes))
+	s.mux.HandleFunc("POST /_fake/apps", s.controlApp)
 	return s
 }
 

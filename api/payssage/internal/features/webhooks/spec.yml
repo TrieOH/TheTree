@@ -26,7 +26,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProviderWebhookEvent'
-      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected]
+      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
         '204':
           description: Webhook acknowledged (processed or expected-ignored)
@@ -49,7 +49,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProviderWebhookEvent'
-      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected]
+      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
         '204':
           description: Webhook acknowledged (processed or expected-ignored)
@@ -77,7 +77,36 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProviderWebhookEvent'
-      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected]
+      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
+      responses:
+        '204':
+          description: Webhook acknowledged (processed or expected-ignored)
+
+  /webhooks/collectors/{collector_id}/sandbox:
+    post:
+      tags: [webhooks]
+      operationId: receiveCollectorSandboxWebhook
+      summary: Receive a sandbox webhook for a collector
+      description: |
+        The same as `POST /webhooks/{provider}`, for a client's own app in the provider's
+        test mode. The
+        address says which secret the signature is checked with. Public.
+      security: []
+      parameters:
+        - name: collector_id
+          in: path
+          required: true
+          description: Collector ID.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      requestBody:
+        required: true
+        description: Raw provider event payload.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderWebhookEvent'
+      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
         '204':
           description: Webhook acknowledged (processed or expected-ignored)

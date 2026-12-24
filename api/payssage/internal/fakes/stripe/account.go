@@ -131,3 +131,16 @@ func (s *Server) notify(accountID, kind string, object any) {
 	header.Set("Stripe-Signature", "t="+ts+",v1="+hex.EncodeToString(mac.Sum(nil)))
 	s.OnWebhook(script.Webhook{URL: app.WebhookURL, Header: header, Body: body})
 }
+
+// controlApp adds a platform by hand, for local development: the webhook
+// address is only known once the collector is saved.
+func (s *Server) controlApp(w http.ResponseWriter, r *http.Request) {
+	var app App
+	err := json.NewDecoder(r.Body).Decode(&app)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.AddApp(app)
+	w.WriteHeader(http.StatusNoContent)
+}

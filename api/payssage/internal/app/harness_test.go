@@ -22,6 +22,7 @@ import (
 	"payssage/internal/config"
 	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/fakes/script"
+	"payssage/internal/fakes/stripe"
 	"payssage/internal/features/intents"
 	"payssage/internal/problems"
 	"payssage/internal/seal"
@@ -47,6 +48,7 @@ type world struct {
 	handler  http.Handler
 	jobs     *testJobs
 	mp       *mercadopago.Server
+	stripe   *stripe.Server
 	app      *tenantApp
 	owner    uuid.UUID
 	univents uuid.UUID // the wallet that gets Univents' events
@@ -76,6 +78,10 @@ func newWorld(t *testing.T) *world {
 		defer w.mu.Unlock()
 		w.hooks = append(w.hooks, h)
 	}
+	w.stripe = stripe.New("http://stripe.test")
+	w.stripe.OnWebhook = w.mp.OnWebhook
+	stripeAPI := httptest.NewServer(w.stripe)
+	t.Cleanup(stripeAPI.Close)
 	provider := httptest.NewServer(w.mp)
 	t.Cleanup(provider.Close)
 
@@ -91,6 +97,7 @@ func newWorld(t *testing.T) *world {
 		TestMode:          true, WebhookTrustedHosts: "127.0.0.1",
 		MpClientID: "app", MpClientSecret: "app-secret", MpWebhookSecret: "hook-secret",
 		MpRedirectURI: "https://payssage.test/callback/mercadopago", MpAPIURL: provider.URL, MpAuthURL: provider.URL,
+		StripeAPIURL: stripeAPI.URL, StripeConnectURL: stripeAPI.URL,
 	}
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "payssage", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
@@ -187,10 +194,10 @@ func (a answer) problem(status int, slug string) {
 
 type object = map[string]any
 
-func (w *world) id(a answer, status int) string {
+func (w *world) id(a answer) string {
 	w.t.Helper()
 	var out struct{ ID string }
-	a.into(status, &out)
+	a.into(http.StatusCreated, &out)
 	return out.ID
 }
 
@@ -202,7 +209,7 @@ type shop struct {
 
 func (w *world) newShop() shop {
 	w.t.Helper()
-	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": uuid.New().String()}), http.StatusCreated)}
+	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": uuid.New().String()}))}
 	w.newCollector(s.wallet, "client-"+s.wallet)
 	w.call("PATCH", "/wallets/"+s.wallet+"/fee", object{"fee_bps": 500}).is(http.StatusNoContent)
 	// Each shop has its own account: connecting one again kills its tokens.

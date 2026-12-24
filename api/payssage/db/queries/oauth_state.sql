@@ -1,6 +1,6 @@
 -- name: CreateOAuthState :one
-INSERT INTO oauth_states (state, wallet_id, organization_id, owner_id, provider, flow, final_redirect_url, expires_at, sandbox, seller_id, collector_id, reference)
-VALUES (@state, @wallet_id, @organization_id, @owner_id, @provider, @flow, @final_redirect_url, @expires_at, @sandbox, @seller_id, @collector_id, @reference)
+INSERT INTO oauth_states (state, wallet_id, organization_id, owner_id, provider, flow, final_redirect_url, expires_at, sandbox, seller_id, collector_id, reference, provider_account)
+VALUES (@state, @wallet_id, @organization_id, @owner_id, @provider, @flow, @final_redirect_url, @expires_at, @sandbox, @seller_id, @collector_id, @reference, @provider_account)
 RETURNING *;
 
 -- name: TakeOAuthState :one

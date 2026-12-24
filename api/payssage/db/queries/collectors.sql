@@ -1,6 +1,6 @@
 -- name: CreateCollector :one
-INSERT INTO collectors (wallet_id, provider, name, client_id, secrets)
-VALUES (@wallet_id, @provider, @name, @client_id, @secrets)
+INSERT INTO collectors (wallet_id, provider, name, client_id, secrets, public_key, sandbox_client_id, sandbox_public_key, sandbox_secrets)
+VALUES (@wallet_id, @provider, @name, @client_id, @secrets, @public_key, @sandbox_client_id, @sandbox_public_key, @sandbox_secrets)
 RETURNING *;
 
 -- name: GetCollectorByID :one
@@ -14,7 +14,8 @@ SELECT * FROM collectors WHERE wallet_id = @wallet_id ORDER BY created_at;
 
 -- name: UpdateCollector :one
 UPDATE collectors
-SET name = @name, secrets = @secrets
+SET name = @name, secrets = @secrets, public_key = @public_key,
+    sandbox_client_id = @sandbox_client_id, sandbox_public_key = @sandbox_public_key, sandbox_secrets = @sandbox_secrets
 WHERE id = @id
 RETURNING *;
 
