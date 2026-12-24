@@ -21,7 +21,7 @@ import (
 const testSecret = "webhook-test-secret" //nolint:gosec // test-only shared secret, not a credential
 
 func newOps(w *testseed.World) *webhooks.Operations {
-	return webhooks.New(webhooks.Deps{DB: w.DB, Badges: w.Badges, Changes: w.Changes, Jobs: w.Jobs, Tx: w.Tx, Secret: testSecret})
+	return webhooks.New(webhooks.Deps{DB: w.DB, Badges: w.Badges, Changes: w.Changes, Jobs: w.Jobs, Secret: testSecret})
 }
 
 // sign reproduces payssage's X-Payssage-Signature over the raw body.

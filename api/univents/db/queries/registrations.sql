@@ -23,6 +23,7 @@ SELECT
 RETURNING *;
 
 -- name: GetActiveByEditionAndAttendee :one
+-- @optional
 -- The attendee's active (pending or confirmed) registration in an edition,
 -- if any — the one-ticket-per-person check (checkout) and the my-ticket
 -- read. Cancelled/expired registrations do not count.

@@ -12,7 +12,6 @@ import (
 	"univents/models"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -23,7 +22,6 @@ type Deps struct {
 	Accounts accounts.Finder
 	Badges   *badges.Operations
 	Authz    *authz.Service
-	Tx       database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -70,7 +68,7 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 
 func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payload models.CreateEventInput) (*models.Event, error) {
 	var created *models.Event
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		created, err = o.DB.CreateEvent(ctx, sqlc.CreateEventParams{
 			OwnerID:      caller.Sub.ID,
@@ -189,10 +187,10 @@ func (o *Operations) RemoveEventMember(ctx context.Context, eventID, userID uuid
 	// only an owner removes another owner; removing someone who isn't a
 	// member stays a no-op
 	member, err := o.DB.GetEventMember(ctx, sqlc.GetEventMemberParams{EventID: eventID, UserID: userID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err == nil && member.Role == models.EventMemberRoleOwner {
+	if member != nil && member.Role == models.EventMemberRoleOwner {
 		err = o.Authz.Event(ctx, eventID, models.EventMemberRoleOwner)
 		if err != nil {
 			return err

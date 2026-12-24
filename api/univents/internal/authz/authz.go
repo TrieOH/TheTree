@@ -43,7 +43,10 @@ func (s *Service) Edition(ctx context.Context, editionID uuid.UUID, minRole liba
 func (s *Service) EventFor(ctx context.Context, actorID, eventID uuid.UUID, minRole libauthz.Role) error {
 	member, err := s.db.GetEventMember(ctx, sqlc.GetEventMemberParams{EventID: eventID, UserID: actorID})
 	if err != nil {
-		return libauthz.DenyIfNotFound(err)
+		return err
+	}
+	if member == nil {
+		return libauthz.ErrInsufficientRole
 	}
 	return libauthz.AtLeast(member.Role, minRole)
 }

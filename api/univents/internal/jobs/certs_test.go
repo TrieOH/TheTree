@@ -34,7 +34,7 @@ func TestGrantCerts_EmailMustNotShareTheTx(t *testing.T) {
 	sender, sent := newSender(t, nil)
 
 	rollback := errors.New("roll back")
-	err := w.Tx.WithinTx(context.Background(), func(ctx context.Context) error {
+	err := w.DB.WithTx(context.Background(), func(ctx context.Context) error {
 		err := w.WorkIn(ctx, sender, jobs.GrantCertsForEditionArgs{EditionID: edition.ID})
 		if err != nil {
 			t.Errorf("Work: %v", err)

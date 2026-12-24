@@ -53,7 +53,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 		people := accounts.New(d.IDX.Client.Actors)
 
 		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			DB: db, Tx: d.Tx, Email: d.Email, Changes: changes, AppURL: cfg.AppURL, HmacSecret: cfg.HmacSecret,
+			DB: db, Email: d.Email, Changes: changes, AppURL: cfg.AppURL, HmacSecret: cfg.HmacSecret,
 		}))
 
 		badgesOps := badges.New(badges.Deps{DB: db, Accounts: people, Jobs: d.Jobs, Authz: az, AppURL: cfg.AppURL})
@@ -63,16 +63,16 @@ func Build(cfg config.Config) backend.BuildFunc {
 			badges.NewHandlers(badgesOps),
 			certifications.NewHandlers(certifications.New(certifications.Deps{DB: db, Jobs: d.Jobs, Authz: az})),
 			checkouts.NewHandlers(checkouts.New(checkouts.Deps{
-				DB: db, Tx: d.Tx, Authz: az, Badges: badgesOps, Sockets: wsOps, Accounts: people,
+				DB: db, Authz: az, Badges: badgesOps, Sockets: wsOps, Accounts: people,
 				Payssage: pay, WalletID: cfg.PayssageWalletID, Jobs: d.Jobs, Changes: changes,
 			})),
 			editions.NewHandlers(editions.New(editions.Deps{DB: db, Authz: az, Badges: badgesOps})),
-			events.NewHandlers(events.New(events.Deps{DB: db, Accounts: people, Authz: az, Badges: badgesOps, Tx: d.Tx})),
+			events.NewHandlers(events.New(events.Deps{DB: db, Accounts: people, Authz: az, Badges: badgesOps})),
 			payments.NewHandlers(payments.New(payments.Deps{
 				DB: db, Payssage: pay, Authz: az, WalletID: cfg.PayssageWalletID, AppURL: cfg.AppURL,
 			})),
-			products.NewHandlers(products.New(products.Deps{DB: db, Authz: az, Tx: d.Tx})),
-			programs.NewHandlers(programs.New(programs.Deps{DB: db, Authz: az, Changes: changes, Tx: d.Tx})),
+			products.NewHandlers(products.New(products.Deps{DB: db, Authz: az})),
+			programs.NewHandlers(programs.New(programs.Deps{DB: db, Authz: az, Changes: changes})),
 			purchases.NewHandlers(purchases.New(purchases.Deps{DB: db})),
 			signatures.NewHandlers(signatures.New(signatures.Deps{
 				DB: db, Email: d.Email, HmacSecret: cfg.HmacSecret, Authz: az, AppURL: cfg.AppURL,
@@ -80,7 +80,7 @@ func Build(cfg config.Config) backend.BuildFunc {
 			store.NewHandlers(store.New(store.Deps{DB: db, Notifier: notifier})),
 			ticket_types.NewHandlers(ticket_types.New(ticket_types.Deps{DB: db, Authz: az})),
 			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				DB: db, Badges: badgesOps, Changes: changes, Jobs: d.Jobs, Tx: d.Tx, Secret: cfg.PayssageWebhookSecret,
+				DB: db, Badges: badgesOps, Changes: changes, Jobs: d.Jobs, Secret: cfg.PayssageWebhookSecret,
 			})),
 			ws.NewHandlers(wsOps),
 		)

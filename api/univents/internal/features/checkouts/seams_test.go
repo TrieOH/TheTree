@@ -63,7 +63,7 @@ func opsOn(t *testing.T, w *testseed.World, checkout checkoutFn) (*checkouts.Ope
 
 	sockets := ws.New(ws.Deps{DB: w.DB, Intents: s.payssage, Notifier: mock.Mock[ws.Notifier](ctrl)})
 	return checkouts.New(checkouts.Deps{
-		DB: w.DB, Tx: w.Tx, Authz: w.Authz, Badges: w.Badges, Sockets: sockets, Accounts: w.Accounts,
+		DB: w.DB, Authz: w.Authz, Badges: w.Badges, Sockets: sockets, Accounts: w.Accounts,
 		Payssage: s.payssage, WalletID: walletID, Jobs: w.Jobs, Changes: w.Changes,
 	}), s
 }

@@ -49,7 +49,7 @@ func newCheckpoint(t *testing.T) fixture {
 func newFixture(t *testing.T, w *testseed.World, kind models.ProgramKind, capacity *int) fixture {
 	t.Helper()
 	fx := fixture{World: w, event: w.Event(), regs: map[uuid.UUID]uuid.UUID{}, a: uuid.New(), b: uuid.New(), c: uuid.New(), staff: uuid.New()}
-	fx.ops = programs.New(programs.Deps{DB: w.DB, Authz: w.Authz, Changes: w.Changes, Tx: w.Tx})
+	fx.ops = programs.New(programs.Deps{DB: w.DB, Authz: w.Authz, Changes: w.Changes})
 	fx.edition = w.Edition(fx.event)
 	fx.ticket = w.Ticket(fx.edition, 0, nil)
 	for _, attendee := range []uuid.UUID{fx.a, fx.b, fx.c} {

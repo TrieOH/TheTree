@@ -144,7 +144,7 @@ func (o *Operations) enqueueExpiry(ctx context.Context, purchase *models.Purchas
 // freeing its stock.
 func (o *Operations) revert(ctx context.Context, res *reservation) {
 	var cancelled *models.Purchase
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		cancelled, err = o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
 			ID: res.purchase.ID, FromStatus: models.PurchaseStatusPending, ToStatus: models.PurchaseStatusCancelled,
