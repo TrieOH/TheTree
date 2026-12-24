@@ -489,8 +489,12 @@ func (o *Operations) migrateAll(ctx context.Context, profiles []models.ActorProf
 }
 
 // ListOutdatedPlatformProfiles lists the platform's profiles that failed to
-// migrate to the active schema version.
+// migrate to the active schema version, private ones included.
 func (o *Operations) ListOutdatedPlatformProfiles(ctx context.Context) ([]models.ActorProfile, error) {
+	err := o.Authz.CheckPlatform(ctx, models.PlatformRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
 	return o.DB.ListOutdatedProfiles(ctx, nil)
 }
 
