@@ -4,7 +4,7 @@
   "packageManager": "bun@1.5.0",
   "scripts": {
     "identityx": "bun run --filter identityx",
-    "informd": "bun run --filter informd",
+    "informd": "bun run --filter informd-solid",
     "payssage": "bun run --filter payssage",
     "univents": "bun run --filter univents",
     "dev": "bun run --filter '*' dev",
@@ -135,7 +135,6 @@
   },
   "overrides": {
     "payssage>solid-js": "1.9.20",
-    "informd>solid-js": "1.9.20",
     "@tanstack/devtools>solid-js": "1.9.20",
     "@tanstack/devtools-ui>solid-js": "1.9.20",
     "@tanstack/react-devtools>solid-js": "1.9.20",

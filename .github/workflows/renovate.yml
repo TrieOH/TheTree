@@ -98,7 +98,7 @@ jobs:
         include:
           # worker fronts generate the API clients and wrangler types first
           - { package: identityx, dir: front/identityx-solid, worker: true }
-          - { package: informd, dir: front/informd, worker: true }
+          - { package: informd-solid, dir: front/informd-solid, worker: true }
           - { package: payssage, dir: front/payssage, worker: true }
           - { package: portal, dir: front/portal, worker: true }
           - { package: univents, dir: front/univents-solid, worker: true }

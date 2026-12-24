@@ -52,15 +52,16 @@ To find the code for a route, find the route in a feature's `spec.yml`. The hand
 
 | Folder | What it is | Built with |
 | --- | --- | --- |
-| `payssage`, `informd` | The product apps | React, TanStack Start |
+| `payssage` | The Payssage app | React, TanStack Start |
 | `identityx-solid` | The IdentityX app | Solid |
+| `informd-solid` | The Informd app | Solid |
 | `univents-solid` | The Univents app | Solid |
 | `portal` | This portal | Solid |
 | `trieoh` | The TrieOH company site | Solid |
 | `trieoh-style-guide` | The design system, at `styles.trieoh.com` | Solid |
 | `trieoh-components` | A catalog of the shared UI components | Solid |
 
-`bun identityx dev` and `bun univents dev` run the Solid apps in `front/identityx-solid` and `front/univents-solid`, respectively.
+`bun identityx dev`, `bun univents dev` and `bun informd dev` run the Solid apps in `front/identityx-solid`, `front/univents-solid` and `front/informd-solid`.
 
 ## Shared TypeScript packages
 
