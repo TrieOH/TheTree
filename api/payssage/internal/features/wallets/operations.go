@@ -2,95 +2,49 @@ package wallets
 
 import (
 	"context"
+	"errors"
 	"payssage/errs"
+	"payssage/internal/apps"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
 
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
-	Wallets    ports.WalletRepo
-	Orgs       ports.OrganizationRepo
-	Collectors ports.CollectorRepo
-	Authz      *authz.Service
+	Wallets  ports.WalletRepo
+	Orgs     ports.OrganizationRepo
+	Apps     *apps.Apps
+	Intents  ports.IntentRepo
+	Sellers  ports.SellerRepo
+	Authz    *authz.Service
+	Tx       database.TxRunner
+	Audit    *audit.Log
+	Accounts interface {
+		Returned(ctx context.Context, actorID uuid.UUID) error
+	}
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) error {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	wallet, err := o.Wallets.GetByID(ctx, walletID)
-	if err != nil {
-		return err
-	}
-
-	if wallet.OrganizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *wallet.OrganizationID)
-		if err != nil {
-			return err
-		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
-		if err != nil {
-			return err
-		}
-	} else if wallet.OwnerID != ident.Sub.ID {
-		return errs.ErrNotResourceOwner
-	}
-
-	collector, err := o.Collectors.GetByID(ctx, collectorID)
-	if err != nil {
-		return err
-	}
-	// Someone else's collector answers like a missing one, so its ID can't be
-	// checked for.
-	if !sameAccount(wallet, collector) {
-		return errs.ErrCollectorNotFound
-	}
-	if collector.RevokedAt != nil {
-		return errs.ErrCollectorRevoked
-	}
-
-	bound, err := o.Wallets.BindCollector(ctx, walletID, collectorID)
-	if err != nil {
-		return err
-	}
-	if !bound {
-		return errs.ErrWalletHasCollector
-	}
-	return nil
-}
-
-// sameAccount reports whether a wallet and a collector belong to the same
-// organization, or are both personal ones of the same person.
-func sameAccount(wallet *models.Wallet, collector *models.Collector) bool {
-	if wallet.OrganizationID == nil || collector.OrganizationID == nil {
-		return wallet.OrganizationID == nil && collector.OrganizationID == nil && wallet.OwnerID == collector.OwnerID
-	}
-	return *wallet.OrganizationID == *collector.OrganizationID
-}
-
 func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	var org *models.Organization
 	if payload.OrganizationID != nil {
-		org, err = o.Orgs.GetByID(ctx, *payload.OrganizationID)
+		_, err = o.Authz.Org(ctx, *payload.OrganizationID, models.OrganizationRoleAdmin)
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
+		org, err = o.Orgs.GetByID(ctx, *payload.OrganizationID)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +65,18 @@ func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWall
 		FeeBps:         0,
 	}
 
-	return o.Wallets.Create(ctx, wallet)
+	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: orgID, After: audit.Fields{"name": wallet.Name}}
+	var created *models.Wallet
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		created, err = o.Wallets.Create(ctx, wallet)
+		if err != nil {
+			return err
+		}
+		event.Target, event.WalletID = &created.ID, &created.ID
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return created, err
 }
 
 func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models.Wallet, error) {
@@ -120,7 +85,7 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 		return nil, err
 	}
 
-	_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleMember)
+	err = o.Authz.Payments(ctx, wallet.ID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
@@ -129,40 +94,33 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 }
 
 // ListWallets lists an organization's wallets when organizationID is set, and
-// otherwise the caller's own.
-func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID) ([]models.Wallet, error) {
+// otherwise the caller's own. The deleted ones, which can still be restored,
+// are apart.
+func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID, deleted *bool) ([]models.Wallet, error) {
+	onlyDeleted := deleted != nil && *deleted
 	if organizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *organizationID)
+		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return o.Wallets.ListFromOrg(ctx, org.ID)
+		return o.Wallets.ListFromOrg(ctx, *organizationID, onlyDeleted)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return o.Wallets.List(ctx, ident.Sub.ID)
+	err = o.Accounts.Returned(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	return o.Wallets.List(ctx, ident.Sub.ID, onlyDeleted)
 }
 
 func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSInput) error {
-	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
-	if err != nil {
-		return err
-	}
-
-	_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleAdmin)
-	if err != nil {
-		return err
-	}
-
-	return o.Wallets.SetFeeBPS(ctx, wallet.ID, payload.FeeBps)
+	_, err := o.UpdateWalletSettings(ctx, models.UpdateWalletSettingsInput{WalletID: payload.WalletID, FeeBps: &payload.FeeBps})
+	return err
 }
 
 func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSandboxInput) error {
@@ -176,32 +134,90 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		return err
 	}
 
-	return o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
+	event := audit.Event{
+		Action: models.AuditWalletSandbox, WalletID: &wallet.ID, Target: &wallet.ID,
+		Before: audit.Fields{"sandbox": wallet.Sandbox}, After: audit.Fields{"sandbox": payload.Sandbox},
+	}
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return err
 }
 
-func (o *Operations) UnbindCollector(ctx context.Context, walletID uuid.UUID) error {
-	ident, err := idx.RequireIdentity(ctx)
+// PreviewSandboxSwitch says what switching the wallet to its other side would
+// do, before anyone does it.
+func (o *Operations) PreviewSandboxSwitch(ctx context.Context, walletID uuid.UUID) (*models.SandboxSwitch, error) {
+	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleAdmin)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
 	wallet, err := o.Wallets.GetByID(ctx, walletID)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	open, err := o.Intents.CountOpen(ctx, walletID)
+	if err != nil {
+		return nil, err
+	}
+	other := *wallet
+	other.Sandbox = !wallet.Sandbox
+	app, _, err := o.Apps.ForWallet(ctx, &other)
+	if err != nil && !errors.Is(err, errs.ErrCollectorNeeded) {
+		return nil, err
+	}
+	sellers, err := o.Sellers.ListByWallet(ctx, walletID, app.AppKey)
+	if err != nil {
+		return nil, err
+	}
+	preview := models.SandboxSwitch{Sandbox: !wallet.Sandbox, ChargesForReal: wallet.Sandbox, OpenPayments: open, SellersNotConnected: []uuid.UUID{}}
+	for _, seller := range sellers {
+		if !seller.Connected {
+			preview.SellersNotConnected = append(preview.SellersNotConnected, seller.ID)
+		}
+	}
+	return &preview, nil
+}
 
-	if wallet.OrganizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *wallet.OrganizationID)
+// UpdateWalletSettings changes the settings the request carries.
+func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.UpdateWalletSettingsInput) (*models.Wallet, error) {
+	_, err := o.Authz.Wallet(ctx, payload.WalletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	before, err := o.Wallets.GetByID(ctx, payload.WalletID)
+	if err != nil {
+		return nil, err
+	}
+	if payload.FeeBps != nil && *payload.FeeBps > 0 {
+		live := *before
+		live.Sandbox = false
+		_, own, err := o.Apps.ForWallet(ctx, &live)
+		if err != nil || !own {
+			return nil, errs.ErrFeeNeedsCollector
+		}
+	}
+	event := audit.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
+	var after *models.Wallet
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		after, err = o.Wallets.UpdateSettings(ctx, payload)
 		if err != nil {
 			return err
 		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
-		if err != nil {
-			return err
-		}
-	} else if wallet.OwnerID != ident.Sub.ID {
-		return errs.ErrNotResourceOwner
-	}
+		event.After = settingsOf(after)
+		return o.Audit.Record(ctx, event)
+	})
+	o.Audit.FailedIf(ctx, err, event)
+	return after, err
+}
 
-	return o.Wallets.UnbindCollector(ctx, walletID)
+func settingsOf(w *models.Wallet) audit.Fields {
+	return audit.Fields{
+		"name": w.Name, "fee_bps": w.FeeBps, "refunds_allowed": w.RefundsAllowed, "donations_allowed": w.DonationsAllowed,
+		"notify": w.Notify, "card_attempt_limit": w.CardAttemptLimit, "default_deadline_minutes": w.DefaultDeadlineMinutes,
+	}
 }

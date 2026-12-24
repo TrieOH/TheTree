@@ -23,12 +23,13 @@ var (
 //
 // The key must identify the write, not the attempt: the same intent always
 // sends the same key.
-func (p *Provider) postIdempotent(ctx context.Context, accessToken, key, url string, body, result, resultErr any) (*resty.Response, error) {
+func (p *Provider) postIdempotent(ctx context.Context, accessToken, key, url string, headers map[string]string, body, result, resultErr any) (*resty.Response, error) {
 	for attempt := 1; ; attempt++ {
 		resp, err := p.httpClient.R().
 			SetContext(ctx).
 			SetHeader("Authorization", "Bearer "+accessToken).
 			SetHeader("X-Idempotency-Key", key).
+			SetHeaders(headers).
 			SetBody(body).
 			SetResult(result).
 			SetResultError(resultErr).
@@ -50,7 +51,3 @@ func (p *Provider) postIdempotent(ctx context.Context, accessToken, key, url str
 // intent. A new attempt after a failure is a new checkout, so a new intent
 // and a new key.
 func checkoutIdempotencyKey(intentID string) string { return intentID }
-
-// refundIdempotencyKey is the key of an intent's refund: refunds are full,
-// so there is at most one per intent.
-func refundIdempotencyKey(intentID string) string { return intentID + "-refund" }

@@ -26,6 +26,7 @@ type MercadoPagoIntentData struct {
 	PaymentMethodType       string          `json:"payment_method_type"`
 	PixQRCode               string          `json:"pix_qr_code,omitempty"`
 	PixQRCodeB64            string          `json:"pix_qr_code_base64,omitempty"`
+	SandboxURL              string          `json:"sandbox_url,omitempty"`
 	FeeDetails              json.RawMessage `json:"fee_details,omitempty"`
 	NetReceivedAmountCents  *int64          `json:"net_received_amount_cents,omitempty"`
 	MoneyReleaseDate        *string         `json:"money_release_date,omitempty"`
@@ -34,24 +35,4 @@ type MercadoPagoIntentData struct {
 	RefundStatus            *string         `json:"refund_status,omitempty"`
 	RefundStatusDetail      *string         `json:"refund_status_detail,omitempty"`
 	RefundAmountCents       *int64          `json:"refund_amount_cents,omitempty"`
-}
-
-type Payer struct {
-	Email          string  `json:"email"`
-	FirstName      string  `json:"first_name"`
-	LastName       string  `json:"last_name"`
-	DocumentType   *string `json:"document_type"`
-	DocumentNumber *string `json:"document_number"`
-}
-
-type MercadoPagoCheckoutData struct {
-	Payer                Payer  `json:"payer"`
-	Installments         int    `json:"installments"`
-	IdentificationNumber string `json:"identification_number"`
-	IdentificationType   string `json:"identification_type"`
-	MPSellerToken        string `json:"mp_seller_token"`
-	MPMarketplaceFeeBPS  int    `json:"mp_marketplace_fee_bps"`
-	MPPaymentMethodID    string `json:"mp_payment_method_id"`
-	MPPaymentMethodType  string `json:"mp_payment_method_type"`
-	MPCardToken          string `json:"mp_card_token"`
 }

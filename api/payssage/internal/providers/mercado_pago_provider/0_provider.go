@@ -1,49 +1,98 @@
 package mercado_pago_provider
 
 import (
-	"errors"
-	"payssage/internal/config"
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"payssage/errs"
+	"payssage/internal/seal"
+	"payssage/models"
 	"payssage/ports"
-
-	"github.com/TrieOH/ts/kit/errx"
 
 	"resty.dev/v3"
 )
 
-var _ ports.PaymentAbstractionLayer = (*Provider)(nil)
+var _ ports.Provider = (*Provider)(nil)
 
-// apiURL is MercadoPago's API. Tests point a Provider at an httptest server
-// instead.
-const apiURL = "https://api.mercadopago.com"
+// Settings are MercadoPago's addresses, and where a seller comes back to.
+type Settings struct {
+	APIURL      string
+	AuthURL     string
+	RedirectURL string
+}
 
+// Provider is one app on MercadoPago. It only sees the sellers and payments
+// of that app.
 type Provider struct {
-	cfg        config.MercadoPagoConfig
+	Settings
+
+	app        models.ProviderApp
 	intents    ports.IntentRepo
-	collectors ports.CollectorRepo
 	sellers    ports.SellerRepo
-	wallets    ports.WalletRepo
 	httpClient *resty.Client
-	baseURL    string
+	vault      *seal.Vault
 }
 
 func NewProvider(
-	cfg config.MercadoPagoConfig,
+	settings Settings,
+	app models.ProviderApp,
 	intents ports.IntentRepo,
-	collectors ports.CollectorRepo,
 	sellers ports.SellerRepo,
-	wallets ports.WalletRepo,
 	httpClient *resty.Client,
+	vault *seal.Vault,
 ) *Provider {
-	if cfg.MpAccessToken == "" {
-		errx.Exit(errors.New("missing mercado pago access token"), "error creating mercado pago provider")
-	}
 	return &Provider{
-		cfg:        cfg,
+		Settings:   settings,
+		app:        app,
 		intents:    intents,
-		collectors: collectors,
 		sellers:    sellers,
-		wallets:    wallets,
 		httpClient: httpClient,
-		baseURL:    apiURL,
+		vault:      vault,
 	}
+}
+
+// CheckApp signs in as the app itself, which only works with the right ID and
+// secret.
+func (p *Provider) CheckApp(ctx context.Context) error {
+	var mpErr map[string]any
+	resp, err := p.httpClient.R().
+		SetContext(ctx).
+		SetBody(map[string]any{
+			"grant_type": "client_credentials", "client_id": p.app.ClientID, "client_secret": p.app.ClientSecret,
+		}).
+		SetResultError(&mpErr).
+		Post(p.APIURL + "/oauth/token")
+	if err != nil {
+		return fmt.Errorf("%w: mercadopago check app request: %w", errs.ErrProviderRequestFailed, err)
+	}
+	if resp.StatusCode() >= http.StatusInternalServerError {
+		return mapMPError(ctx, "check app", resp.StatusCode(), resp.ResultError())
+	}
+	if resp.IsStatusFailure() {
+		return errs.ErrCollectorCredentials
+	}
+	return nil
+}
+
+// Disconnect removes the app from the seller's account. MercadoPago takes a
+// while to apply it, so the token can work for some time after.
+func (p *Provider) Disconnect(ctx context.Context, seller *models.Seller) error {
+	accessToken, err := p.sellerAccessToken(ctx, seller)
+	if err != nil {
+		return err
+	}
+	var mpErr map[string]any
+	resp, err := p.httpClient.R().
+		SetContext(ctx).
+		SetHeader("Authorization", "Bearer "+accessToken).
+		SetResultError(&mpErr).
+		Delete(p.APIURL + "/users/" + url.PathEscape(seller.ProviderUserID) + "/applications/" + url.PathEscape(p.app.ClientID))
+	if err != nil {
+		return fmt.Errorf("%w: mercadopago disconnect request: %w", errs.ErrProviderRequestFailed, err)
+	}
+	if resp.IsStatusFailure() {
+		return mapMPError(ctx, "disconnect", resp.StatusCode(), resp.ResultError())
+	}
+	return nil
 }

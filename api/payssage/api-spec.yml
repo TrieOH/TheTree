@@ -13,18 +13,29 @@ info:
 
     All endpoints except `POST /webhooks/{provider}` (provider calls it)
     and `GET /providers/{provider}/callback` (browser redirect target)
-    require a bearer JWT issued by IdentityX:
+    need one of these. People sign in with IdentityX, and apps use a
+    wallet key, on the operations that accept one:
 
     | Scheme | Header |
     |---|---|
     | Bearer JWT | `Authorization: Bearer <token>` |
+    | Wallet key | `X-API-Key: <key>` |
+
+    A wallet key belongs to one wallet. It can create, see and cancel
+    payments, and see and connect sellers. Refunds are off until an owner
+    or admin turns them on for the key.
+
+    When an app acts for one of its own users, it can say so with
+    `X-Acting-User: <your user's ID>`. The audit log keeps it, as what the
+    app claims.
 
     ## Responses
 
     A successful response's body is the operation's payload itself; an
     operation with nothing to return answers `204 No Content`. A list is
-    an object, `{ "items": [ ... ] }`, so paging fields can sit beside the
-    items later.
+    an object, `{ "items": [ ... ] }`. A long one comes in pages, the newest
+    first: send `next_cursor` back as `cursor` for the next page, until it
+    is null.
 
     A failed response's body is an RFC 9457 problem, served as
     `application/problem+json`:
@@ -71,13 +82,36 @@ info:
 
     ```json
     {
+      "event_id": "...", "order_id": "your-order-1", "group_id": "your-event-1", "sandbox": false,
       "intent_id": "...", "wallet_id": "...", "provider": "mercadopago",
       "external_id": "<mp_payment_id>", "event_type": "payment.succeeded",
       "payload": { ...raw provider payload... }
     }
     ```
 
-    Verify the signature before trusting the payload. Deliveries are
+    `event_id` is the same when an event is sent again, so keep it to
+    skip repeats. `order_id` is the `external_id` of your checkout, or
+    null, and `group_id` is its group. `sandbox` is always there: when it is `true` no money moved, so
+    don't hand anything out. `late` is only there, as `true`, when the
+    payment got through after its deadline: keep it or refund it.
+
+    | Event | When |
+    |---|---|
+    | `payment.<status>` | The payment got that status. See `IntentStatus` |
+    | `refund.succeeded`, `refund.failed` | A refund ended. `payload` is the refund, as in the API |
+    | `dispute.opened`, `dispute.won`, `dispute.lost` | A buyer disputed the payment, and how it ended. `payload` is the dispute |
+    | `seller.signing_up`, `seller.connected`, `seller.blocked`, `seller.disconnected` | A seller started the provider's sign-up, can sell, can't sell for now, or left. `payload` is the seller, with your `reference`. `intent_id` and `order_id` are null |
+
+    A disputed payment stays `succeeded` until the dispute is lost, and
+    then becomes `charged_back`.
+
+    A payment only becomes `refunded` when all of it was given back.
+
+    An endpoint can ask for some events only, be paused, and get a new
+    secret. A test event can be sent to it, and any delivery sent again.
+    The Go SDK checks the signature, skips repeats and gives typed events.
+
+    Verify the signature before trusting the payload.    Deliveries are
     retried up to **5 attempts** (any 2xx counts as success; request
     failures and non-2xx count as failed attempts), after which the
     delivery is marked `failed`.
@@ -87,6 +121,9 @@ info:
     The harness applies a fixed rate limit of 400 requests/second with a
     burst of 20, keyed by client IP. Exceeded requests receive
     `429 TOO_MANY_REQUESTS`.
+
+    Each wallet key can also make 50 requests/second, with a burst of 100.
+    Past that the answer is a 429 with a `Retry-After` header, in seconds.
   version: 0.0.0-dev # set from the release tag when bundled (tools/go/problemgen)
   contact:
     name: TrieOH
@@ -111,8 +148,32 @@ tags:
   - name: orgs
     description: Organization lifecycle and membership
 
+  - name: audit
+    description: Who did what, and when
+
+  - name: accounts
+    description: Closing your account
+
+  - name: deletion
+    description: Deleting and restoring wallets and organizations
+
+  - name: reports
+    description: What each seller was paid, and files with a wallet's payments
+
+  - name: transfers
+    description: Handing things over to someone who has to accept
+
   - name: wallets
     description: Payment wallets — fee configuration, sandbox state, collector binding
+
+  - name: keys
+    description: Wallet keys, which apps use to reach one wallet
+
+  - name: groups
+    description: What separates one event from another inside a wallet, with its totals
+
+  - name: notifications
+    description: What people should know about their wallets
 
   - name: collectors
     description: Payment-provider accounts that receive funds
@@ -143,7 +204,7 @@ externalDocs:
 x-before-handler:
   schemes:
     bearerAuth: [unauthenticated, invalid-token, token-expired]
-    apiKeyAuth: [unauthenticated, invalid-api-key, identity-unavailable]
+    apiKeyAuth: [unauthenticated, invalid-api-key, rate-limited]
 
 security:
   - bearerAuth: []
@@ -205,7 +266,7 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
-      description: IdentityX access API key resolving to a service actor (server-to-server calls)
+      description: A wallet key, for server-to-server calls. It works on one wallet only.
 
   parameters:
     OrganizationIDQuery:
@@ -215,6 +276,54 @@ components:
       description: Organization to list for. Omit for your own.
       schema:
         $ref: '#/components/schemas/UUID'
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `next_cursor` of the page before.
+      schema:
+        $ref: '#/components/schemas/UUID'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: How many at most, 50 if left out, and up to 200.
+      schema:
+        type: integer
+    Since:
+      name: since
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    Until:
+      name: until
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+    GroupIDQuery:
+      name: group_id
+      in: query
+      required: false
+      description: Only what is in this group, by your own ID for it.
+      schema:
+        type: string
+    SellerIDQuery:
+      name: seller_id
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/UUID'
+    SandboxQuery:
+      name: sandbox
+      in: query
+      required: false
+      description: Only real ones (`false`), or only sandbox ones (`true`).
+      schema:
+        type: boolean
     OrganizationID:
       name: organization_id
       in: path

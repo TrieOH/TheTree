@@ -2,7 +2,6 @@ package mercado_pago_provider
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -18,9 +17,9 @@ func fastRetries(t *testing.T) {
 	t.Cleanup(func() { mpRetryBackoff = old })
 }
 
-func scriptedProvider(t *testing.T, seller *models.Seller, wallet *models.Wallet, mp *mpServer) *Provider {
+func scriptedProvider(t *testing.T, seller *models.Seller, mp *mpServer) *Provider {
 	t.Helper()
-	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller), wallets: walletRepo(t, wallet)})
+	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
 }
 
 // keys are the idempotency keys of every attempt, in order.
@@ -48,7 +47,7 @@ func TestCheckout_RetriesUnderTheIntentKey(t *testing.T) {
 		created(mpApproved),
 	)
 
-	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), intent, json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), intent, cardCharge())
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -72,7 +71,7 @@ func TestCheckout_DoesNotRetryA4xx(t *testing.T) {
 	seller := testSeller(wallet.ID)
 	mp := newMP(t, reply{status: http.StatusBadRequest, body: `{"message":"invalid card token","cause":[{"code":"2006"}]}`})
 
-	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), cardCharge())
 	if err == nil {
 		t.Fatal("want the 4xx as an error")
 	}
@@ -88,7 +87,7 @@ func TestCheckout_StopsAfterTheLastAttempt(t *testing.T) {
 	seller := testSeller(wallet.ID)
 	mp := newMP(t, dropped)
 
-	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), cardCharge())
 	if err == nil {
 		t.Fatal("want an error after the last attempt")
 	}
@@ -97,19 +96,20 @@ func TestCheckout_StopsAfterTheLastAttempt(t *testing.T) {
 	}
 }
 
-// A refund's key is the intent's refund key, the same on every call.
-func TestRefund_SendsTheIntentRefundKey(t *testing.T) {
+// A refund's key is its ID, the same on every call.
+func TestRefund_SendsItsID(t *testing.T) {
 	fastRetries(t)
 	wallet := &models.Wallet{ID: uuid.New()}
 	seller := testSeller(wallet.ID)
 	intent := refundTestIntent(wallet.ID)
+	refund := fullRefund(intent)
 	mp := newMP(t, dropped, created(`{"id": 42, "status": "approved", "amount": 10.5}`))
 
-	_, err := scriptedProvider(t, seller, wallet, mp).Refund(context.Background(), intent)
+	_, err := scriptedProvider(t, seller, mp).Refund(context.Background(), intent, refund)
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}
-	want := intent.ID.String() + "-refund"
+	want := refund.ID.String()
 	if len(keys(mp)) != 2 || keys(mp)[0] != want || keys(mp)[1] != want {
 		t.Fatalf("want two attempts with key %q, got %v", want, keys(mp))
 	}

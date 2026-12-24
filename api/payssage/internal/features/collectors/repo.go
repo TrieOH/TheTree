@@ -29,48 +29,48 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 
 func mapCollector(src sqlc.Collector) models.Collector {
 	return models.Collector{
-		ID:             src.ID,
-		OwnerID:        src.OwnerID,
-		OrganizationID: src.OrganizationID,
-		Provider:       src.Provider,
-		ProviderUserID: src.ProviderUserID,
-		Credentials:    src.Credentials,
-		CreatedAt:      src.CreatedAt,
-		RevokedAt:      src.RevokedAt,
+		ID: src.ID, WalletID: src.WalletID, Provider: src.Provider, Name: src.Name, ClientID: src.ClientID,
+		PublicKey: src.PublicKey, SandboxClientID: src.SandboxClientID, SandboxPublicKey: src.SandboxPublicKey, SandboxSecrets: src.SandboxSecrets,
+		Secrets: src.Secrets, Enabled: src.Enabled, CreatedAt: src.CreatedAt,
 	}
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Collector) (*models.Collector, error) {
-	sqlcCollector, err := repo.db(ctx).CreateCollector(ctx, sqlc.CreateCollectorParams{
-		OwnerID:        toCreate.OwnerID,
-		OrganizationID: toCreate.OrganizationID,
-		Provider:       toCreate.Provider,
-		ProviderUserID: toCreate.ProviderUserID,
-		Credentials:    toCreate.Credentials,
+	row, err := repo.db(ctx).CreateCollector(ctx, sqlc.CreateCollectorParams{
+		WalletID: toCreate.WalletID, Provider: toCreate.Provider, Name: toCreate.Name, ClientID: toCreate.ClientID, Secrets: toCreate.Secrets,
+		PublicKey: toCreate.PublicKey, SandboxClientID: toCreate.SandboxClientID, SandboxPublicKey: toCreate.SandboxPublicKey, SandboxSecrets: toCreate.SandboxSecrets,
 	})
-	return database.One(sqlcCollector, err, repo.dbe, mapCollector)
+	return database.One(row, err, repo.dbe, mapCollector)
+}
+
+func (repo *Repo) Enable(ctx context.Context, collector models.Collector) (*models.Collector, error) {
+	err := repo.db(ctx).DisableCollectors(ctx, collector.WalletID)
+	if err != nil {
+		return nil, repo.dbe(err)
+	}
+	row, err := repo.db(ctx).EnableCollector(ctx, collector.ID)
+	return database.One(row, err, repo.dbe, mapCollector)
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Collector, error) {
-	sqlcCollector, err := repo.db(ctx).GetCollectorByID(ctx, id)
-	return database.One(sqlcCollector, err, repo.dbe, mapCollector)
+	row, err := repo.db(ctx).GetCollectorByID(ctx, id)
+	return database.One(row, err, repo.dbe, mapCollector)
 }
 
-func (repo *Repo) List(ctx context.Context) ([]models.Collector, error) {
-	sqlcCollectors, err := repo.db(ctx).ListCollectors(ctx)
-	return database.Many(sqlcCollectors, err, repo.dbe, mapCollector)
+func (repo *Repo) GetEnabled(ctx context.Context, walletID uuid.UUID) (*models.Collector, error) {
+	row, err := repo.db(ctx).GetEnabledCollector(ctx, walletID)
+	return database.One(row, err, repo.dbe, mapCollector)
 }
 
-func (repo *Repo) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Collector, error) {
-	sqlcCollectors, err := repo.db(ctx).ListCollectorsByOrg(ctx, &orgID)
-	return database.Many(sqlcCollectors, err, repo.dbe, mapCollector)
+func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Collector, error) {
+	rows, err := repo.db(ctx).ListCollectorsByWallet(ctx, walletID)
+	return database.Many(rows, err, repo.dbe, mapCollector)
 }
 
-func (repo *Repo) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Collector, error) {
-	sqlcCollectors, err := repo.db(ctx).ListCollectorsByOwner(ctx, ownerID)
-	return database.Many(sqlcCollectors, err, repo.dbe, mapCollector)
-}
-
-func (repo *Repo) Revoke(ctx context.Context, id uuid.UUID) error {
-	return repo.dbe(repo.db(ctx).RevokeCollector(ctx, id))
+func (repo *Repo) Update(ctx context.Context, toUpdate models.Collector) (*models.Collector, error) {
+	row, err := repo.db(ctx).UpdateCollector(ctx, sqlc.UpdateCollectorParams{
+		ID: toUpdate.ID, Name: toUpdate.Name, Secrets: toUpdate.Secrets, PublicKey: toUpdate.PublicKey,
+		SandboxClientID: toUpdate.SandboxClientID, SandboxPublicKey: toUpdate.SandboxPublicKey, SandboxSecrets: toUpdate.SandboxSecrets,
+	})
+	return database.One(row, err, repo.dbe, mapCollector)
 }

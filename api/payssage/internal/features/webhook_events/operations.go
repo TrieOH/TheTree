@@ -32,11 +32,13 @@ func (o *Operations) GetWebhookEvent(ctx context.Context, eventID uuid.UUID) (*m
 	return event, nil
 }
 
-func (o *Operations) ListWebhookEvents(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEvent, error) {
+func (o *Operations) ListWebhookEvents(ctx context.Context, walletID uuid.UUID, eventType *string, cursor *uuid.UUID, limit *int) (*models.EventPage, error) {
 	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	return o.Events.ListByWallet(ctx, walletID)
+	return models.NewPage(limit, func(e *models.WebhookEvent) uuid.UUID { return e.ID }, func(limit int) ([]models.WebhookEvent, error) {
+		return o.Events.ListByWallet(ctx, walletID, eventType, cursor, limit)
+	})
 }

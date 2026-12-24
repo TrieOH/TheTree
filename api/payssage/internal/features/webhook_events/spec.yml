@@ -14,20 +14,22 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+        - name: event_type
+          in: query
+          required: false
+          description: Only this type, like `payment.succeeded`.
+          schema:
+            type: string
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: Wallet webhook events
           content:
             application/json:
               schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/WebhookEvent'
+                $ref: '#/components/schemas/EventPage'
 
   /webhooks/events/{event_id}:
     get:
@@ -46,7 +48,7 @@ paths:
           description: Webhook event ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The requested event
@@ -57,6 +59,21 @@ paths:
 
 components:
   schemas:
+    EventPage:
+      x-go-type: models.EventPage
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.
+
     WebhookEvent:
       x-go-type: models.WebhookEvent
       x-go-type-import:
@@ -67,14 +84,17 @@ components:
         (e.g. `payment.succeeded`), `payload` is the raw provider payload
         as received, and `external_id` is the provider's own event id
         used for deduplication. Mirrors `models.WebhookEvent`.
-      required: [id, wallet_id, intent_id, provider, external_id, event_type, payload, received_at]
+      required: [id, wallet_id, sandbox, provider, external_id, event_type, payload, received_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         wallet_id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
         intent_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Null when the event is about a seller.
+        sandbox:
+          type: boolean
         provider:
           type: string
         external_id:
@@ -85,7 +105,7 @@ components:
           description: Normalized event type (e.g. `payment.succeeded`).
         payload:
           type: object
-          description: Raw provider event payload.
+          description: Raw provider event payload. A payment's is emptied after 90 days.
           additionalProperties: true
         received_at:
           type: string

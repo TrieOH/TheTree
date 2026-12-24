@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"payssage/errs"
+	"payssage/internal/seal"
 	"payssage/models"
 	"payssage/ports"
 
@@ -18,17 +20,17 @@ import (
 )
 
 // credSellers is a seller repo whose GetByID answers with reads in turn
-// (the last repeating) and whose ReplaceCredentials, from the old refresh
-// token, reports swapped. It returns the captor of the credentials saved.
-func credSellers(t *testing.T, swapped bool, reads ...*models.Seller) (ports.SellerRepo, matchers.ArgumentCaptor[[]byte]) {
+// (the last repeating) and whose ReplaceCredentials, from what the
+// first read holds, reports swapped. It returns the captor of the credentials saved.
+func credSellers(t *testing.T, swapped bool, reads ...*models.Seller) (ports.SellerRepo, matchers.ArgumentCaptor[json.RawMessage]) {
 	t.Helper()
 	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
-	answers := mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(reads[0].ID)))
+	answers := mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Any[models.AppKey]()))
 	for _, seller := range reads {
 		answers = answers.ThenReturn(seller, nil)
 	}
-	saved := mock.Captor[[]byte]()
-	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Equal("OLD_RT"), saved.Capture())).
+	saved := mock.Captor[json.RawMessage]()
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(reads[0].ID), mock.Any[models.AppKey](), mock.Equal(reads[0].Credentials), saved.Capture())).
 		ThenReturn(swapped, nil)
 	return sellers, saved
 }
@@ -66,9 +68,9 @@ func sellerWith(walletID uuid.UUID, expires *time.Time) *models.Seller {
 	return &models.Seller{ID: uuid.New(), WalletID: walletID, Provider: "mercadopago", Credentials: creds}
 }
 
-func refreshProvider(t *testing.T, sellers ports.SellerRepo, wallet *models.Wallet, mp *mpServer) *Provider {
+func refreshProvider(t *testing.T, sellers ports.SellerRepo, mp *mpServer) *Provider {
 	t.Helper()
-	return newProvider(t, mp, deps{sellers: sellers, wallets: walletRepo(t, wallet)})
+	return newProvider(t, mp, deps{sellers: sellers})
 }
 
 // tokenMP is a MercadoPago whose OAuth token endpoint gives token and
@@ -84,7 +86,7 @@ const refreshed = `{"access_token":"NEW_AT","refresh_token":"NEW_RT","expires_in
 
 func checkoutWith(t *testing.T, p *Provider, seller *models.Seller) error {
 	t.Helper()
-	return p.Checkout(context.Background(), testIntent(seller.WalletID, seller.ID), json.RawMessage(cardCheckoutData))
+	return p.Checkout(context.Background(), testIntent(seller.WalletID, seller.ID), cardCharge())
 }
 
 func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
@@ -94,7 +96,7 @@ func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 	sellers, savedCreds := credSellers(t, true, seller)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -104,7 +106,10 @@ func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 	if len(savedCreds.Values()) != 1 {
 		t.Fatalf("want the new pair saved once, got %d saves", len(savedCreds.Values()))
 	}
-	saved, _ := parseCreds(savedCreds.Last())
+	if savedCreds.Last()[0] != '"' {
+		t.Error("the new pair was saved unsealed")
+	}
+	saved := openCreds(t, savedCreds.Last())
 	if saved.RefreshToken != "NEW_RT" || saved.PublicKey != "PK" || saved.ExpiresAt == nil || !saved.ExpiresAt.Equal(fixedNow.Add(180*24*time.Hour)) {
 		t.Fatalf("want the new pair saved with its expiry and the public key kept, got %+v", saved)
 	}
@@ -117,7 +122,7 @@ func TestSellerToken_FreshTokenIsUsedAsIs(t *testing.T) {
 	sellers, _ := credSellers(t, true, seller)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -136,7 +141,7 @@ func TestSellerToken_UnknownExpiryIsRefreshedOnce(t *testing.T) {
 	})
 	sellers, _ := credSellers(t, true, seller, stored)
 	mp := tokenMP(t, ok(refreshed))
-	p := refreshProvider(t, sellers, wallet, mp)
+	p := refreshProvider(t, sellers, mp)
 
 	for range 2 {
 		err := checkoutWith(t, p, seller)
@@ -156,7 +161,7 @@ func TestSellerToken_ExpiredAndRefreshFailsAsksToReconnect(t *testing.T) {
 	sellers, _ := credSellers(t, true, seller)
 	mp := tokenMP(t, reply{status: http.StatusBadRequest, body: `{"error":"invalid_grant","message":"invalid refresh_token"}`})
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	var reconnect *errs.SellerReconnectRequiredError
 	if !errors.As(err, &reconnect) || reconnect.SellerID != seller.ID {
 		t.Fatalf("want SellerReconnectRequiredError for the seller, got %v", err)
@@ -173,7 +178,7 @@ func TestSellerToken_StillValidAndRefreshFailsUsesCurrentToken(t *testing.T) {
 	sellers, _ := credSellers(t, true, seller)
 	mp := tokenMP(t, reply{status: http.StatusInternalServerError, body: `{"message":"boom"}`})
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("a failed refresh must not block a still-valid token: %v", err)
 	}
@@ -192,7 +197,7 @@ func TestSellerToken_LosingTheRaceUsesTheWinnersToken(t *testing.T) {
 	sellers, _ := credSellers(t, false, seller, rival)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -208,5 +213,50 @@ func TestExpiresAt_FallsBackToTheTokenLifetime(t *testing.T) {
 	}
 	if got := expiresAt(3600); !got.Equal(fixedNow.Add(time.Hour)) {
 		t.Fatalf("want now+1h, got %v", got)
+	}
+}
+
+func testVault(t *testing.T) *seal.Vault {
+	t.Helper()
+	v, err := seal.NewVault(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func openCreds(t *testing.T, sealed json.RawMessage) (creds models.MercadoPagoCredentials) {
+	t.Helper()
+	err := testVault(t).Open(sealed, &creds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return creds
+}
+
+// The tokens were encrypted while the refresh was running. Its new pair must
+// still be saved: MercadoPago already killed the old one.
+func TestSellerToken_SavesOverATokenEncryptedMeanwhile(t *testing.T) {
+	frozenClock(t)
+	wallet := &models.Wallet{ID: uuid.New()}
+	seller := sellerWith(wallet.ID, at(time.Hour))
+	sealed := *seller
+	sealed.Credentials, _ = testVault(t).Seal(openCreds(t, seller.Credentials))
+
+	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
+	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey]())).ThenReturn(seller, nil).ThenReturn(&sealed, nil)
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey](), mock.Equal(seller.Credentials), mock.Any[json.RawMessage]())).
+		ThenReturn(false, nil)
+	saved := mock.Captor[json.RawMessage]()
+	_ = mock.When(sellers.ReplaceCredentials(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey](), mock.Equal(sealed.Credentials), saved.Capture())).
+		ThenReturn(true, nil)
+	mp := tokenMP(t, ok(refreshed))
+
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
+	if err != nil {
+		t.Fatalf("Checkout: %v", err)
+	}
+	if got := openCreds(t, saved.Last()); got.RefreshToken != "NEW_RT" {
+		t.Errorf("saved %q, want the new pair", got.RefreshToken)
 	}
 }

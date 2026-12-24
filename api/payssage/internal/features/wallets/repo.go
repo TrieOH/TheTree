@@ -29,26 +29,20 @@ func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Querie
 
 func mapWallet(src sqlc.Wallet) models.Wallet {
 	return models.Wallet{
-		ID:             src.ID,
-		OwnerID:        src.OwnerID,
-		OrganizationID: src.OrganizationID,
-		Name:           src.Name,
-		Sandbox:        src.Sandbox,
-		FeeBps:         src.FeeBps,
-		CollectorID:    src.CollectorID,
-		CreatedAt:      src.CreatedAt,
+		ID:                     src.ID,
+		OwnerID:                src.OwnerID,
+		OrganizationID:         src.OrganizationID,
+		Name:                   src.Name,
+		Sandbox:                src.Sandbox,
+		FeeBps:                 src.FeeBps,
+		DeletedAt:              src.DeletedAt,
+		CreatedAt:              src.CreatedAt,
+		DefaultDeadlineMinutes: src.DefaultDeadlineMinutes,
+		DonationsAllowed:       src.DonationsAllowed,
+		Notify:                 src.Notify,
+		RefundsAllowed:         src.RefundsAllowed,
+		CardAttemptLimit:       src.CardAttemptLimit,
 	}
-}
-
-func (repo *Repo) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) (bool, error) {
-	n, err := repo.db(ctx).BindCollector(ctx, sqlc.BindCollectorParams{
-		ID:          walletID,
-		CollectorID: &collectorID,
-	})
-	if err != nil {
-		return false, repo.dbe(err)
-	}
-	return n == 1, nil
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Wallet) (*models.Wallet, error) {
@@ -67,44 +61,32 @@ func (repo *Repo) GetByID(ctx context.Context, walletID uuid.UUID) (*models.Wall
 	return database.One(sqlcWallet, err, repo.dbe, mapWallet)
 }
 
-func (repo *Repo) GetRole(ctx context.Context, actorID, walletID uuid.UUID) (models.OrganizationRole, error) {
-	role, err := repo.db(ctx).GetWalletRole(ctx, sqlc.GetWalletRoleParams{
-		ID:      walletID,
-		ActorID: actorID,
-	})
-	if err != nil {
-		return "", repo.dbe(err)
-	}
-	return models.OrganizationRole(role), nil
+func (repo *Repo) GetAccess(ctx context.Context, actorID, walletID uuid.UUID) (models.Access, error) {
+	row, err := repo.db(ctx).GetWalletAccess(ctx, sqlc.GetWalletAccessParams{ActorID: actorID, WalletID: walletID})
+	return models.Access{Role: models.OrganizationRole(row.Role), Deleted: row.Deleted}, repo.dbe(err)
 }
 
-func (repo *Repo) GetEffectiveRole(ctx context.Context, actorID, walletID uuid.UUID) (models.OrganizationRole, error) {
-	row, err := repo.db(ctx).GetWalletEffectiveRole(ctx, sqlc.GetWalletEffectiveRoleParams{
-		ActorID:  actorID,
-		WalletID: walletID,
-	})
-	if err != nil {
-		return "", repo.dbe(err)
-	}
-	return models.OrganizationRole(row.EffectiveRole), nil
+func (repo *Repo) IsDeleted(ctx context.Context, walletID uuid.UUID) (bool, error) {
+	deleted, err := repo.db(ctx).IsWalletDeleted(ctx, walletID)
+	return deleted, repo.dbe(err)
 }
 
-func (repo *Repo) List(ctx context.Context, ownerID uuid.UUID) ([]models.Wallet, error) {
-	sqlcWallets, err := repo.db(ctx).ListWallets(ctx, ownerID)
+func (repo *Repo) List(ctx context.Context, ownerID uuid.UUID, deleted bool) ([]models.Wallet, error) {
+	sqlcWallets, err := repo.db(ctx).ListWallets(ctx, sqlc.ListWalletsParams{OwnerID: ownerID, Deleted: deleted})
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)
 }
 
-func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wallet, error) {
-	sqlcWallets, err := repo.db(ctx).ListOrgWallets(ctx, &orgID)
+func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID, deleted bool) ([]models.Wallet, error) {
+	sqlcWallets, err := repo.db(ctx).ListOrgWallets(ctx, sqlc.ListOrgWalletsParams{OrganizationID: &orgID, Deleted: deleted})
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)
 }
 
-func (repo *Repo) SetFeeBPS(ctx context.Context, walletID uuid.UUID, feeBPS int) error {
-	err := repo.db(ctx).SetWalletFeeBPS(ctx, sqlc.SetWalletFeeBPSParams{
-		FeeBps: feeBPS,
-		ID:     walletID,
+func (repo *Repo) UpdateSettings(ctx context.Context, settings models.UpdateWalletSettingsInput) (*models.Wallet, error) {
+	sqlcWallet, err := repo.db(ctx).UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
+		ID: settings.WalletID, Name: settings.Name, FeeBps: settings.FeeBps, RefundsAllowed: settings.RefundsAllowed, DonationsAllowed: settings.DonationsAllowed, Notify: settings.Notify,
+		CardAttemptLimit: settings.CardAttemptLimit, DefaultDeadlineMinutes: settings.DefaultDeadlineMinutes,
 	})
-	return repo.dbe(err)
+	return database.One(sqlcWallet, err, repo.dbe, mapWallet)
 }
 
 func (repo *Repo) SetSandboxState(ctx context.Context, walletID uuid.UUID, state bool) error {
@@ -115,6 +97,7 @@ func (repo *Repo) SetSandboxState(ctx context.Context, walletID uuid.UUID, state
 	return repo.dbe(err)
 }
 
-func (repo *Repo) UnbindCollector(ctx context.Context, walletID uuid.UUID) error {
-	return repo.dbe(repo.db(ctx).UnbindCollector(ctx, walletID))
+func (repo *Repo) HandOver(ctx context.Context, walletID, from uuid.UUID, toActor, toOrganization *uuid.UUID) error {
+	_, err := repo.db(ctx).HandOverWallet(ctx, sqlc.HandOverWalletParams{ID: walletID, OfferedBy: from, ToActor: toActor, ToOrganization: toOrganization})
+	return repo.dbe(err)
 }

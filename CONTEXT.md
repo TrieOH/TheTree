@@ -20,6 +20,20 @@ An organization's entry in the unified `profiles` table, owning its unique handl
 **Invitation**:
 An offer for an actor to join an organization with a given role. Membership is granted only when the invited actor accepts, not by direct add.
 
+**Invitation**:
+An offer to join an organization, for whoever has an email address. Nobody is in until they accept.
+_Avoid_: adding a member
+
+**Transfer**:
+An organization handed over to one of its members, or a wallet to an organization or a person. Nothing moves until they accept.
+
+**Finance**:
+An organization role that also refunds and reads reports, but changes nothing else.
+
+**Audit log**:
+Who did what, to what, when, from where, and if it worked. It only grows.
+_Avoid_: history, which is about payments
+
 **Notification**:
 An in-app message delivered to an actor for events like an organization invitation.
 
@@ -108,10 +122,10 @@ Univents never reads IdentityX profiles. The apps fetch names and pictures from 
 ## Payssage
 
 **Wallet**:
-What owns payments: its intents, sellers and webhooks hang off it. Univents uses one wallet for every event, with a 5% fee.
+What owns payments: its intents, sellers and webhooks hang off it. Univents uses one wallet for every event, with a 5% fee. A wallet without a collector sells through our app, with no fee.
 
 **Collector**:
-The wallet's own provider account, like a MercadoPago account. It receives the wallet's fee.
+A client's own app at a provider, like a MercadoPago app, saved on a wallet. The provider pays the wallet's cut to the app's owner, so sellers connect through it. A wallet can have several, with one on.
 
 **Seller**:
 A provider account a payment is split to, connected to a wallet through the provider's login. Each Univents event has its own seller.
@@ -120,11 +134,75 @@ A provider account a payment is split to, connected to a wallet through the prov
 One payment attempt. Its status comes from the provider.
 _Avoid_: payment, transaction
 
+**Buyer**:
+Who pays. Payssage passes what the app knows about them to the provider, and never saves it.
+_Avoid_: payer, customer
+
+**Cut**:
+What the wallet's fee takes from a payment. Each intent keeps the fee it was made with, and what the provider really paid of it.
+_Avoid_: marketplace fee, application fee
+
+**Item**:
+One line of an order, with its quantity and price. Payssage remembers what was in that order, and has no catalog.
+
+**Refund**:
+Money given back from a payment, by items, by value, or all that's left. A payment only becomes refunded when all of it was given back. Always asked for by a person or an app.
+
+**Donation**:
+Money someone gives with no order behind it. The wallet takes no cut, and reports keep it apart from sales.
+
+**Group**:
+What separates one event from another inside a wallet, by the app's own ID. It has a label for people to read, and its own totals. One level only.
+_Avoid_: external group, the old name
+
+**Invitation**:
+An offer to join an organization, for whoever has an email address. Nobody is in until they accept.
+_Avoid_: adding a member
+
+**Transfer**:
+An organization handed over to one of its members, or a wallet to an organization or a person. Nothing moves until they accept.
+
+**Finance**:
+An organization role that also refunds and reads reports, but changes nothing else.
+
+**Audit log**:
+Who did what, to what, when, from where, and if it worked. It only grows.
+_Avoid_: history, which is about payments
+
+**Notification**:
+What a person should know about their wallets, in the app and by email. Not the same as a webhook, which is for apps.
+
+**Dispute**:
+A buyer asking their bank for the money back. It's opened, then won or lost by the seller, who answers on the provider's site.
+_Avoid_: chargeback, except for a payment that was charged back, which is a lost one
+
+**In review**:
+A card the provider holds before deciding. Not the same as pending, which is a buyer who hasn't paid yet.
+
+**Wallet key**:
+What an app uses to reach one wallet, for payments and sellers. It belongs to the wallet, not to a person, and may refund only if it was allowed to.
+_Avoid_: API key, which is IdentityX's
+
 **Webhook endpoint**:
 A tenant's URL that Payssage sends payment events to.
 
 **Webhook delivery**:
 One try at sending one event to one endpoint. The delivery row is the truth about whether it arrived.
+
+**Test mode**:
+A whole Payssage server for local development, CI and tests: every provider address is a fake. Never on in production.
+_Avoid_: sandbox, which is about one wallet
+
+**Sandbox**:
+A wallet that moves no money, on any server, production included. Each wallet is either in sandbox or for real, and can be switched at any time.
+_Avoid_: test mode, which is about a whole server
+
+**Side**:
+For real, or in sandbox. A wallet is on one side at a time, a seller can be connected on both, and a payment stays on the side it was made on.
+
+**Fake provider**:
+An HTTP server that answers like a provider's API, so Payssage's real provider code runs against it.
+_Avoid_: mock
 
 ## Informd
 

@@ -1,27 +1,19 @@
 package mercado_pago_provider
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"payssage/errs"
-	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
-	"strconv"
 	"time"
 
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, providerCheckoutData json.RawMessage) error {
-	checkoutData, err := mercado_pago.ParseCheckoutData(providerCheckoutData)
-	if err != nil {
-		return err
-	}
-
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, charge *models.Charge) error {
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.app.AppKey)
 	if err != nil {
 		return fmt.Errorf("resolve seller: %w", err)
 	}
@@ -32,20 +24,6 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		return &errs.SellerProviderMismatchError{SellerID: seller.ID, Provider: seller.Provider}
 	}
 
-	wallet, err := p.wallets.GetByID(ctx, intent.WalletID)
-	if err != nil {
-		return fmt.Errorf("resolve wallet: %w", err)
-	}
-
-	// The wallet's fee (bps) is the platform's marketplace fee — the
-	// authoritative source for application_fee. A caller-supplied
-	// marketplace_fee_bps is honored only when the wallet has no fee
-	// configured (0), so a caller cannot undercut platform policy.
-	feeBps := wallet.FeeBps
-	if feeBps == 0 {
-		feeBps = checkoutData.MarketplaceFeeBPS
-	}
-
 	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
 		return err
@@ -54,41 +32,16 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		return fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
 
-	isPix := checkoutData.PaymentMethodID == "pix"
-
-	body := map[string]any{
-		"transaction_amount":   json.Number(formatAmount(intent.AmountCents)),
-		"application_fee":      json.Number(formatAmount(calcApplicationFee(intent.AmountCents, feeBps))),
-		"payment_method_id":    checkoutData.PaymentMethodID,
-		"external_reference":   intent.ID.String(),
-		"statement_descriptor": cmp.Or(checkoutData.StatementDescriptor, "payssage"),
-		"description":          paymentDescription(checkoutData.AdditionalInfo),
-		"payer": map[string]any{
-			"email": checkoutData.Payer.Email,
-			"identification": map[string]any{
-				"type":   checkoutData.Payer.IdentificationType,
-				"number": checkoutData.Payer.IdentificationNumber,
-			},
-		},
-		"additional_info": buildAdditionalInfo(checkoutData.AdditionalInfo, intent.AmountCents),
+	body := paymentBody(intent, charge)
+	var headers map[string]string
+	if charge.MercadoPago != nil && charge.MercadoPago.DeviceID != "" {
+		headers = map[string]string{"X-meli-session-id": charge.MercadoPago.DeviceID}
 	}
-
-	if isPix {
-		loc := time.FixedZone("BRT", -3*60*60)
-		body["date_of_expiration"] = time.Now().In(loc).Add(30 * time.Minute).Format("2006-01-02T15:04:05.000-07:00")
-	} else {
-		body["installments"] = checkoutData.Installments
-		body["token"] = checkoutData.Token
-		if checkoutData.IssuerID != "" {
-			body["issuer_id"] = checkoutData.IssuerID
-		}
-	}
-
 	var mpResp mpPaymentResponse
 	var mpErr map[string]any
 
 	resp, err := p.postIdempotent(ctx, accessToken, checkoutIdempotencyKey(intent.ID.String()),
-		p.baseURL+"/v1/payments", body, &mpResp, &mpErr)
+		p.APIURL+"/v1/payments", headers, body, &mpResp, &mpErr)
 	if err != nil {
 		return fmt.Errorf("%w: mercadopago create payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
@@ -96,7 +49,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 	if resp.IsStatusFailure() {
 		return mapMPError(ctx, "create payment", resp.StatusCode(), resp.ResultError(),
 			slog.String("intent_id", intent.ID.String()),
-			slog.String("payment_method", checkoutData.PaymentMethodID),
+			slog.String("payment_method", string(charge.Method)),
 			slog.Int64("amount_cents", intent.AmountCents),
 		)
 	}
@@ -106,31 +59,47 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		slog.Int64("payment_id", mpResp.ID),
 		slog.String("status", mpResp.Status),
 		slog.String("status_detail", mpResp.StatusDetail),
-		slog.String("payment_method", checkoutData.PaymentMethodID),
+		slog.String("payment_method", string(charge.Method)),
 		slog.Int64("amount_cents", intent.AmountCents),
 	)
 
-	providerData := &models.MercadoPagoIntentData{
-		OrderID:           strconv.FormatInt(mpResp.ID, 10),
-		TransactionID:     strconv.FormatInt(mpResp.ID, 10),
-		OrderStatus:       mpResp.Status,
-		OrderStatusDetail: mpResp.StatusDetail,
-		PaymentMethodID:   checkoutData.PaymentMethodID,
-	}
-	applySettlement(providerData, &mpResp)
-	if isPix {
-		providerData.PaymentMethodType = "bank_transfer"
-		providerData.PixQRCode = mpResp.PointOfInteraction.TransactionData.QRCode
-		providerData.PixQRCodeB64 = mpResp.PointOfInteraction.TransactionData.QRCodeBase64
-	}
+	return p.apply(intent, &mpResp)
+}
 
-	providerDataBytes, err := json.Marshal(providerData)
-	if err != nil {
-		return fmt.Errorf("marshal provider data: %w", err)
+// paymentBody is a charge in MercadoPago's words.
+func paymentBody(intent *models.Intent, charge *models.Charge) map[string]any {
+	buyer := &charge.Buyer
+	payer := map[string]any{
+		"email":          buyer.Email,
+		"identification": map[string]any{"type": buyer.DocumentType(), "number": buyer.DocumentDigits()},
 	}
-	intent.ProviderData = providerDataBytes
-	intent.Status = p.NormalizeStatus(mpResp.Status)
-	intent.StatusDetail = p.MapStatusDetail(mpResp.StatusDetail)
-
-	return nil
+	if buyer.Name != "" {
+		payer["first_name"], payer["last_name"] = buyer.FirstName(), buyer.LastName()
+	}
+	body := map[string]any{
+		"transaction_amount":   json.Number(formatAmount(intent.AmountCents)),
+		"application_fee":      json.Number(formatAmount(intent.FeeCents)),
+		"payment_method_id":    "pix",
+		"external_reference":   intent.ID.String(),
+		"statement_descriptor": "payssage",
+		"description":          paymentDescription(charge.Items),
+		"payer":                payer,
+		"additional_info":      additionalInfo(charge, intent.AmountCents),
+	}
+	if charge.Method == models.PaymentMethodPix {
+		if intent.ExpiresAt != nil {
+			loc := time.FixedZone("BRT", -3*60*60)
+			body["date_of_expiration"] = intent.ExpiresAt.In(loc).Format("2006-01-02T15:04:05.000-07:00")
+		}
+		return body
+	}
+	body["payment_method_id"], body["token"] = charge.Card.Brand, charge.Card.Token
+	body["installments"] = max(charge.Card.Installments, 1)
+	if charge.MercadoPago != nil && charge.MercadoPago.IssuerID != "" {
+		body["issuer_id"] = charge.MercadoPago.IssuerID
+	}
+	if charge.Card.ThreeDSecure {
+		body["three_d_secure_mode"] = "optional"
+	}
+	return body
 }

@@ -29,18 +29,19 @@ const DEAD_LETTER_QUEUE = "payssage-jobs-dlq";
 // Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
-	"0 */6 * * *": ["webhook.redrive"],
+	"0 */6 * * *": ["webhook.redrive", "payment.sweep", "sandbox.cleanup", "sellers.seal", "audit.cleanup", "deletion.erase", "accounts.check", "webhook.forget"],
 };
 
-// webhook.redrive only finds deliveries whose enqueue was lost, and a
-// delivery is only written while the container handles a write request or
-// a job. The Worker records when it last passed one on, and the cron skips
-// the redrive (and the wake) when nothing happened since the previous one.
+const SWEEPS = new Set(Object.values(PERIODIC).flat());
+
+// The sweeps only find work a write request or a job left behind, like a
+// delivery whose enqueue was lost. The Worker records when it last passed one
+// on, and the cron skips the sweeps (and the wake) when nothing happened
+// since the previous one.
 // The margin covers the sweep's own 2-minute redriveAfter and KV lag.
 const LAST_WRITE = "payssage:lastWrite";
 const LAST_REDRIVE = "payssage:lastRedrive";
 const REDRIVE_MARGIN_MS = 15 * 60_000;
-const REDRIVE_KIND = "webhook.redrive";
 
 // A write is recorded at most this often per isolate.
 const MARK_EVERY_MS = 60_000;
@@ -94,6 +95,10 @@ async function instance(env: Env) {
 	return env.PAYSSAGE.get(env.PAYSSAGE.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
 }
 
+// The fake MercadoPago that sandbox wallets use. Its pages and API aren't in
+// the spec, so ROUTES doesn't have them.
+const SANDBOX = "/sandbox/mercadopago/";
+
 // The entrance for our own websites, reached only through a service binding.
 export class Website extends WorkerEntrypoint<Env> {
 	override fetch(request: Request): Promise<Response> {
@@ -103,7 +108,7 @@ export class Website extends WorkerEntrypoint<Env> {
 
 async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const { pathname } = new URL(request.url);
-	if (!isRoute(pathname, ROUTES)) return notFound();
+	if (!isRoute(pathname, ROUTES) && !pathname.startsWith(SANDBOX)) return notFound();
 	if (!READS.has(request.method)) markWrite(env, ctx);
 	// Payssage caches only its spec and problem docs, which change per
 	// deploy, so no write ever purges.
@@ -114,7 +119,7 @@ export default {
 	fetch: serve,
 
 	async queue(batch, env, ctx) {
-		if (batch.messages.some((m) => m.body.kind !== REDRIVE_KIND)) markWrite(env, ctx);
+		if (batch.messages.some((m) => !SWEEPS.has(m.body.kind))) markWrite(env, ctx);
 		await runJobs(batch, ctx, {
 			deliver: async (job, delivery) => deliver(await instance(env), job, delivery, jobsSecret(env)),
 			deadLetterQueue: DEAD_LETTER_QUEUE,
@@ -122,14 +127,8 @@ export default {
 	},
 
 	async scheduled(controller, env) {
-		let kinds = periodicJobs(PERIODIC, controller.cron);
-		if (kinds.includes(REDRIVE_KIND)) {
-			if (await redriveNeeded(env)) {
-				await env.BUDGET.put(LAST_REDRIVE, String(Date.now()));
-			} else {
-				kinds = kinds.filter((k) => k !== REDRIVE_KIND);
-			}
-		}
-		await enqueue(env.JOBS, kinds);
+		if (!(await redriveNeeded(env))) return;
+		await env.BUDGET.put(LAST_REDRIVE, String(Date.now()));
+		await enqueue(env.JOBS, periodicJobs(PERIODIC, controller.cron));
 	},
 } satisfies ExportedHandler<Env, Job>;

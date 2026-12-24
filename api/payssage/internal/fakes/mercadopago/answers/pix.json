@@ -1,0 +1,190 @@
+{
+  "accounts_info": null,
+  "acquirer_reconciliation": [],
+  "additional_info": {
+    "tracking_id": "platform:v1-whitelabel,so:ALL,type:N/A,security:none"
+  },
+  "authorization_code": null,
+  "binary_mode": false,
+  "brand_id": null,
+  "build_version": "3.194.0-rc-1",
+  "call_for_authorize_id": null,
+  "callback_url": null,
+  "captured": true,
+  "card": {},
+  "charges_details": [
+    {
+      "accounts": {
+        "from": "collector",
+        "to": "mp"
+      },
+      "amounts": {
+        "original": 0.5,
+        "refunded": 0
+      },
+      "base_amount": 50,
+      "client_id": 0,
+      "date_created": "2026-12-23T19:42:36.324-04:00",
+      "external_charge_id": "01MAJMJ1QYX6Q3TMRHFFZC0TEJ",
+      "id": "9000000021-001",
+      "last_updated": "2026-12-23T19:42:36.324-04:00",
+      "metadata": {
+        "reason": "",
+        "source": "proc-svc-charges",
+        "source_detail": "processing_fee_charge"
+      },
+      "name": "mercadopago_fee",
+      "rate": 0.99,
+      "refund_charges": [],
+      "reserve_id": null,
+      "type": "fee",
+      "update_charges": []
+    }
+  ],
+  "charges_execution_info": {
+    "internal_execution": {
+      "date": "2026-12-23T19:42:36.300-04:00",
+      "execution_id": "01MAJMJ1PJC3RGYVDMB3NVXF4M"
+    }
+  },
+  "collector_id": 9000000002,
+  "corporation_id": null,
+  "counter_currency": null,
+  "coupon_amount": 0,
+  "currency_id": "BRL",
+  "date_approved": null,
+  "date_created": "2026-12-23T19:42:36.319-04:00",
+  "date_last_updated": "2026-12-23T19:42:36.319-04:00",
+  "date_of_expiration": "2026-12-23T19:52:35.000-04:00",
+  "deduction_schema": null,
+  "description": "Student ticket",
+  "differential_pricing_id": null,
+  "external_reference": "intent-1",
+  "fee_details": [],
+  "financing_group": null,
+  "id": 9000000021,
+  "idempotency_key": "idempotencyKeyPostPay_a14f148c-d886-4af2-8fea-87ba8fd29281_9000000000000001",
+  "installments": 1,
+  "integrator_id": null,
+  "issuer_id": "12501",
+  "live_mode": false,
+  "marketplace_owner": null,
+  "merchant_account_id": null,
+  "merchant_number": null,
+  "metadata": {},
+  "money_release_date": null,
+  "money_release_schema": null,
+  "money_release_status": "released",
+  "notification_url": "https://payssage.example.com/hook",
+  "operation_type": "regular_payment",
+  "order": {},
+  "payer": {
+    "email": null,
+    "entity_type": null,
+    "first_name": null,
+    "id": "9000000010",
+    "identification": {
+      "number": null,
+      "type": null
+    },
+    "last_name": null,
+    "phone": {
+      "area_code": null,
+      "extension": null,
+      "number": null
+    },
+    "type": null
+  },
+  "payment_method": {
+    "id": "pix",
+    "issuer_id": "12501",
+    "type": "bank_transfer"
+  },
+  "payment_method_id": "pix",
+  "payment_type_id": "bank_transfer",
+  "platform_id": null,
+  "point_of_interaction": {
+    "application_data": {
+      "name": null,
+      "operating_system": null,
+      "version": null
+    },
+    "business_info": {
+      "branch": "Merchant Services",
+      "sub_unit": "default",
+      "unit": "online_payments"
+    },
+    "location": {
+      "source": null,
+      "state_id": null
+    },
+    "transaction_data": {
+      "bank_info": {
+        "collector": {
+          "account_alias": null,
+          "account_holder_name": "TeWr eVst",
+          "account_id": null,
+          "check_digit": null,
+          "id": null,
+          "long_name": null,
+          "transfer_account_id": null
+        },
+        "is_same_bank_account_owner": null,
+        "origin_bank_id": null,
+        "origin_wallet_id": null,
+        "payer": {
+          "account_alias": null,
+          "account_holder_name": null,
+          "account_id": null,
+          "branch": null,
+          "check_digit": null,
+          "external_account_id": null,
+          "id": null,
+          "identification": {
+            "number": null,
+            "type": null
+          },
+          "long_name": null
+        }
+      },
+      "bank_transfer_id": null,
+      "e2e_id": null,
+      "financial_institution": null,
+      "is_end_consumer": null,
+      "merchant_category_code": null,
+      "qr_code": "<pix code>",
+      "qr_code_base64": "<png in base64>",
+      "ticket_url": "https://www.mercadopago.com.br/payments/<id>/ticket",
+      "transaction_id": null
+    },
+    "type": "OPENPLATFORM"
+  },
+  "pos_id": null,
+  "processing_mode": "aggregator",
+  "refunds": [],
+  "release_info": null,
+  "shipping_amount": 0,
+  "sponsor_id": null,
+  "statement_descriptor": null,
+  "status": "pending",
+  "status_detail": "pending_waiting_transfer",
+  "store_id": null,
+  "tags": null,
+  "taxes_amount": 0,
+  "tenant_context": "mp",
+  "transaction_amount": 50,
+  "transaction_amount_refunded": 0,
+  "transaction_details": {
+    "acquirer_reference": null,
+    "bank_transfer_id": null,
+    "external_resource_url": null,
+    "financial_institution": null,
+    "installment_amount": 0,
+    "net_received_amount": 0,
+    "overpaid_amount": 0,
+    "payable_deferral_period": null,
+    "payment_method_reference_id": null,
+    "total_paid_amount": 50,
+    "transaction_id": null
+  }
+}

@@ -11,7 +11,11 @@ WHERE id = @id;
 -- name: ListWebhookDeliveriesByEndpoint :many
 SELECT *
 FROM webhook_deliveries
-WHERE endpoint_id = @endpoint_id;
+WHERE endpoint_id = @endpoint_id
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (sqlc.narg(cursor)::uuid IS NULL OR id < sqlc.narg(cursor)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(max_rows)::int;
 
 -- name: MarkDeliveryDelivered :one
 UPDATE webhook_deliveries
@@ -58,3 +62,18 @@ WHERE status = 'pending'
   AND created_at < sqlc.arg(created_before)::timestamptz
 ORDER BY created_at
 LIMIT sqlc.arg(max_rows)::int;
+
+-- name: ListWaitingWebhookDeliveries :many
+-- What an endpoint missed while it was paused.
+SELECT *
+FROM webhook_deliveries
+WHERE endpoint_id = @endpoint_id
+  AND status = 'pending'
+  AND attempts = 0
+ORDER BY created_at;
+
+-- name: ResetWebhookDelivery :one
+UPDATE webhook_deliveries
+SET status = 'pending', attempts = 0, updated_at = NOW()
+WHERE id = @id
+RETURNING *;

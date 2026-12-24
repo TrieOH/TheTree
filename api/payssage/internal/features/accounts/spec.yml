@@ -1,0 +1,92 @@
+# The accounts feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /me/closing:
+    get:
+      tags: [accounts]
+      operationId: previewClosing
+      summary: See what closing your account does
+      description: |
+        Says what keeps you from closing it, which wallets go with it, and
+        when they are erased.
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: What closing does
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Closing'
+    post:
+      tags: [accounts]
+      operationId: closeAccount
+      summary: Close your account
+      description: |
+        Turns your own wallets off and closes your account in IdentityX, in
+        this one call. Signing in again within 30 days brings both back, and
+        after that both are erased. It's refused, with every reason, while
+        you own an organization or a wallet of yours has real payments or
+        refunds in progress.
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role, account-in-use, account-not-closed, identity-unavailable]
+      responses:
+        '204':
+          description: Closed, and every session ended
+
+components:
+  schemas:
+    Closing:
+      x-go-type: models.Closing
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [organizations, wallets_in_progress, wallets, erased_at]
+      properties:
+        organizations:
+          type: array
+          description: Names of the organizations you own. Hand them over or delete them first.
+          items:
+            type: string
+        wallets_in_progress:
+          type: array
+          description: Names of your wallets with payments or refunds that have to finish first.
+          items:
+            type: string
+        wallets:
+          type: array
+          description: Names of the wallets that go with your account.
+          items:
+            type: string
+        erased_at:
+          type: string
+          format: date-time
+
+    AccountInUse:
+      x-problem:
+        slug: account-in-use
+        status: 409
+        title: Account In Use
+        description: "The account can't be closed yet."
+        error: AccountInUseError
+        detail: "your account can't be closed yet: {reasons}"
+      type: object
+      required: [reasons]
+      properties:
+        reasons: { type: string, description: "Every reason, separated by semicolons." }
+
+    AccountNotClosed:
+      x-problem:
+        slug: account-not-closed
+        status: 409
+        title: Account Not Closed
+        description: "IdentityX refused to close the account. Nothing changed."
+        error: AccountNotClosedError
+        detail: "IdentityX didn't close your account, and nothing changed: {reason}"
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, description: "What IdentityX answered." }

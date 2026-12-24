@@ -1,6 +1,7 @@
 package errs
 
 import (
+	"errors"
 	"fmt"
 	"uuid"
 )
@@ -43,3 +44,7 @@ func (e *SellerRevokedError) Error() string {
 	}
 	return fmt.Sprintf("seller %s has revoked provider access", e.SellerID)
 }
+
+// ErrRefundNotDone is a refund the provider took and hasn't finished. It never
+// reaches a caller: the refund stays pending until it's done.
+var ErrRefundNotDone = errors.New("the provider hasn't finished the refund yet")

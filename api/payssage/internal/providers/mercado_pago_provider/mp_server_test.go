@@ -11,7 +11,6 @@ import (
 	"uuid"
 
 	"payssage/errs"
-	"payssage/internal/config"
 	"payssage/models"
 	"payssage/ports"
 
@@ -135,10 +134,8 @@ func (s *mpServer) last(t *testing.T) request {
 // deps are a Provider's repos. Nil ones are Mockio mocks with nothing
 // stubbed.
 type deps struct {
-	intents    ports.IntentRepo
-	collectors ports.CollectorRepo
-	sellers    ports.SellerRepo
-	wallets    ports.WalletRepo
+	intents ports.IntentRepo
+	sellers ports.SellerRepo
 }
 
 // newProvider is a Provider whose MercadoPago is mp.
@@ -148,23 +145,16 @@ func newProvider(t *testing.T, mp *mpServer, d deps) *Provider {
 	if d.intents == nil {
 		d.intents = mock.Mock[ports.IntentRepo](ctrl)
 	}
-	if d.collectors == nil {
-		d.collectors = mock.Mock[ports.CollectorRepo](ctrl)
-	}
 	if d.sellers == nil {
 		d.sellers = mock.Mock[ports.SellerRepo](ctrl)
 	}
-	if d.wallets == nil {
-		d.wallets = mock.Mock[ports.WalletRepo](ctrl)
-	}
 	return &Provider{
-		cfg:        config.MercadoPagoConfig{MpAccessToken: "TEST_ACCESS_TOKEN", MpClientID: "cid", MpClientSecret: "csecret"},
+		APIURL:     mp.url,
+		app:        models.ProviderApp{ClientID: "cid", CollectorSecrets: models.CollectorSecrets{ClientSecret: "csecret"}},
 		intents:    d.intents,
-		collectors: d.collectors,
 		sellers:    d.sellers,
-		wallets:    d.wallets,
 		httpClient: resty.New(),
-		baseURL:    mp.url,
+		vault:      testVault(t),
 	}
 }
 
@@ -173,23 +163,10 @@ func sellerRepo(t *testing.T, seller *models.Seller) ports.SellerRepo {
 	t.Helper()
 	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
 	if seller == nil {
-		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
+		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[models.AppKey]())).
 			ThenReturn(nil, &database.NotFoundError{Named: errs.ErrSellerNotFound})
 		return sellers
 	}
-	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID))).ThenReturn(seller, nil)
+	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[models.AppKey]())).ThenReturn(seller, nil)
 	return sellers
-}
-
-// walletRepo answers GetByID with wallet, or not found when it is nil.
-func walletRepo(t *testing.T, wallet *models.Wallet) ports.WalletRepo {
-	t.Helper()
-	wallets := mock.Mock[ports.WalletRepo](mock.NewMockController(t))
-	if wallet == nil {
-		_ = mock.When(wallets.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
-			ThenReturn(nil, &database.NotFoundError{Named: errs.ErrWalletNotFound})
-		return wallets
-	}
-	_ = mock.When(wallets.GetByID(mock.AnyContext(), mock.Equal(wallet.ID))).ThenReturn(wallet, nil)
-	return wallets
 }

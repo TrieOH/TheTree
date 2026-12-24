@@ -1,0 +1,173 @@
+# The deletion feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /wallets/{wallet_id}/deletion:
+    get:
+      tags: [deletion]
+      operationId: previewWalletDeletion
+      summary: See what deleting would erase
+      description: |
+        Says what is erased and when, and what has to finish first. On a
+        deleted one, `erased_at` is the real date. Only for the owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: What would be erased
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deletion'
+    post:
+      tags: [deletion]
+      operationId: deleteWallet
+      summary: Delete a wallet
+      description: |
+        Turns the wallet off at once: its keys stop working and it takes no
+        payments. The owner can restore it for 30 days, and then everything
+        is erased except the audit log. Until then its name stays taken and
+        its provider connected, so late refunds and disputes are recorded.
+        A real payment or refund in progress blocks it. Only for the owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found, payments-in-progress, wallet-deleted]
+      responses:
+        '204':
+          description: Deleted
+    delete:
+      tags: [deletion]
+      operationId: restoreWallet
+      summary: Restore a deleted wallet
+      description: |
+        Brings everything back as it was, for 30 days after it was
+        deleted. Only for the owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: Restored
+
+  /organizations/{organization_id}/deletion:
+    get:
+      tags: [deletion]
+      operationId: previewOrganizationDeletion
+      summary: See what deleting would erase
+      description: |
+        Says what is erased and when, and what has to finish first. On a
+        deleted one, `erased_at` is the real date. Only for the owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: What would be erased
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deletion'
+    post:
+      tags: [deletion]
+      operationId: deleteOrganization
+      summary: Delete an organization
+      description: |
+        Turns the organization and all its wallets off at once. The owner
+        can restore them for 30 days, and then everything is erased except
+        the audit log. A real payment or refund in progress in any of the
+        wallets blocks it. Only for the owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      x-problems: [insufficient-role, not-found, organization-deleted, payments-in-progress]
+      responses:
+        '204':
+          description: Deleted
+    delete:
+      tags: [deletion]
+      operationId: restoreOrganization
+      summary: Restore a deleted organization
+      description: |
+        Brings everything back as it was, its wallets too, for 30 days after it was
+        deleted. Only for the owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: Restored
+
+components:
+  schemas:
+    Deletion:
+      x-go-type: models.Deletion
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [wallets, payments, sellers, open_payments, open_refunds, erased_at]
+      properties:
+        wallets:
+          type: integer
+          format: int64
+        payments:
+          type: integer
+          format: int64
+          description: Real ones. Sandbox payments are erased too.
+        sellers:
+          type: integer
+          format: int64
+        open_payments:
+          type: integer
+          format: int64
+          description: These have to finish, or be cancelled, first.
+        open_refunds:
+          type: integer
+          format: int64
+          description: These have to finish first.
+        erased_at:
+          type: string
+          format: date-time
+          description: When it can't be restored any more.
+
+    WalletDeleted:
+      x-problem:
+        slug: wallet-deleted
+        status: 409
+        title: Wallet Deleted
+        description: "The wallet was deleted, and is off."
+        error: ErrWalletDeleted
+        detail: "this wallet was deleted, so nothing works on it; its owner can restore it for 30 days"
+
+    OrganizationDeleted:
+      x-problem:
+        slug: organization-deleted
+        status: 409
+        title: Organization Deleted
+        description: "The organization was deleted, and is off."
+        error: ErrOrganizationDeleted
+        detail: "this organization was deleted, so nothing works on it; its owner can restore it for 30 days"
+
+    PaymentsInProgress:
+      x-problem:
+        slug: payments-in-progress
+        status: 409
+        title: Payments In Progress
+        description: "Payments or refunds haven't finished."
+        error: PaymentsInProgressError
+        detail: "{payments} payments and {refunds} refunds haven't finished; wait for them, or cancel the payments, and try again"
+      required: [payments, refunds]
+      properties:
+        payments: { type: integer, description: "Open payments." }
+        refunds: { type: integer, description: "Refunds that haven't finished." }

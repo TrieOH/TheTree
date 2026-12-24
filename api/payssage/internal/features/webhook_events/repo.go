@@ -36,6 +36,7 @@ func mapWebhookEvent(src sqlc.WebhookEvent) models.WebhookEvent {
 		ID:           src.ID,
 		WalletID:     src.WalletID,
 		IntentID:     src.IntentID,
+		Sandbox:      src.Sandbox,
 		Provider:     src.Provider,
 		ExternalID:   externalID,
 		EventType:    src.EventType,
@@ -49,6 +50,7 @@ func (r *Repo) Create(ctx context.Context, toCreate models.WebhookEvent) (*model
 	row, err := r.db(ctx).CreateWebhookEvent(ctx, sqlc.CreateWebhookEventParams{
 		WalletID:     toCreate.WalletID,
 		IntentID:     toCreate.IntentID,
+		Sandbox:      toCreate.Sandbox,
 		Provider:     toCreate.Provider,
 		ExternalID:   &toCreate.ExternalID,
 		EventType:    toCreate.EventType,
@@ -63,12 +65,17 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.WebhookEvent,
 	return database.One(row, err, r.dbe, mapWebhookEvent)
 }
 
-func (r *Repo) ListByProvider(ctx context.Context, provider string) ([]models.WebhookEvent, error) {
-	rows, err := r.db(ctx).ListWebhookEventsByProvider(ctx, provider)
+func (r *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID, eventType *string, cursor *uuid.UUID, limit int) ([]models.WebhookEvent, error) {
+	rows, err := r.db(ctx).ListWebhookEventsByWallet(ctx, sqlc.ListWebhookEventsByWalletParams{WalletID: walletID, EventType: eventType, Cursor: cursor, MaxRows: limit})
 	return database.Many(rows, err, r.dbe, mapWebhookEvent)
 }
 
-func (r *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEvent, error) {
-	rows, err := r.db(ctx).ListWebhookEventsByWallet(ctx, walletID)
+func (r *Repo) ListByIntent(ctx context.Context, intentID uuid.UUID) ([]models.WebhookEvent, error) {
+	rows, err := r.db(ctx).ListWebhookEventsByIntent(ctx, intentID)
 	return database.Many(rows, err, r.dbe, mapWebhookEvent)
+}
+
+func (r *Repo) DeleteOldMessages(ctx context.Context, limit int) (int64, error) {
+	n, err := r.db(ctx).DeleteOldProviderMessages(ctx, limit)
+	return n, r.dbe(err)
 }

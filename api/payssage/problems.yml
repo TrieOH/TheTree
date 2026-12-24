@@ -3,15 +3,14 @@
 # them into internal/problems and bundles them into api-spec.gen.yml.
 components:
   schemas:
-    NotResourceOwner:
+    NoPaymentAtProvider:
       x-problem:
-        slug: not-resource-owner
-        status: 403
-        title: Not Resource Owner
-        description: "Insufficient permissions."
-        error: ErrNotResourceOwner
-        detail: "this resource belongs to someone else's personal account, and only its owner may change it"
-
+        slug: no-payment-at-provider
+        status: 409
+        title: No Payment At Provider
+        description: "The provider has no payment for this intent."
+        error: ErrNoPaymentAtProvider
+        detail: "the payment provider has no payment for this intent, so nothing was charged"
     ProviderRequestFailed:
       x-problem:
         slug: provider-request-failed
@@ -100,6 +99,66 @@ components:
       properties:
         provider: { type: string, description: "The provider's name." }
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
+    DisputeExists:
+      x-problem:
+        slug: dispute-exists
+        status: 409
+        title: Dispute Exists
+        description: "This dispute was already recorded."
+        error: ErrDisputeExists
+        constraints: [uniq_disputes_provider_id]
+        detail: "this dispute was already recorded for the payment"
+    NotificationExists:
+      x-problem:
+        slug: notification-exists
+        status: 409
+        title: Notification Exists
+        description: "This person was told already."
+        error: ErrNotificationExists
+        constraints: [uniq_notifications_occasion]
+        detail: "this person was already told about this"
+    RefundInProgress:
+      x-problem:
+        slug: refund-in-progress
+        status: 409
+        title: Refund In Progress
+        description: "Another refund of this payment hasn't finished."
+        error: ErrRefundInProgress
+        constraints: [uniq_refunds_pending]
+        detail: "another refund of this payment hasn't finished yet; wait for its event, then try again"
+    RefundKeyReused:
+      x-problem:
+        slug: refund-key-reused
+        status: 409
+        title: Refund Key Reused
+        description: "The idempotency key belongs to another refund of this payment."
+        error: ErrRefundKeyReused
+        constraints: [uniq_refunds_idempotency_key]
+        detail: "this idempotency_key was already used for a refund of another amount; use a new key for a new refund"
+    RefundTooMuch:
+      x-problem:
+        slug: refund-too-much
+        status: 409
+        title: Refund Too Much
+        description: "The refund is more than what is left of the payment."
+        error: RefundTooMuchError
+        detail: 'only {left_cents} cents of this payment are left to refund'
+      type: object
+      required: [left_cents]
+      properties:
+        left_cents: { type: integer, format: int64, description: "What can still be refunded." }
+    RefundItem:
+      x-problem:
+        slug: refund-item
+        status: 409
+        title: Refund Item
+        description: "The payment doesn't have that many of the item left to refund."
+        error: RefundItemError
+        detail: 'item {item_id} is not in this payment, or has fewer left to refund than asked'
+      type: object
+      required: [item_id]
+      properties:
+        item_id: { type: string, format: uuid, description: "The item, by the ID Payssage gave it." }
     NoTransactionToRefund:
       x-problem:
         slug: no-transaction-to-refund
@@ -145,6 +204,63 @@ components:
         status: 409
         title: Seller Revoked
         description: "The seller revoked Payssage's access, so the payment cannot be refunded or cancelled here; it needs manual handling at the provider."
+      type: object
+      required: [seller_id]
+      properties:
+        seller_id: { type: string, format: uuid, description: "The seller." }
+    CollectorNeeded:
+      x-problem:
+        slug: collector-needed
+        status: 409
+        title: Collector Needed
+        description: "The wallet has no collector, and there is no shared app to use."
+        error: ErrCollectorNeeded
+        detail: "this wallet has no provider app to sell through; add a collector to it first"
+    FeeNeedsCollector:
+      x-problem:
+        slug: fee-needs-collector
+        status: 409
+        title: Fee Needs Collector
+        description: "A wallet without its own collector can't have a fee."
+        error: ErrFeeNeedsCollector
+        detail: "the provider pays the fee to the owner of the app, so this wallet needs its own collector first; without one it can sell with its fee at 0"
+    DonationsOff:
+      x-problem:
+        slug: donations-off
+        status: 409
+        title: Donations Off
+        description: "The wallet doesn't take donations."
+        error: ErrDonationsOff
+        detail: "this wallet doesn't take donations; an owner or admin can turn them on in its settings"
+    SandboxKeysNeeded:
+      x-problem:
+        slug: sandbox-keys-needed
+        status: 409
+        title: Sandbox Keys Needed
+        description: "The wallet is in sandbox, and its collector has no test keys."
+        error: ErrSandboxKeysNeeded
+        detail: "this wallet is in sandbox, but its collector has no keys for the provider's test mode; add them to the collector"
+    SellerNotConnected:
+      x-problem:
+        slug: seller-not-connected
+        status: 409
+        title: Seller Not Connected
+        description: "The seller has no connection to the app the wallet uses, on the side it is on: real, or sandbox."
+        error: SellerNotConnectedError
+        detail: 'seller {seller_id} has no connection for a wallet with sandbox = {sandbox}; connect it first, with its seller_id'
+      type: object
+      required: [seller_id, sandbox]
+      properties:
+        seller_id: { type: string, format: uuid, description: "The seller." }
+        sandbox: { type: boolean, description: "The side the wallet is on." }
+    SellerPaused:
+      x-problem:
+        slug: seller-paused
+        status: 409
+        title: Seller Paused
+        description: "Someone paused the seller's new payments."
+        error: SellerPausedError
+        detail: 'seller {seller_id} is paused and takes no new payments; an owner or admin of the wallet can resume it'
       type: object
       required: [seller_id]
       properties:
@@ -293,24 +409,6 @@ components:
         error: ErrOrgSlugTaken
         constraints: [uniq_organizations_slug]
         detail: "another organization already uses this slug, and slugs are unique; choose a different slug"
-    OrgCollectorConnected:
-      x-problem:
-        slug: org-collector-connected
-        status: 409
-        title: Org Collector Connected
-        description: "This collector is already connected to this organization."
-        error: ErrOrgCollectorConnected
-        constraints: [uniq_collectors_org_active]
-        detail: "this provider account is already connected to the organization as a collector; use the existing collector"
-    PersonalCollectorConnected:
-      x-problem:
-        slug: personal-collector-connected
-        status: 409
-        title: Personal Collector Connected
-        description: "This collector is already connected to your account."
-        error: ErrPersonalCollectorConnected
-        constraints: [uniq_collectors_personal_active]
-        detail: "this provider account is already connected to your account as a collector; use the existing collector"
     SellerConnected:
       x-problem:
         slug: seller-connected
@@ -318,7 +416,7 @@ components:
         title: Seller Connected
         description: "This seller is already connected to this wallet."
         error: ErrSellerConnected
-        constraints: [uniq_sellers_active]
+        constraints: [uniq_sellers_active, uniq_seller_connections_app]
         detail: "this provider account is already connected to the wallet as a seller; use the existing seller"
 
     # providerStatus answers a provider's own error by what the provider said:
@@ -331,6 +429,14 @@ components:
 # with its text as the detail. tools/problemgen generates them into
 # errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
+  identity-unavailable:
+    ErrIdentityXUnavailable: "IdentityX didn't answer; try again"
+  invalid-api-key:
+    ErrInvalidWalletKey: "this wallet key is unknown, revoked or malformed; check it, or create a new one on the wallet"
+  insufficient-role:
+    ErrWalletKeyNotAllowed: "a wallet key can't do this; it only works on its own wallet, for payments and sellers"
+    ErrWalletKeyCantRefund: "refunds are off for this key; an owner or admin can turn them on"
+    ErrWalletRefundsOff: "refunds by apps are off for this wallet; an owner or admin can turn them on in its settings"
   not-found:
     ErrOAuthStateNotFound: "OAuth state not found; start the connection again"
     ErrWebhookEventNotFound: "webhook event not found"
@@ -341,12 +447,43 @@ x-shared-errors:
     ErrCollectorNotFound: "collector not found"
     ErrWebhookDeliveryNotFound: "webhook delivery not found"
     ErrSellerNotFound: "seller not found"
+    ErrNotificationNotFound: "notification not found"
+    ErrInvitationNotFound: "invitation not found, or not open any more"
+    ErrTransferNotFound: "offer not found, or not open any more"
+    ErrNothingToRestore: "there is nothing to restore: it isn't deleted, or it was more than 30 days ago"
+    ErrGroupNotFound: "group not found"
+    ErrWalletKeyNotFound: "wallet key not found"
+    ErrRefundNotFound: "refund not found"
   validation:
+    ErrItemsDontAddUp: "the items must add up to amount_cents: each quantity times its unit_price_cents"
+    ErrRefundItemsOrAmount: "a refund is by items or by amount_cents, not both; leave both out to refund everything left"
+    ErrInvalidItemQuantity:
+      detail: "an item's quantity must be at least 1"
+      constraints: [chk_intent_items_quantity, chk_refund_items_quantity]
+    ErrInvalidItemPrice:
+      detail: "an item's price can't be negative"
+      constraints: [chk_intent_items_unit_price]
+    ErrInvalidDisputeStatus:
+      detail: "dispute status must be one of: opened, won, lost"
+      constraints: [chk_disputes_status]
+    ErrInvalidRefundAmount:
+      detail: "a refund must be greater than zero"
+      constraints: [chk_refunds_amount]
+    ErrInvalidRefundStatus:
+      detail: "refund status must be one of: pending, succeeded, failed"
+      constraints: [chk_refunds_status]
+    ErrMethodAndBuyerNeeded: "a payment needs its method (pix or card) and its buyer"
+    ErrBuyerDocument: "the buyer's document must be a CPF, with 11 digits, or a CNPJ, with 14"
+    ErrCardNeeded: "a card payment needs card, with the token from the provider's form"
+    ErrCardOnPix: "a Pix takes no card; leave card out"
+    ErrInvalidMethod:
+      detail: "method must be one of: pix, card"
+      constraints: [chk_intents_method]
     ErrInvalidAmount:
       detail: "amount must be greater than zero"
       constraints: [chk_intents_amount_cents]
     ErrInvalidIntentStatus:
-      detail: "intent status must be one of: pending, processing, succeeded, cancelled, failed, rejected, refunded"
+      detail: "intent status must be one of: pending, processing, in_review, succeeded, cancelled, failed, rejected, refunded, charged_back"
       constraints: [chk_intents_status]
     ErrInvalidIntentStatusDetail:
       detail: "intent status detail must be empty or one of: insufficient_funds, high_risk, invalid_card, card_disabled, expired_card, invalid_security_code, pending_review, other"
@@ -355,11 +492,32 @@ x-shared-errors:
       detail: "OAuth flow must be one of: collector, seller"
       constraints: [chk_oauth_states_flow]
     ErrInvalidOrgRole:
-      detail: "organization role must be one of: owner, admin, member"
-      constraints: [chk_org_members_role]
+      detail: "organization role must be one of: owner, admin, finance, member"
+      constraints: [chk_org_members_role, chk_invitations_role]
+    ErrInvalidInvitationStatus:
+      detail: "invitation status must be one of: pending, accepted, declined, revoked, expired"
+      constraints: [chk_invitations_status]
+    ErrTransferTarget:
+      detail: "offer a wallet to an organization you are in (organization_id), or an organization's wallet to one of its members (member_id)"
+      constraints: [chk_transfers_what]
+    ErrInvalidTransferStatus:
+      detail: "transfer status must be one of: pending, accepted, declined, cancelled, expired"
+      constraints: [chk_transfers_status]
     ErrNegativeFee:
       detail: "fee (bps) must be non-negative"
       constraints: [chk_wallets_fee_bps]
+    ErrInvalidNotify:
+      detail: "notify must be one of: owner, admins"
+      constraints: [chk_wallets_notify]
+    ErrInvalidGroupID:
+      detail: "a group's id must have 1 to 200 characters"
+      constraints: [chk_groups_id]
+    ErrInvalidDefaultDeadline:
+      detail: "the default deadline must be at least one minute"
+      constraints: [chk_wallets_default_deadline]
+    ErrInvalidCardAttemptLimit:
+      detail: "the card attempt limit must be from 1 to 15"
+      constraints: [chk_wallets_card_attempt_limit]
     ErrInvalidDeliveryStatus:
       detail: "webhook delivery status must be one of: pending, delivered, failed"
       constraints: [chk_webhook_deliveries_status]
