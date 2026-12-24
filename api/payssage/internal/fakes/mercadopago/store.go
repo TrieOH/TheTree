@@ -3,6 +3,8 @@ package mercadopago
 import (
 	"context"
 	"sync"
+
+	"payssage/internal/fakes/script"
 )
 
 // Account is everything the fake remembers about one made-up seller.
@@ -13,7 +15,7 @@ type Account struct {
 	Keys     map[string]int64 // idempotency key to payment or refund ID
 	Used     map[string]bool  // card tokens already used
 
-	hooks []Webhook // to send once the account is saved
+	hooks []script.Webhook // to send once the account is saved
 }
 
 type tokenPair struct{ Access, Refresh string }

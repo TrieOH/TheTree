@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/models"
 )
 
@@ -114,7 +115,7 @@ func TestMercadoPago_LostAnswerChargesOnce(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 
-	w.mp.Fail(mercadopago.OpCreate, mercadopago.Failure{Drop: true, AfterDoing: true})
+	w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: true})
 	intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
 	if intent.Status != models.IntentStatusSucceeded {
 		t.Fatalf("status = %s, want succeeded", intent.Status)

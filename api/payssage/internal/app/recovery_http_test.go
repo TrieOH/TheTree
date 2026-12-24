@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/internal/features/intents"
 	"payssage/models"
 )
@@ -69,7 +70,7 @@ func TestRecovery_LostCheck(t *testing.T) {
 // Two real refunds answered 429 and went through. Payssage reads the payment
 // again before it reports a failure.
 func TestRecovery_RefundThatFailedButHappened(t *testing.T) {
-	for name, f := range map[string]mercadopago.Failure{
+	for name, f := range map[string]script.Failure{
 		"429":       {Status: http.StatusTooManyRequests, AfterDoing: true},
 		"500":       {Status: http.StatusInternalServerError, AfterDoing: true},
 		"no answer": {Drop: true, AfterDoing: true},
@@ -92,7 +93,7 @@ func TestRecovery_RefundThatFailedButHappened(t *testing.T) {
 		w := newWorld(t)
 		s := w.newShop()
 		intent := w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
-		w.mp.Fail(mercadopago.OpRefund, mercadopago.Failure{Status: http.StatusTooManyRequests})
+		w.mp.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusTooManyRequests})
 		w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).problem(http.StatusTooManyRequests, "provider-rate-limited")
 	})
 }
@@ -115,9 +116,9 @@ func TestRecovery_CancelByOrderAfterALostAnswer(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	for range 12 {
-		w.mp.Fail(mercadopago.OpCreate, mercadopago.Failure{Drop: true, AfterDoing: true})
+		w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: true})
 	}
-	w.mp.Fail(mercadopago.OpSearch, mercadopago.Failure{Status: http.StatusInternalServerError})
+	w.mp.Fail(mercadopago.OpSearch, script.Failure{Status: http.StatusInternalServerError})
 	w.call("POST", "/wallets/"+s.wallet+"/intents", univentsPix(s.seller, "order-1")).is(http.StatusBadGateway)
 	w.call("POST", "/wallets/"+s.wallet+"/orders/order-1/cancel", nil).is(http.StatusOK)
 	if got := w.order(s, "order-1").Status; got != models.IntentStatusCancelled {
@@ -142,7 +143,7 @@ func TestRecovery_ChargeFoundAfterNoAnswer(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	for range 12 {
-		w.mp.Fail(mercadopago.OpCreate, mercadopago.Failure{Drop: true, AfterDoing: true})
+		w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: true})
 	}
 	if got := w.checkout(s, univentsCard(s.seller, "order-1", "card-1")).Status; got != models.IntentStatusSucceeded {
 		t.Errorf("status = %s, want succeeded", got)

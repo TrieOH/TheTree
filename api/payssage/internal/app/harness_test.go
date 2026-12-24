@@ -21,6 +21,7 @@ import (
 	"payssage/internal/app/errmap"
 	"payssage/internal/config"
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/internal/features/intents"
 	"payssage/internal/problems"
 	"payssage/internal/seal"
@@ -52,7 +53,7 @@ type world struct {
 	shops    int64
 
 	mu    sync.Mutex
-	hooks []mercadopago.Webhook // sent by the fake, not delivered yet
+	hooks []script.Webhook // sent by the fake, not delivered yet
 }
 
 func newWorld(t *testing.T) *world {
@@ -70,7 +71,7 @@ func newWorld(t *testing.T) *world {
 	w.mp = mercadopago.New(mercadopago.App{
 		ClientID: "app", ClientSecret: "app-secret", WebhookURL: "/webhooks/mercadopago", WebhookSecret: "hook-secret",
 	})
-	w.mp.OnWebhook = func(h mercadopago.Webhook) {
+	w.mp.OnWebhook = func(h script.Webhook) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.hooks = append(w.hooks, h)

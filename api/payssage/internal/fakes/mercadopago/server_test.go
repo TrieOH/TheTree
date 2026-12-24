@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"payssage/internal/fakes/script"
 )
 
 type fake struct {
@@ -22,7 +24,7 @@ type fake struct {
 func newFake(t *testing.T) *fake {
 	t.Helper()
 	f := &fake{Server: New(App{ClientID: "app", ClientSecret: "secret", RedirectURI: "https://payssage.test/callback"}), t: t}
-	f.OnWebhook = func(Webhook) {}
+	f.OnWebhook = func(script.Webhook) {}
 	f.token = f.connect()
 	return f
 }
@@ -85,7 +87,7 @@ func TestRefunds(t *testing.T) {
 func TestRefund_AnswersAnErrorAndStillHappens(t *testing.T) {
 	f := newFake(t)
 	path := f.pay()
-	f.Fail(OpRefund, Failure{Status: http.StatusTooManyRequests, AfterDoing: true})
+	f.Fail(OpRefund, script.Failure{Status: http.StatusTooManyRequests, AfterDoing: true})
 	f.call("POST", path+"/refunds", map[string]any{}, http.StatusTooManyRequests)
 	if got := f.call("GET", path, nil, http.StatusOK)["status"]; got != "refunded" {
 		t.Errorf("status = %v, want refunded", got)

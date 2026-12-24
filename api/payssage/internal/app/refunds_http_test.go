@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/internal/features/intents"
 	"payssage/models"
 )
@@ -107,7 +108,7 @@ func TestRefunds_UnknownOutcome(t *testing.T) {
 	s := w.newShop()
 	order := w.newOrder(s)
 	w.receive()
-	w.mp.Fail(mercadopago.OpRefund, mercadopago.Failure{Status: http.StatusTooManyRequests})
+	w.mp.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusTooManyRequests})
 	var got models.Refund
 	w.refund(order, object{"amount_cents": 1000, "idempotency_key": "1"}).into(http.StatusCreated, &got)
 	if got.Status != models.RefundStatusPending {
@@ -132,7 +133,7 @@ func TestRefunds_Refused(t *testing.T) {
 	s := w.newShop()
 	order := w.newOrder(s)
 	w.receive()
-	w.mp.Fail(mercadopago.OpRefund, mercadopago.Failure{Status: http.StatusBadRequest, Message: "insufficient balance"})
+	w.mp.Fail(mercadopago.OpRefund, script.Failure{Status: http.StatusBadRequest, Message: "insufficient balance"})
 	w.refund(order, object{"idempotency_key": "1"}).problem(http.StatusBadRequest, "provider-rejected")
 	w.jobs.run(t)
 	wantEvents(t, w, "payment.succeeded", "refund.failed")

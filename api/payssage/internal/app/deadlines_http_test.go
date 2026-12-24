@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/internal/features/intents"
 	"payssage/models"
 )
@@ -56,7 +57,7 @@ func TestDeadline_ProviderDown(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
 	intent := w.checkout(s, univentsPix(s.seller, "order-1"))
-	w.mp.Fail(mercadopago.OpCancel, mercadopago.Failure{Status: http.StatusInternalServerError})
+	w.mp.Fail(mercadopago.OpCancel, script.Failure{Status: http.StatusInternalServerError})
 	w.passDeadline(intent)
 	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusPending {
 		t.Fatalf("status = %s, want still pending", got)
@@ -116,9 +117,9 @@ func TestDeadline_LostAnswer(t *testing.T) {
 			w := newWorld(t)
 			s := w.newShop()
 			for range 12 { // Payssage tries 3 times, and Go resends each dropped one
-				w.mp.Fail(mercadopago.OpCreate, mercadopago.Failure{Drop: true, AfterDoing: c.charged})
+				w.mp.Fail(mercadopago.OpCreate, script.Failure{Drop: true, AfterDoing: c.charged})
 			}
-			w.mp.Fail(mercadopago.OpSearch, mercadopago.Failure{Status: http.StatusInternalServerError})
+			w.mp.Fail(mercadopago.OpSearch, script.Failure{Status: http.StatusInternalServerError})
 			body := univentsCard(s.seller, "order-1", "card-1")
 			body["expires_at"] = time.Now().Add(time.Minute)
 			w.call("POST", "/wallets/"+s.wallet+"/intents", body).problem(http.StatusBadGateway, "provider-request-failed")

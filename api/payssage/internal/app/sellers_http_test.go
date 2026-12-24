@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/models"
 )
 
@@ -129,7 +130,7 @@ func TestSellers_LeavingAtTheProvider(t *testing.T) {
 func TestSellers_ProviderDownWhileDisconnecting(t *testing.T) {
 	w := newWorld(t)
 	s := w.newShop()
-	w.mp.Fail(mercadopago.OpDisconnect, mercadopago.Failure{Status: http.StatusInternalServerError})
+	w.mp.Fail(mercadopago.OpDisconnect, script.Failure{Status: http.StatusInternalServerError})
 	w.call("POST", "/providers/mercadopago/revoke", object{"flow": "seller", "id": s.seller}).is(http.StatusNoContent)
 	if w.sellers(s.wallet)[0].Connected {
 		t.Error("the seller still shows as connected")

@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 	"uuid"
+
+	"payssage/internal/fakes/script"
 )
 
 // App is the MercadoPago app that sellers connect to.
@@ -28,18 +30,12 @@ type App struct {
 	WebhookSecret string
 }
 
-// Request is one call Payssage made, kept so a test can check what was sent.
-type Request struct {
-	Method string
-	Path   string
-	Header http.Header
-	Body   map[string]any
-}
-
 type Server struct {
+	script.Script[Outcome]
+
 	// OnWebhook sends a webhook. A test replaces it to send them late,
 	// twice, out of order or never.
-	OnWebhook func(Webhook)
+	OnWebhook func(script.Webhook)
 	// Now is the clock, for tests about deadlines.
 	Now func() time.Time
 
@@ -49,12 +45,8 @@ type Server struct {
 	store  Store
 	online bool
 
-	// What a test asked for, and what it can look at. Never used online.
-	mu       sync.Mutex
-	owners   map[int64]int64 // payment to seller
-	next     []Outcome
-	failures map[Operation][]Failure
-	requests []Request
+	mu     sync.Mutex
+	owners map[int64]int64 // payment to seller, for a test to name one by its ID
 }
 
 // New is the fake for tests and test mode: it remembers in memory, does what
@@ -68,8 +60,8 @@ func NewOnline(app App, store Store) *Server { return newServer(app, store, true
 
 func newServer(app App, store Store, online bool) *Server {
 	s := &Server{
-		OnWebhook: post, Now: time.Now, app: app, apps: map[string]App{app.ClientID: app}, store: store, online: online, mux: http.NewServeMux(),
-		owners: map[int64]int64{}, failures: map[Operation][]Failure{},
+		OnWebhook: script.Post, Now: time.Now, app: app, apps: map[string]App{app.ClientID: app}, store: store, online: online, mux: http.NewServeMux(),
+		owners: map[int64]int64{},
 	}
 	s.mux.HandleFunc("GET /authorization", s.consentPage)
 	s.mux.HandleFunc("GET /authorization/answer", s.consentAnswer)
@@ -116,7 +108,7 @@ func (s *Server) appNamed(clientID string) App {
 // update runs fn on a seller's account, and sends the webhooks it caused once
 // it's saved.
 func (s *Server) update(ctx context.Context, seller int64, fn func(*Account) error) error {
-	var hooks []Webhook
+	var hooks []script.Webhook
 	err := s.store.Update(ctx, seller, func(a *Account) error {
 		a.init()
 		a.hooks = nil
@@ -135,7 +127,7 @@ func (s *Server) update(ctx context.Context, seller int64, fn func(*Account) err
 
 // recorded finds the request's seller, runs the handler on their account, and
 // applies the failure a test asked for.
-func (s *Server) recorded(op Operation, sellerOf func(*http.Request, map[string]any) int64, h handler) http.HandlerFunc {
+func (s *Server) recorded(op script.Operation, sellerOf func(*http.Request, map[string]any) int64, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -173,14 +165,11 @@ func (a answer) write(w http.ResponseWriter) {
 
 // record keeps a request for a test to look at, and takes the failure it
 // asked for.
-func (s *Server) record(op Operation, r *http.Request, body map[string]any) (Failure, bool) {
+func (s *Server) record(op script.Operation, r *http.Request, body map[string]any) (script.Failure, bool) {
 	if s.online {
-		return Failure{}, false
+		return script.Failure{}, false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
-	return s.takeFailure(op)
+	return s.Record(op, r, body)
 }
 
 func (s *Server) create(a *Account, r *http.Request, body map[string]any) answer {
@@ -201,7 +190,7 @@ func (s *Server) create(a *Account, r *http.Request, body map[string]any) answer
 		Seller: bearerSeller(r, nil), Page: uuid.New().String(), App: a.app(bearer(r)), Method: text(body["payment_method_id"]), Reference: text(body["external_reference"]),
 		AmountCents: cents(body["transaction_amount"]), FeeCents: cents(body["application_fee"]), Created: s.Now(),
 	}
-	outcome := s.takeOutcome()
+	outcome := s.TakeOutcome()
 	if p.Method == pix {
 		p.Expires = text(body["date_of_expiration"])
 		if outcome == "" {
