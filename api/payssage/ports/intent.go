@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"payssage/models"
+	"time"
 	"uuid"
 )
 
@@ -22,6 +23,10 @@ type IntentRepo interface {
 	// FailUncharged marks a pending intent failed, unless a payment was
 	// recorded on it in the meantime.
 	FailUncharged(ctx context.Context, id uuid.UUID) error
+	// SetCheckAt saves when the payment is looked at next, nil for never.
+	SetCheckAt(ctx context.Context, id uuid.UUID, at *time.Time) error
+	// ListOverdue lists the payments whose check should have run before.
+	ListOverdue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error)
 	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error)

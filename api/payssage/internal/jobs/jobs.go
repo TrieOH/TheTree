@@ -38,12 +38,13 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
 	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.Vault).Work)
 	libjobs.Register(reg, d.Payments.Check)
+	libjobs.Register(reg, d.Payments.Sweep)
 	return reg
 }
 
-// RedriveInterval is how often unsent deliveries are re-enqueued. The sweep
-// only catches enqueues lost between commit and enqueue, a rare failure, so
-// it runs often enough to bound that delay without keeping the Cloudflare
+// RedriveInterval is how often unsent deliveries and overdue payment checks
+// are re-enqueued. The sweeps only catch lost enqueues, a rare failure, so
+// they run often enough to bound that delay without keeping the Cloudflare
 // container awake.
 const RedriveInterval = 6 * time.Hour
 
@@ -53,6 +54,7 @@ const RedriveInterval = 6 * time.Hour
 func Periodic() []libjobs.Periodic {
 	return []libjobs.Periodic{
 		{Job: webhooks.RedriveWebhookDeliveriesArgs{}, Every: RedriveInterval, RunOnStart: true},
+		{Job: intents.SweepArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: sellers.SealArgs{}, Every: RedriveInterval, RunOnStart: true},
 	}
 }

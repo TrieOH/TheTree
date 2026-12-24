@@ -7,6 +7,7 @@ import (
 	"payssage/internal/sqlc"
 	"payssage/models"
 	"payssage/ports"
+	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -38,7 +39,6 @@ func mapIntent(src sqlc.Intent) models.Intent {
 		ExpiresAt:        src.ExpiresAt,
 		PaidAt:           src.PaidAt,
 		Late:             src.PaidAt != nil && src.ExpiresAt != nil && src.PaidAt.After(*src.ExpiresAt),
-		CheckAt:          src.CheckAt,
 		ID:               src.ID,
 		WalletID:         src.WalletID,
 		SellerID:         src.SellerID,
@@ -86,7 +86,6 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.I
 		FeeBps:        toCreate.FeeBps,
 		FeeCents:      toCreate.FeeCents,
 		ExpiresAt:     toCreate.ExpiresAt,
-		CheckAt:       toCreate.CheckAt,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
@@ -130,6 +129,15 @@ func (repo *Repo) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.
 func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByWallet(ctx, walletID)
 	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) ListOverdue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error) {
+	ids, err := repo.db(ctx).ListOverdueIntents(ctx, sqlc.ListOverdueIntentsParams{Before: before, MaxRows: limit})
+	return ids, repo.dbe(err)
+}
+
+func (repo *Repo) SetCheckAt(ctx context.Context, id uuid.UUID, at *time.Time) error {
+	return repo.dbe(repo.db(ctx).SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: id, CheckAt: at}))
 }
 
 func (repo *Repo) MergeProviderData(ctx context.Context, id uuid.UUID, patch json.RawMessage) (*models.Intent, error) {

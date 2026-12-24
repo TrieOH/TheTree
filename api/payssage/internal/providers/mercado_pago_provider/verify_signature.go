@@ -49,7 +49,8 @@ func (p *Provider) VerifySignature(_ context.Context, r *http.Request, _ []byte)
 		return errs.ErrWebhookSignatureMissing
 	}
 
-	manifest := fmt.Sprintf("id:%s;request-id:%s;ts:%s;", dataID, requestID, signatureTimestamp)
+	// MercadoPago signs the ID in lowercase, whatever the case it is sent in.
+	manifest := fmt.Sprintf("id:%s;request-id:%s;ts:%s;", strings.ToLower(dataID), requestID, signatureTimestamp)
 
 	mac := hmac.New(sha256.New, []byte(p.cfg.MpWebhookSecret))
 	mac.Write([]byte(manifest))

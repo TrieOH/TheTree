@@ -35,7 +35,6 @@ type Intent struct {
 	ExpiresAt *time.Time `json:"expires_at"`
 	PaidAt    *time.Time `json:"paid_at"`
 	Late      bool       `json:"late"`
-	CheckAt   *time.Time `json:"-"` // when Payssage looks at it again
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 }
@@ -43,6 +42,11 @@ type Intent struct {
 // Expired reports whether the payment's deadline has passed.
 func (i *Intent) Expired(now time.Time) bool {
 	return i.ExpiresAt != nil && !now.Before(*i.ExpiresAt)
+}
+
+// CutMissing reports whether a real sale was paid without our cut of it.
+func (i *Intent) CutMissing() bool {
+	return i.Status == IntentStatusSucceeded && !i.Sandbox && i.FeeCents > 0 && (i.FeeReceivedCents == nil || *i.FeeReceivedCents == 0)
 }
 
 // TransactionID is the provider's ID of the payment, or "" while the

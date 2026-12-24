@@ -22,6 +22,7 @@ type mpPaymentResponse struct {
 	PaymentMethodID    string          `json:"payment_method_id"`
 	FeeDetails         json.RawMessage `json:"fee_details"`
 	ChargesDetails     []mpCharge      `json:"charges_details"`
+	Refunds            []mpRefund      `json:"refunds"`
 	MoneyReleaseDate   string          `json:"money_release_date"`
 	MoneyReleaseStatus string          `json:"money_release_status"`
 	TransactionDetails struct {
@@ -46,6 +47,12 @@ type mpCharge struct {
 		Original float64 `json:"original"`
 		Refunded float64 `json:"refunded"`
 	} `json:"amounts"`
+}
+
+type mpRefund struct {
+	ID     int64   `json:"id"`
+	Status string  `json:"status"`
+	Amount float64 `json:"amount"`
 }
 
 // apply copies a payment, as MercadoPago tells it, onto its intent.
@@ -77,6 +84,11 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 	}
 	if resp.MoneyReleaseStatus != "" {
 		data.MoneyReleaseStatus = &resp.MoneyReleaseStatus
+	}
+	if n := len(resp.Refunds); n > 0 {
+		last := resp.Refunds[n-1]
+		data.RefundID, data.RefundStatus = new(strconv.FormatInt(last.ID, 10)), &last.Status
+		data.RefundAmountCents = new(cents(last.Amount))
 	}
 	raw, err := json.Marshal(&data)
 	if err != nil {

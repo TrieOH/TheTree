@@ -63,7 +63,14 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 		return nil, err
 	}
 
+	if intent.TransactionID() == "" {
+		// The checkout's answer was lost, so the payment is looked for first.
+		_ = provider.Refresh(ctx, intent)
+	}
 	err = provider.CancelPendingPayment(ctx, intent)
+	if err != nil {
+		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.Status == models.IntentStatusCancelled })
+	}
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "error cancelling payment",
 			slog.String("provider", intent.Provider),
@@ -186,7 +193,6 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		FeeBps:        &wallet.FeeBps,
 		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
 		ExpiresAt:     expiresAt,
-		CheckAt:       expiresAt,
 	})
 	if err != nil {
 		return nil, err
@@ -195,10 +201,20 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return intent, nil
 	}
 	if !reused {
-		o.checkLater(ctx, intent)
+		// Before charging, so a lost answer is looked for even if Payssage
+		// stops right here.
+		o.checkLater(ctx, intent, nextCheck(intent))
 	}
 
-	err = provider.Checkout(ctx, intent, payload.CheckoutData)
+	return o.charge(ctx, provider, intent, payload.CheckoutData, reused)
+}
+
+// charge makes the payment of a saved intent at the provider.
+func (o *Operations) charge(ctx context.Context, provider ports.PaymentAbstractionLayer, intent *models.Intent, data json.RawMessage, reused bool) (*models.Intent, error) {
+	err := provider.Checkout(ctx, intent, data)
+	if unknownOutcome(err) {
+		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.TransactionID() != "" })
+	}
 	if err != nil {
 		// The earlier attempt of a reused intent may have charged, whatever
 		// this one's answer, so that intent stays open.
@@ -218,6 +234,9 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, err
 	}
 
+	if !updated.Status.Open() {
+		o.checkLater(ctx, updated, time.Now().Add(settledCheck))
+	}
 	return updated, nil
 }
 
@@ -276,12 +295,10 @@ func awaitsProvider(intent *models.Intent) bool {
 }
 
 // failCheckout marks a saved intent failed when its checkout surely created
-// no payment. When the outcome is unknown (the request never got an answer,
-// or the provider answered 5xx) the intent stays pending: the provider may
-// have charged, and the payment webhook or a retry settles it.
+// no payment. When the outcome is unknown the intent stays pending: the
+// provider may have charged, and the webhook, a retry or its check settles it.
 func (o *Operations) failCheckout(ctx context.Context, intent *models.Intent, cause error) {
-	var perr *errs.ProviderError
-	if errors.Is(cause, errs.ErrProviderRequestFailed) || (errors.As(cause, &perr) && perr.Status >= 500) {
+	if unknownOutcome(cause) {
 		return
 	}
 	err := o.Intents.FailUncharged(context.WithoutCancel(ctx), intent.ID)
@@ -432,6 +449,10 @@ func (o *Operations) refund(ctx context.Context, intent *models.Intent) (*models
 
 	refund, err := provider.Refund(ctx, intent)
 	if err != nil {
+		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.Status == models.IntentStatusRefunded })
+		if err == nil {
+			return intent, nil
+		}
 		telemetry.Log().ErrorContext(ctx, "error refunding payment",
 			slog.String("provider", intent.Provider),
 			slog.String("intent_id", intent.ID.String()),

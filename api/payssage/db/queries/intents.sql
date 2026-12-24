@@ -108,3 +108,15 @@ SET status = 'failed', updated_at = NOW()
 WHERE id = @id
   AND status = 'pending'
   AND provider_data->>'transaction_id' IS NULL;
+
+-- name: SetIntentCheckAt :exec
+UPDATE intents
+SET check_at = @check_at
+WHERE id = @id;
+
+-- name: ListOverdueIntents :many
+SELECT id
+FROM intents
+WHERE check_at < sqlc.arg(before)::timestamptz
+ORDER BY check_at
+LIMIT sqlc.arg(max_rows)::int;

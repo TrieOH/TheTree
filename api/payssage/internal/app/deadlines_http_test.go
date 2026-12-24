@@ -118,6 +118,7 @@ func TestDeadline_LostAnswer(t *testing.T) {
 			for range 12 { // Payssage tries 3 times, and Go resends each dropped one
 				w.mp.Fail(mercadopago.OpCreate, mercadopago.Failure{Drop: true, AfterDoing: c.charged})
 			}
+			w.mp.Fail(mercadopago.OpSearch, mercadopago.Failure{Status: http.StatusInternalServerError})
 			body := univentsCard(s.seller, "order-1", "card-1")
 			body["expires_at"] = time.Now().Add(time.Minute)
 			w.call("POST", "/wallets/"+s.wallet+"/intents", body).problem(http.StatusBadGateway, "provider-request-failed")

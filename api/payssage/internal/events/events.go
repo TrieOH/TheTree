@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"payssage/errs"
+	"payssage/internal/alerts"
 	"payssage/internal/features/webhooks/jobs"
 	"payssage/models"
 	"payssage/ports"
@@ -39,18 +40,23 @@ func (e *Emitter) Payment(ctx context.Context, intent *models.Intent, payload js
 	if id := intent.TransactionID(); id != "" {
 		external = id
 	}
-	return e.emit(ctx, models.WebhookEvent{
+	first, err := e.emit(ctx, models.WebhookEvent{
 		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: external,
 		EventType: "payment." + string(intent.Status), StatusDetail: (*string)(intent.StatusDetail), Payload: payload,
 	})
+	if first && !intent.Sandbox && intent.StatusDetail != nil && *intent.StatusDetail == models.StatusDetailHighRisk {
+		alerts.Raise(ctx, alerts.HighRisk, slog.String("wallet_id", intent.WalletID.String()), slog.String("intent_id", intent.ID.String()))
+	}
+	return err
 }
 
 // emit saves the event and a delivery per endpoint together, so an event
 // never exists without its deliveries, and queues them after. A delivery that
-// couldn't be queued is found by webhook.redrive.
-func (e *Emitter) emit(ctx context.Context, event models.WebhookEvent) error {
+// couldn't be queued is found by webhook.redrive. first is false when the
+// event had been sent already.
+func (e *Emitter) emit(ctx context.Context, event models.WebhookEvent) (first bool, err error) {
 	var queued []uuid.UUID
-	err := e.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = e.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		created, err := e.Events.Create(ctx, event)
 		if err != nil {
 			return err
@@ -71,10 +77,10 @@ func (e *Emitter) emit(ctx context.Context, event models.WebhookEvent) error {
 		return nil
 	})
 	if errors.Is(err, errs.ErrWebhookEventExists) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("save webhook event: %w", err)
+		return false, fmt.Errorf("save webhook event: %w", err)
 	}
 	for _, id := range queued {
 		err = e.Jobs.Enqueue(ctx, jobs.DeliverWebhookArgs{DeliveryID: id})
@@ -83,5 +89,5 @@ func (e *Emitter) emit(ctx context.Context, event models.WebhookEvent) error {
 				slog.String("delivery_id", id.String()), telemetry.Err(err))
 		}
 	}
-	return nil
+	return true, nil
 }

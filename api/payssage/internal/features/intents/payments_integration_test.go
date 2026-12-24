@@ -38,6 +38,10 @@ func (p *scriptedProvider) Checkout(ctx context.Context, intent *models.Intent, 
 	return p.checkout(ctx, intent)
 }
 
+func (p *scriptedProvider) Refresh(context.Context, *models.Intent) error {
+	return errs.ErrNoPaymentAtProvider
+}
+
 func (p *scriptedProvider) Refund(ctx context.Context, intent *models.Intent) (json.RawMessage, error) {
 	return p.refund(ctx, intent)
 }
