@@ -81,6 +81,7 @@ paths:
     patch:
       tags: [organizations]
       operationId: updateOrganization
+      x-cache-purge: [Org(organization_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Update an organization
       description: |
@@ -107,6 +108,7 @@ paths:
     delete:
       tags: [organizations]
       operationId: deleteOrganization
+      x-cache-purge: [Org(organization_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Delete an organization
       description: |
@@ -181,6 +183,7 @@ paths:
     put:
       tags: [organizations]
       operationId: upsertOrganizationProfile
+      x-cache-purge: [Org(organization_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Upsert an organization's profile
       description: |

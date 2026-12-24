@@ -42,7 +42,7 @@ func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *mode
 	dns := mock.Mock[domains.Resolver](mock.NewMockController(t))
 	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
 	purges := mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))
-	err = Deps{DB: w.DB, Tx: w.Tx, Audit: w.Audit, DNS: dns, Jobs: purges}.recheckDomains(ctx, func() time.Time { return now })
+	err = Deps{DB: w.DB, Audit: w.Audit, DNS: dns, Jobs: purges}.recheckDomains(ctx, func() time.Time { return now })
 	if err != nil {
 		t.Fatalf("recheckDomains: %v", err)
 	}

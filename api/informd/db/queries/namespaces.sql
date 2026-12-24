@@ -19,6 +19,7 @@ DELETE FROM namespace_members
 WHERE user_id = $1 AND namespace_id = $2;
 
 -- name: GetNamespaceMember :one
+-- @optional
 SELECT *
 FROM namespace_members
 WHERE user_id = $1 AND namespace_id = $2;

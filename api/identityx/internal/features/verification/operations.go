@@ -39,7 +39,6 @@ type Deps struct {
 	Authz        *authz.Service
 	Audit        *audit.Log
 	Jobs         jobs.Enqueuer
-	Tx           database.TxRunner
 	AppName      string
 	// AppURL is where the link that confirms a support email leads.
 	AppURL string
@@ -221,7 +220,7 @@ func (o *Operations) RunDaily(ctx context.Context) error {
 }
 
 func (o *Operations) refresh(ctx context.Context, projectID uuid.UUID, since *time.Time) (changed bool, err error) {
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		changed, err = o.RefreshIn(ctx, projectID, since)
 		return err
 	})
@@ -391,7 +390,7 @@ func (o *Operations) SendSupportEmailConfirmation(ctx context.Context, caller *m
 func (o *Operations) ConfirmSupportEmail(ctx context.Context, token string) error {
 	var projectID uuid.UUID
 	// One transaction, so a link isn't used up by a confirmation that failed.
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var email string
 		var err error
 		projectID, email, err = o.ActionTokens.RedeemSupportEmail(ctx, token)
@@ -463,7 +462,7 @@ func (o *Operations) changeContact(ctx context.Context, projectID uuid.UUID, con
 		in.Name, in.Email = &contact.Name, &contact.Email
 	}
 	var updated *models.Project
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		updated, err = o.DB.SetDataProtectionContact(ctx, in)
 		if err != nil {
@@ -474,7 +473,6 @@ func (o *Operations) changeContact(ctx context.Context, projectID uuid.UUID, con
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.LegalDocument(&projectID, models.LegalPrivacyPolicy))
 	o.Refresh(ctx, projectID)
 	return updated, nil
 }

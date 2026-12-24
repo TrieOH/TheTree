@@ -12,6 +12,7 @@ WHERE wallet_id = @wallet_id
 ORDER BY created_at;
 
 -- name: GetActiveWalletKey :one
+-- @optional
 -- A deleted wallet's keys don't work until it is restored.
 SELECT k.*
 FROM wallet_keys k

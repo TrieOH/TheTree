@@ -21,7 +21,6 @@ type Deps struct {
 	Jobs  libjobs.Enqueuer
 	IDX   *idx.Client
 	Authz *authz.Service
-	Tx    database.TxRunner
 	Audit *audit.Log
 }
 
@@ -32,7 +31,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 func (o *Operations) CreateOrganization(ctx context.Context, caller *idx.Identity, in models.CreateOrganizationInput) (*models.Organization, error) {
 	event := audit.Event{Action: models.AuditOrganizationCreated, After: audit.Fields{"name": in.Name}}
 	var created *models.Organization
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) (err error) {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: in.Slug})
 		if err != nil {
 			return err
@@ -170,7 +169,7 @@ func (o *Operations) otherMember(ctx context.Context, organizationID, memberID u
 // removeMember also takes back the invitations they sent.
 func (o *Operations) removeMember(ctx context.Context, organizationID, memberID uuid.UUID) error {
 	event := audit.Event{Action: models.AuditMemberRemoved, OrganizationID: &organizationID, Target: &memberID}
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.RevokeInvitationsBy(ctx, sqlc.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 		if err != nil {
 			return err
@@ -195,7 +194,7 @@ func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organization
 		Before: audit.Fields{"role": before.Role}, After: audit.Fields{"role": role},
 	}
 	var member *models.OrganizationMember
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		if role != models.OrganizationRoleAdmin {
 			err := o.DB.RevokeInvitationsBy(ctx, sqlc.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 			if err != nil {

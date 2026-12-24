@@ -26,7 +26,6 @@ type Deps struct {
 	DB         *sqlc.DB
 	Authz      *authz.Service
 	Audit      *audit.Log
-	Tx         database.TxRunner
 }
 
 const (
@@ -155,7 +154,7 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 		return nil, fmt.Errorf("generate api key: %w", err)
 	}
 	var created *models.APIKey
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		created, err = o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 			SubjectID:     subject,
@@ -211,7 +210,7 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 		return err
 	}
 	var revoked *models.APIKey
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		revoked, err = o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID})
 		if err != nil {

@@ -27,7 +27,6 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -36,7 +35,6 @@ const testLGPDPassword = "S3curePassw0rd!"
 
 type lgpdFixture struct {
 	pool      *pgxpool.Pool
-	tx        database.TxRunner
 	db        *sqlc.DB
 	audit     *audit.Log
 	tokensMgr *tokens.Manager
@@ -64,7 +62,7 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 		RefreshTTL:     7 * 24 * time.Hour,
 		RotateInterval: time.Hour,
 		Vault:          vault,
-	}, keys.WithTx(w.Tx))
+	})
 	err = keysMgr.EnsureAll(context.Background())
 	if err != nil {
 		t.Fatalf("EnsureAll: %v", err)
@@ -75,11 +73,10 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 		AccessTTL:  time.Hour,
 		RefreshTTL: 7 * 24 * time.Hour,
 		Vault:      vault,
-	}, tokens.WithTx(w.Tx), tokens.WithKeys(keysMgr))
+	}, tokens.WithKeys(keysMgr))
 
 	return &lgpdFixture{
 		pool:      w.Pool,
-		tx:        w.Tx,
 		db:        w.DB,
 		audit:     w.Audit,
 		tokensMgr: tokensMgr,
@@ -88,17 +85,16 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 			Tokens: tokensMgr,
 			Legal:  legal_documents.New(legal_documents.Deps{DB: w.DB, Authz: w.Authz}),
 			Audit:  w.Audit,
-			Tx:     w.Tx,
 		}),
 		actorsOps: actors.New(actors.Deps{
 			DB:    w.DB,
 			Authz: w.Authz, Audit: w.Audit,
 		}),
 		orgOps: organizations.New(organizations.Deps{
-			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
+			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 	}
 }
@@ -284,7 +280,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	work(t, jobs.Deps{DB: f.db, Tx: f.tx, Audit: f.audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
+	work(t, jobs.Deps{DB: f.db, Audit: f.audit, Hasher: testseed.Hasher, Jobs: testseed.NoQueue{}}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 

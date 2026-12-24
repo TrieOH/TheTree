@@ -21,7 +21,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/telemetry"
 	"github.com/go-chi/chi/v5"
@@ -32,7 +31,6 @@ type Deps struct {
 	Authz  *authz.Service
 	Apps   *apps.Apps
 	Vault  *seal.Vault
-	Tx     database.TxRunner
 	Audit  *audit.Log
 	Events *events.Emitter
 	// Payments ends what a seller leaves open (intents.Operations).
@@ -90,7 +88,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 	}
 	var outbox events.Outbox
 	event := audit.Event{Action: models.AuditSellerConnected, WalletID: state.WalletID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		if state.SellerID != nil {
 			connection.ID = *state.SellerID
 			current, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: connection.ID, Sandbox: connection.Sandbox, CollectorID: connection.CollectorID})
@@ -104,10 +102,12 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 			known, err := o.DB.FindSellerAccount(ctx, sqlc.FindSellerAccountParams{
 				WalletID: connection.WalletID, Sandbox: connection.Sandbox, CollectorID: connection.CollectorID, ProviderUserID: connection.ProviderUserID,
 			})
-			if err != nil && !errors.Is(err, database.ErrNotFound) {
+			if err != nil {
 				return err
 			}
-			connection.ID = known // zero makes a new one
+			if known != nil {
+				connection.ID = *known // zero makes a new one
+			}
 		}
 		saved, err := o.connect(ctx, connection)
 		if err != nil {
@@ -287,7 +287,7 @@ func (o *Operations) AccountChanged(ctx context.Context, app models.ProviderApp,
 		was := sellers[i].Ready
 		sellers[i].Ready, sellers[i].Methods, sellers[i].PublicKey = account.Ready, account.Methods, app.PublicKey
 		var outbox events.Outbox
-		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 			saved, err := o.connect(ctx, sellers[i])
 			if err != nil || was == account.Ready {
 				return err
@@ -422,7 +422,7 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 	}
 	var outbox events.Outbox
 	event := audit.Event{Action: models.AuditSellerDisconnected, WalletID: &seller.WalletID, Target: &seller.ID, After: audit.Fields{"provider": seller.Provider, "sandbox": seller.Sandbox}}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.RevokeSeller(ctx, sqlc.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
 		if err != nil {
 			return err

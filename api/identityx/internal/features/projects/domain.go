@@ -8,12 +8,9 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 // SetProjectDomain registers domain as the project's domain, unverified, with a
@@ -42,7 +39,7 @@ func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, 
 // together.
 func (o *Operations) replaceDomain(ctx context.Context, action models.AuditAction, project *models.Project, domain, token *string) (*models.Project, error) {
 	var updated *models.Project
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		updated, err = o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: project.ID, Domain: domain, DomainToken: token})
 		if err != nil {
@@ -58,7 +55,6 @@ func (o *Operations) replaceDomain(ctx context.Context, action models.AuditActio
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.Directory)
 	o.Verification.Refresh(ctx, project.ID)
 	return updated, nil
 }
@@ -107,19 +103,17 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 		After:  audit.Fields{"domain": domain},
 	}
 	if !domains.Proves(values, *project.DomainToken) {
-		event.Failed = true
-		o.Audit.Observe(ctx, event)
+		o.Audit.FailedIf(ctx, errs.ErrDomainNotVerified, event)
 		return nil, errs.ErrDomainNotVerified
 	}
 
 	var verified, loser *models.Project
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		holder, err := o.DB.GetVerifiedDomainHolder(ctx, &domain)
-		switch {
-		case errors.Is(err, errs.ErrProjectNotFound):
-		case err != nil:
+		if err != nil {
 			return err
-		case holder.ID != project.ID:
+		}
+		if holder != nil && holder.ID != project.ID {
 			if holder.DomainToken != nil && domains.Proves(values, *holder.DomainToken) {
 				return errs.ErrDomainTaken
 			}
@@ -148,8 +142,6 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	// The project that may have lost the domain is on these pages too.
-	httpcache.Purge(ctx, cachetags.Directory)
 	if loser != nil {
 		o.Verification.RefreshSince(ctx, loser.ID, loser.DomainCheckFailedAt)
 	}

@@ -105,7 +105,7 @@ func newWorld(t *testing.T) *world {
 		AppName: "payssage", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
 	})
 	deps := &backend.Deps{
-		DB: pool, Tx: database.NewPGXTxRunner(pool), Jobs: w.jobs,
+		DB: pool, Jobs: w.jobs,
 		Email: sender,
 		IDX:   &backend.IdentityX{Client: people, Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
 	}

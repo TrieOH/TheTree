@@ -186,7 +186,7 @@ func (o *Operations) SyncPlatformDocumentsWith(ctx context.Context, docs []Platf
 			return fmt.Errorf("sync the platform's %s: %w", doc.Kind, err)
 		}
 		if published {
-			purge = append(purge, cachetags.LegalDocument(nil, doc.Kind))
+			purge = append(purge, cachetags.PlatformLegalDocument(doc.Kind))
 		}
 	}
 	if len(purge) == 0 {
@@ -220,7 +220,7 @@ func (o *Operations) syncPlatformDocument(ctx context.Context, doc PlatformDocum
 	}
 	ctx = audit.AsSystem(ctx)
 	var stored *models.LegalDocument
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// Another instance may have published it while this one waited.
 		now, err := o.lockVersions(ctx, doc.Kind, nil)
 		if err != nil || !doc.follows(ctx, now) {

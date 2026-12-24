@@ -12,14 +12,12 @@ import (
 	"uuid"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
 	DB       *sqlc.DB
 	Apps     *apps.Apps
 	Authz    *authz.Service
-	Tx       database.TxRunner
 	Audit    *audit.Log
 	Accounts interface {
 		Returned(ctx context.Context, actorID uuid.UUID) error
@@ -46,7 +44,7 @@ func (o *Operations) CreateWallet(ctx context.Context, caller *idx.Identity, pay
 
 	event := audit.Event{Action: models.AuditWalletCreated, OrganizationID: payload.OrganizationID, After: audit.Fields{"name": payload.Name}}
 	var created *models.Wallet
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) (err error) {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateWallet(ctx, sqlc.CreateWalletParams{OwnerID: ownerID, OrganizationID: payload.OrganizationID, Name: payload.Name})
 		if err != nil {
 			return err
@@ -112,7 +110,7 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		Action: models.AuditWalletSandbox, WalletID: &wallet.ID, Target: &wallet.ID,
 		Before: audit.Fields{"sandbox": wallet.Sandbox}, After: audit.Fields{"sandbox": payload.Sandbox},
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.SetWalletSandboxState(ctx, sqlc.SetWalletSandboxStateParams{ID: wallet.ID, Sandbox: payload.Sandbox})
 		if err != nil {
 			return err
@@ -177,7 +175,7 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	}
 	event := audit.Event{Action: models.AuditWalletSettings, WalletID: &before.ID, Target: &before.ID, Before: settingsOf(before)}
 	var after *models.Wallet
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		after, err = o.DB.UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
 			ID: payload.WalletID, Name: payload.Name, FeeBps: payload.FeeBps, RefundsAllowed: payload.RefundsAllowed, DonationsAllowed: payload.DonationsAllowed,
 			Notify: payload.Notify, CardAttemptLimit: payload.CardAttemptLimit, DefaultDeadlineMinutes: payload.DefaultDeadlineMinutes,

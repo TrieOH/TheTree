@@ -30,7 +30,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 	}
 	event := audit.Event{Action: models.AuditMemberInvited, OrganizationID: &organizationID, After: audit.Fields{"role": role}}
 	var invitation *models.Invitation
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		recent, err := o.DB.CountRecentInvitations(ctx, organizationID)
 		if err != nil {
 			return err
@@ -87,7 +87,7 @@ func (o *Operations) RevokeInvitation(ctx context.Context, organizationID, invit
 		return errs.ErrInvitationNotFound
 	}
 	event := audit.Event{Action: models.AuditMemberUninvited, OrganizationID: &organizationID, Target: &invitationID}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationRevoked})
 		if err != nil {
 			return err
@@ -141,7 +141,7 @@ func (o *Operations) AcceptInvitation(ctx context.Context, caller *idx.Identity,
 		return err
 	}
 	event := audit.Event{Action: models.AuditMemberJoined, OrganizationID: &invitation.OrganizationID, Target: &me, After: audit.Fields{"role": invitation.Role}}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.AnswerInvitation(ctx, sqlc.AnswerInvitationParams{ID: invitationID, Status: models.InvitationAccepted})
 		if err != nil {
 			return err

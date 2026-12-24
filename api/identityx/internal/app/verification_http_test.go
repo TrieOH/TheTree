@@ -560,7 +560,7 @@ func TestDomainGraceIsNotStackedRealDB(t *testing.T) {
 	ctrl := mock.NewMockController(t)
 	dns := mock.Mock[domains.Resolver](ctrl)
 	mock.When(dns.LookupTXT(mock.AnyContext(), mock.AnyString())).ThenReturn(nil, nil)
-	worker := jobs.Registry(jobs.Deps{DB: f.DB, Tx: f.Tx, Audit: f.Audit, DNS: dns, Jobs: f.jobs, Verification: f.verifications})
+	worker := jobs.Registry(jobs.Deps{DB: f.DB, Audit: f.Audit, DNS: dns, Jobs: f.jobs, Verification: f.verifications})
 	mustNoErrApp(t, "recheck", worker.Dispatch(t.Context(), libjobs.Envelope{Kind: jobs.RecheckDomains}))
 	f.wantNotice(t, models.NoticeVerificationLost, "owner@example.com")
 	v, missing := f.checklist(t, token)

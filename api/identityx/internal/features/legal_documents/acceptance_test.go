@@ -82,7 +82,7 @@ func TestCheckTicksOnSignUp(t *testing.T) {
 // The record is of the text that was read, in Portuguese unless it's said.
 func TestCheckTicksInALanguage(t *testing.T) {
 	w := testseed.New(t)
-	err := w.Tx.WithinTx(t.Context(), func(ctx context.Context) error {
+	err := w.DB.WithTx(t.Context(), func(ctx context.Context) error {
 		doc, err := w.DB.InsertLegalDocument(ctx, sqlc.InsertLegalDocumentParams{
 			Kind: models.LegalTerms, Major: 1, Change: models.LegalMajor, Summary: "Primeira.", Content: "Texto", ContentHash: "pt",
 		})

@@ -4,7 +4,6 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/features/legal_documents"
 	"IdentityX/internal/features/transfers"
@@ -19,7 +18,6 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -30,7 +28,6 @@ type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
 	Audit *audit.Log
-	Tx    database.TxRunner
 	// Legal says whether a project's owner has accepted the project
 	// agreement, and records that they did.
 	Legal *legal_documents.Operations
@@ -98,7 +95,7 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 	}
 
 	var created *models.Project
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		created, err = o.DB.CreateProject(ctx, sqlc.CreateProjectParams{
 			OrganizationID: project.OrganizationID,
 			OwnerID:        &project.OwnerID,
@@ -308,10 +305,10 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Ide
 	}
 
 	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: actor.ID, ProjectID: project.ID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err != nil {
+	if member == nil {
 		// An organization member has no row here to remove: their
 		// membership is the organization's.
 		inOrg, err := o.inProjectOrg(ctx, project, actor.ID)
@@ -336,7 +333,7 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Ide
 
 // removeMember takes the member's role away and records it, together.
 func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.ProjectMember) error {
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: member.ActorID, ProjectID: member.ProjectID})
 		if err != nil {
 			return err
@@ -383,10 +380,10 @@ func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models
 	}
 
 	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: in.ActorID, ProjectID: in.ProjectID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
-	if err != nil {
+	if member == nil {
 		return nil, errs.ErrNotProjectMember
 	}
 
@@ -398,7 +395,7 @@ func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models
 	}
 
 	var updated *models.ProjectMember
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		updated, err = o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: in.Role, ProjectID: in.ProjectID, ActorID: in.ActorID})
 		if err != nil || in.Role == member.Role {
@@ -433,10 +430,10 @@ func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, 
 	}
 
 	member, err := o.DB.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: caller.Sub.ID, ProjectID: projectID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err != nil {
+	if member == nil {
 		return errs.ErrNotDirectProjectMember
 	}
 
@@ -530,7 +527,7 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 		return libauthz.ErrInsufficientRole
 	}
 
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.SoftDeleteProject(ctx, projectID)
 		if err != nil {
 			return err
@@ -550,7 +547,5 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 	}
 
 	purgePublic(ctx, project)
-	// Its privacy policy stays public, without the contact.
-	httpcache.Purge(ctx, cachetags.LegalDocument(&project.ID, models.LegalPrivacyPolicy))
 	return nil
 }

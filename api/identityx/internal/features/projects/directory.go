@@ -7,11 +7,8 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 // The public directory. What it shows, and of which projects, is the view
@@ -52,19 +49,11 @@ func (o *Operations) ListListedProjects(ctx context.Context, in models.ListListe
 		out.Items = items[:limit]
 		out.NextCursor = &items[limit-1].ID
 	}
-	httpcache.Tag(ctx, cachetags.Directory)
 	return out, nil
 }
 
 // GetListedProject is a project's public page. One that isn't listed answers
 // as if it never existed.
 func (o *Operations) GetListedProject(ctx context.Context, projectID uuid.UUID) (*models.ListedProjectPage, error) {
-	page, err := o.DB.GetListedProject(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	// Publishing or withdrawing a document changes the links.
-	httpcache.Tag(ctx, cachetags.Directory,
-		cachetags.LegalDocument(&projectID, models.LegalTerms), cachetags.LegalDocument(&projectID, models.LegalPrivacyPolicy))
-	return page, nil
+	return o.DB.GetListedProject(ctx, projectID)
 }

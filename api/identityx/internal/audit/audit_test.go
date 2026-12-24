@@ -12,6 +12,7 @@ import (
 	"IdentityX/internal/clientinfo"
 	"IdentityX/models"
 
+	kitaudit "github.com/TrieOH/ts/kit/audit"
 	"github.com/TrieOH/ts/kit/httpserver"
 )
 
@@ -30,7 +31,7 @@ func fields(t *testing.T, raw *json.RawMessage) map[string]any {
 
 func entryOf(t *testing.T, ctx context.Context, e Event) models.AuditEntry { //nolint:revive // t first, as every helper here
 	t.Helper()
-	got, err := newEntry(ctx, e)
+	got, err := newEntry(ctx, e, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +56,7 @@ func TestOnlyAllowedValuesAreStored(t *testing.T) {
 		t.Error("an unchanged field was stored")
 	}
 	for _, name := range []string{"client_secret", "cpf", "password", "metadata"} {
-		if after[name] != Redacted {
+		if after[name] != kitaudit.Redacted {
 			t.Errorf("%s = %v, want it redacted", name, after[name])
 		}
 	}
@@ -73,32 +74,8 @@ func TestAllowedFieldsNeverHoldDocumentsOrTaxIDs(t *testing.T) {
 		"logo_url": map[string]any{"nested": "x"},
 	}})
 	got := fields(t, entry.After)
-	if got["name"] != "Joana da Silva "+Redacted+" ME" || got["logo_url"] != Redacted {
+	if got["name"] != "Joana da Silva "+kitaudit.Redacted+" ME" || got["logo_url"] != kitaudit.Redacted {
 		t.Fatalf("got %v", got)
-	}
-	for _, id := range []string{"123.456.789-09", "12345678909", "12.345.678/0001-95", "12345678000195", "12.ABC.345/01DE-35"} {
-		if s := cleanText("x " + id + " y"); s != "x "+Redacted+" y" {
-			t.Errorf("cleanText(%q) = %q", id, s)
-		}
-	}
-	if s := cleanText("App 2026, sala 12"); s != "App 2026, sala 12" {
-		t.Errorf("an ordinary name was changed: %q", s)
-	}
-}
-
-func TestPlainValues(t *testing.T) {
-	id := uuid.New()
-	at := new(time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))
-	entry := entryOf(t, t.Context(), Event{Action: models.AuditAPIKeyCreated, After: Fields{
-		"name": "ci\x00\xff", "subject_id": &id, "expires_at": at,
-	}})
-	got := fields(t, entry.After)
-	if got["name"] != "ci" || got["subject_id"] != id.String() || got["expires_at"] != "2026-12-21T10:00:00Z" {
-		t.Fatalf("got %v", got)
-	}
-	entry = entryOf(t, t.Context(), Event{Action: models.AuditAPIKeyCreated, After: Fields{"expires_at": (*time.Time)(nil)}})
-	if v, ok := fields(t, entry.After)["expires_at"]; !ok || v != nil {
-		t.Fatalf("an unset value must be null, got %v", v)
 	}
 }
 
@@ -190,15 +167,6 @@ func TestANamedIPCountsForTheKeysOwnUsers(t *testing.T) {
 				t.Fatalf("IP = %v, want %s", e.IP, tc.want)
 			}
 		})
-	}
-}
-
-func TestNilLogRecordsNothing(t *testing.T) {
-	var log *Log
-	log.Observe(t.Context(), Event{Action: models.AuditUserLogin})
-	err := log.Record(t.Context(), Event{Action: models.AuditProjectCreated})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

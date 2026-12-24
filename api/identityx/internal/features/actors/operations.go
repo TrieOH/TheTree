@@ -8,12 +8,10 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
-	"errors"
 	"time"
 	"uuid"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/xslices"
 )
 
@@ -24,7 +22,6 @@ type Deps struct {
 	// Gate refuses the email of a banned person, and one person too many in a
 	// project that isn't verified. Nil lets everybody through.
 	Gate *sessiongate.Gate
-	Tx   database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -90,7 +87,7 @@ func (o *Operations) register(ctx context.Context, actor sqlc.RegisterActorParam
 		created, err = o.DB.RegisterActor(ctx, actor)
 		return created, place, err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		place, err = o.Gate.TakePlace(ctx, actor.ProjectID)
 		if err != nil {
@@ -172,7 +169,7 @@ func (o *Operations) GetMyDataExport(ctx context.Context, caller *models.Identit
 	}
 
 	profile, err := o.DB.GetActorProfile(ctx, &actor.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
 

@@ -6,11 +6,9 @@ import (
 	"Informd/internal/sqlc"
 	"Informd/models"
 	"context"
-	"errors"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -19,7 +17,6 @@ import (
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
-	Tx    database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -72,11 +69,11 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, caller *idx.Identit
 		return err
 	}
 
-	_, err = o.DB.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: payload.UserID, NamespaceID: namespace.ID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: payload.UserID, NamespaceID: namespace.ID})
+	if err != nil {
 		return err
 	}
-	if err == nil {
+	if member != nil {
 		return errs.ErrAlreadyNamespaceMember
 	}
 
@@ -97,7 +94,7 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 	}
 
 	var created *models.Namespace
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		created, err = o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{OwnerID: namespace.OwnerID, Name: namespace.Name})
 		if err != nil {
 			return err
@@ -134,10 +131,10 @@ func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.R
 	}
 
 	member, err := o.DB.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: payload.UserID, NamespaceID: namespace.ID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err != nil {
+	if member == nil {
 		return errs.ErrNotNamespaceMember
 	}
 

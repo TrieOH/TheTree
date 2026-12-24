@@ -11,7 +11,6 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/verification"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/sqlc"
@@ -26,7 +25,6 @@ import (
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/jobs"
 )
 
@@ -44,7 +42,6 @@ type Deps struct {
 	// Jobs says that there are notices to send, and purges the edge cache for
 	// a publication outside a request.
 	Jobs jobs.Enqueuer
-	Tx   database.TxRunner
 	// Required refuses a sign-up or a first password with a missing tick, and
 	// blocks who hasn't accepted a major in effect. While it's off, notices
 	// still go out and a tick that is sent is still checked and recorded.
@@ -101,7 +98,6 @@ func (o *Operations) current(ctx context.Context, kind models.LegalDocumentKind,
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Tag(ctx, cachetags.LegalDocument(projectID, kind))
 	return doc, nil
 }
 
@@ -120,12 +116,7 @@ func (o *Operations) versions(ctx context.Context, kind models.LegalDocumentKind
 	if err != nil {
 		return nil, err
 	}
-	list, err := o.DB.ListLegalDocumentVersions(ctx, sqlc.ListLegalDocumentVersionsParams{Kind: kind, ProjectID: projectID})
-	if err != nil {
-		return nil, err
-	}
-	httpcache.Tag(ctx, cachetags.LegalDocument(projectID, kind))
-	return list, nil
+	return o.DB.ListLegalDocumentVersions(ctx, sqlc.ListLegalDocumentVersionsParams{Kind: kind, ProjectID: projectID})
 }
 
 // GetPlatformLegalDocumentVersion returns one of the platform's versions.
@@ -147,7 +138,6 @@ func (o *Operations) version(ctx context.Context, kind models.LegalDocumentKind,
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Tag(ctx, cachetags.LegalDocument(projectID, kind))
 	return doc, nil
 }
 
@@ -224,7 +214,7 @@ func (o *Operations) PublishProjectLegalDocument(ctx context.Context, caller *mo
 	}
 
 	var published *models.LegalDocument
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var reached int
 		published, reached, err = o.publishNext(ctx, project, next, publication{publisher: &caller.Sub.ID})
 		if err != nil {
@@ -238,7 +228,6 @@ func (o *Operations) PublishProjectLegalDocument(ctx context.Context, caller *mo
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.LegalDocument(&in.ProjectID, in.Kind))
 	if in.Change == models.LegalMajor {
 		o.sendNotice(ctx, published.ID, models.LegalAnnouncement)
 	}
@@ -366,7 +355,7 @@ func (o *Operations) lockVersions(ctx context.Context, kind models.LegalDocument
 }
 
 func (o *Operations) readVersions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (versions, error) {
-	latest, err := orNone(o.DB.GetLatestLegalDocument(ctx, sqlc.GetLatestLegalDocumentParams{Kind: kind, ProjectID: projectID}))
+	latest, err := o.DB.GetLatestLegalDocument(ctx, sqlc.GetLatestLegalDocumentParams{Kind: kind, ProjectID: projectID})
 	if err == nil && latest != nil {
 		err = o.addTranslations(ctx, latest)
 	}
@@ -381,7 +370,8 @@ func (o *Operations) currentOrNone(ctx context.Context, kind models.LegalDocumen
 	return orNone(o.DB.GetCurrentLegalDocument(ctx, sqlc.GetCurrentLegalDocumentParams{Kind: kind, ProjectID: projectID}))
 }
 
-// orNone turns a missing row into nil.
+// orNone turns a missing row into nil, for a query that others need to fail
+// without one.
 func orNone[T any](row *T, err error) (*T, error) {
 	if errors.Is(err, database.ErrNotFound) {
 		return nil, nil //nolint:nilnil // none is an answer here
@@ -486,7 +476,7 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 		projectID = &project.ID
 	}
 	var doc *models.LegalDocument
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})
 		if err != nil {
 			return err
@@ -525,7 +515,6 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 	if err != nil {
 		return nil, err
 	}
-	httpcache.Purge(ctx, cachetags.LegalDocument(projectID, kind))
 	if projectID != nil {
 		o.Verification.Refresh(ctx, *projectID)
 	}

@@ -21,7 +21,6 @@ import (
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/cache"
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -51,12 +50,6 @@ type KeyEnsurer interface {
 // before signing with it.
 func WithKeys(k KeyEnsurer) Option {
 	return func(m *Manager) { m.keys = k }
-}
-
-// WithTx runs Rotate's writes in one transaction, so a failure part way
-// leaves the old pair as it was. Without it, writes run on their own.
-func WithTx(tx database.TxRunner) Option {
-	return func(m *Manager) { m.tx = tx }
 }
 
 // LegalDeadlines says when the first legal document an actor hasn't accepted
@@ -99,7 +92,6 @@ type Manager struct {
 	db          *sqlc.DB
 	cfg         Config
 	now         func() time.Time
-	tx          database.TxRunner
 	keys        KeyEnsurer
 	legal       LegalDeadlines
 	gate        SessionGate
@@ -111,7 +103,6 @@ func NewManager(db *sqlc.DB, cfg Config, opts ...Option) *Manager {
 		db:  db,
 		cfg: cfg,
 		now: time.Now,
-		tx:  database.NoTx{},
 	}
 	for _, o := range opts {
 		o(m)
@@ -363,7 +354,7 @@ func (m *Manager) Rotate(ctx context.Context, refreshToken string) (*models.Acto
 
 	var actor *models.Actor
 	var tokens *models.UserTokensOutput
-	err = m.tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = m.db.WithTx(ctx, func(ctx context.Context) error {
 		_, err := m.db.AppendBlacklistEntry(ctx, tokenEntry(refreshClaims, refreshClaims.ID, "refresh"))
 		if err != nil {
 			return err
@@ -573,11 +564,11 @@ func (m *Manager) keyForToken(ctx context.Context, token *jwt.Token) (ed25519.Pu
 
 func (m *Manager) loadKey(ctx context.Context, id uuid.UUID) (ed25519.PublicKey, error) {
 	key, err := m.db.GetCryptoKeyByID(ctx, id)
-	if errors.Is(err, database.ErrNotFound) {
-		return nil, errs.ErrOutdatedToken
-	}
 	if err != nil {
 		return nil, err
+	}
+	if key == nil {
+		return nil, errs.ErrOutdatedToken
 	}
 	// Retired keys no longer verify: one RefreshTTL after rotation every
 	// valid token signed by them has expired, so accepting them would only

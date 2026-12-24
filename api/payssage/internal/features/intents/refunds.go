@@ -100,7 +100,7 @@ func (o *Operations) requestRefund(ctx context.Context, intent *models.Intent, r
 // more than was paid.
 func (o *Operations) openRefund(ctx context.Context, intent *models.Intent, req models.RefundRequest) (*models.Refund, error) {
 	var refund *models.Refund
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		locked, err := o.DB.LockIntent(ctx, intent.ID)
 		if err != nil {
 			return err
@@ -282,7 +282,7 @@ func (o *Operations) confirmRefund(ctx context.Context, intent *models.Intent, r
 func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error) {
 	var updated *models.Intent
 	var outbox events.Outbox
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		_, err := o.save(ctx, intent) // locks the payment
 		if err != nil {
 			return err

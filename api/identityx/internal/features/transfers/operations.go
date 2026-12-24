@@ -38,7 +38,6 @@ type Deps struct {
 	Legal *legal_documents.Operations
 	Authz *authz.Service
 	Audit *audit.Log
-	Tx    database.TxRunner
 	// Verification looks at a project again once it has another owner: who
 	// answers for it and the agreement were the last one's.
 	Verification *verification.Operations
@@ -79,7 +78,7 @@ func (o *Operations) StartProject(ctx context.Context, project *models.Project, 
 	}
 
 	var moved *models.Project
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.CancelOf(ctx, &project.ID, nil)
 		if err != nil {
 			return err
@@ -125,7 +124,7 @@ func (o *Operations) StartOrganization(ctx context.Context, org *models.Organiza
 	}
 
 	var moved *models.Organization
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var err error
 		moved, err = o.moveOrganization(ctx, org, newOwnerID, nil)
 		if err != nil || !hasProjects {
@@ -157,7 +156,7 @@ func (o *Operations) CheckNewOwner(ctx context.Context, ownerID uuid.UUID) error
 func (o *Operations) offer(ctx context.Context, in sqlc.CreateOwnershipTransferParams) (*models.OwnershipTransfer, error) {
 	in.ExpiresAt = time.Now().Add(TransferTTL)
 	var offered *models.OwnershipTransfer
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		// One nobody answered must not stand in the way until the daily
 		// cleanup.
 		err := ExpirePending(ctx, o.DB)
@@ -337,7 +336,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *models.Identity
 	}
 
 	var project *models.Project
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.close(ctx, t, models.TransferAccepted)
 		if err != nil {
 			return err
@@ -428,7 +427,7 @@ func (o *Operations) DeclineTransfer(ctx context.Context, caller *models.Identit
 	if err != nil {
 		return nil, err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.close(ctx, t, models.TransferDeclined)
 		if err != nil {
 			return err
@@ -501,7 +500,7 @@ func (o *Operations) cancel(ctx context.Context, projectID, organizationID *uuid
 	if err != nil {
 		return err
 	}
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.close(ctx, t, models.TransferCancelled)
 		if err != nil {
 			return err

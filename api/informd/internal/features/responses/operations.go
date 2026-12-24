@@ -6,15 +6,11 @@ import (
 	"Informd/models"
 	"context"
 	"encoding/json"
-	"errors"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
 	DB *sqlc.DB
-	Tx database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -30,7 +26,7 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 		return errs.ErrFormNotOpenForResponses
 	}
 
-	return o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var responderID *uuid.UUID
 		if req.Email != nil {
 			responder, err := o.responder(ctx, *req.Email)
@@ -66,7 +62,7 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 // responder is the one with this email, made on their first response.
 func (o *Operations) responder(ctx context.Context, email string) (*models.Responder, error) {
 	responder, err := o.DB.GetResponderByEmail(ctx, email)
-	if errors.Is(err, database.ErrNotFound) {
+	if err == nil && responder == nil {
 		return o.DB.CreateResponder(ctx, sqlc.CreateResponderParams{Email: email})
 	}
 	return responder, err

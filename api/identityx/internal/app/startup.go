@@ -53,7 +53,7 @@ func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
 				old = &s.schemasBefore[i]
 			}
 		}
-		log.ProfileSchemaSet(ctx, old, saved)
+		audit.ProfileSchemaSet(ctx, log, old, saved)
 	}
 }
 

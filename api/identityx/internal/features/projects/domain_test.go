@@ -36,7 +36,7 @@ func newDomainOps(t *testing.T, role models.ProjectRole, answer txt) (*Operation
 
 	dns := mock.Mock[domains.Resolver](mock.NewMockController(t))
 	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(testDomain)))).ThenReturn(answer.values, answer.err)
-	return New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, DNS: dns}), w, testseed.As(caller), project
+	return New(Deps{DB: w.DB, Authz: w.Authz, Audit: w.Audit, DNS: dns}), w, testseed.As(caller), project
 }
 
 // withDomain is a project that says testDomain is its own.

@@ -15,7 +15,6 @@ import (
 	"Informd/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -35,14 +34,13 @@ func newAccessEnv(t *testing.T) accessEnv {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../db/migrations")
 	db := sqlc.NewDB(pool)
-	tx := database.NewPGXTxRunner(pool)
 	az := authz.New(db)
 	return accessEnv{
 		db:     db,
-		forms:  forms.New(forms.Deps{DB: db, Authz: az, Tx: tx}),
-		ns:     namespaces.New(namespaces.Deps{DB: db, Authz: az, Tx: tx}),
+		forms:  forms.New(forms.Deps{DB: db, Authz: az}),
+		ns:     namespaces.New(namespaces.Deps{DB: db, Authz: az}),
 		steps:  steps.New(steps.Deps{DB: db, Authz: az}),
-		fields: fields.New(fields.Deps{DB: db, Authz: az, Tx: tx}),
+		fields: fields.New(fields.Deps{DB: db, Authz: az}),
 	}
 }
 
@@ -142,8 +140,9 @@ func TestFormMembers(t *testing.T) {
 	require.ErrorIs(t, remove(admin, uuid.New()), errs.ErrNotFormMember)
 
 	require.NoError(t, remove(admin, memberID))
-	_, err = e.db.GetFormMember(context.Background(), sqlc.GetFormMemberParams{UserID: memberID, FormID: f.ID})
-	require.ErrorIs(t, err, database.ErrNotFound)
+	formMember, err := e.db.GetFormMember(context.Background(), sqlc.GetFormMemberParams{UserID: memberID, FormID: f.ID})
+	require.NoError(t, err)
+	require.Nil(t, formMember)
 	require.NoError(t, remove(owner, coOwnerID))
 }
 
@@ -169,11 +168,13 @@ func TestNamespaceMembers(t *testing.T) {
 	require.ErrorIs(t, remove(admin, ownerID), errs.ErrRemoveNamespaceOwner)
 	require.ErrorIs(t, remove(as(coOwnerID), ownerID), errs.ErrRemoveNamespaceOwner)
 	require.ErrorIs(t, remove(admin, coOwnerID), libauthz.ErrInsufficientRole)
-	_, err = e.db.GetNamespaceMember(context.Background(), sqlc.GetNamespaceMemberParams{UserID: ownerID, NamespaceID: ns.ID})
+	member, err := e.db.GetNamespaceMember(context.Background(), sqlc.GetNamespaceMemberParams{UserID: ownerID, NamespaceID: ns.ID})
 	require.NoError(t, err)
+	require.NotNil(t, member)
 
 	require.NoError(t, remove(admin, memberID))
-	_, err = e.db.GetNamespaceMember(context.Background(), sqlc.GetNamespaceMemberParams{UserID: memberID, NamespaceID: ns.ID})
-	require.ErrorIs(t, err, database.ErrNotFound)
+	member, err = e.db.GetNamespaceMember(context.Background(), sqlc.GetNamespaceMemberParams{UserID: memberID, NamespaceID: ns.ID})
+	require.NoError(t, err)
+	require.Nil(t, member)
 	require.NoError(t, remove(owner, coOwnerID))
 }

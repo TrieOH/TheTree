@@ -6,7 +6,6 @@ package emails
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"html/template"
 	"strings"
@@ -16,8 +15,6 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 // Data are the variables available to every email template.
@@ -101,16 +98,16 @@ func defaultBody(kind models.EmailTemplateKind) string {
 func ResolveTemplate(ctx context.Context, db *sqlc.DB, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
 	if projectID != nil {
 		override, err := db.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: *projectID, Kind: kind})
-		if err == nil {
+		if err != nil {
+			return Template{}, err
+		}
+		if override != nil {
 			return Template{
 				Kind:    kind,
 				Subject: override.Subject,
 				Body:    override.Body,
 				Source:  SourceOverride,
 			}, nil
-		}
-		if !errors.Is(err, database.ErrNotFound) {
-			return Template{}, err
 		}
 	}
 	return Default(kind), nil

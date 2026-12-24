@@ -8,10 +8,7 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
-	"errors"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -53,7 +50,7 @@ func (o *Operations) GetEmailTemplate(ctx context.Context, projectID uuid.UUID, 
 		return nil, err
 	}
 	override, err := o.DB.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: projectID, Kind: kind})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
 	return new(effective(kind, override)), nil

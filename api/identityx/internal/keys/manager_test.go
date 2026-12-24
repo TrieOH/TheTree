@@ -49,7 +49,7 @@ func newFixture(t *testing.T) *fixture {
 
 // manager is a Manager on w, at the fixture's time.
 func (f *fixture) manager(w *testseed.World) *Manager {
-	return NewManager(w.DB, testConfig(), WithTx(w.Tx),
+	return NewManager(w.DB, testConfig(),
 		WithClock(func() time.Time { return f.now }),
 		WithKeyGen(func() (*crypto.KeyPair, error) {
 			return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil

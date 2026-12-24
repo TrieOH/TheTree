@@ -60,10 +60,10 @@ func newOrgMemberMgmtFixture(t *testing.T) *orgMemberMgmtFixture {
 	}))
 
 	orgOps := organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 	projOps := projects.New(projects.Deps{
-		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
+		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 
 	owner := seedActor(t, w.DB, "owner-mm@trieoh.com")

@@ -14,7 +14,6 @@ import (
 	"payssage/internal/sqlc"
 	"payssage/models"
 
-	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
@@ -26,7 +25,6 @@ func Internal(doing string, err error) error { return errors.New(doing + ": " + 
 type Emitter struct {
 	DB   *sqlc.DB
 	Jobs libjobs.Enqueuer
-	Tx   database.TxRunner
 }
 
 // Payment is payment.<status> for an intent. payload is the provider's
@@ -105,7 +103,7 @@ func Waiting(deliveries []models.WebhookDelivery) *Outbox {
 // takes it for a real one hands nothing out.
 func (e *Emitter) Test(ctx context.Context, endpoint *models.WebhookEndpoint) (*models.WebhookDelivery, error) {
 	var delivery *models.WebhookDelivery
-	err := e.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := e.DB.WithTx(ctx, func(ctx context.Context) error {
 		event, err := e.create(ctx, models.WebhookEvent{
 			WalletID: endpoint.WalletID, Sandbox: true, Provider: "payssage", ExternalID: uuid.NewV7().String(),
 			EventType: models.WebhookEventTest, Payload: json.RawMessage(`{"hello":"from Payssage"}`),
@@ -209,7 +207,7 @@ func (e *Emitter) SellerLost(ctx context.Context, walletID, sellerID uuid.UUID, 
 // sends it.
 func (e *Emitter) Emit(ctx context.Context, write func(ctx context.Context) (models.WebhookEvent, error)) error {
 	var outbox Outbox
-	err := e.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := e.DB.WithTx(ctx, func(ctx context.Context) error {
 		event, err := write(ctx)
 		if err != nil {
 			return err

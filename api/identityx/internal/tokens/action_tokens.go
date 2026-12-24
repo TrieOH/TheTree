@@ -12,7 +12,6 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -155,10 +154,10 @@ func (m *ActionTokenManager) redeem(ctx context.Context, purpose models.ActionTo
 
 	record, err := m.db.GetActionTokenByJTI(ctx, jti)
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return uuid.Nil(), errs.ErrActionTokenInvalid
-		}
 		return uuid.Nil(), err
+	}
+	if record == nil {
+		return uuid.Nil(), errs.ErrActionTokenInvalid
 	}
 	if record.UsedAt != nil {
 		return actorID, errs.ErrActionTokenUsed
@@ -166,13 +165,13 @@ func (m *ActionTokenManager) redeem(ctx context.Context, purpose models.ActionTo
 	if m.now().After(record.ExpiresAt) {
 		return actorID, errs.ErrActionTokenExpired
 	}
-	_, err = m.db.ConsumeActionToken(ctx, jti)
+	consumed, err := m.db.ConsumeActionToken(ctx, jti)
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			// consumed concurrently; the token is dead either way.
-			return actorID, errs.ErrActionTokenUsed
-		}
 		return uuid.Nil(), err
+	}
+	if consumed == nil {
+		// consumed concurrently; the token is dead either way.
+		return actorID, errs.ErrActionTokenUsed
 	}
 	return actorID, nil
 }

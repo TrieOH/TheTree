@@ -22,7 +22,6 @@ import (
 
 	"trieoh.com/wspr/servicekey"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -310,7 +309,7 @@ func TestAnotherOwnerCantTouchSecretsOrKeys(t *testing.T) {
 
 	db := sqlc.NewDB(a.pool)
 	az := authz.New(db)
-	writer := envwrite.Writer{DB: db, Tx: database.NewPGXTxRunner(a.pool)}
+	writer := envwrite.Writer{DB: db}
 	secretOps := secrets.New(secrets.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
 	keyOps := keys.New(keys.Deps{DB: db, Authz: az, Writer: writer, Vault: testVault})
 	var other uuid.UUID

@@ -59,6 +59,7 @@ WHERE intents.id = old.id
 RETURNING intents.*;
 
 -- name: GetIntentByProviderTransactionID :one
+-- @optional
 SELECT *
 FROM intents
 WHERE provider = @provider

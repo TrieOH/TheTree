@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/MintzyG/problematic v1.1.0
-	github.com/TrieOH/ts/kit v0.9.0
+	github.com/TrieOH/ts/kit v0.9.1-0.20261224195411-9a0022f36e5d
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.13.0

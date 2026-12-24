@@ -4,14 +4,11 @@ package apps
 
 import (
 	"context"
-	"errors"
 
 	"payssage/errs"
 	"payssage/internal/seal"
 	"payssage/internal/sqlc"
 	"payssage/models"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 const (
@@ -38,15 +35,14 @@ type Apps struct {
 // provider would pay its cut to Payssage, so it can't have one.
 func (a *Apps) ForWallet(ctx context.Context, wallet *models.Wallet) (app models.ProviderApp, own bool, err error) {
 	collector, err := a.DB.GetEnabledCollector(ctx, wallet.ID)
-	none := errors.Is(err, database.ErrNotFound)
-	if wallet.Sandbox && (none || (err == nil && collector.Provider == MercadoPago)) {
-		return a.Sandbox, true, nil
-	}
-	if none {
-		app, err = a.platform()
+	if err != nil {
 		return app, false, err
 	}
-	if err != nil {
+	if wallet.Sandbox && (collector == nil || collector.Provider == MercadoPago) {
+		return a.Sandbox, true, nil
+	}
+	if collector == nil {
+		app, err = a.platform()
 		return app, false, err
 	}
 	app, err = a.open(collector, wallet.Sandbox)

@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"log/slog"
 	"time"
 	"uuid"
 )
@@ -79,6 +80,11 @@ type AuditEntry struct {
 	OrganizationID *uuid.UUID       `json:"organization_id"`
 	Before         *json.RawMessage `json:"before"`
 	After          *json.RawMessage `json:"after"`
+}
+
+// LogValue is what the logs may show of an entry that was lost.
+func (e AuditEntry) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("action", string(e.Action)), slog.String("entry_id", e.ID.String()))
 }
 
 type AuditFilter struct {

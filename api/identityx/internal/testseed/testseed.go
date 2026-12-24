@@ -37,7 +37,6 @@ type World struct {
 	tb    testing.TB
 	Pool  *pgxpool.Pool
 	DB    *sqlc.DB
-	Tx    database.TxRunner
 	Authz *authz.Service
 	Audit *audit.Log
 }
@@ -78,7 +77,7 @@ func IsQuery(sql, name string) bool { return strings.HasPrefix(sql, "-- name: "+
 func On(tb testing.TB, pool *pgxpool.Pool) *World {
 	tb.Helper()
 	db := sqlc.NewDB(pool)
-	return &World{tb: tb, Pool: pool, DB: db, Tx: database.NewPGXTxRunner(pool), Authz: authz.New(db), Audit: audit.New(db, NoQueue{})}
+	return &World{tb: tb, Pool: pool, DB: db, Authz: authz.New(db), Audit: audit.New(db, NoQueue{})}
 }
 
 // NoQueue refuses every job: in these tests an audit entry is written

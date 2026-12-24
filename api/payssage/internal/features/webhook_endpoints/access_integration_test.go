@@ -11,7 +11,6 @@ import (
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/testdb"
 )
 
@@ -38,7 +37,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 	}
 
 	db := sqlc.NewDB(pool)
-	ops := webhook_endpoints.New(webhook_endpoints.Deps{Tx: database.NoTx{}, DB: db, Authz: authz.New(db)})
+	ops := webhook_endpoints.New(webhook_endpoints.Deps{DB: db, Authz: authz.New(db)})
 
 	for name, caller := range map[string]struct {
 		id      uuid.UUID

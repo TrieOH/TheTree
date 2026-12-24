@@ -21,7 +21,6 @@ import (
 	"IdentityX/models"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/email"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,7 +29,6 @@ import (
 
 type securityFixture struct {
 	pool         *pgxpool.Pool
-	tx           database.TxRunner
 	db           *sqlc.DB
 	tokensMgr    *tokens.Manager
 	actionTokens *tokens.ActionTokenManager
@@ -55,7 +53,7 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 		RefreshTTL:     7 * 24 * time.Hour,
 		RotateInterval: time.Hour,
 		Vault:          vault,
-	}, keys.WithTx(w.Tx))
+	})
 	mustNoErr(t, "EnsureAll", keysMgr.EnsureAll(context.Background()))
 
 	tokensMgr := tokens.NewManager(w.DB, tokens.Config{
@@ -63,7 +61,7 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 		AccessTTL:  time.Hour,
 		RefreshTTL: 7 * 24 * time.Hour,
 		Vault:      vault,
-	}, tokens.WithTx(w.Tx), tokens.WithKeys(keysMgr))
+	}, tokens.WithKeys(keysMgr))
 
 	actionTokens := tokens.NewActionTokenManager(w.DB, []byte("test-hmac-secret-32-bytes-long!!"), tokens.ActionTokenConfig{
 		VerifyTTL: time.Hour,
@@ -80,7 +78,6 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 
 	return &securityFixture{
 		pool:         w.Pool,
-		tx:           w.Tx,
 		db:           w.DB,
 		tokensMgr:    tokensMgr,
 		actionTokens: actionTokens,
@@ -91,12 +88,12 @@ func newSecurityFixture(t *testing.T) *securityFixture {
 			ActionTokens: actionTokens,
 			EmailSender:  sender,
 			Legal: legal_documents.New(legal_documents.Deps{
-				DB: w.DB, Authz: w.Authz, Jobs: enq, Hasher: testseed.Hasher, Tx: w.Tx,
+				DB: w.DB, Authz: w.Authz, Jobs: enq, Hasher: testseed.Hasher,
 			}),
-			Audit: w.Audit, Tx: w.Tx,
+			Audit: w.Audit,
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
-	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/testdb"
 )
@@ -80,7 +79,6 @@ func newPayments(t *testing.T) *payments {
 	p.ops = intents.New(intents.Deps{
 		DB:    p.db,
 		Authz: authz.New(p.db),
-		Tx:    database.NewPGXTxRunner(pool),
 		Jobs:  noJobs{},
 		Vault: vault,
 		Apps: &apps.Apps{
@@ -302,7 +300,7 @@ func TestCheckout_WaitsForASimultaneousOne(t *testing.T) {
 
 	var first *models.Intent
 	second := make(chan *models.Intent, 1)
-	err := p.ops.Tx.WithinTx(p.ctx, func(ctx context.Context) error {
+	err := p.ops.DB.WithTx(p.ctx, func(ctx context.Context) error {
 		err := p.db.LockIntentExternalID(ctx, p.walletID.String()+":"+*req.ExternalID)
 		if err != nil {
 			return err

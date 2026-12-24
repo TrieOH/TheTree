@@ -104,6 +104,7 @@ WHERE project_id = @project_id
   );
 
 -- name: GetProjectMemberByID :one
+-- @optional
 SELECT pm.*
 FROM project_members pm
 INNER JOIN projects p ON p.id = pm.project_id AND p.deleted_at IS NULL AND p.deactivated_at IS NULL

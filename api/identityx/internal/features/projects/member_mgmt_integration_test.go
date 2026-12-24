@@ -75,16 +75,16 @@ func newProjMemberMgmtFixture(t *testing.T) *projMemberMgmtFixture {
 	}))
 
 	orgOps := organizations.New(organizations.Deps{
-		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 	projOps := projects.New(projects.Deps{
-		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
+		DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 	})
 	apiKeyOps := api_keys.New(api_keys.Deps{
-		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
+		HmacSecret: []byte("test-hmac-secret-32-bytes-long!!"), DB: w.DB, Authz: w.Authz, Audit: w.Audit,
 	})
 	authnOps := authn.New(authn.Deps{
-		DB: w.DB, Audit: w.Audit, Tx: w.Tx,
+		DB: w.DB, Audit: w.Audit,
 	})
 
 	alice := seedTestActor(t, w.DB, "alice-proj@trieoh.com")

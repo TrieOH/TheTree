@@ -2,13 +2,11 @@ package authz
 
 import (
 	"context"
-	"errors"
 	"uuid"
 
 	"Informd/internal/sqlc"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
@@ -46,13 +44,14 @@ func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minR
 	}
 
 	member, err := s.db.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: actorID, FormID: formID})
-	if err == nil {
-		err = libauthz.AtLeast(member.Role, minRole)
-	} else if !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err == nil || form.NamespaceID == nil {
-		return libauthz.DenyIfNotFound(err)
+	if member != nil && libauthz.AtLeast(member.Role, minRole) == nil {
+		return nil
+	}
+	if form.NamespaceID == nil {
+		return libauthz.ErrInsufficientRole
 	}
 	return s.checkNamespace(ctx, actorID, *form.NamespaceID, minRole)
 }
@@ -60,7 +59,10 @@ func (s *Service) checkForm(ctx context.Context, actorID, formID uuid.UUID, minR
 func (s *Service) checkNamespace(ctx context.Context, actorID, namespaceID uuid.UUID, minRole libauthz.Role) error {
 	member, err := s.db.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: actorID, NamespaceID: namespaceID})
 	if err != nil {
-		return libauthz.DenyIfNotFound(err)
+		return err
+	}
+	if member == nil {
+		return libauthz.ErrInsufficientRole
 	}
 	return libauthz.AtLeast(member.Role, minRole)
 }

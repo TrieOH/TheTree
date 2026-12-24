@@ -216,7 +216,7 @@ func (o *Operations) SetProjectLegalIdentity(ctx context.Context, in models.SetP
 		return nil, err
 	}
 	var stored *models.StoredLegalIdentity
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		stored, err = o.storeLegalIdentity(ctx, in.ProjectID, name, *id)
 		return err
 	})

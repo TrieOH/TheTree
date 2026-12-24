@@ -76,14 +76,14 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		Provider: "mercadopago", Sandbox: p.app.Sandbox, TransactionID: paymentID,
 	})
 	switch {
-	case err == nil && !sameApp(intent.CollectorID, p.app.CollectorID):
-		return nil, &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
-	case err == nil:
-		mpResp, err = p.fetchIntentPayment(ctx, intent, paymentID)
-	case errors.Is(err, database.ErrNotFound):
-		intent, mpResp, err = p.resolveByReference(ctx, envelope.UserID.String(), paymentID)
-	default:
+	case err != nil:
 		err = fmt.Errorf("resolve intent for payment %s: %w", paymentID, err)
+	case intent == nil:
+		intent, mpResp, err = p.resolveByReference(ctx, envelope.UserID.String(), paymentID)
+	case !sameApp(intent.CollectorID, p.app.CollectorID):
+		return nil, &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
+	default:
+		mpResp, err = p.fetchIntentPayment(ctx, intent, paymentID)
 	}
 	if err != nil {
 		return nil, err

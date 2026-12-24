@@ -23,7 +23,6 @@ type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
 	Jobs  libjobs.Enqueuer
-	Tx    database.TxRunner
 	Audit *audit.Log
 }
 
@@ -113,7 +112,7 @@ func (o *Operations) admins(ctx context.Context, organizationID uuid.UUID) (admi
 func (o *Operations) offer(ctx context.Context, event audit.Event, offered models.Transfer, receivers []uuid.UUID) (*models.Transfer, error) {
 	offered.ExpiresAt = time.Now().Add(offerTTL)
 	var transfer *models.Transfer
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.ExpireTransfers(ctx) // so an old offer doesn't keep a new one out
 		if err != nil {
 			return err
@@ -172,7 +171,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 	if err != nil {
 		return err
 	}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
 		if err != nil {
 			return err

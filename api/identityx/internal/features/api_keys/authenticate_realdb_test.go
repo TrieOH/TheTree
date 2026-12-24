@@ -173,7 +173,7 @@ func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
 	ops := api_keys.New(api_keys.Deps{
 		HmacSecret: secret,
 		DB:         w.DB,
-		Authz:      w.Authz, Audit: w.Audit, Tx: w.Tx,
+		Authz:      w.Authz, Audit: w.Audit,
 	})
 
 	_, err = ops.Authenticate(ctx, gen.Raw)

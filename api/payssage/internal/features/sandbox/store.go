@@ -9,8 +9,6 @@ import (
 
 	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/sqlc"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 // keepFor is how long sandbox data stays after it was last used.
@@ -18,13 +16,12 @@ const keepFor = 90 * 24 * time.Hour
 
 type Store struct {
 	DB *sqlc.DB
-	Tx database.TxRunner
 }
 
 var _ mercadopago.Store = (*Store)(nil)
 
 func (s *Store) Update(ctx context.Context, seller int64, fn func(*mercadopago.Account) error) error {
-	return s.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	return s.DB.WithTx(ctx, func(ctx context.Context) error {
 		data, err := s.DB.LockSandboxAccount(ctx, seller)
 		if err != nil {
 			return err

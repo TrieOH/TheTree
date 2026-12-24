@@ -7,11 +7,8 @@ import (
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
-	"errors"
 	"slices"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 // CheckTicks validates the ticks a sign-up or a first password sent, and
@@ -104,10 +101,7 @@ func (o *Operations) exempt(ctx context.Context, actor *models.Actor) (bool, err
 		return false, nil
 	}
 	role, err := o.DB.GetPlatformRoleByActor(ctx, actor.ID)
-	if errors.Is(err, database.ErrNotFound) {
-		return false, nil
-	}
-	return role == models.PlatformRoleSuperAdmin, err
+	return role != nil && *role == models.PlatformRoleSuperAdmin, err
 }
 
 // acceptable returns the version, as read in the language, when it can still

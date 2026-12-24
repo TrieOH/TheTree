@@ -23,7 +23,6 @@ import (
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/email"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -61,7 +60,6 @@ const (
 
 type Deps struct {
 	DB           *sqlc.DB
-	Tx           database.TxRunner
 	ActionTokens *tokens.ActionTokenManager
 	Keys         *keys.Manager
 	Email        email.Sender
@@ -101,7 +99,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.RegisterFunc(reg, JWKSChanged, func(context.Context, none) error { return nil })
 	// Work for the Worker in front of the container, as JWKSChanged is.
 	libjobs.RegisterFunc(reg, cachetags.PurgeJob, func(context.Context, cachetags.PurgeArgs) error { return nil })
-	libjobs.RegisterFunc(reg, audit.AppendJob, d.Audit.Append)
+	d.Audit.Register(reg)
 	libjobs.Register(reg, d.sendAuthEmail)
 	libjobs.Register(reg, d.sendLegalNotice)
 	libjobs.Register(reg, d.sendLegalTest)

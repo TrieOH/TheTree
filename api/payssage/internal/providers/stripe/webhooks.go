@@ -115,7 +115,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 func (p *Provider) find(ctx context.Context, accountID, paymentID, intentID string) (*models.Intent, error) {
 	notFound := &errs.WebhookIntentNotFoundError{PaymentID: paymentID}
 	intent, err := p.db.GetIntentByProviderTransactionID(ctx, sqlc.GetIntentByProviderTransactionIDParams{Provider: Name, Sandbox: p.app.Sandbox, TransactionID: paymentID})
-	if errors.Is(err, database.ErrNotFound) {
+	if err == nil && intent == nil {
 		id, bad := uuid.Parse(intentID)
 		if bad != nil {
 			return nil, notFound

@@ -13,7 +13,7 @@ import (
 //
 // The write runs outside a transaction because what was written is kept in
 // memory, and a rollback would leave that wrong.
-func (l *Log) ProfileSchemaSet(ctx context.Context, old, saved *models.ProjectProfileSchema) {
+func ProfileSchemaSet(ctx context.Context, log *Log, old, saved *models.ProjectProfileSchema) {
 	if old != nil && old.Version == saved.Version && old.Active == saved.Active {
 		return
 	}
@@ -28,5 +28,5 @@ func (l *Log) ProfileSchemaSet(ctx context.Context, old, saved *models.ProjectPr
 	if old != nil {
 		event.Before = Fields{"version": old.Version, "active": old.Active}
 	}
-	l.Observe(ctx, event)
+	log.Observe(ctx, event)
 }

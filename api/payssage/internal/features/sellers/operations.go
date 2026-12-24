@@ -11,8 +11,6 @@ import (
 	"payssage/internal/sqlc"
 	"payssage/models"
 	"uuid"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -20,7 +18,6 @@ type Deps struct {
 	Apps  *apps.Apps
 	Vault *seal.Vault
 	Authz *authz.Service
-	Tx    database.TxRunner
 	Audit *audit.Log
 }
 
@@ -54,7 +51,7 @@ func (o *Operations) UpdateWalletSeller(ctx context.Context, walletID, sellerID 
 		return err
 	}
 	event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
 		if err != nil {
 			return err

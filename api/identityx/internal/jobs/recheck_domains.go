@@ -71,7 +71,7 @@ func (d Deps) recheckDomain(ctx context.Context, clock func() time.Time, p *mode
 // unverify ends the domain's own grace. The project's, if it was verified,
 // counts from when the domain started to fail, so that the two don't add up.
 func (d Deps) unverify(ctx context.Context, p *models.Project, failedAt time.Time) error {
-	err := d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := d.DB.WithTx(ctx, func(ctx context.Context) error {
 		err := d.DB.UnverifyProjectDomain(ctx, p.ID)
 		if err != nil {
 			return err

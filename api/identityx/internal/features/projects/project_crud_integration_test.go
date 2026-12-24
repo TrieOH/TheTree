@@ -33,7 +33,6 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 		Legal: testops.Legal(w), DB: w.DB, Transfers: testops.Transfers(w, testops.Legal(w)),
 		Keys:  keysMgr,
 		Authz: w.Authz, Audit: w.Audit,
-		Tx: w.Tx,
 	})
 
 	ownerEmail := new("proj-owner@trieoh.com")

@@ -9,6 +9,7 @@ RETURNING *;
 SELECT * FROM collectors WHERE id = @id;
 
 -- name: GetEnabledCollector :one
+-- @optional
 SELECT * FROM collectors WHERE wallet_id = @wallet_id AND enabled;
 
 -- name: ListCollectorsByWallet :many

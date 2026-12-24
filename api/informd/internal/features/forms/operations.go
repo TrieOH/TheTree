@@ -6,11 +6,9 @@ import (
 	"Informd/internal/sqlc"
 	"Informd/models"
 	"context"
-	"errors"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
@@ -19,7 +17,6 @@ import (
 type Deps struct {
 	DB    *sqlc.DB
 	Authz *authz.Service
-	Tx    database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -48,11 +45,11 @@ func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, pa
 		return err
 	}
 
-	_, err = o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
+	if err != nil {
 		return err
 	}
-	if err == nil {
+	if member != nil {
 		return errs.ErrAlreadyFormMember
 	}
 
@@ -113,7 +110,7 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 	}
 
 	var created *models.Form
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		created, err = o.DB.CreateForm(ctx, sqlc.CreateFormParams{
 			NamespaceID: form.NamespaceID,
 			CreatedBy:   form.CreatedBy,
@@ -425,10 +422,10 @@ func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity,
 	}
 
 	member, err := o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err != nil {
+	if member == nil {
 		return errs.ErrNotFormMember
 	}
 

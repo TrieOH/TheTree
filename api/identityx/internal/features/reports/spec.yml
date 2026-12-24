@@ -80,7 +80,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 200
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role]
       responses:
         '200':
           description: One page of reports

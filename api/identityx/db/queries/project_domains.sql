@@ -14,6 +14,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: GetVerifiedDomainHolder :one
+-- @optional
 SELECT *
 FROM projects
 WHERE domain = @domain

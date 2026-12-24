@@ -140,6 +140,7 @@ paths:
     delete:
       tags: [projects]
       operationId: deleteProject
+      x-cache-purge: [PrivacyPolicy(project_id)] # it stays public, without the contact; the operation purges the rest
       x-scope: platform-only
       summary: Delete a project
       description: |
@@ -273,6 +274,7 @@ paths:
     get:
       tags: [directory]
       operationId: listListedProjects
+      x-cache-tags: [Directory]
       x-cache: shared
       summary: Browse the projects that use IdentityX
       description: |
@@ -313,6 +315,7 @@ paths:
     get:
       tags: [directory]
       operationId: getListedProject
+      x-cache-tags: [Directory, Terms(project_id), PrivacyPolicy(project_id)] # its links change with the documents
       x-cache: shared
       summary: Get a project's public page
       description: |
@@ -424,6 +427,7 @@ paths:
     put:
       tags: [projects]
       operationId: setProjectDomain
+      x-cache-purge: [Directory]
       x-scope: platform-only
       summary: Set the project's domain
       description: |
@@ -458,6 +462,7 @@ paths:
     delete:
       tags: [projects]
       operationId: removeProjectDomain
+      x-cache-purge: [Directory]
       x-scope: platform-only
       summary: Remove the project's domain
       description: |
@@ -478,6 +483,7 @@ paths:
     post:
       tags: [projects]
       operationId: verifyProjectDomain
+      x-cache-purge: [Directory] # a project that lost the domain is there too
       x-scope: platform-only
       summary: Verify the project's domain
       description: |

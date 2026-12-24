@@ -36,7 +36,6 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 		Legal: testops.Legal(w), DB: w.DB, Transfers: testops.Transfers(w, testops.Legal(w)),
 		Keys:  keysMgr,
 		Authz: w.Authz, Audit: w.Audit,
-		Tx: w.Tx,
 	})
 
 	// org owner (platform actor) with a member row, so CheckOrg admits them
