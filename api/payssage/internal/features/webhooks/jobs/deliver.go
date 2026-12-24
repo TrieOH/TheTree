@@ -133,6 +133,10 @@ func (w *DeliverWebhookWorker) Work(ctx context.Context, args DeliverWebhookArgs
 		return nil
 	}
 
+	if endpoint.Paused && event.EventType != models.WebhookEventTest {
+		return nil // it waits, and is sent when the endpoint is back on
+	}
+
 	var intent *models.Intent
 	if event.IntentID != nil {
 		intent, err = w.intents.GetByID(ctx, *event.IntentID)

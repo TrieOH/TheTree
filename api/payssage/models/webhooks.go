@@ -3,17 +3,39 @@ package models
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 	"uuid"
 )
 
 type WebhookEndpoint struct {
-	ID        uuid.UUID `json:"id"`
-	WalletID  uuid.UUID `json:"wallet_id"`
-	Name      string    `json:"name"`
-	URL       string    `json:"url"`
-	Secret    string    `json:"secret"`
-	CreatedAt time.Time `json:"created_at"`
+	ID       uuid.UUID `json:"id"`
+	WalletID uuid.UUID `json:"wallet_id"`
+	Name     string    `json:"name"`
+	URL      string    `json:"url"`
+	Secret   string    `json:"secret"`
+	// Paused keeps events waiting instead of sending them.
+	Paused bool `json:"paused"`
+	// EventTypes are the events it wants, like refund.failed or payment.*. None
+	// means all.
+	EventTypes []string  `json:"event_types"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// Wants reports whether the endpoint asked for this type of event.
+func (e *WebhookEndpoint) Wants(eventType string) bool {
+	group, _, _ := strings.Cut(eventType, ".")
+	return len(e.EventTypes) == 0 || slices.Contains(e.EventTypes, eventType) || slices.Contains(e.EventTypes, group+".*")
+}
+
+// UpdateWebhookEndpointInput changes only what is set.
+type UpdateWebhookEndpointInput struct {
+	EndpointID uuid.UUID
+	Name       *string
+	URL        *string
+	Paused     *bool
+	EventTypes *[]string
 }
 
 type WebhookEvent struct {
@@ -28,6 +50,9 @@ type WebhookEvent struct {
 	Payload      json.RawMessage `json:"payload"`
 	ReceivedAt   time.Time       `json:"received_at"`
 }
+
+// WebhookEventTest is the event someone sends to try an endpoint.
+const WebhookEventTest = "test"
 
 type WebhookDeliveryStatus string
 
@@ -77,7 +102,8 @@ type UpdateDeliveryParams struct {
 }
 
 type CreateWebhookEndpointInput struct {
-	WalletID uuid.UUID
-	Name     string
-	URL      string
+	WalletID   uuid.UUID
+	Name       string
+	URL        string
+	EventTypes *[]string
 }

@@ -102,7 +102,11 @@ info:
 
     A payment only becomes `refunded` when all of it was given back.
 
-    Verify the signature before trusting the payload. Deliveries are
+    An endpoint can ask for some events only, be paused, and get a new
+    secret. A test event can be sent to it, and any delivery sent again.
+    The Go SDK checks the signature, skips repeats and gives typed events.
+
+    Verify the signature before trusting the payload.    Deliveries are
     retried up to **5 attempts** (any 2xx counts as success; request
     failures and non-2xx count as failed attempts), after which the
     delivery is marked `failed`.

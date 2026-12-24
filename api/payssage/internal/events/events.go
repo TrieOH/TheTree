@@ -89,6 +89,42 @@ func asJSON(v any) json.RawMessage {
 // Outbox holds deliveries that were saved and still have to be queued.
 type Outbox struct{ deliveries []uuid.UUID }
 
+// Waiting is an outbox of deliveries saved before.
+func Waiting(deliveries []models.WebhookDelivery) *Outbox {
+	outbox := &Outbox{}
+	for _, delivery := range deliveries {
+		outbox.deliveries = append(outbox.deliveries, delivery.ID)
+	}
+	return outbox
+}
+
+// Test sends a made-up event to one endpoint. It says sandbox, so an app that
+// takes it for a real one hands nothing out.
+func (e *Emitter) Test(ctx context.Context, endpoint *models.WebhookEndpoint) (*models.WebhookDelivery, error) {
+	var delivery *models.WebhookDelivery
+	err := e.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		event, err := e.Events.Create(ctx, models.WebhookEvent{
+			WalletID: endpoint.WalletID, Sandbox: true, Provider: "payssage", ExternalID: uuid.NewV7().String(),
+			EventType: models.WebhookEventTest, Payload: json.RawMessage(`{"hello":"from Payssage"}`),
+		})
+		if err != nil {
+			return Internal("save test event", err)
+		}
+		delivery, err = e.Deliveries.Create(ctx, models.WebhookDelivery{
+			EndpointID: endpoint.ID, EventID: event.ID, Status: models.WebhookDeliveryStatusPending,
+		})
+		if err != nil {
+			return Internal("save test event", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	e.Send(ctx, Waiting([]models.WebhookDelivery{*delivery}))
+	return delivery, nil
+}
+
 // Save writes an event with a delivery per endpoint, in the caller's
 // transaction, so what happened and its event are saved together. Once it
 // commits, pass the outbox to Send. An event saved before adds nothing.
@@ -105,6 +141,9 @@ func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.Webhook
 		return Internal("save webhook event", err)
 	}
 	for _, endpoint := range endpoints {
+		if !endpoint.Wants(event.EventType) {
+			continue
+		}
 		delivery, err := e.Deliveries.Create(ctx, models.WebhookDelivery{
 			EndpointID: endpoint.ID, EventID: created.ID, Status: models.WebhookDeliveryStatusPending,
 		})

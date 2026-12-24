@@ -3,13 +3,26 @@ package payssage
 import (
 	"context"
 	"fmt"
+	"time"
 	"uuid"
 )
 
 type CreateIntentRequest struct {
-	SellerID             uuid.UUID      `json:"seller_id"`
-	Currency             string         `json:"currency"`
-	AmountCents          int64          `json:"amount_cents"`
+	SellerID    uuid.UUID `json:"seller_id"`
+	Currency    string    `json:"currency"`
+	AmountCents int64     `json:"amount_cents"`
+	// Method and Buyer say how it's paid and by whom. Card goes with
+	// PaymentMethodCard.
+	Method      PaymentMethod      `json:"method,omitempty"`
+	Buyer       *Buyer             `json:"buyer,omitempty"`
+	Card        *Card              `json:"card,omitempty"`
+	Items       []Item             `json:"items,omitempty"`
+	MercadoPago *MercadoPagoExtras `json:"mercadopago,omitempty"`
+	// ExpiresAt is the deadline: Payssage cancels the payment then.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// CheckoutProviderData is the payment in MercadoPago's own words.
+	//
+	// Deprecated: use Method, Buyer and Card.
 	CheckoutProviderData map[string]any `json:"checkout_provider_data,omitempty"`
 	Metadata             map[string]any `json:"metadata,omitempty"`
 	ExternalID           *string        `json:"external_id,omitempty"`
@@ -18,9 +31,9 @@ type CreateIntentRequest struct {
 
 // Checkout starts a checkout: creates a payment intent against the wallet
 // for the given seller, currency, and amount. The provider handles the
-// payment out-of-band and reports the result via webhook. Pix returns the QR
-// in `Intent.ProviderData`; cards charge synchronously (the intent comes
-// back `succeeded`).
+// payment out-of-band and reports the result via webhook. Pix returns its
+// code in Intent.Pix. A card can come back succeeded, rejected (see
+// NextSteps), in review, or with a NextAction.
 func (c *Client) Checkout(ctx context.Context, walletID uuid.UUID, req CreateIntentRequest) (*Intent, error) {
 	var out Intent
 	err := c.do(ctx, "POST", fmt.Sprintf("/wallets/%s/intents", walletID), req, &out)

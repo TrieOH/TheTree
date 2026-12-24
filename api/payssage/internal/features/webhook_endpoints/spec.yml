@@ -82,6 +82,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WebhookEndpoint'
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhookEndpoint
+      summary: Edit or pause a webhook endpoint
+      description: |
+        Changes only what the request carries. While an endpoint is paused
+        its events wait, and are sent once it's back on. The actor must own
+        the wallet or be an admin of its organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWebhookEndpointRequest'
+            example:
+              event_types: ["payment.*", "refund.failed"]
+      x-problems: [insufficient-role, not-found, webhook-url-not-allowed]
+      responses:
+        '200':
+          description: The endpoint
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
     delete:
       tags: [webhooks]
       operationId: deleteWebhookEndpoint
@@ -98,6 +126,48 @@ paths:
         '204':
           description: Endpoint deleted
 
+  /webhooks/endpoints/{endpoint_id}/secret:
+    post:
+      tags: [webhooks]
+      operationId: rotateWebhookSecret
+      summary: Give a webhook endpoint a new secret
+      description: |
+        The old secret stops at once. What fails until your app has the new
+        one is sent again later, signed with it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The endpoint with its new secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+
+  /webhooks/endpoints/{endpoint_id}/test:
+    post:
+      tags: [webhooks]
+      operationId: testWebhookEndpoint
+      summary: Send a test event
+      description: |
+        Sends a `test` event to this endpoint only, signed like any other
+        and with `sandbox` true. Read the delivery to see how it went.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '201':
+          description: The test's delivery
+          content:
+            application/json:
+              schema:
+                $ref: '../webhook_deliveries/spec.yml#/components/schemas/WebhookDelivery'
+
 components:
   schemas:
     WebhookEndpoint:
@@ -109,7 +179,7 @@ components:
         A tenant webhook endpoint. `secret` is the HMAC key used to sign
         deliveries; verify the `X-Payssage-Signature` header with it.
         Mirrors `models.WebhookEndpoint`.
-      required: [id, wallet_id, name, url, secret, created_at]
+      required: [id, wallet_id, name, url, secret, paused, event_types, created_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -123,6 +193,12 @@ components:
         secret:
           type: string
           description: HMAC-SHA256 signing key for delivery verification.
+        paused:
+          type: boolean
+        event_types:
+          type: array
+          items:
+            type: string
         created_at:
           type: string
           format: date-time
@@ -141,6 +217,35 @@ components:
             validate: "required,url"
           type: string
           format: uri
+        event_types:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=50,dive,max=100"
+          type: array
+          description: The events to send, like `refund.failed`, or `payment.*` for a whole group. Left out or empty, all of them.
+          items:
+            type: string
+
+    UpdateWebhookEndpointRequest:
+      type: object
+      properties:
+        name:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=1"
+          type: string
+        url:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,url"
+          type: string
+          format: uri
+        paused:
+          type: boolean
+        event_types:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=50,dive,max=100"
+          type: array
+          description: The events to send, like `refund.failed`, or `payment.*` for a whole group. Left out or empty, all of them.
+          items:
+            type: string
 
     WebhookURLNotAllowed:
       x-problem:

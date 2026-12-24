@@ -15,16 +15,26 @@ const (
 )
 
 type ConnectProviderRequest struct {
-	Flow             OAuthFlow  `json:"flow"`
-	WalletID         *uuid.UUID `json:"wallet_id,omitempty"`
-	OrganizationID   *uuid.UUID `json:"organization_id,omitempty"`
+	Flow           OAuthFlow  `json:"flow"`
+	WalletID       *uuid.UUID `json:"wallet_id,omitempty"`
+	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
+	// SellerID adds the connection to a seller the wallet already has, like
+	// its sandbox one. Reference is your own label, given back in
+	// seller.connected.
+	SellerID         *uuid.UUID `json:"seller_id,omitempty"`
+	Reference        string     `json:"reference,omitempty"`
 	FinalRedirectURL string     `json:"final_redirect_url"`
 }
 
 type ConnectProviderPayload struct {
-	Flow             OAuthFlow  `json:"flow"`
-	WalletID         *uuid.UUID `json:"wallet_id,omitempty"`
-	OrganizationID   *uuid.UUID `json:"organization_id,omitempty"`
+	Flow           OAuthFlow  `json:"flow"`
+	WalletID       *uuid.UUID `json:"wallet_id,omitempty"`
+	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
+	// SellerID adds the connection to a seller the wallet already has, like
+	// its sandbox one. Reference is your own label, given back in
+	// seller.connected.
+	SellerID         *uuid.UUID `json:"seller_id,omitempty"`
+	Reference        string     `json:"reference,omitempty"`
 	FinalRedirectURL string     `json:"final_redirect_url"`
 }
 

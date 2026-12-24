@@ -152,11 +152,11 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			Intents: intentsRepo, Sellers: sellersRepo,
 		})),
 		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
-			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
+			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Events: emitter,
 		})),
 		webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
 			Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			Trusted: trusted,
+			Trusted: trusted, Deliveries: deliveriesRepo, Events: emitter,
 		})),
 		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 			Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,

@@ -96,3 +96,13 @@ func (r *Repo) Update(ctx context.Context, params models.UpdateDeliveryParams) (
 	})
 	return database.One(row, err, r.dbe, mapWebhookDelivery)
 }
+
+func (r *Repo) ListWaiting(ctx context.Context, endpointID uuid.UUID) ([]models.WebhookDelivery, error) {
+	rows, err := r.db(ctx).ListWaitingWebhookDeliveries(ctx, endpointID)
+	return database.Many(rows, err, r.dbe, mapWebhookDelivery)
+}
+
+func (r *Repo) Reset(ctx context.Context, id uuid.UUID) (*models.WebhookDelivery, error) {
+	row, err := r.db(ctx).ResetWebhookDelivery(ctx, id)
+	return database.One(row, err, r.dbe, mapWebhookDelivery)
+}

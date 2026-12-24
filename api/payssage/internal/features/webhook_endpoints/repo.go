@@ -29,21 +29,24 @@ func (r *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(c
 
 func mapWebhookEndpoint(src sqlc.WebhookEndpoint) models.WebhookEndpoint {
 	return models.WebhookEndpoint{
-		ID:        src.ID,
-		WalletID:  src.WalletID,
-		Name:      src.Name,
-		URL:       src.Url,
-		Secret:    src.Secret,
-		CreatedAt: src.CreatedAt,
+		ID:         src.ID,
+		WalletID:   src.WalletID,
+		Name:       src.Name,
+		URL:        src.Url,
+		Secret:     src.Secret,
+		Paused:     src.Paused,
+		EventTypes: src.EventTypes,
+		CreatedAt:  src.CreatedAt,
 	}
 }
 
 func (r *Repo) Create(ctx context.Context, toCreate models.WebhookEndpoint) (*models.WebhookEndpoint, error) {
 	row, err := r.db(ctx).CreateWebhookEndpoint(ctx, sqlc.CreateWebhookEndpointParams{
-		WalletID: toCreate.WalletID,
-		Name:     toCreate.Name,
-		Url:      toCreate.URL,
-		Secret:   toCreate.Secret,
+		WalletID:   toCreate.WalletID,
+		Name:       toCreate.Name,
+		Url:        toCreate.URL,
+		Secret:     toCreate.Secret,
+		EventTypes: append([]string{}, toCreate.EventTypes...), // never null
 	})
 	return database.One(row, err, r.dbe, mapWebhookEndpoint)
 }
@@ -61,4 +64,11 @@ func (r *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.WebhookEndpoi
 func (r *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.WebhookEndpoint, error) {
 	rows, err := r.db(ctx).ListWebhookEndpointsByWallet(ctx, walletID)
 	return database.Many(rows, err, r.dbe, mapWebhookEndpoint)
+}
+
+func (r *Repo) Update(ctx context.Context, toUpdate models.WebhookEndpoint) (*models.WebhookEndpoint, error) {
+	row, err := r.db(ctx).UpdateWebhookEndpoint(ctx, sqlc.UpdateWebhookEndpointParams{
+		ID: toUpdate.ID, Name: toUpdate.Name, Url: toUpdate.URL, Secret: toUpdate.Secret, Paused: toUpdate.Paused, EventTypes: toUpdate.EventTypes,
+	})
+	return database.One(row, err, r.dbe, mapWebhookEndpoint)
 }

@@ -3,6 +3,7 @@ package webhook_deliveries
 import (
 	"context"
 	"payssage/internal/authz"
+	"payssage/internal/events"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
@@ -14,6 +15,7 @@ type Deps struct {
 	Wallets    ports.WalletRepo
 	Orgs       ports.OrganizationRepo
 	Authz      *authz.Service
+	Events     *events.Emitter
 }
 
 type Operations struct{ Deps }
@@ -49,4 +51,27 @@ func (o *Operations) ListWebhookDeliveries(ctx context.Context, endpointID uuid.
 	}
 
 	return o.Deliveries.ListByEndpoint(ctx, endpointID)
+}
+
+// ResendWebhookDelivery sends an event to its endpoint again, delivered before
+// or not. It carries the same event_id, so the app can tell.
+func (o *Operations) ResendWebhookDelivery(ctx context.Context, deliveryID uuid.UUID) (*models.WebhookDelivery, error) {
+	delivery, err := o.Deliveries.GetByID(ctx, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	endpoint, err := o.Endpoints.GetByID(ctx, delivery.EndpointID)
+	if err != nil {
+		return nil, err
+	}
+	_, err = o.Authz.Wallet(ctx, endpoint.WalletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	reset, err := o.Deliveries.Reset(ctx, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	o.Events.Send(ctx, events.Waiting([]models.WebhookDelivery{*reset}))
+	return reset, nil
 }

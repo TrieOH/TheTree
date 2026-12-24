@@ -56,6 +56,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/WebhookDelivery'
 
+  /webhooks/deliveries/{delivery_id}/resend:
+    post:
+      tags: [webhooks]
+      operationId: resendWebhookDelivery
+      summary: Send a delivery again
+      description: |
+        Sends the event to its endpoint again, delivered before or not, with
+        the same `event_id`. The actor must own the wallet or be an admin
+        of its organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: delivery_id
+          in: path
+          required: true
+          description: Webhook delivery ID.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The delivery, pending again
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDelivery'
+
 components:
   schemas:
     WebhookDeliveryStatus:

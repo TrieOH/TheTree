@@ -58,3 +58,18 @@ WHERE status = 'pending'
   AND created_at < sqlc.arg(created_before)::timestamptz
 ORDER BY created_at
 LIMIT sqlc.arg(max_rows)::int;
+
+-- name: ListWaitingWebhookDeliveries :many
+-- What an endpoint missed while it was paused.
+SELECT *
+FROM webhook_deliveries
+WHERE endpoint_id = @endpoint_id
+  AND status = 'pending'
+  AND attempts = 0
+ORDER BY created_at;
+
+-- name: ResetWebhookDelivery :one
+UPDATE webhook_deliveries
+SET status = 'pending', attempts = 0, updated_at = NOW()
+WHERE id = @id
+RETURNING *;
