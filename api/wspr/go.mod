@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/MintzyG/problematic v1.1.0
-	github.com/TrieOH/ts/kit v0.8.0
+	github.com/TrieOH/ts/kit v0.8.1
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
