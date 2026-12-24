@@ -1,0 +1,80 @@
+# Backups
+
+- **Order:** 3
+- **Group:** Operations
+- **Summary:** The daily encrypted copy of Payssage's database: how to turn it on, practice it, and restore one.
+
+Neon can take the database back to any moment of the last 6 hours. For anything older, or if Neon itself is the problem, there is a copy per day, kept for 30 days in Cloudflare R2.
+
+A GitHub workflow makes it every night at 02:40, Brasilia time. The copy is encrypted before it leaves the runner. GitHub only has the key that locks it. The key that opens it stays with us.
+
+## Turn it on
+
+You do this once.
+
+1. Make the two keys, on your own computer:
+
+   ```sh
+   age-keygen -o payssage-backup.key
+   ```
+
+   It prints the public key, which starts with `age1`. Save the file in our password manager, together with Payssage's `ENCRYPTION_KEY`, and delete it from your computer. **Without that file, no copy can be opened.** Without `ENCRYPTION_KEY`, a restored database works, but every seller has to connect again.
+
+2. Make the bucket, and have it delete copies after 30 days:
+
+   ```sh
+   bunx wrangler r2 bucket create payssage-backups
+   bunx wrangler r2 bucket lifecycle add payssage-backups old-copies payssage/ --expire-days 30
+   ```
+
+3. In Cloudflare, under R2, make an API token that can write to this bucket only.
+
+4. In Neon, make a role that can only read Payssage's database. Copy its connection string with pooling turned **off**: the copy needs one connection that stays the same.
+
+5. In GitHub, under Settings, then Secrets and variables, then Actions, add:
+
+   | Kind | Name | Value |
+   | --- | --- | --- |
+   | Secret | `PAYSSAGE_BACKUP_DATABASE_URL` | The connection string from step 4 |
+   | Secret | `PAYSSAGE_BACKUP_R2_KEY_ID` | The token's access key ID |
+   | Secret | `PAYSSAGE_BACKUP_R2_SECRET` | The token's secret access key |
+   | Variable | `PAYSSAGE_BACKUP_PUBLIC_KEY` | The public key from step 1 |
+   | Variable | `PAYSSAGE_BACKUP_BUCKET` | `payssage-backups`. This one turns the backup on |
+
+6. Run the workflow **Payssage backup** by hand once, and check that a file is in the bucket.
+
+GitHub emails you when a scheduled run fails.
+
+## Practice
+
+Do this once after turning it on, and again every few months. You need `docker` and `age`.
+
+To practice with a database on your computer, this copies it, restores it into a throwaway Postgres, and checks that every table has the same rows:
+
+```sh
+DATABASE_URL=postgres://... tools/payssage-backup.sh practice
+```
+
+To practice with a real copy, follow the next section with an empty database on your computer.
+
+## Restore one
+
+1. Download the copy you want from the bucket. The file's name is its date and time, in UTC.
+2. Get the key file from the password manager.
+3. Make a new, empty database. In Neon, make a new one next to the old one, and leave the old one as it is until you're sure.
+4. Restore into it:
+
+   ```sh
+   DATABASE_URL=postgres://... tools/payssage-backup.sh restore 2026-12-23-0540.dump.age payssage-backup.key
+   ```
+
+   It stops if the database already has tables, and it restores everything or nothing.
+
+5. Point Payssage at the new database, with the `PAYSSAGE_POSTGRES_*` secrets.
+6. Delete the key file from your computer.
+
+Payments made after the copy aren't in it. For those days, compare with the provider's own site.
+
+## What stays in the copies
+
+When a wallet is erased, it's still in the copies made before. The last of those is gone 30 days later.
