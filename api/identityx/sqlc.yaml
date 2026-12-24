@@ -38,10 +38,13 @@ overrides:
       - { column: "legal_documents.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
       - { column: "legal_notices.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }
       - { column: "legal_notice_recipients.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }
+      - { column: "listed_projects.verified_domain", go_type: { type: "string", pointer: true } }
       - { column: "notifications.category", go_type: { import: "IdentityX/models", type: "NotificationCategory" } }
       - { column: "oauth_login_states.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
       - { column: "org_members.role", go_type: { import: "IdentityX/models", type: "OrganizationRole" } }
+      - { column: "ownership_transfers.status", go_type: { import: "IdentityX/models", type: "TransferStatus" } }
       - { column: "platform_roles.role", go_type: { import: "IdentityX/models", type: "PlatformRole" } }
+      - { column: "project_legal_identities.tax_id_type", go_type: { import: "IdentityX/internal/taxid", type: "Type" } }
       - { column: "project_members.role", go_type: { import: "IdentityX/models", type: "ProjectRole" } }
       - { column: "project_oauth_providers.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
       - { column: "project_profile_schemas.scope", go_type: { import: "IdentityX/models", type: "ProfileSchemaScope" } }

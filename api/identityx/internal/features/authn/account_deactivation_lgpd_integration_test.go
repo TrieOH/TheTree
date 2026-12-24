@@ -21,6 +21,7 @@ import (
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -94,10 +95,10 @@ func newLGPDFixture(t *testing.T) *lgpdFixture {
 			Authz: w.Authz, Audit: w.Audit,
 		}),
 		orgOps: organizations.New(organizations.Deps{
-			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
+			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 		projOps: projects.New(projects.Deps{
-			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx,
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, Legal: testops.Legal(w), Transfers: testops.Transfers(w, testops.Legal(w)),
 		}),
 	}
 }

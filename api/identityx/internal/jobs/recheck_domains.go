@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"IdentityX/internal/audit"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
@@ -67,7 +69,7 @@ func (d Deps) recheckDomain(ctx context.Context, clock func() time.Time, p *mode
 }
 
 func (d Deps) unverify(ctx context.Context, p *models.Project) error {
-	return d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err := d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		err := d.DB.UnverifyProjectDomain(ctx, p.ID)
 		if err != nil {
 			return err
@@ -78,4 +80,15 @@ func (d Deps) unverify(ctx context.Context, p *models.Project) error {
 			Before: audit.Fields{"domain": p.Domain},
 		})
 	})
+	if err != nil {
+		return err
+	}
+	// The directory never shows an unverified domain. A job has no response
+	// to carry the purge.
+	err = d.Jobs.Enqueue(ctx, libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.Directory}}))
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "could not purge the directory after a domain lost its verification",
+			slog.String("project_id", p.ID.String()), telemetry.Err(err))
+	}
+	return nil
 }

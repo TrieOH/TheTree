@@ -5,6 +5,7 @@ import (
 	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/handles"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
@@ -26,7 +27,9 @@ type Deps struct {
 	Schemas *profileschemas.Store
 	Authz   *authz.Service
 	Audit   *audit.Log
-	Tx      database.TxRunner
+	// Transfers hands the organization to another owner.
+	Transfers *transfers.Operations
+	Tx        database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -382,7 +385,9 @@ func (o *Operations) LeaveOrganization(ctx context.Context, caller *models.Ident
 	return o.removeMember(ctx, models.AuditOrganizationMemberLeft, member)
 }
 
-func (o *Operations) TransferOrganizationOwnership(ctx context.Context, caller *models.Identity, in models.TransferOrganizationOwnershipInput) (*models.Organization, error) {
+// TransferOrganizationOwnership hands the organization over, or offers it to
+// its new owner when they have the project agreement to accept.
+func (o *Operations) TransferOrganizationOwnership(ctx context.Context, caller *models.Identity, in models.TransferOrganizationOwnershipInput) (*models.TransferredOrganization, error) {
 	org, err := o.requirePrimaryOwner(ctx, caller, in.OrganizationID)
 	if err != nil {
 		return nil, err
@@ -395,29 +400,7 @@ func (o *Operations) TransferOrganizationOwnership(ctx context.Context, caller *
 		return nil, err
 	}
 
-	var updated *models.Organization
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.DB.TransferOrganizationOwnership(ctx, sqlc.TransferOrganizationOwnershipParams{OwnerID: in.NewOwnerID, ID: in.OrganizationID})
-		if err != nil {
-			return err
-		}
-		updated, err = o.DB.GetOrganizationByID(ctx, in.OrganizationID)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditOrganizationTransferred,
-			Target: &org.ID,
-			Before: audit.Fields{"owner_id": org.OwnerID},
-			After:  audit.Fields{"owner_id": in.NewOwnerID},
-		})
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID))
-	return updated, nil
+	return o.Transfers.StartOrganization(ctx, org, in.NewOwnerID)
 }
 
 func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Identity, organizationID uuid.UUID) error {
@@ -435,6 +418,10 @@ func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Iden
 			return errs.ErrOrgHasActiveProjects
 		}
 		err = o.DB.SoftDeleteOrganization(ctx, organizationID)
+		if err != nil {
+			return err
+		}
+		err = o.Transfers.CancelOf(ctx, nil, &organizationID)
 		if err != nil {
 			return err
 		}

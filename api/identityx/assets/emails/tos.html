@@ -51,11 +51,14 @@
                 sign in{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}}, read the new version and accept it before that date.
                 Nothing counts as accepting it for you.</p>
               <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">If you do not accept it in time:</strong>
-                from that date {{if .ProjectName}}{{.ProjectName}}{{else}}the service{{end}} may block your account until you do.
-                While it is blocked you can still read the document, download a copy of your data and delete your account.</p>
+                {{if .ProjectAgreement}}from that date nobody can sign in to your projects until you do.
+                Your own account keeps working, and the people who use your projects can still download their data and delete their accounts.
+                {{else}}from that date {{if .ProjectName}}{{.ProjectName}}{{else}}the service{{end}} may block your account until you do.
+                While it is blocked you can still read the document, download a copy of your data and delete your account.{{end}}</p>
               <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;"><strong class="email-foreground" style="color:#171f2d;">If you do not agree:</strong>
-                you can download a copy of your data and delete your account at any time, in your account
-                settings{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}} or by replying to this email.</p>
+                {{if .ProjectAgreement}}you can delete your projects or transfer them to somebody else at any time.
+                {{else}}you can download a copy of your data and delete your account at any time, in your account
+                settings{{if .ProjectDomain}} at {{.ProjectDomain}}{{end}} or by replying to this email.{{end}}</p>
               <p class="email-copy" style="margin:0 0 16px; color:#343f51; font-size:15px; line-height:24px;">The full text follows below.</p>
               <div class="email-rule" style="border-top:1px solid #dce0e6; margin-bottom:16px;"></div>
               <div class="email-copy email-watermark" style="background-image:url('https://identityx.com.br/email-watermark.png'); background-repeat:no-repeat; background-position:right center; background-size:86px auto; min-height:82px; color:#343f51; font-size:15px; line-height:24px; overflow-wrap:anywhere; word-wrap:break-word;">{{.TosContent}}</div>
@@ -63,7 +66,7 @@
           </tr>
           <tr>
             <td align="left" class="email-muted" style="padding:16px 0 0; color:#505c70; font-size:13px; line-height:20px;">
-              You are receiving this notice because you have an account with
+              You are receiving this notice because you {{if .ProjectAgreement}}own a project on{{else}}have an account with{{end}}
                 {{if .ProjectName}}{{.ProjectName}}{{else}}us{{end}} ({{.Email}}).
             </td>
           </tr>

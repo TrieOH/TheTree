@@ -56,6 +56,10 @@ paths:
         whether a password still has to be set. A state started by
         `/auth/identities/{provider}/connect` (a link flow) is refused here
         as a state mismatch.
+
+        While the project's owner is late in accepting the project agreement,
+        this answers 403 project-agreement-overdue, as a login does, and
+        creates no account.
       security: []
       parameters:
         - name: provider
@@ -79,7 +83,7 @@ paths:
             is consumed by this callback.
           schema:
             type: string
-      x-problems: [invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
+      x-problems: [project-agreement-overdue, invalid-credentials, missing-oauth-code, missing-oauth-state, oauth-state-expired, oauth-state-mismatch, oauth-state-not-found, provider-not-configured, provider-removed, unsupported-provider, oauth-code-exchange, oauth-empty-token, oauth-github-email, oauth-incomplete-userinfo, oauth-userinfo, provider-disabled, not-found, email-taken-for-scope, external-identity-taken, provider-already-linked, already-blacklisted, legal-already-accepted]
       responses:
         '201':
           description: Social login concluded; token pair issued

@@ -7,6 +7,7 @@ import (
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/clientinfo"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/setup"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
@@ -39,11 +40,14 @@ type EmailSender interface {
 }
 
 type Deps struct {
-	DB                *sqlc.DB
-	Tokens            *tokens.Manager
-	ActionTokens      *tokens.ActionTokenManager
-	EmailSender       EmailSender
-	Legal             *legal_documents.Operations
+	DB           *sqlc.DB
+	Tokens       *tokens.Manager
+	ActionTokens *tokens.ActionTokenManager
+	EmailSender  EmailSender
+	Legal        *legal_documents.Operations
+	// Gate refuses sign-ins and sign-ups to a closed project. Nil lets
+	// everybody through.
+	Gate              *sessiongate.Gate
 	Invitations       accounts.InvitationBackfiller
 	SetupState        *setup.State
 	Audit             *audit.Log
@@ -284,6 +288,14 @@ func (o *Operations) passwordLogin(ctx context.Context, actor *models.Actor, in 
 	}
 	if accounts.Gone(actor) {
 		return nil, errs.ErrInvalidCredentials
+	}
+	if actor.DeactivatedAt != nil && time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+		return nil, errs.ErrInvalidCredentials
+	}
+	// Before the login brings a deactivated account back.
+	err = o.Gate.CheckSession(ctx, actor)
+	if err != nil {
+		return nil, err
 	}
 	if actor.DeactivatedAt != nil {
 		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
@@ -588,7 +600,7 @@ func (o *Operations) PostDeactivate(ctx context.Context, caller *models.Identity
 		return err
 	}
 
-	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 	event := audit.ByUser(models.AuditUserDeactivated, actor)
 	event.After = audit.Fields{"paused_projects": len(ownedProjects)}
 	o.Audit.Observe(ctx, event)
@@ -752,6 +764,10 @@ func (o *Operations) PostRegister(ctx context.Context, in models.IDXRegisterInpu
 		if err != nil {
 			return err
 		}
+	}
+	err = o.Gate.CheckSignUp(ctx, in.ProjectID)
+	if err != nil {
+		return err
 	}
 
 	docs, err := o.Legal.CheckTicks(ctx, in.ProjectID, nil, in.Documents)

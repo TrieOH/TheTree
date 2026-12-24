@@ -14,6 +14,7 @@ import (
 	"IdentityX/internal/domains"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
@@ -57,7 +58,8 @@ type Deps struct {
 	Audit        *audit.Log
 	Hasher       *keyedhash.Hasher
 	Legal        *legal_documents.Operations
-	// Jobs queues the rest of a legal notice, which goes out in batches.
+	// Jobs queues the rest of a legal notice, which goes out in batches, and
+	// purges the edge cache after a job changed something public.
 	Jobs libjobs.DelayedEnqueuer
 	// AppName and AppURL name the platform on its own documents\' notices.
 	AppName string
@@ -150,7 +152,8 @@ func (d Deps) cleanupActionTokens(ctx context.Context, _ none) error {
 }
 
 // cleanupInvitations expires pending invitations whose expires_at has passed
-// and resolves their linked in-app notifications as "expired".
+// and resolves their linked in-app notifications as "expired". The ownership
+// transfers nobody answered expire the same way.
 func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 	expired, err := d.DB.ExpirePendingInvitations(ctx)
 	if err != nil {
@@ -166,7 +169,7 @@ func (d Deps) cleanupInvitations(ctx context.Context, _ none) error {
 			return err
 		}
 	}
-	return nil
+	return transfers.ExpirePending(ctx, d.DB)
 }
 
 // cleanupAuditLog removes the audit entries past their retention: the only

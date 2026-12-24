@@ -6,11 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
@@ -21,7 +23,8 @@ type txt struct {
 }
 
 // recheck re-checks, at now, a project whose domain is verified and has been
-// failing since failedAt, and gives the project as it is afterwards.
+// failing since failedAt, and gives the project as it is afterwards. It fails
+// when the directory isn't purged exactly when the project loses its domain.
 func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *models.Project {
 	t.Helper()
 	w, ctx := testseed.New(t), context.Background()
@@ -38,7 +41,8 @@ func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *mode
 
 	dns := mock.Mock[domains.Resolver](mock.NewMockController(t))
 	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
-	err = Deps{DB: w.DB, Tx: w.Tx, Audit: w.Audit, DNS: dns}.recheckDomains(ctx, func() time.Time { return now })
+	purges := mock.Mock[libjobs.DelayedEnqueuer](mock.NewMockController(t))
+	err = Deps{DB: w.DB, Tx: w.Tx, Audit: w.Audit, DNS: dns, Jobs: purges}.recheckDomains(ctx, func() time.Time { return now })
 	if err != nil {
 		t.Fatalf("recheckDomains: %v", err)
 	}
@@ -46,6 +50,11 @@ func recheck(t *testing.T, failedAt *time.Time, answer txt, now time.Time) *mode
 	if err != nil {
 		t.Fatalf("read project: %v", err)
 	}
+	purged := mock.Verify(purges, mock.Never())
+	if after.DomainVerifiedAt == nil {
+		purged = mock.Verify(purges, mock.Once())
+	}
+	_ = purged.Enqueue(mock.AnyContext(), mock.Equal(libjobs.New(cachetags.PurgeJob, cachetags.PurgeArgs{Tags: []string{cachetags.Directory}})))
 	return after
 }
 

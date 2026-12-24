@@ -35,7 +35,7 @@ paths:
             example:
               email: admin@trieoh.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, password-queue-full]
+      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, password-queue-full, project-agreement-overdue]
       responses:
         '201':
           description: First account created; token pair issued
@@ -63,6 +63,9 @@ paths:
         acceptance yet, a missing or unticked document is let through;
         once it does, that answers 400 legal-acceptance-required. A tick for
         an older major is always refused with 409 legal-version-outdated.
+
+        A project whose owner is late in accepting the project agreement takes
+        no sign-ups: 403 project-agreement-overdue.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -78,7 +81,7 @@ paths:
               documents:
                 - { document: terms, version: "1.0", accepted: true }
                 - { document: privacy_policy, version: "1.2", accepted: true }
-      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full]
+      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full, project-agreement-overdue]
       responses:
         '201':
           description: User registered successfully
@@ -194,6 +197,12 @@ paths:
         token is an Ed25519-signed JWT; verify it against
         `/.well-known/jwks.json`.
 
+        While the project's owner is late in accepting the project agreement,
+        right credentials answer 403 project-agreement-overdue. The problem
+        carries a `data_access_token`, a bearer token that only opens
+        `GET /me/export` and `POST /auth/deactivate`, so people can still
+        take their data and leave.
+
         Failed logins are limited. After 10 on the same account from one
         IP address, that address gets one more try every 30 seconds. After
         20 on an account from any address, each login to it takes 2 seconds
@@ -216,7 +225,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, rate-limited, not-found, password-queue-full]
+      x-problems: [invalid-credentials, rate-limited, not-found, password-queue-full, project-agreement-overdue]
       responses:
         '200':
           description: Login succeeded; token pair issued
@@ -319,7 +328,7 @@ paths:
               documents:
                 - { document: terms, version: "1.0", accepted: true }
                 - { document: privacy_policy, version: "1.2", accepted: true }
-      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full]
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full, project-agreement-overdue]
       responses:
         '200':
           description: Password set; a fresh token pair issued
@@ -395,6 +404,9 @@ paths:
         personal projects, hides the actor's profile, and revokes all active
         sessions. Signing back in within 30 days automatically reactivates
         the account and its paused personal projects.
+
+        Besides an access token, it takes the `data_access_token` of a 403
+        project-agreement-overdue.
       security:
         - bearerAuth: []
       requestBody:
@@ -419,10 +431,14 @@ paths:
         Exchanges a refresh token (sent in the `Refresh-Token` header) for
         a fresh access/refresh token pair. Use when the access token is
         about to expire or has expired.
+
+        While the project's owner is late in accepting the project agreement,
+        this answers 403 project-agreement-overdue, as a login does. The
+        refresh token stays good for when they accept.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
-      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted]
+      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue]
       responses:
         '200':
           description: New token pair issued

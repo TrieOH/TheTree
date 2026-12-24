@@ -21,6 +21,7 @@ import (
 	"IdentityX/internal/keys"
 	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
@@ -59,9 +60,14 @@ func wire(w *testseed.World) *fixture {
 	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime: 168 * time.Hour, RefreshTTL: 7 * time.Hour, RotateInterval: time.Hour, Vault: testseed.Vault,
 	}, keys.WithTx(w.Tx))
+	legal := testops.Legal(w)
 	f.views = audit_log.New(audit_log.Deps{DB: w.DB, Authz: w.Authz})
-	f.orgs = organizations.New(organizations.Deps{DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
-	f.projects = projects.New(projects.Deps{Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx, DNS: f.dns})
+	f.orgs = organizations.New(organizations.Deps{
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Audit: w.Audit, Transfers: testops.Transfers(w, legal), Tx: w.Tx,
+	})
+	f.projects = projects.New(projects.Deps{
+		Keys: keysMgr, DB: w.DB, Authz: w.Authz, Audit: w.Audit, Legal: legal, Transfers: testops.Transfers(w, legal), Tx: w.Tx, DNS: f.dns,
+	})
 	f.apiKeys = api_keys.New(api_keys.Deps{HmacSecret: []byte("k"), DB: w.DB, Authz: w.Authz, Audit: w.Audit, Tx: w.Tx})
 	return f
 }

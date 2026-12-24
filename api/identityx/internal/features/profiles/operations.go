@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"lib/jsonschema"
+	"time"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -112,33 +113,52 @@ func (o *Operations) GetProfileByHandle(ctx context.Context, handle string, orga
 	return hp, nil
 }
 
-// ListPublicOrgProjects returns the public project DTOs for an organization
-// resolved by handle. Private organizations are only visible to authenticated
-// members (non-members receive 404) and are never edge-cached.
+// ListPublicOrgProjects returns the projects on the profile a handle names:
+// an organization's, or the ones a person chose to show. Private
+// organizations are only visible to their members and private profiles to
+// their owner; anyone else receives 404, and neither is edge-cached.
 func (o *Operations) ListPublicOrgProjects(ctx context.Context, handle string) ([]models.PublicProject, error) {
-	rows, err := o.DB.ListPublicOrgProjectsByHandle(ctx, sqlc.ListPublicOrgProjectsByHandleParams{Handle: &handle, CallerID: callerFromContext(ctx).ID})
+	callerID := callerFromContext(ctx).ID
+	rows, err := o.DB.ListPublicOrgProjectsByHandle(ctx, sqlc.ListPublicOrgProjectsByHandleParams{Handle: &handle, CallerID: callerID})
 	if err != nil {
 		return nil, err
 	}
 	// One row even for an organization with no projects, its project null.
 	if len(rows) == 0 {
+		return o.listShownProjects(ctx, handle, callerID)
+	}
+	projects := make([]models.PublicProject, 0, len(rows))
+	for _, r := range rows {
+		projects = appendPublicProject(projects, r.ProjectID, r.ProjectName, r.ProjectBrandSlug, r.ProjectLogoUrl, r.ProjectCreatedAt)
+	}
+	tag(ctx, rows[0].OrganizationVisibility, cachetags.Org(rows[0].OrganizationID), cachetags.ProfilesByHandle)
+	return projects, nil
+}
+
+// listShownProjects is ListPublicOrgProjects for a person's profile.
+func (o *Operations) listShownProjects(ctx context.Context, handle string, callerID *uuid.UUID) ([]models.PublicProject, error) {
+	rows, err := o.DB.ListProjectsShownByHandle(ctx, sqlc.ListProjectsShownByHandleParams{Handle: &handle, CallerID: callerID})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
 		return nil, &database.NotFoundError{Named: errs.ErrProfileNotFound}
 	}
 	projects := make([]models.PublicProject, 0, len(rows))
 	for _, r := range rows {
-		if r.ProjectID == nil {
-			continue
-		}
-		projects = append(projects, models.PublicProject{
-			ID:        *r.ProjectID,
-			Name:      *r.ProjectName,
-			BrandSlug: *r.ProjectBrandSlug,
-			LogoURL:   r.ProjectLogoUrl,
-			CreatedAt: *r.ProjectCreatedAt,
-		})
+		projects = appendPublicProject(projects, r.ProjectID, r.ProjectName, r.ProjectBrandSlug, r.ProjectLogoUrl, r.ProjectCreatedAt)
 	}
-	tag(ctx, rows[0].OrganizationVisibility, cachetags.Org(rows[0].OrganizationID), cachetags.ProfilesByHandle)
+	tag(ctx, rows[0].ProfileVisibility, cachetags.Profile(rows[0].ActorID), cachetags.ProfilesByHandle)
 	return projects, nil
+}
+
+// appendPublicProject adds the project of a joined row. A profile without
+// projects is one row with none.
+func appendPublicProject(items []models.PublicProject, id *uuid.UUID, name, brandSlug, logoURL *string, createdAt *time.Time) []models.PublicProject {
+	if id == nil {
+		return items
+	}
+	return append(items, models.PublicProject{ID: *id, Name: *name, BrandSlug: *brandSlug, LogoURL: logoURL, CreatedAt: *createdAt})
 }
 
 // CheckHandleAvailability reports whether handle is valid, not reserved, and

@@ -26,11 +26,13 @@ import (
 	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
 	"IdentityX/internal/features/projects"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keyedhash"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/profileschemas"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"lib/crypto"
@@ -114,12 +116,13 @@ func Build(cfg config.Config) backend.BuildFunc {
 			return fmt.Errorf("ensure crypto keys: %w", err)
 		}
 
+		gate := sessiongate.New(legalOps, actionTokens)
 		tokensMgr := tokens.NewManager(db, tokens.Config{
 			Issuer:     cfg.Issuer,
 			AccessTTL:  cfg.AccessTokenLifetime,
 			RefreshTTL: cfg.RefreshTokenLifetime,
 			Vault:      vault,
-		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps))
+		}, tokens.WithTx(d.Tx), tokens.WithKeys(keysMgr), tokens.WithLegalDeadlines(legalOps), tokens.WithSessionGate(gate))
 		tokensMgrRef.Store(tokensMgr)
 
 		// Setup is complete once any actor exists.
@@ -137,12 +140,15 @@ func Build(cfg config.Config) backend.BuildFunc {
 		invitationsOps := invitations.New(invitations.Deps{
 			DB: db, Authz: authzSvc, Audit: auditLog, Jobs: d.Jobs, Tx: d.Tx, AppURL: cfg.AppURL, AppName: cfg.AppName,
 		})
+		transfersOps := transfers.New(transfers.Deps{
+			DB: db, Legal: legalOps, Authz: authzSvc, Audit: auditLog, Tx: d.Tx,
+		})
 		ops := operations{
 			actors:   actors.New(actors.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
 			apiKeys:  api_keys.New(api_keys.Deps{HmacSecret: []byte(cfg.HmacSecret), DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx}),
 			auditLog: audit_log.New(audit_log.Deps{DB: db, Authz: authzSvc}),
 			authn: authn.New(authn.Deps{
-				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Invitations: invitationsOps,
+				DB: db, Tokens: tokensMgr, ActionTokens: actionTokens, EmailSender: sender, Legal: legalOps, Gate: gate, Invitations: invitationsOps,
 				SetupState: setupState, Audit: auditLog, Tx: d.Tx, DisableLoginLimit: cfg.DisableRateLimit,
 			}),
 			emailTemplates: email_templates.New(email_templates.Deps{DB: db, Authz: authzSvc, Audit: auditLog}),
@@ -150,21 +156,18 @@ func Build(cfg config.Config) backend.BuildFunc {
 			legalDocuments: legalOps,
 			notifications:  notifications.New(notifications.Deps{DB: db}),
 			oauthProviders: oauth_providers.New(oauth_providers.Deps{
-				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Invitations: invitationsOps, Audit: auditLog,
+				DB: db, Authz: authzSvc, Tokens: tokensMgr, Legal: legalOps, Gate: gate, Invitations: invitationsOps, Audit: auditLog,
 				Client: resty.New().SetTimeout(15 * time.Second), Tx: d.Tx, Vault: vault,
-				Meta: oauth.NewRegistry(map[string]string{
-					"google": cfg.GoogleRedirectURI,
-					"github": cfg.GithubRedirectURI,
-				}),
-				PlatformCreds: map[string]oauth.Credentials{
-					"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
-					"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
-				},
+				Meta:          oauth.NewRegistry(map[string]string{"google": cfg.GoogleRedirectURI, "github": cfg.GithubRedirectURI}),
+				PlatformCreds: platformCredentials(cfg),
 			}),
-			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Tx: d.Tx}),
+			organizations:  organizations.New(organizations.Deps{DB: db, Schemas: schemas, Authz: authzSvc, Audit: auditLog, Transfers: transfersOps, Tx: d.Tx}),
 			profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: authzSvc, Audit: auditLog}),
 			profiles:       profiles.New(profiles.Deps{DB: db, Schemas: schemas, Authz: authzSvc}),
-			projects:       projects.New(projects.Deps{Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Tx: d.Tx, DNS: dns}),
+			projects: projects.New(projects.Deps{
+				Keys: keysMgr, DB: db, Authz: authzSvc, Audit: auditLog, Legal: legalOps, Transfers: transfersOps, Vault: vault, Tx: d.Tx, DNS: dns,
+			}),
+			transfers: transfersOps,
 		}
 		err = requireAudit(ops)
 		if err != nil {
@@ -191,8 +194,22 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
+		// After the guards: the data access token gets its own way in to the two
+		// routes that take it, past them.
+		err = acceptDataAccess(chains, dataAccessOpener(actionTokens, tokensMgr, db))
+		if err != nil {
+			return err
+		}
 		openapi.Mount(r.With(clientinfo.Middleware), serverFrom(ops), chains)
 		return nil
+	}
+}
+
+// platformCredentials are IdentityX's own OAuth logins.
+func platformCredentials(cfg config.Config) map[string]oauth.Credentials {
+	return map[string]oauth.Credentials{
+		"google": {ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret},
+		"github": {ClientID: cfg.GithubClientID, ClientSecret: cfg.GithubClientSecret},
 	}
 }
 

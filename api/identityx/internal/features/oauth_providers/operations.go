@@ -7,6 +7,7 @@ import (
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/legal_documents"
+	"IdentityX/internal/sessiongate"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
@@ -32,10 +33,13 @@ import (
 )
 
 type Deps struct {
-	DB            *sqlc.DB
-	Authz         *authz.Service
-	Tokens        *tokens.Manager
-	Legal         *legal_documents.Operations
+	DB     *sqlc.DB
+	Authz  *authz.Service
+	Tokens *tokens.Manager
+	Legal  *legal_documents.Operations
+	// Gate refuses sign-ins and sign-ups to a closed project. Nil lets
+	// everybody through.
+	Gate          *sessiongate.Gate
 	Invitations   accounts.InvitationBackfiller
 	Audit         *audit.Log
 	Client        *resty.Client
@@ -167,6 +171,10 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 			// nothing about the account that holds it.
 			return existing, nil, errs.ErrEmailTakenForScope
 		}
+		err = o.Gate.CheckSession(ctx, existing)
+		if err != nil {
+			return existing, nil, err
+		}
 		endedSessions, err := o.linkToExistingAccount(ctx, existing, fetched)
 		if err != nil {
 			return existing, nil, err
@@ -179,6 +187,10 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 		return existing, out, err
 	}
 
+	err = o.Gate.CheckSignUp(ctx, loginState.ProjectID)
+	if err != nil {
+		return nil, nil, err
+	}
 	actor, err = o.signUp(ctx, fetched, loginState.ProjectID)
 	if err != nil {
 		return nil, nil, err
@@ -647,6 +659,11 @@ func (o *Operations) signInExisting(ctx context.Context, account *providerAccoun
 	}
 	if accounts.Gone(actor) {
 		return nil, errs.ErrInvalidCredentials
+	}
+	// Before the sign-in brings a deactivated account back.
+	err = o.Gate.CheckSession(ctx, actor)
+	if err != nil {
+		return nil, err
 	}
 	if actor.DeactivatedAt == nil {
 		err = o.updateTokens(ctx, account, projectID)

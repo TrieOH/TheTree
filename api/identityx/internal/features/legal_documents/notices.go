@@ -50,13 +50,21 @@ func emailed(doc *models.LegalDocument) bool {
 
 // announce tells every active person of the scope about a major, in the
 // transaction that publishes it, and returns how many they are. A nil
-// project is the platform.
+// project is the platform. The project agreement is for the owners of
+// projects only.
 func (o *Operations) announce(ctx context.Context, doc *models.LegalDocument, project *models.Project, publisher *uuid.UUID) (int, error) {
 	n, err := notification(models.NotificationLegalPublished, models.NotificationCategoryAction, doc, project, nil)
 	if err != nil {
 		return 0, err
 	}
-	reached, err := o.notifyScope(ctx, doc.ProjectID, n)
+	var reached int
+	if doc.Kind == models.LegalProjectAgreement {
+		// Only owners it isn't accepted for already: the migration accepted
+		// the first major for the projects that were here before it.
+		reached, err = o.notifyProjectOwners(ctx, &doc.Version.Major, n)
+	} else {
+		reached, err = o.notifyScope(ctx, doc.ProjectID, n)
+	}
 	if err != nil || !emailed(doc) {
 		return reached, err
 	}
@@ -81,6 +89,10 @@ func (o *Operations) announceWithdrawal(ctx context.Context, doc *models.LegalDo
 	if err != nil {
 		return err
 	}
+	if doc.Kind == models.LegalProjectAgreement {
+		_, err = o.notifyProjectOwners(ctx, nil, n)
+		return err
+	}
 	_, err = o.notifyScope(ctx, doc.ProjectID, n)
 	return err
 }
@@ -90,6 +102,15 @@ func (o *Operations) announceWithdrawal(ctx context.Context, doc *models.LegalDo
 func (o *Operations) notifyScope(ctx context.Context, projectID *uuid.UUID, n models.Notification) (int, error) {
 	reached, err := o.DB.NotifyActiveHumans(ctx, sqlc.NotifyActiveHumansParams{
 		ProjectID: projectID, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
+	})
+	return int(reached), err
+}
+
+// notifyProjectOwners is notifyScope for the owners of active projects. With
+// belowMajor, only those with a project that major isn't accepted for.
+func (o *Operations) notifyProjectOwners(ctx context.Context, belowMajor *int, n models.Notification) (int, error) {
+	reached, err := o.DB.NotifyProjectOwners(ctx, sqlc.NotifyProjectOwnersParams{
+		BelowMajor: belowMajor, Kind: n.Kind, Category: string(n.Category), Payload: n.Payload, ReferenceID: *n.ReferenceID,
 	})
 	return int(reached), err
 }

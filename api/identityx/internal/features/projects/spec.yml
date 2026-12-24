@@ -42,6 +42,24 @@ paths:
         actor. With `organization_id`, creates it inside that
         organization instead: the organization's owner owns it, and the
         actor must be an admin or owner of the organization.
+
+        Once the platform requires it (the same switch as for the legal
+        documents of a sign-up), a project needs `support_email`,
+        `legal_name` and `tax_id` (400 project-details-required names what's
+        missing), and an owner who accepted the current project agreement:
+
+        - Show `GET /legal-documents/project_agreement` with a checkbox, and
+          send the version shown as `agreement_version`. An owner who accepted
+          the current major before doesn't need to again.
+        - Only the owner can accept for the project. When an organization's
+          admin creates it and the organization's owner hasn't accepted, this
+          answers 409 owner-agreement-required.
+
+        Until then all of them are optional, and what is sent is checked and
+        kept either way.
+
+        The name, description, logo and verified domain of a project are
+        public, in `/directory/projects`.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -54,8 +72,11 @@ paths:
             example:
               name: My Project
               domain: my-project.example.com
-              brand_slug: my-project
-      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken]
+              brand_slug: myproject
+              description: What it does, in a sentence.
+              support_email: help@my-project.example.com
+              agreement_version: "1.0"
+      x-problems: [insufficient-role, not-found, invalid-domain, domain-taken, human-only, project-details-required, legal-acceptance-required, legal-version-outdated, legal-already-accepted, owner-agreement-required]
       responses:
         '201':
           description: Project created
@@ -92,8 +113,10 @@ paths:
       x-scope: platform-only
       summary: Update a project
       description: |
-        Updates a project's name or logo URL. Requires an admin or owner of
-        the project (directly or through its organization).
+        Updates the fields that are sent. Requires an admin or owner of the
+        project (directly or through its organization). `show_on_profile` is
+        the owner's own choice: only they can change it, signed in, and only
+        for a personal project.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -105,7 +128,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateProjectRequest'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, human-only]
       responses:
         '200':
           description: Updated project
@@ -120,14 +143,15 @@ paths:
       summary: Delete a project
       description: |
         Permanently soft-deletes a project. Requires the project's primary
-        owner. Revokes pending project invitations and releases any verified
-        domain.
+        owner. Revokes pending project invitations, cancels a pending
+        transfer, releases any verified domain, and deletes the legal name
+        and tax id.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      x-problems: [insufficient-role, not-found, domain-taken, invitation-already-pending]
+      x-problems: [insufficient-role, not-found, domain-taken, invitation-already-pending, transfer-already-pending]
       responses:
         '204':
           description: Project deleted
@@ -165,6 +189,16 @@ paths:
         one of `target_organization_id` or `target_actor_id` must be
         provided. Requires the project's primary owner (and admin+ in the
         target organization when moving into an organization).
+
+        When the project gets another owner, they have to accept the project
+        agreement first, once the platform requires it and one is published.
+        Then nothing moves yet: the answer is the project as it is, with the
+        `pending_transfer`, and the new owner has 7 days to accept at
+        `POST /transfers/{transfer_id}:accept`. Moving a project between
+        one's own account and organizations is always immediate.
+
+        A new owner starts without the last one's tax id and legal name, and
+        with `show_on_profile` off.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -176,14 +210,124 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TransferProjectRequest'
-      x-problems: [invalid-transfer-target, cannot-transfer-to-self, insufficient-role, not-found]
+      x-problems: [invalid-transfer-target, cannot-transfer-to-self, transfer-already-pending, insufficient-role, not-found]
       responses:
         '200':
-          description: Project transferred
+          description: Project transferred, or offered to its new owner
           content:
             application/json:
               schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+                $ref: '#/components/schemas/TransferredProject'
+
+  /projects/{project_id}/legal-identity:
+    get:
+      tags: [projects]
+      operationId: getProjectLegalIdentity
+      x-scope: platform-only
+      summary: Get who answers for a project
+      description: |
+        The legal name and tax id (CPF or CNPJ) behind the project. Only the
+        project's owner sees them, signed in, and the tax id comes masked. For
+        an organization's project, that is the organization's owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, human-only, not-found]
+      responses:
+        '200':
+          description: The legal identity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectLegalIdentity'
+    put:
+      tags: [projects]
+      operationId: setProjectLegalIdentity
+      x-scope: platform-only
+      summary: Set who answers for a project
+      description: |
+        Replaces the legal name and tax id. The tax id is stored encrypted,
+        and only ever shown masked. Only the project's owner may, signed in.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetProjectLegalIdentityRequest'
+      x-problems: [insufficient-role, human-only, not-found]
+      responses:
+        '200':
+          description: The legal identity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectLegalIdentity'
+
+  /directory/projects:
+    get:
+      tags: [directory]
+      operationId: listListedProjects
+      x-cache: shared
+      summary: Browse the projects that use IdentityX
+      description: |
+        Every active project, newest first, with only what is public of it.
+        An unverified domain isn't shown, and isn't searched either.
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Text to look for in the name, description and verified domain.
+          schema:
+            type: string
+            maxLength: 100
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: limit
+          in: query
+          required: false
+          description: Projects per page (default 20, max 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of projects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListedProjectList'
+
+  /directory/projects/{project_id}:
+    get:
+      tags: [directory]
+      operationId: getListedProject
+      x-cache: shared
+      summary: Get a project's public page
+      description: |
+        What `/directory/projects` shows of one project, with where to read
+        its terms and privacy policy.
+      security: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: The project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListedProjectPage'
 
   /projects/{project_id}/members:
     get:
@@ -384,6 +528,27 @@ components:
         logo_url:
           type: [ string, "null" ]
           description: Optional project logo URL.
+        description:
+          type: [ string, "null" ]
+          maxLength: 500
+          description: What the project is. It's public.
+        support_email:
+          type: [ string, "null" ]
+          description: Where the project's users can write to.
+        legal_name:
+          type: [ string, "null" ]
+          maxLength: 200
+          description: The person or company that answers for the project. Goes with `tax_id`.
+        tax_id:
+          type: [ string, "null" ]
+          description: |
+            Their CPF or CNPJ, with or without punctuation. It's stored
+            encrypted, and only the owner sees it, masked.
+        agreement_version:
+          type: [ string, "null" ]
+          description: |
+            The version of the project agreement whose box the caller ticked,
+            like `1.0`. Never send it without a tick.
 
     UpdateProjectRequest:
       type: object
@@ -396,6 +561,16 @@ components:
           minLength: 3
         logo_url:
           type: [ string, "null" ]
+        description:
+          type: [ string, "null" ]
+          maxLength: 500
+          description: What the project is, in public. An empty text clears it.
+        support_email:
+          type: [ string, "null" ]
+          description: Where the project's users can write to.
+        show_on_profile:
+          type: [ boolean, "null" ]
+          description: Whether a personal project is on its owner's public profile.
 
     RemoveProjectMemberRequest:
       type: object
@@ -427,6 +602,128 @@ components:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
         target_actor_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+
+    TransferredProject:
+      x-go-type: models.TransferredProject
+      x-go-type-import:
+        path: IdentityX/models
+      description: The project as it is now, and the transfer that waits for its new owner.
+      allOf:
+        - $ref: '../../../api-spec.yml#/components/schemas/Project'
+        - type: object
+          required: [pending_transfer]
+          properties:
+            pending_transfer:
+              oneOf:
+                - $ref: '../transfers/spec.yml#/components/schemas/OwnershipTransfer'
+                - type: 'null'
+              description: Null when the transfer is done.
+
+    SetProjectLegalIdentityRequest:
+      type: object
+      required: [legal_name, tax_id]
+      properties:
+        legal_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        tax_id:
+          type: string
+          description: A CPF or CNPJ, with or without punctuation.
+      description: Request body for setting who answers for a project.
+
+    ProjectLegalIdentity:
+      x-go-type: models.ProjectLegalIdentity
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [legal_name, tax_id_type, tax_id, updated_at]
+      properties:
+        legal_name:
+          type: string
+        tax_id_type:
+          type: string
+          enum: [cpf, cnpj]
+        tax_id:
+          type: string
+          description: Always masked, like `**.***.***/0001-81`.
+        updated_at:
+          type: string
+          format: date-time
+      description: Who answers for a project.
+
+    ListedProject:
+      x-go-type: models.ListedProject
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [id, name, description, logo_url, domain, verified]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+        description:
+          type: string
+          description: Empty when the project has none.
+        logo_url:
+          type: [ string, "null" ]
+        domain:
+          type: [ string, "null" ]
+          description: The verified domain, null without one.
+        verified:
+          type: boolean
+          description: Whether the project itself is verified. None is yet.
+      description: All that is public of a project.
+
+    ListedProjectPage:
+      x-go-type: models.ListedProjectPage
+      x-go-type-import:
+        path: IdentityX/models
+      description: A project's public page.
+      allOf:
+        - $ref: '#/components/schemas/ListedProject'
+        - type: object
+          required: [terms_path, privacy_policy_path]
+          properties:
+            terms_path:
+              type: [ string, "null" ]
+              description: Where this API has the project's terms of service, null when none was published.
+            privacy_policy_path:
+              type: [ string, "null" ]
+              description: Where this API has the project's privacy policy, null when none was published.
+
+    ListedProjectList:
+      x-go-type: models.ListedProjectList
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedProject'
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the next page. Null on the last one.
+      description: One page of the directory.
+
+    ProjectDetailsRequired:
+      x-problem:
+        slug: project-details-required
+        status: 400
+        title: Project Details Required
+        description: "A project needs a support email, a legal name and a tax id."
+        error: ProjectDetailsRequiredError
+        detail: 'a project needs these too: {fields}'
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          items: { type: string }
+          description: "The missing request fields, like `support_email` and `tax_id`."
 
     SetProjectDomainRequest:
       type: object

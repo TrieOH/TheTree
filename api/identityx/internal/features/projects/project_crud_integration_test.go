@@ -10,6 +10,7 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testops"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/crypto"
@@ -29,7 +30,7 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	ops := projects.New(projects.Deps{
-		DB:    w.DB,
+		Legal: testops.Legal(w), DB: w.DB, Transfers: testops.Transfers(w, testops.Legal(w)),
 		Keys:  keysMgr,
 		Authz: w.Authz, Audit: w.Audit,
 		Tx: w.Tx,

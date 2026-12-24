@@ -54,8 +54,14 @@ type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func checkKind(kind models.LegalDocumentKind) error {
-	if !slices.Contains(models.UserLegalDocuments, kind) {
+// checkKind refuses a document the scope doesn't have: only the platform has
+// a project agreement.
+func checkKind(kind models.LegalDocumentKind, projectID *uuid.UUID) error {
+	kinds := models.UserLegalDocuments
+	if projectID == nil {
+		kinds = models.PlatformLegalDocuments
+	}
+	if !slices.Contains(kinds, kind) {
 		return errs.ErrInvalidLegalDocumentKind
 	}
 	return nil
@@ -74,7 +80,7 @@ func (o *Operations) GetProjectLegalDocument(ctx context.Context, projectID uuid
 }
 
 func (o *Operations) current(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) (*models.LegalDocument, error) {
-	err := checkKind(kind)
+	err := checkKind(kind, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +103,7 @@ func (o *Operations) ListProjectLegalDocumentVersions(ctx context.Context, proje
 }
 
 func (o *Operations) versions(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID) ([]models.LegalDocumentVersion, error) {
-	err := checkKind(kind)
+	err := checkKind(kind, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +135,7 @@ func (o *Operations) version(ctx context.Context, kind models.LegalDocumentKind,
 }
 
 func (o *Operations) find(ctx context.Context, kind models.LegalDocumentKind, projectID *uuid.UUID, version string) (*models.LegalDocument, error) {
-	err := checkKind(kind)
+	err := checkKind(kind, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +210,7 @@ func (o *Operations) checkPublisher(ctx context.Context, projectID uuid.UUID, ki
 	if err != nil {
 		return err
 	}
-	err = checkKind(kind)
+	err = checkKind(kind, &projectID)
 	if err != nil {
 		return err
 	}

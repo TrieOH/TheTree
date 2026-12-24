@@ -50,10 +50,11 @@ func Reactivate(ctx context.Context, db *sqlc.DB, actor *models.Actor) error {
 	return db.ReactivatePersonalProjectsByOwner(ctx, &actor.ID)
 }
 
-// Reactivated shows the account's profile again.
+// Reactivated shows the account's profile again, and its personal projects in
+// the directory.
 func Reactivated(ctx context.Context, actor *models.Actor) {
 	actor.DeactivatedAt = nil
-	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle, cachetags.Directory)
 }
 
 // InvitationBackfiller notifies an account of the invitations sent to its

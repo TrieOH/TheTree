@@ -67,6 +67,11 @@ func ProfileSchema(projectID *uuid.UUID) string {
 // Org is one organization's public profile and public project list.
 func Org(orgID uuid.UUID) string { return "org:" + orgID.String() }
 
+// Directory is every page of the public directory of projects, a project's
+// own page included. One tag for all: projects change rarely, and a project
+// that appears, changes or goes can be on any page and in any search.
+const Directory = "directory"
+
 // LegalDocument is one legal document's current text and version list, for a
 // scope: a project's, or the platform's when projectID is nil.
 func LegalDocument(projectID *uuid.UUID, kind models.LegalDocumentKind) string {

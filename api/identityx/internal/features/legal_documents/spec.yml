@@ -14,6 +14,11 @@ paths:
         other authenticated route answers 403 legal-acceptance-overdue except
         accepting, introspect, refresh, logout, the data export and
         deactivating the account. This route stays open too.
+
+        Whoever owns a project also gets the `project_agreement`. It never
+        blocks their account and isn't part of `blocked`: past its deadline,
+        nobody can sign in to their projects until they accept it. Accepting
+        once covers every project they own.
       security:
         - bearerAuth: []
       x-problems: [human-only, not-found]
@@ -240,6 +245,31 @@ paths:
       responses:
         '204':
           description: Queued
+
+  /projects/{project_id}/agreement:
+    get:
+      tags: [projects]
+      operationId: getProjectAgreement
+      x-scope: platform-only
+      summary: Get where a project stands with the project agreement
+      description: |
+        Whether the project's owner (for an organization's project, the
+        organization's owner) accepted the current project agreement, and
+        until when they have. For the project's owner and admins. The owner
+        accepts it at `POST /legal-documents/project_agreement/acceptances`.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The project's standing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectAgreement'
 
   /projects/{project_id}/legal-documents/{kind}:
     get:
@@ -667,9 +697,41 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: string
-      enum: [terms, privacy_policy]
+      enum: [terms, privacy_policy, project_agreement]
       description: |
-        `terms` is the terms of service. Each document has its own versions.
+        `terms` is the terms of service. `project_agreement` is the
+        platform's agreement with whoever owns a project; a project has no
+        such document, and nobody accepts it to sign up. Each document has its
+        own versions.
+
+    ProjectAgreement:
+      x-go-type: models.ProjectAgreement
+      x-go-type-import:
+        path: IdentityX/models
+      type: object
+      required: [state, current_version, deadline, sign_in_blocked]
+      properties:
+        state:
+          type: string
+          enum: [not_published, accepted, migrated, exempt, pending, overdue]
+          description: |
+            `migrated` is a project older than the agreement: it counts as
+            having accepted its first major. `exempt` belongs to a super admin
+            or a service, who never need to accept. `pending` has until
+            `deadline`, and `overdue` is past it.
+        current_version:
+          type: [ string, "null" ]
+          description: The version to show the owner, null while none is published.
+        deadline:
+          type: [ string, "null" ]
+          format: date-time
+          description: Until when the owner has to accept, null when nothing is needed.
+        sign_in_blocked:
+          type: boolean
+          description: |
+            Whether nobody can sign in to the project because of it. Never
+            while enforcement is off.
+      description: A project's standing with the project agreement.
 
     LegalChange:
       x-go-type: models.LegalChange
@@ -978,10 +1040,11 @@ components:
       x-go-type-import:
         path: IdentityX/models
       type: string
-      enum: [sign_up, set_password, signed_in]
+      enum: [sign_up, set_password, signed_in, project_creation, ownership_transfer]
       description: |
         Where the box was ticked: while signing up, while setting the first
-        password after a social sign-up, or while signed in.
+        password after a social sign-up, while signed in, while creating a
+        project, or while accepting the ownership of one.
 
     LegalAcceptance:
       x-go-type: models.LegalAcceptance

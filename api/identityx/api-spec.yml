@@ -94,6 +94,12 @@ tags:
   - name: actors
     description: Actor lifecycle management (creation, lookup, deactivation)
 
+  - name: directory
+    description: The public list of the projects that use IdentityX
+
+  - name: transfers
+    description: Projects and organizations offered to a new owner
+
   - name: profiles
     description: Actor profile data management
 
@@ -395,6 +401,17 @@ components:
         logo_url:
           type: [ string, "null" ]
           description: Optional project logo URL.
+        description:
+          type: string
+          description: What the project is, in public. Empty when it has none.
+        support_email:
+          type: [ string, "null" ]
+          description: |
+            Where the project's users can write to. The project's members see
+            it; the public directory doesn't show it.
+        show_on_profile:
+          type: boolean
+          description: Whether a personal project is on its owner's public profile.
         domain:
           type: [ string, "null" ]
           format: hostname

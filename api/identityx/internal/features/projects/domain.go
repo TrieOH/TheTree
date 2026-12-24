@@ -8,9 +8,12 @@ import (
 
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
+	"IdentityX/internal/cachetags"
 	"IdentityX/internal/domains"
 	"IdentityX/internal/sqlc"
 	"IdentityX/models"
+
+	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 // SetProjectDomain registers domain as the project's domain, unverified, with a
@@ -55,6 +58,7 @@ func (o *Operations) replaceDomain(ctx context.Context, action models.AuditActio
 	if err != nil {
 		return nil, err
 	}
+	httpcache.Purge(ctx, cachetags.Directory)
 	return updated, nil
 }
 
@@ -142,5 +146,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
+	// The project that may have lost the domain is on these pages too.
+	httpcache.Purge(ctx, cachetags.Directory)
 	return verified, nil
 }
