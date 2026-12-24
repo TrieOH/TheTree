@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/MintzyG/problematic v1.1.0
 	github.com/TrieOH/TheTree/sdk/go/IdentityX v0.2.0
-	github.com/TrieOH/ts/kit v0.8.1
+	github.com/TrieOH/ts/kit v0.8.2-0.20261224063124-25a72d1d3920
 	github.com/coder/websocket v1.8.17
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
