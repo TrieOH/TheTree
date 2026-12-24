@@ -39,10 +39,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 
 	body := map[string]any{"status": "cancelled"}
 
-	var mpResp struct {
-		Status       string `json:"status"`
-		StatusDetail string `json:"status_detail"`
-	}
+	var mpResp mpPaymentResponse
 	var mpErr map[string]any
 
 	resp, err := p.httpClient.R().
@@ -70,16 +67,5 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 		slog.String("status_detail", mpResp.StatusDetail),
 	)
 
-	providerData.OrderStatus = mpResp.Status
-	providerData.OrderStatusDetail = mpResp.StatusDetail
-
-	providerDataBytes, err := json.Marshal(&providerData)
-	if err != nil {
-		return fmt.Errorf("marshal provider data: %w", err)
-	}
-	intent.ProviderData = providerDataBytes
-	intent.Status = p.NormalizeStatus(mpResp.Status)
-	intent.StatusDetail = p.MapStatusDetail(mpResp.StatusDetail)
-
-	return nil
+	return p.apply(intent, &mpResp)
 }

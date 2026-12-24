@@ -83,7 +83,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	eventsRepo := webhook_events.NewRepo(q)
 	az := authz.New(orgsRepo, walletsRepo)
 
-	mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient, vault)
+	mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, sellersRepo, httpClient, vault)
 	registry := providers.PaymentProviders{
 		OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
 		Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},

@@ -1,8 +1,11 @@
 package mercado_pago_provider
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"math"
+	"strconv"
 
 	"payssage/models"
 )
@@ -14,7 +17,9 @@ type mpPaymentResponse struct {
 	Status             string          `json:"status"`
 	StatusDetail       string          `json:"status_detail"`
 	ExternalReference  string          `json:"external_reference"`
+	PaymentMethodID    string          `json:"payment_method_id"`
 	FeeDetails         json.RawMessage `json:"fee_details"`
+	ChargesDetails     []mpCharge      `json:"charges_details"`
 	MoneyReleaseDate   string          `json:"money_release_date"`
 	MoneyReleaseStatus string          `json:"money_release_status"`
 	TransactionDetails struct {
@@ -28,22 +33,68 @@ type mpPaymentResponse struct {
 	} `json:"point_of_interaction"`
 }
 
-// applySettlement copies MercadoPago's fee and settlement fields onto
-// providerData, leaving absent fields nil.
-func applySettlement(providerData *models.MercadoPagoIntentData, resp *mpPaymentResponse) {
+// mpCharge is one fee of a payment. What goes to the marketplace_owner is our
+// cut, and this is the only place that tells what was really paid:
+// fee_details lists the whole cut even after a refund.
+type mpCharge struct {
+	Accounts struct {
+		To string `json:"to"`
+	} `json:"accounts"`
+	Amounts struct {
+		Original float64 `json:"original"`
+		Refunded float64 `json:"refunded"`
+	} `json:"amounts"`
+}
+
+// apply copies a payment, as MercadoPago tells it, onto its intent.
+func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
+	var data models.MercadoPagoIntentData
+	if len(intent.ProviderData) > 0 {
+		err := json.Unmarshal(intent.ProviderData, &data)
+		if err != nil {
+			return fmt.Errorf("read provider data: %w", err)
+		}
+	}
+	id := strconv.FormatInt(resp.ID, 10)
+	data.OrderID, data.TransactionID = cmp.Or(data.OrderID, id), cmp.Or(data.TransactionID, id)
+	data.OrderStatus, data.OrderStatusDetail = resp.Status, resp.StatusDetail
+	data.PaymentMethodID = cmp.Or(resp.PaymentMethodID, data.PaymentMethodID)
+	if data.PaymentMethodID == "pix" {
+		data.PaymentMethodType = "bank_transfer"
+		data.PixQRCode = cmp.Or(resp.PointOfInteraction.TransactionData.QRCode, data.PixQRCode)
+		data.PixQRCodeB64 = cmp.Or(resp.PointOfInteraction.TransactionData.QRCodeBase64, data.PixQRCodeB64)
+	}
 	if len(resp.FeeDetails) > 0 && string(resp.FeeDetails) != "null" {
-		providerData.FeeDetails = resp.FeeDetails
+		data.FeeDetails = resp.FeeDetails
 	}
 	if resp.TransactionDetails.NetReceivedAmount != 0 {
-		cents := new(int64(math.Round(resp.TransactionDetails.NetReceivedAmount * 100)))
-		providerData.NetReceivedAmountCents = cents
+		data.NetReceivedAmountCents = new(cents(resp.TransactionDetails.NetReceivedAmount))
 	}
 	if resp.MoneyReleaseDate != "" {
-		d := new(resp.MoneyReleaseDate)
-		providerData.MoneyReleaseDate = d
+		data.MoneyReleaseDate = &resp.MoneyReleaseDate
 	}
 	if resp.MoneyReleaseStatus != "" {
-		s := new(resp.MoneyReleaseStatus)
-		providerData.MoneyReleaseStatus = s
+		data.MoneyReleaseStatus = &resp.MoneyReleaseStatus
 	}
+	raw, err := json.Marshal(&data)
+	if err != nil {
+		return fmt.Errorf("marshal provider data: %w", err)
+	}
+
+	intent.ProviderData = raw
+	intent.Status = p.NormalizeStatus(resp.Status)
+	intent.StatusDetail = p.MapStatusDetail(resp.StatusDetail)
+	if intent.Status == models.IntentStatusSucceeded || intent.Status == models.IntentStatusRefunded {
+		var received, refunded int64
+		for _, c := range resp.ChargesDetails {
+			if c.Accounts.To == "marketplace_owner" {
+				received += cents(c.Amounts.Original)
+				refunded += cents(c.Amounts.Refunded)
+			}
+		}
+		intent.FeeReceivedCents, intent.FeeRefundedCents = &received, refunded
+	}
+	return nil
 }
+
+func cents(reais float64) int64 { return int64(math.Round(reais * 100)) }

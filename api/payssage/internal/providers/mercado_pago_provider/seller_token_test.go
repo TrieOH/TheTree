@@ -68,9 +68,9 @@ func sellerWith(walletID uuid.UUID, expires *time.Time) *models.Seller {
 	return &models.Seller{ID: uuid.New(), WalletID: walletID, Provider: "mercadopago", Credentials: creds}
 }
 
-func refreshProvider(t *testing.T, sellers ports.SellerRepo, wallet *models.Wallet, mp *mpServer) *Provider {
+func refreshProvider(t *testing.T, sellers ports.SellerRepo, mp *mpServer) *Provider {
 	t.Helper()
-	return newProvider(t, mp, deps{sellers: sellers, wallets: walletRepo(t, wallet)})
+	return newProvider(t, mp, deps{sellers: sellers})
 }
 
 // tokenMP is a MercadoPago whose OAuth token endpoint gives token and
@@ -96,7 +96,7 @@ func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {
 	sellers, savedCreds := credSellers(t, true, seller)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestSellerToken_FreshTokenIsUsedAsIs(t *testing.T) {
 	sellers, _ := credSellers(t, true, seller)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestSellerToken_UnknownExpiryIsRefreshedOnce(t *testing.T) {
 	})
 	sellers, _ := credSellers(t, true, seller, stored)
 	mp := tokenMP(t, ok(refreshed))
-	p := refreshProvider(t, sellers, wallet, mp)
+	p := refreshProvider(t, sellers, mp)
 
 	for range 2 {
 		err := checkoutWith(t, p, seller)
@@ -161,7 +161,7 @@ func TestSellerToken_ExpiredAndRefreshFailsAsksToReconnect(t *testing.T) {
 	sellers, _ := credSellers(t, true, seller)
 	mp := tokenMP(t, reply{status: http.StatusBadRequest, body: `{"error":"invalid_grant","message":"invalid refresh_token"}`})
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	var reconnect *errs.SellerReconnectRequiredError
 	if !errors.As(err, &reconnect) || reconnect.SellerID != seller.ID {
 		t.Fatalf("want SellerReconnectRequiredError for the seller, got %v", err)
@@ -178,7 +178,7 @@ func TestSellerToken_StillValidAndRefreshFailsUsesCurrentToken(t *testing.T) {
 	sellers, _ := credSellers(t, true, seller)
 	mp := tokenMP(t, reply{status: http.StatusInternalServerError, body: `{"message":"boom"}`})
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("a failed refresh must not block a still-valid token: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestSellerToken_LosingTheRaceUsesTheWinnersToken(t *testing.T) {
 	sellers, _ := credSellers(t, false, seller, rival)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestSellerToken_SavesOverATokenEncryptedMeanwhile(t *testing.T) {
 		ThenReturn(true, nil)
 	mp := tokenMP(t, ok(refreshed))
 
-	err := checkoutWith(t, refreshProvider(t, sellers, wallet, mp), seller)
+	err := checkoutWith(t, refreshProvider(t, sellers, mp), seller)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}

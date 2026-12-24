@@ -73,10 +73,6 @@ func truncateDescription(s string, limit int) string {
 	return cut
 }
 
-func calcApplicationFee(amountCents int64, feeBps int) int64 {
-	return (amountCents*int64(feeBps) + 5000) / 10000
-}
-
 func buildAdditionalInfo(ai *mercado_pago.AdditionalInfo, fallbackAmountCents int64) map[string]any {
 	if ai == nil || len(ai.Items) == 0 {
 		return map[string]any{
@@ -113,8 +109,10 @@ func (p *Provider) NormalizeStatus(status string) models.IntentStatus {
 	switch status {
 	case "approved":
 		return models.IntentStatusSucceeded
-	case "pending", "in_process", "authorized":
+	case "pending", "authorized":
 		return models.IntentStatusPending
+	case "in_process":
+		return models.IntentStatusInReview
 	case "rejected":
 		return models.IntentStatusRejected
 	case "cancelled":

@@ -35,22 +35,26 @@ func mapIntent(src sqlc.Intent) models.Intent {
 	}
 
 	return models.Intent{
-		ID:            src.ID,
-		WalletID:      src.WalletID,
-		SellerID:      src.SellerID,
-		CollectorID:   src.CollectorID,
-		AmountCents:   src.AmountCents,
-		Currency:      src.Currency,
-		Sandbox:       src.Sandbox,
-		Provider:      src.Provider,
-		Status:        models.IntentStatus(src.Status),
-		StatusDetail:  statusDetail,
-		ProviderData:  src.ProviderData,
-		Metadata:      src.Metadata,
-		ExternalID:    src.ExternalID,
-		ExternalGroup: src.ExternalGroup,
-		CreatedAt:     src.CreatedAt,
-		UpdatedAt:     src.UpdatedAt,
+		ID:               src.ID,
+		WalletID:         src.WalletID,
+		SellerID:         src.SellerID,
+		CollectorID:      src.CollectorID,
+		AmountCents:      src.AmountCents,
+		Currency:         src.Currency,
+		Sandbox:          src.Sandbox,
+		Provider:         src.Provider,
+		Status:           models.IntentStatus(src.Status),
+		StatusDetail:     statusDetail,
+		ProviderData:     src.ProviderData,
+		Metadata:         src.Metadata,
+		ExternalID:       src.ExternalID,
+		ExternalGroup:    src.ExternalGroup,
+		FeeBps:           src.FeeBps,
+		FeeCents:         src.FeeCents,
+		FeeReceivedCents: src.FeeReceivedCents,
+		FeeRefundedCents: src.FeeRefundedCents,
+		CreatedAt:        src.CreatedAt,
+		UpdatedAt:        src.UpdatedAt,
 	}
 }
 
@@ -75,6 +79,8 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.I
 		Metadata:      toCreate.Metadata,
 		ExternalID:    toCreate.ExternalID,
 		ExternalGroup: toCreate.ExternalGroup,
+		FeeBps:        toCreate.FeeBps,
+		FeeCents:      toCreate.FeeCents,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
@@ -132,10 +138,12 @@ func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.I
 	}
 
 	sqlcIntent, err := repo.db(ctx).UpdateIntent(ctx, sqlc.UpdateIntentParams{
-		ID:           toUpdate.ID,
-		Status:       string(toUpdate.Status),
-		StatusDetail: statusDetail,
-		ProviderData: toUpdate.ProviderData,
+		ID:               toUpdate.ID,
+		Status:           string(toUpdate.Status),
+		StatusDetail:     statusDetail,
+		ProviderData:     toUpdate.ProviderData,
+		FeeReceivedCents: toUpdate.FeeReceivedCents,
+		FeeRefundedCents: toUpdate.FeeRefundedCents,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }

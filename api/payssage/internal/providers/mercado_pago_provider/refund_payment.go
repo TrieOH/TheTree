@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"math"
 	"payssage/errs"
 	"payssage/models"
 	"strconv"
@@ -81,7 +80,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 		refund["refund_status_detail"] = mpResp.StatusDetail
 	}
 	if mpResp.Amount != 0 {
-		refund["refund_amount_cents"] = int64(math.Round(mpResp.Amount * 100))
+		refund["refund_amount_cents"] = cents(mpResp.Amount)
 	}
 
 	patch, err := json.Marshal(refund)

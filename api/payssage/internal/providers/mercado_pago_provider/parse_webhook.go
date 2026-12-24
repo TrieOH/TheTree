@@ -51,23 +51,10 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 		return nil, err
 	}
 
-	intent.Status = p.NormalizeStatus(mpResp.Status)
-	intent.StatusDetail = p.MapStatusDetail(mpResp.StatusDetail)
-
-	var providerData models.MercadoPagoIntentData
-	_ = json.Unmarshal(intent.ProviderData, &providerData)
-	// Set when the intent was found by its external_reference.
-	providerData.OrderID = cmp.Or(providerData.OrderID, envelope.Data.ID)
-	providerData.TransactionID = cmp.Or(providerData.TransactionID, envelope.Data.ID)
-	providerData.OrderStatus = mpResp.Status
-	providerData.OrderStatusDetail = mpResp.StatusDetail
-	applySettlement(&providerData, mpResp)
-	providerDataBytes, err := json.Marshal(&providerData)
+	err = p.apply(intent, mpResp)
 	if err != nil {
-		return nil, fmt.Errorf("marshal provider data: %w", err)
+		return nil, err
 	}
-	intent.ProviderData = providerDataBytes
-
 	updatedIntent, err := p.intents.Update(ctx, *intent)
 	if err != nil {
 		return nil, fmt.Errorf("persist updated intent: %w", err)

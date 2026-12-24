@@ -18,9 +18,9 @@ func fastRetries(t *testing.T) {
 	t.Cleanup(func() { mpRetryBackoff = old })
 }
 
-func scriptedProvider(t *testing.T, seller *models.Seller, wallet *models.Wallet, mp *mpServer) *Provider {
+func scriptedProvider(t *testing.T, seller *models.Seller, mp *mpServer) *Provider {
 	t.Helper()
-	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller), wallets: walletRepo(t, wallet)})
+	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)})
 }
 
 // keys are the idempotency keys of every attempt, in order.
@@ -48,7 +48,7 @@ func TestCheckout_RetriesUnderTheIntentKey(t *testing.T) {
 		created(mpApproved),
 	)
 
-	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), intent, json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), intent, json.RawMessage(cardCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestCheckout_DoesNotRetryA4xx(t *testing.T) {
 	seller := testSeller(wallet.ID)
 	mp := newMP(t, reply{status: http.StatusBadRequest, body: `{"message":"invalid card token","cause":[{"code":"2006"}]}`})
 
-	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
 	if err == nil {
 		t.Fatal("want the 4xx as an error")
 	}
@@ -88,7 +88,7 @@ func TestCheckout_StopsAfterTheLastAttempt(t *testing.T) {
 	seller := testSeller(wallet.ID)
 	mp := newMP(t, dropped)
 
-	err := scriptedProvider(t, seller, wallet, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
 	if err == nil {
 		t.Fatal("want an error after the last attempt")
 	}
@@ -105,7 +105,7 @@ func TestRefund_SendsTheIntentRefundKey(t *testing.T) {
 	intent := refundTestIntent(wallet.ID)
 	mp := newMP(t, dropped, created(`{"id": 42, "status": "approved", "amount": 10.5}`))
 
-	_, err := scriptedProvider(t, seller, wallet, mp).Refund(context.Background(), intent)
+	_, err := scriptedProvider(t, seller, mp).Refund(context.Background(), intent)
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}

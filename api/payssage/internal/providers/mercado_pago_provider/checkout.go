@@ -9,7 +9,6 @@ import (
 	"payssage/errs"
 	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
-	"strconv"
 	"time"
 
 	"github.com/TrieOH/ts/kit/telemetry"
@@ -32,20 +31,6 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		return &errs.SellerProviderMismatchError{SellerID: seller.ID, Provider: seller.Provider}
 	}
 
-	wallet, err := p.wallets.GetByID(ctx, intent.WalletID)
-	if err != nil {
-		return fmt.Errorf("resolve wallet: %w", err)
-	}
-
-	// The wallet's fee (bps) is the platform's marketplace fee — the
-	// authoritative source for application_fee. A caller-supplied
-	// marketplace_fee_bps is honored only when the wallet has no fee
-	// configured (0), so a caller cannot undercut platform policy.
-	feeBps := wallet.FeeBps
-	if feeBps == 0 {
-		feeBps = checkoutData.MarketplaceFeeBPS
-	}
-
 	accessToken, err := p.sellerAccessToken(ctx, seller)
 	if err != nil {
 		return err
@@ -58,7 +43,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 
 	body := map[string]any{
 		"transaction_amount":   json.Number(formatAmount(intent.AmountCents)),
-		"application_fee":      json.Number(formatAmount(calcApplicationFee(intent.AmountCents, feeBps))),
+		"application_fee":      json.Number(formatAmount(intent.FeeCents)),
 		"payment_method_id":    checkoutData.PaymentMethodID,
 		"external_reference":   intent.ID.String(),
 		"statement_descriptor": cmp.Or(checkoutData.StatementDescriptor, "payssage"),
@@ -110,27 +95,5 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		slog.Int64("amount_cents", intent.AmountCents),
 	)
 
-	providerData := &models.MercadoPagoIntentData{
-		OrderID:           strconv.FormatInt(mpResp.ID, 10),
-		TransactionID:     strconv.FormatInt(mpResp.ID, 10),
-		OrderStatus:       mpResp.Status,
-		OrderStatusDetail: mpResp.StatusDetail,
-		PaymentMethodID:   checkoutData.PaymentMethodID,
-	}
-	applySettlement(providerData, &mpResp)
-	if isPix {
-		providerData.PaymentMethodType = "bank_transfer"
-		providerData.PixQRCode = mpResp.PointOfInteraction.TransactionData.QRCode
-		providerData.PixQRCodeB64 = mpResp.PointOfInteraction.TransactionData.QRCodeBase64
-	}
-
-	providerDataBytes, err := json.Marshal(providerData)
-	if err != nil {
-		return fmt.Errorf("marshal provider data: %w", err)
-	}
-	intent.ProviderData = providerDataBytes
-	intent.Status = p.NormalizeStatus(mpResp.Status)
-	intent.StatusDetail = p.MapStatusDetail(mpResp.StatusDetail)
-
-	return nil
+	return p.apply(intent, &mpResp)
 }

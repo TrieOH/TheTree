@@ -245,7 +245,10 @@ components:
       x-go-type-import:
         path: payssage/models
       type: string
-      enum: [pending, processing, succeeded, cancelled, rejected, failed, refunded]
+      enum: [pending, processing, in_review, succeeded, cancelled, rejected, failed, refunded]
+      description: |
+        `in_review` is a card held for review by the provider. The final
+        answer comes later, so the buyer must wait and not pay again.
 
     IntentStatusDetail:
       x-go-type: models.IntentStatusDetail
@@ -308,6 +311,21 @@ components:
           type: [ object, "null" ]
           description: Caller-supplied metadata.
           additionalProperties: true
+        fee_bps:
+          type: [ integer, "null" ]
+          description: The wallet's fee when the payment was made. Null on payments from before it was recorded.
+        fee_cents:
+          type: integer
+          format: int64
+          description: The wallet's cut of this payment, as it was asked for.
+        fee_received_cents:
+          type: [ integer, "null" ]
+          format: int64
+          description: What the provider really paid of the cut. Null until the provider says.
+        fee_refunded_cents:
+          type: integer
+          format: int64
+          description: The part of the cut that went back with refunds.
         created_at:
           type: string
           format: date-time

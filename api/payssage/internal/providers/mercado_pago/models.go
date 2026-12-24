@@ -14,7 +14,6 @@ type CheckoutData struct {
 	Token               string          `json:"token"`
 	IssuerID            string          `json:"issuer_id,omitempty"`
 	PaymentMethodID     string          `json:"payment_method_id"`
-	MarketplaceFeeBPS   int             `json:"marketplace_fee_bps"`
 	StatementDescriptor string          `json:"statement_descriptor,omitempty"`
 	Payer               Payer           `json:"payer"`
 	AdditionalInfo      *AdditionalInfo `json:"additional_info,omitempty"`

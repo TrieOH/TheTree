@@ -15,10 +15,10 @@ import (
 
 const mpApproved = `{"id": 123456789, "status": "approved", "status_detail": "accredited"}`
 
-func newCheckoutTestProvider(t *testing.T, wallet *models.Wallet, seller *models.Seller) (*Provider, *mpServer) {
+func newCheckoutTestProvider(t *testing.T, seller *models.Seller) (*Provider, *mpServer) {
 	t.Helper()
 	mp := newMP(t, created(mpApproved))
-	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller), wallets: walletRepo(t, wallet)}), mp
+	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)}), mp
 }
 
 func testSeller(walletID uuid.UUID) *models.Seller {
@@ -41,6 +41,7 @@ func testIntent(walletID, sellerID uuid.UUID) *models.Intent {
 		WalletID:    walletID,
 		SellerID:    sellerID,
 		AmountCents: 100000, // R$ 1000.00
+		FeeCents:    5000,
 		Currency:    "BRL",
 		Provider:    "mercadopago",
 	}
@@ -59,16 +60,10 @@ const pixCheckoutData = `{
   "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
 }`
 
-// TestCheckout_AppliesWalletFee pins the fix: the wallet's fee_bps is the
-// authoritative marketplace fee — the checkout path no longer ignores it
-// (application_fee was previously always 0 because univents sends no
-// marketplace_fee_bps).
-func TestCheckout_AppliesWalletFee(t *testing.T) {
+// The cut sent is the one saved on the intent.
+func TestCheckout_SendsTheSavedFee(t *testing.T) {
 	walletID := uuid.New()
-	p, mp := newCheckoutTestProvider(t,
-		&models.Wallet{ID: walletID, FeeBps: 500},
-		testSeller(walletID),
-	)
+	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
 
 	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), json.RawMessage(cardCheckoutData))
 	if err != nil {
@@ -87,62 +82,6 @@ func TestCheckout_AppliesWalletFee(t *testing.T) {
 	}
 }
 
-// TestCheckout_WalletFeeWinsOverRequestFee pins that a caller-supplied
-// marketplace_fee_bps cannot undercut the wallet's configured fee.
-func TestCheckout_WalletFeeWinsOverRequestFee(t *testing.T) {
-	walletID := uuid.New()
-	data := `{
-	  "payment_method_id": "visa",
-	  "token": "mp_token_123",
-	  "installments": 1,
-	  "marketplace_fee_bps": 100,
-	  "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
-	}`
-	p, mp := newCheckoutTestProvider(t,
-		&models.Wallet{ID: walletID, FeeBps: 500},
-		testSeller(walletID),
-	)
-
-	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), json.RawMessage(data))
-	if err != nil {
-		t.Fatalf("Checkout: %v", err)
-	}
-
-	body := mp.last(t).body
-	if got := body["application_fee"]; got != json.Number("50.00") {
-		t.Errorf("application_fee = %v, want 50.00 (wallet fee wins over caller's 100bps)", got)
-	}
-}
-
-// TestCheckout_RequestFeeWhenWalletHasNone pins the fallback: with no
-// wallet fee configured, a caller-supplied marketplace_fee_bps still works.
-func TestCheckout_RequestFeeWhenWalletHasNone(t *testing.T) {
-	walletID := uuid.New()
-	data := `{
-	  "payment_method_id": "visa",
-	  "token": "mp_token_123",
-	  "installments": 1,
-	  "marketplace_fee_bps": 300,
-	  "payer": {"email": "buyer@example.com", "identification_type": "CPF", "identification_number": "12345678901"}
-	}`
-	p, mp := newCheckoutTestProvider(t,
-		&models.Wallet{ID: walletID, FeeBps: 0},
-		testSeller(walletID),
-	)
-
-	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), json.RawMessage(data))
-	if err != nil {
-		t.Fatalf("Checkout: %v", err)
-	}
-
-	body := mp.last(t).body
-	if got := body["application_fee"]; got != json.Number("30.00") {
-		t.Errorf("application_fee = %v, want 30.00 (caller's 300bps when wallet has no fee)", got)
-	}
-}
-
-// TestCheckout_PixPinsShape: pix carries no card-only fields and the wallet
-// fee still applies.
 // TestCheckout_CapturesFeeAndSettlement pins Slice 1 observability: the MP
 // payment response's fee_details, net_received_amount, and money-release
 // fields are captured into the intent's provider_data (so "was my cut
@@ -163,7 +102,6 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
 }`
 	p := newProvider(t, newMP(t, created(body)), deps{
 		sellers: sellerRepo(t, testSeller(walletID)),
-		wallets: walletRepo(t, &models.Wallet{ID: walletID, FeeBps: 500}),
 	})
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
@@ -193,10 +131,7 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
 
 func TestCheckout_PixPinsShape(t *testing.T) {
 	walletID := uuid.New()
-	p, mp := newCheckoutTestProvider(t,
-		&models.Wallet{ID: walletID, FeeBps: 500},
-		testSeller(walletID),
-	)
+	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
 
 	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), json.RawMessage(pixCheckoutData))
 	if err != nil {

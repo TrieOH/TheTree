@@ -1,6 +1,6 @@
 -- name: CreateIntent :one
-INSERT INTO intents (id, wallet_id, seller_id, collector_id, amount_cents, currency, sandbox, provider, status, status_detail, provider_data, metadata, external_id, external_group)
-VALUES (@id, @wallet_id, @seller_id, @collector_id, @amount_cents, @currency, @sandbox, @provider, @status, @status_detail, @provider_data, @metadata, @external_id, @external_group)
+INSERT INTO intents (id, wallet_id, seller_id, collector_id, amount_cents, currency, sandbox, provider, status, status_detail, provider_data, metadata, external_id, external_group, fee_bps, fee_cents)
+VALUES (@id, @wallet_id, @seller_id, @collector_id, @amount_cents, @currency, @sandbox, @provider, @status, @status_detail, @provider_data, @metadata, @external_id, @external_group, @fee_bps, @fee_cents)
 RETURNING *;
 
 -- name: GetIntentByID :one
@@ -53,17 +53,31 @@ ORDER BY i.created_at DESC;
 -- Provider data is merged, so keys written since the intent was read (a
 -- refund's, say) stay. A test-mode intent can hold JSON null, which || would
 -- turn into an array, so anything but an object is replaced instead.
+--
+-- The provider is read before this runs, so an answer can be older than what
+-- a webhook wrote since: an open payment never replaces a finished one, nor a
+-- paid one a refunded one.
 UPDATE intents
-SET status = @status,
-    status_detail = @status_detail,
+SET status = CASE WHEN old.stale THEN intents.status ELSE @status END,
+    status_detail = CASE WHEN old.stale THEN intents.status_detail ELSE @status_detail END,
+    fee_received_cents = COALESCE(@fee_received_cents, fee_received_cents),
+    fee_refunded_cents = GREATEST(@fee_refunded_cents, fee_refunded_cents),
     provider_data = CASE
         WHEN jsonb_typeof(provider_data) = 'object' AND jsonb_typeof(@provider_data::jsonb) = 'object'
             THEN provider_data || @provider_data::jsonb
         ELSE @provider_data::jsonb
     END,
     updated_at = NOW()
-WHERE id = @id
-    RETURNING *;
+FROM (
+    SELECT i.id,
+        (@status IN ('pending', 'processing', 'in_review') AND i.status NOT IN ('pending', 'processing', 'in_review'))
+            OR (@status = 'succeeded' AND i.status = 'refunded') AS stale
+    FROM intents i
+    WHERE i.id = @id
+    FOR UPDATE
+) old
+WHERE intents.id = old.id
+RETURNING intents.*;
 
 -- name: GetIntentByProviderTransactionID :one
 SELECT *
@@ -80,7 +94,7 @@ SELECT *
 FROM intents
 WHERE wallet_id = @wallet_id
   AND external_id = @external_id::text
-  AND status IN ('pending', 'processing', 'succeeded')
+  AND status IN ('pending', 'processing', 'in_review', 'succeeded')
 ORDER BY (status = 'succeeded') DESC, created_at DESC
 LIMIT 1;
 

@@ -120,6 +120,13 @@ A provider account a payment is split to, connected to a wallet through the prov
 One payment attempt. Its status comes from the provider.
 _Avoid_: payment, transaction
 
+**Cut**:
+What the wallet's fee takes from a payment. Each intent keeps the fee it was made with, and what the provider really paid of it.
+_Avoid_: marketplace fee, application fee
+
+**In review**:
+A card the provider holds before deciding. Not the same as pending, which is a buyer who hasn't paid yet.
+
 **Webhook endpoint**:
 A tenant's URL that Payssage sends payment events to.
 

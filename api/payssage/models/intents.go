@@ -21,10 +21,17 @@ type Intent struct {
 	Metadata     *json.RawMessage    `json:"metadata"`
 	// ExternalID and ExternalGroup are caller-supplied IDs (order ID and
 	// grouping key), never Payssage's own.
-	ExternalID    *string   `json:"external_id,omitempty"`
-	ExternalGroup *string   `json:"external_group,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ExternalID    *string `json:"external_id,omitempty"`
+	ExternalGroup *string `json:"external_group,omitempty"`
+	// FeeBps and FeeCents are the wallet's cut when the payment was made.
+	// FeeReceivedCents is what the provider really paid us of it, nil until
+	// it says, and FeeRefundedCents what went back with refunds.
+	FeeBps           *int      `json:"fee_bps"`
+	FeeCents         int64     `json:"fee_cents"`
+	FeeReceivedCents *int64    `json:"fee_received_cents"`
+	FeeRefundedCents int64     `json:"fee_refunded_cents"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type IntentStatus string
@@ -32,6 +39,7 @@ type IntentStatus string
 const (
 	IntentStatusPending    IntentStatus = "pending"
 	IntentStatusProcessing IntentStatus = "processing"
+	IntentStatusInReview   IntentStatus = "in_review" // a card held for review; the buyer must not pay again
 	IntentStatusSucceeded  IntentStatus = "succeeded"
 	IntentStatusCancelled  IntentStatus = "cancelled"
 	IntentStatusRejected   IntentStatus = "rejected"

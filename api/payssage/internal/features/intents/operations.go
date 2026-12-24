@@ -38,6 +38,7 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 var cancellableStatuses = map[models.IntentStatus]bool{
 	models.IntentStatusPending:    true,
 	models.IntentStatusProcessing: true,
+	models.IntentStatusInReview:   true,
 }
 
 func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
@@ -159,6 +160,8 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		Metadata:      payload.Metadata,
 		ExternalID:    payload.ExternalID,
 		ExternalGroup: payload.ExternalGroup,
+		FeeBps:        &wallet.FeeBps,
+		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
 	})
 	if err != nil {
 		return nil, err
@@ -188,6 +191,11 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	}
 
 	return updated, nil
+}
+
+// feeCents is the wallet's cut of an amount, rounded to the nearest cent.
+func feeCents(amountCents int64, feeBps int) int64 {
+	return (amountCents*int64(feeBps) + 5000) / 10000
 }
 
 // openIntent saves the intent to charge. It is saved before charging, so a

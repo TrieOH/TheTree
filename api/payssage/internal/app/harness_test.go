@@ -17,7 +17,9 @@ import (
 	"payssage/internal/app/errmap"
 	"payssage/internal/config"
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/features/intents"
 	"payssage/internal/problems"
+	"payssage/internal/sqlc"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/backend"
@@ -327,3 +329,5 @@ func (j *testJobs) run(t *testing.T, delayed ...string) {
 		}
 	}
 }
+
+func (w *world) intentsRepo() *intents.Repo { return intents.NewRepo(sqlc.New(w.pool)) }

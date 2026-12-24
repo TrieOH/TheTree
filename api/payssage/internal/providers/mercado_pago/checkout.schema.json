@@ -25,12 +25,6 @@
       "minLength": 1,
       "description": "MercadoPago payment method identifier (e.g. visa, master, pix)"
     },
-    "marketplace_fee_bps": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 10000,
-      "description": "Marketplace fee in basis points, used to calculate application_fee"
-    },
     "statement_descriptor": {
       "type": "string",
       "maxLength": 22,
