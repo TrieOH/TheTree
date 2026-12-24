@@ -175,6 +175,8 @@ components:
             - organization.deleted
             - organization.restored
             - organization.erased
+            - account.closed
+            - account.reopened
             - member.invited
             - member.uninvited
             - member.joined

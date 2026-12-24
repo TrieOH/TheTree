@@ -150,6 +150,9 @@ tags:
   - name: audit
     description: Who did what, and when
 
+  - name: accounts
+    description: Closing your account
+
   - name: deletion
     description: Deleting and restoring wallets and organizations
 

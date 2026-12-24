@@ -19,7 +19,7 @@ import (
 
 // newPeople is an IdentityX that knows everyone: whoever is asked for has the
 // address <their ID>@people.test.
-func (w *world) newPeople() *idx.Client {
+func (w *world) newPeople() (client *idx.Client, address string) {
 	t := w.t
 	t.Helper()
 	mux := http.NewServeMux()
@@ -31,7 +31,20 @@ func (w *world) newPeople() *idx.Client {
 			return
 		}
 		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(object{"id": actor, "email": addressOf(actor), "verified_at": w.verified(actor)})
+		_ = json.NewEncoder(rw).Encode(object{"id": actor, "email": addressOf(actor), "verified_at": w.verified(actor), "deactivated_at": w.closedAt(actor)})
+	})
+	mux.HandleFunc("POST /auth/deactivate", func(rw http.ResponseWriter, r *http.Request) {
+		actor, err := uuid.Parse(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if err != nil {
+			rw.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if w.identityX != nil {
+			w.identityX(rw, actor)
+			return
+		}
+		w.closed.Store(actor, time.Now())
+		rw.WriteHeader(http.StatusNoContent)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -40,7 +53,13 @@ func (w *world) newPeople() *idx.Client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = client.Close() })
-	return client
+	return client, srv.URL
+}
+
+// closedAt is when someone closed their account, or nil.
+func (w *world) closedAt(actor uuid.UUID) any {
+	at, _ := w.closed.Load(actor)
+	return at
 }
 
 // verified is when someone's address was verified, which is always except for

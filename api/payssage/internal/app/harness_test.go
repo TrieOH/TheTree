@@ -31,6 +31,7 @@ import (
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
@@ -51,6 +52,8 @@ type world struct {
 	stripe     *stripe.Server
 	app        *tenantApp
 	mail       *mailbox
+	closed     sync.Map                             // accounts closed in IdentityX, and when
+	identityX  func(http.ResponseWriter, uuid.UUID) // answers for it, when set
 	owner      uuid.UUID
 	unverified uuid.UUID // who has an address nobody checked
 	univents   uuid.UUID // the wallet that gets Univents' events
@@ -103,6 +106,8 @@ func newWorld(t *testing.T) *world {
 	}
 	cfg.AppURL = "https://app.payssage.test"
 	mailbox, sender := newMailbox(t)
+	people, address := w.newPeople()
+	cfg.IdentityX = identityx.Config{URL: address, APIKey: "key", ProjectID: uuid.NewV7()}
 	w.mail = mailbox
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "payssage", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
@@ -110,7 +115,7 @@ func newWorld(t *testing.T) *world {
 	deps := &backend.Deps{
 		DB: pool, Tx: database.NewPGXTxRunner(pool), Jobs: w.jobs,
 		Email: sender,
-		IDX:   &backend.IdentityX{Client: w.newPeople(), Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
+		IDX:   &backend.IdentityX{Client: people, Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
 	}
 	err = mount(cfg, deps, mux, func(p httpserver.Primitives) (chains, error) { return httpserver.Chains(ops, p) })
 	if err != nil {

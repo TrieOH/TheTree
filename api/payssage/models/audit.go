@@ -42,6 +42,8 @@ const (
 	AuditOrganizationDeleted     AuditAction = "organization.deleted"
 	AuditOrganizationRestored    AuditAction = "organization.restored"
 	AuditOrganizationErased      AuditAction = "organization.erased"
+	AuditAccountClosed           AuditAction = "account.closed"
+	AuditAccountReopened         AuditAction = "account.reopened"
 	AuditMemberInvited           AuditAction = "member.invited"
 	AuditMemberUninvited         AuditAction = "member.uninvited"
 	AuditMemberJoined            AuditAction = "member.joined"

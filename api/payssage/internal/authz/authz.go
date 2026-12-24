@@ -26,7 +26,19 @@ type (
 	keyCtx         struct{}
 	univentsKeyCtx struct{}
 	claimedUserCtx struct{}
+	sessionCtx     struct{}
 )
+
+// WithSession keeps the caller's own token, for what they ask of IdentityX
+// through Payssage.
+func WithSession(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, sessionCtx{}, token)
+}
+
+func Session(ctx context.Context) string {
+	token, _ := ctx.Value(sessionCtx{}).(string)
+	return token
+}
 
 // WithClaimedUser keeps the user an app says it acts for.
 func WithClaimedUser(ctx context.Context, user string) context.Context {

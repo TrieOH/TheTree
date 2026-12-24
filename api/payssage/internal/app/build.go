@@ -13,6 +13,7 @@ import (
 	"payssage/internal/events"
 	"payssage/internal/fakes/mercadopago"
 	fakestripe "payssage/internal/fakes/stripe"
+	"payssage/internal/features/accounts"
 	"payssage/internal/features/audit_log"
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/deletion"
@@ -140,6 +141,10 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	})
 
 	notificationsRepo := notifications.NewRepo(q)
+	closing := accounts.New(accounts.Deps{
+		Accounts: accounts.NewRepo(q), IdentityX: &accounts.IdentityX{Config: cfg.IdentityX, HTTP: httpClient}, Orgs: orgsRepo, Authz: az,
+		Tx: d.Tx, Audit: auditLog, UniventsWalletID: cfg.UniventsWalletID,
+	})
 	deletions := deletion.New(deletion.Deps{
 		Deletion: deletion.NewRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs,
 	})
@@ -158,12 +163,14 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Vault:      vault,
 		Audit:      auditLog,
 		Deletion:   deletions,
+		Accounts:   closing,
 		HTTPClient: trusted.NewClient(httpTimeout),
 		Enqueuer:   d.Jobs,
 	}), jobs.Periodic()...)
 
 	keys := wallet_keys.New(wallet_keys.Deps{Keys: wallet_keys.NewRepo(q), Authz: az, Tx: d.Tx, Audit: auditLog, Secret: []byte(cfg.EncryptionKey)})
 	srv := newServer(
+		accounts.NewHandlers(closing),
 		audit_log.NewHandlers(audit_log.New(audit_log.Deps{Entries: auditRepo, Authz: az})),
 		collectors.NewHandlers(collectors.New(collectors.Deps{
 			Collectors: collectorsRepo, Intents: intentsRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps,
@@ -187,7 +194,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		wallet_keys.NewHandlers(keys),
 		wallets.NewHandlers(wallets.New(wallets.Deps{
 			Wallets: walletsRepo, Orgs: orgsRepo, Apps: providerApps, Authz: az, Tx: d.Tx, Audit: auditLog,
-			Intents: intentsRepo, Sellers: sellersRepo,
+			Intents: intentsRepo, Sellers: sellersRepo, Accounts: closing,
 		})),
 		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
 			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Events: emitter, Audit: auditLog,

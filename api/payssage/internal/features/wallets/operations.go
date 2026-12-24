@@ -15,14 +15,17 @@ import (
 )
 
 type Deps struct {
-	Wallets ports.WalletRepo
-	Orgs    ports.OrganizationRepo
-	Apps    *apps.Apps
-	Intents ports.IntentRepo
-	Sellers ports.SellerRepo
-	Authz   *authz.Service
-	Tx      database.TxRunner
-	Audit   *audit.Log
+	Wallets  ports.WalletRepo
+	Orgs     ports.OrganizationRepo
+	Apps     *apps.Apps
+	Intents  ports.IntentRepo
+	Sellers  ports.SellerRepo
+	Authz    *authz.Service
+	Tx       database.TxRunner
+	Audit    *audit.Log
+	Accounts interface {
+		Returned(ctx context.Context, actorID uuid.UUID) error
+	}
 }
 
 type Operations struct{ Deps }
@@ -108,6 +111,10 @@ func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID,
 		return nil, err
 	}
 
+	err = o.Accounts.Returned(ctx, ident.Sub.ID)
+	if err != nil {
+		return nil, err
+	}
 	return o.Wallets.List(ctx, ident.Sub.ID, onlyDeleted)
 }
 

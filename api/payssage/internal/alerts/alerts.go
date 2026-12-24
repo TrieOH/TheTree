@@ -29,6 +29,8 @@ const (
 	SellerDisconnected Kind = "seller_disconnected"
 	// PaymentStuck is a payment still open after too long.
 	PaymentStuck Kind = "payment_stuck"
+	// OwnerGone is an organization whose owner closed their account.
+	OwnerGone Kind = "owner_gone"
 )
 
 // Raise reports kind. attrs only go to the log.

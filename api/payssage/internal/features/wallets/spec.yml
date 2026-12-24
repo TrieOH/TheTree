@@ -21,7 +21,7 @@ paths:
           description: List the deleted ones instead, which can be restored for 30 days.
           schema:
             type: boolean
-      x-problems: [insufficient-role, not-found, organization-deleted]
+      x-problems: [insufficient-role, not-found, organization-deleted, identity-unavailable]
       responses:
         '200':
           description: Wallets owned by the actor

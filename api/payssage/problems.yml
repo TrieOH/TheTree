@@ -417,6 +417,8 @@ components:
 # with its text as the detail. tools/problemgen generates them into
 # errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
+  identity-unavailable:
+    ErrIdentityXUnavailable: "IdentityX didn't answer; try again"
   invalid-api-key:
     ErrInvalidWalletKey: "this wallet key is unknown, revoked or malformed; check it, or create a new one on the wallet"
   insufficient-role:
