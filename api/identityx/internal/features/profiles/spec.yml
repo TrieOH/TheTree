@@ -230,11 +230,11 @@ paths:
         Lists platform-scoped actor profiles that failed to migrate to the
         active platform schema version and are flagged as outdated. The
         admin resolves them manually (edit via the profile upsert, or fix
-        the schema). Requires a platform-level client.
+        the schema). Requires a platform admin.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: []
+      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Outdated platform actor profiles
