@@ -98,7 +98,7 @@ func (s *Server) disconnected(a *Account, r *http.Request, _ map[string]any) ans
 // webhook. It comes whoever disconnected.
 func (s *Server) forget(a *Account, seller int64, clientID string) {
 	delete(a.Tokens, clientID)
-	s.sign(a, s.appNamed(clientID), "mp-connect", "application.deauthorized", strconv.FormatInt(newID(), 10), seller)
+	s.sign(a, s.appNamed(clientID), "mp-connect", "application.deauthorized", strconv.FormatInt(seller, 10), map[string]any{"id": strconv.FormatInt(seller, 10)}, seller)
 }
 
 func (s *Server) token(a *Account, _ *http.Request, body map[string]any) answer {

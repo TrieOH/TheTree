@@ -2,9 +2,12 @@ package app
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
 	"payssage/internal/fakes/mercadopago"
+	"payssage/internal/fakes/script"
 	"payssage/models"
 )
 
@@ -46,6 +49,35 @@ func TestDisputes_WonAndLost(t *testing.T) {
 			}
 			if got := w.disputes(intent); len(got) != 1 || got[0].Status != c.status || got[0].AmountCents != 5000 {
 				t.Errorf("disputes = %+v, want one, %s, of 5000", got, c.status)
+			}
+		})
+	}
+}
+
+// A dispute has a webhook of its own. Payssage learns from it alone, also when
+// it only names the dispute.
+func TestDisputes_OnlyTheirOwnWebhook(t *testing.T) {
+	for name, short := range map[string]bool{"names the payment": false, "names only the dispute": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.mp.ShortDisputes = short
+			s := w.newShop()
+			intent := w.checkout(s, newCard(s.seller, "order-1", "card-1"))
+			w.receive()
+			w.outcome(intent, mercadopago.Disputed)
+			w.hooks = slices.DeleteFunc(w.hooks, func(h script.Webhook) bool { return !strings.Contains(string(h.Body), "topic_chargebacks_wh") })
+			if len(w.hooks) != 1 {
+				t.Fatalf("%d webhooks about disputes, want 1", len(w.hooks))
+			}
+			forged := w.hooks[0]
+			forged.Header = forged.Header.Clone()
+			forged.Header.Set("X-Signature", "ts=1,v1=00")
+			w.send("POST", forged.URL, forged.Body, forged.Header).problem(http.StatusUnauthorized, "webhook-signature-mismatch")
+
+			w.receive()
+			wantEvents(t, w, "payment.succeeded", "dispute.opened")
+			if got := w.disputes(intent); len(got) != 1 || got[0].Status != models.DisputeStatusOpened {
+				t.Errorf("disputes = %+v, want one, opened", got)
 			}
 		})
 	}

@@ -23,6 +23,12 @@ type SellerRepo interface {
 	// ListActiveByProviderUserID lists the unrevoked sellers of one provider
 	// account, across wallets.
 	ListActiveByProviderUserID(ctx context.Context, provider string, app models.AppKey, providerUserID string) ([]models.Seller, error)
+	// ListByAccount lists the active connections of one account to one app at
+	// the provider, across wallets and collectors. sharedClientID is the app of
+	// the connections without a collector.
+	ListByAccount(ctx context.Context, app models.ProviderApp, sharedClientID, providerUserID string) ([]models.Seller, error)
+	// ListConnections lists a wallet's active connections, to any app.
+	ListConnections(ctx context.Context, walletID uuid.UUID) ([]models.Seller, error)
 	Revoke(ctx context.Context, id uuid.UUID, app models.AppKey) error
 	// ReplaceCredentials saves new credentials only while the stored ones are
 	// still old; it reports whether it did.

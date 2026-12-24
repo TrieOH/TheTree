@@ -28,6 +28,10 @@ type Deps struct {
 	Tx       database.TxRunner
 	Audit    *audit.Log
 	Jobs     libjobs.Enqueuer
+	// Sellers ends a wallet's connections at the providers (oauth.Operations).
+	Sellers interface {
+		LeaveWallet(ctx context.Context, walletID uuid.UUID) error
+	}
 }
 
 type Operations struct{ Deps }
@@ -171,6 +175,11 @@ func (EraseArgs) Kind() string { return "deletion.erase" }
 func (o *Operations) Erase(ctx context.Context, _ EraseArgs) error {
 	wallets, orgs, err := o.Deletion.ListExpired(ctx)
 	for _, id := range wallets {
+		left := o.Sellers.LeaveWallet(ctx, id)
+		if left != nil {
+			err = errors.Join(err, left) // tried again on the next run
+			continue
+		}
 		err = errors.Join(err, o.erase(ctx, audit.Event{Action: models.AuditWalletErased, WalletID: &id, Target: &id}, &id, nil))
 	}
 	if err != nil {

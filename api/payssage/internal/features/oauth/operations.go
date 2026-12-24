@@ -317,19 +317,59 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 	if err != nil || !seller.Linked() {
 		return err
 	}
-	return o.disconnect(ctx, seller, func() error {
-		provider, err := o.Apps.Provider(app)
-		if err != nil {
-			return err
-		}
-		return provider.Disconnect(ctx, seller)
-	})
+	return o.disconnect(ctx, seller, func() error { return o.leave(ctx, app, seller) })
 }
 
-// AccountGone is the provider telling that an account disconnected from an app
-// on its own site.
+func (o *Operations) sameAccount(ctx context.Context, app models.ProviderApp, providerUserID string) ([]models.Seller, error) {
+	return o.Sellers.ListByAccount(ctx, app, o.Apps.Shared(app.Sandbox).ClientID, providerUserID)
+}
+
+// leave ends a connection at the provider. That ends every connection of the
+// account to the app, so while another one is active, in any wallet, only
+// Payssage forgets this one.
+func (o *Operations) leave(ctx context.Context, app models.ProviderApp, seller *models.Seller) error {
+	active, err := o.sameAccount(ctx, app, seller.ProviderUserID)
+	if err != nil {
+		return err
+	}
+	for _, other := range active {
+		if other.ID != seller.ID || !other.App().Is(seller.App()) {
+			return nil
+		}
+	}
+	provider, err := o.Apps.Provider(app)
+	if err != nil {
+		return err
+	}
+	return provider.Disconnect(ctx, seller)
+}
+
+// LeaveWallet ends all of a wallet's connections before it is erased. The
+// provider failing doesn't stop that: it's logged.
+func (o *Operations) LeaveWallet(ctx context.Context, walletID uuid.UUID) error {
+	sellers, err := o.Sellers.ListConnections(ctx, walletID)
+	if err != nil {
+		return err
+	}
+	for i := range sellers {
+		seller := &sellers[i]
+		app, failed := o.Apps.ByKey(ctx, seller.App())
+		if failed == nil {
+			failed = o.leave(ctx, app, seller)
+		}
+		if failed != nil {
+			telemetry.Log().ErrorContext(ctx, "seller not disconnected at the provider", slog.String("seller_id", seller.ID.String()), telemetry.Err(failed))
+		}
+		err = errors.Join(err, o.Sellers.Revoke(ctx, seller.ID, seller.App()))
+	}
+	return err
+}
+
+// AccountGone is the provider telling that an account disconnected from an
+// app, on its own site or because Payssage asked. It ended every connection of
+// the account to that app.
 func (o *Operations) AccountGone(ctx context.Context, app models.ProviderApp, providerUserID string) error {
-	sellers, err := o.Sellers.ListActiveByProviderUserID(ctx, app.Provider, app.AppKey, providerUserID)
+	sellers, err := o.sameAccount(ctx, app, providerUserID)
 	if err != nil {
 		return err
 	}

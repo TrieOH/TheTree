@@ -180,3 +180,54 @@ func TestExport(t *testing.T) {
 	}
 	w.callAs(uuid.NewV7().String(), "GET", "/wallets/"+s.wallet+"/payments.csv", nil).is(http.StatusForbidden)
 }
+
+// Erasing a wallet, on its own or with its owner's account, disconnects its
+// sellers the same way: at the provider only when no other wallet uses them.
+func TestDeletion_SellersLeaveWithTheWallet(t *testing.T) {
+	const shared, alone = 9000000700, 9000000701
+	for name, remove := range map[string]func(w *world, wallet string){
+		"the wallet": func(w *world, wallet string) {
+			w.call("POST", "/wallets/"+wallet+"/deletion", nil).is(http.StatusNoContent)
+		},
+		"the account": func(w *world, _ string) { w.call("POST", "/me/closing", nil).is(http.StatusNoContent) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			gone := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": "gone"}))}
+			w.connect(gone.wallet, shared)
+			w.connect(gone.wallet, alone)
+			other := uuid.NewV7().String()
+			var kept models.Wallet
+			w.callAs(other, "POST", "/wallets", object{"name": "kept"}).into(http.StatusCreated, &kept)
+			_, err := w.pool.Exec(t.Context(), `UPDATE wallets SET owner_id = $1 WHERE id = $2`, w.owner, kept.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stays := shop{wallet: kept.ID.String()}
+			stays.seller = w.connect(stays.wallet, shared)
+			_, err = w.pool.Exec(t.Context(), `UPDATE wallets SET owner_id = $1 WHERE id = $2`, other, kept.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			remove(w, gone.wallet)
+			w.receive()
+			if w.disconnects(shared, "app")+w.disconnects(alone, "app") != 0 {
+				t.Error("disconnected while the wallet can still be restored")
+			}
+			w.deletedAgo("wallets", gone.wallet, 31)
+			w.runJob(deletion.EraseArgs{})
+			w.receive()
+			if w.count(`SELECT count(*) FROM wallets WHERE id = $1`, gone.wallet) != 0 {
+				t.Fatal("the wallet is still there")
+			}
+			if w.disconnects(shared, "app") != 0 || w.disconnects(alone, "app") != 1 {
+				t.Errorf("disconnected the shared account %d times and the other %d, want 0 and 1", w.disconnects(shared, "app"), w.disconnects(alone, "app"))
+			}
+			paid := w.callAs(other, "POST", "/wallets/"+stays.wallet+"/intents", newCard(stays.seller, "1", "card-1"))
+			if paid.Status != http.StatusCreated {
+				t.Errorf("the other wallet can't sell any more: %s", paid.Body)
+			}
+		})
+	}
+}

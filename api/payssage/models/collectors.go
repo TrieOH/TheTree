@@ -75,6 +75,12 @@ type AppKey struct {
 	CollectorID *uuid.UUID
 }
 
+// Is compares the keys, and not the pointers in them.
+func (k AppKey) Is(other AppKey) bool {
+	same := k.CollectorID == other.CollectorID || (k.CollectorID != nil && other.CollectorID != nil && *k.CollectorID == *other.CollectorID)
+	return same && k.Sandbox == other.Sandbox
+}
+
 // ProviderApp is an app with what's needed to act as it.
 type ProviderApp struct {
 	AppKey

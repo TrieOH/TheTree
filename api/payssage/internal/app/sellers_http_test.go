@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -134,5 +135,74 @@ func TestSellers_ProviderDownWhileDisconnecting(t *testing.T) {
 	w.call("POST", "/providers/mercadopago/revoke", object{"flow": "seller", "id": s.seller}).is(http.StatusNoContent)
 	if w.sellers(s.wallet)[0].Connected {
 		t.Error("the seller still shows as connected")
+	}
+}
+
+// disconnects is how often Payssage asked MercadoPago to disconnect a seller.
+func (w *world) disconnects(account int64, clientID string) int {
+	return len(w.mp.Requests("DELETE", "/users/"+strconv.FormatInt(account, 10)+"/applications/"+clientID))
+}
+
+func (w *world) canSell(s shop, order string) bool {
+	w.t.Helper()
+	return w.call("POST", "/wallets/"+s.wallet+"/intents", newCard(s.seller, order, order)).Status == http.StatusCreated
+}
+
+// Disconnecting at MercadoPago ends every connection of the account to the
+// app. So it's only asked for when the last one goes.
+func TestSellers_SameAccountInTwoWallets(t *testing.T) {
+	const account = 9000000700
+	for name, setUp := range map[string]struct {
+		clientID string
+		ready    func(w *world, wallet string)
+	}{
+		"both through Payssage's app":      {"app", func(*world, string) {}},
+		"two collectors with the same app": {"client-same", func(w *world, wallet string) { w.newCollector(wallet, "client-same") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			shops := make([]shop, 0, 2)
+			for _, wallet := range []string{"one", "two"} {
+				s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": wallet}))}
+				setUp.ready(w, s.wallet)
+				s.seller = w.connect(s.wallet, account)
+				shops = append(shops, s)
+			}
+			leave := func(s shop) {
+				w.call("POST", "/providers/mercadopago/revoke", object{"flow": "seller", "id": s.seller}).is(http.StatusNoContent)
+				w.receive()
+			}
+			leave(shops[0])
+			if n := w.disconnects(account, setUp.clientID); n != 0 {
+				t.Fatalf("asked MercadoPago to disconnect %d times while the other wallet uses it", n)
+			}
+			if w.canSell(shops[0], "1") || !w.canSell(shops[1], "2") {
+				t.Error("want the first wallet's seller out, and the second's still selling")
+			}
+			leave(shops[1])
+			if n := w.disconnects(account, setUp.clientID); n != 1 {
+				t.Errorf("asked MercadoPago to disconnect %d times, want once, by the last", n)
+			}
+		})
+	}
+}
+
+// The seller removes the app on MercadoPago's site: every wallet that uses it
+// loses them, though MercadoPago only tells one address.
+func TestSellers_LeavingAtTheProviderEverywhere(t *testing.T) {
+	w := newWorld(t)
+	shops := make([]shop, 0, 2)
+	for _, wallet := range []string{"one", "two"} {
+		s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": wallet}))}
+		w.newCollector(s.wallet, "client-same")
+		s.seller = w.connect(s.wallet, 9000000700)
+		shops = append(shops, s)
+	}
+	w.mp.Disconnect(9000000700, "client-same")
+	w.receive()
+	for _, s := range shops {
+		if w.sellers(s.wallet)[0].Connected {
+			t.Errorf("the seller of wallet %s still shows as connected", s.wallet)
+		}
 	}
 }

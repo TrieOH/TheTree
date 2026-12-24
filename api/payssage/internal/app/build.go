@@ -146,7 +146,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Tx: d.Tx, Audit: auditLog,
 	})
 	deletions := deletion.New(deletion.Deps{
-		Deletion: deletion.NewRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs,
+		Deletion: deletion.NewRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs, Sellers: connections,
 	})
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
 		Notifier: notify.New(notify.Deps{

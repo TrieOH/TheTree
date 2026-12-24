@@ -1,6 +1,7 @@
 package mercadopago
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -42,8 +43,8 @@ var outcomes = map[Outcome][2]string{
 	// Production answered "high risk" to a wrong security code.
 	WrongCode: {"rejected", "cc_rejected_high_risk"},
 	Expired:   {"cancelled", "expired"},
-	// Not recorded: MercadoPago's test side can't cause a dispute. These are
-	// from its docs, and easy to change here.
+	// Not recorded: MercadoPago's test side can't cause a dispute. These, and
+	// the dispute's own webhook, are from its docs, and easy to change here.
 	Disputed:  {"charged_back", "in_process"},
 	Won:       {"charged_back", "reimbursed"},
 	Lost:      {"charged_back", "settled"},
@@ -73,6 +74,14 @@ func (s *Server) Set(id int64, o Outcome) error {
 			return fmt.Errorf("no payment %d or no outcome %q", id, o)
 		}
 		p.apply(o, s.Now())
+		if p.Status == "charged_back" {
+			p.Dispute = cmp.Or(p.Dispute, newID())
+			data := map[string]any{"id": p.Dispute, "payment_id": p.ID}
+			if s.ShortDisputes {
+				delete(data, "payment_id")
+			}
+			s.sign(a, s.appNamed(p.App), "topic_chargebacks_wh", "updated", strconv.FormatInt(p.Dispute, 10), data, p.Seller)
+		}
 		s.notify(a, p, "payment.updated")
 		return nil
 	})
@@ -104,16 +113,17 @@ func (s *Server) controlPayment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) notify(a *Account, p *payment, action string) {
-	s.sign(a, s.appNamed(p.App), "payment", action, strconv.FormatInt(p.ID, 10), p.Seller)
+	id := strconv.FormatInt(p.ID, 10)
+	s.sign(a, s.appNamed(p.App), "payment", action, id, map[string]any{"id": id}, p.Seller)
 }
 
-func (s *Server) sign(a *Account, app App, kind, action, id string, seller int64) {
+func (s *Server) sign(a *Account, app App, kind, action, id string, data map[string]any, seller int64) {
 	requestID, ts := uuid.New().String(), strconv.FormatInt(s.Now().Unix(), 10)
 	mac := hmac.New(sha256.New, []byte(app.WebhookSecret))
 	_, _ = fmt.Fprintf(mac, "id:%s;request-id:%s;ts:%s;", id, requestID, ts)
 	body, _ := json.Marshal(map[string]any{
 		"action": action, "api_version": "v1", "type": kind, "live_mode": true, "id": newID(),
-		"data": map[string]any{"id": id}, "date_created": s.Now().UTC(), "user_id": strconv.FormatInt(seller, 10),
+		"data": data, "date_created": s.Now().UTC(), "user_id": strconv.FormatInt(seller, 10),
 	})
 	header := http.Header{}
 	header.Set("Content-Type", "application/json")

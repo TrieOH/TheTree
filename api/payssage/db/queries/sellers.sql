@@ -88,3 +88,24 @@ WHERE jsonb_typeof(c.credentials) = 'object'
 -- name: PauseSeller :one
 UPDATE sellers SET paused = @paused WHERE id = @id AND wallet_id = @wallet_id
 RETURNING id;
+
+-- name: ListAccountConnections :many
+-- Every active connection of one account to one app at the provider, in any
+-- wallet. Several collectors can be the same app, so it goes by client ID.
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.ready, c.methods, c.sandbox, c.collector_id
+FROM seller_connections c
+JOIN sellers s ON s.id = c.seller_id
+LEFT JOIN collectors col ON col.id = c.collector_id
+WHERE s.provider = @provider
+  AND c.sandbox = @sandbox
+  AND c.provider_user_id = @provider_user_id
+  AND c.revoked_at IS NULL
+  AND CASE WHEN col.id IS NULL THEN @shared_client_id::text WHEN c.sandbox THEN col.sandbox_client_id ELSE col.client_id END = @client_id::text;
+
+-- name: ListWalletConnections :many
+-- The wallet's active connections, to any app.
+SELECT sqlc.embed(s), c.provider_user_id, c.credentials, c.ready, c.methods, c.sandbox, c.collector_id
+FROM seller_connections c
+JOIN sellers s ON s.id = c.seller_id
+WHERE s.wallet_id = @wallet_id
+  AND c.revoked_at IS NULL;

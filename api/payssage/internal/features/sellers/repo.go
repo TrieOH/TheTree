@@ -132,3 +132,23 @@ func (repo *Repo) SetPaused(ctx context.Context, walletID, id uuid.UUID, paused 
 	_, err := repo.db(ctx).PauseSeller(ctx, sqlc.PauseSellerParams{ID: id, WalletID: walletID, Paused: paused})
 	return repo.dbe(err)
 }
+
+func (repo *Repo) ListByAccount(ctx context.Context, app models.ProviderApp, sharedClientID, providerUserID string) ([]models.Seller, error) {
+	rows, err := repo.db(ctx).ListAccountConnections(ctx, sqlc.ListAccountConnectionsParams{
+		Provider: app.Provider, Sandbox: app.Sandbox, ProviderUserID: providerUserID, SharedClientID: sharedClientID, ClientID: app.ClientID,
+	})
+	return database.Many(rows, err, repo.dbe, func(row sqlc.ListAccountConnectionsRow) models.Seller {
+		return mapConnection(sqlc.ListWalletConnectionsRow(row))
+	})
+}
+
+func (repo *Repo) ListConnections(ctx context.Context, walletID uuid.UUID) ([]models.Seller, error) {
+	rows, err := repo.db(ctx).ListWalletConnections(ctx, walletID)
+	return database.Many(rows, err, repo.dbe, mapConnection)
+}
+
+func mapConnection(row sqlc.ListWalletConnectionsRow) models.Seller {
+	return mapSeller(models.AppKey{Sandbox: row.Sandbox, CollectorID: row.CollectorID})(sqlc.GetSellerRow{
+		Seller: row.Seller, ProviderUserID: &row.ProviderUserID, Credentials: &row.Credentials, Ready: &row.Ready, Methods: row.Methods,
+	})
+}

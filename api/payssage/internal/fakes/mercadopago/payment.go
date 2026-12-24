@@ -35,6 +35,7 @@ type payment struct {
 	Approved    time.Time
 	Expires     string
 	Refunds     []refund
+	Dispute     int64 // its ID, once there is one
 }
 
 type refund struct {

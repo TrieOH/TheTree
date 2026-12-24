@@ -38,6 +38,9 @@ type Server struct {
 	OnWebhook func(script.Webhook)
 	// Now is the clock, for tests about deadlines.
 	Now func() time.Time
+	// ShortDisputes leaves the payment out of a dispute's webhook, as
+	// MercadoPago's simulator does.
+	ShortDisputes bool
 
 	mux    *http.ServeMux
 	app    App            // the one it was made with
@@ -74,6 +77,7 @@ func newServer(app App, store Store, online bool) *Server {
 	s.mux.HandleFunc("GET /v1/payments/{id}", s.recorded(OpRead, bearerSeller, s.read))
 	s.mux.HandleFunc("PUT /v1/payments/{id}", s.recorded(OpCancel, bearerSeller, s.cancel))
 	s.mux.HandleFunc("POST /v1/payments/{id}/refunds", s.recorded(OpRefund, bearerSeller, s.refund))
+	s.mux.HandleFunc("GET /v1/chargebacks/{id}", s.recorded(OpRead, bearerSeller, s.chargeback))
 	s.mux.HandleFunc("DELETE /users/{user}/applications/{app}", s.recorded(OpDisconnect, bearerSeller, s.disconnected))
 	if !online {
 		s.mux.HandleFunc("POST /_fake/next", s.controlNext)
@@ -282,6 +286,16 @@ func (s *Server) refund(a *Account, r *http.Request, body map[string]any) answer
 	a.Keys[key] = f.ID
 	s.notify(a, p, "payment.updated")
 	return answer{http.StatusCreated, p.refundBody(f)}
+}
+
+// chargeback is a dispute, which lists its payments.
+func (s *Server) chargeback(a *Account, r *http.Request, _ map[string]any) answer {
+	for _, p := range a.Payments {
+		if p.Dispute != 0 && strconv.FormatInt(p.Dispute, 10) == r.PathValue("id") && p.App == a.app(bearer(r)) {
+			return answer{http.StatusOK, map[string]any{"id": p.Dispute, "payments": []int64{p.ID}, "amount": reais(p.AmountCents)}}
+		}
+	}
+	return problem(http.StatusNotFound, "Chargeback not found", 0)
 }
 
 // newID follows the clock, so IDs from different accounts and different

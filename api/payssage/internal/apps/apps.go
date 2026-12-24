@@ -96,6 +96,14 @@ func (a *Apps) open(collector *models.Collector, sandbox bool) (models.ProviderA
 	return app, a.Vault.Open(secrets, &app.CollectorSecrets)
 }
 
+// Shared is the app of connections without a collector.
+func (a *Apps) Shared(sandbox bool) models.ProviderApp {
+	if sandbox {
+		return a.Sandbox
+	}
+	return a.Platform
+}
+
 func (a *Apps) platform() (models.ProviderApp, error) {
 	if a.Platform.ClientID == "" {
 		return models.ProviderApp{}, errs.ErrCollectorNeeded
