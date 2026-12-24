@@ -25,12 +25,9 @@ type Environment struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Managed is e as whoever manages its project sees it. Only a project's owner
-// reaches its environments so far, and an owner manages all of them.
-func (e Environment) Managed() Environment {
-	e.Role = RoleManage
-	return e
-}
+// Derive gives the caller's role. Only a project's owner reaches its
+// environments so far, and an owner manages all of them.
+func (e *Environment) Derive() { e.Role = RoleManage }
 
 type CreateEnvironmentInput struct {
 	Slug string `json:"slug" validate:"required"`

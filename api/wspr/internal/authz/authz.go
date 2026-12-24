@@ -52,7 +52,7 @@ func (a *Authz) Environment(ctx context.Context, caller Caller, ref models.Envir
 	if err != nil {
 		return nil, err
 	}
-	return withRole(new(env.Managed()), needed)
+	return withRole(env, needed)
 }
 
 func withRole(env *models.Environment, needed models.Role) (*models.Environment, error) {

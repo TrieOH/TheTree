@@ -7,8 +7,6 @@ import (
 	"wspr/internal/names"
 	"wspr/internal/sqlc"
 	"wspr/models"
-
-	"github.com/TrieOH/ts/kit/xslices"
 )
 
 type Deps struct {
@@ -42,11 +40,7 @@ func (o *Operations) ListEnvironments(ctx context.Context, caller authz.Caller, 
 	if err != nil {
 		return nil, err
 	}
-	envs, err := o.DB.ListEnvironments(ctx, sqlc.ListEnvironmentsParams{ProjectID: p.ID, CallerID: caller.OwnerID})
-	if err != nil {
-		return nil, err
-	}
-	return xslices.MapSlice(envs, models.Environment.Managed), nil
+	return o.DB.ListEnvironments(ctx, sqlc.ListEnvironmentsParams{ProjectID: p.ID, CallerID: caller.OwnerID})
 }
 
 func (o *Operations) CreateEnvironment(ctx context.Context, caller authz.Caller, owner, project string, body models.CreateEnvironmentInput) (*models.Environment, error) {
@@ -58,9 +52,5 @@ func (o *Operations) CreateEnvironment(ctx context.Context, caller authz.Caller,
 	if err != nil {
 		return nil, err
 	}
-	env, err := o.DB.CreateEnvironment(ctx, sqlc.CreateEnvironmentParams{ProjectID: p.ID, Slug: body.Slug})
-	if err != nil {
-		return nil, err
-	}
-	return new(env.Managed()), nil
+	return o.DB.CreateEnvironment(ctx, sqlc.CreateEnvironmentParams{ProjectID: p.ID, Slug: body.Slug})
 }
