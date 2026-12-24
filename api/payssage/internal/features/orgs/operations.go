@@ -26,7 +26,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.A
 }
 
 func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID
 }
 
 func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organization, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organizati
 }
 
 func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return err
 	}

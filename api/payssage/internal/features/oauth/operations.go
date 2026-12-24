@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"time"
 	"uuid"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
@@ -94,42 +92,32 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 }
 
 func (o *Operations) ConnectProvider(ctx context.Context, payload models.ConnectInput) (string, error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return "", err
-	}
-
-	var walletID *uuid.UUID
-	var organizationID *uuid.UUID
+	var ownerID uuid.UUID
+	var walletID, organizationID *uuid.UUID
 
 	switch payload.Flow {
 	case models.OAuthFlowSeller:
-		var wallet *models.Wallet
-		wallet, err = o.Wallets.GetByID(ctx, *payload.WalletID)
+		if payload.WalletID == nil {
+			return "", errs.ErrSellerFlowNeedsWallet
+		}
+		wallet, err := o.Wallets.GetByID(ctx, *payload.WalletID)
 		if err != nil {
 			return "", err
 		}
-		var org *models.Organization
-		if wallet.OrganizationID != nil {
-			org, err = o.Orgs.GetByID(ctx, *wallet.OrganizationID)
-			if err != nil {
-				return "", err
-			}
-		}
-		if org != nil {
-			_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
-		} else {
-			_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleMember)
-		}
+		err = o.Authz.Payments(ctx, wallet.ID, models.OrganizationRoleAdmin)
 		if err != nil {
 			return "", err
 		}
-		walletID = &wallet.ID
+		ownerID, walletID = wallet.OwnerID, &wallet.ID
 
 	case models.OAuthFlowCollector:
+		ident, err := o.Authz.Person(ctx)
+		if err != nil {
+			return "", err
+		}
+		ownerID = ident.Sub.ID
 		if payload.OrganizationID != nil {
-			var org *models.Organization
-			org, err = o.Orgs.GetByID(ctx, *payload.OrganizationID)
+			org, err := o.Orgs.GetByID(ctx, *payload.OrganizationID)
 			if err != nil {
 				return "", err
 			}
@@ -158,7 +146,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		State:            stateToken,
 		WalletID:         walletID,
 		OrganizationID:   organizationID,
-		OwnerID:          ident.Sub.ID,
+		OwnerID:          ownerID,
 		Provider:         provider.String(),
 		Flow:             payload.Flow,
 		FinalRedirectURL: payload.FinalRedirectURL,
@@ -181,7 +169,7 @@ func generateState() (string, error) {
 }
 
 func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInput) error {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return err
 	}

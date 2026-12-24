@@ -15,6 +15,7 @@ import (
 	"payssage/internal/features/oauth"
 	"payssage/internal/features/orgs"
 	"payssage/internal/features/sellers"
+	"payssage/internal/features/wallet_keys"
 	"payssage/internal/features/wallets"
 	"payssage/internal/features/webhook_deliveries"
 	"payssage/internal/features/webhook_endpoints"
@@ -110,6 +111,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Enqueuer:   d.Jobs,
 	}), jobs.Periodic()...)
 
+	keys := wallet_keys.New(wallet_keys.Deps{Keys: wallet_keys.NewRepo(q), Authz: az, Secret: []byte(cfg.EncryptionKey)})
 	srv := newServer(
 		collectors.NewHandlers(collectors.New(collectors.Deps{
 			Collectors: collectorsRepo, Orgs: orgsRepo, Authz: az,
@@ -125,6 +127,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		sellers.NewHandlers(sellers.New(sellers.Deps{
 			Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 		})),
+		wallet_keys.NewHandlers(keys),
 		wallets.NewHandlers(wallets.New(wallets.Deps{
 			Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo, Authz: az,
 		})),
@@ -141,7 +144,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Events: emitter, Registry: registry})),
 	)
 
-	auth, err := resolve(d.IDX.Auth)
+	auth, err := resolve(primitives(d.IDX.Auth, keys, cfg.UniventsKeySHA256))
 	if err != nil {
 		return err
 	}

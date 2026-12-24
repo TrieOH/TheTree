@@ -25,7 +25,7 @@ func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID) 
 		return nil, err
 	}
 
-	_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleMember)
+	err = o.Authz.Payments(ctx, wallet.ID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}

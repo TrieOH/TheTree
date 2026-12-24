@@ -339,6 +339,11 @@ components:
 # with its text as the detail. tools/problemgen generates them into
 # errs/errs.gen.go, and Mapper answers them.
 x-shared-errors:
+  invalid-api-key:
+    ErrInvalidWalletKey: "this wallet key is unknown, revoked or malformed; check it, or create a new one on the wallet"
+  insufficient-role:
+    ErrWalletKeyNotAllowed: "a wallet key can't do this; it only works on its own wallet, for payments and sellers"
+    ErrWalletKeyCantRefund: "refunds are off for this key; an owner or admin can turn them on"
   not-found:
     ErrOAuthStateNotFound: "OAuth state not found; start the connection again"
     ErrWebhookEventNotFound: "webhook event not found"
@@ -349,6 +354,7 @@ x-shared-errors:
     ErrCollectorNotFound: "collector not found"
     ErrWebhookDeliveryNotFound: "webhook delivery not found"
     ErrSellerNotFound: "seller not found"
+    ErrWalletKeyNotFound: "wallet key not found"
   validation:
     ErrInvalidAmount:
       detail: "amount must be greater than zero"

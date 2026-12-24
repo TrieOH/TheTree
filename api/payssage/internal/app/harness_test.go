@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -71,10 +73,12 @@ func newWorld(t *testing.T) *world {
 	provider := httptest.NewServer(w.mp)
 	t.Cleanup(provider.Close)
 
+	univents := sha256.Sum256([]byte(w.owner.String()))
 	cfg := config.Config{
 		AppName: "payssage", APIURL: "http://payssage.test", Port: "0",
-		EncryptionKey: strings.Repeat("ab", 32),
-		TestMode:      true, WebhookTrustedHosts: "127.0.0.1",
+		EncryptionKey:     strings.Repeat("ab", 32),
+		UniventsKeySHA256: hex.EncodeToString(univents[:]),
+		TestMode:          true, WebhookTrustedHosts: "127.0.0.1",
 		MpClientID: "app", MpClientSecret: "app-secret", MpAccessToken: "unused", MpWebhookSecret: "hook-secret",
 		MpRedirectURI: "https://payssage.test/callback/mercadopago", MpAPIURL: provider.URL, MpAuthURL: provider.URL,
 	}

@@ -1,0 +1,186 @@
+# The wallet_keys feature's operations, and the components and problems only
+# they use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /wallets/{wallet_id}/keys:
+    get:
+      tags: [keys]
+      operationId: listWalletKeys
+      summary: List a wallet's keys
+      description: |
+        Lists the wallet's keys, revoked ones included, with when each was
+        last used (to the hour). The keys themselves are never shown again.
+        The actor must own the wallet or be an admin of its organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The wallet's keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WalletKey'
+    post:
+      tags: [keys]
+      operationId: createWalletKey
+      summary: Create a wallet key
+      description: |
+        Creates a key for an app to use this wallet. It can create, see and
+        cancel payments, and see and connect sellers. Refunds are off unless
+        `can_refund` is sent. It can never change the fee, webhooks, other
+        keys or the organization. The same key works while the wallet is in
+        sandbox. `key` is shown only in this answer.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWalletKeyRequest'
+            example:
+              name: Shop server
+              can_refund: true
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '201':
+          description: Key created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedWalletKey'
+
+  /wallets/{wallet_id}/keys/{key_id}:
+    patch:
+      tags: [keys]
+      operationId: updateWalletKey
+      summary: Allow or stop a key's refunds
+      description: |
+        Switches refunds on or off for one key. The actor must own the
+        wallet or be an admin of its organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/KeyID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWalletKeyRequest'
+            example:
+              can_refund: true
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletKey'
+    delete:
+      tags: [keys]
+      operationId: revokeWalletKey
+      summary: Revoke a wallet key
+      description: |
+        The key stops working at once, for good. To change a key without
+        stopping the app, create the new one first and revoke the old one
+        after. The actor must own the wallet or be an admin of its
+        organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/KeyID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: Key revoked
+
+components:
+  parameters:
+    KeyID:
+      name: key_id
+      in: path
+      required: true
+      description: Wallet key ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    WalletKey:
+      x-go-type: models.WalletKey
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      description: A key that lets an app use one wallet.
+      required: [id, wallet_id, name, prefix, can_refund, created_by, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        wallet_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+        prefix:
+          type: string
+          description: The start of the key, to recognize it by.
+        can_refund:
+          type: boolean
+        created_by:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          description: Who created it. The key doesn't act for them.
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [ string, "null" ]
+          format: date-time
+        revoked_at:
+          type: [ string, "null" ]
+          format: date-time
+
+    CreatedWalletKey:
+      x-go-type: models.CreatedWalletKey
+      x-go-type-import:
+        path: payssage/models
+      description: A new key. `key` is shown only here.
+      allOf:
+        - $ref: '#/components/schemas/WalletKey'
+        - type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+              description: The key itself, to send in `X-API-Key`.
+
+    CreateWalletKeyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          x-oapi-codegen-extra-tags:
+            validate: "required,max=100"
+          type: string
+        can_refund:
+          type: boolean
+          description: Whether the key may refund. Off when left out.
+
+    UpdateWalletKeyRequest:
+      type: object
+      required: [can_refund]
+      properties:
+        can_refund:
+          type: boolean

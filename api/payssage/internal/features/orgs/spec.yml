@@ -11,7 +11,7 @@ paths:
         Lists the organizations the authenticated actor belongs to.
       security:
         - bearerAuth: []
-      x-problems: []
+      x-problems: [insufficient-role]
       responses:
         '200':
           description: Organizations the actor belongs to
@@ -42,7 +42,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [not-found, org-slug-taken]
+      x-problems: [insufficient-role, not-found, org-slug-taken]
       responses:
         '201':
           description: Organization created

@@ -127,6 +127,10 @@ _Avoid_: marketplace fee, application fee
 **In review**:
 A card the provider holds before deciding. Not the same as pending, which is a buyer who hasn't paid yet.
 
+**Wallet key**:
+What an app uses to reach one wallet, for payments and sellers. It belongs to the wallet, not to a person, and may refund only if it was allowed to.
+_Avoid_: API key, which is IdentityX's
+
 **Webhook endpoint**:
 A tenant's URL that Payssage sends payment events to.
 

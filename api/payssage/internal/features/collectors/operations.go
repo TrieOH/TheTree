@@ -7,8 +7,6 @@ import (
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
@@ -22,7 +20,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) GetCollector(ctx context.Context, collectorID uuid.UUID) (*models.Collector, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +60,7 @@ func (o *Operations) ListCollectors(ctx context.Context, organizationID *uuid.UU
 		return o.Collectors.ListByOrg(ctx, org.ID)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}

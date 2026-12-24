@@ -30,7 +30,7 @@ paths:
               flow: collector
               final_redirect_url: https://app.trieoh.com/settings/payments
               wallet_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [invalid-flow, unsupported-provider, insufficient-role, not-found]
+      x-problems: [invalid-flow, seller-flow-needs-wallet, unsupported-provider, insufficient-role, not-found]
       responses:
         '200':
           description: Redirect URL for the provider consent screen

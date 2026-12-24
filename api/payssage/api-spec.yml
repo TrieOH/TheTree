@@ -13,11 +13,17 @@ info:
 
     All endpoints except `POST /webhooks/{provider}` (provider calls it)
     and `GET /providers/{provider}/callback` (browser redirect target)
-    require a bearer JWT issued by IdentityX:
+    need one of these. People sign in with IdentityX, and apps use a
+    wallet key, on the operations that accept one:
 
     | Scheme | Header |
     |---|---|
     | Bearer JWT | `Authorization: Bearer <token>` |
+    | Wallet key | `X-API-Key: <key>` |
+
+    A wallet key belongs to one wallet. It can create, see and cancel
+    payments, and see and connect sellers. Refunds are off until an owner
+    or admin turns them on for the key.
 
     ## Responses
 
@@ -94,6 +100,9 @@ info:
     The harness applies a fixed rate limit of 400 requests/second with a
     burst of 20, keyed by client IP. Exceeded requests receive
     `429 TOO_MANY_REQUESTS`.
+
+    Each wallet key can also make 50 requests/second, with a burst of 100.
+    Past that the answer is a 429 with a `Retry-After` header, in seconds.
   version: 0.0.0-dev # set from the release tag when bundled (tools/go/problemgen)
   contact:
     name: TrieOH
@@ -120,6 +129,9 @@ tags:
 
   - name: wallets
     description: Payment wallets — fee configuration, sandbox state, collector binding
+
+  - name: keys
+    description: Wallet keys, which apps use to reach one wallet
 
   - name: collectors
     description: Payment-provider accounts that receive funds
@@ -150,7 +162,7 @@ externalDocs:
 x-before-handler:
   schemes:
     bearerAuth: [unauthenticated, invalid-token, token-expired]
-    apiKeyAuth: [unauthenticated, invalid-api-key, identity-unavailable]
+    apiKeyAuth: [unauthenticated, invalid-api-key, identity-unavailable, rate-limited]
 
 security:
   - bearerAuth: []
@@ -212,7 +224,7 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
-      description: IdentityX access API key resolving to a service actor (server-to-server calls)
+      description: A wallet key, for server-to-server calls. It works on one wallet only.
 
   parameters:
     OrganizationIDQuery:

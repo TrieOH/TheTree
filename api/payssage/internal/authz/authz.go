@@ -4,6 +4,8 @@ import (
 	"context"
 	"uuid"
 
+	"payssage/errs"
+	"payssage/models"
 	"payssage/ports"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
@@ -21,11 +23,47 @@ func New(orgs ports.OrganizationRepo, wallets ports.WalletRepo) *Service {
 	return &Service{orgs: orgs, wallets: wallets}
 }
 
+type keyCtx struct{}
+
+// WithKey makes a wallet key the caller. It has no identity on purpose: every
+// check that asks for a person refuses it.
+func WithKey(ctx context.Context, key *models.WalletKey) context.Context {
+	return context.WithValue(ctx, keyCtx{}, key)
+}
+
+// Key is the wallet key calling, or nil when a person is.
+func Key(ctx context.Context) *models.WalletKey {
+	key, _ := ctx.Value(keyCtx{}).(*models.WalletKey)
+	return key
+}
+
+// Payments checks a caller who uses a wallet's payments and sellers: a person
+// with at least minRole, or the wallet's own key.
+func (s *Service) Payments(ctx context.Context, walletID uuid.UUID, minRole libauthz.Role) error {
+	if key := Key(ctx); key != nil {
+		if key.WalletID != walletID {
+			return errs.ErrWalletKeyNotAllowed
+		}
+		return nil
+	}
+	_, err := s.Wallet(ctx, walletID, minRole)
+	return err
+}
+
+// Refunds checks a caller who gives money back. A key needs to have been
+// allowed to.
+func (s *Service) Refunds(ctx context.Context, walletID uuid.UUID) error {
+	if key := Key(ctx); key != nil && !key.CanRefund {
+		return errs.ErrWalletKeyCantRefund
+	}
+	return s.Payments(ctx, walletID, models.OrganizationRoleAdmin)
+}
+
 // Org resolves the caller from the identity the auth middleware wrote and
 // checks they hold at least minRole on the organization. It returns the
 // caller, so operations don't look it up again.
 func (s *Service) Org(ctx context.Context, orgID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := s.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -35,11 +73,19 @@ func (s *Service) Org(ctx context.Context, orgID uuid.UUID, minRole libauthz.Rol
 // Wallet resolves the caller like Org and checks they hold at least
 // minRole on the wallet, directly or through its organization.
 func (s *Service) Wallet(ctx context.Context, walletID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := s.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return ident, s.checkWallet(ctx, ident.Sub.ID, walletID, minRole)
+}
+
+// Person is the signed-in caller. A wallet key isn't one.
+func (*Service) Person(ctx context.Context) (*idx.Identity, error) {
+	if Key(ctx) != nil {
+		return nil, errs.ErrWalletKeyNotAllowed
+	}
+	return idx.RequireIdentity(ctx)
 }
 
 func (s *Service) checkOrg(ctx context.Context, actorID, orgID uuid.UUID, minRole libauthz.Role) error {

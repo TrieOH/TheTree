@@ -22,6 +22,11 @@ type Config struct {
 	// EncryptionKey seals provider tokens in the database: 32 bytes, in hex.
 	EncryptionKey string `env:"ENCRYPTION_KEY,required"`
 
+	// UniventsKeySHA256 names the one IdentityX API key still accepted, until
+	// Univents moves to a wallet key. Required, so a deploy can't cut
+	// Univents off by forgetting it.
+	UniventsKeySHA256 string `env:"UNIVENTS_KEY_SHA256,required"`
+
 	// TestMode is about the whole server, for local development, CI and
 	// tests: every provider address is a fake, and the /testmode routes are
 	// on. Never on in production.

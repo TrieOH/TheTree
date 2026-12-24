@@ -18,8 +18,6 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
@@ -45,7 +43,7 @@ func (o *Operations) CancelIntent(ctx context.Context, intentID uuid.UUID) (*mod
 	if err != nil {
 		return nil, err
 	}
-	_, err = o.Authz.Wallet(ctx, intent.WalletID, models.OrganizationRoleAdmin)
+	err = o.Authz.Payments(ctx, intent.WalletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +139,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 	if err != nil {
 		return nil, err
 	}
-	_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleAdmin)
+	err = o.Authz.Payments(ctx, wallet.ID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +313,7 @@ func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models
 	if err != nil {
 		return nil, err
 	}
-	_, err = o.Authz.Wallet(ctx, intent.WalletID, models.OrganizationRoleMember)
+	err = o.Authz.Payments(ctx, intent.WalletID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +398,7 @@ func (o *Operations) ListIntentsByProfile(ctx context.Context, organizationID *u
 		return o.Intents.ListByOrg(ctx, org.ID)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +424,7 @@ func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*mod
 	if err != nil {
 		return nil, err
 	}
-	_, err = o.Authz.Wallet(ctx, intent.WalletID, models.OrganizationRoleAdmin)
+	err = o.Authz.Refunds(ctx, intent.WalletID)
 	if err != nil {
 		return nil, err
 	}

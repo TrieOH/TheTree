@@ -11,11 +11,19 @@ import (
 // looked up.
 
 func (o *Operations) GetOrder(ctx context.Context, walletID uuid.UUID, orderID string) (*models.Intent, error) {
-	return o.order(ctx, walletID, orderID, models.OrganizationRoleMember)
+	err := o.Authz.Payments(ctx, walletID, models.OrganizationRoleMember)
+	if err != nil {
+		return nil, err
+	}
+	return o.Intents.GetByExternalID(ctx, walletID, orderID)
 }
 
 func (o *Operations) CancelOrder(ctx context.Context, walletID uuid.UUID, orderID string) (*models.Intent, error) {
-	intent, err := o.order(ctx, walletID, orderID, models.OrganizationRoleAdmin)
+	err := o.Authz.Payments(ctx, walletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	intent, err := o.Intents.GetByExternalID(ctx, walletID, orderID)
 	if err != nil {
 		return nil, err
 	}
@@ -23,17 +31,13 @@ func (o *Operations) CancelOrder(ctx context.Context, walletID uuid.UUID, orderI
 }
 
 func (o *Operations) RefundOrder(ctx context.Context, walletID uuid.UUID, orderID string) (*models.Intent, error) {
-	intent, err := o.order(ctx, walletID, orderID, models.OrganizationRoleAdmin)
+	err := o.Authz.Refunds(ctx, walletID)
+	if err != nil {
+		return nil, err
+	}
+	intent, err := o.Intents.GetByExternalID(ctx, walletID, orderID)
 	if err != nil {
 		return nil, err
 	}
 	return o.refund(ctx, intent)
-}
-
-func (o *Operations) order(ctx context.Context, walletID uuid.UUID, orderID string, minRole models.OrganizationRole) (*models.Intent, error) {
-	_, err := o.Authz.Wallet(ctx, walletID, minRole)
-	if err != nil {
-		return nil, err
-	}
-	return o.Intents.GetByExternalID(ctx, walletID, orderID)
 }

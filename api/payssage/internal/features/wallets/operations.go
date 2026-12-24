@@ -7,8 +7,6 @@ import (
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
-
-	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
@@ -23,7 +21,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
 func (o *Operations) BindCollector(ctx context.Context, walletID, collectorID uuid.UUID) error {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return err
 	}
@@ -79,7 +77,7 @@ func sameAccount(wallet *models.Wallet, collector *models.Collector) bool {
 }
 
 func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWalletInput) (*models.Wallet, error) {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +118,7 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 		return nil, err
 	}
 
-	_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleMember)
+	err = o.Authz.Payments(ctx, wallet.ID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +141,7 @@ func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID)
 		return o.Wallets.ListFromOrg(ctx, org.ID)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +194,7 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 }
 
 func (o *Operations) UnbindCollector(ctx context.Context, walletID uuid.UUID) error {
-	ident, err := idx.RequireIdentity(ctx)
+	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return err
 	}
