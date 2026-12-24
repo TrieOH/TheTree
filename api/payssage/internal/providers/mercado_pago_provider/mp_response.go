@@ -25,6 +25,11 @@ type mpPaymentResponse struct {
 	Refunds            []mpRefund      `json:"refunds"`
 	MoneyReleaseDate   string          `json:"money_release_date"`
 	MoneyReleaseStatus string          `json:"money_release_status"`
+	DateOfExpiration   *time.Time      `json:"date_of_expiration"`
+	ThreeDSInfo        struct {
+		ExternalResourceURL string `json:"external_resource_url"`
+		CReq                string `json:"creq"`
+	} `json:"three_ds_info"`
 	TransactionDetails struct {
 		NetReceivedAmount   float64 `json:"net_received_amount"`
 		ExternalResourceURL string  `json:"external_resource_url"`
@@ -75,6 +80,7 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 		data.PixQRCode = cmp.Or(resp.PointOfInteraction.TransactionData.QRCode, data.PixQRCode)
 		data.PixQRCodeB64 = cmp.Or(resp.PointOfInteraction.TransactionData.QRCodeBase64, data.PixQRCodeB64)
 	}
+	setToShow(intent, resp, &data)
 	if p.sandbox {
 		data.SandboxURL = cmp.Or(resp.PointOfInteraction.TransactionData.TicketURL, resp.TransactionDetails.ExternalResourceURL, data.SandboxURL)
 	}
@@ -115,6 +121,27 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 		intent.FeeReceivedCents, intent.FeeRefundedCents = &received, refunded
 	}
 	return nil
+}
+
+// setToShow says what the buyer has to see now: the Pix to pay, or the bank's
+// page. Once the payment moves on there is nothing.
+func setToShow(intent *models.Intent, resp *mpPaymentResponse, data *models.MercadoPagoIntentData) {
+	asked := intent.NextAction
+	intent.Pix, intent.NextAction = nil, nil
+	if resp.Status != "pending" {
+		return
+	}
+	if data.PixQRCode != "" {
+		intent.Pix = &models.Pix{QRCode: data.PixQRCode, QRCodeBase64: data.PixQRCodeB64, ExpiresAt: resp.DateOfExpiration}
+	}
+	if resp.StatusDetail == "pending_challenge" {
+		intent.NextAction = asked // only the first answer has the page
+		if info := resp.ThreeDSInfo; info.ExternalResourceURL != "" {
+			intent.NextAction = &models.NextAction{
+				Type: models.NextActionThreeDSecure, URL: info.ExternalResourceURL, Data: map[string]string{"creq": info.CReq},
+			}
+		}
+	}
 }
 
 func cents(reais float64) int64 { return int64(math.Round(reais * 100)) }

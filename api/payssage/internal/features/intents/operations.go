@@ -107,9 +107,9 @@ func (o *Operations) provider(ctx context.Context, intent *models.Intent) (ports
 }
 
 func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (*models.Intent, error) {
-	checkoutData, err := json.Marshal(req.CheckoutProviderData)
+	charge, err := chargeOf(req)
 	if err != nil {
-		return nil, errs.ErrInvalidCheckoutProviderData
+		return nil, err
 	}
 	var metadata json.RawMessage
 	if req.Metadata != nil {
@@ -123,7 +123,7 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 		SellerID:      req.SellerID,
 		Currency:      req.Currency,
 		AmountCents:   req.AmountCents,
-		CheckoutData:  checkoutData,
+		Charge:        charge,
 		Metadata:      &metadata,
 		ExpiresAt:     req.ExpiresAt,
 		ExternalID:    req.ExternalID,
@@ -193,6 +193,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		FeeBps:        &wallet.FeeBps,
 		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
 		ExpiresAt:     expiresAt,
+		Method:        &payload.Charge.Method,
 	})
 	if err != nil {
 		return nil, err
@@ -206,12 +207,12 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		o.checkLater(ctx, intent, nextCheck(intent))
 	}
 
-	return o.charge(ctx, provider, intent, payload.CheckoutData, reused)
+	return o.charge(ctx, provider, intent, payload.Charge, reused)
 }
 
 // charge makes the payment of a saved intent at the provider.
-func (o *Operations) charge(ctx context.Context, provider ports.PaymentAbstractionLayer, intent *models.Intent, data json.RawMessage, reused bool) (*models.Intent, error) {
-	err := provider.Checkout(ctx, intent, data)
+func (o *Operations) charge(ctx context.Context, provider ports.PaymentAbstractionLayer, intent *models.Intent, charge *models.Charge, reused bool) (*models.Intent, error) {
+	err := provider.Checkout(ctx, intent, charge)
 	if unknownOutcome(err) {
 		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.TransactionID() != "" })
 	}

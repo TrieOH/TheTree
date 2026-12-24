@@ -23,12 +23,13 @@ var (
 //
 // The key must identify the write, not the attempt: the same intent always
 // sends the same key.
-func (p *Provider) postIdempotent(ctx context.Context, accessToken, key, url string, body, result, resultErr any) (*resty.Response, error) {
+func (p *Provider) postIdempotent(ctx context.Context, accessToken, key, url string, headers map[string]string, body, result, resultErr any) (*resty.Response, error) {
 	for attempt := 1; ; attempt++ {
 		resp, err := p.httpClient.R().
 			SetContext(ctx).
 			SetHeader("Authorization", "Bearer "+accessToken).
 			SetHeader("X-Idempotency-Key", key).
+			SetHeaders(headers).
 			SetBody(body).
 			SetResult(result).
 			SetResultError(resultErr).

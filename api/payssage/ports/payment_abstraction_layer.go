@@ -10,9 +10,9 @@ import (
 // methods mutate intent in place (callers persist it) and must not partially
 // mutate intent on error.
 type PaymentAbstractionLayer interface {
-	// Checkout initiates a payment for intent using checkoutData and updates
-	// intent's ProviderData, Status, and StatusDetail on success.
-	Checkout(ctx context.Context, intent *models.Intent, checkoutData json.RawMessage) error
+	// Checkout makes the payment that charge describes and updates intent with
+	// it on success. charge has the buyer in it: never save or log it.
+	Checkout(ctx context.Context, intent *models.Intent, charge *models.Charge) error
 
 	// Refresh reads the intent's payment at the provider and updates intent
 	// with it. It finds a payment whose answer was lost too, and answers

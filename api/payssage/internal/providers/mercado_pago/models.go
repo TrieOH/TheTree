@@ -4,49 +4,59 @@ import (
 	"encoding/json"
 	"fmt"
 	"lib/jsonschema"
+
+	"payssage/models"
 )
 
-// CheckoutData is the MercadoPago payload carried in
-// CreateIntentRequest.CheckoutProviderData. Construct via ParseCheckoutData so
-// CheckoutDataSchema is validated first.
-type CheckoutData struct {
-	Installments        int             `json:"installments"`
-	Token               string          `json:"token"`
-	IssuerID            string          `json:"issuer_id,omitempty"`
-	PaymentMethodID     string          `json:"payment_method_id"`
-	StatementDescriptor string          `json:"statement_descriptor,omitempty"`
-	Payer               Payer           `json:"payer"`
-	AdditionalInfo      *AdditionalInfo `json:"additional_info,omitempty"`
+// checkoutData is a payment in MercadoPago's own words, as Univents still
+// sends it in checkout_provider_data.
+type checkoutData struct {
+	Installments        int    `json:"installments"`
+	Token               string `json:"token"`
+	IssuerID            string `json:"issuer_id"`
+	PaymentMethodID     string `json:"payment_method_id"`
+	StatementDescriptor string `json:"statement_descriptor"`
+	Payer               struct {
+		Email                string `json:"email"`
+		IdentificationNumber string `json:"identification_number"`
+	} `json:"payer"`
+	AdditionalInfo struct {
+		Items []struct {
+			Title          string `json:"title"`
+			Quantity       int    `json:"quantity"`
+			UnitPriceCents *int64 `json:"unit_price_cents"` // nil: the whole amount
+		} `json:"items"`
+	} `json:"additional_info"`
 }
 
-type Payer struct {
-	Email                string `json:"email"`
-	IdentificationType   string `json:"identification_type"`
-	IdentificationNumber string `json:"identification_number"`
-}
-
-type AdditionalInfo struct {
-	Items []Item `json:"items"`
-}
-
-type Item struct {
-	Title          string `json:"title"`
-	Quantity       int    `json:"quantity"`
-	UnitPriceCents *int64 `json:"unit_price_cents,omitempty"` // nil -> fall back to intent's amount_cents
-}
-
-// ParseCheckoutData validates raw against CheckoutDataSchema before
-// unmarshaling into CheckoutData.
-func ParseCheckoutData(raw json.RawMessage) (*CheckoutData, error) {
+// ParseCharge reads checkout_provider_data as a neutral charge. It goes away
+// with Univents' rework.
+func ParseCharge(raw json.RawMessage, amountCents int64) (*models.Charge, error) {
 	err := jsonschema.Validate(CheckoutDataSchema, raw)
 	if err != nil {
 		return nil, fmt.Errorf("mercadopago checkout_data: %w", err)
 	}
-
-	var cd CheckoutData
-	err = json.Unmarshal(raw, &cd)
+	var in checkoutData
+	err = json.Unmarshal(raw, &in)
 	if err != nil {
 		return nil, fmt.Errorf("mercadopago checkout_data: unmarshal: %w", err)
 	}
-	return &cd, nil
+	charge := &models.Charge{
+		Method:    models.PaymentMethodPix,
+		Buyer:     models.Buyer{Email: in.Payer.Email, Document: in.Payer.IdentificationNumber},
+		Statement: in.StatementDescriptor,
+	}
+	if in.PaymentMethodID != "pix" {
+		charge.Method = models.PaymentMethodCard
+		charge.Card = &models.Card{Token: in.Token, Brand: in.PaymentMethodID, Installments: in.Installments}
+		charge.MercadoPago = &models.MercadoPagoExtras{IssuerID: in.IssuerID}
+	}
+	for _, item := range in.AdditionalInfo.Items {
+		price := amountCents
+		if item.UnitPriceCents != nil {
+			price = *item.UnitPriceCents
+		}
+		charge.Items = append(charge.Items, models.Item{Name: item.Title, Quantity: item.Quantity, UnitPriceCents: price})
+	}
+	return charge, nil
 }

@@ -305,6 +305,9 @@ func (s *Server) body(p *payment) map[string]any {
 		b["point_of_interaction"].(map[string]any)["transaction_data"].(map[string]any)["ticket_url"] = page
 	} else {
 		b["transaction_details"].(map[string]any)["external_resource_url"] = page
+		if p.Detail == outcomes[Challenge][1] {
+			b["three_ds_info"] = map[string]any{"external_resource_url": page, "creq": "made-up"}
+		}
 	}
 	return b
 }

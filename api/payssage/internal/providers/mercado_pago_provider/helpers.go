@@ -3,10 +3,10 @@ package mercado_pago_provider
 import (
 	"encoding/json"
 	"fmt"
-	"payssage/internal/providers/mercado_pago"
 	"payssage/models"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -22,15 +22,11 @@ func formatAmount(centavos int64) string {
 // back to a generic label when there are no usable titles so the receipt
 // never shows a nameless product. Bounded length: MP truncates long
 // descriptions.
-func paymentDescription(ai *mercado_pago.AdditionalInfo) string {
+func paymentDescription(items []models.Item) string {
 	const fallback = "Payssage purchase"
-	if ai == nil || len(ai.Items) == 0 {
-		return fallback
-	}
-
 	counts := make(map[string]int)
-	for _, item := range ai.Items {
-		title := strings.TrimSpace(item.Title)
+	for _, item := range items {
+		title := strings.TrimSpace(item.Name)
 		if title == "" {
 			continue
 		}
@@ -73,33 +69,41 @@ func truncateDescription(s string, limit int) string {
 	return cut
 }
 
-func buildAdditionalInfo(ai *mercado_pago.AdditionalInfo, fallbackAmountCents int64) map[string]any {
-	if ai == nil || len(ai.Items) == 0 {
-		return map[string]any{
-			"items": []map[string]any{
-				{
-					"title":      "Online Purchase",
-					"quantity":   1,
-					"unit_price": json.Number(formatAmount(fallbackAmountCents)),
-				},
-			},
-		}
+// additionalInfo is what the fraud check reads: the items, and everything the
+// app knows about the buyer.
+func additionalInfo(charge *models.Charge, amountCents int64) map[string]any {
+	lines := charge.Items
+	if len(lines) == 0 {
+		lines = []models.Item{{Name: "Online Purchase", Quantity: 1, UnitPriceCents: amountCents}}
 	}
-
-	items := make([]map[string]any, len(ai.Items))
-	for i, item := range ai.Items {
-		priceCents := fallbackAmountCents
-		if item.UnitPriceCents != nil {
-			priceCents = *item.UnitPriceCents
-		}
+	items := make([]map[string]any, len(lines))
+	for i, item := range lines {
 		items[i] = map[string]any{
-			"title":      item.Title,
-			"quantity":   item.Quantity,
-			"unit_price": json.Number(formatAmount(priceCents)),
+			"title": item.Name, "quantity": item.Quantity, "unit_price": json.Number(formatAmount(item.UnitPriceCents)),
 		}
 	}
+	info := map[string]any{"items": items}
 
-	return map[string]any{"items": items}
+	buyer, payer := &charge.Buyer, map[string]any{}
+	if buyer.Name != "" {
+		payer["first_name"], payer["last_name"] = buyer.FirstName(), buyer.LastName()
+	}
+	if area, number := buyer.PhoneParts(); number != "" {
+		payer["phone"] = map[string]any{"area_code": area, "number": number}
+	}
+	if a := buyer.Address; a != nil {
+		payer["address"] = map[string]any{"zip_code": a.PostalCode, "street_name": a.Street, "street_number": a.Number}
+	}
+	if buyer.CustomerSince != nil {
+		payer["registration_date"] = buyer.CustomerSince.Format(time.RFC3339)
+	}
+	if len(payer) > 0 {
+		info["payer"] = payer
+	}
+	if buyer.IP != "" {
+		info["ip_address"] = buyer.IP
+	}
+	return info
 }
 
 // NormalizeStatus maps a MercadoPago /v1/payments status into payssage's

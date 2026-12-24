@@ -2,7 +2,6 @@ package mercado_pago_provider
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -48,7 +47,7 @@ func TestCheckout_RetriesUnderTheIntentKey(t *testing.T) {
 		created(mpApproved),
 	)
 
-	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), intent, json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), intent, legacyCharge(t, cardCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -72,7 +71,7 @@ func TestCheckout_DoesNotRetryA4xx(t *testing.T) {
 	seller := testSeller(wallet.ID)
 	mp := newMP(t, reply{status: http.StatusBadRequest, body: `{"message":"invalid card token","cause":[{"code":"2006"}]}`})
 
-	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), legacyCharge(t, cardCheckoutData))
 	if err == nil {
 		t.Fatal("want the 4xx as an error")
 	}
@@ -88,7 +87,7 @@ func TestCheckout_StopsAfterTheLastAttempt(t *testing.T) {
 	seller := testSeller(wallet.ID)
 	mp := newMP(t, dropped)
 
-	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), json.RawMessage(cardCheckoutData))
+	err := scriptedProvider(t, seller, mp).Checkout(context.Background(), testIntent(wallet.ID, seller.ID), legacyCharge(t, cardCheckoutData))
 	if err == nil {
 		t.Fatal("want an error after the last attempt")
 	}

@@ -27,6 +27,8 @@ type mpErrorBody struct {
 // actionable message for callers/support. Extend as new codes are hit in
 // production — check CauseCode on logged errs.ProviderError values.
 var knownMPErrorCodes = map[int]string{
+	2067:  "the buyer's CPF or CNPJ doesn't exist; ask them to check it",
+	3003:  "the card token was already used or expired; load the card form again",
 	13253: "seller is not eligible for Pix: no active Pix key registered on their MercadoPago account",
 }
 

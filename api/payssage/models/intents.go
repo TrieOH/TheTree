@@ -22,6 +22,13 @@ type Intent struct {
 	StatusDetail *IntentStatusDetail `json:"status_detail"`
 	ProviderData json.RawMessage     `json:"provider_data"`
 	Metadata     *json.RawMessage    `json:"metadata"`
+	// Method is nil on payments from before it was recorded.
+	Method *PaymentMethod `json:"method"`
+	// Pix and NextAction are what to show the buyer, while there is something
+	// to do. NextSteps is what to offer after a refused card.
+	Pix        *Pix          `json:"pix"`
+	NextAction *NextAction   `json:"next_action"`
+	NextSteps  []RefusalStep `json:"next_steps,omitempty"`
 	// ExternalID and ExternalGroup are caller-supplied IDs (order ID and
 	// grouping key), never Payssage's own.
 	ExternalID    *string `json:"external_id,omitempty"`
@@ -40,6 +47,13 @@ type Intent struct {
 	Late      bool       `json:"late"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// SetNextSteps fills in what to offer after a refused card.
+func (i *Intent) SetNextSteps() {
+	if i.Status == IntentStatusRejected {
+		i.NextSteps = refusalSteps(i.StatusDetail)
+	}
 }
 
 // Expired reports whether the payment's deadline has passed.
@@ -98,7 +112,7 @@ type CreateIntentInput struct {
 	SellerID      uuid.UUID
 	Currency      string
 	AmountCents   int64
-	CheckoutData  json.RawMessage
+	Charge        *Charge
 	ExpiresAt     *time.Time
 	Metadata      *json.RawMessage
 	ExternalID    *string
@@ -111,6 +125,10 @@ type CheckoutRequest struct {
 	Currency             string
 	AmountCents          int64
 	CheckoutProviderData *map[string]any
+	Method               *PaymentMethod
+	Buyer                *Buyer
+	Card                 *Card
+	MercadoPago          *MercadoPagoExtras
 	Metadata             *map[string]any
 	ExpiresAt            *time.Time
 	ExternalID           *string

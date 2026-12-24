@@ -369,6 +369,14 @@ x-shared-errors:
     ErrSellerNotFound: "seller not found"
     ErrWalletKeyNotFound: "wallet key not found"
   validation:
+    ErrTwoPaymentFormats: "send either method and buyer, or checkout_provider_data, not both"
+    ErrMethodAndBuyerNeeded: "a payment needs its method (pix or card) and its buyer"
+    ErrBuyerDocument: "the buyer's document must be a CPF, with 11 digits, or a CNPJ, with 14"
+    ErrCardNeeded: "a card payment needs card, with the token from the provider's form"
+    ErrCardOnPix: "a Pix takes no card; leave card out"
+    ErrInvalidMethod:
+      detail: "method must be one of: pix, card"
+      constraints: [chk_intents_method]
     ErrInvalidAmount:
       detail: "amount must be greater than zero"
       constraints: [chk_intents_amount_cents]

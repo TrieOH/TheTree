@@ -36,23 +36,3 @@ type MercadoPagoIntentData struct {
 	RefundStatusDetail      *string         `json:"refund_status_detail,omitempty"`
 	RefundAmountCents       *int64          `json:"refund_amount_cents,omitempty"`
 }
-
-type Payer struct {
-	Email          string  `json:"email"`
-	FirstName      string  `json:"first_name"`
-	LastName       string  `json:"last_name"`
-	DocumentType   *string `json:"document_type"`
-	DocumentNumber *string `json:"document_number"`
-}
-
-type MercadoPagoCheckoutData struct {
-	Payer                Payer  `json:"payer"`
-	Installments         int    `json:"installments"`
-	IdentificationNumber string `json:"identification_number"`
-	IdentificationType   string `json:"identification_type"`
-	MPSellerToken        string `json:"mp_seller_token"`
-	MPMarketplaceFeeBPS  int    `json:"mp_marketplace_fee_bps"`
-	MPPaymentMethodID    string `json:"mp_payment_method_id"`
-	MPPaymentMethodType  string `json:"mp_payment_method_type"`
-	MPCardToken          string `json:"mp_card_token"`
-}

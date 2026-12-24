@@ -86,7 +86,7 @@ const refreshed = `{"access_token":"NEW_AT","refresh_token":"NEW_RT","expires_in
 
 func checkoutWith(t *testing.T, p *Provider, seller *models.Seller) error {
 	t.Helper()
-	return p.Checkout(context.Background(), testIntent(seller.WalletID, seller.ID), json.RawMessage(cardCheckoutData))
+	return p.Checkout(context.Background(), testIntent(seller.WalletID, seller.ID), legacyCharge(t, cardCheckoutData))
 }
 
 func TestSellerToken_RefreshesNearExpiryAndSaves(t *testing.T) {

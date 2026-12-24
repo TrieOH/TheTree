@@ -34,7 +34,7 @@ type scriptedProvider struct {
 	refund   func(ctx context.Context, intent *models.Intent) (json.RawMessage, error)
 }
 
-func (p *scriptedProvider) Checkout(ctx context.Context, intent *models.Intent, _ json.RawMessage) error {
+func (p *scriptedProvider) Checkout(ctx context.Context, intent *models.Intent, _ *models.Charge) error {
 	return p.checkout(ctx, intent)
 }
 
@@ -172,7 +172,10 @@ func TestUpdate_KeepsProviderDataWrittenSinceTheRead(t *testing.T) {
 }
 
 func (p *payments) request() models.CheckoutRequest {
-	return models.CheckoutRequest{WalletID: p.walletID, SellerID: p.sellerID, Currency: "BRL", AmountCents: 1000}
+	return models.CheckoutRequest{
+		WalletID: p.walletID, SellerID: p.sellerID, Currency: "BRL", AmountCents: 1000,
+		Method: new(models.PaymentMethodCard), Buyer: &models.Buyer{Email: "b@example.com", Document: "12345678909"}, Card: &models.Card{Token: "t"},
+	}
 }
 
 // charge answers a checkout the way a provider does after creating a payment.

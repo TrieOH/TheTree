@@ -1,7 +1,6 @@
 package intents
 
 import (
-	"encoding/json"
 	"payssage/errs"
 	"payssage/models"
 	"time"
@@ -24,11 +23,7 @@ func deadline(wallet *models.Wallet, payload models.CreateIntentInput) (*time.Ti
 	if wallet.DefaultDeadlineMinutes != nil {
 		return new(now.Add(time.Duration(*wallet.DefaultDeadlineMinutes) * time.Minute)), nil
 	}
-	var data struct {
-		Method string `json:"payment_method_id"`
-	}
-	_ = json.Unmarshal(payload.CheckoutData, &data)
-	if data.Method == "pix" {
+	if payload.Charge.Method == models.PaymentMethodPix {
 		return new(now.Add(pixDeadline)), nil
 	}
 	return nil, nil //nolint:nilnil // no deadline is an answer

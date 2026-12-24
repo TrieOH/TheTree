@@ -35,7 +35,8 @@ func mapIntent(src sqlc.Intent) models.Intent {
 		statusDetail = new(models.IntentStatusDetail(*src.StatusDetail))
 	}
 
-	return models.Intent{
+	intent := models.Intent{
+		Method:           (*models.PaymentMethod)(src.Method),
 		SandboxURL:       sandboxURL(src),
 		ExpiresAt:        src.ExpiresAt,
 		PaidAt:           src.PaidAt,
@@ -61,6 +62,19 @@ func mapIntent(src sqlc.Intent) models.Intent {
 		CreatedAt:        src.CreatedAt,
 		UpdatedAt:        src.UpdatedAt,
 	}
+	if src.Checkout != nil {
+		var shown checkoutColumn
+		_ = json.Unmarshal(*src.Checkout, &shown)
+		intent.Pix, intent.NextAction = shown.Pix, shown.NextAction
+	}
+	intent.SetNextSteps()
+	return intent
+}
+
+// checkoutColumn is what the buyer still needs to see.
+type checkoutColumn struct {
+	Pix        *models.Pix        `json:"pix,omitempty"`
+	NextAction *models.NextAction `json:"next_action,omitempty"`
 }
 
 // sandboxURL is the fake provider's page for the payment.
@@ -98,6 +112,7 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.I
 		FeeBps:        toCreate.FeeBps,
 		FeeCents:      toCreate.FeeCents,
 		ExpiresAt:     toCreate.ExpiresAt,
+		Method:        (*string)(toCreate.Method),
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
@@ -169,6 +184,10 @@ func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.I
 		statusDetail = new(string(*toUpdate.StatusDetail))
 	}
 
+	shown, err := json.Marshal(checkoutColumn{Pix: toUpdate.Pix, NextAction: toUpdate.NextAction})
+	if err != nil {
+		return nil, err
+	}
 	sqlcIntent, err := repo.db(ctx).UpdateIntent(ctx, sqlc.UpdateIntentParams{
 		ID:               toUpdate.ID,
 		Status:           string(toUpdate.Status),
@@ -177,6 +196,7 @@ func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.I
 		FeeReceivedCents: toUpdate.FeeReceivedCents,
 		FeeRefundedCents: toUpdate.FeeRefundedCents,
 		PaidAt:           toUpdate.PaidAt,
+		Checkout:         new(json.RawMessage(shown)),
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }

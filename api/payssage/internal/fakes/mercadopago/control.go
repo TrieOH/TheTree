@@ -27,6 +27,7 @@ const (
 	HighRisk  Outcome = "high_risk"
 	WrongCode Outcome = "wrong_code"
 	Expired   Outcome = "expired"
+	Challenge Outcome = "challenge" // the buyer's bank wants them to confirm
 )
 
 var outcomes = map[Outcome][2]string{
@@ -39,6 +40,7 @@ var outcomes = map[Outcome][2]string{
 	// Production answered "high risk" to a wrong security code.
 	WrongCode: {"rejected", "cc_rejected_high_risk"},
 	Expired:   {"cancelled", "expired"},
+	Challenge: {"pending", "pending_challenge"},
 }
 
 // Operation is a call that can be made to fail.

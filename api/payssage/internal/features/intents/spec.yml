@@ -134,11 +134,17 @@ paths:
       summary: Create a payment intent (checkout)
       description: |
         Starts a checkout: creates a payment intent against the wallet
-        for the given seller, currency, and amount. The provider handles
-        the payment out-of-band and reports the result via webhook. The
-        actor must own the wallet. See the `Intent` schema for the
-        provider-specific checkout data carried in
-        `checkout_provider_data`.
+        for the given seller, currency, and amount. Say how the buyer
+        pays (`method`) and who they are (`buyer`). A Pix answers with its
+        code in `pix`. A card needs the one-time token that the provider's
+        own form makes in the browser: Payssage never sees the card.
+
+        Send as much about the buyer as you have, because the provider's
+        fraud check uses it. Payssage passes it on and never saves it.
+
+        The answer can ask for more: `next_action` is the bank's page to
+        show the buyer, and `next_steps` is what to offer after a refused
+        card. `in_review` means wait, not pay again.
 
         Send your order's ID as `external_id` to retry safely: while the
         wallet has an open or `succeeded` intent with
@@ -160,13 +166,13 @@ paths:
               seller_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
               currency: BRL
               amount_cents: 10000
-              checkout_provider_data:
-                payer:
-                  email: buyer@example.com
-                  first_name: Jane
-                  last_name: Doe
-              metadata:
-                order_id: "1234"
+              external_id: order-1234
+              method: pix
+              buyer:
+                name: Jane Doe
+                email: buyer@example.com
+                document: "12345678909"
+                phone: "+5511999998888"
       x-problems: [deadline-in-the-past, external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '201':
@@ -320,6 +326,122 @@ components:
         `in_review` is a card held for review by the provider. The final
         answer comes later, so the buyer must wait and not pay again.
 
+    PaymentMethod:
+      x-go-type: models.PaymentMethod
+      x-go-type-import:
+        path: payssage/models
+      type: string
+      enum: [pix, card]
+
+    Pix:
+      x-go-type: models.Pix
+      x-go-type-import:
+        path: payssage/models
+      type: [ object, "null" ]
+      description: What the buyer needs to pay a Pix.
+      required: [qr_code, qr_code_base64]
+      properties:
+        qr_code:
+          type: string
+          description: The code to copy and paste.
+        qr_code_base64:
+          type: string
+          description: The QR code as a PNG, in base64. Empty when the provider doesn't draw one.
+        expires_at:
+          type: [ string, "null" ]
+          format: date-time
+
+    NextAction:
+      x-go-type: models.NextAction
+      x-go-type-import:
+        path: payssage/models
+      type: [ object, "null" ]
+      description: |
+        Something the buyer has to do before the payment goes on.
+        `three_d_secure` is their bank asking them to confirm: show `url`,
+        sending `data` to it as a form when there is any.
+      required: [type, url]
+      properties:
+        type:
+          type: string
+          enum: [three_d_secure]
+        url:
+          type: string
+        data:
+          type: object
+          additionalProperties:
+            type: string
+
+    Buyer:
+      x-go-type: models.Buyer
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      description: Who pays. Passed on to the provider, never saved.
+      required: [email, document]
+      properties:
+        name:
+          type: string
+          description: Full name.
+        email:
+          type: string
+        document:
+          type: string
+          description: CPF or CNPJ, with or without punctuation.
+        phone:
+          type: string
+          description: Brazilian phone, with area code.
+        address:
+          type: object
+          properties:
+            postal_code: { type: string }
+            street: { type: string }
+            number: { type: string }
+            district: { type: string }
+            city: { type: string }
+            state: { type: string }
+        customer_since:
+          type: string
+          format: date-time
+          description: When the buyer signed up in your app.
+        ip:
+          type: string
+          description: The IP the buyer is paying from.
+
+    Card:
+      x-go-type: models.Card
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: The one-time token from the provider's form. After a refused try, make a new one.
+        brand:
+          type: string
+          description: The card's brand as the provider's form names it, like `visa`. MercadoPago needs it.
+        installments:
+          type: integer
+          description: 1 when left out.
+        three_d_secure:
+          type: boolean
+          description: Lets the buyer's bank ask them to confirm. The answer can then carry `next_action`.
+
+    MercadoPagoExtras:
+      x-go-type: models.MercadoPagoExtras
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      description: What only MercadoPago asks for. Other providers ignore it.
+      properties:
+        device_id:
+          type: string
+          description: The device ID its fraud check makes in the browser.
+        issuer_id:
+          type: string
+          description: The card's bank, from its form.
+
     IntentStatusDetail:
       x-go-type: models.IntentStatusDetail
       x-go-type-import:
@@ -383,6 +505,21 @@ components:
           type: object
           description: Provider-specific intent data (order/transaction ids, PIX QR codes, ...).
           additionalProperties: true
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+          description: Null on payments from before it was recorded.
+        pix:
+          $ref: '#/components/schemas/Pix'
+        next_action:
+          $ref: '#/components/schemas/NextAction'
+        next_steps:
+          type: array
+          description: |
+            On a refused card, what to offer the buyer, the best first. It
+            isn't the exact reason: providers don't always tell the truth.
+          items:
+            type: string
+            enum: [check_details, try_another_card, offer_pix]
         metadata:
           type: [ object, "null" ]
           description: Caller-supplied metadata.
@@ -428,9 +565,8 @@ components:
     CreateIntentRequest:
       type: object
       description: |
-        Request body for checkout. `checkout_provider_data` is
-        provider-specific and may carry payer info, installments, card
-        tokens, etc.
+        Request body for checkout. `method` and `buyer` are needed, and
+        `card` for a card.
       required: [seller_id, currency, amount_cents]
       properties:
         seller_id:
@@ -448,9 +584,20 @@ components:
           type: integer
           format: int64
           description: Amount in integer cents.
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,oneof=pix card"
+        buyer:
+          $ref: '#/components/schemas/Buyer'
+        card:
+          $ref: '#/components/schemas/Card'
+        mercadopago:
+          $ref: '#/components/schemas/MercadoPagoExtras'
         checkout_provider_data:
           type: object
-          description: Provider-specific checkout payload.
+          deprecated: true
+          description: The payment in MercadoPago's own words. Use `method`, `buyer` and `card` instead.
           additionalProperties: true
         metadata:
           type: [ object, "null" ]

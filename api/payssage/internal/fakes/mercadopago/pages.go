@@ -26,7 +26,7 @@ func (p *payment) choices() []Outcome {
 		return []Outcome{Approved, Expired}
 	case p.Method == pix && p.Status == "cancelled":
 		return []Outcome{Approved} // paid late
-	case p.Status == "in_process":
+	case p.Status == "in_process", p.Detail == outcomes[Challenge][1]:
 		return []Outcome{Approved, Declined, NoMoney, HighRisk}
 	}
 	return nil

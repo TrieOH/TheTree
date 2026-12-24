@@ -22,6 +22,16 @@ func newCheckoutTestProvider(t *testing.T, seller *models.Seller) (*Provider, *m
 	return newProvider(t, mp, deps{sellers: sellerRepo(t, seller)}), mp
 }
 
+// legacyCharge reads a charge the way Univents sends it.
+func legacyCharge(t *testing.T, raw string) *models.Charge {
+	t.Helper()
+	charge, err := mercado_pago.ParseCharge(json.RawMessage(raw), 100000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return charge
+}
+
 func testSeller(walletID uuid.UUID) *models.Seller {
 	//nolint:gosec // test fixture, not a real credential
 	creds, _ := json.Marshal(models.MercadoPagoCredentials{
@@ -66,7 +76,7 @@ func TestCheckout_SendsTheSavedFee(t *testing.T) {
 	walletID := uuid.New()
 	p, mp := newCheckoutTestProvider(t, testSeller(walletID))
 
-	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), json.RawMessage(cardCheckoutData))
+	err := p.Checkout(context.Background(), testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222")), legacyCharge(t, cardCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -106,7 +116,7 @@ func TestCheckout_CapturesFeeAndSettlement(t *testing.T) {
 	})
 
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
-	err := p.Checkout(context.Background(), intent, json.RawMessage(pixCheckoutData))
+	err := p.Checkout(context.Background(), intent, legacyCharge(t, pixCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -136,7 +146,7 @@ func TestCheckout_PixPinsShape(t *testing.T) {
 	intent := testIntent(walletID, uuid.MustParse("22222222-2222-2222-2222-222222222222"))
 	intent.ExpiresAt = new(time.Date(2026, 12, 23, 20, 0, 0, 0, time.UTC))
 
-	err := p.Checkout(context.Background(), intent, json.RawMessage(pixCheckoutData))
+	err := p.Checkout(context.Background(), intent, legacyCharge(t, pixCheckoutData))
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -164,24 +174,24 @@ func TestCheckout_PixPinsShape(t *testing.T) {
 func TestPaymentDescription(t *testing.T) {
 	cases := []struct {
 		name string
-		ai   *mercado_pago.AdditionalInfo
+		ai   []models.Item
 		want string
 	}{
 		{"nil items", nil, "Payssage purchase"},
-		{"empty items", &mercado_pago.AdditionalInfo{}, "Payssage purchase"},
-		{"single title no multiplier", &mercado_pago.AdditionalInfo{Items: []mercado_pago.Item{{Title: "Ticket Legal", Quantity: 1}}}, "Ticket Legal"},
-		{"groups repeated titles with qty", &mercado_pago.AdditionalInfo{Items: []mercado_pago.Item{
-			{Title: "Ticket Legal", Quantity: 1},
-			{Title: "Ticket Legal", Quantity: 1},
-			{Title: "Camiseta", Quantity: 2},
-		}}, "2x Camiseta, 2x Ticket Legal"},
-		{"single item with qty 2", &mercado_pago.AdditionalInfo{Items: []mercado_pago.Item{
-			{Title: "Camiseta", Quantity: 2},
-		}}, "2x Camiseta"},
-		{"skips blank titles", &mercado_pago.AdditionalInfo{Items: []mercado_pago.Item{
-			{Title: "  ", Quantity: 1},
-			{Title: "Oficina", Quantity: 1},
-		}}, "Oficina"},
+		{"empty items", []models.Item{}, "Payssage purchase"},
+		{"single title no multiplier", []models.Item{{Name: "Ticket Legal", Quantity: 1}}, "Ticket Legal"},
+		{"groups repeated titles with qty", []models.Item{
+			{Name: "Ticket Legal", Quantity: 1},
+			{Name: "Ticket Legal", Quantity: 1},
+			{Name: "Camiseta", Quantity: 2},
+		}, "2x Camiseta, 2x Ticket Legal"},
+		{"single item with qty 2", []models.Item{
+			{Name: "Camiseta", Quantity: 2},
+		}, "2x Camiseta"},
+		{"skips blank titles", []models.Item{
+			{Name: "  ", Quantity: 1},
+			{Name: "Oficina", Quantity: 1},
+		}, "Oficina"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,7 +204,7 @@ func TestPaymentDescription(t *testing.T) {
 
 func TestPaymentDescriptionTruncatesAtBoundary(t *testing.T) {
 	longTitle := strings.Repeat("Ingresso Esgotado ", 30) // long single item
-	desc := paymentDescription(&mercado_pago.AdditionalInfo{Items: []mercado_pago.Item{{Title: longTitle, Quantity: 1}}})
+	desc := paymentDescription([]models.Item{{Name: longTitle, Quantity: 1}})
 	if len(desc) > 250 {
 		t.Fatalf("description over 250 bytes: %d", len(desc))
 	}
@@ -204,11 +214,11 @@ func TestPaymentDescriptionTruncatesAtBoundary(t *testing.T) {
 
 	// Multiple long items: truncation must end at a whole-item boundary (a
 	// complete "Nx Title"), never mid-name and never with a dangling ", ".
-	many := paymentDescription(&mercado_pago.AdditionalInfo{Items: []mercado_pago.Item{
-		{Title: "Camiseta Oficial do Evento Edição 2026", Quantity: 3},
-		{Title: "Ingresso Pista Premium com Acesso ao Backstage", Quantity: 2},
-		{Title: "Programa de Mentoria Exclusiva para Participantes", Quantity: 1},
-	}})
+	many := paymentDescription([]models.Item{
+		{Name: "Camiseta Oficial do Evento Edição 2026", Quantity: 3},
+		{Name: "Ingresso Pista Premium com Acesso ao Backstage", Quantity: 2},
+		{Name: "Programa de Mentoria Exclusiva para Participantes", Quantity: 1},
+	})
 	if len(many) > 250 {
 		t.Fatalf("description over 250 bytes: %d", len(many))
 	}

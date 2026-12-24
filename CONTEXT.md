@@ -120,6 +120,10 @@ A provider account a payment is split to, connected to a wallet through the prov
 One payment attempt. Its status comes from the provider.
 _Avoid_: payment, transaction
 
+**Buyer**:
+Who pays. Payssage passes what the app knows about them to the provider, and never saves it.
+_Avoid_: payer, customer
+
 **Cut**:
 What the wallet's fee takes from a payment. Each intent keeps the fee it was made with, and what the provider really paid of it.
 _Avoid_: marketplace fee, application fee
