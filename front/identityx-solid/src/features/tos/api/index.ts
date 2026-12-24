@@ -1,12 +1,6 @@
 import { assertDataResponse } from "@/shared/lib/api-response";
-import {
-  getProjectLegalDocument,
-  listProjectLegalAcceptances,
-} from "@trieoh/identityx-api";
-import type {
-  LegalAcceptance,
-  LegalDocument,
-} from "@trieoh/identityx-api/schemas";
+import { getProjectTos, listTosAcceptances } from "@trieoh/identityx-api";
+import type { ProjectTos, TosAcceptance } from "@trieoh/identityx-api/schemas";
 import { httpStatus } from "@/features/admin/shell/errors";
 import { tosKeys } from "./query-keys";
 
@@ -19,11 +13,9 @@ export function projectTosQueryOptions(projectId: string) {
       signal,
     }: {
       signal: AbortSignal;
-    }): Promise<LegalDocument | null> => {
+    }): Promise<ProjectTos | null> => {
       try {
-        const res = await getProjectLegalDocument(projectId, "terms", {
-          signal,
-        });
+        const res = await getProjectTos(projectId, { signal });
         if (res.status === 200) return res.data;
         return null;
       } catch (err) {
@@ -41,10 +33,8 @@ export function projectTosAcceptancesQueryOptions(projectId: string) {
       signal,
     }: {
       signal: AbortSignal;
-    }): Promise<LegalAcceptance[]> => {
-      const res = await listProjectLegalAcceptances(projectId, "terms", {
-        signal,
-      });
+    }): Promise<TosAcceptance[]> => {
+      const res = await listTosAcceptances(projectId, { signal });
       assertDataResponse(res);
       return res.data.items;
     },
