@@ -198,7 +198,7 @@ components:
         path: payssage/models
       type: object
       description: A Payssage wallet — ownership unit for intents, sellers, and webhooks. Mirrors `models.Wallet`.
-      required: [id, owner_id, name, sandbox, fee_bps, refunds_allowed, donations_allowed, card_attempt_limit, created_at]
+      required: [id, owner_id, name, sandbox, fee_bps, refunds_allowed, donations_allowed, notify, card_attempt_limit, created_at]
       properties:
         id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
@@ -223,6 +223,10 @@ components:
         donations_allowed:
           type: boolean
           description: Whether the wallet takes donations.
+        notify:
+          type: string
+          enum: [owner, admins]
+          description: Who hears about the wallet, in the app and by email.
         card_attempt_limit:
           type: integer
           description: How many cards can be refused in a day for one order or one buyer.
@@ -265,6 +269,14 @@ components:
           description: |
             Whether the wallet takes donations. The wallet takes no cut of
             them.
+        notify:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,oneof=owner admins"
+          type: string
+          description: |
+            Who hears about disputes, disconnected sellers, failing webhooks
+            and many refunds: only the `owner`, or the organization's
+            `admins` too.
         card_attempt_limit:
           x-oapi-codegen-extra-tags:
             validate: "omitempty,min=1,max=20"

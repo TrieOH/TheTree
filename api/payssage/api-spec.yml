@@ -152,6 +152,9 @@ tags:
   - name: groups
     description: What separates one event from another inside a wallet, with its totals
 
+  - name: notifications
+    description: What people should know about their wallets
+
   - name: collectors
     description: Payment-provider accounts that receive funds
 

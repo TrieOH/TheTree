@@ -10,6 +10,7 @@ import (
 
 	"payssage/internal/alerts"
 	"payssage/internal/features/webhooks/jobs"
+	"payssage/internal/notify"
 	"payssage/models"
 	"payssage/ports"
 
@@ -86,8 +87,12 @@ func asJSON(v any) json.RawMessage {
 	return raw
 }
 
-// Outbox holds deliveries that were saved and still have to be queued.
-type Outbox struct{ deliveries []uuid.UUID }
+// Outbox holds what was saved and still has to be queued: deliveries to the
+// apps, and what people should know.
+type Outbox struct {
+	deliveries []uuid.UUID
+	notices    []notify.WalletArgs
+}
 
 // Waiting is an outbox of deliveries saved before.
 func Waiting(deliveries []models.WebhookDelivery) *Outbox {
@@ -125,6 +130,13 @@ func (e *Emitter) Test(ctx context.Context, endpoint *models.WebhookEndpoint) (*
 	return delivery, nil
 }
 
+// notices are the events people hear about, and not only apps.
+var notices = map[string]models.NotificationKind{
+	"dispute.opened":   models.NotificationDisputeOpened,
+	"dispute.lost":     models.NotificationDisputeLost,
+	"refund.succeeded": models.NotificationHighRefunds, // if there were many
+}
+
 // Save writes an event with a delivery per endpoint, in the caller's
 // transaction, so what happened and its event are saved together. Once it
 // commits, pass the outbox to Send. An event saved before adds nothing.
@@ -152,6 +164,10 @@ func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.Webhook
 		}
 		outbox.deliveries = append(outbox.deliveries, delivery.ID)
 	}
+	about, ok := notices[event.EventType]
+	if ok && !event.Sandbox && event.IntentID != nil {
+		outbox.notices = append(outbox.notices, notify.WalletArgs{WalletID: event.WalletID, About: about, Reference: *event.IntentID})
+	}
 	if event.StatusDetail != nil && *event.StatusDetail == string(models.StatusDetailHighRisk) {
 		alerts.Raise(ctx, alerts.HighRisk, slog.String("wallet_id", event.WalletID.String()), slog.Any("intent_id", event.IntentID))
 	}
@@ -168,6 +184,27 @@ func (e *Emitter) Send(ctx context.Context, outbox *Outbox) {
 				slog.String("delivery_id", id.String()), telemetry.Err(err))
 		}
 	}
+	for _, notice := range outbox.notices {
+		e.Notify(ctx, notice)
+	}
+}
+
+// Notify tells the people of a wallet something. Failing to is only logged.
+func (e *Emitter) Notify(ctx context.Context, notice notify.WalletArgs) {
+	err := e.Jobs.Enqueue(ctx, notice)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "notification not queued", slog.String("about", string(notice.About)), telemetry.Err(err))
+	}
+}
+
+// SellerLost tells that a seller's account can't be reached any more: us in an
+// alert, and the wallet's people.
+func (e *Emitter) SellerLost(ctx context.Context, walletID, sellerID uuid.UUID, sandbox bool, attrs ...any) {
+	if sandbox {
+		return
+	}
+	alerts.Raise(ctx, alerts.SellerDisconnected, append(attrs, slog.String("seller_id", sellerID.String()))...)
+	e.Notify(ctx, notify.WalletArgs{WalletID: walletID, About: models.NotificationSellerDisconnected, Reference: sellerID})
 }
 
 // Emit runs write and saves the event it returns in one transaction, and

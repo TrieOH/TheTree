@@ -1,0 +1,56 @@
+package models
+
+import (
+	"time"
+	"uuid"
+)
+
+type NotificationKind string
+
+const (
+	NotificationSellerDisconnected NotificationKind = "seller_disconnected"
+	NotificationWebhookFailing     NotificationKind = "webhook_failing"
+	NotificationDisputeOpened      NotificationKind = "dispute_opened"
+	NotificationDisputeLost        NotificationKind = "dispute_lost"
+	NotificationHighRefunds        NotificationKind = "high_refunds"
+)
+
+// Notification is something one person should know. ReferenceID is what it is
+// about: the payment, the seller, the endpoint.
+type Notification struct {
+	ID          uuid.UUID           `json:"id"`
+	ActorID     uuid.UUID           `json:"actor_id"`
+	Kind        NotificationKind    `json:"kind"`
+	ReferenceID uuid.UUID           `json:"reference_id"`
+	Details     NotificationDetails `json:"details"`
+	// Occasion tells one time from the next, for things that can happen again.
+	Occasion  string     `json:"-"`
+	ReadAt    *time.Time `json:"read_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+// NotificationDetails is where it happened. Never anything about a buyer.
+type NotificationDetails struct {
+	WalletID *uuid.UUID `json:"wallet_id,omitempty"`
+	// Name is the wallet's name.
+	Name string `json:"name"`
+}
+
+type NotificationList struct {
+	Items       []Notification `json:"items"`
+	UnreadCount int64          `json:"unread_count"`
+	// NextCursor asks for the older ones. Nil when there are none.
+	NextCursor *uuid.UUID `json:"next_cursor"`
+}
+
+type ListNotificationsInput struct {
+	Unread *bool
+	Cursor *uuid.UUID
+	Limit  *int
+}
+
+// RefundRate is how much one seller refunded lately.
+type RefundRate struct {
+	SellerID       uuid.UUID
+	Paid, Refunded int64
+}

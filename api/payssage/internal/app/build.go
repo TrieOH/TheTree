@@ -15,6 +15,7 @@ import (
 	"payssage/internal/features/collectors"
 	"payssage/internal/features/groups"
 	"payssage/internal/features/intents"
+	"payssage/internal/features/notifications"
 	"payssage/internal/features/oauth"
 	"payssage/internal/features/orgs"
 	"payssage/internal/features/sandbox"
@@ -27,6 +28,7 @@ import (
 	"payssage/internal/features/webhooks"
 	"payssage/internal/jobs"
 	"payssage/internal/netguard"
+	"payssage/internal/notify"
 	"payssage/internal/openapi"
 	"payssage/internal/providers/mercado_pago_provider"
 	"payssage/internal/providers/stripe"
@@ -129,7 +131,11 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Events: emitter, Payments: payments, UniventsWalletID: cfg.UniventsWalletID,
 	})
 
+	notificationsRepo := notifications.NewRepo(q)
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
+		Notifier: notify.New(notify.Deps{
+			Notifications: notificationsRepo, Wallets: walletsRepo, IDX: d.IDX.Client, Email: d.Email, Jobs: d.Jobs, AppURL: cfg.AppURL,
+		}),
 		Deliveries: deliveriesRepo,
 		Events:     eventsRepo,
 		Endpoints:  endpointsRepo,
@@ -151,6 +157,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		})),
 		groups.NewHandlers(groups.New(groups.Deps{Groups: groupsRepo, Wallets: walletsRepo, Authz: az})),
 		intents.NewHandlers(payments),
+		notifications.NewHandlers(notifications.New(notifications.Deps{Notifications: notificationsRepo, Authz: az})),
 		oauth.NewHandlers(connections),
 		orgs.NewHandlers(orgs.New(orgs.Deps{
 			Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,

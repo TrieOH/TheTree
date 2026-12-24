@@ -141,6 +141,9 @@ Money someone gives with no order behind it. The wallet takes no cut, and report
 What separates one event from another inside a wallet, by the app's own ID. It has a label for people to read, and its own totals. One level only.
 _Avoid_: external group, the old name
 
+**Notification**:
+What a person should know about their wallets, in the app and by email. Not the same as a webhook, which is for apps.
+
 **Dispute**:
 A buyer asking their bank for the money back. It's opened, then won or lost by the seller, who answers on the provider's site.
 _Avoid_: chargeback, except for a payment that was charged back, which is a lost one

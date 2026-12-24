@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"payssage/errs"
-	"payssage/internal/alerts"
 	"payssage/internal/apps"
 	"payssage/internal/audit"
 	"payssage/internal/authz"
@@ -342,7 +341,7 @@ func (o *Operations) AccountGone(ctx context.Context, app models.ProviderApp, pr
 		return err
 	}
 	for i := range sellers {
-		alerts.Raise(ctx, alerts.SellerDisconnected, slog.String("seller_id", sellers[i].ID.String()))
+		o.Events.SellerLost(ctx, sellers[i].WalletID, sellers[i].ID, app.Sandbox)
 		err = errors.Join(err, o.disconnect(ctx, &sellers[i], func() error { return nil }))
 	}
 	return err

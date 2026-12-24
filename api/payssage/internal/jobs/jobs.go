@@ -11,6 +11,7 @@ import (
 	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
+	"payssage/internal/notify"
 	"payssage/internal/seal"
 	"payssage/ports"
 
@@ -26,6 +27,7 @@ type Deps struct {
 	Intents    ports.IntentRepo
 	Payments   *intents.Operations
 	Sandbox    *sandbox.Store
+	Notifier   *notify.Notifier
 	Sellers    ports.SellerRepo
 	OAuth      ports.OAuthStateRepo
 	Vault      *seal.Vault
@@ -37,13 +39,15 @@ func Registry(d Deps) *libjobs.Registry {
 	reg := libjobs.NewRegistry()
 	libjobs.Register(reg, webhooks.NewDeliverWebhookWorker(d.Deliveries, d.Events, d.Intents, d.Endpoints, d.HTTPClient).Work,
 		libjobs.GiveUpWith(webhooks.FailDelivery))
-	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries).Work)
+	libjobs.Register(reg, webhooks.NewFailWebhookDeliveryWorker(d.Deliveries, d.Endpoints, d.Enqueuer).Work)
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
 	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.OAuth, d.Vault).Work)
 	libjobs.Register(reg, d.Payments.Check)
 	libjobs.Register(reg, d.Payments.CheckRefund)
 	libjobs.Register(reg, d.Payments.Sweep)
 	libjobs.Register(reg, d.Sandbox.Cleanup)
+	libjobs.Register(reg, d.Notifier.Wallet)
+	libjobs.Register(reg, d.Notifier.SendEmail)
 	return reg
 }
 

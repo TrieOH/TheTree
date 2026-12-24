@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"uuid"
 
+	"payssage/internal/notify"
 	"payssage/models"
 	"payssage/ports"
 
@@ -26,13 +27,15 @@ func FailDelivery(job DeliverWebhookArgs) libjobs.Job {
 }
 
 // FailWebhookDeliveryWorker marks a still-pending delivery failed, keeping
-// the last attempt's response on the row.
+// the last attempt's response on the row, and tells the wallet's people.
 type FailWebhookDeliveryWorker struct {
 	deliveries ports.WebhookDeliveryRepo
+	endpoints  ports.WebhookEndpointRepo
+	jobs       libjobs.Enqueuer
 }
 
-func NewFailWebhookDeliveryWorker(deliveries ports.WebhookDeliveryRepo) *FailWebhookDeliveryWorker {
-	return &FailWebhookDeliveryWorker{deliveries: deliveries}
+func NewFailWebhookDeliveryWorker(deliveries ports.WebhookDeliveryRepo, endpoints ports.WebhookEndpointRepo, jobs libjobs.Enqueuer) *FailWebhookDeliveryWorker {
+	return &FailWebhookDeliveryWorker{deliveries: deliveries, endpoints: endpoints, jobs: jobs}
 }
 
 func (w *FailWebhookDeliveryWorker) Work(ctx context.Context, args FailWebhookDeliveryArgs) error {
@@ -59,5 +62,12 @@ func (w *FailWebhookDeliveryWorker) Work(ctx context.Context, args FailWebhookDe
 		ResponseStatus:  delivery.ResponseStatus,
 		ResponseBody:    delivery.ResponseBody,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	endpoint, err := w.endpoints.GetByID(ctx, delivery.EndpointID)
+	if err != nil {
+		return err
+	}
+	return w.jobs.Enqueue(ctx, notify.WalletArgs{WalletID: endpoint.WalletID, About: models.NotificationWebhookFailing, Reference: endpoint.ID})
 }

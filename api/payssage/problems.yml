@@ -108,6 +108,15 @@ components:
         error: ErrDisputeExists
         constraints: [uniq_disputes_provider_id]
         detail: "this dispute was already recorded for the payment"
+    NotificationExists:
+      x-problem:
+        slug: notification-exists
+        status: 409
+        title: Notification Exists
+        description: "This person was told already."
+        error: ErrNotificationExists
+        constraints: [uniq_notifications_occasion]
+        detail: "this person was already told about this"
     RefundInProgress:
       x-problem:
         slug: refund-in-progress
@@ -424,6 +433,7 @@ x-shared-errors:
     ErrCollectorNotFound: "collector not found"
     ErrWebhookDeliveryNotFound: "webhook delivery not found"
     ErrSellerNotFound: "seller not found"
+    ErrNotificationNotFound: "notification not found"
     ErrGroupNotFound: "group not found"
     ErrWalletKeyNotFound: "wallet key not found"
     ErrRefundNotFound: "refund not found"
@@ -471,6 +481,9 @@ x-shared-errors:
     ErrNegativeFee:
       detail: "fee (bps) must be non-negative"
       constraints: [chk_wallets_fee_bps]
+    ErrInvalidNotify:
+      detail: "notify must be one of: owner, admins"
+      constraints: [chk_wallets_notify]
     ErrInvalidGroupID:
       detail: "a group's id must have 1 to 200 characters"
       constraints: [chk_groups_id]

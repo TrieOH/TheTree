@@ -20,6 +20,10 @@ type Config struct {
 
 	Postgres libconfig.Postgres `envPrefix:"PAYSSAGE_"`
 	Jobs     libconfig.Jobs
+	SMTP     libconfig.SMTP
+
+	// AppURL is the website, where emails point to.
+	AppURL string `env:"APP_URL,required"`
 
 	// EncryptionKey seals provider tokens in the database: 32 bytes, in hex.
 	EncryptionKey string `env:"ENCRYPTION_KEY,required"`

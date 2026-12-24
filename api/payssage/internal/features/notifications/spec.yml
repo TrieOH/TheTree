@@ -1,0 +1,125 @@
+# The notifications feature's operations, and the components and problems only
+# they use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /me/notifications:
+    get:
+      tags: [notifications]
+      operationId: listMyNotifications
+      summary: List your notifications
+      description: |
+        Lists what you should know about your wallets, the newest first.
+        The same is sent by email. Who hears about a wallet is in its
+        settings.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: unread
+          in: query
+          required: false
+          description: Only the ones not read yet.
+          schema:
+            type: boolean
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the page before.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: limit
+          in: query
+          required: false
+          description: How many at most, 20 if left out, and up to 100.
+          schema:
+            type: integer
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: Your notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+
+  /me/notifications/read:
+    post:
+      tags: [notifications]
+      operationId: readAllNotifications
+      summary: Mark all your notifications as read
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role]
+      responses:
+        '204':
+          description: Marked as read
+
+  /me/notifications/{notification_id}/read:
+    post:
+      tags: [notifications]
+      operationId: readNotification
+      summary: Mark a notification as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: notification_id
+          in: path
+          required: true
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: Marked as read
+
+components:
+  schemas:
+    Notification:
+      x-go-type: models.Notification
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [id, actor_id, kind, reference_id, details, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        kind:
+          type: string
+          enum: [seller_disconnected, webhook_failing, dispute_opened, dispute_lost, high_refunds]
+        reference_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          description: What it is about - the payment of a dispute, the seller, or the webhook endpoint.
+        details:
+          type: object
+          required: [name]
+          properties:
+            wallet_id:
+              $ref: '../../../api-spec.yml#/components/schemas/UUID'
+            name:
+              type: string
+              description: The wallet's name.
+        read_at:
+          type: [ string, "null" ]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    NotificationList:
+      x-go-type: models.NotificationList
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [items, unread_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        unread_count:
+          type: integer
+          format: int64
+        next_cursor:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: Send it as `cursor` for the older ones. Null when there are none.

@@ -50,6 +50,7 @@ type world struct {
 	mp       *mercadopago.Server
 	stripe   *stripe.Server
 	app      *tenantApp
+	mail     *mailbox
 	owner    uuid.UUID
 	univents uuid.UUID // the wallet that gets Univents' events
 	shops    int64
@@ -99,12 +100,16 @@ func newWorld(t *testing.T) *world {
 		MpRedirectURI: "https://payssage.test/callback/mercadopago", MpAPIURL: provider.URL, MpAuthURL: provider.URL,
 		StripeAPIURL: stripeAPI.URL, StripeConnectURL: stripeAPI.URL,
 	}
+	cfg.AppURL = "https://app.payssage.test"
+	mailbox, sender := newMailbox(t)
+	w.mail = mailbox
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "payssage", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
 	})
 	deps := &backend.Deps{
 		DB: pool, Tx: database.NewPGXTxRunner(pool), Jobs: w.jobs,
-		IDX: &backend.IdentityX{Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
+		Email: sender,
+		IDX:   &backend.IdentityX{Client: newPeople(t), Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
 	}
 	err = mount(cfg, deps, mux, func(p httpserver.Primitives) (chains, error) { return httpserver.Chains(ops, p) })
 	if err != nil {
