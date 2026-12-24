@@ -90,6 +90,13 @@ info:
     don't hand anything out. `late` is only there, as `true`, when the
     payment got through after its deadline: keep it or refund it.
 
+    | Event | When |
+    |---|---|
+    | `payment.<status>` | The payment got that status. See `IntentStatus` |
+    | `refund.succeeded`, `refund.failed` | A refund ended. `payload` is the refund, as in the API |
+
+    A payment only becomes `refunded` when all of it was given back.
+
     Verify the signature before trusting the payload. Deliveries are
     retried up to **5 attempts** (any 2xx counts as success; request
     failures and non-2xx count as failed attempts), after which the

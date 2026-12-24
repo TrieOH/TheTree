@@ -36,6 +36,7 @@ func mapIntent(src sqlc.Intent) models.Intent {
 	}
 
 	intent := models.Intent{
+		RefundedCents:    src.RefundedCents,
 		Method:           (*models.PaymentMethod)(src.Method),
 		SandboxURL:       sandboxURL(src),
 		ExpiresAt:        src.ExpiresAt,
@@ -173,8 +174,13 @@ func (repo *Repo) SetCheckAt(ctx context.Context, id uuid.UUID, at *time.Time) e
 	return repo.dbe(repo.db(ctx).SetIntentCheckAt(ctx, sqlc.SetIntentCheckAtParams{ID: id, CheckAt: at}))
 }
 
-func (repo *Repo) MergeProviderData(ctx context.Context, id uuid.UUID, patch json.RawMessage) (*models.Intent, error) {
-	sqlcIntent, err := repo.db(ctx).MergeIntentProviderData(ctx, sqlc.MergeIntentProviderDataParams{ID: id, Patch: patch})
+func (repo *Repo) Lock(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).LockIntent(ctx, id)
+	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) SumRefunds(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).SumIntentRefunds(ctx, id)
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 

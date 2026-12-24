@@ -22,6 +22,7 @@ import (
 
 type Deps struct {
 	Intents    ports.IntentRepo
+	Refunds    ports.RefundRepo
 	Wallets    ports.WalletRepo
 	Orgs       ports.OrganizationRepo
 	Collectors ports.CollectorRepo
@@ -78,18 +79,7 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 		return nil, err
 	}
 
-	updated, err := o.Intents.Update(ctx, *intent)
-	if err != nil {
-		return nil, err
-	}
-	err = o.Events.Payment(ctx, updated, nil)
-	if err != nil {
-		// It is cancelled all the same, and the provider's webhook sends the
-		// event too.
-		telemetry.Log().ErrorContext(ctx, "cancelled but the app wasn't told",
-			slog.String("intent_id", intent.ID.String()), telemetry.Err(err))
-	}
-	return updated, nil
+	return o.Settle(ctx, intent, nil)
 }
 
 // provider is the one the payment was made with, on the side it was made on,
@@ -194,7 +184,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		FeeCents:      feeCents(payload.AmountCents, wallet.FeeBps),
 		ExpiresAt:     expiresAt,
 		Method:        &payload.Charge.Method,
-	})
+	}, itemsToKeep(payload))
 	if err != nil {
 		return nil, err
 	}
@@ -238,12 +228,21 @@ func (o *Operations) charge(ctx context.Context, provider ports.PaymentAbstracti
 	if !updated.Status.Open() {
 		o.checkLater(ctx, updated, time.Now().Add(settledCheck))
 	}
-	return updated, nil
+	return o.withItems(ctx, updated)
 }
 
 // feeCents is the wallet's cut of an amount, rounded to the nearest cent.
 func feeCents(amountCents int64, feeBps int) int64 {
 	return (amountCents*int64(feeBps) + 5000) / 10000
+}
+
+// itemsToKeep are the order's items. Univents sends them only for the fraud
+// check, so ones that don't add up are left out instead of refused.
+func itemsToKeep(payload models.CreateIntentInput) []models.Item {
+	if !models.AddUp(payload.Charge.Items, payload.AmountCents) {
+		return nil
+	}
+	return payload.Charge.Items
 }
 
 // openIntent saves the intent to charge. It is saved before charging, so a
@@ -255,14 +254,20 @@ func feeCents(amountCents int64, feeBps int) int64 {
 // returned (reused) instead of a second one, which would be charged again.
 // After a failed, rejected, cancelled or refunded one the order can be paid
 // again, always for the same seller and amount.
-func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *models.Intent, reused bool, err error) {
-	if intent.ExternalID == nil || *intent.ExternalID == "" {
+func (o *Operations) openIntent(ctx context.Context, intent models.Intent, items []models.Item) (_ *models.Intent, reused bool, err error) {
+	create := func(ctx context.Context) (*models.Intent, error) {
 		created, err := o.Intents.Create(ctx, intent)
-		return created, false, err
+		if err != nil {
+			return nil, err
+		}
+		return created, o.Refunds.CreateItems(ctx, created.ID, items)
 	}
-
 	var opened *models.Intent
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if intent.ExternalID == nil || *intent.ExternalID == "" {
+			opened, err = create(ctx)
+			return err
+		}
 		err := o.Intents.LockExternalID(ctx, intent.WalletID, *intent.ExternalID)
 		if err != nil {
 			return err
@@ -278,7 +283,7 @@ func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *m
 			reused = true
 			return nil
 		}
-		opened, err = o.Intents.Create(ctx, intent)
+		opened, err = create(ctx)
 		return err
 	})
 	if err != nil {
@@ -321,6 +326,15 @@ func (o *Operations) GetIntent(ctx context.Context, intentID uuid.UUID) (*models
 		return nil, err
 	}
 
+	return o.withItems(ctx, intent)
+}
+
+func (o *Operations) withItems(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
+	items, err := o.Refunds.ListItems(ctx, intent.ID)
+	if err != nil {
+		return nil, err
+	}
+	intent.Items = items
 	return intent, nil
 }
 
@@ -416,55 +430,6 @@ func (o *Operations) ListWalletIntents(ctx context.Context, walletID uuid.UUID) 
 	}
 
 	return o.Intents.ListByWallet(ctx, walletID)
-}
-
-// RefundIntent issues a full refund for a succeeded intent and merges the
-// provider's refund marker into provider_data; status stays succeeded until
-// the payment.refunded webhook confirms it. Already-refunded intents are
-// returned as-is.
-func (o *Operations) RefundIntent(ctx context.Context, intentID uuid.UUID) (*models.Intent, error) {
-	intent, err := o.Intents.GetByID(ctx, intentID)
-	if err != nil {
-		return nil, err
-	}
-	err = o.Authz.Refunds(ctx, intent.WalletID)
-	if err != nil {
-		return nil, err
-	}
-
-	return o.refund(ctx, intent)
-}
-
-func (o *Operations) refund(ctx context.Context, intent *models.Intent) (*models.Intent, error) {
-	if intent.Status == models.IntentStatusRefunded {
-		return intent, nil
-	}
-	if intent.Status != models.IntentStatusSucceeded {
-		return nil, &errs.IntentStatusError{Action: "refunded", IntentStatus: string(intent.Status)}
-	}
-
-	provider, err := o.provider(ctx, intent)
-	if err != nil {
-		return nil, err
-	}
-
-	refund, err := provider.Refund(ctx, intent)
-	if err != nil {
-		err = o.afterFailure(ctx, intent, err, func(i *models.Intent) bool { return i.Status == models.IntentStatusRefunded })
-		if err == nil {
-			return intent, nil
-		}
-		telemetry.Log().ErrorContext(ctx, "error refunding payment",
-			slog.String("provider", intent.Provider),
-			slog.String("intent_id", intent.ID.String()),
-			telemetry.Err(err),
-		)
-		return nil, err
-	}
-
-	// Only the refund's fields: the payment.refunded webhook may have
-	// updated the intent since it was read above.
-	return o.Intents.MergeProviderData(ctx, intent.ID, refund)
 }
 
 // TestmodeRefundIntent simulates a confirmed refund without contacting a

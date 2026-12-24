@@ -1,15 +1,13 @@
-// Package events tells the tenants' apps what happened to a payment.
+// Package events tells the tenants' apps what happened.
 package events
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"uuid"
 
-	"payssage/errs"
 	"payssage/internal/alerts"
 	"payssage/internal/features/webhooks/jobs"
 	"payssage/models"
@@ -20,6 +18,10 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
+// Internal hides an error that no caller can do anything about, like an event
+// that couldn't be saved. It keeps the text for the logs and answers 500.
+func Internal(doing string, err error) error { return errors.New(doing + ": " + err.Error()) }
+
 type Emitter struct {
 	Events     ports.WebhookEventRepo
 	Endpoints  ports.WebhookEndpointRepo
@@ -28,11 +30,10 @@ type Emitter struct {
 	Tx         database.TxRunner
 }
 
-// Payment sends payment.<status> for an intent. payload is the provider's
+// Payment is payment.<status> for an intent. payload is the provider's
 // message, or nil when Payssage found out by itself. The same status of the
-// same payment is only ever sent once, so everything that learns about it
-// can call this.
-func (e *Emitter) Payment(ctx context.Context, intent *models.Intent, payload json.RawMessage) error {
+// same payment is one event, so everything that learns about it can save it.
+func Payment(intent *models.Intent, payload json.RawMessage) models.WebhookEvent {
 	if payload == nil {
 		payload = json.RawMessage(`{}`)
 	}
@@ -40,54 +41,88 @@ func (e *Emitter) Payment(ctx context.Context, intent *models.Intent, payload js
 	if id := intent.TransactionID(); id != "" {
 		external = id
 	}
-	first, err := e.emit(ctx, models.WebhookEvent{
+	return models.WebhookEvent{
 		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: external,
 		EventType: "payment." + string(intent.Status), StatusDetail: (*string)(intent.StatusDetail), Payload: payload,
-	})
-	if first && !intent.Sandbox && intent.StatusDetail != nil && *intent.StatusDetail == models.StatusDetailHighRisk {
-		alerts.Raise(ctx, alerts.HighRisk, slog.String("wallet_id", intent.WalletID.String()), slog.String("intent_id", intent.ID.String()))
 	}
-	return err
 }
 
-// emit saves the event and a delivery per endpoint together, so an event
-// never exists without its deliveries, and queues them after. A delivery that
-// couldn't be queued is found by webhook.redrive. first is false when the
-// event had been sent already.
-func (e *Emitter) emit(ctx context.Context, event models.WebhookEvent) (first bool, err error) {
-	var queued []uuid.UUID
-	err = e.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err := e.Events.Create(ctx, event)
-		if err != nil {
-			return err
-		}
-		endpoints, err := e.Endpoints.ListByWallet(ctx, event.WalletID)
-		if err != nil {
-			return fmt.Errorf("list webhook endpoints: %w", err)
-		}
-		for _, endpoint := range endpoints {
-			delivery, err := e.Deliveries.Create(ctx, models.WebhookDelivery{
-				EndpointID: endpoint.ID, EventID: created.ID, Status: models.WebhookDeliveryStatusPending,
-			})
-			if err != nil {
-				return fmt.Errorf("create webhook delivery: %w", err)
-			}
-			queued = append(queued, delivery.ID)
-		}
+// Refund is refund.succeeded or refund.failed, with the refund as the
+// payload.
+func Refund(intent *models.Intent, refund *models.Refund) models.WebhookEvent {
+	return models.WebhookEvent{
+		WalletID: intent.WalletID, IntentID: intent.ID, Provider: intent.Provider, ExternalID: refund.ID.String(),
+		EventType: "refund." + string(refund.Status), Payload: asJSON(refund),
+	}
+}
+
+func asJSON(v any) json.RawMessage {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return json.RawMessage(`{}`) // our own types always marshal
+	}
+	return raw
+}
+
+// Outbox holds deliveries that were saved and still have to be queued.
+type Outbox struct{ deliveries []uuid.UUID }
+
+// Save writes an event with a delivery per endpoint, in the caller's
+// transaction, so what happened and its event are saved together. Once it
+// commits, pass the outbox to Send. An event saved before adds nothing.
+func (e *Emitter) Save(ctx context.Context, outbox *Outbox, event models.WebhookEvent) error {
+	created, err := e.Events.Create(ctx, event)
+	if errors.Is(err, database.ErrNotFound) {
 		return nil
-	})
-	if errors.Is(err, errs.ErrWebhookEventExists) {
-		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("save webhook event: %w", err)
+		return Internal("save webhook event", err)
 	}
-	for _, id := range queued {
-		err = e.Jobs.Enqueue(ctx, jobs.DeliverWebhookArgs{DeliveryID: id})
+	endpoints, err := e.Endpoints.ListByWallet(ctx, event.WalletID)
+	if err != nil {
+		return Internal("save webhook event", err)
+	}
+	for _, endpoint := range endpoints {
+		delivery, err := e.Deliveries.Create(ctx, models.WebhookDelivery{
+			EndpointID: endpoint.ID, EventID: created.ID, Status: models.WebhookDeliveryStatusPending,
+		})
+		if err != nil {
+			return Internal("save webhook event", err)
+		}
+		outbox.deliveries = append(outbox.deliveries, delivery.ID)
+	}
+	if event.StatusDetail != nil && *event.StatusDetail == string(models.StatusDetailHighRisk) {
+		alerts.Raise(ctx, alerts.HighRisk, slog.String("wallet_id", event.WalletID.String()), slog.String("intent_id", event.IntentID.String()))
+	}
+	return nil
+}
+
+// Send queues saved deliveries. One that couldn't be queued is found by
+// webhook.redrive.
+func (e *Emitter) Send(ctx context.Context, outbox *Outbox) {
+	for _, id := range outbox.deliveries {
+		err := e.Jobs.Enqueue(ctx, jobs.DeliverWebhookArgs{DeliveryID: id})
 		if err != nil {
 			telemetry.Log().ErrorContext(ctx, "webhook delivery: enqueue failed, left for redrive",
 				slog.String("delivery_id", id.String()), telemetry.Err(err))
 		}
 	}
-	return true, nil
+}
+
+// Emit runs write and saves the event it returns in one transaction, and
+// sends it.
+func (e *Emitter) Emit(ctx context.Context, write func(ctx context.Context) (models.WebhookEvent, error)) error {
+	var outbox Outbox
+	err := e.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		event, err := write(ctx)
+		if err != nil {
+			return err
+		}
+		return e.Save(ctx, &outbox, event)
+	})
+	if err != nil {
+		return err
+	}
+	e.Send(ctx, &outbox)
+	return nil
 }

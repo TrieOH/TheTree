@@ -29,6 +29,12 @@ type Intent struct {
 	Pix        *Pix          `json:"pix"`
 	NextAction *NextAction   `json:"next_action"`
 	NextSteps  []RefusalStep `json:"next_steps,omitempty"`
+	// Items are only filled in when one payment is read.
+	Items         []Item `json:"items,omitempty"`
+	RefundedCents int64  `json:"refunded_cents"`
+	// ProviderRefunds are the refunds the provider lists, on their way to
+	// Settle.
+	ProviderRefunds []ProviderRefund `json:"-"`
 	// ExternalID and ExternalGroup are caller-supplied IDs (order ID and
 	// grouping key), never Payssage's own.
 	ExternalID    *string `json:"external_id,omitempty"`
@@ -128,6 +134,7 @@ type CheckoutRequest struct {
 	Method               *PaymentMethod
 	Buyer                *Buyer
 	Card                 *Card
+	Items                *[]Item
 	MercadoPago          *MercadoPagoExtras
 	Metadata             *map[string]any
 	ExpiresAt            *time.Time

@@ -31,7 +31,6 @@ type scriptedProvider struct {
 	ports.PaymentAbstractionLayer
 
 	checkout func(ctx context.Context, intent *models.Intent) error
-	refund   func(ctx context.Context, intent *models.Intent) (json.RawMessage, error)
 }
 
 func (p *scriptedProvider) Checkout(ctx context.Context, intent *models.Intent, _ *models.Charge) error {
@@ -40,10 +39,6 @@ func (p *scriptedProvider) Checkout(ctx context.Context, intent *models.Intent, 
 
 func (p *scriptedProvider) Refresh(context.Context, *models.Intent) error {
 	return errs.ErrNoPaymentAtProvider
-}
-
-func (p *scriptedProvider) Refund(ctx context.Context, intent *models.Intent) (json.RawMessage, error) {
-	return p.refund(ctx, intent)
 }
 
 // payments is the intents feature on a real database, with one personal
@@ -83,6 +78,7 @@ func newPayments(t *testing.T) *payments {
 	orgsRepo, walletsRepo := orgs.NewRepo(q), wallets.NewRepo(q)
 	p.ops = intents.New(intents.Deps{
 		Intents:    p.repo,
+		Refunds:    intents.NewRefundRepo(q),
 		Wallets:    walletsRepo,
 		Orgs:       orgsRepo,
 		Collectors: collectors.NewRepo(q),
@@ -122,53 +118,6 @@ func providerData(t *testing.T, intent *models.Intent) models.MercadoPagoIntentD
 		t.Fatalf("provider_data %s: %v", intent.ProviderData, err)
 	}
 	return data
-}
-
-// The payment.refunded webhook can land while the refund request is still
-// running. The refund must not write the older status back over it.
-func TestRefundIntent_KeepsAWebhookThatArrivesFirst(t *testing.T) {
-	p := newPayments(t)
-	intent := p.saved(t, models.IntentStatusSucceeded, `{"transaction_id":"42","order_status":"approved"}`)
-	p.provider.refund = func(ctx context.Context, read *models.Intent) (json.RawMessage, error) {
-		webhook := *read
-		webhook.Status = models.IntentStatusRefunded
-		webhook.ProviderData = json.RawMessage(`{"transaction_id":"42","order_status":"refunded"}`)
-		_, err := p.repo.Update(ctx, webhook)
-		return json.RawMessage(`{"refund_id":"7"}`), err
-	}
-
-	got, err := p.ops.RefundIntent(p.ctx, intent.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Status != models.IntentStatusRefunded {
-		t.Errorf("status = %q, want refunded", got.Status)
-	}
-	data := providerData(t, got)
-	if data.OrderStatus != "refunded" || data.RefundID == nil || *data.RefundID != "7" {
-		t.Errorf("provider_data = %s, want the webhook's order status and the refund id", got.ProviderData)
-	}
-}
-
-// The other order: a webhook that read the intent before the refund was
-// recorded must not erase the refund's fields.
-func TestUpdate_KeepsProviderDataWrittenSinceTheRead(t *testing.T) {
-	p := newPayments(t)
-	stale := p.saved(t, models.IntentStatusSucceeded, `{"transaction_id":"42"}`)
-	_, err := p.repo.MergeProviderData(p.ctx, stale.ID, json.RawMessage(`{"refund_id":"7"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	stale.Status = models.IntentStatusRefunded
-	got, err := p.repo.Update(p.ctx, *stale)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data := providerData(t, got)
-	if data.RefundID == nil || data.TransactionID != "42" {
-		t.Errorf("provider_data = %s, want the refund id kept", got.ProviderData)
-	}
 }
 
 func (p *payments) request() models.CheckoutRequest {

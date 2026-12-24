@@ -55,12 +55,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	if err != nil {
 		return nil, err
 	}
-	updatedIntent, err := p.intents.Update(ctx, *intent)
-	if err != nil {
-		return nil, fmt.Errorf("persist updated intent: %w", err)
-	}
-
-	return updatedIntent, nil
+	return intent, nil
 }
 
 // Refresh reads the intent's payment again. One whose answer was lost has no

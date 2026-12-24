@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"payssage/errs"
 	"payssage/internal/alerts"
+	"payssage/internal/events"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -24,7 +25,7 @@ type CheckArgs struct {
 
 func (CheckArgs) Kind() string { return "payment.check" }
 
-// SweepArgs queues the checks that got lost. It runs beside webhook.redrive.
+// SweepArgs queues the checks that got lost, of payments and refunds. It runs beside webhook.redrive.
 type SweepArgs struct{}
 
 func (SweepArgs) Kind() string { return "payment.sweep" }
@@ -77,15 +78,9 @@ func (o *Operations) Check(ctx context.Context, args CheckArgs) error {
 		return err // tried again, so a payment made in between is read then
 	}
 
-	updated, err := o.Intents.Update(ctx, *intent)
+	updated, err := o.Settle(ctx, intent, nil)
 	if err != nil {
 		return err
-	}
-	if updated.TransactionID() != "" || !updated.Status.Open() {
-		err = o.Events.Payment(ctx, updated, nil)
-		if err != nil {
-			return err
-		}
 	}
 	if !updated.Status.Open() {
 		return o.checkSettled(ctx, updated)
@@ -104,7 +99,7 @@ func (o *Operations) checkSettled(ctx context.Context, intent *models.Intent) er
 	// A failed one never reached the provider, and the checkout's answer
 	// already said so.
 	if intent.Status != models.IntentStatusFailed {
-		err := o.Events.Payment(ctx, intent, nil)
+		err := o.Events.Emit(ctx, func(context.Context) (models.WebhookEvent, error) { return events.Payment(intent, nil), nil })
 		if err != nil {
 			return err
 		}
@@ -119,7 +114,7 @@ func (o *Operations) checkSettled(ctx context.Context, intent *models.Intent) er
 		if err != nil && !unreachable(err) {
 			return err
 		}
-		intent, err = o.Intents.Update(ctx, *intent)
+		intent, err = o.Settle(ctx, intent, nil)
 		if err != nil {
 			return err
 		}
@@ -139,7 +134,7 @@ func (o *Operations) Sweep(ctx context.Context, _ SweepArgs) error {
 	for _, id := range overdue {
 		err = errors.Join(err, o.Jobs.Enqueue(ctx, CheckArgs{IntentID: id}))
 	}
-	return err
+	return errors.Join(err, o.sweepRefunds(ctx))
 }
 
 // nextCheck waits as long as the payment is old, so one that takes days isn't
@@ -199,7 +194,7 @@ func (o *Operations) afterFailure(ctx context.Context, intent *models.Intent, ca
 	if provider.Refresh(ctx, intent) != nil {
 		return cause
 	}
-	updated, err := o.Intents.Update(ctx, *intent)
+	updated, err := o.Settle(ctx, intent, nil)
 	if err != nil {
 		return cause
 	}

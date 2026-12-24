@@ -128,6 +128,12 @@ _Avoid_: payer, customer
 What the wallet's fee takes from a payment. Each intent keeps the fee it was made with, and what the provider really paid of it.
 _Avoid_: marketplace fee, application fee
 
+**Item**:
+One line of an order, with its quantity and price. Payssage remembers what was in that order, and has no catalog.
+
+**Refund**:
+Money given back from a payment, by items, by value, or all that's left. A payment only becomes refunded when all of it was given back. Always asked for by a person or an app.
+
 **In review**:
 A card the provider holds before deciding. Not the same as pending, which is a buyer who hasn't paid yet.
 

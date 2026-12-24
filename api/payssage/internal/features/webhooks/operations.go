@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"payssage/errs"
-	"payssage/internal/events"
 	"payssage/internal/providers"
 	"payssage/models"
 
@@ -15,8 +14,13 @@ import (
 )
 
 type Deps struct {
-	Events   *events.Emitter
+	Payments Settler
 	Registry providers.PaymentProviders
+}
+
+// Settler saves what a provider said about a payment (intents.Operations).
+type Settler interface {
+	Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error)
 }
 
 type Operations struct{ Deps }
@@ -49,7 +53,8 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 		}
 		return err
 	}
-	return o.Events.Payment(ctx, intent, payload.RawBody)
+	_, err = o.Payments.Settle(ctx, intent, payload.RawBody)
+	return err
 }
 
 // ignorable reports whether a webhook Parse failure is one to acknowledge

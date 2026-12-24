@@ -26,7 +26,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProviderWebhookEvent'
-      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-not-implemented, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, delivery-exists, provider-conflict, seller-reconnect-required, webhook-event-exists, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-not-implemented, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '204':
           description: Webhook acknowledged (processed or expected-ignored)
@@ -49,7 +49,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProviderWebhookEvent'
-      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-not-implemented, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, delivery-exists, provider-conflict, seller-reconnect-required, webhook-event-exists, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-not-implemented, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '204':
           description: Webhook acknowledged (processed or expected-ignored)

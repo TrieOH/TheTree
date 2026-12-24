@@ -1,6 +1,8 @@
 -- name: CreateWebhookEvent :one
+-- No row when the event was saved before.
 INSERT INTO webhook_events (wallet_id, intent_id, provider, external_id, event_type, status_detail, payload)
 VALUES (@wallet_id, @intent_id, @provider, @external_id, @event_type, @status_detail, @payload)
+ON CONFLICT DO NOTHING
     RETURNING *;
 
 -- name: GetWebhookEventByID :one

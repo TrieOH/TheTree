@@ -3,6 +3,7 @@ package models
 import (
 	"strings"
 	"time"
+	"uuid"
 )
 
 type PaymentMethod string
@@ -112,9 +113,22 @@ type MercadoPagoExtras struct {
 // Item is one line of an order. Payssage keeps no catalog: it remembers what
 // was in that order.
 type Item struct {
-	Name           string `json:"name"`
-	Quantity       int    `json:"quantity"`
-	UnitPriceCents int64  `json:"unit_price_cents"`
+	ID uuid.UUID `json:"id"`
+	// ItemID is the app's own ID of it. It's a label: it can repeat.
+	ItemID           *string `json:"item_id"           validate:"omitempty,max=200"`
+	Name             string  `json:"name"              validate:"required,max=200"`
+	Quantity         int     `json:"quantity"          validate:"min=1,max=1000000"`
+	UnitPriceCents   int64   `json:"unit_price_cents"  validate:"min=0,max=100000000000"`
+	RefundedQuantity int     `json:"refunded_quantity"`
+}
+
+// AddUp reports whether the items cost amountCents together.
+func AddUp(items []Item, amountCents int64) bool {
+	var total int64
+	for _, item := range items {
+		total += int64(item.Quantity) * item.UnitPriceCents
+	}
+	return total == amountCents
 }
 
 // Pix is what the buyer needs to pay one.

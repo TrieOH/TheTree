@@ -51,7 +51,3 @@ func (p *Provider) postIdempotent(ctx context.Context, accessToken, key, url str
 // intent. A new attempt after a failure is a new checkout, so a new intent
 // and a new key.
 func checkoutIdempotencyKey(intentID string) string { return intentID }
-
-// refundIdempotencyKey is the key of an intent's refund: refunds are full,
-// so there is at most one per intent.
-func refundIdempotencyKey(intentID string) string { return intentID + "-refund" }

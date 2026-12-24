@@ -14,14 +14,6 @@ FROM intents
 WHERE wallet_id = @wallet_id
 ORDER BY created_at DESC;
 
--- name: MergeIntentProviderData :one
--- Writes only the patch's keys, so it can't undo a status or provider data
--- that a webhook wrote in the meantime.
-UPDATE intents
-SET provider_data = provider_data || @patch::jsonb, updated_at = NOW()
-WHERE id = @id
-RETURNING *;
-
 -- name: GetIntentBySellerID :one
 SELECT *
 FROM intents
@@ -130,3 +122,10 @@ SELECT count(*)
 FROM intents
 WHERE wallet_id = @wallet_id
   AND status IN ('pending', 'processing', 'in_review');
+
+-- name: LockIntent :one
+-- Held until the transaction ends.
+SELECT *
+FROM intents
+WHERE id = @id
+FOR UPDATE;

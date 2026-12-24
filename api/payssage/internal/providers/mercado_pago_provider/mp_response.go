@@ -47,6 +47,7 @@ type mpPaymentResponse struct {
 // cut, and this is the only place that tells what was really paid:
 // fee_details lists the whole cut even after a refund.
 type mpCharge struct {
+	ID       string `json:"id"`
 	Accounts struct {
 		To string `json:"to"`
 	} `json:"accounts"`
@@ -60,6 +61,11 @@ type mpRefund struct {
 	ID     int64   `json:"id"`
 	Status string  `json:"status"`
 	Amount float64 `json:"amount"`
+	// ChargesDetails says how much of each fee went back with this refund.
+	ChargesDetails []struct {
+		ID     string  `json:"id"`
+		Amount float64 `json:"amount"`
+	} `json:"charges_details"`
 }
 
 // apply copies a payment, as MercadoPago tells it, onto its intent.
@@ -112,15 +118,35 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 	intent.StatusDetail = p.MapStatusDetail(resp.StatusDetail)
 	if intent.Status == models.IntentStatusSucceeded || intent.Status == models.IntentStatusRefunded {
 		var received, refunded int64
+		var cut string // the ID of our cut's charge
 		for _, c := range resp.ChargesDetails {
 			if c.Accounts.To == "marketplace_owner" {
+				cut = c.ID
 				received += cents(c.Amounts.Original)
 				refunded += cents(c.Amounts.Refunded)
 			}
 		}
 		intent.FeeReceivedCents, intent.FeeRefundedCents = &received, refunded
+		intent.ProviderRefunds = providerRefunds(resp.Refunds, cut)
 	}
 	return nil
+}
+
+func providerRefunds(listed []mpRefund, cut string) []models.ProviderRefund {
+	refunds := make([]models.ProviderRefund, 0, len(listed))
+	for _, r := range listed {
+		if r.Status != "approved" {
+			continue
+		}
+		refund := models.ProviderRefund{ID: strconv.FormatInt(r.ID, 10), AmountCents: cents(r.Amount)}
+		for _, c := range r.ChargesDetails {
+			if c.ID == cut {
+				refund.FeeCents += cents(c.Amount)
+			}
+		}
+		refunds = append(refunds, refund)
+	}
+	return refunds
 }
 
 // setToShow says what the buyer has to see now: the Pix to pay, or the bank's

@@ -1,0 +1,61 @@
+-- name: CreateIntentItem :exec
+INSERT INTO intent_items (intent_id, item_id, name, quantity, unit_price_cents)
+VALUES (@intent_id, @item_id, @name, @quantity, @unit_price_cents);
+
+-- name: ListIntentItems :many
+-- Each item with how many of it were refunded, or are being refunded.
+SELECT sqlc.embed(i), COALESCE((
+    SELECT sum(ri.quantity) FROM refund_items ri JOIN refunds r ON r.id = ri.refund_id
+    WHERE ri.item_id = i.id AND r.status <> 'failed'
+), 0)::int AS refunded
+FROM intent_items i
+WHERE i.intent_id = @intent_id
+ORDER BY i.id;
+
+-- name: CreateRefund :one
+INSERT INTO refunds (intent_id, amount_cents, fee_cents, status, reason, requested_by_kind, requested_by_id, idempotency_key, provider_refund_id)
+VALUES (@intent_id, @amount_cents, @fee_cents, @status, @reason, @requested_by_kind, @requested_by_id, @idempotency_key, @provider_refund_id)
+RETURNING *;
+
+-- name: CreateRefundItem :exec
+INSERT INTO refund_items (refund_id, item_id, quantity)
+VALUES (@refund_id, @item_id, @quantity);
+
+-- name: GetRefund :one
+SELECT * FROM refunds WHERE id = @id;
+
+-- name: ListRefunds :many
+SELECT * FROM refunds WHERE intent_id = @intent_id ORDER BY created_at, id;
+
+-- name: ListRefundItems :many
+SELECT ri.*
+FROM refund_items ri
+JOIN refunds r ON r.id = ri.refund_id
+WHERE r.intent_id = @intent_id;
+
+-- name: ListStalePendingRefunds :many
+SELECT id FROM refunds
+WHERE status = 'pending'
+  AND created_at < @before
+LIMIT sqlc.arg(max_rows)::int;
+
+-- name: SucceedRefund :one
+UPDATE refunds
+SET status = 'succeeded', provider_refund_id = @provider_refund_id, fee_cents = @fee_cents, failure = '', updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: FailRefund :one
+-- Only while nobody knows better: a webhook can have confirmed it meanwhile.
+UPDATE refunds
+SET status = 'failed', failure = @failure, updated_at = now()
+WHERE id = @id
+  AND status = 'pending'
+RETURNING *;
+
+-- name: SumIntentRefunds :one
+-- Keeps the payment's total in step with its refunds.
+UPDATE intents
+SET refunded_cents = (SELECT COALESCE(sum(amount_cents), 0) FROM refunds WHERE intent_id = @id AND status = 'succeeded')
+WHERE intents.id = @id
+RETURNING *;

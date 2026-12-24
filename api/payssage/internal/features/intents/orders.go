@@ -18,7 +18,11 @@ func (o *Operations) GetOrder(ctx context.Context, walletID uuid.UUID, orderID s
 	if err != nil {
 		return nil, err
 	}
-	return o.order(ctx, walletID, orderID)
+	intent, err := o.order(ctx, walletID, orderID)
+	if err != nil {
+		return nil, err
+	}
+	return o.withItems(ctx, intent)
 }
 
 func (o *Operations) CancelOrder(ctx context.Context, walletID uuid.UUID, orderID string) (*models.Intent, error) {
@@ -33,7 +37,7 @@ func (o *Operations) CancelOrder(ctx context.Context, walletID uuid.UUID, orderI
 	return o.cancel(ctx, intent)
 }
 
-func (o *Operations) RefundOrder(ctx context.Context, walletID uuid.UUID, orderID string) (*models.Intent, error) {
+func (o *Operations) CreateOrderRefund(ctx context.Context, walletID uuid.UUID, orderID string, req models.RefundRequest) (*models.Refund, error) {
 	err := o.Authz.Refunds(ctx, walletID)
 	if err != nil {
 		return nil, err
@@ -42,7 +46,7 @@ func (o *Operations) RefundOrder(ctx context.Context, walletID uuid.UUID, orderI
 	if err != nil {
 		return nil, err
 	}
-	return o.refund(ctx, intent)
+	return o.requestRefund(ctx, intent, req)
 }
 
 // order looks on the side the wallet is on first, and then on the other one:

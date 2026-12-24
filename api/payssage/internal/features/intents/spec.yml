@@ -81,19 +81,16 @@ paths:
       operationId: refundIntent
       summary: Refund a succeeded payment intent (full refund)
       description: |
-        Fully refunds a `succeeded` payment intent and returns its updated
-        state. The intent status stays `succeeded` until the provider's
-        `payment.refunded` webhook confirms the refund (webhook-only
-        confirmation, mirroring approval). Only `succeeded` intents are
-        refundable; an already-`refunded` intent returns as-is (idempotent).
-        Full refund only in v1 — no amount parameter (partials are a later
-        additive change).
+        Refunds everything left of a `succeeded` payment and returns it. An
+        already-`refunded` one returns as it is. Prefer
+        `POST /intents/{intent_id}/refunds`, which can refund a part and
+        says how each refund went.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item]
       responses:
         '200':
           description: Intent refunded (or refund initiated)
@@ -228,29 +225,114 @@ paths:
               schema:
                 $ref: '#/components/schemas/Intent'
 
-  /wallets/{wallet_id}/orders/{order_id}/refund:
+  /wallets/{wallet_id}/orders/{order_id}/refunds:
     post:
       tags: [intents]
-      operationId: refundOrder
-      summary: Refund an order's payment intent (full refund)
+      operationId: createOrderRefund
+      summary: Refund a payment, by items, by value, or what's left
       description: |
-        Fully refunds the order's payment, as in refunding it by intent
-        ID.
+        Gives money back, as many times as needed, never more than was
+        paid or bought. Send `items`, or `amount_cents`, or neither for
+        everything left. Sending the same `idempotency_key` again returns
+        the same refund and pays once.
+
+        Our cut goes back in proportion, and `fee_cents` says how much.
+
+        `pending` means the provider hasn't confirmed it yet: a
+        `refund.succeeded` or `refund.failed` event follows. When the
+        provider refuses it, the answer is its problem, and `failure` on
+        the refund keeps the reason.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/OrderID'
-      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+            example:
+              amount_cents: 2500
+              reason: The buyer gave up one ticket
+              idempotency_key: order-1234-refund-1
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item]
       responses:
-        '200':
-          description: Intent refunded (or refund initiated)
+        '201':
+          description: The refund
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Intent'
+                $ref: '#/components/schemas/Refund'
 
+  /intents/{intent_id}/refunds:
+    get:
+      tags: [intents]
+      operationId: listRefunds
+      summary: List a payment's refunds
+      description: |
+        Every refund of the payment, failed ones and those made on the
+        provider's own site included.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IntentID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The payment's refunds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Refund'
+    post:
+      tags: [intents]
+      operationId: createRefund
+      summary: Refund a payment, by items, by value, or what's left
+      description: |
+        Gives money back, as many times as needed, never more than was
+        paid or bought. Send `items`, or `amount_cents`, or neither for
+        everything left. Sending the same `idempotency_key` again returns
+        the same refund and pays once.
+
+        Our cut goes back in proportion, and `fee_cents` says how much.
+
+        `pending` means the provider hasn't confirmed it yet: a
+        `refund.succeeded` or `refund.failed` event follows. When the
+        provider refuses it, the answer is its problem, and `failure` on
+        the refund keeps the reason.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IntentID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+            example:
+              amount_cents: 2500
+              reason: The buyer gave up one ticket
+              idempotency_key: order-1234-refund-1
+      x-problems: [intent-status, provider-not-implemented, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item]
+      responses:
+        '201':
+          description: The refund
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
 
   /testmode/intents/create:
     post:
@@ -428,6 +510,113 @@ components:
           type: boolean
           description: Lets the buyer's bank ask them to confirm. The answer can then carry `next_action`.
 
+    Item:
+      x-go-type: models.Item
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [name, quantity, unit_price_cents]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          description: Made by Payssage. Refunds name the item by it. Ignored in a checkout.
+        item_id:
+          type: [ string, "null" ]
+          description: Your own ID of it. A label only.
+        name:
+          type: string
+        quantity:
+          type: integer
+        unit_price_cents:
+          type: integer
+          format: int64
+        refunded_quantity:
+          type: integer
+          description: How many were refunded. Ignored in a checkout.
+
+    RefundItem:
+      x-go-type: models.RefundItem
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [item_id, quantity]
+      properties:
+        item_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+          description: The `id` of the payment's item.
+        quantity:
+          type: integer
+
+    RefundRequest:
+      type: object
+      required: [idempotency_key]
+      properties:
+        amount_cents:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,gt=0"
+          type: integer
+          format: int64
+        items:
+          type: array
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,min=1,max=500,dive"
+          items:
+            $ref: '#/components/schemas/RefundItem'
+        reason:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=500"
+          type: string
+          description: Why, for your own records.
+        idempotency_key:
+          x-oapi-codegen-extra-tags:
+            validate: "required,max=200"
+          type: string
+          description: Your own name for this refund. Sending it again returns the same refund.
+
+    Refund:
+      x-go-type: models.Refund
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [id, intent_id, amount_cents, fee_cents, status, reason, requested_by_kind, requested_by_id, items, created_at, updated_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        intent_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        amount_cents:
+          type: integer
+          format: int64
+        fee_cents:
+          type: integer
+          format: int64
+          description: The part of the wallet's cut that went back with it.
+        status:
+          type: string
+          enum: [pending, succeeded, failed]
+        reason:
+          type: string
+        failure:
+          type: string
+          description: Why it failed.
+        requested_by_kind:
+          type: string
+          description: "`actor`, `wallet_key` or `payssage`; `provider` for one made on the provider's own site; `unknown` for the ones from before this was recorded."
+        requested_by_id:
+          type: string
+        provider_refund_id:
+          type: [ string, "null" ]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RefundItem'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
     MercadoPagoExtras:
       x-go-type: models.MercadoPagoExtras
       x-go-type-import:
@@ -512,6 +701,15 @@ components:
           $ref: '#/components/schemas/Pix'
         next_action:
           $ref: '#/components/schemas/NextAction'
+        items:
+          type: array
+          description: What was in the order. Only when a single payment is read.
+          items:
+            $ref: '#/components/schemas/Item'
+        refunded_cents:
+          type: integer
+          format: int64
+          description: What was given back so far.
         next_steps:
           type: array
           description: |
@@ -592,6 +790,15 @@ components:
           $ref: '#/components/schemas/Buyer'
         card:
           $ref: '#/components/schemas/Card'
+        items:
+          type: array
+          description: |
+            What is in the order. They must add up to `amount_cents`, and
+            can be refunded one by one.
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=500,dive"
+          items:
+            $ref: '#/components/schemas/Item'
         mercadopago:
           $ref: '#/components/schemas/MercadoPagoExtras'
         checkout_provider_data:

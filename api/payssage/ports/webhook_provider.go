@@ -13,6 +13,6 @@ type WebhookProvider interface {
 
 	// Parse finds the payment an already-verified webhook is about.
 	// Providers with thin payloads (like MercadoPago) fetch full state from the
-	// provider API and persist the updated Intent before returning.
+	// provider API. The caller saves the intent, with Settle.
 	Parse(ctx context.Context, r *http.Request, rawBody []byte) (*models.Intent, error)
 }

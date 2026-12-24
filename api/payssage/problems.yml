@@ -108,6 +108,48 @@ components:
       properties:
         provider: { type: string, description: "The provider's name." }
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
+    RefundInProgress:
+      x-problem:
+        slug: refund-in-progress
+        status: 409
+        title: Refund In Progress
+        description: "Another refund of this payment hasn't finished."
+        error: ErrRefundInProgress
+        constraints: [uniq_refunds_pending]
+        detail: "another refund of this payment hasn't finished yet; wait for its event, then try again"
+    RefundKeyReused:
+      x-problem:
+        slug: refund-key-reused
+        status: 409
+        title: Refund Key Reused
+        description: "The idempotency key belongs to another refund of this payment."
+        error: ErrRefundKeyReused
+        constraints: [uniq_refunds_idempotency_key]
+        detail: "this idempotency_key was already used for a refund of another amount; use a new key for a new refund"
+    RefundTooMuch:
+      x-problem:
+        slug: refund-too-much
+        status: 409
+        title: Refund Too Much
+        description: "The refund is more than what is left of the payment."
+        error: RefundTooMuchError
+        detail: 'only {left_cents} cents of this payment are left to refund'
+      type: object
+      required: [left_cents]
+      properties:
+        left_cents: { type: integer, format: int64, description: "What can still be refunded." }
+    RefundItem:
+      x-problem:
+        slug: refund-item
+        status: 409
+        title: Refund Item
+        description: "The payment doesn't have that many of the item left to refund."
+        error: RefundItemError
+        detail: 'item {item_id} is not in this payment, or has fewer left to refund than asked'
+      type: object
+      required: [item_id]
+      properties:
+        item_id: { type: string, format: uuid, description: "The item, by the ID Payssage gave it." }
     NoTransactionToRefund:
       x-problem:
         slug: no-transaction-to-refund
@@ -368,8 +410,23 @@ x-shared-errors:
     ErrWebhookDeliveryNotFound: "webhook delivery not found"
     ErrSellerNotFound: "seller not found"
     ErrWalletKeyNotFound: "wallet key not found"
+    ErrRefundNotFound: "refund not found"
   validation:
     ErrTwoPaymentFormats: "send either method and buyer, or checkout_provider_data, not both"
+    ErrItemsDontAddUp: "the items must add up to amount_cents: each quantity times its unit_price_cents"
+    ErrRefundItemsOrAmount: "a refund is by items or by amount_cents, not both; leave both out to refund everything left"
+    ErrInvalidItemQuantity:
+      detail: "an item's quantity must be at least 1"
+      constraints: [chk_intent_items_quantity, chk_refund_items_quantity]
+    ErrInvalidItemPrice:
+      detail: "an item's price can't be negative"
+      constraints: [chk_intent_items_unit_price]
+    ErrInvalidRefundAmount:
+      detail: "a refund must be greater than zero"
+      constraints: [chk_refunds_amount]
+    ErrInvalidRefundStatus:
+      detail: "refund status must be one of: pending, succeeded, failed"
+      constraints: [chk_refunds_status]
     ErrMethodAndBuyerNeeded: "a payment needs its method (pix or card) and its buyer"
     ErrBuyerDocument: "the buyer's document must be a CPF, with 11 digits, or a CNPJ, with 14"
     ErrCardNeeded: "a card payment needs card, with the token from the provider's form"

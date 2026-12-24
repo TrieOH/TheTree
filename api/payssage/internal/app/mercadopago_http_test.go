@@ -69,7 +69,7 @@ func TestMercadoPago_CardSaleAndRefund(t *testing.T) {
 
 	w.call("POST", "/intents/"+intent.ID.String()+"/refund", nil).is(http.StatusOK)
 	w.receive()
-	wantEvents(t, w, "payment.succeeded", "payment.refunded")
+	wantEvents(t, w, "payment.succeeded", "refund.succeeded", "payment.refunded")
 	if got := w.intent(intent.ID.String()).Status; got != models.IntentStatusRefunded {
 		t.Errorf("status = %s, want refunded", got)
 	}

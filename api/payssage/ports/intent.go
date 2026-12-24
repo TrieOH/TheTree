@@ -2,7 +2,6 @@ package ports
 
 import (
 	"context"
-	"encoding/json"
 	"payssage/models"
 	"time"
 	"uuid"
@@ -11,9 +10,10 @@ import (
 type IntentRepo interface {
 	Create(ctx context.Context, toCreate models.Intent) (*models.Intent, error)
 	Update(ctx context.Context, toUpdate models.Intent) (*models.Intent, error)
-	// MergeProviderData adds the patch's keys to the stored provider data and
-	// leaves the rest of the intent alone.
-	MergeProviderData(ctx context.Context, id uuid.UUID, patch json.RawMessage) (*models.Intent, error)
+	// Lock reads the intent and holds it until the transaction ends.
+	Lock(ctx context.Context, id uuid.UUID) (*models.Intent, error)
+	// SumRefunds brings the intent's refunded total in step with its refunds.
+	SumRefunds(ctx context.Context, id uuid.UUID) (*models.Intent, error)
 	// LockExternalID serializes transactions on one order; must be called inside
 	// a transaction (uses pg_advisory_xact_lock).
 	LockExternalID(ctx context.Context, walletID uuid.UUID, externalID string) error

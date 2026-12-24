@@ -45,7 +45,7 @@ func TestWalletKey_WhatItCanDo(t *testing.T) {
 		"GET /intents/" + theirs.ID.String():                       nil,
 		"POST /intents/" + theirs.ID.String() + "/cancel":          nil,
 		"POST /wallets/" + other.wallet + "/intents":               univentsPix(other.seller, "order-2"),
-		"POST /wallets/" + s.wallet + "/orders/order-1/refund":     nil,
+		"POST /wallets/" + s.wallet + "/orders/order-1/refunds":    {"idempotency_key": "1"},
 		"POST /testmode/intents/" + theirs.ID.String() + "/refund": nil,
 	} {
 		method, url, _ := strings.Cut(path, " ")

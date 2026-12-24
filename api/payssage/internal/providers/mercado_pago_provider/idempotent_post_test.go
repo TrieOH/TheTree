@@ -96,19 +96,20 @@ func TestCheckout_StopsAfterTheLastAttempt(t *testing.T) {
 	}
 }
 
-// A refund's key is the intent's refund key, the same on every call.
-func TestRefund_SendsTheIntentRefundKey(t *testing.T) {
+// A refund's key is its ID, the same on every call.
+func TestRefund_SendsItsID(t *testing.T) {
 	fastRetries(t)
 	wallet := &models.Wallet{ID: uuid.New()}
 	seller := testSeller(wallet.ID)
 	intent := refundTestIntent(wallet.ID)
+	refund := fullRefund(intent)
 	mp := newMP(t, dropped, created(`{"id": 42, "status": "approved", "amount": 10.5}`))
 
-	_, err := scriptedProvider(t, seller, mp).Refund(context.Background(), intent)
+	_, err := scriptedProvider(t, seller, mp).Refund(context.Background(), intent, refund)
 	if err != nil {
 		t.Fatalf("Refund: %v", err)
 	}
-	want := intent.ID.String() + "-refund"
+	want := refund.ID.String()
 	if len(keys(mp)) != 2 || keys(mp)[0] != want || keys(mp)[1] != want {
 		t.Fatalf("want two attempts with key %q, got %v", want, keys(mp))
 	}

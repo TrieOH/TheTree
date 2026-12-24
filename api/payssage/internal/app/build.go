@@ -101,7 +101,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 
 	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
 	payments := intents.New(intents.Deps{
-		Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
+		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
 		Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
 		Tx: d.Tx, Events: emitter, Jobs: d.Jobs,
 	})
@@ -150,7 +150,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
 			Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
 		})),
-		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Events: emitter, Registry: registry})),
+		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Payments: payments, Registry: registry})),
 	)
 
 	auth, err := resolve(primitives(d.IDX.Auth, keys, cfg.UniventsKeySHA256))

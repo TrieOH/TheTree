@@ -37,6 +37,19 @@ func Key(ctx context.Context) *models.WalletKey {
 	return key
 }
 
+// Caller names who is acting, for records: a person (actor), a wallet_key, or
+// payssage itself.
+func Caller(ctx context.Context) (kind, id string) {
+	if key := Key(ctx); key != nil {
+		return "wallet_key", key.ID.String()
+	}
+	ident, err := idx.RequireIdentity(ctx)
+	if err != nil {
+		return "payssage", ""
+	}
+	return "actor", ident.Sub.ID.String()
+}
+
 // Payments checks a caller who uses a wallet's payments and sellers: a person
 // with at least minRole, or the wallet's own key.
 func (s *Service) Payments(ctx context.Context, walletID uuid.UUID, minRole libauthz.Role) error {

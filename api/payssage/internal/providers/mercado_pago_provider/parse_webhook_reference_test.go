@@ -14,7 +14,6 @@ import (
 
 	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
@@ -27,9 +26,8 @@ func refSeller(id uuid.UUID) models.Seller {
 
 // newRefProvider is a Provider whose intents know intent by ID and none by
 // payment ID, like an intent saved before its charge answered, and whose
-// MercadoPago answers with the intent's payment. It returns the captor of
-// the intents it saves.
-func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Seller) (*Provider, matchers.ArgumentCaptor[models.Intent]) {
+// MercadoPago answers with the intent's payment.
+func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Seller) *Provider {
 	t.Helper()
 	ctrl := mock.NewMockController(t)
 	notFound := &database.NotFoundError{Named: errs.ErrIntentNotFound}
@@ -39,17 +37,12 @@ func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Selle
 	stored := new(*intent)
 	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Equal(intent.ID))).ThenReturn(stored, nil)
 	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, notFound)
-	saved := mock.Captor[models.Intent]()
-	_ = mock.When(intents.Update(mock.AnyContext(), saved.Capture())).ThenAnswer(func(args []any) []any {
-		in := new(args[1].(models.Intent))
-		return []any{in, nil}
-	})
 
 	sellerRepo := mock.Mock[ports.SellerRepo](ctrl)
 	_ = mock.When(sellerRepo.ListActiveByProviderUserID(mock.AnyContext(), mock.Any[string](), mock.Any[bool](), mock.Equal("555"))).ThenReturn(sellers, nil)
 
 	mp := newMP(t, ok(`{"id": 987, "status": "approved", "status_detail": "accredited", "external_reference": "`+intent.ID.String()+`"}`))
-	return newProvider(t, mp, deps{intents: intents, sellers: sellerRepo}), saved
+	return newProvider(t, mp, deps{intents: intents, sellers: sellerRepo})
 }
 
 const refWebhook = `{"type": "payment", "action": "payment.updated", "user_id": 555, "data": {"id": "987"}}`
@@ -57,7 +50,7 @@ const refWebhook = `{"type": "payment", "action": "payment.updated", "user_id": 
 func TestParse_FindsIntentByExternalReference(t *testing.T) {
 	seller := refSeller(uuid.NewV7())
 	intent := &models.Intent{ID: uuid.NewV7(), SellerID: seller.ID, Provider: "mercadopago", Status: models.IntentStatusPending}
-	p, saved := newRefProvider(t, intent, seller)
+	p := newRefProvider(t, intent, seller)
 
 	res, err := p.Parse(context.Background(), nil, []byte(refWebhook))
 	if err != nil {
@@ -66,13 +59,10 @@ func TestParse_FindsIntentByExternalReference(t *testing.T) {
 	if res.ID != intent.ID || res.Status != models.IntentStatusSucceeded {
 		t.Fatalf("got intent %s, %s", res.ID, res.Status)
 	}
-	if len(saved.Values()) != 1 {
-		t.Fatalf("want the intent saved once, got %d saves", len(saved.Values()))
-	}
 	var data models.MercadoPagoIntentData
-	_ = json.Unmarshal(saved.Last().ProviderData, &data)
+	_ = json.Unmarshal(res.ProviderData, &data)
 	if data.TransactionID != "987" {
-		t.Fatalf("payment ID not saved on the intent: %+v", data)
+		t.Fatalf("payment ID not set on the intent: %+v", data)
 	}
 }
 
@@ -100,13 +90,10 @@ func TestParse_ReferenceFallbackRejects(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			p, saved := newRefProvider(t, tc.intent, seller)
+			p := newRefProvider(t, tc.intent, seller)
 			_, err := p.Parse(context.Background(), nil, []byte(tc.webhook))
 			if _, ok := errors.AsType[*errs.WebhookIntentNotFoundError](err); !ok {
 				t.Fatalf("want WebhookIntentNotFoundError, got %v", err)
-			}
-			if len(saved.Values()) != 0 {
-				t.Fatal("intent was updated")
 			}
 		})
 	}

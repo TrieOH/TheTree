@@ -26,7 +26,7 @@ func TestOrders_LookUpCancelAndRefund(t *testing.T) {
 	}
 
 	w.call("POST", "/wallets/"+s.wallet+"/orders/open/cancel", nil).is(http.StatusOK)
-	w.call("POST", "/wallets/"+s.wallet+"/orders/paid/refund", nil).is(http.StatusOK)
+	w.call("POST", "/wallets/"+s.wallet+"/orders/paid/refunds", object{"idempotency_key": "1"}).is(http.StatusCreated)
 	w.receive()
 	if got := w.order(s, "open").Status; got != models.IntentStatusCancelled {
 		t.Errorf("open = %s, want cancelled", got)
@@ -44,9 +44,9 @@ func TestOrders_GrantNoAccess(t *testing.T) {
 	s, other := w.newShop(), w.newShop()
 	w.checkout(s, univentsCard(s.seller, "order-1", "card-1"))
 	stranger := uuid.NewV7().String()
-	for _, call := range []struct{ method, path string }{{"GET", ""}, {"POST", "/cancel"}, {"POST", "/refund"}} {
-		w.callAs(stranger, call.method, "/wallets/"+s.wallet+"/orders/order-1"+call.path, nil).is(http.StatusForbidden)
-		w.call(call.method, "/wallets/"+other.wallet+"/orders/order-1"+call.path, nil).is(http.StatusNotFound)
+	for _, call := range []struct{ method, path string }{{"GET", ""}, {"POST", "/cancel"}, {"POST", "/refunds"}} {
+		w.callAs(stranger, call.method, "/wallets/"+s.wallet+"/orders/order-1"+call.path, object{"idempotency_key": "1"}).is(http.StatusForbidden)
+		w.call(call.method, "/wallets/"+other.wallet+"/orders/order-1"+call.path, object{"idempotency_key": "1"}).is(http.StatusNotFound)
 	}
 }
 

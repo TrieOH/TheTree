@@ -27,7 +27,14 @@ func chargeOf(req models.CheckoutRequest) (*models.Charge, error) {
 	if req.Buyer.DocumentType() == "" {
 		return nil, errs.ErrBuyerDocument
 	}
-	charge := &models.Charge{Method: *req.Method, Buyer: *req.Buyer, MercadoPago: req.MercadoPago}
+	var items []models.Item
+	if req.Items != nil {
+		items = *req.Items
+		if !models.AddUp(items, req.AmountCents) {
+			return nil, errs.ErrItemsDontAddUp
+		}
+	}
+	charge := &models.Charge{Items: items, Method: *req.Method, Buyer: *req.Buyer, MercadoPago: req.MercadoPago}
 	switch *req.Method {
 	case models.PaymentMethodPix:
 		if req.Card != nil {

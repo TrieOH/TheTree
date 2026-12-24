@@ -12,16 +12,11 @@ import (
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// Refund initiates a full refund of an approved MercadoPago payment and
-// returns a provider_data JSON patch with the refund metadata. It does not
-// change intent.Status; the payment.refunded webhook confirms the refund.
-func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawMessage, error) {
-	var providerData models.MercadoPagoIntentData
-	err := json.Unmarshal(intent.ProviderData, &providerData)
-	if err != nil {
-		return nil, fmt.Errorf("error mapping mercadopago provider data: %w", err)
-	}
-	if providerData.TransactionID == "" {
+// Refund gives back a part of an approved payment, or all of it. Our cut goes
+// back in proportion, by itself.
+func (p *Provider) Refund(ctx context.Context, intent *models.Intent, refund *models.Refund) (*models.ProviderRefund, error) {
+	transactionID := intent.TransactionID()
+	if transactionID == "" {
 		return nil, errs.ErrNoTransactionToRefund
 	}
 
@@ -41,17 +36,16 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 		return nil, fmt.Errorf("seller %s missing mercadopago access token", seller.ID)
 	}
 
-	var mpResp struct {
-		ID           int64   `json:"id"`
-		Status       string  `json:"status"`
-		StatusDetail string  `json:"status_detail"`
-		Amount       float64 `json:"amount"`
-	}
+	var mpResp mpRefund
 	var mpErr map[string]any
 
+	body := map[string]any{}
+	if refund.AmountCents < intent.AmountCents {
+		body["amount"] = json.Number(formatAmount(refund.AmountCents))
+	}
 	// MP requires X-Idempotency-Key on refunds (error 4292 otherwise).
-	resp, err := p.postIdempotent(ctx, accessToken, refundIdempotencyKey(intent.ID.String()),
-		p.cfg.MpAPIURL+"/v1/payments/"+providerData.TransactionID+"/refunds", nil, map[string]any{}, &mpResp, &mpErr)
+	resp, err := p.postIdempotent(ctx, accessToken, refund.ID.String(),
+		p.cfg.MpAPIURL+"/v1/payments/"+transactionID+"/refunds", nil, body, &mpResp, &mpErr)
 	if err != nil {
 		return nil, fmt.Errorf("%w: mercadopago refund payment request: %w", errs.ErrProviderRequestFailed, err)
 	}
@@ -59,33 +53,18 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 	if resp.IsStatusFailure() {
 		return nil, mapMPError(ctx, "refund payment", resp.StatusCode(), resp.ResultError(),
 			slog.String("intent_id", intent.ID.String()),
-			slog.String("payment_id", providerData.TransactionID),
+			slog.String("payment_id", transactionID),
 		)
 	}
 
 	telemetry.Log().InfoContext(ctx, "MP refund created",
 		slog.String("intent_id", intent.ID.String()),
-		slog.String("payment_id", providerData.TransactionID),
+		slog.String("payment_id", transactionID),
 		slog.Int64("refund_id", mpResp.ID),
 		slog.String("status", mpResp.Status),
-		slog.String("status_detail", mpResp.StatusDetail),
 		slog.Float64("amount", mpResp.Amount),
 	)
 
-	refund := map[string]any{"refund_id": strconv.FormatInt(mpResp.ID, 10)}
-	if mpResp.Status != "" {
-		refund["refund_status"] = mpResp.Status
-	}
-	if mpResp.StatusDetail != "" {
-		refund["refund_status_detail"] = mpResp.StatusDetail
-	}
-	if mpResp.Amount != 0 {
-		refund["refund_amount_cents"] = cents(mpResp.Amount)
-	}
-
-	patch, err := json.Marshal(refund)
-	if err != nil {
-		return nil, fmt.Errorf("marshal refund data: %w", err)
-	}
-	return patch, nil
+	// How much of our cut went back is on the payment, read next.
+	return &models.ProviderRefund{ID: strconv.FormatInt(mpResp.ID, 10), AmountCents: cents(mpResp.Amount)}, nil
 }

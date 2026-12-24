@@ -40,6 +40,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, webhooks.NewRedriveWebhookDeliveriesWorker(d.Deliveries, d.Enqueuer).Work)
 	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.Vault).Work)
 	libjobs.Register(reg, d.Payments.Check)
+	libjobs.Register(reg, d.Payments.CheckRefund)
 	libjobs.Register(reg, d.Payments.Sweep)
 	libjobs.Register(reg, d.Sandbox.Cleanup)
 	return reg

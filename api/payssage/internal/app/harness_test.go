@@ -22,7 +22,9 @@ import (
 	"payssage/internal/fakes/mercadopago"
 	"payssage/internal/features/intents"
 	"payssage/internal/problems"
+	"payssage/internal/seal"
 	"payssage/internal/sqlc"
+	"payssage/models"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/backend"
@@ -371,4 +373,24 @@ func (a *tenantApp) last() object {
 		return nil
 	}
 	return a.got[len(a.got)-1]
+}
+
+// sellerToken is a seller's access token, as the provider knows it.
+func (w *world) sellerToken(seller string) string {
+	w.t.Helper()
+	vault, err := seal.NewVault(strings.Repeat("ab", 32))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	var stored json.RawMessage
+	err = w.pool.QueryRow(w.t.Context(), `SELECT credentials FROM seller_connections WHERE seller_id = $1 AND NOT sandbox`, seller).Scan(&stored)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	var creds models.MercadoPagoCredentials
+	err = vault.Open(stored, &creds)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return creds.AccessToken
 }
