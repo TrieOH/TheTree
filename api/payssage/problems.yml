@@ -436,6 +436,7 @@ x-shared-errors:
     ErrNotificationNotFound: "notification not found"
     ErrInvitationNotFound: "invitation not found, or not open any more"
     ErrTransferNotFound: "offer not found, or not open any more"
+    ErrNothingToRestore: "there is nothing to restore: it isn't deleted, or it was more than 30 days ago"
     ErrGroupNotFound: "group not found"
     ErrWalletKeyNotFound: "wallet key not found"
     ErrRefundNotFound: "refund not found"

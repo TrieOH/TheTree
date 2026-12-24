@@ -16,7 +16,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
           description: Intents created by the actor
@@ -43,7 +43,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The requested intent
@@ -66,7 +66,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         '200':
           description: Intent cancelled
@@ -90,7 +90,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         '200':
           description: Intent refunded (or refund initiated)
@@ -111,7 +111,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: Wallet intents
@@ -170,7 +170,7 @@ paths:
                 email: buyer@example.com
                 document: "12345678909"
                 phone: "+5511999998888"
-      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off]
+      x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-checkout-provider-data, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted]
       responses:
         '201':
           description: Intent created
@@ -194,7 +194,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/OrderID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The requested intent
@@ -216,7 +216,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/OrderID'
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         '200':
           description: Intent cancelled
@@ -258,7 +258,7 @@ paths:
               amount_cents: 2500
               reason: The buyer gave up one ticket
               idempotency_key: order-1234-refund-1
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         '201':
           description: The refund
@@ -280,7 +280,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The payment's refunds
@@ -325,7 +325,7 @@ paths:
               amount_cents: 2500
               reason: The buyer gave up one ticket
               idempotency_key: order-1234-refund-1
-      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed]
+      x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         '201':
           description: The refund
@@ -347,7 +347,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The payment's disputes
@@ -391,7 +391,7 @@ paths:
               provider: mercadopago
               status: succeeded
               provider_data: {}
-      x-problems: [invalid-metadata, invalid-provider-data, insufficient-role, not-found, test-mode-only]
+      x-problems: [invalid-metadata, invalid-provider-data, insufficient-role, not-found, test-mode-only, wallet-deleted]
       responses:
         '201':
           description: Intent created
@@ -415,7 +415,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      x-problems: [intent-status, insufficient-role, not-found, test-mode-only]
+      x-problems: [intent-status, insufficient-role, not-found, test-mode-only, wallet-deleted]
       responses:
         '200':
           description: Intent refunded (simulated)

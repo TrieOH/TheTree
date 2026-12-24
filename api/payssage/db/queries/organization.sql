@@ -11,7 +11,8 @@ WHERE id = @id;
 -- name: ListOwnedOrganizations :many
 SELECT *
 FROM organizations
-WHERE owner_id = @owner_id;
+WHERE owner_id = @owner_id
+  AND (deleted_at IS NOT NULL) = @deleted::boolean;
 
 -- name: ListJoinedOrganizations :many
 SELECT o.*
@@ -19,7 +20,14 @@ FROM org_members om
 INNER JOIN organizations o
    ON om.organization_id = o.id
 WHERE om.member_id = @member_id
-  AND o.owner_id != @member_id;
+  AND o.owner_id != @member_id
+  AND o.deleted_at IS NULL;
+
+-- name: GetOrganizationAccess :one
+SELECT om.role, (o.deleted_at IS NOT NULL)::boolean AS deleted
+FROM org_members om JOIN organizations o ON o.id = om.organization_id
+WHERE om.member_id = @actor_id
+  AND om.organization_id = @organization_id;
 
 -- name: GetOrganizationMember :one
 SELECT *
@@ -44,7 +52,7 @@ RETURNING *;
 -- old owner stays as an admin.
 WITH handed AS (
     UPDATE organizations SET owner_id = @new_owner
-    WHERE organizations.id = @id AND organizations.owner_id = @old_owner
+    WHERE organizations.id = @id AND organizations.owner_id = @old_owner AND organizations.deleted_at IS NULL
     RETURNING *
 ), roles AS (
     UPDATE org_members SET role = CASE WHEN member_id = @new_owner THEN 'owner' ELSE 'admin' END

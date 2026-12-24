@@ -78,12 +78,9 @@ func (repo *Repo) GetMember(ctx context.Context, memberID, orgID uuid.UUID) (*mo
 	return database.One(sqlcMember, err, repo.dbe, mapOrganizationMember)
 }
 
-func (repo *Repo) GetRole(ctx context.Context, actorID, orgID uuid.UUID) (models.OrganizationRole, error) {
-	member, err := repo.GetMember(ctx, actorID, orgID)
-	if err != nil {
-		return "", err
-	}
-	return member.Role, nil
+func (repo *Repo) GetAccess(ctx context.Context, actorID, orgID uuid.UUID) (models.Access, error) {
+	row, err := repo.db(ctx).GetOrganizationAccess(ctx, sqlc.GetOrganizationAccessParams{ActorID: actorID, OrganizationID: orgID})
+	return models.Access{Role: models.OrganizationRole(row.Role), Deleted: row.Deleted}, repo.dbe(err)
 }
 
 func (repo *Repo) ListJoined(ctx context.Context, userID uuid.UUID) ([]models.Organization, error) {
@@ -96,8 +93,8 @@ func (repo *Repo) ListMembers(ctx context.Context, orgID uuid.UUID) ([]models.Or
 	return database.Many(sqlcMembers, err, repo.dbe, mapOrganizationMember)
 }
 
-func (repo *Repo) ListOwned(ctx context.Context, userID uuid.UUID) ([]models.Organization, error) {
-	sqlcOrgs, err := repo.db(ctx).ListOwnedOrganizations(ctx, userID)
+func (repo *Repo) ListOwned(ctx context.Context, userID uuid.UUID, deleted bool) ([]models.Organization, error) {
+	sqlcOrgs, err := repo.db(ctx).ListOwnedOrganizations(ctx, sqlc.ListOwnedOrganizationsParams{OwnerID: userID, Deleted: deleted})
 	return database.Many(sqlcOrgs, err, repo.dbe, mapOrganization)
 }
 

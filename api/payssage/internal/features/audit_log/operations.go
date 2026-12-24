@@ -40,7 +40,7 @@ func (o *Operations) list(ctx context.Context, scope models.AuditScope, f models
 }
 
 func (o *Operations) ListWalletAuditLog(ctx context.Context, walletID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
-	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleAdmin)
+	_, _, err := o.Authz.AnyWallet(ctx, walletID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (o *Operations) ListWalletAuditLog(ctx context.Context, walletID uuid.UUID,
 
 // ListOrganizationAuditLog has the organization and all its wallets.
 func (o *Operations) ListOrganizationAuditLog(ctx context.Context, organizationID uuid.UUID, f models.AuditFilter) (*models.AuditEntryList, error) {
-	_, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleAdmin)
+	_, _, err := o.Authz.AnyOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}

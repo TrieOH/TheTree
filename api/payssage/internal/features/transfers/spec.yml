@@ -25,7 +25,7 @@ paths:
               properties:
                 member_id:
                   $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self]
+      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self, organization-deleted]
       responses:
         '201':
           description: Offered
@@ -64,7 +64,7 @@ paths:
                   $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
                 member_id:
                   $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self]
+      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self, organization-deleted, wallet-deleted]
       responses:
         '201':
           description: Offered

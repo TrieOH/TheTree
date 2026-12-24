@@ -11,6 +11,13 @@ paths:
         Lists the organizations the authenticated actor belongs to.
       security:
         - bearerAuth: []
+      parameters:
+        - name: deleted
+          in: query
+          required: false
+          description: List the deleted ones instead, which can be restored for 30 days.
+          schema:
+            type: boolean
       x-problems: [insufficient-role]
       responses:
         '200':
@@ -63,7 +70,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
           description: Organization members
@@ -98,7 +105,7 @@ paths:
             example:
               actor_email: user@example.com
               role: member
-      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations]
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, organization-deleted]
       responses:
         '201':
           description: Invitation sent
@@ -122,7 +129,7 @@ paths:
               $ref: '#/components/schemas/RemoveOrganizationMemberRequest'
             example:
               actor_email: user@example.com
-      x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found]
+      x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found, organization-deleted]
       responses:
         '204':
           description: Member removed
@@ -137,7 +144,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [insufficient-role, not-found, owner-cant-leave]
+      x-problems: [insufficient-role, not-found, owner-cant-leave, organization-deleted]
       responses:
         '204':
           description: You left
@@ -151,7 +158,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
           description: Open invitations
@@ -181,7 +188,7 @@ paths:
             example:
               email: user@example.com
               role: finance
-      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations]
+      x-problems: [insufficient-role, not-found, invitation-pending, too-many-invitations, organization-deleted]
       responses:
         '201':
           description: Invited
@@ -200,7 +207,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/InvitationID'
-      x-problems: [insufficient-role, not-found, invitation-pending]
+      x-problems: [insufficient-role, not-found, invitation-pending, organization-deleted]
       responses:
         '204':
           description: Taken back
@@ -280,7 +287,7 @@ paths:
                   x-oapi-codegen-extra-tags:
                     validate: "required,oneof=member finance admin"
                   $ref: '#/components/schemas/OrganizationRole'
-      x-problems: [insufficient-role, not-found, not-org-member, remove-org-owner, remove-self-from-org]
+      x-problems: [insufficient-role, not-found, not-org-member, remove-org-owner, remove-self-from-org, organization-deleted]
       responses:
         '200':
           description: The member
@@ -304,7 +311,7 @@ paths:
           description: Member (actor) ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
           description: The requested organization member row
@@ -326,7 +333,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/MemberEmail'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
           description: The requested organization member row

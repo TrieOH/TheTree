@@ -123,15 +123,18 @@ func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID
 	return members, nil
 }
 
-func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organization, error) {
+// ListOrganizations lists the caller's organizations, or only their own
+// deleted ones, which they can still restore.
+func (o *Operations) ListOrganizations(ctx context.Context, deleted *bool) ([]models.Organization, error) {
 	ident, err := o.Authz.Person(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	ownOrgs, err := o.Orgs.ListOwned(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
+	onlyDeleted := deleted != nil && *deleted
+	ownOrgs, err := o.Orgs.ListOwned(ctx, ident.Sub.ID, onlyDeleted)
+	if err != nil || onlyDeleted {
+		return ownOrgs, err
 	}
 
 	joinedOrgs, err := o.Orgs.ListJoined(ctx, ident.Sub.ID)

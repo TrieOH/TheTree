@@ -9,7 +9,6 @@ import (
 	"payssage/ports"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
@@ -122,23 +121,55 @@ func (s *Service) Refunds(ctx context.Context, walletID uuid.UUID) error {
 
 // Org resolves the caller from the identity the auth middleware wrote and
 // checks they hold at least minRole on the organization. It returns the
-// caller, so operations don't look it up again.
+// caller, so operations don't look it up again. A deleted organization is
+// refused.
 func (s *Service) Org(ctx context.Context, orgID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
+	ident, deleted, err := s.AnyOrg(ctx, orgID, minRole)
+	if err == nil && deleted {
+		return nil, errs.ErrOrganizationDeleted
+	}
+	return ident, err
+}
+
+// AnyOrg is Org for what still works on a deleted one, like restoring it.
+func (s *Service) AnyOrg(ctx context.Context, orgID uuid.UUID, minRole libauthz.Role) (_ *idx.Identity, deleted bool, _ error) {
 	ident, err := s.Person(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return ident, s.checkOrg(ctx, ident.Sub.ID, orgID, minRole)
+	// An organization doesn't exist for who isn't in it, so this comes before
+	// anything else is looked up.
+	access, err := s.orgs.GetAccess(ctx, ident.Sub.ID, orgID)
+	if err != nil {
+		return nil, false, err
+	}
+	return ident, access.Deleted, libauthz.AtLeast(access.Role, minRole)
 }
 
 // Wallet resolves the caller like Org and checks they hold at least
 // minRole on the wallet, directly or through its organization.
 func (s *Service) Wallet(ctx context.Context, walletID uuid.UUID, minRole libauthz.Role) (*idx.Identity, error) {
+	ident, deleted, err := s.AnyWallet(ctx, walletID, minRole)
+	if err == nil && deleted {
+		return nil, errs.ErrWalletDeleted
+	}
+	return ident, err
+}
+
+// AnyWallet is Wallet for what still works on a deleted one.
+func (s *Service) AnyWallet(ctx context.Context, walletID uuid.UUID, minRole libauthz.Role) (_ *idx.Identity, deleted bool, _ error) {
 	ident, err := s.Person(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return ident, s.checkWallet(ctx, ident.Sub.ID, walletID, minRole)
+	access, err := s.wallets.GetAccess(ctx, ident.Sub.ID, walletID)
+	if err != nil {
+		return nil, false, err
+	}
+	if access.Role == "" {
+		return nil, false, libauthz.ErrInsufficientRole
+	}
+	return ident, access.Deleted, libauthz.AtLeast(access.Role, minRole)
 }
 
 // Person is the signed-in caller. A wallet key isn't one.
@@ -147,25 +178,4 @@ func (*Service) Person(ctx context.Context) (*idx.Identity, error) {
 		return nil, errs.ErrWalletKeyNotAllowed
 	}
 	return idx.RequireIdentity(ctx)
-}
-
-func (s *Service) checkOrg(ctx context.Context, actorID, orgID uuid.UUID, minRole libauthz.Role) error {
-	// An organization doesn't exist for who isn't in it, so this comes before
-	// anything else is looked up.
-	role, err := s.orgs.GetRole(ctx, actorID, orgID)
-	if err != nil {
-		return err
-	}
-	return libauthz.AtLeast(role, minRole)
-}
-
-func (s *Service) checkWallet(ctx context.Context, actorID, walletID uuid.UUID, minRole libauthz.Role) error {
-	role, err := s.wallets.GetEffectiveRole(ctx, actorID, walletID)
-	if err != nil {
-		return err
-	}
-	if role == "" {
-		return libauthz.DenyIfNotFound(database.ErrNotFound)
-	}
-	return libauthz.AtLeast(role, minRole)
 }

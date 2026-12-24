@@ -91,14 +91,16 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 }
 
 // ListWallets lists an organization's wallets when organizationID is set, and
-// otherwise the caller's own.
-func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID) ([]models.Wallet, error) {
+// otherwise the caller's own. The deleted ones, which can still be restored,
+// are apart.
+func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID, deleted *bool) ([]models.Wallet, error) {
+	onlyDeleted := deleted != nil && *deleted
 	if organizationID != nil {
 		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		return o.Wallets.ListFromOrg(ctx, *organizationID)
+		return o.Wallets.ListFromOrg(ctx, *organizationID, onlyDeleted)
 	}
 
 	ident, err := o.Authz.Person(ctx)
@@ -106,7 +108,7 @@ func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID)
 		return nil, err
 	}
 
-	return o.Wallets.List(ctx, ident.Sub.ID)
+	return o.Wallets.List(ctx, ident.Sub.ID, onlyDeleted)
 }
 
 func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSInput) error {

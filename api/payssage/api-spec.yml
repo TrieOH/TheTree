@@ -150,6 +150,12 @@ tags:
   - name: audit
     description: Who did what, and when
 
+  - name: deletion
+    description: Deleting and restoring wallets and organizations
+
+  - name: reports
+    description: Files with a wallet's payments
+
   - name: transfers
     description: Handing things over to someone who has to accept
 

@@ -8,37 +8,41 @@ SELECT *
 FROM wallets
 WHERE id = @id;
 
--- name: GetWalletRole :one
-SELECT 'owner'::text AS role
-FROM wallets
-WHERE id = @id
-  AND owner_id = @actor_id;
-
--- name: GetWalletEffectiveRole :one
+-- name: GetWalletAccess :one
 -- Checks wallet existence and resolves the caller's effective role (direct
--- owner, or role in the wallet's organization) in a single round trip.
+-- owner, or role in the wallet's organization) in a single round trip. An
+-- empty role is no access.
 SELECT
-    w.id,
     CASE
         WHEN w.owner_id = @actor_id THEN 'owner'
         ELSE COALESCE(om.role, '')
-    END::text AS effective_role
+    END::text AS role,
+    (w.deleted_at IS NOT NULL OR o.deleted_at IS NOT NULL)::boolean AS deleted
 FROM wallets w
+LEFT JOIN organizations o ON o.id = w.organization_id
 LEFT JOIN org_members om
        ON om.organization_id = w.organization_id
       AND om.member_id = @actor_id
 WHERE w.id = @wallet_id;
 
+-- name: IsWalletDeleted :one
+SELECT (w.deleted_at IS NOT NULL OR o.deleted_at IS NOT NULL)::boolean AS deleted
+FROM wallets w
+LEFT JOIN organizations o ON o.id = w.organization_id
+WHERE w.id = @id;
+
 -- name: ListWallets :many
 SELECT *
 FROM wallets
 WHERE owner_id = @owner_id
-  AND organization_id IS NULL;
+  AND organization_id IS NULL
+  AND (deleted_at IS NOT NULL) = @deleted::boolean;
 
 -- name: ListOrgWallets :many
 SELECT *
 FROM wallets
-WHERE organization_id = @organization_id;
+WHERE organization_id = @organization_id
+  AND (deleted_at IS NOT NULL) = @deleted::boolean;
 
 -- name: SetWalletSandboxState :exec
 UPDATE wallets
@@ -65,5 +69,5 @@ RETURNING *;
 UPDATE wallets
 SET organization_id = sqlc.narg(to_organization)::uuid,
     owner_id = COALESCE((SELECT o.owner_id FROM organizations o WHERE o.id = sqlc.narg(to_organization)::uuid), sqlc.narg(to_actor)::uuid)
-WHERE wallets.id = @id AND wallets.owner_id = @offered_by
+WHERE wallets.id = @id AND wallets.owner_id = @offered_by AND wallets.deleted_at IS NULL
 RETURNING *;

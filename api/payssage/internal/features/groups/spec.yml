@@ -15,7 +15,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The wallet's groups
@@ -50,7 +50,7 @@ paths:
           required: false
           schema:
             type: boolean
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The group
@@ -79,7 +79,7 @@ paths:
               $ref: '#/components/schemas/SaveGroupRequest'
             example:
               label: Summer festival
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The group

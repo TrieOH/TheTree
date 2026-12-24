@@ -29,7 +29,8 @@ func NewRepo(q *sqlc.Queries) *Repo {
 
 func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
 
-func mapIntent(src sqlc.Intent) models.Intent {
+// FromRow reads a payment. Its items aren't in the row.
+func FromRow(src sqlc.Intent) models.Intent {
 	var statusDetail *models.IntentStatusDetail
 	if src.StatusDetail != nil {
 		statusDetail = new(models.IntentStatusDetail(*src.StatusDetail))
@@ -119,12 +120,12 @@ func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.I
 		Method:       (*string)(toCreate.Method),
 		Donation:     toCreate.Donation,
 	})
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
 	sqlcIntent, err := repo.db(ctx).GetIntentByID(ctx, id)
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) GetByProviderTransactionID(ctx context.Context, provider string, sandbox bool, transactionID string) (*models.Intent, error) {
@@ -133,7 +134,7 @@ func (repo *Repo) GetByProviderTransactionID(ctx context.Context, provider strin
 		Sandbox:       sandbox,
 		TransactionID: transactionID,
 	})
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) LockExternalID(ctx context.Context, walletID uuid.UUID, externalID string) error {
@@ -142,7 +143,7 @@ func (repo *Repo) LockExternalID(ctx context.Context, walletID uuid.UUID, extern
 
 func (repo *Repo) GetByExternalID(ctx context.Context, walletID uuid.UUID, sandbox bool, externalID string) (*models.Intent, error) {
 	sqlcIntent, err := repo.db(ctx).GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: sandbox, ExternalID: externalID})
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) CountOpen(ctx context.Context, walletID uuid.UUID) (int64, error) {
@@ -156,17 +157,17 @@ func (repo *Repo) FailUncharged(ctx context.Context, id uuid.UUID) error {
 
 func (repo *Repo) ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByOrg(ctx, &orgID)
-	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
+	return database.Many(sqlcIntents, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByOwner(ctx, ownerID)
-	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
+	return database.Many(sqlcIntents, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error) {
 	sqlcIntents, err := repo.db(ctx).ListIntentsByWallet(ctx, walletID)
-	return database.Many(sqlcIntents, err, repo.dbe, mapIntent)
+	return database.Many(sqlcIntents, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) ListOverdue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error) {
@@ -180,12 +181,12 @@ func (repo *Repo) SetCheckAt(ctx context.Context, id uuid.UUID, at *time.Time) e
 
 func (repo *Repo) Lock(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
 	sqlcIntent, err := repo.db(ctx).LockIntent(ctx, id)
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) SumRefunds(ctx context.Context, id uuid.UUID) (*models.Intent, error) {
 	sqlcIntent, err := repo.db(ctx).SumIntentRefunds(ctx, id)
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.Intent, error) {
@@ -208,7 +209,7 @@ func (repo *Repo) Update(ctx context.Context, toUpdate models.Intent) (*models.I
 		PaidAt:           toUpdate.PaidAt,
 		Checkout:         new(json.RawMessage(shown)),
 	})
-	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+	return database.One(sqlcIntent, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) CountRefusedCards(ctx context.Context, fingerprints [][]byte) (int, error) {
@@ -226,7 +227,7 @@ func (repo *Repo) SaveCardAttempt(ctx context.Context, id uuid.UUID, fingerprint
 
 func (repo *Repo) ListOpenBySeller(ctx context.Context, sellerID uuid.UUID, app models.AppKey) ([]models.Intent, error) {
 	rows, err := repo.db(ctx).ListOpenIntentsBySeller(ctx, sqlc.ListOpenIntentsBySellerParams{SellerID: sellerID, Sandbox: app.Sandbox, CollectorID: app.CollectorID})
-	return database.Many(rows, err, repo.dbe, mapIntent)
+	return database.Many(rows, err, repo.dbe, FromRow)
 }
 
 func (repo *Repo) Unfollow(ctx context.Context, id uuid.UUID) error {

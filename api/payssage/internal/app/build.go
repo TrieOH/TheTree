@@ -15,11 +15,13 @@ import (
 	fakestripe "payssage/internal/fakes/stripe"
 	"payssage/internal/features/audit_log"
 	"payssage/internal/features/collectors"
+	"payssage/internal/features/deletion"
 	"payssage/internal/features/groups"
 	"payssage/internal/features/intents"
 	"payssage/internal/features/notifications"
 	"payssage/internal/features/oauth"
 	"payssage/internal/features/orgs"
+	"payssage/internal/features/reports"
 	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
 	"payssage/internal/features/transfers"
@@ -138,6 +140,9 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	})
 
 	notificationsRepo := notifications.NewRepo(q)
+	deletions := deletion.New(deletion.Deps{
+		Deletion: deletion.NewRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs,
+	})
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
 		Notifier: notify.New(notify.Deps{
 			Notifications: notificationsRepo, Wallets: walletsRepo, Invitations: invitationsRepo, IDX: d.IDX.Client, Email: d.Email, Jobs: d.Jobs, AppURL: cfg.AppURL,
@@ -152,6 +157,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Sellers:    sellersRepo,
 		Vault:      vault,
 		Audit:      auditLog,
+		Deletion:   deletions,
 		HTTPClient: trusted.NewClient(httpTimeout),
 		Enqueuer:   d.Jobs,
 	}), jobs.Periodic()...)
@@ -163,6 +169,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			Collectors: collectorsRepo, Intents: intentsRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps,
 			Vault: vault, Tx: d.Tx, Audit: auditLog, APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
 		})),
+		deletion.NewHandlers(deletions),
 		groups.NewHandlers(groups.New(groups.Deps{Groups: groupsRepo, Wallets: walletsRepo, Authz: az})),
 		intents.NewHandlers(payments),
 		notifications.NewHandlers(notifications.New(notifications.Deps{Notifications: notificationsRepo, Authz: az})),
@@ -170,6 +177,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		orgs.NewHandlers(orgs.New(orgs.Deps{
 			Orgs: orgsRepo, Invitations: invitationsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx, Audit: auditLog, Jobs: d.Jobs,
 		})),
+		reports.NewHandlers(reports.New(reports.Deps{Reports: reports.NewRepo(q), Authz: az})),
 		sellers.NewHandlers(sellers.New(sellers.Deps{
 			Sellers: sellersRepo, Wallets: walletsRepo, Apps: providerApps, Authz: az,
 		})),

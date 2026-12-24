@@ -305,6 +305,15 @@ func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, grou
 		if err != nil {
 			return nil, err
 		}
+		// Saving it waited for a deletion of the wallet to finish, if there
+		// was one, so this sees it.
+		deleted, err := o.Wallets.IsDeleted(ctx, wallet.ID)
+		if err != nil {
+			return nil, err
+		}
+		if deleted {
+			return nil, errs.ErrWalletDeleted
+		}
 		err = o.Intents.SaveCardAttempt(ctx, created.ID, fingerprints)
 		if err != nil {
 			return nil, err

@@ -58,7 +58,7 @@ func (n *Notifier) Wallet(ctx context.Context, args WalletArgs) error {
 	// Sellers and endpoints can break again another day.
 	occasion := ""
 	switch args.About { //nolint:exhaustive // the others happen once
-	case models.NotificationSellerDisconnected, models.NotificationWebhookFailing:
+	case models.NotificationSellerDisconnected, models.NotificationWebhookFailing, models.NotificationDeleted:
 		occasion = time.Now().UTC().Format(time.DateOnly)
 	case models.NotificationHighRefunds:
 		rate, err := n.Notifications.RefundRate(ctx, args.Reference)
@@ -97,12 +97,18 @@ type PersonArgs struct {
 	About     models.NotificationKind    `json:"about"`
 	Reference uuid.UUID                  `json:"reference"`
 	Details   models.NotificationDetails `json:"details"`
+	// Again is for what can happen again another day.
+	Again bool `json:"again"`
 }
 
 func (PersonArgs) Kind() string { return "notification.person" }
 
 func (n *Notifier) TellPerson(ctx context.Context, args PersonArgs) error {
-	return n.Person(ctx, models.Notification{ActorID: args.ActorID, Kind: args.About, ReferenceID: args.Reference, Details: args.Details})
+	occasion := ""
+	if args.Again {
+		occasion = time.Now().UTC().Format(time.DateOnly)
+	}
+	return n.Person(ctx, models.Notification{ActorID: args.ActorID, Kind: args.About, ReferenceID: args.Reference, Details: args.Details, Occasion: occasion})
 }
 
 // Enqueue queues a notice. Failing to is only logged: what it tells about
@@ -219,6 +225,8 @@ func words(kind models.NotificationKind, name string) (title, text string) {
 		return "Someone joined " + name, "An invitation you sent was accepted."
 	case models.NotificationTransferOffered:
 		return "You were offered " + name, "Its owner wants to hand it over to you. Nothing changes until you accept. The offer is good for 7 days."
+	case models.NotificationDeleted:
+		return name + " was deleted", "It is off now. Its owner can restore it for 30 days, and then everything is erased for good."
 	case models.NotificationTransferAccepted:
 		return name + " was handed over", "What you offered was accepted. For a wallet, its new owners may want to replace its keys."
 	}

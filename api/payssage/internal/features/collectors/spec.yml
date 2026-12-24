@@ -14,7 +14,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The wallet's collectors
@@ -56,7 +56,7 @@ paths:
               client_id: "1234567890123456"
               client_secret: the app's client secret
               webhook_secret: the app's webhook secret
-      x-problems: [insufficient-role, not-found, unsupported-provider, collector-credentials, collector-exists, collector-enabled, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode]
+      x-problems: [insufficient-role, not-found, unsupported-provider, collector-credentials, collector-exists, collector-enabled, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode, wallet-deleted]
       responses:
         '201':
           description: Collector added

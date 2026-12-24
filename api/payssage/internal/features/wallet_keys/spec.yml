@@ -15,7 +15,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The wallet's keys
@@ -52,7 +52,7 @@ paths:
             example:
               name: Shop server
               can_refund: true
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '201':
           description: Key created
@@ -82,7 +82,7 @@ paths:
               $ref: '#/components/schemas/UpdateWalletKeyRequest'
             example:
               can_refund: true
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The key
@@ -104,7 +104,7 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/KeyID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '204':
           description: Key revoked

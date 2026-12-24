@@ -15,7 +15,13 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
-      x-problems: [insufficient-role, not-found]
+        - name: deleted
+          in: query
+          required: false
+          description: List the deleted ones instead, which can be restored for 30 days.
+          schema:
+            type: boolean
+      x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
         '200':
           description: Wallets owned by the actor
@@ -49,7 +55,7 @@ paths:
             example:
               name: Main Wallet
               organization_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [insufficient-role, not-found, org-wallet-name-taken, personal-wallet-taken]
+      x-problems: [insufficient-role, not-found, org-wallet-name-taken, personal-wallet-taken, organization-deleted]
       responses:
         '201':
           description: Wallet created
@@ -70,7 +76,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The requested wallet
@@ -102,7 +108,7 @@ paths:
               $ref: '#/components/schemas/SetFeeBPSRequest'
             example:
               fee_bps: 100
-      x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken]
+      x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken, wallet-deleted]
       responses:
         '204':
           description: Fee updated
@@ -122,7 +128,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found, sandbox-keys-needed]
+      x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
       responses:
         '200':
           description: What the switch would do
@@ -153,7 +159,7 @@ paths:
               $ref: '#/components/schemas/SetSandboxRequest'
             example:
               sandbox: true
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '204':
           description: Sandbox state updated
@@ -181,7 +187,7 @@ paths:
             example:
               refunds_allowed: true
               default_deadline_minutes: 10
-      x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken]
+      x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken, wallet-deleted]
       responses:
         '200':
           description: The wallet with its new settings
@@ -233,6 +239,10 @@ components:
         created_at:
           type: string
           format: date-time
+        deleted_at:
+          type: [ string, "null" ]
+          format: date-time
+          description: When it was deleted. It is erased 30 days later.
 
     CreateWalletRequest:
       type: object

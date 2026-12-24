@@ -151,6 +151,9 @@ components:
             - wallet.sandbox_switched
             - wallet.offered
             - wallet.transferred
+            - wallet.deleted
+            - wallet.restored
+            - wallet.erased
             - wallet_key.created
             - wallet_key.changed
             - wallet_key.revoked
@@ -169,6 +172,9 @@ components:
             - organization.created
             - organization.offered
             - organization.transferred
+            - organization.deleted
+            - organization.restored
+            - organization.erased
             - member.invited
             - member.uninvited
             - member.joined

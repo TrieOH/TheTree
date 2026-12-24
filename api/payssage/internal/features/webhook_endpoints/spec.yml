@@ -14,7 +14,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: Wallet webhook endpoints
@@ -53,7 +53,7 @@ paths:
             example:
               name: Payment events
               url: https://app.example.com/webhooks/payments
-      x-problems: [insufficient-role, not-found, webhook-url-not-allowed]
+      x-problems: [insufficient-role, not-found, webhook-url-not-allowed, wallet-deleted]
       responses:
         '201':
           description: Webhook endpoint created
@@ -74,7 +74,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The requested endpoint
@@ -102,7 +102,7 @@ paths:
               $ref: '#/components/schemas/UpdateWebhookEndpointRequest'
             example:
               event_types: ["payment.*", "refund.failed"]
-      x-problems: [insufficient-role, not-found, webhook-url-not-allowed]
+      x-problems: [insufficient-role, not-found, webhook-url-not-allowed, wallet-deleted]
       responses:
         '200':
           description: The endpoint
@@ -121,7 +121,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '204':
           description: Endpoint deleted
@@ -138,7 +138,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The endpoint with its new secret
@@ -159,7 +159,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '201':
           description: The test's delivery

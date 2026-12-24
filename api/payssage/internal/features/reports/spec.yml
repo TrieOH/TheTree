@@ -1,0 +1,25 @@
+# The reports feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /wallets/{wallet_id}/payments.csv:
+    get:
+      tags: [reports]
+      operationId: exportPayments
+      summary: Download all the wallet's payments
+      description: |
+        Every real payment, the oldest first, as a CSV file. It works on a
+        deleted wallet until it is erased. For the owner, admins and
+        finance.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The payments
+          content:
+            text/csv:
+              schema:
+                type: string

@@ -32,6 +32,7 @@ FROM intents i
 JOIN wallets w ON i.wallet_id = w.id
 WHERE w.owner_id = @owner_id
   AND w.organization_id IS NULL
+  AND w.deleted_at IS NULL
 ORDER BY i.created_at DESC;
 
 -- name: ListIntentsByOrg :many
@@ -39,6 +40,7 @@ SELECT i.*
 FROM intents i
 JOIN wallets w ON i.wallet_id = w.id
 WHERE w.organization_id = @organization_id
+  AND w.deleted_at IS NULL
 ORDER BY i.created_at DESC;
 
 -- name: UpdateIntent :one

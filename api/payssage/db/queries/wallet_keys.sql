@@ -10,10 +10,15 @@ WHERE wallet_id = @wallet_id
 ORDER BY created_at;
 
 -- name: GetActiveWalletKey :one
-SELECT *
-FROM wallet_keys
-WHERE prefix = @prefix
-  AND revoked_at IS NULL;
+-- A deleted wallet's keys don't work until it is restored.
+SELECT k.*
+FROM wallet_keys k
+JOIN wallets w ON w.id = k.wallet_id
+LEFT JOIN organizations o ON o.id = w.organization_id
+WHERE k.prefix = @prefix
+  AND k.revoked_at IS NULL
+  AND w.deleted_at IS NULL
+  AND o.deleted_at IS NULL;
 
 -- name: SetWalletKeyRefunds :one
 UPDATE wallet_keys

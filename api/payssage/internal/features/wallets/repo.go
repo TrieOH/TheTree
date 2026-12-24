@@ -35,6 +35,7 @@ func mapWallet(src sqlc.Wallet) models.Wallet {
 		Name:                   src.Name,
 		Sandbox:                src.Sandbox,
 		FeeBps:                 src.FeeBps,
+		DeletedAt:              src.DeletedAt,
 		CreatedAt:              src.CreatedAt,
 		DefaultDeadlineMinutes: src.DefaultDeadlineMinutes,
 		DonationsAllowed:       src.DonationsAllowed,
@@ -60,35 +61,23 @@ func (repo *Repo) GetByID(ctx context.Context, walletID uuid.UUID) (*models.Wall
 	return database.One(sqlcWallet, err, repo.dbe, mapWallet)
 }
 
-func (repo *Repo) GetRole(ctx context.Context, actorID, walletID uuid.UUID) (models.OrganizationRole, error) {
-	role, err := repo.db(ctx).GetWalletRole(ctx, sqlc.GetWalletRoleParams{
-		ID:      walletID,
-		ActorID: actorID,
-	})
-	if err != nil {
-		return "", repo.dbe(err)
-	}
-	return models.OrganizationRole(role), nil
+func (repo *Repo) GetAccess(ctx context.Context, actorID, walletID uuid.UUID) (models.Access, error) {
+	row, err := repo.db(ctx).GetWalletAccess(ctx, sqlc.GetWalletAccessParams{ActorID: actorID, WalletID: walletID})
+	return models.Access{Role: models.OrganizationRole(row.Role), Deleted: row.Deleted}, repo.dbe(err)
 }
 
-func (repo *Repo) GetEffectiveRole(ctx context.Context, actorID, walletID uuid.UUID) (models.OrganizationRole, error) {
-	row, err := repo.db(ctx).GetWalletEffectiveRole(ctx, sqlc.GetWalletEffectiveRoleParams{
-		ActorID:  actorID,
-		WalletID: walletID,
-	})
-	if err != nil {
-		return "", repo.dbe(err)
-	}
-	return models.OrganizationRole(row.EffectiveRole), nil
+func (repo *Repo) IsDeleted(ctx context.Context, walletID uuid.UUID) (bool, error) {
+	deleted, err := repo.db(ctx).IsWalletDeleted(ctx, walletID)
+	return deleted, repo.dbe(err)
 }
 
-func (repo *Repo) List(ctx context.Context, ownerID uuid.UUID) ([]models.Wallet, error) {
-	sqlcWallets, err := repo.db(ctx).ListWallets(ctx, ownerID)
+func (repo *Repo) List(ctx context.Context, ownerID uuid.UUID, deleted bool) ([]models.Wallet, error) {
+	sqlcWallets, err := repo.db(ctx).ListWallets(ctx, sqlc.ListWalletsParams{OwnerID: ownerID, Deleted: deleted})
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)
 }
 
-func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wallet, error) {
-	sqlcWallets, err := repo.db(ctx).ListOrgWallets(ctx, &orgID)
+func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID, deleted bool) ([]models.Wallet, error) {
+	sqlcWallets, err := repo.db(ctx).ListOrgWallets(ctx, sqlc.ListOrgWalletsParams{OrganizationID: &orgID, Deleted: deleted})
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)
 }
 

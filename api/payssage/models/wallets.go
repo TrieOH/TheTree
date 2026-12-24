@@ -24,8 +24,9 @@ type Wallet struct {
 	Notify string `json:"notify"`
 	// CardAttemptLimit is how many cards can be refused in a day for one order
 	// or one buyer.
-	CardAttemptLimit int       `json:"card_attempt_limit"`
-	CreatedAt        time.Time `json:"created_at"`
+	CardAttemptLimit int        `json:"card_attempt_limit"`
+	CreatedAt        time.Time  `json:"created_at"`
+	DeletedAt        *time.Time `json:"deleted_at"`
 }
 
 func (w *Wallet) OwnedBy(id uuid.UUID) bool {

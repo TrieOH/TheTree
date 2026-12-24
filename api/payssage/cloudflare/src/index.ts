@@ -29,7 +29,7 @@ const DEAD_LETTER_QUEUE = "payssage-jobs-dlq";
 // Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
-	"0 */6 * * *": ["webhook.redrive", "payment.sweep", "sandbox.cleanup", "sellers.seal", "audit.cleanup"],
+	"0 */6 * * *": ["webhook.redrive", "payment.sweep", "sandbox.cleanup", "sellers.seal", "audit.cleanup", "deletion.erase"],
 };
 
 const SWEEPS = new Set(Object.values(PERIODIC).flat());
