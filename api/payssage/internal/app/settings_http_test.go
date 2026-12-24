@@ -26,7 +26,7 @@ func TestSettings(t *testing.T) {
 		t.Fatalf("wallet = %+v", after)
 	}
 
-	for _, bad := range []object{{"name": ""}, {"fee_bps": -1}, {"fee_bps": 10001}, {"card_attempt_limit": 0}, {"default_deadline_minutes": -1}} {
+	for _, bad := range []object{{"name": ""}, {"fee_bps": -1}, {"fee_bps": 10001}, {"card_attempt_limit": 0}, {"card_attempt_limit": 16}, {"default_deadline_minutes": -1}} {
 		w.call("PATCH", settings, bad).problem(http.StatusBadRequest, "validation")
 	}
 	other := w.id(w.call("POST", "/wallets", object{"name": "Other"}))

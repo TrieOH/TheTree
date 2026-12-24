@@ -289,7 +289,7 @@ components:
             `admins` too.
         card_attempt_limit:
           x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1,max=20"
+            validate: "omitempty,min=1,max=15"
           type: integer
           description: |
             How many cards can be refused in a day for one order or one
