@@ -43,6 +43,7 @@ type Event struct {
 	// Both are nil when the event is about a seller.
 	IntentID *uuid.UUID `json:"intent_id"`
 	OrderID  *string    `json:"order_id"`
+	GroupID  *string    `json:"group_id"`
 	// Sandbox is a payment where no money moved. Always check it: don't hand
 	// anything out for one.
 	Sandbox bool `json:"sandbox"`

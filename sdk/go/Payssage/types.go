@@ -39,22 +39,24 @@ type ConnectedSeller struct {
 }
 
 type Intent struct {
-	ID            uuid.UUID        `json:"id"`
-	WalletID      uuid.UUID        `json:"wallet_id"`
-	SellerID      uuid.UUID        `json:"seller_id"`
-	CollectorID   *uuid.UUID       `json:"collector_id"`
-	AmountCents   int64            `json:"amount_cents"`
-	Currency      string           `json:"currency"`
-	Sandbox       bool             `json:"sandbox"`
-	Provider      string           `json:"provider"`
-	Status        IntentStatus     `json:"status"`
-	StatusDetail  *string          `json:"status_detail"`
-	ProviderData  json.RawMessage  `json:"provider_data"`
-	Metadata      *json.RawMessage `json:"metadata"`
-	ExternalID    *string          `json:"external_id,omitempty"`
-	ExternalGroup *string          `json:"external_group,omitempty"`
-	CreatedAt     time.Time        `json:"created_at"`
-	UpdatedAt     time.Time        `json:"updated_at"`
+	ID           uuid.UUID        `json:"id"`
+	WalletID     uuid.UUID        `json:"wallet_id"`
+	SellerID     uuid.UUID        `json:"seller_id"`
+	CollectorID  *uuid.UUID       `json:"collector_id"`
+	AmountCents  int64            `json:"amount_cents"`
+	Currency     string           `json:"currency"`
+	Sandbox      bool             `json:"sandbox"`
+	Provider     string           `json:"provider"`
+	Status       IntentStatus     `json:"status"`
+	StatusDetail *string          `json:"status_detail"`
+	ProviderData json.RawMessage  `json:"provider_data"`
+	Metadata     *json.RawMessage `json:"metadata"`
+	ExternalID   *string          `json:"external_id,omitempty"`
+	GroupID      *string          `json:"group_id"`
+	// Deprecated: use GroupID.
+	ExternalGroup *string   `json:"external_group,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 
 	Method *PaymentMethod `json:"method"`
 	// Pix and NextAction are what to show the buyer, while there is something
@@ -149,6 +151,13 @@ type Item struct {
 	Quantity         int        `json:"quantity"`
 	UnitPriceCents   int64      `json:"unit_price_cents"`
 	RefundedQuantity int        `json:"refunded_quantity,omitempty"`
+}
+
+// GroupRef is what a payment belongs to, like an event, by your own ID. It is
+// created if the wallet doesn't have it yet.
+type GroupRef struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
 }
 
 type RefundItem struct {

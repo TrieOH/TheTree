@@ -24,6 +24,7 @@ import (
 type Deps struct {
 	Intents  ports.IntentRepo
 	Refunds  ports.RefundRepo
+	Groups   ports.GroupRepo
 	Wallets  ports.WalletRepo
 	Orgs     ports.OrganizationRepo
 	Sellers  ports.SellerRepo
@@ -108,17 +109,25 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 		}
 	}
 	return o.checkout(ctx, models.CreateIntentInput{
-		WalletID:      req.WalletID,
-		SellerID:      req.SellerID,
-		Currency:      req.Currency,
-		AmountCents:   req.AmountCents,
-		Charge:        charge,
-		Metadata:      &metadata,
-		ExpiresAt:     req.ExpiresAt,
-		Donation:      req.Donation != nil && *req.Donation,
-		ExternalID:    req.ExternalID,
-		ExternalGroup: req.ExternalGroup,
+		WalletID:    req.WalletID,
+		SellerID:    req.SellerID,
+		Currency:    req.Currency,
+		AmountCents: req.AmountCents,
+		Charge:      charge,
+		Metadata:    &metadata,
+		ExpiresAt:   req.ExpiresAt,
+		Donation:    req.Donation != nil && *req.Donation,
+		ExternalID:  req.ExternalID,
+		Group:       groupOf(req.Group, req.ExternalGroup),
 	})
+}
+
+// groupOf is the group a payment names. external_group is how Univents does it.
+func groupOf(group *models.GroupRef, externalGroup *string) *models.GroupRef {
+	if group == nil && externalGroup != nil && *externalGroup != "" {
+		return &models.GroupRef{ID: *externalGroup}
+	}
+	return group
 }
 
 func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
@@ -170,25 +179,24 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, err
 	}
 
-	intent, reused, err := o.openIntent(ctx, wallet, models.Intent{
-		ID:            uuid.NewV7(),
-		WalletID:      wallet.ID,
-		SellerID:      seller.ID,
-		CollectorID:   app.CollectorID,
-		AmountCents:   payload.AmountCents,
-		Currency:      payload.Currency,
-		Sandbox:       wallet.Sandbox,
-		Provider:      seller.Provider,
-		Status:        models.IntentStatusPending,
-		ProviderData:  json.RawMessage(`{}`), // the column is NOT NULL
-		Metadata:      payload.Metadata,
-		ExternalID:    payload.ExternalID,
-		ExternalGroup: payload.ExternalGroup,
-		Donation:      payload.Donation,
-		FeeBps:        &feeBps,
-		FeeCents:      feeCents(payload.AmountCents, feeBps),
-		ExpiresAt:     expiresAt,
-		Method:        &payload.Charge.Method,
+	intent, reused, err := o.openIntent(ctx, wallet, payload.Group, models.Intent{
+		ID:           uuid.NewV7(),
+		WalletID:     wallet.ID,
+		SellerID:     seller.ID,
+		CollectorID:  app.CollectorID,
+		AmountCents:  payload.AmountCents,
+		Currency:     payload.Currency,
+		Sandbox:      wallet.Sandbox,
+		Provider:     seller.Provider,
+		Status:       models.IntentStatusPending,
+		ProviderData: json.RawMessage(`{}`), // the column is NOT NULL
+		Metadata:     payload.Metadata,
+		ExternalID:   payload.ExternalID,
+		Donation:     payload.Donation,
+		FeeBps:       &feeBps,
+		FeeCents:     feeCents(payload.AmountCents, feeBps),
+		ExpiresAt:    expiresAt,
+		Method:       &payload.Charge.Method,
 	}, payload.Charge)
 	if err != nil {
 		return nil, err
@@ -259,12 +267,19 @@ func itemsToKeep(charge *models.Charge, amountCents int64) []models.Item {
 // returned (reused) instead of a second one, which would be charged again.
 // After a failed, rejected, cancelled or refunded one the order can be paid
 // again, always for the same seller and amount.
-func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, intent models.Intent, charge *models.Charge) (_ *models.Intent, reused bool, err error) {
+func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, group *models.GroupRef, intent models.Intent, charge *models.Charge) (_ *models.Intent, reused bool, err error) {
 	fingerprints := o.attemptFingerprints(&intent, charge)
 	create := func(ctx context.Context) (*models.Intent, error) {
 		err := o.checkCardLimit(ctx, wallet, fingerprints)
 		if err != nil {
 			return nil, err
+		}
+		if group != nil {
+			err = o.Groups.Save(ctx, wallet.ID, *group)
+			if err != nil {
+				return nil, err
+			}
+			intent.GroupID = &group.ID
 		}
 		created, err := o.Intents.Create(ctx, intent)
 		if err != nil {
@@ -396,19 +411,25 @@ func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntent
 	id := uuid.NewV7()
 
 	intent := &models.Intent{
-		ID:            id,
-		WalletID:      req.WalletID,
-		SellerID:      req.SellerID,
-		CollectorID:   req.CollectorID,
-		AmountCents:   req.AmountCents,
-		Currency:      req.Currency,
-		Sandbox:       req.Sandbox,
-		Provider:      req.Provider,
-		Status:        req.Status,
-		ProviderData:  req.ProviderData,
-		Metadata:      req.Metadata,
-		ExternalID:    req.ExternalID,
-		ExternalGroup: req.ExternalGroup,
+		ID:           id,
+		WalletID:     req.WalletID,
+		SellerID:     req.SellerID,
+		CollectorID:  req.CollectorID,
+		AmountCents:  req.AmountCents,
+		Currency:     req.Currency,
+		Sandbox:      req.Sandbox,
+		Provider:     req.Provider,
+		Status:       req.Status,
+		ProviderData: req.ProviderData,
+		Metadata:     req.Metadata,
+		ExternalID:   req.ExternalID,
+	}
+	if group := groupOf(nil, req.ExternalGroup); group != nil {
+		err = o.Groups.Save(ctx, req.WalletID, *group)
+		if err != nil {
+			return nil, err
+		}
+		intent.GroupID = &group.ID
 	}
 
 	return o.Intents.Create(ctx, *intent)

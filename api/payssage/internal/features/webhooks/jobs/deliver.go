@@ -62,7 +62,7 @@ func NewDeliverWebhookWorker(
 // webhookEnvelope is the delivery body sent to tenant endpoints (D2): the
 // correlation key is the Payssage intent id — never a provider-specific id.
 // EventID is the same on every try and every endpoint, so an app can skip
-// repeats. OrderID is the app's own ID for the payment. Sandbox is always
+// repeats. OrderID and GroupID are the app's own IDs for the payment. Sandbox is always
 // sent: true means no money moved, so the app must not hand anything out.
 // Late is a payment that got through after its deadline.
 // `payload` carries the raw provider event payload. The signature covers the
@@ -73,6 +73,7 @@ type webhookEnvelope struct {
 	EventID      uuid.UUID       `json:"event_id"`
 	IntentID     *uuid.UUID      `json:"intent_id"`
 	OrderID      *string         `json:"order_id"`
+	GroupID      *string         `json:"group_id"`
 	Sandbox      bool            `json:"sandbox"`
 	Late         bool            `json:"late,omitempty"`
 	WalletID     uuid.UUID       `json:"wallet_id"`
@@ -96,7 +97,7 @@ func buildEnvelope(event *models.WebhookEvent, intent *models.Intent) ([]byte, e
 		Payload:      event.Payload,
 	}
 	if intent != nil {
-		envelope.OrderID, envelope.Late = intent.ExternalID, intent.Late
+		envelope.OrderID, envelope.GroupID, envelope.Late = intent.ExternalID, intent.GroupID, intent.Late
 	}
 	return json.Marshal(envelope)
 }

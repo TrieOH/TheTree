@@ -13,6 +13,7 @@ import (
 	"payssage/internal/fakes/mercadopago"
 	fakestripe "payssage/internal/fakes/stripe"
 	"payssage/internal/features/collectors"
+	"payssage/internal/features/groups"
 	"payssage/internal/features/intents"
 	"payssage/internal/features/oauth"
 	"payssage/internal/features/orgs"
@@ -87,6 +88,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	collectorsRepo := collectors.NewRepo(q)
 	sellersRepo := sellers.NewRepo(q)
 	intentsRepo := intents.NewRepo(q)
+	groupsRepo := groups.NewRepo(q)
 	endpointsRepo := webhook_endpoints.NewRepo(q)
 	deliveriesRepo := webhook_deliveries.NewRepo(q)
 	eventsRepo := webhook_events.NewRepo(q)
@@ -117,7 +119,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 
 	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
 	payments := intents.New(intents.Deps{
-		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Wallets: walletsRepo, Orgs: orgsRepo, Apps: providerApps,
+		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Groups: groupsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Apps: providerApps,
 		Sellers: sellersRepo, Authz: az, TestMode: cfg.TestMode, UniventsWalletID: cfg.UniventsWalletID,
 		Tx: d.Tx, Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
@@ -147,6 +149,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 			Collectors: collectorsRepo, Intents: intentsRepo, Sellers: sellersRepo, Authz: az, Apps: providerApps,
 			Vault: vault, Tx: d.Tx, APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
 		})),
+		groups.NewHandlers(groups.New(groups.Deps{Groups: groupsRepo, Wallets: walletsRepo, Authz: az})),
 		intents.NewHandlers(payments),
 		oauth.NewHandlers(connections),
 		orgs.NewHandlers(orgs.New(orgs.Deps{

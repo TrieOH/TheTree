@@ -799,9 +799,13 @@ components:
         external_id:
           type: string
           description: Your own order ID. Left out when the checkout had none.
+        group_id:
+          type: [ string, "null" ]
+          description: Your own ID for the group the payment is in.
         external_group:
           type: string
-          description: Your own grouping key. Left out when the checkout had none.
+          deprecated: true
+          description: The same as `group_id`.
         expires_at:
           type: [ string, "null" ]
           format: date-time
@@ -833,6 +837,23 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    GroupRef:
+      x-go-type: models.GroupRef
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      description: |
+        What the payment belongs to, like an event. It's created if the
+        wallet doesn't have it yet.
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: Your own ID for it, unique inside the wallet.
+        label:
+          type: [ string, "null" ]
+          description: A name for people to read. Left out, the one it has stays.
 
     CreateIntentRequest:
       type: object
@@ -901,9 +922,14 @@ components:
             validate: "omitempty,max=200"
           type: [ string, "null" ]
           description: Your own order ID. It's only a label, unique to this wallet, and it comes back in every webhook as `order_id`.
+        group:
+          $ref: '#/components/schemas/GroupRef'
         external_group:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=200"
           type: [ string, "null" ]
-          description: Caller's grouping key (e.g. the univents edition id). Counterparty id — never payssage's own.
+          deprecated: true
+          description: The group's ID. Use `group` instead.
 
     HardCreateIntentRequest:
       type: object

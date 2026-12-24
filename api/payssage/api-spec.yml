@@ -77,7 +77,7 @@ info:
 
     ```json
     {
-      "event_id": "...", "order_id": "your-order-1", "sandbox": false,
+      "event_id": "...", "order_id": "your-order-1", "group_id": "your-event-1", "sandbox": false,
       "intent_id": "...", "wallet_id": "...", "provider": "mercadopago",
       "external_id": "<mp_payment_id>", "event_type": "payment.succeeded",
       "payload": { ...raw provider payload... }
@@ -86,7 +86,7 @@ info:
 
     `event_id` is the same when an event is sent again, so keep it to
     skip repeats. `order_id` is the `external_id` of your checkout, or
-    null. `sandbox` is always there: when it is `true` no money moved, so
+    null, and `group_id` is its group. `sandbox` is always there: when it is `true` no money moved, so
     don't hand anything out. `late` is only there, as `true`, when the
     payment got through after its deadline: keep it or refund it.
 
@@ -148,6 +148,9 @@ tags:
 
   - name: keys
     description: Wallet keys, which apps use to reach one wallet
+
+  - name: groups
+    description: What separates one event from another inside a wallet, with its totals
 
   - name: collectors
     description: Payment-provider accounts that receive funds

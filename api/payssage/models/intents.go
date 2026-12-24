@@ -42,10 +42,12 @@ type Intent struct {
 	// ProviderDispute is the dispute the provider tells about, on its way to
 	// Settle too.
 	ProviderDispute *Dispute `json:"-"`
-	// ExternalID and ExternalGroup are caller-supplied IDs (order ID and
-	// grouping key), never Payssage's own.
+	// ExternalID is the app's own order ID. ExternalGroup is GroupID, by the
+	// name Univents knows.
 	ExternalID    *string `json:"external_id,omitempty"`
 	ExternalGroup *string `json:"external_group,omitempty"`
+	// GroupID is the app's own ID for the group the payment is in.
+	GroupID *string `json:"group_id"`
 	// FeeBps and FeeCents are the wallet's cut when the payment was made.
 	// FeeReceivedCents is what the provider really paid us of it, nil until
 	// it says, and FeeRefundedCents what went back with refunds.
@@ -124,16 +126,16 @@ const (
 )
 
 type CreateIntentInput struct {
-	WalletID      uuid.UUID
-	SellerID      uuid.UUID
-	Currency      string
-	AmountCents   int64
-	Charge        *Charge
-	ExpiresAt     *time.Time
-	Donation      bool
-	Metadata      *json.RawMessage
-	ExternalID    *string
-	ExternalGroup *string
+	WalletID    uuid.UUID
+	SellerID    uuid.UUID
+	Currency    string
+	AmountCents int64
+	Charge      *Charge
+	ExpiresAt   *time.Time
+	Donation    bool
+	Metadata    *json.RawMessage
+	ExternalID  *string
+	Group       *GroupRef
 }
 
 type CheckoutRequest struct {
@@ -148,6 +150,7 @@ type CheckoutRequest struct {
 	Items                *[]Item
 	MercadoPago          *MercadoPagoExtras
 	Donation             *bool
+	Group                *GroupRef
 	Metadata             *map[string]any
 	ExpiresAt            *time.Time
 	ExternalID           *string

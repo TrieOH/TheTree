@@ -424,6 +424,7 @@ x-shared-errors:
     ErrCollectorNotFound: "collector not found"
     ErrWebhookDeliveryNotFound: "webhook delivery not found"
     ErrSellerNotFound: "seller not found"
+    ErrGroupNotFound: "group not found"
     ErrWalletKeyNotFound: "wallet key not found"
     ErrRefundNotFound: "refund not found"
   validation:
@@ -470,6 +471,9 @@ x-shared-errors:
     ErrNegativeFee:
       detail: "fee (bps) must be non-negative"
       constraints: [chk_wallets_fee_bps]
+    ErrInvalidGroupID:
+      detail: "a group's id must have 1 to 200 characters"
+      constraints: [chk_groups_id]
     ErrInvalidDefaultDeadline:
       detail: "the default deadline must be at least one minute"
       constraints: [chk_wallets_default_deadline]
