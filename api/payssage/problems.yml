@@ -157,6 +157,19 @@ components:
       required: [seller_id]
       properties:
         seller_id: { type: string, format: uuid, description: "The seller." }
+    SellerNotConnected:
+      x-problem:
+        slug: seller-not-connected
+        status: 409
+        title: Seller Not Connected
+        description: "The seller has no connection on the side the wallet is on: real, or sandbox."
+        error: SellerNotConnectedError
+        detail: 'seller {seller_id} has no connection for a wallet with sandbox = {sandbox}; connect it first, with its seller_id'
+      type: object
+      required: [seller_id, sandbox]
+      properties:
+        seller_id: { type: string, format: uuid, description: "The seller." }
+        sandbox: { type: boolean, description: "The side the wallet is on." }
     SellerReconnectRequired:
       x-problem:
         slug: seller-reconnect-required

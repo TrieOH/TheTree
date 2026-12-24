@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/database"
 )
 
 type Deps struct {
@@ -25,6 +27,7 @@ type Deps struct {
 	Authz      *authz.Service
 	Registry   providers.PaymentProviders
 	Vault      *seal.Vault
+	Tx         database.TxRunner
 }
 
 type Operations struct{ Deps }
@@ -45,7 +48,7 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 		return "", err
 	}
 
-	oauthProvider := o.Registry.OAuth[kind]
+	oauthProvider := o.Registry.OAuth[providers.Side{Name: kind, Sandbox: oauthState.Sandbox}]
 	credentialData, err := oauthProvider.ExchangeCode(ctx, code)
 	if err != nil {
 		return "", err
@@ -74,11 +77,20 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 		if oauthState.WalletID == nil {
 			return "", errs.ErrSellerFlowNeedsWallet
 		}
-		seller, err := o.Sellers.Create(ctx, models.Seller{
+		connection := models.Seller{
 			WalletID:       *oauthState.WalletID,
 			Provider:       provider,
+			Sandbox:        oauthState.Sandbox,
 			ProviderUserID: strconv.Itoa(credentialData.ProviderUserID),
 			Credentials:    sealed,
+		}
+		if oauthState.SellerID != nil {
+			connection.ID = *oauthState.SellerID
+		}
+		var seller *models.Seller
+		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			seller, err = o.Sellers.Connect(ctx, connection)
+			return err
 		})
 		if err != nil {
 			return "", err
@@ -94,6 +106,7 @@ func (o *Operations) ProviderCallback(ctx context.Context, provider, code, state
 func (o *Operations) ConnectProvider(ctx context.Context, payload models.ConnectInput) (string, error) {
 	var ownerID uuid.UUID
 	var walletID, organizationID *uuid.UUID
+	var onSandbox bool // a seller connects on the side its wallet is on
 
 	switch payload.Flow {
 	case models.OAuthFlowSeller:
@@ -108,7 +121,16 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		if err != nil {
 			return "", err
 		}
-		ownerID, walletID = wallet.OwnerID, &wallet.ID
+		if payload.SellerID != nil {
+			seller, err := o.Sellers.GetByID(ctx, *payload.SellerID, wallet.Sandbox)
+			if err != nil {
+				return "", err
+			}
+			if seller.WalletID != wallet.ID {
+				return "", errs.ErrSellerNotFound
+			}
+		}
+		ownerID, walletID, onSandbox = wallet.OwnerID, &wallet.ID, wallet.Sandbox
 
 	case models.OAuthFlowCollector:
 		ident, err := o.Authz.Person(ctx)
@@ -150,13 +172,15 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		Provider:         provider.String(),
 		Flow:             payload.Flow,
 		FinalRedirectURL: payload.FinalRedirectURL,
+		Sandbox:          onSandbox,
+		SellerID:         payload.SellerID,
 		ExpiresAt:        time.Now().Add(5 * time.Minute),
 	})
 	if err != nil {
 		return "", err
 	}
 
-	return o.Registry.OAuth[provider].BuildAuthURL(stateToken), nil
+	return o.Registry.OAuth[providers.Side{Name: provider, Sandbox: onSandbox}].BuildAuthURL(stateToken), nil
 }
 
 func generateState() (string, error) {
@@ -201,7 +225,7 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 
 	case models.OAuthFlowSeller:
 		var seller *models.Seller
-		seller, err = o.Sellers.GetByID(ctx, input.ID)
+		seller, err = o.Sellers.GetByID(ctx, input.ID, false)
 		if err != nil {
 			return err
 		}
@@ -226,7 +250,7 @@ func (o *Operations) RevokeProvider(ctx context.Context, input models.RevokeInpu
 		} else if wallet.OwnerID != ident.Sub.ID {
 			return errs.ErrNotResourceOwner
 		}
-		return o.Sellers.Revoke(ctx, input.ID)
+		return o.Sellers.Revoke(ctx, input.ID, wallet.Sandbox)
 
 	default:
 		return errs.ErrInvalidFlow

@@ -167,7 +167,7 @@ paths:
                   last_name: Doe
               metadata:
                 order_id: "1234"
-      x-problems: [deadline-in-the-past, external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
+      x-problems: [deadline-in-the-past, external-id-in-use, invalid-checkout-provider-data, invalid-metadata, provider-not-implemented, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable]
       responses:
         '201':
           description: Intent created
@@ -364,6 +364,12 @@ components:
           description: ISO 4217 currency code (e.g. `BRL`).
         sandbox:
           type: boolean
+          description: The side the payment was made on. It never changes, even when the wallet is switched.
+        sandbox_url:
+          type: string
+          description: |
+            On sandbox payments, the page to pick what happens: pay the
+            Pix, let it expire, approve or decline the card.
         provider:
           type: string
           description: Provider slug (e.g. `mercadopago`).

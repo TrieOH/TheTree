@@ -30,5 +30,5 @@ func (o *Operations) ListWalletSellers(ctx context.Context, walletID uuid.UUID) 
 		return nil, err
 	}
 
-	return o.Sellers.ListByWallet(ctx, wallet.ID)
+	return o.Sellers.ListByWallet(ctx, wallet.ID, wallet.Sandbox)
 }

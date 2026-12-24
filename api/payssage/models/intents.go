@@ -7,13 +7,16 @@ import (
 )
 
 type Intent struct {
-	ID           uuid.UUID           `json:"id"`
-	WalletID     uuid.UUID           `json:"wallet_id"`
-	SellerID     uuid.UUID           `json:"seller_id"`
-	CollectorID  *uuid.UUID          `json:"collector_id"`
-	AmountCents  int64               `json:"amount_cents"`
-	Currency     string              `json:"currency"`
-	Sandbox      bool                `json:"sandbox"`
+	ID          uuid.UUID  `json:"id"`
+	WalletID    uuid.UUID  `json:"wallet_id"`
+	SellerID    uuid.UUID  `json:"seller_id"`
+	CollectorID *uuid.UUID `json:"collector_id"`
+	AmountCents int64      `json:"amount_cents"`
+	Currency    string     `json:"currency"`
+	Sandbox     bool       `json:"sandbox"`
+	// SandboxURL is the page where a person picks what happens to a sandbox
+	// payment.
+	SandboxURL   string              `json:"sandbox_url,omitempty"`
 	Provider     string              `json:"provider"`
 	Status       IntentStatus        `json:"status"`
 	StatusDetail *IntentStatusDetail `json:"status_detail"`

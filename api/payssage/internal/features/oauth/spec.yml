@@ -128,6 +128,12 @@ components:
           description: Where the user lands after the OAuth flow completes.
         wallet_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+        seller_id:
+          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+          description: |
+            A seller of the wallet to add this connection to. Use it to give
+            a seller its sandbox connection, or its real one: the seller
+            keeps its ID. The side is the one the wallet is on.
         organization_id:
           $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
 

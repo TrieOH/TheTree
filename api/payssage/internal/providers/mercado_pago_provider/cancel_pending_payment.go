@@ -21,7 +21,7 @@ func (p *Provider) CancelPendingPayment(ctx context.Context, intent *models.Inte
 		return errs.ErrNoTransactionToCancel
 	}
 
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
 	if err != nil {
 		return fmt.Errorf("resolve seller: %w", err)
 	}

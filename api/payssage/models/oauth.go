@@ -33,8 +33,12 @@ type OAuthState struct {
 	Provider         string     `json:"provider"`
 	Flow             OAuthFlow  `json:"flow"`
 	FinalRedirectURL string     `json:"final_redirect_url"`
-	CreatedAt        time.Time  `json:"created_at"`
-	ExpiresAt        time.Time  `json:"expires_at"`
+	// Sandbox is the side the connection is made on, and SellerID the seller
+	// it's added to, nil for a new one.
+	Sandbox   bool       `json:"sandbox"`
+	SellerID  *uuid.UUID `json:"seller_id"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt time.Time  `json:"expires_at"`
 }
 
 type ProviderCredential struct {
@@ -59,6 +63,7 @@ type ConnectInput struct {
 	Flow             OAuthFlow
 	FinalRedirectURL string
 	WalletID         *uuid.UUID
+	SellerID         *uuid.UUID
 	OrganizationID   *uuid.UUID
 }
 

@@ -20,7 +20,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, provider
 		return err
 	}
 
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
 	if err != nil {
 		return fmt.Errorf("resolve seller: %w", err)
 	}

@@ -25,7 +25,7 @@ func (p *Provider) Refund(ctx context.Context, intent *models.Intent) (json.RawM
 		return nil, errs.ErrNoTransactionToRefund
 	}
 
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
 	if err != nil {
 		return nil, fmt.Errorf("resolve seller: %w", err)
 	}

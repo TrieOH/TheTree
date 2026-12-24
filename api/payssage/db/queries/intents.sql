@@ -84,6 +84,7 @@ RETURNING intents.*;
 SELECT *
 FROM intents
 WHERE provider = @provider
+  AND sandbox = @sandbox
   AND provider_data->>'transaction_id' = @transaction_id::text;
 
 -- name: LockIntentExternalID :exec
@@ -92,11 +93,13 @@ SELECT pg_advisory_xact_lock(hashtextextended(@order_key::text, 0));
 
 -- name: GetIntentByExternalID :one
 -- An order can have several attempts: the paid one wins, then the open one,
--- then the newest.
+-- then the newest. Sandbox and real payments never mix: the same order can
+-- have been tried on both sides.
 SELECT *
 FROM intents
 WHERE wallet_id = @wallet_id
   AND external_id = @external_id::text
+  AND sandbox = @sandbox
 ORDER BY (status = 'succeeded') DESC,
     (status IN ('pending', 'processing', 'in_review')) DESC,
     created_at DESC
@@ -120,3 +123,9 @@ FROM intents
 WHERE check_at < sqlc.arg(before)::timestamptz
 ORDER BY check_at
 LIMIT sqlc.arg(max_rows)::int;
+
+-- name: CountOpenIntents :one
+SELECT count(*)
+FROM intents
+WHERE wallet_id = @wallet_id
+  AND status IN ('pending', 'processing', 'in_review');

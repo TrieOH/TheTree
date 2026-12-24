@@ -163,10 +163,10 @@ func sellerRepo(t *testing.T, seller *models.Seller) ports.SellerRepo {
 	t.Helper()
 	sellers := mock.Mock[ports.SellerRepo](mock.NewMockController(t))
 	if seller == nil {
-		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).
+		_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[bool]())).
 			ThenReturn(nil, &database.NotFoundError{Named: errs.ErrSellerNotFound})
 		return sellers
 	}
-	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID))).ThenReturn(seller, nil)
+	_ = mock.When(sellers.GetByID(mock.AnyContext(), mock.Equal(seller.ID), mock.Any[bool]())).ThenReturn(seller, nil)
 	return sellers
 }

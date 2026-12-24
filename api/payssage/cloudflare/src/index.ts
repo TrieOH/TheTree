@@ -29,7 +29,7 @@ const DEAD_LETTER_QUEUE = "payssage-jobs-dlq";
 // Periodic jobs by cron, mirroring jobs.Periodic in internal/jobs/jobs.go.
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
-	"0 */6 * * *": ["webhook.redrive", "payment.sweep", "sellers.seal"],
+	"0 */6 * * *": ["webhook.redrive", "payment.sweep", "sandbox.cleanup", "sellers.seal"],
 };
 
 const SWEEPS = new Set(Object.values(PERIODIC).flat());
@@ -95,6 +95,10 @@ async function instance(env: Env) {
 	return env.PAYSSAGE.get(env.PAYSSAGE.idFromName(DO_NAME), { locationHint: DO_LOCATION_HINT });
 }
 
+// The fake MercadoPago that sandbox wallets use. Its pages and API aren't in
+// the spec, so ROUTES doesn't have them.
+const SANDBOX = "/sandbox/mercadopago/";
+
 // The entrance for our own websites, reached only through a service binding.
 export class Website extends WorkerEntrypoint<Env> {
 	override fetch(request: Request): Promise<Response> {
@@ -104,7 +108,7 @@ export class Website extends WorkerEntrypoint<Env> {
 
 async function serve(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 	const { pathname } = new URL(request.url);
-	if (!isRoute(pathname, ROUTES)) return notFound();
+	if (!isRoute(pathname, ROUTES) && !pathname.startsWith(SANDBOX)) return notFound();
 	if (!READS.has(request.method)) markWrite(env, ctx);
 	// Payssage caches only its spec and problem docs, which change per
 	// deploy, so no write ever purges.

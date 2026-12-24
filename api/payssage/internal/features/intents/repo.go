@@ -36,6 +36,7 @@ func mapIntent(src sqlc.Intent) models.Intent {
 	}
 
 	return models.Intent{
+		SandboxURL:       sandboxURL(src),
 		ExpiresAt:        src.ExpiresAt,
 		PaidAt:           src.PaidAt,
 		Late:             src.PaidAt != nil && src.ExpiresAt != nil && src.PaidAt.After(*src.ExpiresAt),
@@ -60,6 +61,17 @@ func mapIntent(src sqlc.Intent) models.Intent {
 		CreatedAt:        src.CreatedAt,
 		UpdatedAt:        src.UpdatedAt,
 	}
+}
+
+// sandboxURL is the fake provider's page for the payment.
+func sandboxURL(src sqlc.Intent) string {
+	var data struct {
+		SandboxURL string `json:"sandbox_url"`
+	}
+	if src.Sandbox {
+		_ = json.Unmarshal(src.ProviderData, &data)
+	}
+	return data.SandboxURL
 }
 
 func (repo *Repo) Create(ctx context.Context, toCreate models.Intent) (*models.Intent, error) {
@@ -95,9 +107,10 @@ func (repo *Repo) GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, er
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
 }
 
-func (repo *Repo) GetByProviderTransactionID(ctx context.Context, provider string, transactionID string) (*models.Intent, error) {
+func (repo *Repo) GetByProviderTransactionID(ctx context.Context, provider string, sandbox bool, transactionID string) (*models.Intent, error) {
 	sqlcIntent, err := repo.db(ctx).GetIntentByProviderTransactionID(ctx, sqlc.GetIntentByProviderTransactionIDParams{
 		Provider:      provider,
+		Sandbox:       sandbox,
 		TransactionID: transactionID,
 	})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
@@ -107,9 +120,14 @@ func (repo *Repo) LockExternalID(ctx context.Context, walletID uuid.UUID, extern
 	return repo.dbe(repo.db(ctx).LockIntentExternalID(ctx, walletID.String()+":"+externalID))
 }
 
-func (repo *Repo) GetByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error) {
-	sqlcIntent, err := repo.db(ctx).GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, ExternalID: externalID})
+func (repo *Repo) GetByExternalID(ctx context.Context, walletID uuid.UUID, sandbox bool, externalID string) (*models.Intent, error) {
+	sqlcIntent, err := repo.db(ctx).GetIntentByExternalID(ctx, sqlc.GetIntentByExternalIDParams{WalletID: walletID, Sandbox: sandbox, ExternalID: externalID})
 	return database.One(sqlcIntent, err, repo.dbe, mapIntent)
+}
+
+func (repo *Repo) CountOpen(ctx context.Context, walletID uuid.UUID) (int64, error) {
+	n, err := repo.db(ctx).CountOpenIntents(ctx, walletID)
+	return n, repo.dbe(err)
 }
 
 func (repo *Repo) FailUncharged(ctx context.Context, id uuid.UUID) error {

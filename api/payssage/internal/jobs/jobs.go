@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"payssage/internal/features/intents"
+	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
 	webhooks "payssage/internal/features/webhooks/jobs"
 	"payssage/internal/seal"
@@ -24,6 +25,7 @@ type Deps struct {
 	Endpoints  ports.WebhookEndpointRepo
 	Intents    ports.IntentRepo
 	Payments   *intents.Operations
+	Sandbox    *sandbox.Store
 	Sellers    ports.SellerRepo
 	Vault      *seal.Vault
 	HTTPClient *resty.Client
@@ -39,6 +41,7 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, sellers.NewSealWorker(d.Sellers, d.Vault).Work)
 	libjobs.Register(reg, d.Payments.Check)
 	libjobs.Register(reg, d.Payments.Sweep)
+	libjobs.Register(reg, d.Sandbox.Cleanup)
 	return reg
 }
 
@@ -55,6 +58,7 @@ func Periodic() []libjobs.Periodic {
 	return []libjobs.Periodic{
 		{Job: webhooks.RedriveWebhookDeliveriesArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: intents.SweepArgs{}, Every: RedriveInterval, RunOnStart: true},
+		{Job: sandbox.CleanupArgs{}, Every: RedriveInterval, RunOnStart: true},
 		{Job: sellers.SealArgs{}, Every: RedriveInterval, RunOnStart: true},
 	}
 }

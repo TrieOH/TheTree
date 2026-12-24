@@ -5,12 +5,17 @@
 package mercadopago
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
+	"uuid"
 )
 
 // App is the MercadoPago app that sellers connect to.
@@ -19,6 +24,7 @@ type App struct {
 	ClientSecret  string
 	RedirectURI   string // where a seller goes back to, and nowhere else
 	WebhookURL    string
+	PublicURL     string // where a browser finds the pages
 	WebhookSecret string
 }
 
@@ -32,44 +38,53 @@ type Request struct {
 
 type Server struct {
 	// OnWebhook sends a webhook. A test replaces it to send them late,
-	// twice, out of order or never. It runs with the state locked, so it must
-	// not call the server back.
+	// twice, out of order or never.
 	OnWebhook func(Webhook)
 	// Now is the clock, for tests about deadlines.
 	Now func() time.Time
 
-	mux      *http.ServeMux
-	app      App
+	mux    *http.ServeMux
+	app    App
+	store  Store
+	online bool
+
+	// What a test asked for, and what it can look at. Never used online.
 	mu       sync.Mutex
-	lastID   int64
-	payments map[int64]*payment
-	keys     map[string]int64 // idempotency key to payment or refund ID
-	cards    map[string]bool  // card tokens already used
-	codes    map[string]int64 // OAuth codes to the seller that approved
-	tokens   map[string]int64 // live access tokens to their seller
-	refresh  map[string]string
+	owners   map[int64]int64 // payment to seller
 	next     []Outcome
 	failures map[Operation][]Failure
 	requests []Request
 }
 
-func New(app App) *Server {
+// New is the fake for tests and test mode: it remembers in memory, does what
+// a test says, and takes any made-up data.
+func New(app App) *Server { return newServer(app, &Memory{}, false) }
+
+// NewOnline is the fake that sandbox wallets use, on any server. Nothing can
+// be scripted: outcomes are picked on its pages. It takes only made-up cards
+// and people, so nobody types real ones.
+func NewOnline(app App, store Store) *Server { return newServer(app, store, true) }
+
+func newServer(app App, store Store, online bool) *Server {
 	s := &Server{
-		OnWebhook: post, Now: time.Now, app: app, mux: http.NewServeMux(), lastID: 9000000100,
-		payments: map[int64]*payment{}, keys: map[string]int64{}, cards: map[string]bool{},
-		codes: map[string]int64{}, tokens: map[string]int64{}, refresh: map[string]string{},
-		failures: map[Operation][]Failure{},
+		OnWebhook: post, Now: time.Now, app: app, store: store, online: online, mux: http.NewServeMux(),
+		owners: map[int64]int64{}, failures: map[Operation][]Failure{},
 	}
 	s.mux.HandleFunc("GET /authorization", s.consentPage)
 	s.mux.HandleFunc("GET /authorization/answer", s.consentAnswer)
-	s.mux.HandleFunc("POST /oauth/token", s.recorded(OpToken, s.token))
-	s.mux.HandleFunc("POST /v1/payments", s.recorded(OpCreate, s.create))
-	s.mux.HandleFunc("GET /v1/payments/search", s.recorded(OpSearch, s.search))
-	s.mux.HandleFunc("GET /v1/payments/{id}", s.recorded(OpRead, s.read))
-	s.mux.HandleFunc("PUT /v1/payments/{id}", s.recorded(OpCancel, s.cancel))
-	s.mux.HandleFunc("POST /v1/payments/{id}/refunds", s.recorded(OpRefund, s.refund))
-	s.mux.HandleFunc("POST /_fake/next", s.controlNext)
-	s.mux.HandleFunc("POST /_fake/payments/{id}", s.controlPayment)
+	s.mux.HandleFunc("GET /pay/{seller}/{page}", s.payPage)
+	s.mux.HandleFunc("POST /pay/{seller}/{page}", s.payAnswer)
+	s.mux.HandleFunc("POST /oauth/token", s.recorded(OpToken, s.tokenSeller, s.token))
+	s.mux.HandleFunc("POST /v1/card_tokens", s.cardToken)
+	s.mux.HandleFunc("POST /v1/payments", s.recorded(OpCreate, bearerSeller, s.create))
+	s.mux.HandleFunc("GET /v1/payments/search", s.recorded(OpSearch, bearerSeller, s.search))
+	s.mux.HandleFunc("GET /v1/payments/{id}", s.recorded(OpRead, bearerSeller, s.read))
+	s.mux.HandleFunc("PUT /v1/payments/{id}", s.recorded(OpCancel, bearerSeller, s.cancel))
+	s.mux.HandleFunc("POST /v1/payments/{id}/refunds", s.recorded(OpRefund, bearerSeller, s.refund))
+	if !online {
+		s.mux.HandleFunc("POST /_fake/next", s.controlNext)
+		s.mux.HandleFunc("POST /_fake/payments/{id}", s.controlPayment)
+	}
 	return s
 }
 
@@ -81,53 +96,94 @@ type answer struct {
 	body   any
 }
 
-type handler func(r *http.Request, body map[string]any) answer
+type handler func(a *Account, r *http.Request, body map[string]any) answer
 
-// recorded keeps the request and applies the failure a test asked for. The
-// handler runs with the state locked.
-func (s *Server) recorded(op Operation, h handler) http.HandlerFunc {
+// update runs fn on a seller's account, and sends the webhooks it caused once
+// it's saved.
+func (s *Server) update(ctx context.Context, seller int64, fn func(*Account) error) error {
+	var hooks []Webhook
+	err := s.store.Update(ctx, seller, func(a *Account) error {
+		a.init()
+		a.hooks = nil
+		err := fn(a)
+		hooks = a.hooks
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, h := range hooks {
+		s.OnWebhook(h)
+	}
+	return nil
+}
+
+// recorded finds the request's seller, runs the handler on their account, and
+// applies the failure a test asked for.
+func (s *Server) recorded(op Operation, sellerOf func(*http.Request, map[string]any) int64, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		fail, failing := s.record(op, r, body)
 
-		s.mu.Lock()
-		s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
-		fail, failing := s.takeFailure(op)
-		var a answer
+		var out answer
 		if !failing || fail.AfterDoing {
-			a = h(r, body)
+			seller := sellerOf(r, body)
+			out = unauthorized
+			err := s.update(r.Context(), seller, func(a *Account) error {
+				if op == OpToken || (a.Access != "" && a.Access == bearer(r)) {
+					out = h(a, r, body)
+				}
+				return nil
+			})
+			if err != nil {
+				out = problem(http.StatusInternalServerError, "internal_error", 0)
+			}
 		}
-		s.mu.Unlock()
-
 		switch {
 		case failing && fail.Drop:
 			panic(http.ErrAbortHandler) // closes the connection without an answer
 		case failing:
-			a = problem(fail.Status, fail.Message, 0)
+			out = problem(fail.Status, fail.Message, 0)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(a.status)
-		_ = json.NewEncoder(w).Encode(a.body)
+		out.write(w)
 	}
 }
 
-func (s *Server) create(r *http.Request, body map[string]any) answer {
-	seller, denied := s.seller(r)
-	if denied != nil {
-		return *denied
+func (a answer) write(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(a.status)
+	_ = json.NewEncoder(w).Encode(a.body)
+}
+
+// record keeps a request for a test to look at, and takes the failure it
+// asked for.
+func (s *Server) record(op Operation, r *http.Request, body map[string]any) (Failure, bool) {
+	if s.online {
+		return Failure{}, false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
+	return s.takeFailure(op)
+}
+
+func (s *Server) create(a *Account, r *http.Request, body map[string]any) answer {
 	key := r.Header.Get("X-Idempotency-Key")
-	if id, done := s.keys[key]; done && key != "" {
-		return answer{http.StatusCreated, s.payments[id].body()}
+	if id, done := a.Keys[key]; done && key != "" {
+		return answer{http.StatusCreated, s.body(a.Payments[id])}
 	}
 	payer, _ := body["payer"].(map[string]any)
 	doc, _ := payer["identification"].(map[string]any)
 	if doc["type"] == "CPF" && !validCPF(text(doc["number"])) {
 		return problem(http.StatusBadRequest, "Invalid user identification number", 2067)
 	}
+	if s.online && !madeUpPerson(text(payer["email"]), text(doc["number"])) {
+		return problem(http.StatusBadRequest, "sandbox: use a made-up person, with an email at example.com and CPF 12345678909", 0)
+	}
 
 	p := &payment{
-		Seller: seller, Method: text(body["payment_method_id"]), Reference: text(body["external_reference"]),
+		Seller: bearerSeller(r, nil), Page: uuid.New().String(), Method: text(body["payment_method_id"]), Reference: text(body["external_reference"]),
 		AmountCents: cents(body["transaction_amount"]), FeeCents: cents(body["application_fee"]), Created: s.Now(),
 	}
 	outcome := s.takeOutcome()
@@ -138,39 +194,42 @@ func (s *Server) create(r *http.Request, body map[string]any) answer {
 		}
 	} else {
 		card := text(body["token"])
-		if card == "" || s.cards[card] {
+		if card == "" || a.Used[card] {
 			return problem(http.StatusBadRequest, "Invalid card_token_id", 3003)
 		}
-		s.cards[card] = true
-		if outcome == "" {
-			outcome = Approved
+		a.Used[card] = true
+		if s.online {
+			// Without a scripted card, the answer is picked on the page.
+			outcome = cmp.Or(tokenOutcome(card), InReview)
 		}
+		outcome = cmp.Or(outcome, Approved)
 	}
-	p.ID = s.newID()
+	p.ID = newID()
 	p.apply(outcome, s.Now())
-	s.payments[p.ID] = p
-	s.keys[key] = p.ID
-	s.notify(p, "payment.created")
-	return answer{http.StatusCreated, p.body()}
+	a.Payments[p.ID] = p
+	a.Keys[key] = p.ID
+	if !s.online {
+		s.mu.Lock()
+		s.owners[p.ID] = p.Seller
+		s.mu.Unlock()
+	}
+	s.notify(a, p, "payment.created")
+	return answer{http.StatusCreated, s.body(p)}
 }
 
-func (s *Server) read(r *http.Request, _ map[string]any) answer {
-	p, denied := s.payment(r)
+func (s *Server) read(a *Account, r *http.Request, _ map[string]any) answer {
+	p, denied := a.payment(r)
 	if denied != nil {
 		return *denied
 	}
-	return answer{http.StatusOK, p.body()}
+	return answer{http.StatusOK, s.body(p)}
 }
 
-func (s *Server) search(r *http.Request, _ map[string]any) answer {
-	seller, denied := s.seller(r)
-	if denied != nil {
-		return *denied
-	}
+func (s *Server) search(a *Account, r *http.Request, _ map[string]any) answer {
 	results := []any{}
-	for _, p := range s.payments {
-		if p.Seller == seller && p.Reference == r.URL.Query().Get("external_reference") {
-			results = append(results, p.body())
+	for _, p := range a.Payments {
+		if p.Reference == r.URL.Query().Get("external_reference") {
+			results = append(results, s.body(p))
 		}
 	}
 	return answer{http.StatusOK, map[string]any{
@@ -178,29 +237,29 @@ func (s *Server) search(r *http.Request, _ map[string]any) answer {
 	}}
 }
 
-func (s *Server) cancel(r *http.Request, _ map[string]any) answer {
-	p, denied := s.payment(r)
+func (s *Server) cancel(a *Account, r *http.Request, _ map[string]any) answer {
+	p, denied := a.payment(r)
 	if denied != nil {
 		return *denied
 	}
 	switch p.Status {
 	case "pending", "in_process":
 		p.Status, p.Detail = "cancelled", "by_collector"
-		s.notify(p, "payment.updated")
+		s.notify(a, p, "payment.updated")
 	case "cancelled":
 	default:
 		return problem(http.StatusBadRequest, "The action requested is not valid for the current payment state", 2018)
 	}
-	return answer{http.StatusOK, p.body()}
+	return answer{http.StatusOK, s.body(p)}
 }
 
-func (s *Server) refund(r *http.Request, body map[string]any) answer {
-	p, denied := s.payment(r)
+func (s *Server) refund(a *Account, r *http.Request, body map[string]any) answer {
+	p, denied := a.payment(r)
 	if denied != nil {
 		return *denied
 	}
 	key := r.Header.Get("X-Idempotency-Key")
-	if id, done := s.keys[key]; done {
+	if id, done := a.Keys[key]; done {
 		i := slices.IndexFunc(p.Refunds, func(f refund) bool { return f.ID == id })
 		return answer{http.StatusCreated, p.refundBody(p.Refunds[i])}
 	}
@@ -215,27 +274,37 @@ func (s *Server) refund(r *http.Request, body map[string]any) answer {
 	if amount <= 0 || amount > left {
 		return problem(http.StatusBadRequest, "Invalid transaction_amount for update", 2017)
 	}
-	f := p.addRefund(s.newID(), amount, s.Now())
-	s.keys[key] = f.ID
-	s.notify(p, "payment.updated")
+	f := p.addRefund(newID(), amount, s.Now())
+	a.Keys[key] = f.ID
+	s.notify(a, p, "payment.updated")
 	return answer{http.StatusCreated, p.refundBody(f)}
 }
 
-func (s *Server) newID() int64 {
-	s.lastID++
-	return s.lastID
-}
+// newID follows the clock, so IDs from different accounts and different
+// processes don't meet. It fits in a JSON number.
+func newID() int64 { return time.Now().UnixMicro()*4 + int64(idTail.Add(1)%4) }
 
-// payment finds the request's payment. Another seller's reads as missing.
-func (s *Server) payment(r *http.Request) (*payment, *answer) {
-	seller, denied := s.seller(r)
-	if denied != nil {
-		return nil, denied
-	}
+var idTail atomic.Uint32
+
+// payment finds the request's payment.
+func (a *Account) payment(r *http.Request) (*payment, *answer) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	p := s.payments[id]
-	if p == nil || p.Seller != seller {
+	p := a.Payments[id]
+	if p == nil {
 		return nil, new(problem(http.StatusNotFound, "Payment not found", 2000))
 	}
 	return p, nil
+}
+
+// body is the payment with the address of its page, where the real API has
+// the buyer's.
+func (s *Server) body(p *payment) map[string]any {
+	b := p.body()
+	page := fmt.Sprintf("%s/pay/%d/%s", s.app.PublicURL, p.Seller, p.Page)
+	if p.Method == pix {
+		b["point_of_interaction"].(map[string]any)["transaction_data"].(map[string]any)["ticket_url"] = page
+	} else {
+		b["transaction_details"].(map[string]any)["external_resource_url"] = page
+	}
+	return b
 }

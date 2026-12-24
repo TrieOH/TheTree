@@ -26,6 +26,7 @@ type MercadoPagoIntentData struct {
 	PaymentMethodType       string          `json:"payment_method_type"`
 	PixQRCode               string          `json:"pix_qr_code,omitempty"`
 	PixQRCodeB64            string          `json:"pix_qr_code_base64,omitempty"`
+	SandboxURL              string          `json:"sandbox_url,omitempty"`
 	FeeDetails              json.RawMessage `json:"fee_details,omitempty"`
 	NetReceivedAmountCents  *int64          `json:"net_received_amount_cents,omitempty"`
 	MoneyReleaseDate        *string         `json:"money_release_date,omitempty"`

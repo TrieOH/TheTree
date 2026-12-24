@@ -101,11 +101,11 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 		return fresh, err
 	}
 	for stored := seller; ; {
-		swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, stored.Credentials, sealed)
+		swapped, err := p.sellers.ReplaceCredentials(ctx, seller.ID, p.sandbox, stored.Credentials, sealed)
 		if err != nil || swapped {
 			return fresh, err
 		}
-		stored, err = p.sellers.GetByID(ctx, seller.ID)
+		stored, err = p.sellers.GetByID(ctx, seller.ID, p.sandbox)
 		if err != nil {
 			return fresh, err
 		}
@@ -120,7 +120,7 @@ func (p *Provider) saveRefreshed(ctx context.Context, seller *models.Seller, old
 }
 
 func (p *Provider) currentCreds(ctx context.Context, seller *models.Seller) (models.MercadoPagoCredentials, error) {
-	reread, err := p.sellers.GetByID(ctx, seller.ID)
+	reread, err := p.sellers.GetByID(ctx, seller.ID, p.sandbox)
 	if err != nil {
 		return models.MercadoPagoCredentials{}, err
 	}

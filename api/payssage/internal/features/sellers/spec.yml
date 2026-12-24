@@ -48,6 +48,16 @@ components:
           type: string
         provider_user_id:
           type: string
+          description: The account connected on the side the wallet is on now. Empty when there is none.
+        sandbox:
+          type: boolean
+          description: The side `provider_user_id` and `revoked_at` are about.
+        connected_live:
+          type: boolean
+          description: Whether the seller can be charged for real.
+        connected_sandbox:
+          type: boolean
+          description: Whether the seller can be used in sandbox.
         created_at:
           type: string
           format: date-time

@@ -71,6 +71,8 @@ func (s *Server) Next(o ...Outcome) {
 }
 
 func (s *Server) takeOutcome() Outcome {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if len(s.next) == 0 {
 		return ""
 	}
@@ -99,14 +101,17 @@ func (s *Server) takeFailure(op Operation) (Failure, bool) {
 // this, with the clock past the deadline.
 func (s *Server) Set(id int64, o Outcome) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	p := s.payments[id]
-	if p == nil || outcomes[o][0] == "" {
-		return fmt.Errorf("no payment %d or no outcome %q", id, o)
-	}
-	p.apply(o, s.Now())
-	s.notify(p, "payment.updated")
-	return nil
+	seller := s.owners[id]
+	s.mu.Unlock()
+	return s.update(context.Background(), seller, func(a *Account) error {
+		p := a.Payments[id]
+		if p == nil || outcomes[o][0] == "" {
+			return fmt.Errorf("no payment %d or no outcome %q", id, o)
+		}
+		p.apply(o, s.Now())
+		s.notify(a, p, "payment.updated")
+		return nil
+	})
 }
 
 // Requests are the calls received so far for a method and path, in order.
@@ -149,20 +154,20 @@ type Webhook struct {
 	Body   []byte
 }
 
-func (s *Server) notify(p *payment, action string) {
+func (s *Server) notify(a *Account, p *payment, action string) {
 	id, requestID := strconv.FormatInt(p.ID, 10), uuid.New().String()
 	ts := strconv.FormatInt(s.Now().Unix(), 10)
 	mac := hmac.New(sha256.New, []byte(s.app.WebhookSecret))
 	_, _ = fmt.Fprintf(mac, "id:%s;request-id:%s;ts:%s;", id, requestID, ts)
 	body, _ := json.Marshal(map[string]any{
-		"action": action, "api_version": "v1", "type": "payment", "live_mode": true, "id": s.newID(),
+		"action": action, "api_version": "v1", "type": "payment", "live_mode": true, "id": newID(),
 		"data": map[string]any{"id": id}, "date_created": s.Now().UTC(), "user_id": strconv.FormatInt(p.Seller, 10),
 	})
 	header := http.Header{}
 	header.Set("Content-Type", "application/json")
 	header.Set("X-Request-Id", requestID)
 	header.Set("X-Signature", "ts="+ts+",v1="+hex.EncodeToString(mac.Sum(nil)))
-	s.OnWebhook(Webhook{URL: s.app.WebhookURL + "?data.id=" + id + "&type=payment", Header: header, Body: body})
+	a.hooks = append(a.hooks, Webhook{URL: s.app.WebhookURL + "?data.id=" + id + "&type=payment", Header: header, Body: body})
 }
 
 // post sends a webhook on its own, like MercadoPago: Payssage's answer to the

@@ -2,7 +2,9 @@ package wallets
 
 import (
 	"context"
+	"log/slog"
 	"payssage/errs"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
@@ -13,6 +15,8 @@ type Deps struct {
 	Wallets    ports.WalletRepo
 	Orgs       ports.OrganizationRepo
 	Collectors ports.CollectorRepo
+	Intents    ports.IntentRepo
+	Sellers    ports.SellerRepo
 	Authz      *authz.Service
 }
 
@@ -160,7 +164,12 @@ func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSI
 		return err
 	}
 
-	return o.Wallets.SetFeeBPS(ctx, wallet.ID, payload.FeeBps)
+	err = o.Wallets.SetFeeBPS(ctx, wallet.ID, payload.FeeBps)
+	if err != nil {
+		return err
+	}
+	audit.Log(ctx, "wallet.fee", slog.String("wallet_id", wallet.ID.String()), slog.Int("from", wallet.FeeBps), slog.Int("to", payload.FeeBps))
+	return nil
 }
 
 func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSandboxInput) error {
@@ -174,7 +183,40 @@ func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSan
 		return err
 	}
 
-	return o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
+	err = o.Wallets.SetSandboxState(ctx, wallet.ID, payload.Sandbox)
+	if err != nil {
+		return err
+	}
+	audit.Log(ctx, "wallet.sandbox", slog.String("wallet_id", wallet.ID.String()), slog.Bool("from", wallet.Sandbox), slog.Bool("to", payload.Sandbox))
+	return nil
+}
+
+// PreviewSandboxSwitch says what switching the wallet to its other side would
+// do, before anyone does it.
+func (o *Operations) PreviewSandboxSwitch(ctx context.Context, walletID uuid.UUID) (*models.SandboxSwitch, error) {
+	_, err := o.Authz.Wallet(ctx, walletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
+	}
+	wallet, err := o.Wallets.GetByID(ctx, walletID)
+	if err != nil {
+		return nil, err
+	}
+	open, err := o.Intents.CountOpen(ctx, walletID)
+	if err != nil {
+		return nil, err
+	}
+	sellers, err := o.Sellers.ListByWallet(ctx, walletID, !wallet.Sandbox)
+	if err != nil {
+		return nil, err
+	}
+	preview := models.SandboxSwitch{Sandbox: !wallet.Sandbox, ChargesForReal: wallet.Sandbox, OpenPayments: open, SellersNotConnected: []uuid.UUID{}}
+	for _, seller := range sellers {
+		if !seller.Connected() {
+			preview.SellersNotConnected = append(preview.SellersNotConnected, seller.ID)
+		}
+	}
+	return &preview, nil
 }
 
 // UpdateWalletSettings changes the settings the request carries.

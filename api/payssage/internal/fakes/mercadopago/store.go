@@ -1,0 +1,48 @@
+package mercadopago
+
+import (
+	"context"
+	"sync"
+)
+
+// Account is everything the fake remembers about one made-up seller.
+type Account struct {
+	Access, Refresh string // the live token pair
+	Codes           map[string]bool
+	Payments        map[int64]*payment
+	Keys            map[string]int64 // idempotency key to payment or refund ID
+	Used            map[string]bool  // card tokens already used
+
+	hooks []Webhook // to send once the account is saved
+}
+
+func (a *Account) init() {
+	if a.Payments == nil {
+		a.Codes, a.Payments, a.Keys = map[string]bool{}, map[int64]*payment{}, map[string]int64{}
+		a.Used = map[string]bool{}
+	}
+}
+
+// Store keeps the accounts. Update runs fn with one of them locked, and saves
+// what fn changed.
+type Store interface {
+	Update(ctx context.Context, seller int64, fn func(*Account) error) error
+}
+
+// Memory is the Store for tests and test mode: gone with the process.
+type Memory struct {
+	mu       sync.Mutex
+	accounts map[int64]*Account
+}
+
+func (m *Memory) Update(_ context.Context, seller int64, fn func(*Account) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.accounts == nil {
+		m.accounts = map[int64]*Account{}
+	}
+	if m.accounts[seller] == nil {
+		m.accounts[seller] = &Account{}
+	}
+	return fn(m.accounts[seller])
+}

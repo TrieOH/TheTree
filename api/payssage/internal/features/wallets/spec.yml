@@ -106,13 +106,38 @@ paths:
           description: Fee updated
 
   /wallets/{wallet_id}/sandbox:
+    get:
+      tags: [wallets]
+      operationId: previewSandboxSwitch
+      summary: See what switching a wallet's side would do
+      description: |
+        A wallet is either for real or in sandbox, and can be switched at
+        any time. This says what the switch would do: how many payments are
+        open, which sellers have no connection on the other side, and
+        whether apps would start charging for real. The actor must own the
+        wallet or be an admin of its organization.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: What the switch would do
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxSwitch'
     patch:
       tags: [wallets]
       operationId: setWalletSandbox
       summary: Set a wallet's sandbox state
       description: |
-        Toggles the wallet's sandbox mode. Sandbox wallets only accept
-        sandbox intents. The authenticated actor must own the wallet.
+        Switches the wallet between real and sandbox. In sandbox no money
+        moves: payments go to a fake provider, and they and their webhooks
+        are marked `sandbox`. Nothing has to be connected again. Open
+        payments finish on the side they were made on. The actor must own
+        the wallet or be an admin of its organization.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -300,6 +325,29 @@ components:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
           x-oapi-codegen-extra-tags:
             validate: "required"
+
+    SandboxSwitch:
+      x-go-type: models.SandboxSwitch
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [sandbox, charges_for_real, open_payments, sellers_not_connected]
+      properties:
+        sandbox:
+          type: boolean
+          description: The side the wallet would be on.
+        charges_for_real:
+          type: boolean
+          description: True when apps would start charging for real, false when they would stop.
+        open_payments:
+          type: integer
+          format: int64
+          description: Payments still open. They finish on the side they were made on.
+        sellers_not_connected:
+          type: array
+          description: Sellers with no connection on that side. Their payments are refused until they connect.
+          items:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
     SetSandboxRequest:
       type: object

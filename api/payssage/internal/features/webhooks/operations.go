@@ -28,7 +28,7 @@ func (o *Operations) Receive(ctx context.Context, payload models.ReceiveWebhookI
 	if err != nil {
 		return errs.ErrUnknownWebhookProvider
 	}
-	handler, ok := o.Registry.Webhooks[providerEnum]
+	handler, ok := o.Registry.Webhooks[providers.Side{Name: providerEnum, Sandbox: payload.Sandbox}]
 	if !ok {
 		return errs.ErrWebhookNotImplemented
 	}

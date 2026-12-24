@@ -141,6 +141,13 @@ One try at sending one event to one endpoint. The delivery row is the truth abou
 A whole Payssage server for local development, CI and tests: every provider address is a fake. Never on in production.
 _Avoid_: sandbox, which is about one wallet
 
+**Sandbox**:
+A wallet that moves no money, on any server, production included. Each wallet is either in sandbox or for real, and can be switched at any time.
+_Avoid_: test mode, which is about a whole server
+
+**Side**:
+For real, or in sandbox. A wallet is on one side at a time, a seller can be connected on both, and a payment stays on the side it was made on.
+
 **Fake provider**:
 An HTTP server that answers like a provider's API, so Payssage's real provider code runs against it.
 _Avoid_: mock

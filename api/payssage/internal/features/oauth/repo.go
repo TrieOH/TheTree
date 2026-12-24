@@ -35,6 +35,8 @@ func mapState(src sqlc.OauthState) models.OAuthState {
 		Provider:         src.Provider,
 		Flow:             models.OAuthFlow(src.Flow),
 		FinalRedirectURL: src.FinalRedirectUrl,
+		Sandbox:          src.Sandbox,
+		SellerID:         src.SellerID,
 		CreatedAt:        src.CreatedAt,
 		ExpiresAt:        src.ExpiresAt,
 	}
@@ -49,6 +51,8 @@ func (repo *Repo) Create(ctx context.Context, state models.OAuthState) (*models.
 		Provider:         state.Provider,
 		Flow:             state.Flow.String(),
 		FinalRedirectUrl: state.FinalRedirectURL,
+		Sandbox:          state.Sandbox,
+		SellerID:         state.SellerID,
 		ExpiresAt:        state.ExpiresAt,
 	})
 	return database.One(sqlcState, err, repo.dbe, mapState)

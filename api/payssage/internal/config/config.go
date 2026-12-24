@@ -2,6 +2,8 @@ package config
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 
 	"github.com/TrieOH/ts/kit/backend/identityx"
@@ -58,8 +60,11 @@ const (
 	mpAPIURL  = "https://api.mercadopago.com"
 	mpAuthURL = "https://auth.mercadopago.com"
 
-	// FakeMercadoPagoPath is where test mode serves the fake MercadoPago.
-	FakeMercadoPagoPath = "/sandbox/mercadopago"
+	// FakeMercadoPagoPath is the fake that takes MercadoPago's place in test
+	// mode, and SandboxMercadoPagoPath the one sandbox wallets use, on any
+	// server.
+	FakeMercadoPagoPath    = "/testmode/mercadopago"
+	SandboxMercadoPagoPath = "/sandbox/mercadopago"
 )
 
 // ErrProviderAddress stops the boot: money must never go through a fake, and
@@ -80,6 +85,21 @@ func (c *Config) ResolveProviders() error {
 		return ErrProviderAddress
 	}
 	return nil
+}
+
+// SandboxMercadoPago is the app sandbox wallets connect to, on the fake this
+// server runs. Its secrets are made from the encryption key: they only have to
+// be hard to guess.
+func (c *Config) SandboxMercadoPago() MercadoPagoConfig {
+	secret := func(name string) string {
+		sum := sha256.Sum256([]byte(name + ":" + c.EncryptionKey))
+		return hex.EncodeToString(sum[:])
+	}
+	return MercadoPagoConfig{
+		MpClientID: "sandbox", MpClientSecret: secret("sandbox-client"), MpWebhookSecret: secret("sandbox-webhook"),
+		MpAccessToken: "sandbox", MpRedirectURI: c.MpRedirectURI,
+		MpAPIURL: c.LocalURL() + SandboxMercadoPagoPath, MpAuthURL: c.APIURL + SandboxMercadoPagoPath,
+	}
 }
 
 // LocalURL is this server as it reaches itself.

@@ -35,7 +35,7 @@ func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Selle
 	notFound := &database.NotFoundError{Named: errs.ErrIntentNotFound}
 
 	intents := mock.Mock[ports.IntentRepo](ctrl)
-	_ = mock.When(intents.GetByProviderTransactionID(mock.AnyContext(), mock.Any[string](), mock.Any[string]())).ThenReturn(nil, notFound)
+	_ = mock.When(intents.GetByProviderTransactionID(mock.AnyContext(), mock.Any[string](), mock.Any[bool](), mock.Any[string]())).ThenReturn(nil, notFound)
 	stored := new(*intent)
 	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Equal(intent.ID))).ThenReturn(stored, nil)
 	_ = mock.When(intents.GetByID(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenReturn(nil, notFound)
@@ -46,7 +46,7 @@ func newRefProvider(t *testing.T, intent *models.Intent, sellers ...models.Selle
 	})
 
 	sellerRepo := mock.Mock[ports.SellerRepo](ctrl)
-	_ = mock.When(sellerRepo.ListActiveByProviderUserID(mock.AnyContext(), mock.Any[string](), mock.Equal("555"))).ThenReturn(sellers, nil)
+	_ = mock.When(sellerRepo.ListActiveByProviderUserID(mock.AnyContext(), mock.Any[string](), mock.Any[bool](), mock.Equal("555"))).ThenReturn(sellers, nil)
 
 	mp := newMP(t, ok(`{"id": 987, "status": "approved", "status_detail": "accredited", "external_reference": "`+intent.ID.String()+`"}`))
 	return newProvider(t, mp, deps{intents: intents, sellers: sellerRepo}), saved

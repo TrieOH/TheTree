@@ -51,6 +51,7 @@ type WebhookDelivery struct {
 
 type ReceiveWebhookInput struct {
 	Provider string
+	Sandbox  bool
 	Request  *http.Request
 	RawBody  []byte
 }

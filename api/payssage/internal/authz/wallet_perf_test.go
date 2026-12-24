@@ -44,8 +44,8 @@ func seedPayssagePerfData(ctx context.Context, tb testing.TB, pool *pgxpool.Pool
 			RETURNING id, owner_id
 		),
 		sl AS (
-			INSERT INTO sellers (id, wallet_id, provider, provider_user_id, credentials)
-			SELECT uuidv7(), ws.id, 'mercado_pago', 'acct-' || ws.id, '{}'::jsonb
+			INSERT INTO sellers (id, wallet_id, provider)
+			SELECT uuidv7(), ws.id, 'mercado_pago'
 			FROM ws
 			RETURNING id, wallet_id
 		),

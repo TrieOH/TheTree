@@ -19,6 +19,7 @@ type Provider struct {
 	sellers    ports.SellerRepo
 	httpClient *resty.Client
 	vault      *seal.Vault
+	sandbox    bool // which side of the sellers and payments it works on
 }
 
 func NewProvider(
@@ -27,6 +28,7 @@ func NewProvider(
 	sellers ports.SellerRepo,
 	httpClient *resty.Client,
 	vault *seal.Vault,
+	sandbox bool,
 ) *Provider {
 	if cfg.MpAccessToken == "" {
 		errx.Exit(errors.New("missing mercado pago access token"), "error creating mercado pago provider")
@@ -37,5 +39,6 @@ func NewProvider(
 		sellers:    sellers,
 		httpClient: httpClient,
 		vault:      vault,
+		sandbox:    sandbox,
 	}
 }

@@ -37,9 +37,16 @@ func FromString(ctx context.Context, s string) (AvailableProviders, error) {
 	}
 }
 
-// PaymentProviders maps provider names to their adapters.
+// Side is a provider as one side of a wallet uses it: for real, or in
+// sandbox. The two never share an address or a credential.
+type Side struct {
+	Name    AvailableProviders
+	Sandbox bool
+}
+
+// PaymentProviders maps each side of a provider to its adapters.
 type PaymentProviders struct {
-	OAuth    map[AvailableProviders]ports.OAuthProvider
-	Payments map[AvailableProviders]ports.PaymentAbstractionLayer
-	Webhooks map[AvailableProviders]ports.WebhookProvider
+	OAuth    map[Side]ports.OAuthProvider
+	Payments map[Side]ports.PaymentAbstractionLayer
+	Webhooks map[Side]ports.WebhookProvider
 }

@@ -39,6 +39,14 @@ type SetFeeBPSInput struct {
 	FeeBps   int       `json:"fee_bps"`
 }
 
+// SandboxSwitch is what switching a wallet to its other side would do.
+type SandboxSwitch struct {
+	Sandbox             bool        `json:"sandbox"`          // the side it would be on
+	ChargesForReal      bool        `json:"charges_for_real"` // whether apps would start charging, or stop
+	OpenPayments        int64       `json:"open_payments"`
+	SellersNotConnected []uuid.UUID `json:"sellers_not_connected"`
+}
+
 type SetSandboxInput struct {
 	WalletID uuid.UUID `json:"wallet_id"`
 	Sandbox  bool      `json:"sandbox"`

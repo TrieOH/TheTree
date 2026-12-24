@@ -92,12 +92,14 @@ func (o *Operations) cancel(ctx context.Context, intent *models.Intent) (*models
 	return updated, nil
 }
 
+// provider is the one the payment was made with, on the side it was made on,
+// whatever side the wallet is on now.
 func (o *Operations) provider(ctx context.Context, intent *models.Intent) (ports.PaymentAbstractionLayer, error) { //nolint:ireturn // the registry's
 	name, err := providers.FromString(ctx, intent.Provider)
 	if err != nil {
 		return nil, err
 	}
-	provider, ok := o.Registry.Payments[name]
+	provider, ok := o.Registry.Payments[providers.Side{Name: name, Sandbox: intent.Sandbox}]
 	if !ok {
 		return nil, errs.ErrProviderNotImplemented
 	}
@@ -130,11 +132,6 @@ func (o *Operations) Checkout(ctx context.Context, req models.CheckoutRequest) (
 }
 
 func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentInput) (*models.Intent, error) {
-	seller, err := o.Sellers.GetByID(ctx, payload.SellerID)
-	if err != nil {
-		return nil, err
-	}
-
 	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
 	if err != nil {
 		return nil, err
@@ -144,8 +141,17 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, err
 	}
 
+	seller, err := o.Sellers.GetByID(ctx, payload.SellerID, wallet.Sandbox)
+	if err != nil {
+		return nil, err
+	}
 	if seller.WalletID != wallet.ID {
 		return nil, errs.ErrSellerNotInWallet
+	}
+	if !seller.Connected() {
+		// Never the other side: that would charge for real in sandbox, or
+		// hand out an order nobody paid.
+		return nil, &errs.SellerNotConnectedError{SellerID: seller.ID, Sandbox: wallet.Sandbox}
 	}
 
 	var collectorID *uuid.UUID
@@ -160,13 +166,9 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		collectorID = &collector.ID
 	}
 
-	providerEnum, err := providers.FromString(ctx, seller.Provider)
+	provider, err := o.provider(ctx, &models.Intent{Provider: seller.Provider, Sandbox: wallet.Sandbox})
 	if err != nil {
 		return nil, err
-	}
-	provider, ok := o.Registry.Payments[providerEnum]
-	if !ok {
-		return nil, errs.ErrProviderNotImplemented
 	}
 
 	expiresAt, err := deadline(wallet, payload)
@@ -264,7 +266,7 @@ func (o *Operations) openIntent(ctx context.Context, intent models.Intent) (_ *m
 		if err != nil {
 			return err
 		}
-		opened, err = o.Intents.GetByExternalID(ctx, intent.WalletID, *intent.ExternalID)
+		opened, err = o.Intents.GetByExternalID(ctx, intent.WalletID, intent.Sandbox, *intent.ExternalID)
 		switch {
 		case errors.Is(err, database.ErrNotFound):
 		case err != nil:

@@ -11,7 +11,7 @@ import (
 
 func (w *world) storedTokens(seller string) (stored string) {
 	w.t.Helper()
-	err := w.pool.QueryRow(w.t.Context(), `SELECT credentials::text FROM sellers WHERE id = $1`, seller).Scan(&stored)
+	err := w.pool.QueryRow(w.t.Context(), `SELECT credentials::text FROM seller_connections WHERE seller_id = $1`, seller).Scan(&stored)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestSellerTokens_AreEncrypted(t *testing.T) {
 	var pair map[string]any
 	w.exchange(account, &pair)
 	plain := `{"access_token":"` + pair["access_token"].(string) + `","refresh_token":"` + pair["refresh_token"].(string) + `","expires_at":"2099-01-01T00:00:00Z"}`
-	_, err := w.pool.Exec(t.Context(), `UPDATE sellers SET credentials = $2 WHERE id = $1`, s.seller, plain)
+	_, err := w.pool.Exec(t.Context(), `UPDATE seller_connections SET credentials = $2 WHERE seller_id = $1`, s.seller, plain)
 	if err != nil {
 		t.Fatal(err)
 	}

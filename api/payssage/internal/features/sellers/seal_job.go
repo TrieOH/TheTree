@@ -33,7 +33,7 @@ func (w *SealWorker) Work(ctx context.Context, _ SealArgs) error {
 			return err
 		}
 		// Not replaced means a refresh saved a new pair, already sealed.
-		_, err = w.sellers.ReplaceCredentials(ctx, seller.ID, seller.Credentials, sealed)
+		_, err = w.sellers.ReplaceCredentials(ctx, seller.ID, seller.Sandbox, seller.Credentials, sealed)
 		if err != nil {
 			return err
 		}

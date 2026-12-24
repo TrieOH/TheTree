@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -74,8 +75,11 @@ func newWorld(t *testing.T) *world {
 	t.Cleanup(provider.Close)
 
 	univents := sha256.Sum256([]byte(w.owner.String()))
+	// Payssage calls itself for the sandbox, so it needs a real address.
+	self := httptest.NewUnstartedServer(nil)
+	_, port, _ := net.SplitHostPort(self.Listener.Addr().String())
 	cfg := config.Config{
-		AppName: "payssage", APIURL: "http://payssage.test", Port: "0",
+		AppName: "payssage", APIURL: "http://payssage.test", Port: port,
 		EncryptionKey:     strings.Repeat("ab", 32),
 		UniventsKeySHA256: hex.EncodeToString(univents[:]),
 		TestMode:          true, WebhookTrustedHosts: "127.0.0.1",
@@ -94,6 +98,9 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	w.handler = handler
+	self.Config.Handler = handler
+	self.Start()
+	t.Cleanup(self.Close)
 	return w
 }
 
@@ -137,7 +144,9 @@ func (w *world) send(method, path string, body any, header http.Header) answer {
 	}
 	req := httptest.NewRequestWithContext(w.t.Context(), method, path, bytes.NewReader(raw))
 	req.Header = header.Clone()
-	req.Header.Set("Content-Type", "application/json")
+	if req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	rec := httptest.NewRecorder()
 	w.handler.ServeHTTP(rec, req)
 	return answer{t: w.t, Status: rec.Code, Body: rec.Body.Bytes(), Header: rec.Header()}

@@ -23,6 +23,7 @@ const (
 type payment struct {
 	ID          int64
 	Seller      int64
+	Page        string // the unguessable part of its page's address
 	Method      string
 	Reference   string
 	AmountCents int64

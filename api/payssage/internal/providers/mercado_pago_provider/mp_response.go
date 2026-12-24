@@ -26,12 +26,14 @@ type mpPaymentResponse struct {
 	MoneyReleaseDate   string          `json:"money_release_date"`
 	MoneyReleaseStatus string          `json:"money_release_status"`
 	TransactionDetails struct {
-		NetReceivedAmount float64 `json:"net_received_amount"`
+		NetReceivedAmount   float64 `json:"net_received_amount"`
+		ExternalResourceURL string  `json:"external_resource_url"`
 	} `json:"transaction_details"`
 	PointOfInteraction struct {
 		TransactionData struct {
 			QRCode       string `json:"qr_code"`
 			QRCodeBase64 string `json:"qr_code_base64"`
+			TicketURL    string `json:"ticket_url"`
 		} `json:"transaction_data"`
 	} `json:"point_of_interaction"`
 }
@@ -72,6 +74,9 @@ func (p *Provider) apply(intent *models.Intent, resp *mpPaymentResponse) error {
 		data.PaymentMethodType = "bank_transfer"
 		data.PixQRCode = cmp.Or(resp.PointOfInteraction.TransactionData.QRCode, data.PixQRCode)
 		data.PixQRCodeB64 = cmp.Or(resp.PointOfInteraction.TransactionData.QRCodeBase64, data.PixQRCodeB64)
+	}
+	if p.sandbox {
+		data.SandboxURL = cmp.Or(resp.PointOfInteraction.TransactionData.TicketURL, resp.TransactionDetails.ExternalResourceURL, data.SandboxURL)
 	}
 	if len(resp.FeeDetails) > 0 && string(resp.FeeDetails) != "null" {
 		data.FeeDetails = resp.FeeDetails

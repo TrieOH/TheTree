@@ -18,8 +18,8 @@ type IntentRepo interface {
 	// a transaction (uses pg_advisory_xact_lock).
 	LockExternalID(ctx context.Context, walletID uuid.UUID, externalID string) error
 	// GetByExternalID finds the order's intent: the paid one, else the open
-	// one, else the newest.
-	GetByExternalID(ctx context.Context, walletID uuid.UUID, externalID string) (*models.Intent, error)
+	// one, else the newest. It looks at one side only.
+	GetByExternalID(ctx context.Context, walletID uuid.UUID, sandbox bool, externalID string) (*models.Intent, error)
 	// FailUncharged marks a pending intent failed, unless a payment was
 	// recorded on it in the meantime.
 	FailUncharged(ctx context.Context, id uuid.UUID) error
@@ -27,9 +27,11 @@ type IntentRepo interface {
 	SetCheckAt(ctx context.Context, id uuid.UUID, at *time.Time) error
 	// ListOverdue lists the payments whose check should have run before.
 	ListOverdue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error)
+	// CountOpen counts the wallet's payments that can still go either way.
+	CountOpen(ctx context.Context, walletID uuid.UUID) (int64, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.Intent, error)
 	ListByWallet(ctx context.Context, walletID uuid.UUID) ([]models.Intent, error)
 	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]models.Intent, error)
 	ListByOrg(ctx context.Context, orgID uuid.UUID) ([]models.Intent, error)
-	GetByProviderTransactionID(ctx context.Context, provider string, transactionID string) (*models.Intent, error)
+	GetByProviderTransactionID(ctx context.Context, provider string, sandbox bool, transactionID string) (*models.Intent, error)
 }

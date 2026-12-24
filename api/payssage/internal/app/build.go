@@ -14,6 +14,7 @@ import (
 	"payssage/internal/features/intents"
 	"payssage/internal/features/oauth"
 	"payssage/internal/features/orgs"
+	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
 	"payssage/internal/features/wallet_keys"
 	"payssage/internal/features/wallets"
@@ -58,11 +59,13 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		return err
 	}
 	if cfg.TestMode {
-		r.Mount(config.FakeMercadoPagoPath, http.StripPrefix(config.FakeMercadoPagoPath, mercadopago.New(mercadopago.App{
-			ClientID: cfg.MpClientID, ClientSecret: cfg.MpClientSecret, RedirectURI: cfg.MpRedirectURI,
-			WebhookURL: cfg.LocalURL() + "/webhooks/mercadopago", WebhookSecret: cfg.MpWebhookSecret,
-		})))
+		r.Mount(config.FakeMercadoPagoPath, http.StripPrefix(config.FakeMercadoPagoPath,
+			mercadopago.New(fakeApp(cfg, cfg.MercadoPagoConfig, "/webhooks/mercadopago"))))
 	}
+	sandboxStore := &sandbox.Store{Queries: sqlc.New(d.DB), Tx: d.Tx}
+	sandboxMP := cfg.SandboxMercadoPago()
+	r.Mount(config.SandboxMercadoPagoPath, http.StripPrefix(config.SandboxMercadoPagoPath,
+		mercadopago.NewOnline(fakeApp(cfg, sandboxMP, "/webhooks/mercadopago/sandbox"), sandboxStore)))
 	vault, err := seal.NewVault(cfg.EncryptionKey)
 	if err != nil {
 		return err
@@ -85,11 +88,15 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	eventsRepo := webhook_events.NewRepo(q)
 	az := authz.New(orgsRepo, walletsRepo)
 
-	mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, sellersRepo, httpClient, vault)
 	registry := providers.PaymentProviders{
-		OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
-		Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},
-		Webhooks: map[providers.AvailableProviders]ports.WebhookProvider{providers.MercadoPagoProvider: mp},
+		OAuth:    map[providers.Side]ports.OAuthProvider{},
+		Payments: map[providers.Side]ports.PaymentAbstractionLayer{},
+		Webhooks: map[providers.Side]ports.WebhookProvider{},
+	}
+	for onSandbox, mpConfig := range map[bool]config.MercadoPagoConfig{false: cfg.MercadoPagoConfig, true: sandboxMP} {
+		side := providers.Side{Name: providers.MercadoPagoProvider, Sandbox: onSandbox}
+		mp := mercado_pago_provider.NewProvider(mpConfig, intentsRepo, sellersRepo, httpClient, vault, onSandbox)
+		registry.OAuth[side], registry.Payments[side], registry.Webhooks[side] = mp, mp, mp
 	}
 
 	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
@@ -105,6 +112,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		Endpoints:  endpointsRepo,
 		Intents:    intentsRepo,
 		Payments:   payments,
+		Sandbox:    sandboxStore,
 		Sellers:    sellersRepo,
 		Vault:      vault,
 		HTTPClient: trusted.NewClient(httpTimeout),
@@ -119,7 +127,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		intents.NewHandlers(payments),
 		oauth.NewHandlers(oauth.New(oauth.Deps{
 			Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
-			Sellers: sellersRepo, Authz: az, Registry: registry, Vault: vault,
+			Sellers: sellersRepo, Authz: az, Registry: registry, Vault: vault, Tx: d.Tx,
 		})),
 		orgs.NewHandlers(orgs.New(orgs.Deps{
 			Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
@@ -130,6 +138,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		wallet_keys.NewHandlers(keys),
 		wallets.NewHandlers(wallets.New(wallets.Deps{
 			Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo, Authz: az,
+			Intents: intentsRepo, Sellers: sellersRepo,
 		})),
 		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
 			Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
@@ -152,4 +161,12 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	// the exact bytes for signature verification.
 	openapi.Mount(r, srv, auth, httpserver.CaptureRawBody("/webhooks/"))
 	return nil
+}
+
+// fakeApp is the app a fake MercadoPago serves, for the provider that uses c.
+func fakeApp(cfg config.Config, c config.MercadoPagoConfig, webhooks string) mercadopago.App {
+	return mercadopago.App{
+		ClientID: c.MpClientID, ClientSecret: c.MpClientSecret, RedirectURI: c.MpRedirectURI, PublicURL: c.MpAuthURL,
+		WebhookURL: cfg.LocalURL() + webhooks, WebhookSecret: c.MpWebhookSecret,
+	}
 }

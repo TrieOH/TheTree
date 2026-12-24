@@ -6,6 +6,7 @@ import (
 	"lib/apikeys"
 	"log/slog"
 	"payssage/errs"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
@@ -43,6 +44,7 @@ func (o *Operations) CreateWalletKey(ctx context.Context, walletID uuid.UUID, na
 	if err != nil {
 		return nil, err
 	}
+	audit.Log(ctx, "wallet_key.create", slog.String("wallet_id", walletID.String()), slog.String("key_id", key.ID.String()))
 	return &models.CreatedWalletKey{WalletKey: *key, Key: generated.Raw}, nil
 }
 
@@ -59,7 +61,12 @@ func (o *Operations) UpdateWalletKey(ctx context.Context, walletID, keyID uuid.U
 	if err != nil {
 		return nil, err
 	}
-	return o.Keys.SetRefunds(ctx, walletID, keyID, canRefund)
+	key, err := o.Keys.SetRefunds(ctx, walletID, keyID, canRefund)
+	if err != nil {
+		return nil, err
+	}
+	audit.Log(ctx, "wallet_key.refunds", slog.String("wallet_id", walletID.String()), slog.String("key_id", keyID.String()), slog.Bool("to", canRefund))
+	return key, nil
 }
 
 func (o *Operations) RevokeWalletKey(ctx context.Context, walletID, keyID uuid.UUID) error {
@@ -68,7 +75,11 @@ func (o *Operations) RevokeWalletKey(ctx context.Context, walletID, keyID uuid.U
 		return err
 	}
 	_, err = o.Keys.Revoke(ctx, walletID, keyID)
-	return err
+	if err != nil {
+		return err
+	}
+	audit.Log(ctx, "wallet_key.revoke", slog.String("wallet_id", walletID.String()), slog.String("key_id", keyID.String()))
+	return nil
 }
 
 // Authenticate finds the key an app sent. Any key it doesn't know answers the

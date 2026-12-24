@@ -1,6 +1,8 @@
 package mercadopago
 
 import (
+	"cmp"
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -18,7 +20,7 @@ var consent = template.Must(template.New("consent").Parse(`<!doctype html>
 <p>Connect a made-up seller to app {{.Get "client_id"}}? Nothing here is real.</p>
 <form action="authorization/answer">
 <input type="hidden" name="state" value="{{.Get "state"}}">
-<label>Seller number <input name="seller" value="9000000002" inputmode="numeric"></label>
+<label>Seller number <input name="seller" value="{{.Get "seller"}}" inputmode="numeric"></label>
 <button name="approve" value="yes">Approve</button>
 <button name="approve" value="no">Refuse</button>
 </form>`))
@@ -29,92 +31,100 @@ func (s *Server) consentPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown client_id or redirect_uri", http.StatusBadRequest)
 		return
 	}
+	// Everyone starts with a seller of their own.
+	q.Set("seller", strconv.FormatInt(newID(), 10))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = consent.Execute(w, q)
 }
 
 func (s *Server) consentAnswer(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	seller, err := strconv.ParseInt(q.Get("seller"), 10, 64)
-	if err != nil {
-		http.Error(w, "the seller must be a number", http.StatusBadRequest)
-		return
-	}
 	params := url.Values{"state": {q.Get("state")}}
 	if q.Get("approve") == "yes" {
-		params.Set("code", s.Approve(seller))
+		seller, err := strconv.ParseInt(q.Get("seller"), 10, 64)
+		if err != nil || seller <= 0 {
+			http.Error(w, "the seller must be a number", http.StatusBadRequest)
+			return
+		}
+		code, err := s.approve(r.Context(), seller)
+		if err != nil {
+			http.Error(w, "try again", http.StatusInternalServerError)
+			return
+		}
+		params.Set("code", code)
 	} else {
 		params.Set("error", "access_denied")
 	}
 	http.Redirect(w, r, s.app.RedirectURI+"?"+params.Encode(), http.StatusFound)
 }
 
-// Approve is a seller accepting the connection. It returns the code that
-// MercadoPago puts in the redirect.
+// approve is a seller accepting the connection. It returns the code that
+// MercadoPago puts in the redirect. Codes and tokens name their seller, which
+// is how the fake finds the account.
+func (s *Server) approve(ctx context.Context, seller int64) (string, error) {
+	code := secret("TG", seller)
+	return code, s.update(ctx, seller, func(a *Account) error {
+		a.Codes[code] = true
+		return nil
+	})
+}
+
+// Approve is approve for a test.
 func (s *Server) Approve(seller int64) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	code := "TG-" + uuid.New().String()
-	s.codes[code] = seller
+	code, _ := s.approve(context.Background(), seller)
 	return code
 }
 
-// Disconnect is a seller revoking the app: every token of theirs dies.
+// Disconnect is a seller revoking the app: their tokens die.
 func (s *Server) Disconnect(seller int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.dropTokens(seller)
+	_ = s.update(context.Background(), seller, func(a *Account) error {
+		a.Access, a.Refresh = "", ""
+		return nil
+	})
 }
 
-func (s *Server) dropTokens(seller int64) {
-	for access, owner := range s.tokens {
-		if owner == seller {
-			delete(s.tokens, access)
-		}
-	}
-	for refresh, access := range s.refresh {
-		if s.tokens[access] == 0 {
-			delete(s.refresh, refresh)
-		}
-	}
-}
-
-func (s *Server) token(_ *http.Request, body map[string]any) answer {
+func (s *Server) token(a *Account, _ *http.Request, body map[string]any) answer {
 	if text(body["client_id"]) != s.app.ClientID || text(body["client_secret"]) != s.app.ClientSecret {
 		return problem(http.StatusBadRequest, "invalid client_id or client_secret", 0)
 	}
-	var seller int64
-	switch text(body["grant_type"]) {
-	case "authorization_code":
-		code := text(body["code"])
-		seller = s.codes[code]
-		delete(s.codes, code)
-	case "refresh_token":
-		seller = s.tokens[s.refresh[text(body["refresh_token"])]]
-	}
-	if seller == 0 {
+	code, refresh := text(body["code"]), text(body["refresh_token"])
+	switch {
+	case text(body["grant_type"]) == "authorization_code" && a.Codes[code]:
+		delete(a.Codes, code)
+	case text(body["grant_type"]) == "refresh_token" && refresh != "" && refresh == a.Refresh:
+	default:
 		return problem(http.StatusBadRequest, "Error validating grant. Your authorization code or refresh token is invalid", 0)
 	}
-	return answer{http.StatusOK, s.issue(seller)}
-}
-
-// issue makes a seller's token pair. The previous one stops working at once.
-func (s *Server) issue(seller int64) map[string]any {
-	s.dropTokens(seller)
-	access, refresh := "APP_USR-"+uuid.New().String(), "TG-"+uuid.New().String()
-	s.tokens[access] = seller
-	s.refresh[refresh] = access
-	return map[string]any{
-		"access_token": access, "refresh_token": refresh, "token_type": "Bearer", "expires_in": tokenSeconds,
+	// The previous pair stops working at once.
+	seller := s.tokenSeller(nil, body)
+	a.Access, a.Refresh = secret("APP_USR", seller), secret("TG", seller)
+	return answer{http.StatusOK, map[string]any{
+		"access_token": a.Access, "refresh_token": a.Refresh, "token_type": "Bearer", "expires_in": tokenSeconds,
 		"scope": "offline_access read write", "user_id": seller, "public_key": "APP_USR-public-" + strconv.FormatInt(seller, 10),
 		"live_mode": true,
-	}
+	}}
 }
 
-func (s *Server) seller(r *http.Request) (int64, *answer) {
-	seller := s.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-	if seller == 0 {
-		return 0, &answer{http.StatusUnauthorized, map[string]any{"code": "unauthorized", "message": "invalid access token"}}
-	}
-	return seller, nil
+var unauthorized = answer{http.StatusUnauthorized, map[string]any{"code": "unauthorized", "message": "invalid access token"}}
+
+func bearer(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+func bearerSeller(r *http.Request, _ map[string]any) int64 { return sellerIn(bearer(r)) }
+
+func (s *Server) tokenSeller(_ *http.Request, body map[string]any) int64 {
+	return sellerIn(cmp.Or(text(body["code"]), text(body["refresh_token"])))
+}
+
+// secret is a random token with its seller in it: KIND-seller-random.
+func secret(kind string, seller int64) string {
+	return kind + "-" + strconv.FormatInt(seller, 10) + "-" + uuid.New().String()
+}
+
+func sellerIn(token string) int64 {
+	_, rest, _ := strings.Cut(token, "-")
+	number, _, _ := strings.Cut(rest, "-")
+	seller, _ := strconv.ParseInt(number, 10, 64)
+	return seller
 }

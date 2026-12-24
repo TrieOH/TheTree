@@ -38,7 +38,7 @@ func (p *Provider) Parse(ctx context.Context, _ *http.Request, rawBody []byte) (
 	}
 
 	var mpResp *mpPaymentResponse
-	intent, err := p.intents.GetByProviderTransactionID(ctx, "mercadopago", envelope.Data.ID)
+	intent, err := p.intents.GetByProviderTransactionID(ctx, "mercadopago", p.sandbox, envelope.Data.ID)
 	switch {
 	case err == nil:
 		mpResp, err = p.fetchIntentPayment(ctx, intent, envelope.Data.ID)
@@ -119,7 +119,7 @@ func (p *Provider) fetchIntentPayment(ctx context.Context, intent *models.Intent
 
 // intentToken is the access token of the intent's seller.
 func (p *Provider) intentToken(ctx context.Context, intent *models.Intent) (string, error) {
-	seller, err := p.sellers.GetByID(ctx, intent.SellerID)
+	seller, err := p.sellers.GetByID(ctx, intent.SellerID, p.sandbox)
 	if err != nil {
 		return "", fmt.Errorf("resolve seller: %w", err)
 	}
@@ -145,7 +145,7 @@ func (p *Provider) resolveByReference(ctx context.Context, mpUserID, paymentID s
 	if mpUserID == "" {
 		return nil, nil, notFound
 	}
-	sellers, err := p.sellers.ListActiveByProviderUserID(ctx, "mercadopago", mpUserID)
+	sellers, err := p.sellers.ListActiveByProviderUserID(ctx, "mercadopago", p.sandbox, mpUserID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve sellers of MP user %s: %w", mpUserID, err)
 	}

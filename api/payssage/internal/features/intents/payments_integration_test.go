@@ -73,8 +73,9 @@ func newPayments(t *testing.T) *payments {
 		t.Fatal(err)
 	}
 	err = pool.QueryRow(p.ctx, `
-		INSERT INTO sellers (wallet_id, provider, provider_user_id, credentials)
-		VALUES ($1, 'mercadopago', 'mp-1', '{}') RETURNING id`, p.walletID).Scan(&p.sellerID)
+		WITH s AS (INSERT INTO sellers (wallet_id, provider) VALUES ($1, 'mercadopago') RETURNING id, wallet_id)
+		INSERT INTO seller_connections (seller_id, sandbox, wallet_id, provider_user_id, credentials)
+		SELECT id, false, wallet_id, 'mp-1', '{}' FROM s RETURNING seller_id`, p.walletID).Scan(&p.sellerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func newPayments(t *testing.T) *payments {
 		Tx:         database.NewPGXTxRunner(pool),
 		Jobs:       noJobs{},
 		Registry: providers.PaymentProviders{
-			Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: p.provider},
+			Payments: map[providers.Side]ports.PaymentAbstractionLayer{{Name: providers.MercadoPagoProvider}: p.provider},
 		},
 	})
 	return p
