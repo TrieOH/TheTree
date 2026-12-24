@@ -352,6 +352,12 @@ IDX Publish Terms
     &{body}=    Create Dictionary    change=${change}    summary=What changed.    content=${content}
     ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/versions
     ...    json=${body}    headers=${headers}    expected_status=any
+    # A major is confirmed with how many people it reaches, which the refusal says.
+    IF    $response.status_code == 409 and 'affected_users' in $response.json()
+        Set To Dictionary    ${body}    affected_users=${response.json()}[affected_users]
+        ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/versions
+        ...    json=${body}    headers=${headers}    expected_status=any
+    END
     RETURN    ${response}
 
 IDX List Terms Acceptances
