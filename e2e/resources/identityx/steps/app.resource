@@ -59,21 +59,15 @@ They log out of the app
 They land on the admin area
     Current Path Should Start With    /admin
 
-They land on "${path}"
-    Current Path Should Start With    ${path}
+They land on their organization's page
+    Current Path Should Start With    /admin/${ORGANIZATION}[id]
 
 They are asked to sign in
     Current Path Should Start With    /auth
-    The Page Should Show    Bem-vindo de volta
-
-They are back on the sign-in page
-    They are asked to sign in
-
-They see a warning saying "${text}"
-    A Toast Should Show    ${text}
+    The Page Should Show    Welcome back
 
 They are told "${text}"
-    A Toast Should Show    ${text}
+    The Page Should Show    ${text}
 
 The page reads "${text}"
     The Page Should Show    ${text}
@@ -111,12 +105,14 @@ They follow the verification link from the inbox
 They create the organization "${name}" through the app
     ${slug}=    Unique Slug    ui
     VAR    ${APP_ORGANIZATION}    ${name}    scope=TEST
-    Press The Button    Create Organization
+    Open App Path    /admin
+    Press The Button    New organization
     Fill In The Dialog Field    name    ${name}
     Fill In The Dialog Field    slug    ${slug}
     Submit The Dialog
 
 They open their organization in the app
+    Open App Path    /admin
     Open The Card Called    ${ORGANIZATION}[name]
     Current Path Should Start With    /admin/${ORGANIZATION}[id]
 
@@ -124,27 +120,32 @@ They create the project "${name}" through the app
     ${slug}=    Unique Brand Slug    ui
     ${domain}=    Unique Project Domain
     VAR    ${APP_PROJECT}    ${name}    scope=TEST
-    Press The Button    Add Project
+    Press The Button    New project
     Fill In The Dialog Field    name    ${name}
-    Fill In The Dialog Field    brand_slug    ${slug}
+    Fill In The Dialog Field    slug    ${slug}
     Fill In The Dialog Field    domain    ${domain}
     Submit The Dialog
 
-They add the other user to the organization through the app
-    Open App Path    /admin/${ORGANIZATION}[id]/members
-    Press The Button    Add Member
-    Fill In The Dialog Field    actor_email    ${OTHER_EMAIL}
+They open their organization's page while signed out
+    Open App Path    /admin/${ORGANIZATION}[id]
+
+They open the "${label}" tab
+    Open The Tab    ${label}
+
+They invite the other user to the organization through the app
+    Press The Button    Invite by email
+    Fill In The Dialog Field    email    ${OTHER_EMAIL}
     Submit The Dialog
 
 They open their project in the app
-    Open App Path    /admin/projects/${PROJECT}[id]?organizationID=${ORGANIZATION}[id]
-    The Page Should Show    Api Keys
+    Open App Path    /admin/projects/${PROJECT}[id]
+    The Page Should Show    API keys
 
-They open the project's "${tab}" tab
-    Open The Project Tab    ${tab}
+They open the project's "${section}" section
+    Open The Project Section    ${section}
 
 They create the API key "${name}" through the app
-    Press The Button    Create API Key
+    Press The Button    New API key
     Fill In The Dialog Field    name    ${name}
     Fill In The Dialog Field    env    sandbox
     Submit The Dialog
@@ -154,8 +155,8 @@ They change the verification email subject to "${subject}" through the app
     VAR    ${APP_SUBJECT}    ${subject}    scope=TEST
 
 The new key is shown once
-    The Dialog Should Show    API Key Created
-    The Dialog Should Show    You won't be able to see it again
+    The Dialog Should Show    API key created
+    The Dialog Should Show    be able to view it again
 
 The organization's card shows up
     The Page Should Show    ${APP_ORGANIZATION}
@@ -163,8 +164,11 @@ The organization's card shows up
 The project's card shows up
     The Page Should Show    ${APP_PROJECT}
 
-The organization shows ${count} members
-    The Page Should Show    ${count} members in this organization
+They look at the pending invitations
+    Switch To The Invitations
+
+The other user is listed as invited
+    The Page Should Show    ${OTHER_EMAIL}
 
 Their email is shown
     The Page Should Show    ${EMAIL}

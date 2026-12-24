@@ -278,13 +278,15 @@ e2e-up *FLAGS:
     $compose up --build --detach --wait identityx
     case " {{FLAGS}} " in *" --no-front "*) echo "e2e stack up (no front)"; exit 0 ;; esac
     # The front runs on the host (vite + workerd), pointed at the e2e API.
-    # CLOUDFLARE_INCLUDE_PROCESS_ENV hands these vars to the worker too.
+    # CLOUDFLARE_INCLUDE_PROCESS_ENV hands these vars to the worker too. No
+    # `bun --bun`: the Worker's remote AI binding needs Node. Nothing uploads
+    # images here, so the S3_* secrets it requires are made up.
     VITE_API_URL=http://localhost:18080 \
-    VITE_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com \
-    VITE_PUBLIC_POSTHOG_KEY=phc_e2e \
+    VITE_TRACING_ENABLED=false \
     AUTH_SESSION_PASSWORD="$(openssl rand -hex 32)" \
+    S3_ENDPOINT=http://localhost:9 S3_BUCKET=e2e S3_ACCESS_KEY_ID=e2e S3_SECRET_ACCESS_KEY=e2e \
     CLOUDFLARE_INCLUDE_PROCESS_ENV=true \
-    setsid nohup bash -c 'cd front/identityx && exec bun --bun x vite dev --port 13001 --strictPort' \
+    setsid nohup bash -c 'cd front/identityx-solid && exec bun x vite dev --port 13001 --strictPort' \
         >e2e/results/identityx-front.log 2>&1 &
     echo $! >e2e/.run/identityx-front.pid
     for _ in $(seq 1 60); do

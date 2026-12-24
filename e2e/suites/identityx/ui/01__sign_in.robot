@@ -12,7 +12,7 @@ A registered user signs in and lands on the admin area
 A wrong password keeps the user out
     Given a registered visitor
     When they sign in through the IdentityX app with a wrong password
-    Then they see a warning saying "Auth Failed"
+    Then they are told "the email or password is wrong"
 
 A visitor creates an account through the app
     Given a visitor with a strong password
@@ -29,10 +29,10 @@ A guest opening the admin area is asked to sign in
     Then they are asked to sign in
 
 Signing in returns the user to the page they asked for
-    Given a registered visitor
-    When they open "/admin/introspect" in the app
+    Given a signed-in user who owns an organization
+    When they open their organization's page while signed out
     And they sign in on the page they were sent to
-    Then they land on "/admin/introspect"
+    Then they land on their organization's page
 
 Logging out closes the admin area
     Given a registered visitor
@@ -41,8 +41,8 @@ Logging out closes the admin area
     And they open "/admin" in the app
     Then they are asked to sign in
 
-The introspect page shows who is signed in
+The account page shows who is signed in
     Given a registered visitor
     And they are signed in to the IdentityX app
-    When they open "/admin/introspect" in the app
+    When they open "/account" in the app
     Then their email is shown

@@ -3,7 +3,7 @@
 - **Order:** 8
 - **Summary:** How the apps are built, and how they talk to the APIs.
 
-Every app in `front/` runs on a Cloudflare Worker. Payssage and Informd are React with TanStack Start. IdentityX, Univents and the portal are Solid with TanStack Router. The company site, the style guide and the component catalog are smaller Solid sites.
+Every app in `front/` runs on a Cloudflare Worker. Payssage is React with TanStack Start. IdentityX, Univents, Informd and the portal are Solid with TanStack Router. The company site, the style guide and the component catalog are smaller Solid sites.
 
 ## How an app calls an API
 
@@ -20,7 +20,7 @@ The BFF lives in `lib/ts/front-core`, so every app gets it for free.
 
 ## Inside an app
 
-Apps are split by feature, the same way the APIs are. Using `front/identityx/src/`:
+Apps are split by feature, the same way the APIs are. Using `front/univents-solid/src/`:
 
 | Folder | What it is |
 | --- | --- |
@@ -29,7 +29,7 @@ Apps are split by feature, the same way the APIs are. Using `front/identityx/src
 | `widgets/` | Larger pieces built from several features |
 | `shared/` | Small things every feature uses |
 
-The data hooks are written per app: React Query in the React apps, plain query options in the Solid one. The generated clients stay framework-free, so any app can import them.
+The data hooks are written per app: React Query in the React app, plain query options in the Solid ones. The generated clients stay framework-free, so any app can import them.
 
 ## Shared packages
 
