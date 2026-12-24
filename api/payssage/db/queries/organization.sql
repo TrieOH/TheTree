@@ -29,7 +29,30 @@ WHERE member_id = @member_id
 
 -- name: AddOrganizationMember :exec
 INSERT INTO org_members (member_id, organization_id, role, joined_at)
-VALUES (@member_id, @organization_id, @role, NOW());
+VALUES (@member_id, @organization_id, @role, NOW())
+ON CONFLICT DO NOTHING;
+
+-- name: SetOrganizationMemberRole :one
+UPDATE org_members
+SET role = @role
+WHERE member_id = @member_id
+  AND organization_id = @organization_id
+RETURNING *;
+
+-- name: HandOverOrganization :one
+-- Only while whoever offered it still owns it. Its wallets go with it, and the
+-- old owner stays as an admin.
+WITH handed AS (
+    UPDATE organizations SET owner_id = @new_owner
+    WHERE organizations.id = @id AND organizations.owner_id = @old_owner
+    RETURNING *
+), roles AS (
+    UPDATE org_members SET role = CASE WHEN member_id = @new_owner THEN 'owner' ELSE 'admin' END
+    WHERE org_members.organization_id = (SELECT handed.id FROM handed) AND member_id IN (@new_owner, @old_owner)
+), owned AS (
+    UPDATE wallets SET owner_id = @new_owner WHERE wallets.organization_id = (SELECT handed.id FROM handed)
+)
+SELECT * FROM handed;
 
 -- name: RemoveOrganizationMember :exec
 DELETE FROM org_members

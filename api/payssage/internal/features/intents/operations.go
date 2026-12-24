@@ -26,7 +26,6 @@ type Deps struct {
 	Refunds  ports.RefundRepo
 	Groups   ports.GroupRepo
 	Wallets  ports.WalletRepo
-	Orgs     ports.OrganizationRepo
 	Sellers  ports.SellerRepo
 	Authz    *authz.Service
 	Apps     *apps.Apps
@@ -439,15 +438,11 @@ func (o *Operations) HardCreate(ctx context.Context, req models.HardCreateIntent
 // organizationID is set, and otherwise the caller's own.
 func (o *Operations) ListIntentsByProfile(ctx context.Context, organizationID *uuid.UUID) ([]models.Intent, error) {
 	if organizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *organizationID)
+		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return o.Intents.ListByOrg(ctx, org.ID)
+		return o.Intents.ListByOrg(ctx, *organizationID)
 	}
 
 	ident, err := o.Authz.Person(ctx)

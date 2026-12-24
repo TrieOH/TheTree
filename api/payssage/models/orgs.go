@@ -18,18 +18,22 @@ type OrganizationRole string
 
 const (
 	OrganizationRoleMember OrganizationRole = "member"
-	OrganizationRoleAdmin  OrganizationRole = "admin"
-	OrganizationRoleOwner  OrganizationRole = "owner"
+	// OrganizationRoleFinance also refunds and reads reports.
+	OrganizationRoleFinance OrganizationRole = "finance"
+	OrganizationRoleAdmin   OrganizationRole = "admin"
+	OrganizationRoleOwner   OrganizationRole = "owner"
 )
 
 func (r OrganizationRole) Rank() int {
 	switch r {
 	case OrganizationRoleMember:
 		return 0
-	case OrganizationRoleAdmin:
+	case OrganizationRoleFinance:
 		return 1
-	case OrganizationRoleOwner:
+	case OrganizationRoleAdmin:
 		return 2
+	case OrganizationRoleOwner:
+		return 3
 	default:
 		return 0
 	}
@@ -59,3 +63,43 @@ type RemoveOrganizationMemberInput struct {
 	ActorEmail     string    `json:"actor_email"`
 	OrganizationID uuid.UUID `json:"organization_id"`
 }
+
+// Invitation asks whoever has the email address to join an organization.
+type Invitation struct {
+	ID               uuid.UUID        `json:"id"`
+	OrganizationID   uuid.UUID        `json:"organization_id"`
+	OrganizationName string           `json:"organization_name"`
+	Email            string           `json:"email"`
+	Role             OrganizationRole `json:"role"`
+	InvitedBy        uuid.UUID        `json:"invited_by"`
+	Status           string           `json:"status"`
+	ExpiresAt        time.Time        `json:"expires_at"`
+	CreatedAt        time.Time        `json:"created_at"`
+}
+
+const (
+	InvitationPending  = "pending"
+	InvitationAccepted = "accepted"
+	InvitationDeclined = "declined"
+	InvitationRevoked  = "revoked"
+)
+
+// Transfer is an organization its owner offered to one of its members.
+type Transfer struct {
+	ID             uuid.UUID `json:"id"`
+	OrganizationID uuid.UUID `json:"organization_id"`
+	// Name is what is handed over.
+	Name      string    `json:"name"`
+	ToActorID uuid.UUID `json:"to_actor_id"`
+	OfferedBy uuid.UUID `json:"offered_by"`
+	Status    string    `json:"status"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+const (
+	TransferPending   = "pending"
+	TransferAccepted  = "accepted"
+	TransferDeclined  = "declined"
+	TransferCancelled = "cancelled"
+)

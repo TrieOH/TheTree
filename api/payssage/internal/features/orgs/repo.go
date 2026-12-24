@@ -101,6 +101,16 @@ func (repo *Repo) ListOwned(ctx context.Context, userID uuid.UUID) ([]models.Org
 	return database.Many(sqlcOrgs, err, repo.dbe, mapOrganization)
 }
 
+func (repo *Repo) SetRole(ctx context.Context, memberID, orgID uuid.UUID, role models.OrganizationRole) (*models.OrganizationMember, error) {
+	row, err := repo.db(ctx).SetOrganizationMemberRole(ctx, sqlc.SetOrganizationMemberRoleParams{MemberID: memberID, OrganizationID: orgID, Role: string(role)})
+	return database.One(row, err, repo.dbe, mapOrganizationMember)
+}
+
+func (repo *Repo) HandOver(ctx context.Context, orgID, from, to uuid.UUID) error {
+	_, err := repo.db(ctx).HandOverOrganization(ctx, sqlc.HandOverOrganizationParams{ID: orgID, OldOwner: from, NewOwner: to})
+	return repo.dbe(err)
+}
+
 func (repo *Repo) RemoveMember(ctx context.Context, memberID, orgID uuid.UUID) error {
 	err := repo.db(ctx).RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{
 		MemberID:       memberID,

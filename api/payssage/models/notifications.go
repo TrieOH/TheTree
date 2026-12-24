@@ -13,6 +13,9 @@ const (
 	NotificationDisputeOpened      NotificationKind = "dispute_opened"
 	NotificationDisputeLost        NotificationKind = "dispute_lost"
 	NotificationHighRefunds        NotificationKind = "high_refunds"
+	NotificationInvitation         NotificationKind = "invitation"
+	NotificationInvitationAccepted NotificationKind = "invitation_accepted"
+	NotificationTransferOffered    NotificationKind = "transfer_offered"
 )
 
 // Notification is something one person should know. ReferenceID is what it is
@@ -31,8 +34,9 @@ type Notification struct {
 
 // NotificationDetails is where it happened. Never anything about a buyer.
 type NotificationDetails struct {
-	WalletID *uuid.UUID `json:"wallet_id,omitempty"`
-	// Name is the wallet's name.
+	WalletID       *uuid.UUID `json:"wallet_id,omitempty"`
+	OrganizationID *uuid.UUID `json:"organization_id,omitempty"`
+	// Name is that of the wallet, or of the organization.
 	Name string `json:"name"`
 }
 

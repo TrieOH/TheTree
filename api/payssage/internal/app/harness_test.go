@@ -43,17 +43,18 @@ import (
 // MercadoPago and to an app that receives its webhooks. Nothing in Payssage
 // is replaced: only what's outside of it.
 type world struct {
-	t        *testing.T
-	pool     *pgxpool.Pool
-	handler  http.Handler
-	jobs     *testJobs
-	mp       *mercadopago.Server
-	stripe   *stripe.Server
-	app      *tenantApp
-	mail     *mailbox
-	owner    uuid.UUID
-	univents uuid.UUID // the wallet that gets Univents' events
-	shops    int64
+	t          *testing.T
+	pool       *pgxpool.Pool
+	handler    http.Handler
+	jobs       *testJobs
+	mp         *mercadopago.Server
+	stripe     *stripe.Server
+	app        *tenantApp
+	mail       *mailbox
+	owner      uuid.UUID
+	unverified uuid.UUID // who has an address nobody checked
+	univents   uuid.UUID // the wallet that gets Univents' events
+	shops      int64
 
 	mu    sync.Mutex
 	hooks []script.Webhook // sent by the fake, not delivered yet
@@ -109,7 +110,7 @@ func newWorld(t *testing.T) *world {
 	deps := &backend.Deps{
 		DB: pool, Tx: database.NewPGXTxRunner(pool), Jobs: w.jobs,
 		Email: sender,
-		IDX:   &backend.IdentityX{Client: newPeople(t), Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
+		IDX:   &backend.IdentityX{Client: w.newPeople(), Auth: httpserver.Authenticators{JWT: actor, APIKey: actor}.Primitives()},
 	}
 	err = mount(cfg, deps, mux, func(p httpserver.Primitives) (chains, error) { return httpserver.Chains(ops, p) })
 	if err != nil {

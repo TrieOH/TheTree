@@ -47,6 +47,8 @@ func Registry(d Deps) *libjobs.Registry {
 	libjobs.Register(reg, d.Payments.Sweep)
 	libjobs.Register(reg, d.Sandbox.Cleanup)
 	libjobs.Register(reg, d.Notifier.Wallet)
+	libjobs.Register(reg, d.Notifier.TellPerson)
+	libjobs.Register(reg, d.Notifier.Invite)
 	libjobs.Register(reg, d.Notifier.SendEmail)
 	return reg
 }

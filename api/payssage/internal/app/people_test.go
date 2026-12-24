@@ -19,7 +19,8 @@ import (
 
 // newPeople is an IdentityX that knows everyone: whoever is asked for has the
 // address <their ID>@people.test.
-func newPeople(t *testing.T) *idx.Client {
+func (w *world) newPeople() *idx.Client {
+	t := w.t
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /projects/{project}/actors/{actor}", func(rw http.ResponseWriter, r *http.Request) {
@@ -30,7 +31,7 @@ func newPeople(t *testing.T) *idx.Client {
 			return
 		}
 		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(object{"id": actor, "email": addressOf(actor)})
+		_ = json.NewEncoder(rw).Encode(object{"id": actor, "email": addressOf(actor), "verified_at": w.verified(actor)})
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -40,6 +41,15 @@ func newPeople(t *testing.T) *idx.Client {
 	}
 	t.Cleanup(func() { _ = client.Close() })
 	return client
+}
+
+// verified is when someone's address was verified, which is always except for
+// the ones in w.unverified.
+func (w *world) verified(id uuid.UUID) *time.Time {
+	if w.unverified == id {
+		return nil
+	}
+	return new(time.Now())
 }
 
 func addressOf(id uuid.UUID) string { return id.String() + "@people.test" }

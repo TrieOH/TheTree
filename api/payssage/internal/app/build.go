@@ -20,6 +20,7 @@ import (
 	"payssage/internal/features/orgs"
 	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
+	"payssage/internal/features/transfers"
 	"payssage/internal/features/wallet_keys"
 	"payssage/internal/features/wallets"
 	"payssage/internal/features/webhook_deliveries"
@@ -85,6 +86,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 
 	q := sqlc.New(d.DB)
 	orgsRepo := orgs.NewRepo(q)
+	invitationsRepo := orgs.NewInvitationRepo(q)
 	walletsRepo := wallets.NewRepo(q)
 	oauthRepo := oauth.NewRepo(q)
 	collectorsRepo := collectors.NewRepo(q)
@@ -121,7 +123,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 
 	emitter := &events.Emitter{Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo, Jobs: d.Jobs, Tx: d.Tx}
 	payments := intents.New(intents.Deps{
-		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Groups: groupsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Apps: providerApps,
+		Intents: intentsRepo, Refunds: intents.NewRefundRepo(q), Groups: groupsRepo, Wallets: walletsRepo, Apps: providerApps,
 		Sellers: sellersRepo, Authz: az, TestMode: cfg.TestMode, UniventsWalletID: cfg.UniventsWalletID,
 		Tx: d.Tx, Events: emitter, Jobs: d.Jobs, Vault: vault,
 	})
@@ -134,7 +136,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 	notificationsRepo := notifications.NewRepo(q)
 	d.Jobs.Serve(jobs.Registry(jobs.Deps{
 		Notifier: notify.New(notify.Deps{
-			Notifications: notificationsRepo, Wallets: walletsRepo, IDX: d.IDX.Client, Email: d.Email, Jobs: d.Jobs, AppURL: cfg.AppURL,
+			Notifications: notificationsRepo, Wallets: walletsRepo, Invitations: invitationsRepo, IDX: d.IDX.Client, Email: d.Email, Jobs: d.Jobs, AppURL: cfg.AppURL,
 		}),
 		Deliveries: deliveriesRepo,
 		Events:     eventsRepo,
@@ -160,10 +162,13 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		notifications.NewHandlers(notifications.New(notifications.Deps{Notifications: notificationsRepo, Authz: az})),
 		oauth.NewHandlers(connections),
 		orgs.NewHandlers(orgs.New(orgs.Deps{
-			Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
+			Orgs: orgsRepo, Invitations: invitationsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx, Jobs: d.Jobs,
 		})),
 		sellers.NewHandlers(sellers.New(sellers.Deps{
 			Sellers: sellersRepo, Wallets: walletsRepo, Apps: providerApps, Authz: az,
+		})),
+		transfers.NewHandlers(transfers.New(transfers.Deps{
+			Transfers: transfers.NewRepo(q), Orgs: orgsRepo, Authz: az, Jobs: d.Jobs, Tx: d.Tx,
 		})),
 		wallet_keys.NewHandlers(keys),
 		wallets.NewHandlers(wallets.New(wallets.Deps{

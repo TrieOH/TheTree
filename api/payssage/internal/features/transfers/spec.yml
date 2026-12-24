@@ -1,0 +1,143 @@
+# The transfers feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /organizations/{organization_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerOrganization
+      summary: Offer an organization to one of its members
+      description: |
+        Offers the ownership of the organization, with its wallets. Nothing
+        moves until the member accepts, within 7 days. The old owner stays
+        as an admin. Only the owner can offer it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [member_id]
+              properties:
+                member_id:
+                  $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self]
+      responses:
+        '201':
+          description: Offered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+
+  /me/transfers:
+    get:
+      tags: [transfers]
+      operationId: listMyTransfers
+      summary: List open offers
+      description: Lists what you were offered, and what you offered, that nobody answered yet.
+      security:
+        - bearerAuth: []
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: Open offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transfer'
+
+  /me/transfers/{transfer_id}/accept:
+    post:
+      tags: [transfers]
+      operationId: acceptTransfer
+      summary: Accept what you were offered
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TransferID'
+      x-problems: [insufficient-role, not-found, personal-wallet-taken, transfer-pending]
+      responses:
+        '204':
+          description: It's yours
+
+  /me/transfers/{transfer_id}:
+    delete:
+      tags: [transfers]
+      operationId: endTransfer
+      summary: Decline an offer, or take yours back
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TransferID'
+      x-problems: [insufficient-role, not-found, transfer-pending]
+      responses:
+        '204':
+          description: Nothing moves
+
+components:
+  parameters:
+    TransferID:
+      name: transfer_id
+      in: path
+      required: true
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    Transfer:
+      x-go-type: models.Transfer
+      x-go-type-import:
+        path: payssage/models
+      type: object
+      required: [id, organization_id, name, to_actor_id, offered_by, status, expires_at, created_at]
+      properties:
+        id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        organization_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        name:
+          type: string
+          description: The name of what is handed over.
+        to_actor_id:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        offered_by:
+          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        status:
+          type: string
+          enum: [pending, accepted, declined, cancelled, expired]
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    TransferPending:
+      x-problem:
+        slug: transfer-pending
+        status: 409
+        title: Transfer Pending
+        description: "It was already offered to someone."
+        error: ErrTransferPending
+        constraints: [uniq_transfers_pending_organization]
+        detail: "this was already offered to someone who hasn't answered; take that offer back first"
+
+    TransferToSelf:
+      x-problem:
+        slug: transfer-to-self
+        status: 409
+        title: Transfer To Self
+        description: "It already belongs to them."
+        error: ErrTransferToSelf
+        detail: "this already belongs to who you are offering it to"

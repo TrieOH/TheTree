@@ -89,7 +89,6 @@ func newPayments(t *testing.T) *payments {
 		Intents: p.repo,
 		Refunds: intents.NewRefundRepo(q),
 		Wallets: walletsRepo,
-		Orgs:    orgsRepo,
 		Sellers: sellers.NewRepo(q),
 		Authz:   authz.New(orgsRepo, walletsRepo),
 		Tx:      database.NewPGXTxRunner(pool),

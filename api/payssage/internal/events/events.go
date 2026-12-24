@@ -185,15 +185,7 @@ func (e *Emitter) Send(ctx context.Context, outbox *Outbox) {
 		}
 	}
 	for _, notice := range outbox.notices {
-		e.Notify(ctx, notice)
-	}
-}
-
-// Notify tells the people of a wallet something. Failing to is only logged.
-func (e *Emitter) Notify(ctx context.Context, notice notify.WalletArgs) {
-	err := e.Jobs.Enqueue(ctx, notice)
-	if err != nil {
-		telemetry.Log().ErrorContext(ctx, "notification not queued", slog.String("about", string(notice.About)), telemetry.Err(err))
+		notify.Enqueue(ctx, e.Jobs, notice)
 	}
 }
 
@@ -204,7 +196,7 @@ func (e *Emitter) SellerLost(ctx context.Context, walletID, sellerID uuid.UUID, 
 		return
 	}
 	alerts.Raise(ctx, alerts.SellerDisconnected, append(attrs, slog.String("seller_id", sellerID.String()))...)
-	e.Notify(ctx, notify.WalletArgs{WalletID: walletID, About: models.NotificationSellerDisconnected, Reference: sellerID})
+	notify.Enqueue(ctx, e.Jobs, notify.WalletArgs{WalletID: walletID, About: models.NotificationSellerDisconnected, Reference: sellerID})
 }
 
 // Emit runs write and saves the event it returns in one transaction, and

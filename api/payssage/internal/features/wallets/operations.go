@@ -34,11 +34,11 @@ func (o *Operations) CreateWallet(ctx context.Context, payload models.CreateWall
 
 	var org *models.Organization
 	if payload.OrganizationID != nil {
-		org, err = o.Orgs.GetByID(ctx, *payload.OrganizationID)
+		_, err = o.Authz.Org(ctx, *payload.OrganizationID, models.OrganizationRoleAdmin)
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
+		org, err = o.Orgs.GetByID(ctx, *payload.OrganizationID)
 		if err != nil {
 			return nil, err
 		}
@@ -80,15 +80,11 @@ func (o *Operations) GetWallet(ctx context.Context, walletID uuid.UUID) (*models
 // otherwise the caller's own.
 func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID) ([]models.Wallet, error) {
 	if organizationID != nil {
-		org, err := o.Orgs.GetByID(ctx, *organizationID)
+		_, err := o.Authz.Org(ctx, *organizationID, models.OrganizationRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleMember)
-		if err != nil {
-			return nil, err
-		}
-		return o.Wallets.ListFromOrg(ctx, org.ID)
+		return o.Wallets.ListFromOrg(ctx, *organizationID)
 	}
 
 	ident, err := o.Authz.Person(ctx)

@@ -20,6 +20,16 @@ An organization's entry in the unified `profiles` table, owning its unique handl
 **Invitation**:
 An offer for an actor to join an organization with a given role. Membership is granted only when the invited actor accepts, not by direct add.
 
+**Invitation**:
+An offer to join an organization, for whoever has an email address. Nobody is in until they accept.
+_Avoid_: adding a member
+
+**Transfer**:
+Something handed over to someone else, like the ownership of an organization. Nothing moves until they accept.
+
+**Finance**:
+An organization role that also refunds and reads reports, but changes nothing else.
+
 **Notification**:
 An in-app message delivered to an actor for events like an organization invitation.
 
@@ -140,6 +150,16 @@ Money someone gives with no order behind it. The wallet takes no cut, and report
 **Group**:
 What separates one event from another inside a wallet, by the app's own ID. It has a label for people to read, and its own totals. One level only.
 _Avoid_: external group, the old name
+
+**Invitation**:
+An offer to join an organization, for whoever has an email address. Nobody is in until they accept.
+_Avoid_: adding a member
+
+**Transfer**:
+Something handed over to someone else, like the ownership of an organization. Nothing moves until they accept.
+
+**Finance**:
+An organization role that also refunds and reads reports, but changes nothing else.
 
 **Notification**:
 What a person should know about their wallets, in the app and by email. Not the same as a webhook, which is for apps.

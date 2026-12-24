@@ -143,6 +143,9 @@ tags:
   - name: orgs
     description: Organization lifecycle and membership
 
+  - name: transfers
+    description: Handing things over to someone who has to accept
+
   - name: wallets
     description: Payment wallets — fee configuration, sandbox state, collector binding
 

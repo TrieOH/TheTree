@@ -54,18 +54,11 @@ func TestNotifications_ADispute(t *testing.T) {
 
 func TestNotifications_WhoHears(t *testing.T) {
 	w := newWorld(t)
-	var org models.Organization
-	w.call("POST", "/organizations", object{"name": "Shows", "slug": "shows"}).into(http.StatusCreated, &org)
-	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": "Main", "organization_id": org.ID}))}
+	org := w.newOrg()
+	s := shop{wallet: w.id(w.call("POST", "/wallets", object{"name": "Main", "organization_id": org}))}
 	w.newCollector(s.wallet, "client-org")
 	s.seller = w.connect(s.wallet, 9000000500)
-	admin, member := uuid.NewV7(), uuid.NewV7()
-	for person, role := range map[uuid.UUID]string{admin: "admin", member: "member"} {
-		_, err := w.pool.Exec(t.Context(), `INSERT INTO org_members (organization_id, member_id, role) VALUES ($1, $2, $3)`, org.ID, person, role)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	admin, member := w.join(org, "admin"), w.join(org, "member")
 	dispute := func(order string) {
 		intent := w.checkout(s, newCard(s.seller, order, order))
 		w.receive()
@@ -74,7 +67,13 @@ func TestNotifications_WhoHears(t *testing.T) {
 	}
 	heard := func(person uuid.UUID, want int) {
 		t.Helper()
-		if got := len(w.mail.to(person)); got != want {
+		got := 0
+		for _, mail := range w.mail.to(person) {
+			if strings.Contains(mail, "disputed") {
+				got++
+			}
+		}
+		if got != want {
 			t.Errorf("%s got %d emails, want %d", person, got, want)
 		}
 	}

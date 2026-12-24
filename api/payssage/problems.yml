@@ -434,6 +434,8 @@ x-shared-errors:
     ErrWebhookDeliveryNotFound: "webhook delivery not found"
     ErrSellerNotFound: "seller not found"
     ErrNotificationNotFound: "notification not found"
+    ErrInvitationNotFound: "invitation not found, or not open any more"
+    ErrTransferNotFound: "offer not found, or not open any more"
     ErrGroupNotFound: "group not found"
     ErrWalletKeyNotFound: "wallet key not found"
     ErrRefundNotFound: "refund not found"
@@ -476,8 +478,14 @@ x-shared-errors:
       detail: "OAuth flow must be one of: collector, seller"
       constraints: [chk_oauth_states_flow]
     ErrInvalidOrgRole:
-      detail: "organization role must be one of: owner, admin, member"
-      constraints: [chk_org_members_role]
+      detail: "organization role must be one of: owner, admin, finance, member"
+      constraints: [chk_org_members_role, chk_invitations_role]
+    ErrInvalidInvitationStatus:
+      detail: "invitation status must be one of: pending, accepted, declined, revoked, expired"
+      constraints: [chk_invitations_status]
+    ErrInvalidTransferStatus:
+      detail: "transfer status must be one of: pending, accepted, declined, cancelled, expired"
+      constraints: [chk_transfers_status]
     ErrNegativeFee:
       detail: "fee (bps) must be non-negative"
       constraints: [chk_wallets_fee_bps]

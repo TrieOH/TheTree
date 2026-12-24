@@ -75,7 +75,7 @@ func (s *Service) Payments(ctx context.Context, walletID uuid.UUID, minRole liba
 // Refunds checks a caller who gives money back. An app needs two yeses: the
 // key's and the wallet's.
 func (s *Service) Refunds(ctx context.Context, walletID uuid.UUID) error {
-	err := s.Payments(ctx, walletID, models.OrganizationRoleAdmin)
+	err := s.Payments(ctx, walletID, models.OrganizationRoleFinance)
 	if err != nil {
 		return err
 	}
@@ -126,9 +126,11 @@ func (*Service) Person(ctx context.Context) (*idx.Identity, error) {
 }
 
 func (s *Service) checkOrg(ctx context.Context, actorID, orgID uuid.UUID, minRole libauthz.Role) error {
+	// An organization doesn't exist for who isn't in it, so this comes before
+	// anything else is looked up.
 	role, err := s.orgs.GetRole(ctx, actorID, orgID)
 	if err != nil {
-		return libauthz.DenyIfNotFound(err)
+		return err
 	}
 	return libauthz.AtLeast(role, minRole)
 }

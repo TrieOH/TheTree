@@ -3,73 +3,32 @@ package orgs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"payssage/errs"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/models"
 	"payssage/ports"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
-	Orgs  ports.OrganizationRepo
-	IDX   *idx.Client
-	Authz *authz.Service
-	Tx    database.TxRunner
+	Orgs        ports.OrganizationRepo
+	Invitations ports.InvitationRepo
+	Jobs        libjobs.Enqueuer
+	IDX         *idx.Client
+	Authz       *authz.Service
+	Tx          database.TxRunner
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
-
-func (o *Operations) AddOrganizationMember(ctx context.Context, payload models.AddOrganizationMemberInput) error {
-	ident, err := o.Authz.Person(ctx)
-	if err != nil {
-		return err
-	}
-
-	actor, err := o.IDX.Actors.GetByEmail(ctx, payload.ActorEmail)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == actor.ID {
-		return errs.ErrAddSelfToOrg
-	}
-
-	org, err := o.Orgs.GetByID(ctx, payload.OrganizationID)
-	if err != nil {
-		return err
-	}
-
-	if actor.ID == org.OwnerID {
-		return errs.ErrAddOwnerToOrg
-	}
-
-	_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
-	if err != nil {
-		return err
-	}
-
-	_, err = o.Orgs.GetMember(ctx, actor.ID, org.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return err
-	}
-	if err == nil {
-		return errs.ErrAlreadyOrgMember
-	}
-
-	newMember := models.OrganizationMember{
-		MemberID:       actor.ID,
-		OrganizationID: payload.OrganizationID,
-		Role:           payload.Role,
-	}
-
-	return o.Orgs.AddMember(ctx, newMember)
-}
 
 func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
 	ident, err := o.Authz.Person(ctx)
@@ -177,41 +136,99 @@ func (o *Operations) ListOrganizations(ctx context.Context) ([]models.Organizati
 }
 
 func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
-	ident, err := o.Authz.Person(ctx)
+	_, err := o.Authz.Org(ctx, payload.OrganizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return err
 	}
-
 	actor, err := o.IDX.Actors.GetByEmail(ctx, payload.ActorEmail)
 	if err != nil {
 		return err
 	}
-
-	if ident.Sub.ID == actor.ID {
-		return errs.ErrRemoveSelfFromOrg
-	}
-
-	org, err := o.Orgs.GetByID(ctx, payload.OrganizationID)
+	_, err = o.otherMember(ctx, payload.OrganizationID, actor.ID)
 	if err != nil {
 		return err
 	}
+	return o.removeMember(ctx, payload.OrganizationID, actor.ID)
+}
 
-	if actor.ID == org.OwnerID {
-		return errs.ErrRemoveOrgOwner
+// otherMember is a member the caller, an admin, may remove or change. Another
+// admin is up to the owner.
+func (o *Operations) otherMember(ctx context.Context, organizationID, memberID uuid.UUID) (*models.OrganizationMember, error) {
+	ident, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return nil, err
 	}
+	if ident.Sub.ID == memberID {
+		return nil, errs.ErrRemoveSelfFromOrg
+	}
+	member, err := o.Orgs.GetMember(ctx, memberID, organizationID)
+	if errors.Is(err, database.ErrNotFound) {
+		return nil, errs.ErrNotOrgMember
+	}
+	if err != nil {
+		return nil, err
+	}
+	switch member.Role {
+	case models.OrganizationRoleOwner:
+		return nil, errs.ErrRemoveOrgOwner
+	case models.OrganizationRoleAdmin:
+		_, err = o.Authz.Org(ctx, organizationID, models.OrganizationRoleOwner)
+	case models.OrganizationRoleFinance, models.OrganizationRoleMember:
+	}
+	return member, err
+}
 
-	_, err = o.Authz.Org(ctx, org.ID, models.OrganizationRoleAdmin)
+// removeMember also takes back the invitations they sent.
+func (o *Operations) removeMember(ctx context.Context, organizationID, memberID uuid.UUID) error {
+	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		err := o.Invitations.RevokeBy(ctx, organizationID, memberID)
+		if err != nil {
+			return err
+		}
+		return o.Orgs.RemoveMember(ctx, memberID, organizationID)
+	})
 	if err != nil {
 		return err
 	}
+	audit.Log(ctx, "member.remove", slog.String("organization_id", organizationID.String()), slog.String("member_id", memberID.String()))
+	return nil
+}
 
-	_, err = o.Orgs.GetMember(ctx, actor.ID, org.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organizationID, memberID uuid.UUID, role models.OrganizationRole) (*models.OrganizationMember, error) {
+	before, err := o.otherMember(ctx, organizationID, memberID)
+	if err != nil {
+		return nil, err
+	}
+	var member *models.OrganizationMember
+	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if role != models.OrganizationRoleAdmin {
+			err := o.Invitations.RevokeBy(ctx, organizationID, memberID)
+			if err != nil {
+				return err
+			}
+		}
+		member, err = o.Orgs.SetRole(ctx, memberID, organizationID, role)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	audit.Log(ctx, "member.role", slog.String("organization_id", organizationID.String()), slog.String("member_id", memberID.String()),
+		slog.String("from", string(before.Role)), slog.String("to", string(role)))
+	return member, nil
+}
+
+func (o *Operations) LeaveOrganization(ctx context.Context, organizationID uuid.UUID) error {
+	ident, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleMember)
+	if err != nil {
 		return err
 	}
+	org, err := o.Orgs.GetByID(ctx, organizationID)
 	if err != nil {
-		return errs.ErrNotOrgMember
+		return err
 	}
-
-	return o.Orgs.RemoveMember(ctx, actor.ID, payload.OrganizationID)
+	if org.OwnerID == ident.Sub.ID {
+		return errs.ErrOwnerCantLeave
+	}
+	return o.removeMember(ctx, organizationID, ident.Sub.ID)
 }

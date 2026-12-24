@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"time"
 	"uuid"
@@ -19,6 +20,7 @@ import (
 	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/email"
 	libjobs "github.com/TrieOH/ts/kit/jobs"
+	"github.com/TrieOH/ts/kit/telemetry"
 )
 
 const (
@@ -31,6 +33,7 @@ const (
 type Deps struct {
 	Notifications ports.NotificationRepo
 	Wallets       ports.WalletRepo
+	Invitations   ports.InvitationRepo
 	IDX           *idx.Client
 	Email         email.Sender
 	Jobs          libjobs.Enqueuer
@@ -88,6 +91,62 @@ func (n *Notifier) Person(ctx context.Context, notification models.Notification)
 	return n.Jobs.Enqueue(ctx, EmailArgs{NotificationID: created.ID})
 }
 
+// PersonArgs tells one person something.
+type PersonArgs struct {
+	ActorID   uuid.UUID                  `json:"actor_id"`
+	About     models.NotificationKind    `json:"about"`
+	Reference uuid.UUID                  `json:"reference"`
+	Details   models.NotificationDetails `json:"details"`
+}
+
+func (PersonArgs) Kind() string { return "notification.person" }
+
+func (n *Notifier) TellPerson(ctx context.Context, args PersonArgs) error {
+	return n.Person(ctx, models.Notification{ActorID: args.ActorID, Kind: args.About, ReferenceID: args.Reference, Details: args.Details})
+}
+
+// Enqueue queues a notice. Failing to is only logged: what it tells about
+// happened anyway.
+func Enqueue(ctx context.Context, jobs libjobs.Enqueuer, notice libjobs.Job) {
+	err := jobs.Enqueue(ctx, notice)
+	if err != nil {
+		telemetry.Log().ErrorContext(ctx, "notification not queued", slog.String("job", notice.Kind()), telemetry.Err(err))
+	}
+}
+
+type InvitationArgs struct {
+	InvitationID uuid.UUID `json:"invitation_id"`
+}
+
+func (InvitationArgs) Kind() string { return "notification.invitation" }
+
+// Invite sends an invitation: in the app and by email to someone with an
+// account, and only by email to anyone else.
+func (n *Notifier) Invite(ctx context.Context, args InvitationArgs) error {
+	invitation, err := n.Invitations.Get(ctx, args.InvitationID)
+	if err != nil || invitation.Status != models.InvitationPending {
+		return ignoreGone(err)
+	}
+	notification := models.Notification{
+		Kind: models.NotificationInvitation, ReferenceID: invitation.ID,
+		Details: models.NotificationDetails{OrganizationID: &invitation.OrganizationID, Name: invitation.OrganizationName},
+	}
+	actor, err := n.IDX.Actors.GetByEmail(ctx, invitation.Email)
+	if noAccount(err) {
+		return n.send(ctx, &notification, invitation.Email)
+	}
+	if err != nil {
+		return err
+	}
+	notification.ActorID = actor.ID
+	return n.Person(ctx, notification)
+}
+
+func noAccount(err error) bool {
+	var answer *idx.APIError
+	return errors.As(err, &answer) && answer.StatusCode == http.StatusNotFound
+}
+
 func ignoreGone(err error) error {
 	if errors.Is(err, database.ErrNotFound) {
 		return nil
@@ -109,9 +168,8 @@ func (n *Notifier) SendEmail(ctx context.Context, args EmailArgs) error {
 		return ignoreGone(err)
 	}
 	actor, err := n.IDX.Actors.GetByID(ctx, notification.ActorID)
-	var answer *idx.APIError
-	if errors.As(err, &answer) && answer.StatusCode == http.StatusNotFound {
-		return nil // the account is gone
+	if noAccount(err) {
+		return nil
 	}
 	if err != nil {
 		return err
@@ -119,12 +177,7 @@ func (n *Notifier) SendEmail(ctx context.Context, args EmailArgs) error {
 	if actor.Email == nil {
 		return nil // a service, not a person
 	}
-	msg, err := n.render(notification)
-	if err != nil {
-		return err
-	}
-	msg.To = []string{*actor.Email}
-	return n.Email.Send(ctx, msg)
+	return n.send(ctx, notification, *actor.Email)
 }
 
 //go:embed email.html
@@ -132,12 +185,15 @@ var emailHTML string
 
 var emailTemplate = template.Must(template.New("email").Parse(emailHTML))
 
-func (n *Notifier) render(notification *models.Notification) (email.Message, error) {
+func (n *Notifier) send(ctx context.Context, notification *models.Notification, to string) error {
 	name := notification.Details.Name
 	title, text := words(notification.Kind, name)
 	var body bytes.Buffer
 	err := emailTemplate.Execute(&body, struct{ Title, Text, Name, Link string }{title, text, name, n.AppURL})
-	return email.Message{Subject: title, Body: body.String(), HTML: true}, err
+	if err != nil {
+		return err
+	}
+	return n.Email.Send(ctx, email.Message{To: []string{to}, Subject: title, Body: body.String(), HTML: true})
 }
 
 func words(kind models.NotificationKind, name string) (title, text string) {
@@ -156,6 +212,13 @@ func words(kind models.NotificationKind, name string) (title, text string) {
 	case models.NotificationHighRefunds:
 		return "Many refunds in " + name,
 			fmt.Sprintf("One of your sellers refunded more than %d%% of their sales in the last 30 days.", highRefundPercent)
+	case models.NotificationInvitation:
+		return "You were invited to " + name,
+			"Sign in to Payssage with this email address to accept or decline. If you don't have an account yet, create one with it first. The invitation is good for 7 days."
+	case models.NotificationInvitationAccepted:
+		return "Someone joined " + name, "An invitation you sent was accepted."
+	case models.NotificationTransferOffered:
+		return "You were offered " + name, "Its owner wants to hand it over to you. Nothing changes until you accept. The offer is good for 7 days."
 	}
 	return "News about " + name, "Open Payssage to see it."
 }
