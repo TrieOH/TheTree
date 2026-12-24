@@ -1,3 +1,5 @@
+-- @not_found ErrCryptoKeyNotFound
+
 -- name: HasActiveCryptoKey :one
 SELECT EXISTS(
     SELECT 1
@@ -31,6 +33,7 @@ FROM crypto_keys
 WHERE id = @id;
 
 -- name: GetActiveSigningKeys :many
+-- @returns models.ActiveSigningKey
 -- One scope's keys: a project's, or the platform's when project_id is null.
 SELECT id, public_key, algorithm
 FROM crypto_keys
@@ -38,26 +41,34 @@ WHERE (project_id = @project_id OR (project_id IS NULL AND @project_id IS NULL))
   AND type = 'signing'
   AND status IN ('active', 'retiring');
 
--- name: RetireCryptoKey :one
+-- name: RetireCryptoKey :execrows
+-- Moves the active key to retiring. When a concurrent rotation already retired
+-- it, no row matches: the caller then skips creating a replacement, so
+-- overlapping workers can't create two.
 UPDATE crypto_keys
 SET status = 'retiring', rotated_at = @rotated_at
 WHERE id = @id
-  AND status = 'active'
-RETURNING *;
+  AND status = 'active';
 
 -- name: SweepRetiringCryptoKeys :execrows
+-- Retires the scope's keys whose grace period has elapsed: one RefreshTTL
+-- after rotation nothing valid is signed by them anymore.
 UPDATE crypto_keys
 SET status = 'retired'
 WHERE status = 'retiring'
   AND rotated_at IS NOT NULL
   AND rotated_at < @before
   AND (project_id = @project_id OR (project_id IS NULL AND @project_id IS NULL));
+
 -- name: ListActiveCryptoKeys :many
+-- @queue
+-- Every scope's, so a pass over all of them costs one round trip.
 SELECT *
 FROM crypto_keys
 WHERE status = 'active';
 
 -- name: SweepAllRetiringCryptoKeys :execrows
+-- @queue
 UPDATE crypto_keys
 SET status = 'retired'
 WHERE status = 'retiring'

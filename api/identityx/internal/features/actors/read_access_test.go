@@ -7,25 +7,11 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
-
-func newReadOps(t *testing.T) (*Operations, ports.ActorRepo) {
-	t.Helper()
-	ctrl := mock.NewMockController(t)
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	ops := New(Deps{
-		Actors: actors,
-		Authz:  authz.New(mock.Mock[ports.OrganizationRepo](ctrl), mock.Mock[ports.ProjectRepo](ctrl), mock.Mock[ports.PlatformRolesRepo](ctrl)),
-	})
-	return ops, actors
-}
 
 func ctxIn(projectID uuid.UUID, id uuid.UUID, typ models.ActorType, cred models.CredentialType) context.Context {
 	return models.WithIdentity(context.Background(), &models.Identity{
@@ -36,7 +22,10 @@ func ctxIn(projectID uuid.UUID, id uuid.UUID, typ models.ActorType, cred models.
 
 // A project's end users can't list each other; its backends can.
 func TestListActorsIsForBackends(t *testing.T) {
-	project := uuid.New()
+	w := testseed.New(t)
+	ops := New(Deps{DB: w.DB, Authz: w.Authz})
+	project := w.AProject("acme")
+	w.Actor("user@acme.com", testseed.InProject(project.ID))
 	cases := []struct {
 		name string
 		typ  models.ActorType
@@ -49,29 +38,31 @@ func TestListActorsIsForBackends(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ops, actors := newReadOps(t)
-			mock.When(actors.List(mock.AnyContext(), mock.Equal(project))).ThenReturn([]models.Actor{}, nil)
-
-			_, err := ops.ListActors(ctxIn(project, uuid.New(), tc.typ, tc.cred), project)
+			ctx := ctxIn(project.ID, uuid.New(), tc.typ, tc.cred)
+			listed, err := ops.ListActors(ctx, testseed.Caller(ctx), project.ID)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("expected %v, got %v", tc.want, err)
+			}
+			if err == nil && len(listed) != 1 {
+				t.Fatalf("listed %d actors, want the project's one", len(listed))
 			}
 		})
 	}
 }
 
 func TestEndUserReadsOnlyThemselves(t *testing.T) {
-	project := uuid.New()
-	ops, actors := newReadOps(t)
-	self := &models.Actor{ID: uuid.New(), ProjectID: &project}
-	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(self.ID))).ThenReturn(self, nil)
-	ctx := ctxIn(project, self.ID, models.HumanActorType, models.TokenCredentialType)
+	w := testseed.New(t)
+	ops := New(Deps{DB: w.DB, Authz: w.Authz})
+	project := w.AProject("acme")
+	self := w.Actor("self@acme.com", testseed.InProject(project.ID))
+	other := w.Actor("other@acme.com", testseed.InProject(project.ID))
+	ctx := ctxIn(project.ID, self.ID, models.HumanActorType, models.TokenCredentialType)
 
-	got, err := ops.GetActor(ctx, self.ID, project)
+	got, err := ops.GetActor(ctx, testseed.Caller(ctx), self.ID, project.ID)
 	if err != nil || got.ID != self.ID {
 		t.Fatalf("self read: got %v, %v", got, err)
 	}
-	_, err = ops.GetActor(ctx, uuid.New(), project)
+	_, err = ops.GetActor(ctx, testseed.Caller(ctx), other.ID, project.ID)
 	if !errors.Is(err, libauthz.ErrInsufficientRole) {
 		t.Fatalf("other read: expected insufficient role, got %v", err)
 	}
@@ -79,12 +70,13 @@ func TestEndUserReadsOnlyThemselves(t *testing.T) {
 
 // Platform actors have no project, so no project route reaches them.
 func TestGetByIDRefusesPlatformActors(t *testing.T) {
-	project := uuid.New()
-	ops, actors := newReadOps(t)
-	platform := &models.Actor{ID: uuid.New()}
-	mock.When(actors.GetByID(mock.AnyContext(), mock.Equal(platform.ID))).ThenReturn(platform, nil)
+	w := testseed.New(t)
+	ops := New(Deps{DB: w.DB, Authz: w.Authz})
+	project := w.AProject("acme")
+	platform := w.Actor("someone@trieoh.com")
+	ctx := ctxIn(project.ID, uuid.New(), models.ServiceActorType, models.APIKeyCredentialType)
 
-	_, err := ops.GetActor(ctxIn(project, uuid.New(), models.ServiceActorType, models.APIKeyCredentialType), platform.ID, project)
+	_, err := ops.GetActor(ctx, testseed.Caller(ctx), platform.ID, project.ID)
 	if !errors.Is(err, errs.ErrActorOutsideProject) {
 		t.Fatalf("expected actor outside project, got %v", err)
 	}

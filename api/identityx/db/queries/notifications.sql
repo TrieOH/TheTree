@@ -1,3 +1,5 @@
+-- @not_found ErrNotificationNotFound
+
 -- name: CreateNotification :one
 INSERT INTO notifications (actor_id, kind, category, payload, reference_id)
 VALUES (@actor_id, @kind, @category, @payload, @reference_id)

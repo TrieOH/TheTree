@@ -10,7 +10,6 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
 	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/authn"
 	"IdentityX/internal/features/organizations"
@@ -18,14 +17,15 @@ import (
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/jobs"
 	"IdentityX/internal/keys"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/testdb"
+	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -34,8 +34,7 @@ const testLGPDPassword = "S3curePassw0rd!"
 type lgpdFixture struct {
 	pool      *pgxpool.Pool
 	tx        database.TxRunner
-	q         *sqlc.Queries
-	r         *testrepos.Repos
+	db        *sqlc.DB
 	tokensMgr *tokens.Manager
 	authnOps  *authn.Operations
 	actorsOps *actors.Operations
@@ -45,82 +44,66 @@ type lgpdFixture struct {
 
 func newLGPDFixture(t *testing.T) *lgpdFixture {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
-	tx := database.NewPGXTxRunner(pool)
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
+	w := testseed.New(t)
 
 	vault, err := crypto.NewVault("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 	if err != nil {
 		t.Fatalf("NewVault: %v", err)
 	}
-	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
-	profileOps := profiles.New(profiles.Deps{
-		Profiles: r.Profiles, Schemas: r.ProfileSchemas, Actors: r.Actors, Authz: authzSvc,
-	})
-	err = profileOps.SyncOrganizationSchema(context.Background())
+	_, err = w.DB.UpsertProfileSchema(context.Background(), profiles.OrganizationSchema())
 	if err != nil {
-		t.Fatalf("SyncOrganizationSchema: %v", err)
+		t.Fatalf("organization schema: %v", err)
 	}
 
-	keysMgr := keys.NewManager(r.CryptoKeys, r.Projects, keys.Config{
+	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime:    168 * time.Hour,
 		RefreshTTL:     7 * 24 * time.Hour,
 		RotateInterval: time.Hour,
 		Vault:          vault,
-	}, keys.WithTx(tx))
+	}, keys.WithTx(w.Tx))
 	err = keysMgr.EnsureAll(context.Background())
 	if err != nil {
 		t.Fatalf("EnsureAll: %v", err)
 	}
 
-	tokensMgr := tokens.NewManager(r.CryptoKeys, r.Blacklist, r.Actors, r.Projects, tokens.Config{
+	tokensMgr := tokens.NewManager(w.DB, tokens.Config{
 		Issuer:     "https://identityx.test",
 		AccessTTL:  time.Hour,
 		RefreshTTL: 7 * 24 * time.Hour,
 		Vault:      vault,
-	}, tokens.WithTx(tx), tokens.WithKeys(keysMgr))
+	}, tokens.WithTx(w.Tx), tokens.WithKeys(keysMgr))
 
 	return &lgpdFixture{
-		pool:      pool,
-		tx:        tx,
-		q:         q,
-		r:         r,
+		pool:      w.Pool,
+		tx:        w.Tx,
+		db:        w.DB,
 		tokensMgr: tokensMgr,
 		authnOps: authn.New(authn.Deps{
-			Actors:        r.Actors,
-			Projects:      r.Projects,
-			Orgs:          r.Organizations,
-			PlatformRoles: r.PlatformRoles,
-			Tokens:        tokensMgr,
-			Tx:            tx,
+			DB:     w.DB,
+			Tokens: tokensMgr,
+			Tx:     w.Tx,
 		}),
 		actorsOps: actors.New(actors.Deps{
-			Actors:   r.Actors,
-			Export:   r.Actors,
-			Profiles: r.Profiles,
-			Projects: r.Projects,
-			Authz:    authzSvc,
+			DB:    w.DB,
+			Authz: w.Authz,
 		}),
 		orgOps: organizations.New(organizations.Deps{
-			Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles,
-			Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+			DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
 		}),
 		projOps: projects.New(projects.Deps{
-			Projects: r.Projects, Orgs: r.Organizations, Actors: r.Actors,
-			Keys: keysMgr, Authz: authzSvc, Tx: tx,
+			DB: w.DB, Keys: keysMgr, Authz: w.Authz, Tx: w.Tx,
 		}),
 	}
 }
 
-func seedHumanActor(t *testing.T, r *testrepos.Repos, email string, projectID *uuid.UUID) *models.Actor {
+func seedHumanActor(t *testing.T, db *sqlc.DB, email string, projectID *uuid.UUID) *models.Actor {
 	t.Helper()
 	hash, err := crypto.Hash(testLGPDPassword, crypto.Default)
 	if err != nil {
 		t.Fatalf("Hash: %v", err)
 	}
 	now := new(time.Now())
-	actor, err := r.Actors.Register(context.Background(), models.Actor{
+	actor, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{
 		ProjectID:    projectID,
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: &hash,
@@ -132,6 +115,14 @@ func seedHumanActor(t *testing.T, r *testrepos.Repos, email string, projectID *u
 		t.Fatalf("Register(%s): %v", email, err)
 	}
 	return actor
+}
+
+// work runs a job as its carrier would.
+func work(t *testing.T, d jobs.Deps, job libjobs.Job) {
+	t.Helper()
+	env, err := libjobs.Encode(context.Background(), job)
+	mustNoErr(t, "encode "+job.Kind(), err)
+	mustNoErr(t, job.Kind(), jobs.Registry(d).Dispatch(context.Background(), env))
 }
 
 func callerCtx(actor *models.Actor) context.Context {
@@ -166,22 +157,22 @@ func assertDeactivatedHidden(t *testing.T, f *lgpdFixture, ownerID, personalProj
 
 	mustErrIs(t, "Verify after deactivate", f.tokensMgr.Verify(ctx, accessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 
-	_, err := f.r.Profiles.GetByHandle(ctx, handle, nil, models.ProfileCaller{})
+	_, err := f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: &handle})
 	mustErrIs(t, "GetByHandle while deactivated", err, errs.ErrProfileNotFound)
 
-	_, err = f.r.Profiles.GetPlatform(ctx, ownerID, models.ProfileCaller{})
+	_, err = f.db.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &ownerID})
 	mustErrIs(t, "GetPlatform while deactivated", err, errs.ErrProfileNotFound)
 
-	batch, err := f.r.Profiles.ListPlatformByActorIDs(ctx, []uuid.UUID{ownerID}, models.ProfileCaller{})
+	batch, err := f.db.GetPlatformActorProfilesByIDs(ctx, sqlc.GetPlatformActorProfilesByIDsParams{ActorIds: []uuid.UUID{ownerID}})
 	mustNoErr(t, "ListPlatformByActorIDs", err)
 	if len(batch) != 0 {
 		t.Fatalf("ListPlatformByActorIDs while deactivated: len=%d, want 0", len(batch))
 	}
 
-	_, err = f.r.Projects.GetByID(ctx, personalProjID)
+	_, err = f.db.GetProjectByID(ctx, personalProjID)
 	mustErrIs(t, "GetByID paused personal project", err, errs.ErrProjectNotFound)
 
-	owned, err := f.r.Projects.ListOwned(ctx, ownerID)
+	owned, err := f.db.ListOwnedProjects(ctx, &ownerID)
 	mustNoErr(t, "ListOwned", err)
 	if len(owned) != 0 {
 		t.Fatalf("ListOwned while paused: len=%d, want 0", len(owned))
@@ -192,7 +183,7 @@ func assertPurgedState(t *testing.T, f *lgpdFixture, ownerID, personalProjID, or
 	t.Helper()
 	ctx := context.Background()
 
-	_, err := f.r.Actors.GetByID(ctx, ownerID)
+	_, err := f.db.GetActorByID(ctx, ownerID)
 	mustErrIs(t, "alice permanently deleted", err, errs.ErrActorNotFound)
 
 	var projCount int
@@ -207,13 +198,13 @@ func assertPurgedState(t *testing.T, f *lgpdFixture, ownerID, personalProjID, or
 		t.Fatalf("soft-deleted org owner_id should be NULL after purge, got %v", *orgOwnerID)
 	}
 
-	exists, err := f.r.Profiles.HandleExists(ctx, handle)
+	exists, err := f.db.HandleExists(ctx, &handle)
 	mustNoErr(t, "HandleExists", err)
 	if exists {
 		t.Fatalf("alice's handle should be freed after purge")
 	}
 
-	_, err = f.r.Actors.GetByID(ctx, bobID)
+	_, err = f.db.GetActorByID(ctx, bobID)
 	mustNoErr(t, "bob deactivated 10 days ago must not be purged", err)
 }
 
@@ -221,25 +212,24 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	f := newLGPDFixture(t)
 	ctx := context.Background()
 
-	owner := seedHumanActor(t, f.r, "alice-lgpd@trieoh.com", nil)
+	owner := seedHumanActor(t, f.db, "alice-lgpd@trieoh.com", nil)
 	ownerCtx := callerCtx(owner)
 
 	handle := "alice-lgpd"
-	_, err := f.r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: owner.ID, Handle: &handle, Visibility: models.ProfileVisibilityPublic,
-		Profile: json.RawMessage(`{"bio":"hi"}`), SchemaVersion: 1,
-	})
+	_, err := f.db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &owner.ID, Handle: &handle, Visibility: new(string(models.ProfileVisibilityPublic)),
+		Profile: json.RawMessage(`{"bio":"hi"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert profile", err)
 
-	org, err := f.orgOps.CreateOrganization(ownerCtx, models.CreateOrganizationInput{
+	org, err := f.orgOps.CreateOrganization(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInput{
 		Name: "Alice Org", Slug: "alice-org-lgpd",
 	})
 	mustNoErr(t, "CreateOrganization", err)
 
-	mustErrIs(t, "deactivation with active org", f.authnOps.PostDeactivate(ownerCtx, nil), errs.ErrActorOwnsActiveOrganizations)
-	mustNoErr(t, "DeleteOrganization", f.orgOps.DeleteOrganization(ownerCtx, org.ID))
+	mustErrIs(t, "deactivation with active org", f.authnOps.PostDeactivate(ownerCtx, testseed.Caller(ownerCtx), nil), errs.ErrActorOwnsActiveOrganizations)
+	mustNoErr(t, "DeleteOrganization", f.orgOps.DeleteOrganization(ownerCtx, testseed.Caller(ownerCtx), org.ID))
 
-	personalProj, err := f.projOps.CreateProject(ownerCtx, models.CreateProjectInput{
+	personalProj, err := f.projOps.CreateProject(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInput{
 		Name: "Alice Personal App", BrandSlug: "aliceapp",
 	})
 	mustNoErr(t, "CreateProject", err)
@@ -248,47 +238,46 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	mustNoErr(t, "Mint", err)
 
 	wrong := []string{"Wrong Name"}
-	mustErrIs(t, "wrong project names", f.authnOps.PostDeactivate(ownerCtx, &wrong), errs.ErrProjectNamesConfirmationMismatch)
+	mustErrIs(t, "wrong project names", f.authnOps.PostDeactivate(ownerCtx, testseed.Caller(ownerCtx), &wrong), errs.ErrProjectNamesConfirmationMismatch)
 
 	exact := []string{"Alice Personal App"}
-	mustNoErr(t, "PostDeactivate", f.authnOps.PostDeactivate(ownerCtx, &exact))
+	mustNoErr(t, "PostDeactivate", f.authnOps.PostDeactivate(ownerCtx, testseed.Caller(ownerCtx), &exact))
 	assertDeactivatedHidden(t, f, owner.ID, personalProj.ID, handle, toks.AccessToken)
 
 	// Password login within 30 days reactivates actor and restores paused personal project.
 	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *owner.Email, Password: testLGPDPassword})
 	mustNoErr(t, "PostLogin within grace window", err)
 
-	reloaded, err := f.r.Actors.GetByID(ctx, owner.ID)
+	reloaded, err := f.db.GetActorByID(ctx, owner.ID)
 	mustNoErr(t, "GetByID after reactivation", err)
 	if reloaded.DeactivatedAt != nil {
 		t.Fatalf("actor should be reactivated, deactivated_at=%v", reloaded.DeactivatedAt)
 	}
-	_, err = f.r.Projects.GetByID(ctx, personalProj.ID)
+	_, err = f.db.GetProjectByID(ctx, personalProj.ID)
 	mustNoErr(t, "personal project restored", err)
-	_, err = f.r.Profiles.GetByHandle(ctx, handle, nil, models.ProfileCaller{})
+	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: &handle})
 	mustNoErr(t, "profile visible after reactivation", err)
 
 	// Deactivate again and backdate deactivated_at to 31 days ago.
-	mustNoErr(t, "second PostDeactivate", f.authnOps.PostDeactivate(ownerCtx, &exact))
+	mustNoErr(t, "second PostDeactivate", f.authnOps.PostDeactivate(ownerCtx, testseed.Caller(ownerCtx), &exact))
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, owner.ID)
 	mustNoErr(t, "backdate deactivated_at", err)
 
 	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *owner.Email, Password: testLGPDPassword})
 	mustErrIs(t, "PostLogin past 30 days", err, errs.ErrInvalidCredentials)
 
-	stillDeactivated, err := f.r.Actors.GetByID(ctx, owner.ID)
+	stillDeactivated, err := f.db.GetActorByID(ctx, owner.ID)
 	mustNoErr(t, "GetByID past grace", err)
 	if stillDeactivated.DeactivatedAt == nil {
 		t.Fatal("actor past 30 days must NOT be reactivated")
 	}
 
-	bob := seedHumanActor(t, f.r, "bob-recent@trieoh.com", nil)
-	mustNoErr(t, "deactivate bob", f.r.Actors.Deactivate(ctx, bob.ID))
+	bob := seedHumanActor(t, f.db, "bob-recent@trieoh.com", nil)
+	mustNoErr(t, "deactivate bob", f.db.DeactivateActor(ctx, bob.ID))
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '10 days' WHERE id = $1`, bob.ID)
 	mustNoErr(t, "backdate bob", err)
 
-	worker := jobs.NewPurgeDeactivatedActorsWorker(f.q, f.tx)
-	mustNoErr(t, "PurgeDeactivatedActorsWorker.Work", worker.Work(ctx, jobs.PurgeDeactivatedActorsArgs{}))
+	work(t, jobs.Deps{DB: f.db, Tx: f.tx}, libjobs.New(jobs.PurgeDeactivatedActors, nil))
 	assertPurgedState(t, f, owner.ID, personalProj.ID, org.ID, bob.ID, handle)
 }
 
@@ -308,29 +297,28 @@ func TestPlatformActorLGPDDataExportRealDB(t *testing.T) {
 	f := newLGPDFixture(t)
 	ctx := context.Background()
 
-	platformUser := seedHumanActor(t, f.r, "export-platform@trieoh.com", nil)
+	platformUser := seedHumanActor(t, f.db, "export-platform@trieoh.com", nil)
 	platformCtx := callerCtx(platformUser)
 
 	pHandle := "export-platform"
-	_, err := f.r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: platformUser.ID, Handle: &pHandle, Visibility: models.ProfileVisibilityPublic,
-		Profile: json.RawMessage(`{"name":"Platform User"}`), SchemaVersion: 1,
-	})
+	_, err := f.db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &platformUser.ID, Handle: &pHandle, Visibility: new(string(models.ProfileVisibilityPublic)),
+		Profile: json.RawMessage(`{"name":"Platform User"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert platform profile", err)
 
-	org, err := f.orgOps.CreateOrganization(platformCtx, models.CreateOrganizationInput{
+	org, err := f.orgOps.CreateOrganization(platformCtx, testseed.Caller(platformCtx), models.CreateOrganizationInput{
 		Name: "Export Org", Slug: "export-org",
 	})
 	mustNoErr(t, "CreateOrganization", err)
 
-	proj, err := f.projOps.CreateProject(platformCtx, models.CreateProjectInput{
+	proj, err := f.projOps.CreateProject(platformCtx, testseed.Caller(platformCtx), models.CreateProjectInput{
 		Name: "Export Project", BrandSlug: "exportproj",
 	})
 	mustNoErr(t, "CreateProject", err)
 
 	secretAccess := "SUPER_SECRET_ACCESS_TOKEN"
 	secretRefresh := "SUPER_SECRET_REFRESH_TOKEN"
-	_, err = f.r.ExternalIdentities.Create(ctx, models.ActorExternalIdentities{
+	_, err = f.db.CreateExternalIdentity(ctx, sqlc.CreateExternalIdentityParams{
 		ActorID:               platformUser.ID,
 		Provider:              models.GoogleIdentityProvider,
 		Subject:               "google-sub-export",
@@ -340,7 +328,7 @@ func TestPlatformActorLGPDDataExportRealDB(t *testing.T) {
 	})
 	mustNoErr(t, "CreateExternalIdentity", err)
 
-	_, err = f.r.Notifications.Create(ctx, models.Notification{
+	_, err = f.db.CreateNotification(ctx, sqlc.CreateNotificationParams{
 		ActorID:  platformUser.ID,
 		Kind:     "welcome",
 		Category: models.NotificationCategoryInfo,
@@ -348,7 +336,7 @@ func TestPlatformActorLGPDDataExportRealDB(t *testing.T) {
 	})
 	mustNoErr(t, "CreateNotification", err)
 
-	exp, err := f.actorsOps.GetMyDataExport(platformCtx)
+	exp, err := f.actorsOps.GetMyDataExport(platformCtx, testseed.Caller(platformCtx))
 	mustNoErr(t, "GetMyDataExport (platform)", err)
 	assertNoSensitiveFieldsInExport(t, exp, secretAccess, secretRefresh)
 
@@ -373,27 +361,30 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	f := newLGPDFixture(t)
 	ctx := context.Background()
 
-	owner := seedHumanActor(t, f.r, "proj-owner-lgpd@trieoh.com", nil)
-	proj, err := f.projOps.CreateProject(callerCtx(owner), models.CreateProjectInput{
+	owner := seedHumanActor(t, f.db, "proj-owner-lgpd@trieoh.com", nil)
+	proj, err := f.projOps.CreateProject(callerCtx(owner), testseed.Caller(callerCtx(owner)), models.CreateProjectInput{
 		Name: "Tenant App", BrandSlug: "tenantapp",
 	})
 	mustNoErr(t, "CreateProject", err)
 
-	projUser := seedHumanActor(t, f.r, "proj-user@trieoh.com", &proj.ID)
+	projUser := seedHumanActor(t, f.db, "proj-user@trieoh.com", &proj.ID)
 	projUserCtx := callerCtx(projUser)
-	puHandle := "proj-user-lgpd"
-	_, err = f.r.Profiles.Upsert(ctx, models.ActorProfile{
-		ActorID: projUser.ID, Handle: &puHandle, Visibility: models.ProfileVisibilityPublic,
-		Profile: json.RawMessage(`{"nick":"pu"}`), SchemaVersion: 1,
-	})
+	puHandle := new("proj-user-lgpd")
+	_, err = f.db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+		ActorID: &projUser.ID, Handle: puHandle, Visibility: new(string(models.ProfileVisibilityPublic)),
+		Profile: json.RawMessage(`{"nick":"pu"}`), SchemaVersion: 1})
 	mustNoErr(t, "upsert project user profile", err)
 
-	_, err = f.r.Tos.RecordAcceptance(ctx, models.TosAcceptance{
-		ActorID: projUser.ID, ProjectID: proj.ID, TosVersion: 1, ContentHash: "abc", Source: models.TosAcceptanceClickwrap,
+	_, err = f.db.InsertTosAcceptance(ctx, sqlc.InsertTosAcceptanceParams{
+		ActorID:     projUser.ID,
+		ProjectID:   proj.ID,
+		TosVersion:  1,
+		ContentHash: "abc",
+		Source:      models.TosAcceptanceClickwrap,
 	})
 	mustNoErr(t, "RecordAcceptance", err)
 
-	projExp, err := f.actorsOps.GetMyDataExport(projUserCtx)
+	projExp, err := f.actorsOps.GetMyDataExport(projUserCtx, testseed.Caller(projUserCtx))
 	mustNoErr(t, "GetMyDataExport (project)", err)
 	assertNoSensitiveFieldsInExport(t, projExp)
 
@@ -411,18 +402,18 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 		Sub:  models.Subject{ID: uuid.New(), ProjectID: &proj.ID, Type: models.ServiceActorType},
 		Cred: models.Credential{Type: models.TokenCredentialType},
 	})
-	_, err = f.actorsOps.GetMyDataExport(svcCtx)
+	_, err = f.actorsOps.GetMyDataExport(svcCtx, testseed.Caller(svcCtx))
 	mustErrIs(t, "service actor export", err, errs.ErrHumanOnly)
 
 	projToks, err := f.tokensMgr.Mint(ctx, projUser)
 	mustNoErr(t, "Mint project user", err)
 
-	mustNoErr(t, "project actor PostDeactivate", f.authnOps.PostDeactivate(projUserCtx, nil))
+	mustNoErr(t, "project actor PostDeactivate", f.authnOps.PostDeactivate(projUserCtx, testseed.Caller(projUserCtx), nil))
 	mustErrIs(t, "project actor token after deactivate", f.tokensMgr.Verify(ctx, projToks.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 
-	_, err = f.r.Profiles.GetProject(ctx, proj.ID, projUser.ID, models.ProfileCaller{})
+	_, err = f.db.GetVisibleProjectProfile(ctx, sqlc.GetVisibleProjectProfileParams{ProjectID: &proj.ID, ActorID: &projUser.ID})
 	mustErrIs(t, "GetProject while deactivated", err, errs.ErrProfileNotFound)
 
-	_, err = f.r.Profiles.GetByHandle(ctx, puHandle, nil, models.ProfileCaller{})
+	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: puHandle})
 	mustErrIs(t, "GetByHandle (project user) while deactivated", err, errs.ErrProfileNotFound)
 }

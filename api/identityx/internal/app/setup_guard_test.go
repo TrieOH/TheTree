@@ -5,11 +5,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"testing"
 
+	"IdentityX/internal/problems"
 	"IdentityX/internal/setup"
 
+	"github.com/TrieOH/ts/kit/httpserver"
+	"github.com/TrieOH/ts/kit/openapispec"
 	"github.com/TrieOH/ts/kit/validator"
 )
 
@@ -41,7 +43,7 @@ func TestSetupGuardBlocksUntilSetup(t *testing.T) {
 
 // runChain serves one request through chain and reports whether it reached
 // the handler.
-func runChain(chain []func(http.Handler) http.Handler) (reached bool) {
+func runChain(ctx context.Context, chain []func(http.Handler) http.Handler) (reached bool) {
 	var next http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusNoContent)
@@ -49,45 +51,35 @@ func runChain(chain []func(http.Handler) http.Handler) (reached bool) {
 	for _, mw := range slices.Backward(chain) {
 		next = mw(next)
 	}
-	next.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+	next.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
 	return reached
 }
 
-func TestGuardSetupBlocksEverythingButTheSetupRoutes(t *testing.T) {
-	chains := map[string][]func(http.Handler) http.Handler{
-		"GetSetup":    nil,
-		"PostSetup":   nil,
-		"ListActors":  nil,
-		"GetProjects": {mwJWT},
+// guardedChains is gs on every operation of the spec, and nothing else.
+func guardedChains(t *testing.T, gs []httpserver.Guard) map[string][]func(http.Handler) http.Handler {
+	t.Helper()
+	chains := map[string][]func(http.Handler) http.Handler{}
+	for _, op := range problems.Operations {
+		chains[openapispec.GeneratedID(op.OperationID)] = nil
 	}
-	err := guardSetup(chains, setup.NewState(nil)) // setup not done
+	err := httpserver.AddGuards(chains, gs...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"GetSetup", "PostSetup"} {
-		if reached := runChain(chains[id]); !reached {
-			t.Errorf("%s must skip the guard", id)
-		}
-	}
-	for _, id := range []string{"ListActors", "GetProjects"} {
-		if reached := runChain(chains[id]); reached {
-			t.Errorf("%s must be refused until setup is done", id)
-		}
-	}
-
-	done := map[string][]func(http.Handler) http.Handler{"GetSetup": nil, "PostSetup": nil, "ListActors": nil}
-	err = guardSetup(done, completedSetup())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reached := runChain(done["ListActors"]); !reached {
-		t.Error("ListActors must pass once setup is done")
-	}
+	return chains
 }
 
-func TestGuardSetupFailsWithoutTheSetupRoutes(t *testing.T) {
-	err := guardSetup(map[string][]func(http.Handler) http.Handler{"GetSetup": nil}, completedSetup())
-	if err == nil || !strings.Contains(err.Error(), "postSetup") {
-		t.Fatalf("want an error naming postSetup, got %v", err)
+func TestSetupGuardLetsOnlyTheSetupRoutesThrough(t *testing.T) {
+	chains := guardedChains(t, guards(setup.NewState(nil), nil, httpserver.Authenticators{})) // setup not done
+	for id, chain := range chains {
+		want := id == "GetSetup" || id == "PostSetup"
+		if reached := runChain(t.Context(), chain); reached != want {
+			t.Errorf("%s: reached %v before setup, want %v", id, reached, want)
+		}
+	}
+	for id, chain := range guardedChains(t, guards(completedSetup(), nil, httpserver.Authenticators{})) {
+		if reached := runChain(t.Context(), chain); !reached {
+			t.Errorf("%s must pass once setup is done", id)
+		}
 	}
 }

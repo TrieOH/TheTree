@@ -77,11 +77,11 @@ type ProfileCaller struct {
 
 // HandleProfile is the unified response returned by GET /profiles/by-handle/{handle}.
 type HandleProfile struct {
-	Kind           ProfileKind       `json:"kind"`
+	Kind           ProfileKind       `db:",optional"                   json:"kind"`
 	ActorID        *uuid.UUID        `json:"actor_id,omitempty"`
 	ActorProjectID *uuid.UUID        `json:"-"`
 	OrganizationID *uuid.UUID        `json:"organization_id,omitempty"`
-	Name           *string           `json:"name,omitempty"`
+	Name           *string           `db:"organization_name"           json:"name,omitempty"`
 	Handle         *string           `json:"handle"`
 	PfpURL         *string           `json:"pfp_url"`
 	Visibility     ProfileVisibility `json:"visibility"`
@@ -89,6 +89,14 @@ type HandleProfile struct {
 	SchemaVersion  int               `json:"schema_version"`
 	Outdated       bool              `json:"outdated"`
 	UpdatedAt      time.Time         `json:"updated_at"`
+}
+
+// Derive says whose profile it is.
+func (p *HandleProfile) Derive() {
+	p.Kind = ProfileKindActor
+	if p.OrganizationID != nil {
+		p.Kind = ProfileKindOrganization
+	}
 }
 
 // HandleAvailability is the response returned by GET /profiles/handles/{handle}:available.

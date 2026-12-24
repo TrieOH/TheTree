@@ -24,9 +24,9 @@ func mwAnyAuth(next http.Handler) http.Handler { return next }
 // testScopeCheckers returns the real scope-checker registry, so routers
 // built in tests exercise the same scope enforcement production gets. The
 // platform-only checker only reads the context identity, so a service with
-// nil repos is a safe host for it here.
+// no database is a safe host for it here.
 func testScopeCheckers() map[string]httpserver.ScopeChecker {
-	return authz.New(nil, nil, nil).ScopeCheckers()
+	return authz.New(nil).ScopeCheckers()
 }
 
 // completedSetup is a setup state that has already completed.
@@ -49,9 +49,9 @@ func newTestRouter(t *testing.T, h *server, primitives httpserver.Primitives, st
 	if err != nil {
 		t.Fatalf("resolve auth chains: %v", err)
 	}
-	err = guardSetup(chains, st)
+	err = httpserver.AddGuards(chains, guards(st, nil, httpserver.Authenticators{})...)
 	if err != nil {
-		t.Fatalf("guard setup: %v", err)
+		t.Fatalf("add guards: %v", err)
 	}
 	// Boot installs the problems before serving; the router under test
 	// answers errors through the same mapper.

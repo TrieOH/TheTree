@@ -1,3 +1,5 @@
+-- @not_found ErrActorNotFound
+
 -- name: RegisterActor :one
 INSERT INTO actors (project_id, auth_method, password_hash, email, type, metadata, verified_at)
 VALUES (
@@ -79,6 +81,7 @@ SET email = @email,
 WHERE id = @actor_id;
 
 -- name: HasAnyActor :one
+-- @queue
 SELECT EXISTS (SELECT 1 FROM actors LIMIT 1) AS exists;
 
 -- name: LockSetup :exec
@@ -87,6 +90,8 @@ SELECT EXISTS (SELECT 1 FROM actors LIMIT 1) AS exists;
 SELECT pg_advisory_xact_lock(7151209001);
 
 -- name: GetExternalIdentityByProviderAndSubject :one
+-- @not_found ErrExternalIdentityNotFound
+-- @returns models.ActorExternalIdentities
 -- Scoped by the identity's actor project: a platform login (NULL project)
 -- only sees platform identities, a project login only sees identities whose
 -- actor lives in that project. Mirrors GetActorByEmail's scope check.
@@ -100,11 +105,15 @@ ORDER BY e.created_at
 LIMIT 1;
 
 -- name: CreateExternalIdentity :one
+-- @not_found ErrExternalIdentityNotFound
+-- @returns models.ActorExternalIdentities
 INSERT INTO actor_external_identities (actor_id, provider, subject, email, encrypted_access_token, encrypted_refresh_token, token_expires_at)
 VALUES (@actor_id, @provider, @subject, @email, @encrypted_access_token, @encrypted_refresh_token, @token_expires_at)
     RETURNING *;
 
 -- name: UpdateExternalIdentityTokens :one
+-- @not_found ErrExternalIdentityNotFound
+-- @returns models.ActorExternalIdentities
 -- Same scope rule as the read: only the row whose actor lives in the given
 -- project scope is refreshed, so a platform login can never touch a
 -- project's identity (and vice versa).
@@ -126,12 +135,14 @@ WHERE id = (
 RETURNING *;
 
 -- name: ListExternalIdentitiesByActor :many
+-- @returns models.ActorExternalIdentities
 SELECT *
 FROM actor_external_identities
 WHERE actor_id = @actor_id
 ORDER BY created_at, provider;
 
 -- name: DeleteExternalIdentityByActorAndProvider :execrows
+-- @not_found ErrExternalIdentityNotFound
 DELETE FROM actor_external_identities
 WHERE actor_id = @actor_id
   AND provider = @provider;
@@ -171,12 +182,14 @@ DELETE FROM actors
 WHERE id = ANY(@actor_ids::uuid[]);
 
 -- name: ListExportExternalIdentitiesByActorID :many
+-- @returns models.ExportedExternalIdentity
 SELECT provider, email, created_at, updated_at
 FROM actor_external_identities
 WHERE actor_id = @actor_id
 ORDER BY created_at ASC;
 
 -- name: ListExportOrganizationsByActorID :many
+-- @returns models.ExportedOrganizationMembership
 SELECT
     o.id AS organization_id,
     o.name,
@@ -190,6 +203,7 @@ WHERE om.actor_id = @actor_id
 ORDER BY om.joined_at ASC;
 
 -- name: ListExportProjectsByActorID :many
+-- @returns models.ExportedProjectMembership
 SELECT
     pr.id AS project_id,
     pr.name,
@@ -205,12 +219,14 @@ WHERE pm.actor_id = @actor_id
 ORDER BY pm.joined_at ASC;
 
 -- name: ListExportTosAcceptancesByActorID :many
+-- @returns models.ExportedTosAcceptance
 SELECT project_id, tos_version, accepted_at
 FROM tos_acceptances
 WHERE actor_id = @actor_id
 ORDER BY accepted_at ASC;
 
 -- name: ListExportNotificationsByActorID :many
+-- @returns models.ExportedNotification
 SELECT id, kind, category, payload, read_at, created_at
 FROM notifications
 WHERE actor_id = @actor_id

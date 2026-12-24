@@ -1,4 +1,7 @@
+-- @not_found ErrPlatformRoleNotFound
+
 -- name: GivePlatformRole :one
+-- @returns models.PlatformRoleRelation
 INSERT INTO platform_roles (actor_id, role, metadata)
 VALUES (
     @actor_id,

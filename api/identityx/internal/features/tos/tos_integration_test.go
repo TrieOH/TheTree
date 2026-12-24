@@ -7,15 +7,13 @@ import (
 	"time"
 	"uuid"
 
-	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/jobs"
-	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ovechkin-dm/mockio/v2/matchers"
@@ -27,7 +25,7 @@ import (
 type tosFixture struct {
 	ops       *tos.Operations
 	pool      *pgxpool.Pool
-	repos     *testrepos.Repos
+	repos     *sqlc.DB
 	enqueued  matchers.ArgumentCaptor[jobs.Job] // the notification fan-out
 	projectID uuid.UUID
 	userID    uuid.UUID
@@ -48,31 +46,30 @@ func (f *tosFixture) updates() []emails.SendTosUpdateArgs {
 func setupTosFixture(t *testing.T) *tosFixture {
 	t.Helper()
 
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	w := testseed.New(t)
 
 	ctx := context.Background()
-	r := testrepos.New(sqlc.New(pool))
 	enqueuer := mock.Mock[emails.Enqueuer](mock.NewMockController(t))
 	enqueued := mock.Captor[jobs.Job]()
 	_ = mock.When(enqueuer.Enqueue(mock.AnyContext(), enqueued.Capture())).ThenReturn(nil)
 
 	email := new("tos-owner@trieoh.com")
-	owner, err := r.Actors.Register(ctx, models.Actor{
+	owner, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		AuthMethod:   models.PasswordAuthMethod,
+		PasswordHash: new("x"),
 		Email:        email,
 		Type:         models.HumanActorType,
-		PasswordHash: new("x"),
 	})
 	if err != nil {
 		t.Fatalf("register owner: %v", err)
 	}
 	domain := new("https://acme.com.br")
-	project, err := r.Projects.Create(ctx, models.Project{
-		OwnerID:     owner.ID,
+	project, err := w.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID:     new(owner.ID),
 		Name:        "Acme",
-		BrandSlug:   "acmetos",
 		Domain:      domain,
 		DomainToken: new("tos-test-token"),
+		BrandSlug:   "acmetos",
 		Metadata:    json.RawMessage("{}"),
 	})
 	if err != nil {
@@ -80,7 +77,7 @@ func setupTosFixture(t *testing.T) *tosFixture {
 	}
 	// Creating via the repo skips the service-level owner membership, so
 	// add it explicitly — CheckProject resolves the admin through it.
-	err = r.Projects.AddMember(ctx, models.ProjectMember{
+	err = w.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
 		ProjectID: project.ID,
 		ActorID:   owner.ID,
 		Role:      models.ProjectRoleOwner,
@@ -91,18 +88,17 @@ func setupTosFixture(t *testing.T) *tosFixture {
 	}
 	// A plain project user (no membership row) who will accept the terms.
 	userEmail := "user@acme.com.br"
-	user, err := r.Actors.Register(ctx, models.Actor{
+	user, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:    &project.ID,
 		AuthMethod:   models.PasswordAuthMethod,
+		PasswordHash: new("x"),
 		Email:        &userEmail,
 		Type:         models.HumanActorType,
-		PasswordHash: new("x"),
 	})
 	if err != nil {
 		t.Fatalf("register user: %v", err)
 	}
 
-	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 	ownerCtx := models.WithIdentity(ctx, &models.Identity{
 		Sub:  models.Subject{ID: owner.ID, Type: models.HumanActorType},
 		Cred: models.Credential{Type: models.TokenCredentialType},
@@ -114,14 +110,12 @@ func setupTosFixture(t *testing.T) *tosFixture {
 
 	return &tosFixture{
 		ops: tos.New(tos.Deps{
-			Tos:      r.Tos,
-			Projects: r.Projects,
-			Actors:   r.Actors,
-			Authz:    authzSvc,
+			DB:       w.DB,
+			Authz:    w.Authz,
 			Notifier: emails.NewTosNotifier(enqueuer),
 		}),
-		pool:      pool,
-		repos:     r,
+		pool:      w.Pool,
+		repos:     w.DB,
 		enqueued:  enqueued,
 		projectID: project.ID,
 		userID:    user.ID,
@@ -185,7 +179,7 @@ func (f *tosFixture) introduceV1(t *testing.T) *models.TermsOfService {
 func (f *tosFixture) acceptV1(t *testing.T, v1 *models.TermsOfService) {
 	t.Helper()
 
-	acc1, err := f.ops.Accept(f.userCtx, f.projectID)
+	acc1, err := f.ops.PostTosAcceptance(f.userCtx, testseed.Caller(f.userCtx), f.projectID)
 	if err != nil {
 		t.Fatalf("accept v1: %v", err)
 	}
@@ -195,7 +189,7 @@ func (f *tosFixture) acceptV1(t *testing.T, v1 *models.TermsOfService) {
 	if acc1.Source != models.TosAcceptanceClickwrap {
 		t.Fatalf("explicit acceptance must be clickwrap, got %q", acc1.Source)
 	}
-	_, err = f.ops.Accept(f.userCtx, f.projectID)
+	_, err = f.ops.PostTosAcceptance(f.userCtx, testseed.Caller(f.userCtx), f.projectID)
 	if err != nil {
 		t.Fatalf("re-accept v1 must be idempotent: %v", err)
 	}
@@ -231,15 +225,9 @@ func (f *tosFixture) stampContinuedUse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pull effective_at into the past: %v", err)
 	}
-	err = f.ops.StampUse(context.Background(), f.userID, f.projectID)
-	if err != nil {
-		t.Fatalf("stamp continued use: %v", err)
-	}
+	f.ops.StampUse(context.Background(), &models.Actor{ID: f.userID, ProjectID: &f.projectID})
 	// Stamping again (next login) must not duplicate the row.
-	err = f.ops.StampUse(context.Background(), f.userID, f.projectID)
-	if err != nil {
-		t.Fatalf("re-stamp must be idempotent: %v", err)
-	}
+	f.ops.StampUse(context.Background(), &models.Actor{ID: f.userID, ProjectID: &f.projectID})
 }
 
 // checkLedger verifies the admin audit listing shows exactly one row per
@@ -278,11 +266,11 @@ func (f *tosFixture) checkOutsider(t *testing.T) {
 
 	ctx := context.Background()
 	outsiderEmail := new("outsider@trieoh.com")
-	outsider, err := f.repos.Actors.Register(ctx, models.Actor{
+	outsider, err := f.repos.RegisterActor(ctx, sqlc.RegisterActorParams{
 		AuthMethod:   models.PasswordAuthMethod,
+		PasswordHash: new("x"),
 		Email:        outsiderEmail,
 		Type:         models.HumanActorType,
-		PasswordHash: new("x"),
 	})
 	if err != nil {
 		t.Fatalf("register outsider: %v", err)
@@ -291,7 +279,7 @@ func (f *tosFixture) checkOutsider(t *testing.T) {
 		Sub:  models.Subject{ID: outsider.ID, Type: models.HumanActorType},
 		Cred: models.Credential{Type: models.TokenCredentialType},
 	})
-	_, err = f.ops.Accept(outsiderCtx, f.projectID)
+	_, err = f.ops.PostTosAcceptance(outsiderCtx, testseed.Caller(outsiderCtx), f.projectID)
 	if err == nil {
 		t.Fatal("actor outside the project must not be able to accept")
 	}

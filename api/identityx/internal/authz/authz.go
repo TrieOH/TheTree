@@ -6,8 +6,8 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 
 	"github.com/TrieOH/ts/kit/database"
 
@@ -16,13 +16,11 @@ import (
 )
 
 type Service struct {
-	orgs          ports.OrganizationRepo
-	projects      ports.ProjectRepo
-	platformRoles ports.PlatformRolesRepo
+	db *sqlc.DB
 }
 
-func New(orgs ports.OrganizationRepo, projects ports.ProjectRepo, platformRoles ports.PlatformRolesRepo) *Service {
-	return &Service{orgs: orgs, projects: projects, platformRoles: platformRoles}
+func New(db *sqlc.DB) *Service {
+	return &Service{db: db}
 }
 
 // callerID resolves the authenticated actor from the context identity the
@@ -82,25 +80,25 @@ func (s *Service) CheckProject(ctx context.Context, projectID uuid.UUID, minRole
 		return err
 	}
 
-	project, err := s.projects.GetByID(ctx, projectID)
+	project, err := s.db.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
 
-	role, err := s.projects.GetRole(ctx, userID, projectID)
+	member, err := s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: userID, ProjectID: projectID})
 	if err == nil {
-		return libauthz.AtLeast(role, minRole)
+		return libauthz.AtLeast(member.Role, minRole)
 	}
 	if !errors.Is(err, database.ErrNotFound) {
 		return err
 	}
 
 	if project.OrganizationID != nil {
-		orgRole, oerr := s.orgs.GetRole(ctx, userID, *project.OrganizationID)
+		orgMember, oerr := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: *project.OrganizationID})
 		if oerr != nil {
 			return libauthz.DenyIfNotFound(oerr)
 		}
-		return libauthz.AtLeast(models.ProjectRole(orgRole), minRole)
+		return libauthz.AtLeast(models.ProjectRole(orgMember.Role), minRole)
 	}
 
 	return libauthz.DenyIfNotFound(err)
@@ -116,11 +114,11 @@ func (s *Service) CheckOrg(ctx context.Context, orgID uuid.UUID, minRole models.
 		return err
 	}
 
-	role, err := s.orgs.GetRole(ctx, userID, orgID)
+	member, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: orgID})
 	if err != nil {
 		return err
 	}
-	return libauthz.AtLeast(role, minRole)
+	return libauthz.AtLeast(member.Role, minRole)
 }
 
 // CheckPlatform gates a platform-scoped operation: the caller (resolved
@@ -132,7 +130,7 @@ func (s *Service) CheckPlatform(ctx context.Context, minRole models.PlatformRole
 		return err
 	}
 
-	role, err := s.platformRoles.GetRole(ctx, userID)
+	role, err := s.db.GetPlatformRoleByActor(ctx, userID)
 	if err != nil {
 		return libauthz.DenyIfNotFound(err)
 	}

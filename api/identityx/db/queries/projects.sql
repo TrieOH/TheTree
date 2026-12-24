@@ -1,4 +1,7 @@
+-- @not_found ErrProjectNotFound
+
 -- name: ListProjects :many
+-- @queue
 SELECT * FROM projects
 WHERE deleted_at IS NULL
   AND deactivated_at IS NULL;
@@ -61,6 +64,7 @@ VALUES (@project_id, @actor_id, @role, @metadata, NOW())
 ON CONFLICT (project_id, actor_id) DO UPDATE SET role = EXCLUDED.role;
 
 -- name: UpdateProjectMemberRole :one
+-- @returns models.ProjectMember
 UPDATE project_members pm
 SET role = @role
 FROM projects pr
@@ -100,6 +104,7 @@ WHERE pm.project_id = @project_id
   AND pm.actor_id = @actor_id;
 
 -- name: ListProjectMembers :many
+-- @returns models.ProjectMember
 SELECT pm.project_id,
        pm.actor_id,
        pm.role,
@@ -124,11 +129,19 @@ WHERE id = @id
 RETURNING *;
 
 -- name: SoftDeleteProject :exec
-UPDATE projects
-SET deleted_at = NOW()
-WHERE id = @id
-  AND deleted_at IS NULL
-  AND deactivated_at IS NULL;
+-- Nobody can join it anymore either.
+WITH project AS (
+    UPDATE projects
+    SET deleted_at = NOW()
+    WHERE id = @id::uuid
+      AND deleted_at IS NULL
+      AND deactivated_at IS NULL
+)
+UPDATE invitations i
+SET status       = 'revoked',
+    responded_at = NOW()
+WHERE i.project_id = @id::uuid
+  AND i.status = 'pending';
 
 -- name: DeactivatePersonalProjectsByOwner :exec
 UPDATE projects
@@ -152,14 +165,8 @@ WHERE owner_id = ANY(@actor_ids::uuid[])
   AND organization_id IS NULL
   AND deactivated_at IS NOT NULL;
 
--- name: RevokePendingProjectInvitations :exec
-UPDATE invitations
-SET status       = 'revoked',
-    responded_at = NOW()
-WHERE project_id = @project_id
-  AND status = 'pending';
-
 -- name: GetProjectServiceAccount :one
+-- @not_found ErrActorNotFound
 SELECT * FROM actors
 WHERE project_id = @project_id
   AND type = 'service';

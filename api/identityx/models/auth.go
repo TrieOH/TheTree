@@ -19,7 +19,7 @@ type IDXRegisterInput struct {
 	// current terms. Registration into a project whose terms exist is
 	// rejected without it (LGPD art. 8: consent must be express, not
 	// assumed); projects without terms (v0) ignore it.
-	AcceptedTos bool
+	AcceptedTos *bool
 	ProjectID   *uuid.UUID
 }
 
@@ -27,11 +27,6 @@ type IDXLoginInput struct {
 	Email     string `json:"email"`
 	Password  string `json:"password"`
 	ProjectID *uuid.UUID
-}
-
-type SetupInput struct {
-	Email    string
-	Password string
 }
 
 type VerifyEmailInput struct {

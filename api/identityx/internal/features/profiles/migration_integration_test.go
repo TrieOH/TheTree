@@ -9,14 +9,11 @@ import (
 	"testing"
 	"uuid"
 
-	"IdentityX/internal/authz"
 	"IdentityX/internal/features/profiles"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
-
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 // TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB pins the on-demand
@@ -33,20 +30,18 @@ import (
 // persisted as schema_version 2 and NOT outdated. The user does nothing;
 // only a missing required field falls through to admin resolution.
 func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	w := testseed.New(t)
 
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
-	ops := testOps(r.Profiles, r.ProfileSchemas, r.Actors, r.Projects)
+	ops, schemas := testOps(w)
 
 	// platform-scoped actor (project_id NULL), like a Univents member
 	email := new("jane@trieoh.com")
-	actor, err := q.RegisterActor(ctx, sqlc.RegisterActorParams{
+	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  nil,
 		AuthMethod: "password",
 		Email:      email,
-		Type:       string(models.HumanActorType),
+		Type:       models.HumanActorType,
 	})
 	if err != nil {
 		t.Fatalf("RegisterActor: %v", err)
@@ -54,7 +49,8 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 	actorID := actor.ID
 
 	// step 1 — schema is v1 (old shape, more fields)
-	v1, err := r.ProfileSchemas.Upsert(ctx, models.ProjectProfileSchema{
+	v1, err := schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: nil,
 		Schema:    json.RawMessage(schemaV1Full),
 		Active:    true,
@@ -65,7 +61,7 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 	t.Logf("step 1: schema v1 active (version=%d)", v1.Version)
 
 	// step 2 — user profile fully filled out per v1
-	upserted, err := ops.UpsertPlatformProfile(testIdentityFor(actorID), models.UpsertProfileInput{
+	upserted, err := ops.UpsertPlatformProfile(testIdentityFor(actorID), testseed.Caller(testIdentityFor(actorID)), models.UpsertProfileInput{
 		ActorID: actorID,
 		Profile: json.RawMessage(fullyFilledV1Profile),
 	})
@@ -76,7 +72,8 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 		upserted.SchemaVersion, upserted.Outdated)
 
 	// step 3 — schema updated to v2 (fewer fields)
-	v2, err := r.ProfileSchemas.Upsert(ctx, models.ProjectProfileSchema{
+	v2, err := schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: nil,
 		Schema:    json.RawMessage(schemaV2New),
 		Active:    true,
@@ -97,7 +94,7 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 	}
 
 	// raw persisted state, straight from the repo (no on-read migration)
-	raw, err := r.Profiles.Get(ctx, actorID)
+	raw, err := w.DB.GetActorProfile(ctx, &actorID)
 	if err != nil {
 		t.Fatalf("step 4 read back: %v", err)
 	}
@@ -133,19 +130,17 @@ func TestGetPlatformProfileAfterSchemaShrinksV1ToV2RealDB(t *testing.T) {
 // the profile keeps its version and is flagged outdated for admin
 // resolution instead of being stamped v2.
 func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	w := testseed.New(t)
 
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
-	ops := testOps(r.Profiles, r.ProfileSchemas, r.Actors, r.Projects)
+	ops, schemas := testOps(w)
 
 	email := new("jane@trieoh.com")
-	actor, err := q.RegisterActor(ctx, sqlc.RegisterActorParams{
+	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  nil,
 		AuthMethod: "password",
 		Email:      email,
-		Type:       string(models.HumanActorType),
+		Type:       models.HumanActorType,
 	})
 	if err != nil {
 		t.Fatalf("RegisterActor: %v", err)
@@ -153,7 +148,8 @@ func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
 	actorID := actor.ID
 
 	// v1 does not require display_name
-	_, err = r.ProfileSchemas.Upsert(ctx, models.ProjectProfileSchema{
+	_, err = schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: nil,
 		Schema:    json.RawMessage(`{"type":"object","properties":{"full_name":{"type":"string"}},"additionalProperties":false}`),
 		Active:    true,
@@ -162,7 +158,7 @@ func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
 		t.Fatalf("upsert schema v1: %v", err)
 	}
 	// user saved a profile without display_name
-	_, err = ops.UpsertPlatformProfile(testIdentityFor(actorID), models.UpsertProfileInput{
+	_, err = ops.UpsertPlatformProfile(testIdentityFor(actorID), testseed.Caller(testIdentityFor(actorID)), models.UpsertProfileInput{
 		ActorID: actorID,
 		Profile: json.RawMessage(`{"full_name":"Jane"}`),
 	})
@@ -170,7 +166,8 @@ func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
 		t.Fatalf("UpsertPlatformProfile: %v", err)
 	}
 	// v2 adds display_name as required
-	_, err = r.ProfileSchemas.Upsert(ctx, models.ProjectProfileSchema{
+	_, err = schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: nil,
 		Schema:    json.RawMessage(`{"type":"object","required":["display_name"],"properties":{"full_name":{"type":"string"},"display_name":{"type":"string"}},"additionalProperties":false}`),
 		Active:    true,
@@ -201,19 +198,17 @@ func TestGetPlatformProfileFlagsWhenV2AddsRequiredFieldRealDB(t *testing.T) {
 // the upsert writes it and the read returns it, independent of the profile
 // JSONB blob (which is untouched — no schema involvement).
 func TestUpsertProfilePfpUrlRoundTrips(t *testing.T) {
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	w := testseed.New(t)
 
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
-	ops := testOps(r.Profiles, r.ProfileSchemas, r.Actors, r.Projects)
+	ops, _ := testOps(w)
 
 	email := new("jane@trieoh.com")
-	actor, err := q.RegisterActor(ctx, sqlc.RegisterActorParams{
+	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		ProjectID:  nil,
 		AuthMethod: "password",
 		Email:      email,
-		Type:       string(models.HumanActorType),
+		Type:       models.HumanActorType,
 	})
 	if err != nil {
 		t.Fatalf("RegisterActor: %v", err)
@@ -221,7 +216,7 @@ func TestUpsertProfilePfpUrlRoundTrips(t *testing.T) {
 
 	pfp := "https://cdn.univents.com.br/jane/pfp.png"
 	handle := "jane"
-	upserted, err := ops.UpsertPlatformProfile(testIdentityFor(actor.ID), models.UpsertProfileInput{
+	upserted, err := ops.UpsertPlatformProfile(testIdentityFor(actor.ID), testseed.Caller(testIdentityFor(actor.ID)), models.UpsertProfileInput{
 		ActorID: actor.ID,
 		Handle:  &handle,
 		PfpURL:  &pfp,
@@ -270,13 +265,9 @@ func fixture(name string) string {
 	return strings.TrimSpace(string(b))
 }
 
-func testOps(profilesRepo ports.ProfileRepo, schemas ports.ProfileSchemaRepo, actors ports.ActorRepo, projects ports.ProjectRepo) *profiles.Operations {
-	return profiles.New(profiles.Deps{
-		Profiles: profilesRepo,
-		Schemas:  schemas,
-		Actors:   actors,
-		Authz:    authz.New(nil, projects, nil),
-	})
+func testOps(w *testseed.World) (*profiles.Operations, *profileschemas.Store) {
+	schemas := profileschemas.NewStore(w.DB)
+	return profiles.New(profiles.Deps{DB: w.DB, Schemas: schemas, Authz: w.Authz}), schemas
 }
 
 func testIdentityFor(actorID uuid.UUID) context.Context {

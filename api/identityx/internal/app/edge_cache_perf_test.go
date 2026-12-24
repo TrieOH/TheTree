@@ -15,24 +15,19 @@ import (
 
 	spec "IdentityX"
 	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/authz"
-	"IdentityX/internal/features/organizations"
-	"IdentityX/internal/features/platform_roles"
 	"IdentityX/internal/features/profile_schemas"
-	"IdentityX/internal/features/projects"
 	"IdentityX/internal/features/tos"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type idxEdgeEntry struct {
@@ -122,54 +117,30 @@ func splitCSVTags(raw string) []string {
 	return out
 }
 
-type idxSQLCounter struct{ count atomic.Int64 }
-
-func (c *idxSQLCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	c.count.Add(1)
-	return ctx
-}
-func (c *idxSQLCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
 type noopTosNotifier struct{}
 
 func (noopTosNotifier) NotifyUpdate(context.Context, *models.Project, *models.TermsOfService) error {
 	return nil
 }
 
-func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool.Pool) (*idxEdgeProxy, uuid.UUID, uuid.UUID) {
+func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, w *testseed.World) (*idxEdgeProxy, uuid.UUID, uuid.UUID) {
 	tb.Helper()
-	q := sqlc.New(pool)
-	orgsRepo := organizations.NewRepo(q)
-	projectsRepo := projects.NewRepo(q)
-	platformRolesRepo := platform_roles.NewRepo(q)
-	schemasRepo := profile_schemas.NewRepo(q)
-	tosRepo := tos.NewRepo(q)
-	az := authz.New(orgsRepo, projectsRepo, platformRolesRepo)
-
-	ownerID := uuid.New()
-	_, err := pool.Exec(ctx, `
-		INSERT INTO actors (id, project_id, type, email, password_hash, verified_at)
-		VALUES ($1, NULL, 'human', 'owner@perf.test', 'hash', NOW())
-	`, ownerID)
-	if err != nil {
-		tb.Fatalf("seed actor: %v", err)
-	}
-	_, err = pool.Exec(ctx, `INSERT INTO platform_roles (actor_id, role) VALUES ($1, 'admin')`, ownerID)
-	if err != nil {
-		tb.Fatalf("seed platform role: %v", err)
-	}
-	project, err := projectsRepo.Create(ctx, models.Project{
-		OwnerID:     ownerID,
+	db, schemas := w.DB, profileschemas.NewStore(w.DB)
+	owner := w.Actor("owner@perf.test", testseed.Verified, testseed.WithHash("hash"))
+	w.PlatformRole(owner, models.PlatformRoleAdmin)
+	ownerID := owner.ID
+	project, err := db.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID:     new(ownerID),
 		Name:        "Perf Project",
-		BrandSlug:   "perfproj",
 		Domain:      new("perf.example.com"),
 		DomainToken: new("tok"),
+		BrandSlug:   "perfproj",
 		Metadata:    json.RawMessage(`{}`),
 	})
 	if err != nil {
 		tb.Fatalf("seed project: %v", err)
 	}
-	err = projectsRepo.AddMember(ctx, models.ProjectMember{
+	err = db.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
 		ProjectID: project.ID,
 		ActorID:   ownerID,
 		Role:      models.ProjectRoleOwner,
@@ -178,7 +149,8 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 	if err != nil {
 		tb.Fatalf("seed project member: %v", err)
 	}
-	_, err = schemasRepo.Upsert(ctx, models.ProjectProfileSchema{
+	_, err = schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: nil,
 		Schema:    json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}}}`),
 		Active:    true,
@@ -186,7 +158,8 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 	if err != nil {
 		tb.Fatalf("seed platform schema: %v", err)
 	}
-	_, err = schemasRepo.Upsert(ctx, models.ProjectProfileSchema{
+	_, err = schemas.Upsert(ctx, sqlc.UpsertProfileSchemaParams{
+		Scope:     models.ProfileSchemaScopeActor,
 		ProjectID: &project.ID,
 		Schema:    json.RawMessage(`{"type":"object","properties":{"bio":{"type":"string"}}}`),
 		Active:    true,
@@ -194,7 +167,7 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 	if err != nil {
 		tb.Fatalf("seed project schema: %v", err)
 	}
-	_, err = tosRepo.Create(ctx, models.TermsOfService{
+	_, err = db.InsertTos(ctx, sqlc.InsertTosParams{
 		ProjectID:   project.ID,
 		Version:     1,
 		Content:     "Terms v1",
@@ -205,8 +178,8 @@ func setupIdentityXEdgeFixture(ctx context.Context, tb testing.TB, pool *pgxpool
 	}
 
 	srv := serverFrom(operations{
-		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemasRepo, Projects: projectsRepo, Authz: az}),
-		tos:            tos.New(tos.Deps{Tos: tosRepo, Projects: projectsRepo, Authz: az, Notifier: noopTosNotifier{}}),
+		profileSchemas: profile_schemas.New(profile_schemas.Deps{Schemas: schemas, Authz: w.Authz}),
+		tos:            tos.New(tos.Deps{DB: db, Authz: w.Authz, Notifier: noopTosNotifier{}}),
 	})
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
@@ -252,18 +225,14 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 		t.Skip("skipping real DB edge cache perf test in -short mode")
 	}
 
-	basePool := testdb.Postgres(t, "../../db/migrations")
-	sqlCounter := &idxSQLCounter{}
-	cfg := basePool.Config().Copy()
-	cfg.ConnConfig.Tracer = sqlCounter
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("pgxpool: %v", err)
-	}
-	defer pool.Close()
+	var queries atomic.Int64
+	w := testseed.New(t).Hook(func(string) error {
+		queries.Add(1)
+		return nil
+	})
 
 	ctx := context.Background()
-	proxy, ownerID, projectID := setupIdentityXEdgeFixture(ctx, t, pool)
+	proxy, ownerID, projectID := setupIdentityXEdgeFixture(ctx, t, w)
 
 	paths := []struct {
 		name string
@@ -280,7 +249,7 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 	for _, ep := range paths {
 		proxy.originHits.Store(0)
 		proxy.edgeHits.Store(0)
-		sqlCounter.count.Store(0)
+		queries.Store(0)
 		durs := make([]time.Duration, n)
 		for i := range n {
 			req := httptest.NewRequestWithContext(ctx, http.MethodGet, ep.path, nil)
@@ -293,7 +262,7 @@ func TestMeasureIdentityXEdgeCachePerf(t *testing.T) {
 		}
 		oHits := proxy.originHits.Load()
 		eHits := proxy.edgeHits.Load()
-		sHits := sqlCounter.count.Load()
+		sHits := queries.Load()
 		if oHits != 1 || eHits != n-1 {
 			t.Fatalf("%s expected 1 origin hit and %d edge hits, got origin=%d edge=%d", ep.name, n-1, oHits, eHits)
 		}

@@ -236,7 +236,7 @@ paths:
         a valid bearer token.
       security:
         - bearerAuth: []
-      x-problems: [invalid-access-token, not-found, already-blacklisted, validation]
+      x-problems: [invalid-access-token, already-blacklisted, validation]
       responses:
         '204':
           description: Logged out successfully

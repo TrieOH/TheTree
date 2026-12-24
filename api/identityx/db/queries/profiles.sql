@@ -1,9 +1,13 @@
+-- @not_found ErrProfileNotFound
+
 -- name: GetActorProfile :one
+-- @returns models.ActorProfile
 SELECT *
 FROM profiles
 WHERE actor_id = @actor_id;
 
 -- name: GetVisiblePlatformProfile :one
+-- @returns models.ActorProfile
 SELECT p.*
 FROM profiles p
 JOIN actors a ON a.id = p.actor_id
@@ -77,6 +81,7 @@ WHERE p.actor_id = @actor_id
   );
 
 -- name: GetVisibleProjectProfile :one
+-- @returns models.ActorProfile
 SELECT p.*
 FROM profiles p
 JOIN actors a ON a.id = p.actor_id
@@ -121,6 +126,7 @@ WHERE p.actor_id = @actor_id
   );
 
 -- name: GetProjectActorProfilesByIDs :many
+-- @returns models.ActorProfile
 SELECT p.*
 FROM profiles p
 JOIN actors a ON a.id = p.actor_id
@@ -165,6 +171,7 @@ WHERE a.project_id = @project_id
   );
 
 -- name: GetPlatformActorProfilesByIDs :many
+-- @returns models.ActorProfile
 SELECT p.*
 FROM profiles p
 JOIN actors a ON a.id = p.actor_id
@@ -238,6 +245,7 @@ WHERE a.project_id IS NULL
   );
 
 -- name: GetProfileByHandle :one
+-- @returns models.HandleProfile
 SELECT
     p.id,
     p.actor_id,
@@ -420,6 +428,7 @@ SELECT EXISTS (
 ) AS exists;
 
 -- name: UpsertActorProfile :one
+-- @returns models.ActorProfile
 INSERT INTO profiles (actor_id, profile, schema_version, outdated, handle, pfp_url, visibility, updated_at)
 VALUES (
     @actor_id,
@@ -445,6 +454,7 @@ ON CONFLICT (actor_id) WHERE actor_id IS NOT NULL DO UPDATE SET
 RETURNING *;
 
 -- name: SetActorProfileMigrationState :one
+-- @returns models.ActorProfile
 UPDATE profiles
 SET schema_version = @schema_version,
     outdated       = @outdated,
@@ -453,6 +463,7 @@ WHERE actor_id = @actor_id
 RETURNING *;
 
 -- name: ListOutdatedProfiles :many
+-- @returns models.ActorProfile
 -- Outdated profiles for the scope; @project_id NULL means the platform
 -- scope (actors with no project).
 SELECT p.*
@@ -461,17 +472,14 @@ JOIN actors a ON a.id = p.actor_id
 WHERE p.outdated = true AND a.project_id IS NOT DISTINCT FROM @project_id
 ORDER BY p.updated_at DESC;
 
--- name: CreateOrganizationProfile :one
-INSERT INTO profiles (organization_id, handle, pfp_url, visibility, profile, schema_version, outdated)
-VALUES (@organization_id, @handle, @pfp_url, @visibility, '{}'::jsonb, 1, false)
-RETURNING *;
-
 -- name: GetOrganizationProfile :one
+-- @returns models.OrganizationProfile
 SELECT *
 FROM profiles
 WHERE organization_id = @organization_id;
 
 -- name: UpdateOrganizationProfile :one
+-- @returns models.OrganizationProfile
 UPDATE profiles
 SET profile        = @profile,
     schema_version = @schema_version,
@@ -482,6 +490,7 @@ WHERE organization_id = @organization_id
 RETURNING *;
 
 -- name: SetOrganizationProfileMigrationState :one
+-- @returns models.OrganizationProfile
 UPDATE profiles
 SET schema_version = @schema_version,
     outdated       = @outdated,
@@ -489,15 +498,9 @@ SET schema_version = @schema_version,
 WHERE organization_id = @organization_id
 RETURNING *;
 
--- name: ListOrgProfilesBehindVersion :many
-SELECT p.*
-FROM profiles p
-INNER JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
-WHERE p.organization_id IS NOT NULL
-  AND p.schema_version < @schema_version
-ORDER BY p.updated_at ASC;
-
 -- name: ListOrgProfilesBehindActive :many
+-- @returns models.OrganizationProfile
+-- @queue
 -- ListOrgProfilesBehindVersion against the organization schema's own version,
 -- so startup can ask for it in the batch that writes that schema.
 SELECT p.*
@@ -517,6 +520,8 @@ WHERE scope = @scope
   AND project_id IS NOT DISTINCT FROM @project_id;
 
 -- name: UpsertProfileSchema :one
+-- @returns models.ProjectProfileSchema
+-- @queue
 -- Idempotent, versioned upsert: setting the same schema again keeps the
 -- current version; a changed schema bumps the version and appends a row to
 -- profile_schema_versions (history). Runs as a single statement, so the

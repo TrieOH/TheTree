@@ -1,4 +1,7 @@
--- name: AppendBlacklistEntry :one
+-- @not_found ErrBlacklistEntryNotFound
+
+-- name: AppendBlacklistEntry :execrows
+-- No row is affected when the entry is already there.
 INSERT INTO blacklist_entries (created_by_actor_id, project_id, type, target, reason, metadata, expires_at)
 VALUES (
    @created_by_actor_id,
@@ -9,8 +12,7 @@ VALUES (
    @metadata,
    @expires_at
 )
-ON CONFLICT DO NOTHING
-RETURNING *;
+ON CONFLICT DO NOTHING;
 
 -- name: PutBlacklistEntry :exec
 -- Adds the entry, or restarts it when it is already there: created_at moves

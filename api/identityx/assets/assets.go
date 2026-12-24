@@ -1,68 +1,25 @@
 // Package assets embeds the built-in email templates into the binary.
-// They are the default templates: projects may override them per kind via
-// the email_templates table, and the override (or the default) is rendered
-// at send time.
 package assets
 
 import (
-	_ "embed"
-	"html/template"
+	"embed"
+
+	"github.com/TrieOH/ts/kit/email"
 )
 
-var (
-	//go:embed emails/verify.html
-	verifyEmailHTML string
+//go:embed emails/*.html
+var files embed.FS
 
-	//go:embed emails/reset.html
-	resetEmailHTML string
+// Emails renders the emails only IdentityX writes. A broken template fails
+// the boot, not the first send.
+var Emails = email.NewRenderer(files, "emails/*.html")
 
-	//go:embed emails/tos.html
-	tosEmailHTML string
-
-	//go:embed emails/org_invite.html
-	orgInviteEmailHTML string
-
-	//go:embed emails/project_invite.html
-	projectInviteEmailHTML string
-
-	//go:embed emails/email_change_old.html
-	emailChangeOldHTML string
-
-	//go:embed emails/email_change_new.html
-	emailChangeNewHTML string
-)
-
-// Defaults are validated at init: a broken embedded template fails boot,
-// not the first send.
-func init() {
-	for _, src := range []string{
-		verifyEmailHTML, resetEmailHTML, tosEmailHTML,
-		orgInviteEmailHTML, projectInviteEmailHTML,
-		emailChangeOldHTML, emailChangeNewHTML,
-	} {
-		template.Must(template.New("default").Parse(src))
+// EmailSource is a built-in template as it is written, for the kinds a project
+// may override: its override, or this, is rendered at send time.
+func EmailSource(name string) string {
+	src, err := files.ReadFile("emails/" + name)
+	if err != nil {
+		panic(err) // the name is one of ours
 	}
+	return string(src)
 }
-
-// VerifyEmailBody returns the built-in verify-email template source.
-func VerifyEmailBody() string { return verifyEmailHTML }
-
-// ResetEmailBody returns the built-in reset-email template source.
-func ResetEmailBody() string { return resetEmailHTML }
-
-// TosEmailBody returns the built-in ToS-change notification template source.
-func TosEmailBody() string { return tosEmailHTML }
-
-// OrgInviteEmailBody returns the built-in organization invitation template source.
-func OrgInviteEmailBody() string { return orgInviteEmailHTML }
-
-// ProjectInviteEmailBody returns the built-in project invitation template source.
-func ProjectInviteEmailBody() string { return projectInviteEmailHTML }
-
-// EmailChangeOldBody returns the built-in template sent to the actor's current
-// email address during a dual-confirmation email change.
-func EmailChangeOldBody() string { return emailChangeOldHTML }
-
-// EmailChangeNewBody returns the built-in template sent to the actor's new
-// email address during a dual-confirmation email change.
-func EmailChangeNewBody() string { return emailChangeNewHTML }

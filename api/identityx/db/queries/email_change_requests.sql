@@ -1,3 +1,5 @@
+-- @not_found ErrInvalidEmailChangeToken
+
 -- name: DeleteActiveEmailChangeRequestByActor :exec
 DELETE FROM email_change_requests
 WHERE actor_id = @actor_id

@@ -47,9 +47,9 @@ type OrganizationMember struct {
 	Role           OrganizationRole `json:"role"`
 	Metadata       *json.RawMessage `json:"metadata"`
 	JoinedAt       time.Time        `json:"joined_at"`
-	Email          *string          `json:"email"`
-	Handle         *string          `json:"handle"`
-	PfpURL         *string          `json:"pfp_url"`
+	Email          *string          `db:",optional"         json:"email"`
+	Handle         *string          `db:",optional"         json:"handle"`
+	PfpURL         *string          `db:",optional"         json:"pfp_url"`
 }
 
 type CreateOrganizationInput struct {

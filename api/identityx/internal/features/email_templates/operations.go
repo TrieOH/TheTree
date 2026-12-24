@@ -4,8 +4,8 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/emails"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"context"
 	"errors"
 	"uuid"
@@ -14,91 +14,69 @@ import (
 )
 
 type Deps struct {
-	Templates ports.EmailTemplateRepo
-	Authz     *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) authorizeAdmin(ctx context.Context, projectID uuid.UUID) error {
-	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+// authorize lets a project's admins at the template of one kind.
+func (o *Operations) authorize(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) error {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	if err != nil {
+		return err
+	}
+	if !kind.Valid() {
+		return errs.ErrInvalidTemplateKind
+	}
+	return nil
 }
 
-func invalidKindErr() error {
-	return errs.ErrInvalidTemplateKind
+// effective is what a kind's emails use: the project's override, or the
+// built-in default when it's nil.
+func effective(kind models.EmailTemplateKind, override *models.EmailTemplate) models.EffectiveEmailTemplate {
+	if override != nil {
+		return models.EffectiveEmailTemplate{Kind: kind, Subject: override.Subject, Body: override.Body, Source: emails.SourceOverride}
+	}
+	def := emails.Default(kind)
+	return models.EffectiveEmailTemplate{Kind: kind, Subject: def.Subject, Body: def.Body, Source: emails.SourceDefault}
 }
 
-// GetEmailTemplate returns the effective template for a kind: the project's override
-// when present, otherwise the baked-in default.
+// GetEmailTemplate returns the effective template for a kind.
 func (o *Operations) GetEmailTemplate(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) (*models.EffectiveEmailTemplate, error) {
-	err := o.authorizeAdmin(ctx, projectID)
+	err := o.authorize(ctx, projectID, kind)
 	if err != nil {
 		return nil, err
 	}
-	if !kind.Valid() {
-		return nil, invalidKindErr()
-	}
-
-	override, err := o.Templates.GetByProjectAndKind(ctx, projectID, kind)
+	override, err := o.DB.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: projectID, Kind: kind})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
-	if err == nil {
-		return &models.EffectiveEmailTemplate{
-			Kind:    kind,
-			Subject: override.Subject,
-			Body:    override.Body,
-			Source:  emails.SourceOverride,
-		}, nil
-	}
-
-	def := emails.Default(kind)
-	return &models.EffectiveEmailTemplate{
-		Kind:    kind,
-		Subject: def.Subject,
-		Body:    def.Body,
-		Source:  emails.SourceDefault,
-	}, nil
+	return new(effective(kind, override)), nil
 }
 
-// ListEmailTemplates returns the effective templates for all kinds — the
-// project's override when present, otherwise the baked-in default — each
+// ListEmailTemplates returns the effective templates for all kinds, each
 // tagged with its source.
 func (o *Operations) ListEmailTemplates(ctx context.Context, projectID uuid.UUID) ([]models.EffectiveEmailTemplate, error) {
-	err := o.authorizeAdmin(ctx, projectID)
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	overrides, err := o.Templates.ListByProject(ctx, projectID)
+	overrides, err := o.DB.ListEmailTemplatesByProject(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	byKind := make(map[models.EmailTemplateKind]models.EmailTemplate, len(overrides))
-	for _, t := range overrides {
-		byKind[t.Kind] = t
+	byKind := make(map[models.EmailTemplateKind]*models.EmailTemplate, len(overrides))
+	for i := range overrides {
+		byKind[overrides[i].Kind] = &overrides[i]
 	}
 
 	out := make([]models.EffectiveEmailTemplate, 0, len(models.AllEmailTemplateKinds))
 	for _, kind := range models.AllEmailTemplateKinds {
-		if override, ok := byKind[kind]; ok {
-			out = append(out, models.EffectiveEmailTemplate{
-				Kind:    kind,
-				Subject: override.Subject,
-				Body:    override.Body,
-				Source:  emails.SourceOverride,
-			})
-			continue
-		}
-		def := emails.Default(kind)
-		out = append(out, models.EffectiveEmailTemplate{
-			Kind:    kind,
-			Subject: def.Subject,
-			Body:    def.Body,
-			Source:  emails.SourceDefault,
-		})
+		out = append(out, effective(kind, byKind[kind]))
 	}
 	return out, nil
 }
@@ -106,57 +84,30 @@ func (o *Operations) ListEmailTemplates(ctx context.Context, projectID uuid.UUID
 // PutEmailTemplate saves a project's override for a kind after enforcing
 // emails.Validate (must render; verify/reset bodies must include {{.ActionURL}}).
 func (o *Operations) PutEmailTemplate(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind, subject, body string) (*models.EffectiveEmailTemplate, error) {
-	err := o.authorizeAdmin(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	if !kind.Valid() {
-		return nil, invalidKindErr()
-	}
-
-	candidate := emails.Template{
-		Kind:    kind,
-		Subject: subject,
-		Body:    body,
-		Source:  emails.SourceOverride,
-	}
-	err = emails.Validate(candidate)
+	err := o.authorize(ctx, projectID, kind)
 	if err != nil {
 		return nil, err
 	}
 
-	saved, err := o.Templates.Upsert(ctx, models.EmailTemplate{
-		ProjectID: projectID,
-		Kind:      kind,
-		Subject:   subject,
-		Body:      body,
-	})
+	err = emails.Validate(emails.Template{Kind: kind, Subject: subject, Body: body, Source: emails.SourceOverride})
 	if err != nil {
 		return nil, err
 	}
-	return &models.EffectiveEmailTemplate{
-		Kind:    kind,
-		Subject: saved.Subject,
-		Body:    saved.Body,
-		Source:  emails.SourceOverride,
-	}, nil
+
+	saved, err := o.DB.UpsertEmailTemplate(ctx, sqlc.UpsertEmailTemplateParams{ProjectID: projectID, Kind: kind, Subject: subject, Body: body})
+	if err != nil {
+		return nil, err
+	}
+	return new(effective(kind, saved)), nil
 }
 
 // DeleteEmailTemplate removes the project's override for a kind, restoring the default.
 // Deleting a kind that has no override is a no-op (it was already the
 // default).
 func (o *Operations) DeleteEmailTemplate(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) error {
-	err := o.authorizeAdmin(ctx, projectID)
+	err := o.authorize(ctx, projectID, kind)
 	if err != nil {
 		return err
 	}
-	if !kind.Valid() {
-		return invalidKindErr()
-	}
-
-	err = o.Templates.Delete(ctx, projectID, kind)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return err
-	}
-	return nil
+	return o.DB.DeleteEmailTemplate(ctx, sqlc.DeleteEmailTemplateParams{ProjectID: projectID, Kind: kind})
 }

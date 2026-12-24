@@ -53,21 +53,3 @@ type UserTokensOutput struct {
 	// before using other authenticated routes.
 	HasPassword bool `json:"has_password"`
 }
-
-type UserTokensResponse struct {
-	AccessTokenString  string    `json:"access_token_string"`
-	RefreshTokenString string    `json:"refresh_token_string"`
-	AccessExpiresAt    time.Time `json:"access_expires_at"`
-	RefreshExpiresAt   time.Time `json:"refresh_expires_at"`
-	Domain             string    `json:"domain"`
-}
-
-func (r *UserTokensOutput) ToResponse() UserTokensResponse {
-	return UserTokensResponse{
-		AccessTokenString:  r.AccessToken,
-		RefreshTokenString: r.RefreshToken,
-		AccessExpiresAt:    r.AccessExpiresAt,
-		RefreshExpiresAt:   r.RefreshExpiresAt,
-		Domain:             r.Domain,
-	}
-}

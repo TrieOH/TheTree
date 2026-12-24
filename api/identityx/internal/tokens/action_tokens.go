@@ -8,8 +8,8 @@ import (
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -36,18 +36,18 @@ func WithActionTokenClock(now func() time.Time) ActionTokenOption {
 // + persist anti-replay record), redeeming (purpose scope + consume), and
 // sweeping expired records.
 type ActionTokenManager struct {
-	actionTokens ports.ActionTokenRepo
-	hmacSecret   []byte
-	cfg          ActionTokenConfig
-	now          func() time.Time
+	db         *sqlc.DB
+	hmacSecret []byte
+	cfg        ActionTokenConfig
+	now        func() time.Time
 }
 
-func NewActionTokenManager(actionTokens ports.ActionTokenRepo, hmacSecret []byte, cfg ActionTokenConfig, opts ...ActionTokenOption) *ActionTokenManager {
+func NewActionTokenManager(db *sqlc.DB, hmacSecret []byte, cfg ActionTokenConfig, opts ...ActionTokenOption) *ActionTokenManager {
 	m := &ActionTokenManager{
-		actionTokens: actionTokens,
-		hmacSecret:   hmacSecret,
-		cfg:          cfg,
-		now:          time.Now,
+		db:         db,
+		hmacSecret: hmacSecret,
+		cfg:        cfg,
+		now:        time.Now,
 	}
 	for _, o := range opts {
 		o(m)
@@ -84,12 +84,7 @@ func (m *ActionTokenManager) Mint(ctx context.Context, purpose models.ActionToke
 		return "", 0, err
 	}
 
-	_, err = m.actionTokens.Insert(ctx, models.ActionToken{
-		JTI:       jti,
-		Purpose:   purpose,
-		ActorID:   actorID,
-		ExpiresAt: expiresAt,
-	})
+	_, err = m.db.InsertActionToken(ctx, sqlc.InsertActionTokenParams{Jti: jti, Purpose: purpose, ActorID: actorID, ExpiresAt: expiresAt})
 	if err != nil {
 		return "", 0, err
 	}
@@ -125,7 +120,7 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 		return uuid.Nil(), errs.ErrActionTokenInvalid
 	}
 
-	record, err := m.actionTokens.GetByJTI(ctx, jti)
+	record, err := m.db.GetActionTokenByJTI(ctx, jti)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			return uuid.Nil(), errs.ErrActionTokenInvalid
@@ -138,7 +133,7 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 	if m.now().After(record.ExpiresAt) {
 		return actorID, errs.ErrActionTokenExpired
 	}
-	_, err = m.actionTokens.Consume(ctx, jti)
+	_, err = m.db.ConsumeActionToken(ctx, jti)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			// consumed concurrently; the token is dead either way.
@@ -154,7 +149,7 @@ func (m *ActionTokenManager) Redeem(ctx context.Context, purpose models.ActionTo
 func (m *ActionTokenManager) DeleteExpired(ctx context.Context) error {
 	ctx, span := telemetry.StartSpan(ctx, "tokens.ActionTokenDeleteExpired")
 	defer span.End()
-	return m.actionTokens.DeleteExpired(ctx)
+	return m.db.DeleteExpiredActionTokens(ctx)
 }
 
 func (m *ActionTokenManager) ttlFor(purpose models.ActionTokenPurpose) (time.Duration, error) {

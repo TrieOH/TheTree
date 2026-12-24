@@ -2,23 +2,22 @@ package projects
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
-	"time"
-	"uuid"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
 	"IdentityX/internal/domains"
+	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-	"IdentityX/ports"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
+
+const testDomain = "payssage.trieoh.com"
 
 // txt is what the DNS answers for the domain's challenge record.
 type txt struct {
@@ -26,35 +25,44 @@ type txt struct {
 	err    error
 }
 
-func resolver(ctrl *matchers.MockController, domain string, answer txt) domains.Resolver {
-	dns := mock.Mock[domains.Resolver](ctrl)
-	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(domain)))).ThenReturn(answer.values, answer.err)
-	return dns
+// newDomainOps seeds a project with an unverified domain that the caller
+// holds role on.
+func newDomainOps(t *testing.T, role models.ProjectRole, answer txt) (*Operations, *testseed.World, context.Context, *models.Project) {
+	t.Helper()
+	w := testseed.New(t)
+	project := withDomain(t, w, "payssage", "mine")
+	caller := w.Actor("caller@trieoh.com")
+	w.ProjectMember(project, caller, role)
+
+	dns := mock.Mock[domains.Resolver](mock.NewMockController(t))
+	_ = mock.When(dns.LookupTXT(mock.AnyContext(), mock.Equal(domains.RecordName(testDomain)))).ThenReturn(answer.values, answer.err)
+	return New(Deps{DB: w.DB, Authz: w.Authz, Tx: w.Tx, DNS: dns}), w, testseed.As(caller), project
 }
 
-// newDomainOps wires a project with an unverified domain that the caller
-// holds role on.
-func newDomainOps(t *testing.T, role models.ProjectRole, dns txt) (*Operations, ports.ProjectDomainRepo, context.Context, *models.Project) {
+// withDomain is a project that says testDomain is its own.
+func withDomain(t *testing.T, w *testseed.World, slug, token string) *models.Project {
 	t.Helper()
-	ctrl := mock.NewMockController(t)
-	caller := uuid.New()
-	project := &models.Project{ID: uuid.New(), Domain: new("payssage.trieoh.com"), DomainToken: new("mine")}
-	projects := mock.Mock[ports.ProjectRepo](ctrl)
-	mock.When(projects.GetRole(mock.AnyContext(), mock.Equal(caller), mock.Equal(project.ID))).ThenReturn(role, nil)
-	mock.When(projects.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
-	domainRepo := mock.Mock[ports.ProjectDomainRepo](ctrl)
-	mock.When(domainRepo.GetByID(mock.AnyContext(), mock.Equal(project.ID))).ThenReturn(project, nil)
-	ops := New(Deps{
-		Projects: projects,
-		Domains:  domainRepo,
-		Authz:    authz.New(mock.Mock[ports.OrganizationRepo](ctrl), projects, mock.Mock[ports.PlatformRolesRepo](ctrl)),
-		Tx:       database.NoTx{},
-		DNS:      resolver(ctrl, *project.Domain, dns),
+	owner := w.Actor(slug + "-owner@trieoh.com")
+	project, err := w.DB.CreateProject(context.Background(), sqlc.CreateProjectParams{
+		OwnerID: &owner.ID, BrandSlug: slug, Name: slug, Metadata: json.RawMessage(`{}`),
+		Domain: new(testDomain), DomainToken: &token,
 	})
-	ctx := models.WithIdentity(context.Background(), &models.Identity{
-		Sub: models.Subject{ID: caller, Type: models.HumanActorType},
-	})
-	return ops, domainRepo, ctx, project
+	if err != nil {
+		t.Fatalf("create project %s: %v", slug, err)
+	}
+	return project
+}
+
+// holder is another project, whose claim to testDomain was verified.
+func holder(t *testing.T, w *testseed.World) *models.Project {
+	t.Helper()
+	project := withDomain(t, w, "holder", "theirs")
+	w.Exec(`UPDATE projects SET domain_verified_at = NOW() WHERE id = $1`, project.ID)
+	return project
+}
+
+func verified(w *testseed.World, project *models.Project) bool {
+	return testseed.Read[bool](w, `SELECT domain_verified_at IS NOT NULL FROM projects WHERE id = $1`, project.ID)
 }
 
 func TestVerifyDomainNeedsAdmin(t *testing.T) {
@@ -82,52 +90,50 @@ func TestVerifyDomainLookupFailure(t *testing.T) {
 }
 
 func TestVerifyDomainUnheld(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
-	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Equal("payssage.trieoh.com"))).
-		ThenReturn(nil, errs.ErrProjectNotFound)
-	now := new(time.Now())
-	mock.When(projects.MarkDomainVerified(mock.AnyContext(), mock.Equal(project.ID), mock.Equal("payssage.trieoh.com"), mock.Any[time.Time]())).
-		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: now}, nil)
+	ops, w, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
 
 	got, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if err != nil || got.DomainVerifiedAt == nil {
 		t.Fatalf("got %v, %v; want verified", got, err)
 	}
+	if !verified(w, project) {
+		t.Fatal("the domain isn't stored as verified")
+	}
 }
 
 func TestVerifyDomainHeldWhileHolderRecordStays(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine", "idx-verify=theirs"}})
-	holder := &models.Project{ID: uuid.New(), DomainToken: new("theirs")}
-	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Any[string]())).ThenReturn(holder, nil)
+	ops, w, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine", "idx-verify=theirs"}})
+	held := holder(t, w)
 
 	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if !errors.Is(err, errs.ErrDomainTaken) {
 		t.Fatalf("err = %v; want domain taken", err)
 	}
-	_ = mock.Verify(projects, mock.Never()).UnverifyDomain(mock.AnyContext(), mock.Any[uuid.UUID]())
+	if !verified(w, held) || verified(w, project) {
+		t.Fatal("the domain changed hands while its holder still proves it")
+	}
 }
 
 func TestVerifyDomainTakesOverWhenHolderRecordGone(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
-	holder := &models.Project{ID: uuid.New(), DomainToken: new("theirs")}
-	mock.When(projects.GetVerifiedDomainHolder(mock.AnyContext(), mock.Any[string]())).ThenReturn(holder, nil)
-	mock.When(projects.UnverifyDomain(mock.AnyContext(), mock.Equal(holder.ID))).ThenReturn(nil)
-	now := new(time.Now())
-	mock.When(projects.MarkDomainVerified(mock.AnyContext(), mock.Equal(project.ID), mock.Any[string](), mock.Any[time.Time]())).
-		ThenReturn(&models.Project{ID: project.ID, DomainVerifiedAt: now}, nil)
+	ops, w, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{values: []string{"idx-verify=mine"}})
+	held := holder(t, w)
 
 	_, err := ops.VerifyProjectDomain(ctx, project.ID)
 	if err != nil {
 		t.Fatalf("VerifyDomain: %v", err)
 	}
-	_ = mock.Verify(projects, mock.Once()).UnverifyDomain(mock.AnyContext(), mock.Equal(holder.ID))
+	if verified(w, held) || !verified(w, project) {
+		t.Fatal("the domain didn't change hands")
+	}
 }
 
 func TestSetSameDomainKeepsToken(t *testing.T) {
-	ops, projects, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{})
+	ops, _, ctx, project := newDomainOps(t, models.ProjectRoleAdmin, txt{})
 	got, err := ops.SetProjectDomain(ctx, project.ID, "https://PAYSSAGE.trieoh.com/")
-	if err != nil || got != project {
-		t.Fatalf("got %v, %v; want the unchanged project", got, err)
+	if err != nil {
+		t.Fatalf("SetProjectDomain: %v", err)
 	}
-	_, _ = mock.Verify(projects, mock.Never()).SetDomain(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[*string](), mock.Any[*string]())
+	if got.ID != project.ID || got.DomainToken == nil || *got.DomainToken != "mine" {
+		t.Fatalf("got %+v; want the unchanged project", got)
+	}
 }

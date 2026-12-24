@@ -2,6 +2,7 @@ package profiles
 
 import (
 	"IdentityX/internal/cachetags"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 	"context"
 	_ "embed"
@@ -10,47 +11,18 @@ import (
 	"fmt"
 	"lib/jsonschema"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpcache"
 )
 
 //go:embed organization_profile.schema.json
-var embeddedOrgProfileSchema []byte
+var embeddedOrgProfileSchema json.RawMessage
 
-func EmbeddedOrganizationProfileSchema() json.RawMessage {
-	return json.RawMessage(embeddedOrgProfileSchema)
+// OrganizationSchema is the organization profile schema, as startup writes it.
+func OrganizationSchema() sqlc.UpsertProfileSchemaParams {
+	return sqlc.UpsertProfileSchemaParams{Scope: models.ProfileSchemaScopeOrganization, Schema: embeddedOrgProfileSchema, Active: true}
 }
 
-func OrganizationSchema() models.ProjectProfileSchema {
-	return organizationSchema(EmbeddedOrganizationProfileSchema())
-}
-
-func organizationSchema(raw json.RawMessage) models.ProjectProfileSchema {
-	return models.ProjectProfileSchema{Scope: models.ProfileSchemaScopeOrganization, Schema: raw, Active: true}
-}
-
-// SyncOrganizationSchema upserts the embedded organization profile schema on
-// startup (idempotently) and migrates any organization profiles whose
-// schema_version is behind the active schema version.
-func (o *Operations) SyncOrganizationSchema(ctx context.Context) error {
-	return o.SyncOrganizationSchemaWith(ctx, EmbeddedOrganizationProfileSchema())
-}
-
-// SyncOrganizationSchemaWith is the parameterized form of
-// SyncOrganizationSchema, allowing tests to exercise schema version bumps.
-func (o *Operations) SyncOrganizationSchemaWith(ctx context.Context, rawSchema json.RawMessage) error {
-	active, err := o.Schemas.Upsert(ctx, organizationSchema(rawSchema))
-	if err != nil {
-		return fmt.Errorf("upsert organization profile schema: %w", err)
-	}
-
-	behind, err := o.Profiles.ListOrgProfilesBehindVersion(ctx, active.Version)
-	if err != nil {
-		return fmt.Errorf("list organization profiles behind version %d: %w", active.Version, err)
-	}
-	return o.MigrateOrgProfiles(ctx, active, behind)
-}
-
+// MigrateOrgProfiles brings the profiles behind the active schema up to it.
 func (o *Operations) MigrateOrgProfiles(ctx context.Context, active *models.ProjectProfileSchema, behind []models.OrganizationProfile) error {
 	if len(behind) == 0 {
 		return nil
@@ -69,26 +41,12 @@ func (o *Operations) MigrateOrgProfiles(ctx context.Context, active *models.Proj
 	return nil
 }
 
-func (o *Operations) loadActiveOrgSchema(ctx context.Context) (*models.ProjectProfileSchema, error) {
-	s, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeOrganization, nil)
-	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, errNoActiveSchema
-		}
-		return nil, err
-	}
-	if !s.Active {
-		return nil, errNoActiveSchema
-	}
-	return s, nil
-}
-
 func (o *Operations) migrateOrgOnDemand(ctx context.Context, profile *models.OrganizationProfile) (*models.OrganizationProfile, error) {
-	schema, err := o.loadActiveOrgSchema(ctx)
+	schema, err := o.loadActiveSchema(ctx, models.ProfileSchemaScopeOrganization, nil)
+	if errors.Is(err, errNoActiveSchema) {
+		return profile, nil
+	}
 	if err != nil {
-		if errors.Is(err, errNoActiveSchema) {
-			return profile, nil
-		}
 		return nil, err
 	}
 	return o.migrateOrgProfile(ctx, profile, schema)
@@ -101,15 +59,19 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 
 	err := jsonschema.Validate(schema.Schema, profile.Profile)
 	if err == nil {
-		return o.Profiles.SetOrgMigrationState(ctx, profile.OrganizationID, schema.Version, false)
+		return o.DB.SetOrganizationProfileMigrationState(ctx, sqlc.SetOrganizationProfileMigrationStateParams{
+			OrganizationID: &profile.OrganizationID,
+			SchemaVersion:  schema.Version,
+			Outdated:       false,
+		})
 	}
 
 	pruned, perr := pruneToSchema(schema.Schema, profile.Profile)
 	if perr == nil {
 		verr := jsonschema.Validate(schema.Schema, pruned)
 		if verr == nil {
-			return o.Profiles.UpdateOrgProfile(ctx, models.OrganizationProfile{
-				OrganizationID: profile.OrganizationID,
+			return o.DB.UpdateOrganizationProfile(ctx, sqlc.UpdateOrganizationProfileParams{
+				OrganizationID: &profile.OrganizationID,
 				Profile:        pruned,
 				SchemaVersion:  schema.Version,
 				Outdated:       false,
@@ -120,5 +82,9 @@ func (o *Operations) migrateOrgProfile(ctx context.Context, profile *models.Orga
 	if profile.Outdated {
 		return profile, nil
 	}
-	return o.Profiles.SetOrgMigrationState(ctx, profile.OrganizationID, profile.SchemaVersion, true)
+	return o.DB.SetOrganizationProfileMigrationState(ctx, sqlc.SetOrganizationProfileMigrationStateParams{
+		OrganizationID: &profile.OrganizationID,
+		SchemaVersion:  profile.SchemaVersion,
+		Outdated:       true,
+	})
 }

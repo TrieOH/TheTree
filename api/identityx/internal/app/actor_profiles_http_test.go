@@ -12,23 +12,18 @@ import (
 
 	spec "IdentityX"
 	"IdentityX/internal/app/errmap"
-	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
-	"IdentityX/internal/features/actors"
-	"IdentityX/internal/features/organizations"
-	"IdentityX/internal/features/platform_roles"
-	"IdentityX/internal/features/profile_schemas"
 	"IdentityX/internal/features/profiles"
-	"IdentityX/internal/features/projects"
 	"IdentityX/internal/openapi"
 	"IdentityX/internal/problems"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/httpserver"
 	"github.com/TrieOH/ts/kit/openapispec"
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -47,72 +42,31 @@ type actorProfileHTTPFixture struct {
 	projService *models.Actor
 }
 
-func seedProfileHTTPActors(t *testing.T, q *sqlc.Queries) (*actorProfileHTTPFixture, *profiles.Operations, *authz.Service) {
+func seedProfileHTTPActors(t *testing.T, w *testseed.World) (*actorProfileHTTPFixture, *profiles.Operations) {
 	t.Helper()
-	ctx := context.Background()
+	ctx, db := context.Background(), w.DB
 
-	actorsRepo := actors.NewRepo(q)
-	orgsRepo := organizations.NewRepo(q)
-	projectsRepo := projects.NewRepo(q)
-	platformRolesRepo := platform_roles.NewRepo(q)
-	profilesRepo := profiles.NewRepo(q)
-	schemasRepo := profile_schemas.NewRepo(q)
-	authzSvc := authz.New(orgsRepo, projectsRepo, platformRolesRepo)
-
-	regPlat := func(email string) *models.Actor {
-		a, err := actorsRepo.Register(ctx, models.Actor{
-			AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType,
-		})
-		if err != nil {
-			t.Fatalf("register %s: %v", email, err)
-		}
-		return a
-	}
-	regProj := func(projectID uuid.UUID, typ models.ActorType, email *string) *models.Actor {
-		method := models.PasswordAuthMethod
-		if typ == models.ServiceActorType {
-			method = models.APIKeyAuthMethod
-		}
-		a, err := actorsRepo.Register(ctx, models.Actor{
-			ProjectID: &projectID, AuthMethod: method, Email: email, Type: typ,
-		})
-		if err != nil {
-			t.Fatalf("register project actor: %v", err)
-		}
-		return a
+	regProj := func(projectID uuid.UUID, email string) *models.Actor {
+		return w.Actor(email, testseed.InProject(projectID))
 	}
 
 	f := &actorProfileHTTPFixture{
-		platPriv: regPlat("priv-plat@trieoh.com"),
-		platPub:  regPlat("pub-plat@trieoh.com"),
-		orgPeer:  regPlat("org-peer@trieoh.com"),
-		projPeer: regPlat("proj-peer@trieoh.com"),
-		outsider: regPlat("outsider-plat@trieoh.com"),
+		platPriv: w.Actor("priv-plat@trieoh.com"),
+		platPub:  w.Actor("pub-plat@trieoh.com"),
+		orgPeer:  w.Actor("org-peer@trieoh.com"),
+		projPeer: w.Actor("proj-peer@trieoh.com"),
+		outsider: w.Actor("outsider-plat@trieoh.com"),
 	}
 
-	org, err := orgsRepo.Create(ctx, models.Organization{
-		OwnerID: f.platPriv.ID, Name: "HTTP Org", Slug: "http-org", Visibility: models.ProfileVisibilityPrivate,
-	})
-	if err != nil {
-		t.Fatalf("create org: %v", err)
-	}
-	_ = orgsRepo.AddMember(ctx, models.OrganizationMember{OrganizationID: org.ID, ActorID: f.platPriv.ID, Role: models.OrganizationRoleOwner})
-	_ = orgsRepo.AddMember(ctx, models.OrganizationMember{OrganizationID: org.ID, ActorID: f.orgPeer.ID, Role: models.OrganizationRoleMember})
+	org := w.Org(f.platPriv, "http-org")
+	w.OrgMember(org, f.orgPeer, models.OrganizationRoleMember)
+	f.proj = w.Project(f.platPriv, org, "httpproj")
+	w.ProjectMember(f.proj, f.projPeer, models.ProjectRoleMember)
 
-	proj, err := projectsRepo.Create(ctx, models.Project{
-		OrganizationID: &org.ID, OwnerID: f.platPriv.ID, Name: "HTTP Proj", BrandSlug: "httpproj", Metadata: json.RawMessage(`{}`),
-	})
-	if err != nil {
-		t.Fatalf("create project: %v", err)
-	}
-	f.proj = proj
-	_ = projectsRepo.AddMember(ctx, models.ProjectMember{ProjectID: proj.ID, ActorID: f.projPeer.ID, Role: models.ProjectRoleMember, Metadata: json.RawMessage(`{}`)})
-
-	e1, e2, e3 := new("p1@app.com"), new("p2@app.com"), new("p3@app.com")
-	f.projPriv = regProj(proj.ID, models.HumanActorType, e1)
-	f.projPub = regProj(proj.ID, models.HumanActorType, e2)
-	f.projOther = regProj(proj.ID, models.HumanActorType, e3)
-	f.projService = regProj(proj.ID, models.ServiceActorType, nil)
+	f.projPriv = regProj(f.proj.ID, "p1@app.com")
+	f.projPub = regProj(f.proj.ID, "p2@app.com")
+	f.projOther = regProj(f.proj.ID, "p3@app.com")
+	f.projService = w.Actor("svc@app.com", testseed.InProject(f.proj.ID), testseed.OfType(models.ServiceActorType))
 
 	seeds := []struct {
 		id     uuid.UUID
@@ -126,9 +80,8 @@ func seedProfileHTTPActors(t *testing.T, q *sqlc.Queries) (*actorProfileHTTPFixt
 		{f.projPub.ID, "http-proj-pub", models.ProfileVisibilityPublic, `{"bio":"proj-open"}`},
 	}
 	for _, s := range seeds {
-		h := new(s.handle)
-		_, err = profilesRepo.Upsert(ctx, models.ActorProfile{
-			ActorID: s.id, Handle: h, Visibility: s.vis, Profile: json.RawMessage(s.bio), SchemaVersion: 1,
+		_, err := db.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
+			ActorID: &s.id, Handle: &s.handle, Visibility: new(string(s.vis)), Profile: json.RawMessage(s.bio), SchemaVersion: 1,
 		})
 		if err != nil {
 			t.Fatalf("seed profile %s: %v", s.handle, err)
@@ -136,15 +89,15 @@ func seedProfileHTTPActors(t *testing.T, q *sqlc.Queries) (*actorProfileHTTPFixt
 	}
 
 	ops := profiles.New(profiles.Deps{
-		Profiles: profilesRepo, Schemas: schemasRepo, Actors: actorsRepo, Authz: authzSvc,
+		DB: db, Schemas: profileschemas.NewStore(db), Authz: w.Authz,
 	})
-	return f, ops, authzSvc
+	return f, ops
 }
 
 func newActorProfileHTTPFixture(t *testing.T) *actorProfileHTTPFixture {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../db/migrations")
-	f, profOps, authzSvc := seedProfileHTTPActors(t, sqlc.New(pool))
+	w := testseed.New(t)
+	f, profOps := seedProfileHTTPActors(t, w)
 
 	specOps, err := openapispec.Operations(spec.OpenAPISpec)
 	if err != nil {
@@ -184,13 +137,13 @@ func newActorProfileHTTPFixture(t *testing.T) *actorProfileHTTPFixture {
 			}), nil
 		},
 	}
-	chains, err := httpserver.Chains(specOps, authPrimitives(auths, authzSvc))
+	chains, err := httpserver.Chains(specOps, authPrimitives(auths, w.Authz))
 	if err != nil {
 		t.Fatalf("chains: %v", err)
 	}
-	err = attachOptionalAuth(chains, auths)
+	err = httpserver.AddGuards(chains, guards(completedSetup(), w.DB, auths)...)
 	if err != nil {
-		t.Fatalf("attachOptionalAuth: %v", err)
+		t.Fatalf("guards: %v", err)
 	}
 
 	r := chi.NewRouter()

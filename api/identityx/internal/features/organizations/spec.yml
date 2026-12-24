@@ -48,7 +48,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [not-found, org-slug-taken, handle-taken, actor-profile-exists, organization-profile-exists]
+      x-problems: [not-found, org-slug-taken, actor-profile-exists, organization-profile-exists]
       responses:
         '201':
           description: Organization created
@@ -96,7 +96,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateOrganizationRequest'
-      x-problems: [insufficient-role, not-found, org-slug-taken, handle-taken]
+      x-problems: [insufficient-role, not-found, org-slug-taken]
       responses:
         '200':
           description: Updated organization

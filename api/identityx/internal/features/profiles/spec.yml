@@ -179,7 +179,6 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/ProfileHandle'
-      x-problems: [not-found]
       responses:
         '200':
           description: Handle availability
@@ -234,7 +233,6 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      x-problems: [insufficient-role, not-found]
       responses:
         '200':
           description: Outdated platform actor profiles

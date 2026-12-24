@@ -7,6 +7,7 @@ import (
 	"testing"
 	"uuid"
 
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
 
 	"github.com/TrieOH/ts/kit/database"
@@ -33,18 +34,18 @@ func TestBindRegistrationJoinsTheTx(t *testing.T) {
 	register := func(email string, abort bool) (uuid.UUID, error) {
 		var actorID uuid.UUID
 		err := tx.WithinTx(ctx, func(ctx context.Context) error {
-			actor, err := f.repos.Actors.Register(ctx, models.Actor{
+			actor, err := f.repos.RegisterActor(ctx, sqlc.RegisterActorParams{
 				ProjectID:    &f.projectID,
 				AuthMethod:   models.PasswordAuthMethod,
+				PasswordHash: new("x"),
 				Email:        &email,
 				Type:         models.HumanActorType,
-				PasswordHash: new("x"),
 			})
 			if err != nil {
 				return err
 			}
 			actorID = actor.ID
-			err = f.ops.BindRegistration(ctx, actor.ID, f.projectID, v1)
+			err = f.ops.BindRegistration(ctx, actor.ID, v1)
 			if err != nil {
 				return err
 			}
@@ -65,7 +66,7 @@ func TestBindRegistrationJoinsTheTx(t *testing.T) {
 		t.Fatalf("aborted register must return its own error, got %v", err)
 	}
 
-	ledger, err := f.repos.Tos.ListAcceptances(ctx, f.projectID)
+	ledger, err := f.repos.ListTosAcceptances(ctx, f.projectID)
 	if err != nil {
 		t.Fatalf("list acceptances: %v", err)
 	}

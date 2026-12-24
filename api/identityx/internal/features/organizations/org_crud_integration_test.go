@@ -7,16 +7,15 @@ import (
 	"testing"
 
 	"IdentityX/errs"
-	"IdentityX/internal/authz"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
+	"IdentityX/internal/profileschemas"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 type orgCRUDFixture struct {
@@ -30,40 +29,35 @@ type orgCRUDFixture struct {
 
 func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	t.Helper()
-	pool := testdb.Postgres(t, "../../../db/migrations")
-	tx := database.NewPGXTxRunner(pool)
+	w := testseed.New(t)
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
-	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
 
-	profileOps := profiles.New(profiles.Deps{
-		Profiles: r.Profiles, Schemas: r.ProfileSchemas, Actors: r.Actors, Authz: authzSvc,
-	})
-	err := profileOps.SyncOrganizationSchema(ctx)
+	_, err := w.DB.UpsertProfileSchema(ctx, profiles.OrganizationSchema())
 	if err != nil {
-		t.Fatalf("SyncOrganizationSchema: %v", err)
+		t.Fatalf("organization schema: %v", err)
 	}
 
 	orgOps := organizations.New(organizations.Deps{
-		Actors: r.Actors, Orgs: r.Organizations, Profiles: r.Profiles, Schemas: r.ProfileSchemas, Authz: authzSvc, Tx: tx,
+		DB: w.DB, Schemas: profileschemas.NewStore(w.DB), Authz: w.Authz, Tx: w.Tx,
 	})
 
-	owner := seedActor(t, r, "org-owner@trieoh.com")
-	member := seedActor(t, r, "org-member@trieoh.com")
-	outsider := seedActor(t, r, "org-outsider@trieoh.com")
+	owner := seedActor(t, w.DB, "org-owner@trieoh.com")
+	member := seedActor(t, w.DB, "org-member@trieoh.com")
+	outsider := seedActor(t, w.DB, "org-outsider@trieoh.com")
 	ownerCtx, memberCtx, outsiderCtx := actorCtx(owner), actorCtx(member), actorCtx(outsider)
 
 	pfp := "https://cdn.example.com/org.png"
 	visPub := new(models.ProfileVisibilityPublic)
-	created, err := orgOps.CreateOrganization(ownerCtx, models.CreateOrganizationInput{
+	created, err := orgOps.CreateOrganization(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInput{
 		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: &pfp, Visibility: visPub,
 	})
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}
-	err = r.Organizations.AddMember(ctx, models.OrganizationMember{
-		OrganizationID: created.ID, ActorID: member.ID, Role: models.OrganizationRoleMember,
+	err = w.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+		ActorID:        member.ID,
+		OrganizationID: created.ID,
+		Role:           models.OrganizationRoleMember,
 	})
 	if err != nil {
 		t.Fatalf("AddMember: %v", err)
@@ -74,11 +68,9 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	}
 }
 
-func seedActor(t *testing.T, r *testrepos.Repos, email string) *models.Actor {
+func seedActor(t *testing.T, db *sqlc.DB, email string) *models.Actor {
 	t.Helper()
-	a, err := r.Actors.Register(context.Background(), models.Actor{
-		AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType,
-	})
+	a, err := db.RegisterActor(context.Background(), sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: &email, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register %s: %v", email, err)
 	}
@@ -167,14 +159,14 @@ func (f *orgCRUDFixture) testUpsertProfile(t *testing.T) {
 }
 
 func (f *orgCRUDFixture) testListMine(t *testing.T) {
-	mine, err := f.ops.ListMyOrganizations(f.memberCtx)
+	mine, err := f.ops.ListMyOrganizations(f.memberCtx, testseed.Caller(f.memberCtx))
 	if err != nil {
 		t.Fatalf("ListMyOrganizations as member: %v", err)
 	}
 	if len(mine) != 1 || mine[0].ID != f.org.ID || mine[0].Role != models.OrganizationRoleMember || mine[0].Slug != "trieoh-core" {
 		t.Fatalf("unexpected member ListMyOrganizations: %+v", mine)
 	}
-	outsiderMine, err := f.ops.ListMyOrganizations(f.outsiderCtx)
+	outsiderMine, err := f.ops.ListMyOrganizations(f.outsiderCtx, testseed.Caller(f.outsiderCtx))
 	if err != nil {
 		t.Fatalf("ListMyOrganizations as outsider: %v", err)
 	}

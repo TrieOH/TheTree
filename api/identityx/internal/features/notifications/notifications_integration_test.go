@@ -10,10 +10,8 @@ import (
 	"IdentityX/errs"
 	"IdentityX/internal/features/notifications"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 func actorCtx(a *models.Actor) context.Context {
@@ -22,9 +20,9 @@ func actorCtx(a *models.Actor) context.Context {
 	})
 }
 
-func mustCreateNotification(t *testing.T, r *testrepos.Repos, n models.Notification) *models.Notification {
+func mustCreateNotification(t *testing.T, db *sqlc.DB, n sqlc.CreateNotificationParams) *models.Notification {
 	t.Helper()
-	created, err := r.Notifications.Create(context.Background(), n)
+	created, err := db.CreateNotification(context.Background(), n)
 	if err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
@@ -32,32 +30,31 @@ func mustCreateNotification(t *testing.T, r *testrepos.Repos, n models.Notificat
 }
 
 func TestNotificationsCRUDAndFiltersRealDB(t *testing.T) {
-	pool := testdb.Postgres(t, "../../../db/migrations")
+	w := testseed.New(t)
 	ctx := context.Background()
-	r := testrepos.New(sqlc.New(pool))
-	ops := notifications.New(notifications.Deps{Notifications: r.Notifications})
+	ops := notifications.New(notifications.Deps{DB: w.DB})
 
 	emailA, emailB := new("notif-a@trieoh.com"), new("notif-b@trieoh.com")
-	actorA, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: emailA, Type: models.HumanActorType})
+	actorA, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: emailA, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register actorA: %v", err)
 	}
-	actorB, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: emailB, Type: models.HumanActorType})
+	actorB, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{AuthMethod: models.PasswordAuthMethod, Email: emailB, Type: models.HumanActorType})
 	if err != nil {
 		t.Fatalf("register actorB: %v", err)
 	}
 	ctxA, ctxB := actorCtx(actorA), actorCtx(actorB)
 
-	n1 := mustCreateNotification(t, r, models.Notification{
+	n1 := mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
 		ActorID: actorA.ID, Kind: "org_invitation", Category: models.NotificationCategoryAction, Payload: json.RawMessage(`{"status":"pending"}`),
 	})
-	n2 := mustCreateNotification(t, r, models.Notification{
+	n2 := mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
 		ActorID: actorA.ID, Kind: "invitation_accepted", Category: models.NotificationCategoryInfo, Payload: json.RawMessage(`{"ok":true}`),
 	})
-	_ = mustCreateNotification(t, r, models.Notification{
+	_ = mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
 		ActorID: actorA.ID, Kind: "org_invitation", Category: models.NotificationCategoryAction, Payload: json.RawMessage(`{"status":"pending"}`),
 	})
-	_ = mustCreateNotification(t, r, models.Notification{
+	_ = mustCreateNotification(t, w.DB, sqlc.CreateNotificationParams{
 		ActorID: actorB.ID, Kind: "org_invitation", Category: models.NotificationCategoryAction, Payload: json.RawMessage(`{"status":"pending"}`),
 	})
 
@@ -71,19 +68,19 @@ func TestNotificationsCRUDAndFiltersRealDB(t *testing.T) {
 
 func assertNotificationListFilters(ctxA context.Context, t *testing.T, ops *notifications.Operations, middleID uuid.UUID) {
 	t.Helper()
-	list, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{})
+	list, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{})
 	if err != nil || len(list.Items) != 3 || list.UnreadCount != 3 {
 		t.Fatalf("want 3 items and 3 unread, got %+v (err=%v)", list, err)
 	}
 
 	kindFilter := new("org_invitation")
-	byKind, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Kind: kindFilter})
+	byKind, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Kind: kindFilter})
 	if err != nil || len(byKind.Items) != 2 || byKind.UnreadCount != 3 {
 		t.Fatalf("want 2 org_invitation items and total unread 3, got %+v (err=%v)", byKind, err)
 	}
 
 	lim, off := new(1), new(1)
-	paged, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Limit: lim, Offset: off})
+	paged, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Limit: lim, Offset: off})
 	if err != nil || len(paged.Items) != 1 || paged.Items[0].ID != middleID {
 		t.Fatalf("expected middle item %s, got %+v (err=%v)", middleID, paged, err)
 	}
@@ -91,32 +88,32 @@ func assertNotificationListFilters(ctxA context.Context, t *testing.T, ops *noti
 
 func assertNotificationReadTransitions(ctxA, ctxB context.Context, t *testing.T, ops *notifications.Operations, n1ID uuid.UUID) {
 	t.Helper()
-	_, err := ops.MarkNotificationRead(ctxB, n1ID)
+	_, err := ops.MarkNotificationRead(ctxB, testseed.Caller(ctxB), n1ID)
 	if !errors.Is(err, errs.ErrNotificationNotFound) {
 		t.Fatalf("cross-actor mark read: want ErrNotificationNotFound, got %v", err)
 	}
 
-	marked, err := ops.MarkNotificationRead(ctxA, n1ID)
+	marked, err := ops.MarkNotificationRead(ctxA, testseed.Caller(ctxA), n1ID)
 	if err != nil || marked.ReadAt == nil {
 		t.Fatalf("mark n1 read: got %+v (err=%v)", marked, err)
 	}
 
 	unreadOnly := new(true)
-	unreadList, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Unread: unreadOnly})
+	unreadList, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Unread: unreadOnly})
 	if err != nil || len(unreadList.Items) != 2 || unreadList.UnreadCount != 2 {
 		t.Fatalf("want 2 unread items, got %+v (err=%v)", unreadList, err)
 	}
 
-	err = ops.MarkAllNotificationsRead(ctxA)
+	err = ops.MarkAllNotificationsRead(ctxA, testseed.Caller(ctxA))
 	if err != nil {
 		t.Fatalf("mark all read: %v", err)
 	}
-	afterAll, err := ops.ListMyNotifications(ctxA, models.ListNotificationsInput{Unread: unreadOnly})
+	afterAll, err := ops.ListMyNotifications(ctxA, testseed.Caller(ctxA), models.ListNotificationsInput{Unread: unreadOnly})
 	if err != nil || len(afterAll.Items) != 0 || afterAll.UnreadCount != 0 {
 		t.Fatalf("want 0 unread after read-all, got %+v (err=%v)", afterAll, err)
 	}
 
-	listB, err := ops.ListMyNotifications(ctxB, models.ListNotificationsInput{})
+	listB, err := ops.ListMyNotifications(ctxB, testseed.Caller(ctxB), models.ListNotificationsInput{})
 	if err != nil || listB.UnreadCount != 1 {
 		t.Fatalf("actor B should still have 1 unread, got %+v (err=%v)", listB, err)
 	}

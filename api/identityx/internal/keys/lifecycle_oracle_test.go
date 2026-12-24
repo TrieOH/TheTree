@@ -6,8 +6,8 @@ package keys
 // tokens.Manager: Mint's choice of key, Verify's key refusals and JWKS. It
 // generates sequences of worker ticks, single-scope runs, new projects,
 // overlapping runs, injected database failures, logins, operator
-// revocations, forged tokens and clock steps over a fake key store that
-// behaves like crypto_keys.sql, and checks after every step.
+// revocations, forged tokens and clock steps over a real database, and checks
+// after every step.
 //
 // Laws (approved by Sophia Hoffmann, MintzyG, 2026-12-08):
 //
@@ -60,23 +60,21 @@ package keys
 //
 // Model. The scopes (the platform and each project), the tokens Mint
 // signed (scope, key, expiry), the keys an operator revoked, and the clock.
-// The fake store is the database; the laws are checked against it and
-// against the real managers' answers.
+// The laws are checked against the database and against the real managers'
+// answers.
 //
 // Limits:
 //   - CheckMasterKey is a boot check against the vault.
 //   - EnsureAll is also run as a boot runs it (Start), under the same laws.
-//   - The SQL itself (and the migration) is checked against the local
-//     database, not here.
 //   - Mint with no active key at all fails; only an expired key rotates on
 //     demand.
 //   - Operators revoke only retiring keys here: revoking the active key
 //     leaves the scope without one until the next run, by design.
 //   - A rotation's create losing to the unique index is unreachable under
 //     Postgres: a rival sees the retired key as active until the rotation
-//     commits. ensureType still handles it, so the problem check (which
+//     commits. ensureKey still handles it, so the problem check (which
 //     reads every insert as able to collide) stays exact.
-//   - When a rotation's Retire loses a race, ensureType skips the create.
+//   - When a rotation's Retire loses a race, ensureKey skips the create.
 //     Without that skip the unique index refuses the create and the run
 //     still succeeds, so the keys come out the same: the skip only saves a
 //     doomed insert, which no law here counts.
@@ -85,23 +83,21 @@ package keys
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/testdb"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5"
 	"pgregory.net/rapid"
 )
 
@@ -112,252 +108,87 @@ const (
 	okAccess   = 15 * time.Minute
 )
 
-var okVault = func() *crypto.Vault {
-	v, err := crypto.NewVault(strings.Repeat("cd", 32))
-	if err != nil {
-		panic(err)
-	}
-	return v
-}()
-
 var errInjected = errors.New("injected database failure")
 
-// ── Fake database ────────────────────────────────────────────────────────
+// ── Database ─────────────────────────────────────────────────────────────
 
-// oracleStore behaves like crypto_keys.sql with the unique index on active
-// keys per (type, project_id), NULLS NOT DISTINCT. failNext fails the next
-// call of that method (for Create, only of failType when set). afterRead
-// runs once right after the next GetActive or ListActive read: a rival run
-// landing in the middle of this one.
-type oracleStore struct {
-	rows      []models.CryptoKey
-	now       func() time.Time
+// oracleDB is the database every history runs in, one after the other.
+type oracleDB struct {
+	*testseed.World
+
+	clock *testdb.Clock
+	owner *models.Actor
+	made  int // projects and actors made so far, to name them
+	// failNext fails the next run of that query. afterRead runs once, right
+	// after the next read of the active keys: a rival run landing in the
+	// middle of this one.
 	failNext  string
-	failType  models.CryptoKeyType
 	afterRead func()
-	blacklist *oracleBlacklist // same database, so same transactions
+	wasRead   bool
 }
 
-var keysDBE = database.NewErrorHandler(errs.ErrCryptoKeyNotFound)
+func newOracleDB(t *testing.T) *oracleDB {
+	t.Helper()
+	w, clock := testseed.At(t, time.Now())
+	db := &oracleDB{clock: clock, owner: w.Actor("owner@example.com")}
+	db.World = w.Hook(db.before)
+	return db
+}
 
-func sameScope2(a, b *uuid.UUID) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
+func (db *oracleDB) before(sql string) error {
+	if db.failNext != "" && testseed.IsQuery(sql, db.failNext) {
+		db.failNext = ""
+		return errInjected
 	}
-	return *a == *b
-}
-
-func (s *oracleStore) fail(op string, t models.CryptoKeyType) bool {
-	if s.failNext != op || (s.failType != "" && s.failType != t) {
-		return false
-	}
-	s.failNext, s.failType = "", ""
-	return true
-}
-
-func (s *oracleStore) rival() {
-	if r := s.afterRead; r != nil {
-		s.afterRead = nil
-		r()
-	}
-}
-
-func (s *oracleStore) active(t models.CryptoKeyType, p *uuid.UUID) []models.CryptoKey {
-	var out []models.CryptoKey
-	for _, r := range s.rows {
-		if r.Type == t && r.Status == models.CryptoKeyStatusActive && sameScope2(r.ProjectID, p) {
-			out = append(out, r)
+	if db.afterRead != nil {
+		if db.wasRead {
+			rival := db.afterRead
+			db.afterRead, db.wasRead = nil, false
+			rival()
+			return nil
 		}
+		db.wasRead = testseed.IsQuery(sql, "GetActiveCryptoKey") || testseed.IsQuery(sql, "ListActiveCryptoKeys")
 	}
-	return out
+	return nil
 }
 
-func (s *oracleStore) GetActive(_ context.Context, t models.CryptoKeyType, p *uuid.UUID) (*models.CryptoKey, error) {
-	if s.fail("GetActive", "") {
-		return nil, keysDBE(errInjected)
-	}
-	a := s.active(t, p)
-	s.rival()
-	if len(a) == 0 {
-		return nil, &database.NotFoundError{Named: errs.ErrCryptoKeyNotFound}
-	}
-	return &a[0], nil
+// reset empties what a history leaves behind.
+func (db *oracleDB) reset() {
+	db.failNext, db.afterRead, db.wasRead = "", nil, false
+	db.Exec(`DELETE FROM blacklist_entries`)
+	db.Exec(`DELETE FROM crypto_keys`)
+	db.Exec(`DELETE FROM projects`)
 }
 
-func (s *oracleStore) GetByID(_ context.Context, id uuid.UUID) (*models.CryptoKey, error) {
-	for _, r := range s.rows {
-		if r.ID == id {
-			return &r, nil
-		}
-	}
-	return nil, &database.NotFoundError{Named: errs.ErrCryptoKeyNotFound}
-}
-
-func (s *oracleStore) GetActiveSigningKeys(_ context.Context, p *uuid.UUID) ([]models.ActiveSigningKey, error) {
-	var out []models.ActiveSigningKey
-	for _, r := range s.rows {
-		if sameScope2(r.ProjectID, p) && r.Type == models.SigningCryptoKeyType &&
-			(r.Status == models.CryptoKeyStatusActive || r.Status == models.CryptoKeyStatusRetiring) {
-			out = append(out, models.ActiveSigningKey{ID: r.ID, PublicKey: r.PublicKey, Algorithm: r.Algorithm})
-		}
-	}
-	return out, nil
-}
-
-func (s *oracleStore) Create(_ context.Context, p *uuid.UUID, pair *crypto.KeyPair, t string, exp *time.Time) (*models.CryptoKey, error) {
-	kt := models.CryptoKeyType(t)
-	if s.fail("Create", kt) {
-		return nil, keysDBE(errInjected)
-	}
-	if len(s.active(kt, p)) > 0 {
-		// What the real repo answers once boot registers the constraint.
-		return nil, &database.ViolationError{
-			Named: errs.ErrActiveCryptoKeyTaken, Class: database.ErrUniqueViolation,
-			Err: &pgconn.PgError{Code: "23505", ConstraintName: "uniq_crypto_keys_active", Message: "duplicate key value"},
-		}
-	}
-	r := models.CryptoKey{
-		ID: uuid.New(), ProjectID: p, Type: kt, Status: models.CryptoKeyStatusActive,
-		PublicKey: pair.Public, EncryptedPrivateKey: pair.EncryptedPrivate, Algorithm: pair.Algorithm,
-		CreatedAt: s.now(), ExpiresAt: exp,
-	}
-	s.rows = append(s.rows, r)
-	return &r, nil
-}
-
-func (s *oracleStore) Retire(_ context.Context, id uuid.UUID, at time.Time) (bool, error) {
-	if s.fail("Retire", "") {
-		return false, keysDBE(errInjected)
-	}
-	for i := range s.rows {
-		if s.rows[i].ID == id && s.rows[i].Status == models.CryptoKeyStatusActive {
-			s.rows[i].Status = models.CryptoKeyStatusRetiring
-			s.rows[i].RotatedAt = &at
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-func (s *oracleStore) sweep(p *uuid.UUID, all bool, before time.Time) int64 {
-	var n int64
-	for i := range s.rows {
-		r := &s.rows[i]
-		if r.Status == models.CryptoKeyStatusRetiring && r.RotatedAt != nil && r.RotatedAt.Before(before) &&
-			(all || sameScope2(r.ProjectID, p)) {
-			r.Status = models.CryptoKeyStatusRetired
-			n++
-		}
-	}
-	return n
-}
-
-func (s *oracleStore) SweepRetiring(_ context.Context, p *uuid.UUID, before time.Time) (int64, error) {
-	if s.fail("SweepRetiring", "") {
-		return 0, keysDBE(errInjected)
-	}
-	return s.sweep(p, false, before), nil
-}
-
-func (s *oracleStore) ListActive(context.Context) ([]models.CryptoKey, error) {
-	if s.fail("ListActive", "") {
-		return nil, keysDBE(errInjected)
-	}
-	var out []models.CryptoKey
-	for _, r := range s.rows {
-		if r.Status == models.CryptoKeyStatusActive {
-			out = append(out, r)
-		}
-	}
-	s.rival()
-	return out, nil
-}
-
-func (s *oracleStore) SweepAllRetiring(_ context.Context, before time.Time) (int64, error) {
-	if s.fail("SweepAllRetiring", "") {
-		return 0, keysDBE(errInjected)
-	}
-	return s.sweep(nil, true, before), nil
-}
-
-// oracleTx is a transaction over the store: a failed fn rolls the rows
-// back. Like PgxTxRunner it refuses to nest.
-type oracleTx struct{ s *oracleStore }
-
-type txMark struct{}
-
-func (x oracleTx) WithinTx(ctx context.Context, fn func(context.Context) error) error {
-	if ctx.Value(database.TxKeyValue) != nil {
-		return errors.New("nested transactions not allowed")
-	}
-	// One database: the blacklist rolls back with the keys, as Rotate's
-	// claims and an on-demand rotation share its transaction.
-	snap, claimed := slices.Clone(x.s.rows), maps.Clone(x.s.blacklist.claimed)
-	err := fn(context.WithValue(ctx, database.TxKeyValue, txMark{}))
+// rows are every key there is.
+func (db *oracleDB) rows(t *rapid.T) []models.CryptoKey {
+	rows, err := db.Pool.Query(context.Background(), `SELECT id, project_id, type, status, public_key, encrypted_private_key, algorithm, rotated_at, expires_at FROM crypto_keys ORDER BY id`)
 	if err != nil {
-		x.s.rows, x.s.blacklist.claimed = snap, claimed
+		t.Fatalf("read keys: %v", err)
 	}
-	return err
-}
-
-type oracleProjects struct {
-	ports.ProjectRepo
-
-	list []models.Project
-}
-
-func (p *oracleProjects) ListAll(context.Context) ([]models.Project, error) {
-	return slices.Clone(p.list), nil
-}
-
-func (p *oracleProjects) GetByID(_ context.Context, id uuid.UUID) (*models.Project, error) {
-	for _, x := range p.list {
-		if x.ID == id {
-			return &x, nil
-		}
+	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (k models.CryptoKey, err error) {
+		return k, row.Scan(&k.ID, &k.ProjectID, &k.Type, &k.Status, &k.PublicKey, &k.EncryptedPrivateKey, &k.Algorithm, &k.RotatedAt, &k.ExpiresAt)
+	})
+	if err != nil {
+		t.Fatalf("read keys: %v", err)
 	}
-	return nil, &database.NotFoundError{Named: errs.ErrProjectNotFound}
+	return keys
 }
 
-// oracleBlacklist is just enough of the blacklist for refreshes: Append
-// claims a target once, and a claimed token target reads back as revoked.
-type oracleBlacklist struct {
-	ports.BlacklistRepo
-
-	claimed map[string]bool
+func (db *oracleDB) active(t *rapid.T, scope *uuid.UUID) []models.CryptoKey {
+	return slices.DeleteFunc(db.rows(t), func(k models.CryptoKey) bool {
+		return k.Status != models.CryptoKeyStatusActive || scopeOf(k.ProjectID) != scopeOf(scope)
+	})
 }
 
-func (b *oracleBlacklist) Append(_ context.Context, e models.BlacklistEntry) (bool, error) {
-	if b.claimed[e.Target] {
-		return false, nil
+// name is a lowercase word no other project or actor has.
+func (db *oracleDB) name() string {
+	db.made++
+	name := []byte("oracle")
+	for n := db.made; n > 0; n /= 26 {
+		name = append(name, byte('a'+n%26))
 	}
-	b.claimed[e.Target] = true
-	return true, nil
-}
-
-func (b *oracleBlacklist) ListActiveForVerify(_ context.Context, tokenTargets []string, _ string) ([]models.BlacklistEntry, error) {
-	var out []models.BlacklistEntry
-	for _, target := range tokenTargets {
-		if b.claimed[target] {
-			out = append(out, models.BlacklistEntry{Target: target, Type: models.BlacklistEntryTypeToken})
-		}
-	}
-	return out, nil
-}
-
-type oracleActors struct {
-	ports.ActorRepo
-
-	h *keyHistory
-}
-
-func (a oracleActors) GetByID(_ context.Context, id uuid.UUID) (*models.Actor, error) {
-	for _, x := range a.h.actors {
-		if x.ID == id {
-			return x, nil
-		}
-	}
-	return nil, &database.NotFoundError{Named: errs.ErrActorNotFound}
+	return string(name)
 }
 
 // ── Model and driver ─────────────────────────────────────────────────────
@@ -373,8 +204,7 @@ type minted struct {
 
 type keyHistory struct {
 	now       time.Time
-	store     *oracleStore
-	projects  *oracleProjects
+	db        *oracleDB
 	keys      *Manager
 	tok       *tokens.Manager
 	scopes    []*uuid.UUID // nil is the platform
@@ -385,17 +215,14 @@ type keyHistory struct {
 	pairs     int // pairs signed so far
 }
 
-func newKeyHistory(t *rapid.T) *keyHistory {
+func newKeyHistory(t *rapid.T, db *oracleDB) *keyHistory {
+	db.reset()
 	start := time.Now().Truncate(time.Second).Add(2 * time.Second)
-	h := &keyHistory{now: start, revoked: map[uuid.UUID]bool{}, actors: map[uuid.UUID]*models.Actor{}}
+	h := &keyHistory{db: db, now: start, revoked: map[uuid.UUID]bool{}, actors: map[uuid.UUID]*models.Actor{}}
+	db.clock.Set(start)
 	now := func() time.Time { return h.now }
-	h.store = &oracleStore{now: now}
-	h.projects = &oracleProjects{}
-	gen := func(kt models.CryptoKeyType) (*crypto.KeyPair, error) {
-		return okVault.GenerateKeyPair(string(kt))
-	}
-	h.keys = NewManager(h.store, h.projects, Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: okVault},
-		WithClock(now), WithKeyGen(gen), WithTx(oracleTx{s: h.store}),
+	h.keys = NewManager(db.DB, Config{KeyLifetime: okLifetime, RefreshTTL: okRefresh, RotateInterval: okRotate, Vault: testseed.Vault},
+		WithClock(now), WithTx(db.Tx),
 		WithOnChange(func(context.Context) {
 			h.announced++
 			if h.tok != nil {
@@ -404,46 +231,39 @@ func newKeyHistory(t *rapid.T) *keyHistory {
 		}))
 	// Wired as build.go wires it: Rotate runs in a transaction, so an
 	// on-demand key rotation during a refresh runs inside it.
-	h.store.blacklist = &oracleBlacklist{claimed: map[string]bool{}}
-	h.tok = tokens.NewManager(h.store, h.store.blacklist, oracleActors{h: h}, h.projects,
-		tokens.Config{Issuer: "idx-oracle", AccessTTL: okAccess, RefreshTTL: okRefresh, Vault: okVault},
-		tokens.WithClock(now), tokens.WithKeys(h.keys), tokens.WithTx(oracleTx{s: h.store}))
+	h.tok = tokens.NewManager(db.DB,
+		tokens.Config{Issuer: "idx-oracle", AccessTTL: okAccess, RefreshTTL: okRefresh, Vault: testseed.Vault},
+		tokens.WithClock(now), tokens.WithKeys(h.keys), tokens.WithTx(db.Tx))
 	h.scopes = []*uuid.UUID{nil}
 	// A legacy platform key with no expiry, sometimes: the old provisioning
 	// path stamped NULL.
 	if rapid.Bool().Draw(t, "legacyPlatformKey") {
-		pair, err := gen(models.SigningCryptoKeyType)
-		if err != nil {
-			t.Fatalf("gen: %v", err)
-		}
-		h.store.rows = append(h.store.rows, models.CryptoKey{
-			ID: uuid.New(), Type: models.SigningCryptoKeyType, Status: models.CryptoKeyStatusActive,
-			PublicKey: pair.Public, EncryptedPrivateKey: pair.EncryptedPrivate, Algorithm: pair.Algorithm, CreatedAt: h.now,
-		})
+		db.SigningKey(nil)
+		db.Exec(`UPDATE crypto_keys SET expires_at = NULL`)
 	}
 	return h
 }
 
-var keyTypesAll = []models.CryptoKeyType{models.SigningCryptoKeyType}
-
-type slot struct {
-	scope uuid.UUID // uuid.Nil() for the platform
-	typ   models.CryptoKeyType
+func (h *keyHistory) to(now time.Time) {
+	h.now = now
+	h.db.clock.Set(now)
 }
 
-func (h *keyHistory) activeSlots() map[slot]int {
-	out := map[slot]int{}
-	for _, r := range h.store.rows {
+// activeIn is how many active keys each scope has, uuid.Nil() for the
+// platform.
+func (h *keyHistory) activeIn(t *rapid.T) map[uuid.UUID]int {
+	out := map[uuid.UUID]int{}
+	for _, r := range h.db.rows(t) {
 		if r.Status == models.CryptoKeyStatusActive {
-			out[slot{scopeOf(r.ProjectID), r.Type}]++
+			out[scopeOf(r.ProjectID)]++
 		}
 	}
 	return out
 }
 
-func (h *keyHistory) snapshot() map[uuid.UUID]models.CryptoKeyStatus {
-	out := make(map[uuid.UUID]models.CryptoKeyStatus, len(h.store.rows))
-	for _, r := range h.store.rows {
+func (h *keyHistory) snapshot(t *rapid.T) map[uuid.UUID]models.CryptoKeyStatus {
+	out := map[uuid.UUID]models.CryptoKeyStatus{}
+	for _, r := range h.db.rows(t) {
 		out[r.ID] = r.Status
 	}
 	return out
@@ -470,37 +290,40 @@ func (h *keyHistory) actorFor(scope *uuid.UUID) *models.Actor {
 	if a, ok := h.actors[id]; ok {
 		return a
 	}
-	email := new("user@example.com")
-	a := &models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType, ProjectID: scope}
+	var a *models.Actor
+	if scope == nil {
+		a = h.db.Actor(h.db.name() + "@example.com")
+	} else {
+		a = h.db.Actor("user@example.com", testseed.InProject(*scope))
+	}
 	h.actors[id] = a
 	return a
 }
 
 // injectFailure arms one write or read to fail during the next run.
 func (h *keyHistory) injectFailure(t *rapid.T) {
-	op := rapid.SampledFrom([]string{"", "", "", "Create", "Retire", "SweepRetiring", "SweepAllRetiring", "ListActive", "GetActive"}).Draw(t, "failure")
-	h.store.failNext, h.store.failType = op, ""
-	if op == "Create" && rapid.Bool().Draw(t, "failSigningOnly") {
-		h.store.failType = models.SigningCryptoKeyType
-	}
+	h.db.failNext = rapid.SampledFrom([]string{
+		"", "", "", "CreateCryptoKey", "RetireCryptoKey", "SweepRetiringCryptoKeys", "SweepAllRetiringCryptoKeys", "ListActiveCryptoKeys", "GetActiveCryptoKey",
+	}).Draw(t, "failure")
 }
 
 // start is EnsureAll as a boot runs it: startup's batch loads and sweeps, and
 // Start does the rest. A batch that fails changes nothing.
 func (h *keyHistory) start(ctx context.Context) error {
-	projects, err := h.keys.projects.ListAll(ctx)
-	if err != nil {
-		return err
-	}
 	l := Loaded{}
-	for _, p := range projects {
-		l.Projects = append(l.Projects, p.ID)
-	}
-	l.Active, err = h.store.ListActive(ctx)
-	if err != nil {
+	err := h.db.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		var err error
+		l.Projects, err = h.db.DB.ListProjects(ctx)
+		if err != nil {
+			return err
+		}
+		l.Active, err = h.db.DB.ListActiveCryptoKeys(ctx)
+		if err != nil {
+			return err
+		}
+		l.Swept, err = h.db.DB.SweepAllRetiringCryptoKeys(ctx, new(h.keys.SweepBefore()))
 		return err
-	}
-	l.Swept, err = h.store.SweepAllRetiring(ctx, h.keys.SweepBefore())
+	})
 	if err != nil {
 		return err
 	}
@@ -515,9 +338,9 @@ func (h *keyHistory) run(t *rapid.T, scope *uuid.UUID, all bool) error {
 // runIn is run, optionally inside a caller's transaction (project creation
 // provisions its keys inside its own).
 func (h *keyHistory) runIn(t *rapid.T, scope *uuid.UUID, all, inCallerTx bool) error {
-	before, had := h.snapshot(), h.activeSlots()
+	before, had := h.snapshot(t), h.activeIn(t)
 	announced := h.announced
-	armed := h.store.failNext
+	armed := h.db.failNext
 	var err error
 	switch {
 	case all && rapid.Bool().Draw(t, "atStartup"):
@@ -525,22 +348,22 @@ func (h *keyHistory) runIn(t *rapid.T, scope *uuid.UUID, all, inCallerTx bool) e
 	case all:
 		err = h.keys.EnsureAll(context.Background())
 	case inCallerTx:
-		err = oracleTx{s: h.store}.WithinTx(context.Background(), func(ctx context.Context) error {
+		err = h.db.Tx.WithinTx(context.Background(), func(ctx context.Context) error {
 			return h.keys.Ensure(ctx, scope)
 		})
 	default:
 		err = h.keys.Ensure(context.Background(), scope)
 	}
-	h.store.failNext, h.store.failType = "", ""
+	h.db.failNext = ""
 	if armed == "" && err != nil {
 		// The package doc: safe to run on every boot and every tick.
 		t.Fatalf("K3: a run with no failure injected failed (in a caller's transaction: %v): %v", inCallerTx, err)
 	}
 
-	after := h.activeSlots()
+	after := h.activeIn(t)
 	for s, n := range had {
 		if n > 0 && after[s] == 0 {
-			t.Fatalf("K1: scope %v lost its only active %s key (run err %v)", s.scope, s.typ, err)
+			t.Fatalf("K1: scope %v lost its only active key (run err %v)", s, err)
 		}
 	}
 	if err != nil {
@@ -557,23 +380,21 @@ func (h *keyHistory) checkSucceeded(t *rapid.T, scope *uuid.UUID, all bool, befo
 		covered = h.scopes
 	}
 	for _, sc := range covered {
-		for _, kt := range keyTypesAll {
-			a := h.store.active(kt, sc)
-			if len(a) != 1 {
-				t.Fatalf("K3: after a successful run, scope %v has %d active %s keys, want 1", scopeOf(sc), len(a), kt)
-			}
-			if a[0].ExpiresAt == nil || a[0].ExpiresAt.Sub(h.now) <= okRotate {
-				t.Fatalf("K3: after a successful run, scope %v's active %s key has expiry %v, want more than %v after %v", scopeOf(sc), kt, a[0].ExpiresAt, okRotate, h.now)
-			}
+		a := h.db.active(t, sc)
+		if len(a) != 1 {
+			t.Fatalf("K3: after a successful run, scope %v has %d active keys, want 1", scopeOf(sc), len(a))
+		}
+		if a[0].ExpiresAt == nil || a[0].ExpiresAt.Sub(h.now) <= okRotate {
+			t.Fatalf("K3: after a successful run, scope %v's active key has expiry %v, want more than %v after %v", scopeOf(sc), a[0].ExpiresAt, okRotate, h.now)
 		}
 	}
-	for _, r := range h.store.rows {
+	for _, r := range h.db.rows(t) {
 		if r.Status == models.CryptoKeyStatusRetiring && r.RotatedAt.Before(h.now.Add(-okRefresh)) &&
-			(all || sameScope2(r.ProjectID, scope)) {
+			(all || scopeOf(r.ProjectID) == scopeOf(scope)) {
 			t.Fatalf("K3: retiring key %v (rotated %v) is past its grace after a successful run", r.ID, r.RotatedAt)
 		}
 	}
-	if did := changed(before, h.snapshot()); did != (h.announced > announced) {
+	if did := changed(before, h.snapshot(t)); did != (h.announced > announced) {
 		t.Fatalf("K6: run changed keys %v, but onChange fired %d times", did, h.announced-announced)
 	}
 }
@@ -593,10 +414,10 @@ func (h *keyHistory) ensure(t *rapid.T) {
 		return
 	}
 	// K6: a second run at the same instant changes nothing.
-	before, announced := h.snapshot(), h.announced
+	before, announced := h.snapshot(t), h.announced
 	err = h.keys.Ensure(context.Background(), scope)
-	if err != nil || changed(before, h.snapshot()) || h.announced != announced {
-		t.Fatalf("K6: a second Ensure at the same instant: err %v, changed %v, announced %d", err, changed(before, h.snapshot()), h.announced-announced)
+	if err != nil || changed(before, h.snapshot(t)) || h.announced != announced {
+		t.Fatalf("K6: a second Ensure at the same instant: err %v, changed %v, announced %d", err, changed(before, h.snapshot(t)), h.announced-announced)
 	}
 }
 
@@ -607,16 +428,15 @@ func (h *keyHistory) newProject(t *rapid.T) {
 	if len(h.scopes) >= 4 {
 		t.Skip("enough projects")
 	}
-	id := uuid.New()
-	h.projects.list = append(h.projects.list, models.Project{ID: id})
+	id := h.db.Project(h.db.owner, nil, h.db.name()).ID
 	h.scopes = append(h.scopes, &id)
 	if rapid.Bool().Draw(t, "provisionNow") {
-		// Like the projects feature: create and provision in one
-		// transaction, so a failed provisioning rolls the project back.
 		h.injectFailure(t)
 		err := h.runIn(t, &id, false, true)
 		if err != nil {
-			h.projects.list = h.projects.list[:len(h.projects.list)-1]
+			// The projects feature creates and provisions in one
+			// transaction, so a failed provisioning leaves no project.
+			h.db.Exec(`DELETE FROM projects WHERE id = $1`, id)
 			h.scopes = h.scopes[:len(h.scopes)-1]
 		}
 	}
@@ -628,7 +448,7 @@ func (h *keyHistory) race(t *rapid.T) {
 	outerAll := rapid.Bool().Draw(t, "outerAll")
 	rivalAll := rapid.Bool().Draw(t, "rivalAll")
 	var rivalErr error
-	h.store.afterRead = func() {
+	h.db.afterRead = func() {
 		if rivalAll {
 			rivalErr = h.keys.EnsureAll(context.Background())
 		} else {
@@ -641,7 +461,7 @@ func (h *keyHistory) race(t *rapid.T) {
 	} else {
 		err = h.keys.Ensure(context.Background(), scope)
 	}
-	h.store.afterRead = nil
+	h.db.afterRead = nil
 	if err != nil || rivalErr != nil {
 		t.Fatalf("K2: overlapping runs (outer all %v, rival all %v): outer err %v, rival err %v; the loser must succeed as if it had made the key", outerAll, rivalAll, err, rivalErr)
 	}
@@ -663,7 +483,7 @@ func (h *keyHistory) step(t *rapid.T) {
 	default:
 		d = okLifetime + time.Duration(rapid.IntRange(0, 72).Draw(t, "pastExpiryH"))*time.Hour
 	}
-	h.now = h.now.Add(d)
+	h.to(h.now.Add(d))
 }
 
 // mint logs a user in (K8).
@@ -702,13 +522,13 @@ func (h *keyHistory) refresh(t *rapid.T) {
 // expired, so the on-demand rotation runs inside Rotate's transaction.
 func (h *keyHistory) refreshAcrossExpiry(t *rapid.T) {
 	scope := h.pickScope(t)
-	active := h.store.active(models.SigningCryptoKeyType, scope)
+	active := h.db.active(t, scope)
 	if len(active) != 1 || active[0].ExpiresAt == nil || !h.now.Before(active[0].ExpiresAt.Add(-time.Hour)) {
 		t.Skip("no key an hour or more from expiry")
 	}
-	h.now = active[0].ExpiresAt.Add(-time.Hour)
+	h.to(active[0].ExpiresAt.Add(-time.Hour))
 	h.mintFor(t, scope)
-	h.now = active[0].ExpiresAt.Add(time.Duration(rapid.IntRange(0, 3600).Draw(t, "pastExpiryS")) * time.Second)
+	h.to(active[0].ExpiresAt.Add(time.Duration(rapid.IntRange(0, 3600).Draw(t, "pastExpiryS")) * time.Second))
 	m := h.tokens[len(h.tokens)-1]
 	h.sign(t, scope, "Rotate", func() (*models.UserTokensOutput, error) {
 		_, out, err := h.tok.Rotate(context.Background(), m.tok)
@@ -720,14 +540,14 @@ func (h *keyHistory) refreshAcrossExpiry(t *rapid.T) {
 // pair consumes) and holds K8 on it: never with an expired key; when the
 // on-demand rotation fails, nothing is signed and the old key stays.
 func (h *keyHistory) sign(t *rapid.T, scope *uuid.UUID, what string, call func() (*models.UserTokensOutput, error), consumes int) {
-	active := h.store.active(models.SigningCryptoKeyType, scope)
+	active := h.db.active(t, scope)
 	expired := len(active) == 1 && active[0].ExpiresAt != nil && !h.now.Before(*active[0].ExpiresAt)
 	failRotation := expired && rapid.IntRange(0, 3).Draw(t, "failOnDemand") == 0
 	if failRotation {
-		h.store.failNext, h.store.failType = "Create", models.SigningCryptoKeyType
+		h.db.failNext = "CreateCryptoKey"
 	}
 	out, err := call()
-	h.store.failNext, h.store.failType = "", ""
+	h.db.failNext = ""
 
 	switch {
 	case len(active) == 0:
@@ -739,7 +559,7 @@ func (h *keyHistory) sign(t *rapid.T, scope *uuid.UUID, what string, call func()
 		if err == nil {
 			t.Fatalf("K8: %s signed although its key expired and the rotation failed", what)
 		}
-		if a := h.store.active(models.SigningCryptoKeyType, scope); len(a) != 1 || a[0].ID != active[0].ID {
+		if a := h.db.active(t, scope); len(a) != 1 || a[0].ID != active[0].ID {
 			t.Fatalf("K1: a failed on-demand rotation left %d active keys", len(a))
 		}
 		return
@@ -764,18 +584,18 @@ func (h *keyHistory) sign(t *rapid.T, scope *uuid.UUID, what string, call func()
 
 // revoke is an operator killing a retiring signing key by hand.
 func (h *keyHistory) revoke(t *rapid.T) {
-	var ids []int
-	for i, r := range h.store.rows {
-		if r.Type == models.SigningCryptoKeyType && r.Status == models.CryptoKeyStatusRetiring {
-			ids = append(ids, i)
+	var ids []uuid.UUID
+	for _, r := range h.db.rows(t) {
+		if r.Status == models.CryptoKeyStatusRetiring {
+			ids = append(ids, r.ID)
 		}
 	}
 	if len(ids) == 0 {
 		t.Skip("no retiring key")
 	}
-	i := rapid.SampledFrom(ids).Draw(t, "revokeKey")
-	h.store.rows[i].Status = models.CryptoKeyStatusRevoked
-	h.revoked[h.store.rows[i].ID] = true
+	id := rapid.SampledFrom(ids).Draw(t, "revokeKey")
+	h.db.Exec(`UPDATE crypto_keys SET status = 'revoked' WHERE id = $1`, id)
+	h.revoked[id] = true
 	// An out-of-band operator revocation bypasses keys.Manager, so the
 	// operator also clears the in-process key cache (or restarts the container).
 	h.tok.InvalidateKeyCache()
@@ -786,8 +606,8 @@ func (h *keyHistory) revoke(t *rapid.T) {
 func (h *keyHistory) forge(t *rapid.T) {
 	scope := h.pickScope(t)
 	var retired, revoked []models.CryptoKey
-	for _, r := range h.store.rows {
-		if r.Type != models.SigningCryptoKeyType || !sameScope2(r.ProjectID, scope) {
+	for _, r := range h.db.rows(t) {
+		if scopeOf(r.ProjectID) != scopeOf(scope) {
 			continue
 		}
 		switch r.Status {
@@ -806,7 +626,7 @@ func (h *keyHistory) forge(t *rapid.T) {
 	}
 	defect := rapid.SampledFrom(defects).Draw(t, "defect")
 
-	pair, err := okVault.GenerateKeyPair("signing")
+	pair, err := testseed.Vault.GenerateKeyPair("signing")
 	if err != nil {
 		t.Fatalf("gen: %v", err)
 	}
@@ -842,7 +662,7 @@ func (h *keyHistory) forge(t *rapid.T) {
 	if err != nil {
 		t.Fatalf("forge: %v", err)
 	}
-	signed, err := okVault.SignToken([]byte(payload), pair)
+	signed, err := testseed.Vault.SignToken([]byte(payload), pair)
 	if err != nil {
 		t.Fatalf("forge: %v", err)
 	}
@@ -873,12 +693,12 @@ func (h *keyHistory) check(t *rapid.T) {
 }
 
 func (h *keyHistory) checkKeys(t *rapid.T) {
-	for s, n := range h.activeSlots() {
+	for s, n := range h.activeIn(t) {
 		if n > 1 {
-			t.Fatalf("K2: scope %v has %d active %s keys", s.scope, n, s.typ)
+			t.Fatalf("K2: scope %v has %d active keys", s, n)
 		}
 	}
-	for _, r := range h.store.rows {
+	for _, r := range h.db.rows(t) {
 		if r.Status == models.CryptoKeyStatusRetired && (r.RotatedAt == nil || !r.RotatedAt.Before(h.now.Add(-okRefresh))) {
 			t.Fatalf("K4: key %v retired at %v, before rotated_at %v + %v", r.ID, h.now, r.RotatedAt, okRefresh)
 		}
@@ -901,7 +721,7 @@ func (h *keyHistory) checkJWKS(t *rapid.T) map[uuid.UUID]map[string]bool {
 		}
 		jwks[scopeOf(sc)] = ids
 	}
-	for _, r := range h.store.rows {
+	for _, r := range h.db.rows(t) {
 		if r.Status == models.CryptoKeyStatusRetired || r.Status == models.CryptoKeyStatusRevoked {
 			if jwks[scopeOf(r.ProjectID)][r.ID.String()] {
 				t.Fatalf("K5: JWKS lists %s key %v", r.Status, r.ID)
@@ -933,7 +753,7 @@ func (h *keyHistory) checkTokens(t *rapid.T, jwks map[uuid.UUID]map[string]bool)
 				t.Fatalf("K4: a live %s token (key %v, expires %v, now %v): Verify = %v", m.kind, m.kid, m.exp, h.now, err)
 			}
 			if !jwks[scopeOf(m.scope)][m.kid.String()] {
-				k, _ := h.store.GetByID(context.Background(), m.kid)
+				k, _ := h.db.DB.GetCryptoKeyByID(context.Background(), m.kid)
 				t.Fatalf("K5: JWKS(%v) does not list key %v (scope %v, status %s) of a live %s token", scopeOf(m.scope), m.kid, scopeOf(k.ProjectID), k.Status, m.kind)
 			}
 		}
@@ -941,8 +761,9 @@ func (h *keyHistory) checkTokens(t *rapid.T, jwks map[uuid.UUID]map[string]bool)
 }
 
 func TestKeyLifecycleOracle(t *testing.T) {
+	db := newOracleDB(t)
 	rapid.Check(t, func(t *rapid.T) {
-		h := newKeyHistory(t)
+		h := newKeyHistory(t, db)
 		t.Repeat(map[string]func(*rapid.T){
 			"tick":                h.tick,
 			"ensure":              h.ensure,

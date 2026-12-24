@@ -7,52 +7,39 @@ import (
 	"time"
 	"uuid"
 
+	"IdentityX/internal/testseed"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
 	"github.com/TrieOH/ts/kit/jobs"
 
-	"github.com/ovechkin-dm/mockio/v2/matchers"
 	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const testHMAC = "test-hmac"
 
-func stubSender(t *testing.T, ctrl *matchers.MockController, actionTokens ports.ActionTokenRepo) (*Sender, *[]SendAuthEmailArgs) {
+// newSender is a Sender over a database with one actor, and the jobs it
+// enqueues.
+func newSender(t *testing.T) (*Sender, *models.Actor, *[]SendAuthEmailArgs) {
 	t.Helper()
 	var enqueued []SendAuthEmailArgs
-	enqueuer := mock.Mock[Enqueuer](ctrl)
+	enqueuer := mock.Mock[Enqueuer](mock.NewMockController(t))
 	_ = mock.When(enqueuer.Enqueue(mock.AnyContext(), mock.Any[jobs.Job]())).
 		ThenAnswer(func(args []any) []any {
 			enqueued = append(enqueued, args[1].(SendAuthEmailArgs))
 			return []any{nil}
 		})
-	mgr := tokens.NewActionTokenManager(actionTokens, []byte(testHMAC), tokens.ActionTokenConfig{
+	w := testseed.New(t)
+	mgr := tokens.NewActionTokenManager(w.DB, []byte(testHMAC), tokens.ActionTokenConfig{
 		VerifyTTL: 10 * time.Minute,
 		ResetTTL:  10 * time.Minute,
 	})
-	return NewSender(mgr, "https://identityx.example.com", "IdentityX", enqueuer), &enqueued
-}
-
-func actorWithEmail() *models.Actor {
-	email := new("user@example.com")
-	return &models.Actor{ID: uuid.New(), Email: email, Type: models.HumanActorType}
+	return NewSender(mgr, "https://identityx.example.com", "IdentityX", enqueuer), w.Actor("user@example.com"), &enqueued
 }
 
 func TestSenderSendVerifyPlatformActor(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actor := actorWithEmail()
-
-	actionTokens := mock.Mock[ports.ActionTokenRepo](ctrl)
-	_ = mock.When(actionTokens.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
-		ThenAnswer(func(args []any) []any {
-			token := new(args[1].(models.ActionToken))
-			return []any{token, nil}
-		})
-
-	sender, enqueued := stubSender(t, ctrl, actionTokens)
+	sender, actor, enqueued := newSender(t)
 	err := sender.SendVerify(context.Background(), actor, nil)
 	if err != nil {
 		t.Fatalf("SendVerify: %v", err)
@@ -90,11 +77,9 @@ func TestSenderSendVerifyPlatformActor(t *testing.T) {
 }
 
 func TestSenderSendResetRequiresDomain(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actor := actorWithEmail()
 	project := &models.Project{ID: uuid.New(), Name: "Acme"} // no domain
 
-	sender, _ := stubSender(t, ctrl, mock.Mock[ports.ActionTokenRepo](ctrl))
+	sender, actor, _ := newSender(t)
 	err := sender.SendReset(context.Background(), actor, project)
 	if err == nil || !strings.Contains(err.Error(), "no domain configured") {
 		t.Fatalf("project without domain must fail, got %v", err)
@@ -102,19 +87,10 @@ func TestSenderSendResetRequiresDomain(t *testing.T) {
 }
 
 func TestSenderSendVerifyProjectActorUsesDomain(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actor := actorWithEmail()
 	domain := new("acme.example.com")
 	project := &models.Project{ID: uuid.New(), Name: "Acme", Domain: domain}
 
-	actionTokens := mock.Mock[ports.ActionTokenRepo](ctrl)
-	_ = mock.When(actionTokens.Insert(mock.AnyContext(), mock.Any[models.ActionToken]())).
-		ThenAnswer(func(args []any) []any {
-			token := new(args[1].(models.ActionToken))
-			return []any{token, nil}
-		})
-
-	sender, enqueued := stubSender(t, ctrl, actionTokens)
+	sender, actor, enqueued := newSender(t)
 	err := sender.SendVerify(context.Background(), actor, project)
 	if err != nil {
 		t.Fatalf("SendVerify: %v", err)

@@ -2,12 +2,13 @@ package oauth_providers
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/accounts"
 	"IdentityX/internal/authz"
 	"IdentityX/internal/cachetags"
 	"IdentityX/internal/features/tos"
+	"IdentityX/internal/sqlc"
 	"IdentityX/internal/tokens"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -30,15 +31,11 @@ import (
 )
 
 type Deps struct {
-	Providers     ports.ProjectOAuthProvidersRepo
-	LoginStates   ports.OAuthLoginStatesRepo
-	Projects      ports.ProjectRepo
-	External      ports.ExternalIdentitiesRepo
-	Actors        ports.ActorRepo
+	DB            *sqlc.DB
 	Authz         *authz.Service
 	Tokens        *tokens.Manager
 	Tos           *tos.Operations
-	Invitations   ports.InvitationBackfiller
+	Invitations   accounts.InvitationBackfiller
 	Client        *resty.Client
 	Meta          map[string]oauth.Provider
 	Tx            database.TxRunner
@@ -57,22 +54,27 @@ func (o *Operations) platformCreds(provider string) (oauth.Credentials, bool) {
 	return creds, creds.ClientID != "" && creds.ClientSecret != ""
 }
 
-// Callback completes an OAuth login: it validates the one-time state,
+// GetOAuthCallback completes an OAuth login: it validates the one-time state,
 // exchanges the code for provider tokens, resolves or links the identity,
 // and mints the session pair through the Token-lifecycle module. The whole
 // flow — state lifecycle, provider resolution, userinfo fetch, identity
 // linking — lives behind this interface.
-func (o *Operations) Callback(ctx context.Context, provider, code, state string) (*models.UserTokensOutput, error) {
-	loginState, err := o.LoginStates.GetByState(ctx, state)
+func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state string) (*models.UserTokensOutput, error) {
+	// The provider sends these back as query parameters, so a missing one is
+	// the caller's error.
+	if code == "" {
+		return nil, errs.ErrMissingOAuthCode
+	}
+	if state == "" {
+		return nil, errs.ErrMissingOAuthState
+	}
+	loginState, err := o.DB.GetOAuthLoginState(ctx, state)
 	if err != nil {
-		if errors.Is(err, database.ErrNotFound) {
-			return nil, errs.ErrOAuthStateNotFound
-		}
 		return nil, err
 	}
 	// The state is one-time-use: consume it regardless of the outcome so it
 	// can never be replayed.
-	err = o.LoginStates.DeleteState(ctx, loginState.ID)
+	err = o.DB.DeleteOAuthLoginState(ctx, loginState.ID)
 	if err != nil {
 		telemetry.Log().WarnContext(ctx, "failed to delete oauth login state", slog.String("state_id", loginState.ID.String()))
 	}
@@ -97,14 +99,17 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 	if err != nil {
 		return nil, err
 	}
-	info := fetched.info
 
-	identity, err := o.External.GetByProviderAndSubject(ctx, provider, info.SubString(), loginState.ProjectID)
+	identity, err := o.DB.GetExternalIdentityByProviderAndSubject(ctx, sqlc.GetExternalIdentityByProviderAndSubjectParams{
+		Provider:  models.OAuthProvider(provider),
+		Subject:   fetched.info.SubString(),
+		ProjectID: loginState.ProjectID,
+	})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
 	if identity != nil {
-		actor, err := o.updateExistingIdentity(ctx, provider, info, identity, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID)
+		actor, err := o.signInExisting(ctx, fetched, identity.ActorID, loginState.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -125,8 +130,7 @@ func (o *Operations) Callback(ctx context.Context, provider, code, state string)
 // linked instead of a second account being created; otherwise a new
 // account signs up.
 func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAccount, loginState *models.OAuthLoginState) (*models.UserTokensOutput, error) {
-	info := fetched.info
-	existing, err := o.Actors.GetByEmail(ctx, info.Email, loginState.ProjectID)
+	existing, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: fetched.info.Email, ProjectID: loginState.ProjectID})
 	if err != nil && !errors.Is(err, database.ErrNotFound) {
 		return nil, err
 	}
@@ -146,7 +150,7 @@ func (o *Operations) signInNewIdentity(ctx context.Context, fetched *providerAcc
 		return o.Tokens.Mint(ctx, existing)
 	}
 
-	actor, err := o.registerNewIdentity(ctx, fetched.provider, info, fetched.encryptedAccess, fetched.encryptedRefresh, fetched.tokenExpiresAt, loginState.ProjectID, loginState.TosVersion)
+	actor, err := o.signUp(ctx, fetched, loginState.ProjectID, loginState.TosVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -165,8 +169,8 @@ type providerAccount struct {
 	tokenExpiresAt   *time.Time
 }
 
-func (p *providerAccount) identityRow(actorID uuid.UUID) models.ActorExternalIdentities {
-	return models.ActorExternalIdentities{
+func (p *providerAccount) identityOf(actorID uuid.UUID) sqlc.CreateExternalIdentityParams {
+	return sqlc.CreateExternalIdentityParams{
 		ActorID:               actorID,
 		Provider:              models.OAuthProvider(p.provider),
 		Subject:               p.info.SubString(),
@@ -175,6 +179,21 @@ func (p *providerAccount) identityRow(actorID uuid.UUID) models.ActorExternalIde
 		EncryptedRefreshToken: p.encryptedRefresh,
 		TokenExpiresAt:        p.tokenExpiresAt,
 	}
+}
+
+// updateTokens refreshes the provider tokens of an identity already linked. The
+// project keeps the update scoped: only the identity whose actor lives in it
+// is touched.
+func (o *Operations) updateTokens(ctx context.Context, account *providerAccount, projectID *uuid.UUID) error {
+	_, err := o.DB.UpdateExternalIdentityTokens(ctx, sqlc.UpdateExternalIdentityTokensParams{
+		Provider:              models.OAuthProvider(account.provider),
+		Subject:               account.info.SubString(),
+		EncryptedAccessToken:  &account.encryptedAccess,
+		EncryptedRefreshToken: account.encryptedRefresh,
+		TokenExpiresAt:        account.tokenExpiresAt,
+		ProjectID:             projectID,
+	})
+	return err
 }
 
 func (o *Operations) fetchProviderAccount(ctx context.Context, provider string, creds oauth.Credentials, code string) (*providerAccount, error) {
@@ -213,26 +232,20 @@ func (o *Operations) fetchProviderAccount(ctx context.Context, provider string, 
 // then sets a fresh password through the password-setup gate. A verified
 // account keeps its password and sessions.
 func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Actor, account *providerAccount) (endedSessions bool, err error) {
-	if actor.DeactivatedAt != nil && time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
+	if accounts.Gone(actor) {
 		return false, errs.ErrInvalidCredentials
 	}
 	reactivate := actor.DeactivatedAt != nil
 	unverified := actor.VerifiedAt == nil
 	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if reactivate {
-			err := o.Actors.Reactivate(ctx, actor.ID)
+			err := accounts.Reactivate(ctx, o.DB, actor)
 			if err != nil {
 				return err
 			}
-			if actor.ProjectID == nil {
-				err = o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
-				if err != nil {
-					return err
-				}
-			}
 		}
 		if unverified {
-			err := o.Actors.ClearPasswordAndVerify(ctx, actor.ID)
+			err := o.DB.ClearActorPasswordAndVerify(ctx, actor.ID)
 			if err != nil {
 				return err
 			}
@@ -241,7 +254,7 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 				return err
 			}
 		}
-		_, err := o.External.Create(ctx, account.identityRow(actor.ID))
+		_, err := o.DB.CreateExternalIdentity(ctx, account.identityOf(actor.ID))
 		return err
 	})
 	if err != nil {
@@ -249,61 +262,28 @@ func (o *Operations) linkToExistingAccount(ctx context.Context, actor *models.Ac
 	}
 
 	if reactivate {
-		actor.DeactivatedAt = nil
-		httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
+		accounts.Reactivated(ctx, actor)
 	}
 	if unverified {
 		actor.PasswordHash = nil
 		actor.VerifiedAt = new(time.Now())
 		// Verification is what backfills a platform actor's pending
 		// invitations (as verify-email and an OAuth sign-up do).
-		o.backfillInvitations(ctx, actor)
+		accounts.Verified(ctx, o.Invitations, actor)
 	}
-	o.stampTosUse(ctx, actor)
+	o.Tos.StampUse(ctx, actor)
 	return unverified, nil
 }
 
-// backfillInvitations delivers the pending invitation notifications of a
-// platform actor that just proved its email. Never blocks the sign-in.
-func (o *Operations) backfillInvitations(ctx context.Context, actor *models.Actor) {
-	if actor.ProjectID != nil || o.Invitations == nil || actor.Email == nil {
-		return
-	}
-	err := o.Invitations.BackfillNotificationsForActor(ctx, actor.ID, *actor.Email)
-	if err != nil {
-		telemetry.Log().ErrorContext(ctx, "failed to backfill invitation notifications on oauth sign-in",
-			slog.String("actor_id", actor.ID.String()),
-			telemetry.Err(err),
-		)
-	}
-}
-
-// stampTosUse records the continued-use consent of a project actor signing
-// in (no-op before a version's effective date or when already accepted).
-// Never blocks the sign-in.
-func (o *Operations) stampTosUse(ctx context.Context, actor *models.Actor) {
-	if actor.ProjectID == nil {
-		return
-	}
-	err := o.Tos.StampUse(ctx, actor.ID, *actor.ProjectID)
-	if err != nil {
-		telemetry.Log().ErrorContext(ctx, "failed to stamp tos continued-use acceptance",
-			slog.String("actor_id", actor.ID.String()),
-			slog.String("project_id", actor.ProjectID.String()),
-			telemetry.Err(err),
-		)
-	}
-}
-
-// Connect starts an OAuth login: it checks provider configuration, records a
+// GetOAuthConnect starts an OAuth login: it checks provider configuration, records a
 // one-time login state, and returns the provider's authorization URL. Disabled
 // providers are allowed through here so existing linked identities can still
-// sign in; Callback rejects new sign-ups/links on disabled providers.
+// sign in; GetOAuthCallback rejects new sign-ups/links on disabled providers.
 //
 // acceptedTos is the clickwrap consent flag: a project with terms only
 // starts flows whose caller agreed to them, so the consent screen precedes
 // the provider redirect (the callback itself has no UI to ask in).
-func (o *Operations) Connect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos bool) (string, error) {
+func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos *bool) (string, error) {
 	p, ok := o.Meta[provider]
 	if !ok {
 		return "", &errs.UnsupportedProviderError{Provider: provider}
@@ -315,7 +295,7 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 	if projectID != nil {
 		// The project must exist before its provider row can resolve; a
 		// missing project surfaces as not-found, not as a misconfigured row.
-		_, err := o.Projects.GetByID(ctx, *projectID)
+		_, err := o.DB.GetProjectByID(ctx, *projectID)
 		if err != nil {
 			return "", err
 		}
@@ -323,7 +303,7 @@ func (o *Operations) Connect(ctx context.Context, provider string, projectID *uu
 		if err != nil {
 			return "", err
 		}
-		if hasTos && !acceptedTos {
+		if hasTos && (acceptedTos == nil || !*acceptedTos) {
 			return "", errs.ErrTermsNotAccepted
 		}
 		if hasTos {
@@ -359,13 +339,12 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 		return nil, err
 	}
 
-	created, err := o.Providers.Create(ctx, models.ProjectOAuthProviders{
+	created, err := o.DB.CreateProjectOAuthProvider(ctx, sqlc.CreateProjectOAuthProviderParams{
 		ProjectID:             payload.ProjectID,
 		Provider:              payload.Provider,
 		ClientID:              payload.ClientID,
 		EncryptedClientSecret: encryptedSecret,
-		CallbackURL:           payload.CallbackURL,
-		Enabled:               true,
+		CallbackUrl:           payload.CallbackURL,
 	})
 	if err != nil {
 		return nil, err
@@ -375,15 +354,15 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 }
 
 func (o *Operations) DeleteOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) error {
-	row, err := o.Providers.GetByID(ctx, oauthProviderID)
+	row, err := o.DB.GetProjectOAuthProvider(ctx, oauthProviderID)
 	if err != nil {
 		return err
 	}
-	err = o.requireProjectAdmin(ctx, row.ProjectID)
+	err = o.Authz.CheckProject(ctx, row.ProjectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
 	}
-	err = o.Providers.Delete(ctx, oauthProviderID)
+	err = o.DB.DeleteProjectOAuthProvider(ctx, oauthProviderID)
 	if err != nil {
 		return err
 	}
@@ -397,52 +376,34 @@ var providerOrder = []string{"google", "github"}
 
 // GetOAuthProviders is the public discovery route: returns the enabled
 // providers for a project (or the platform when projectID is nil). Disabled
-// providers are hidden so login UIs don't offer new sign-ups that Callback
+// providers are hidden so login UIs don't offer new sign-ups that the callback
 // would reject.
 func (o *Operations) GetOAuthProviders(ctx context.Context, projectID *uuid.UUID) ([]models.OAuthProviderDiscoveryItem, error) {
-	providers, err := o.ListEnabledProviders(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]models.OAuthProviderDiscoveryItem, 0, len(providers))
-	for _, p := range providers {
-		items = append(items, models.OAuthProviderDiscoveryItem{Provider: p})
-	}
 	httpcache.Tag(ctx, cachetags.OAuthProviders(projectID))
-	return items, nil
-}
-
-func (o *Operations) ListEnabledProviders(ctx context.Context, projectID *uuid.UUID) ([]models.OAuthProvider, error) {
+	items := []models.OAuthProviderDiscoveryItem{}
 	if projectID == nil {
-		var out []models.OAuthProvider
 		for _, name := range providerOrder {
 			if _, ok := o.platformCreds(name); ok {
-				out = append(out, models.OAuthProvider(name))
+				items = append(items, models.OAuthProviderDiscoveryItem{Provider: models.OAuthProvider(name)})
 			}
 		}
-		return out, nil
+		return items, nil
 	}
 
-	_, err := o.Projects.GetByID(ctx, *projectID)
+	_, err := o.DB.GetProjectByID(ctx, *projectID)
 	if err != nil {
 		return nil, err
 	}
-
-	rows, err := o.Providers.ListByProject(ctx, *projectID)
+	rows, err := o.DB.ListProjectOAuthProviders(ctx, *projectID)
 	if err != nil {
 		return nil, err
 	}
-	var out []models.OAuthProvider
 	for _, row := range rows {
 		if row.Enabled {
-			out = append(out, row.Provider)
+			items = append(items, models.OAuthProviderDiscoveryItem{Provider: row.Provider})
 		}
 	}
-	return out, nil
-}
-
-func (o *Operations) requireProjectAdmin(ctx context.Context, projectID uuid.UUID) error {
-	return o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
+	return items, nil
 }
 
 func (o *Operations) ListProjectOAuthProviders(ctx context.Context, projectID uuid.UUID) ([]models.ProjectOAuthProviders, error) {
@@ -451,7 +412,7 @@ func (o *Operations) ListProjectOAuthProviders(ctx context.Context, projectID uu
 		return nil, err
 	}
 
-	return o.Providers.ListByProject(ctx, projectID)
+	return o.DB.ListProjectOAuthProviders(ctx, projectID)
 }
 
 // LoginProvider is the resolved credential scope for one OAuth provider:
@@ -468,7 +429,7 @@ type LoginProvider struct {
 // project's configured provider row. It is the single place the login flow
 // learns whether a provider is configured and enabled: connect and callback
 // consult it instead of reaching into the repo, so discovery
-// (ListEnabledProviders) and the flow can never drift on enablement.
+// (GetOAuthProviders) and the flow can never drift on enablement.
 //
 // A missing project row surfaces as NotFound — callers decide how to phrase
 // it. Project existence itself is the caller's concern.
@@ -481,7 +442,10 @@ func (o *Operations) resolveLoginProvider(ctx context.Context, provider string, 
 		return LoginProvider{Provider: models.OAuthProvider(provider), Creds: creds}, nil
 	}
 
-	row, err := o.Providers.GetByProjectAndProvider(ctx, *projectID, models.OAuthProvider(provider))
+	row, err := o.DB.GetProjectOAuthProviderByProjectAndProvider(ctx, sqlc.GetProjectOAuthProviderByProjectAndProviderParams{
+		ProjectID: *projectID,
+		Provider:  models.OAuthProvider(provider),
+	})
 	if err != nil {
 		return LoginProvider{}, err
 	}
@@ -502,17 +466,17 @@ func (o *Operations) resolveLoginProvider(ctx context.Context, provider string, 
 	}, nil
 }
 
-func (o *Operations) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool) (*models.ProjectOAuthProviders, error) {
-	row, err := o.Providers.GetByID(ctx, id)
+func (o *Operations) setEnabled(ctx context.Context, id uuid.UUID, enabled bool) (*models.ProjectOAuthProviders, error) {
+	row, err := o.DB.GetProjectOAuthProvider(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	err = o.requireProjectAdmin(ctx, row.ProjectID)
+	err = o.Authz.CheckProject(ctx, row.ProjectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	row, err = o.Providers.SetEnabled(ctx, id, enabled)
+	row, err = o.DB.SetProjectOAuthProviderEnabled(ctx, sqlc.SetProjectOAuthProviderEnabledParams{ID: id, Enabled: enabled})
 	if err != nil {
 		return nil, err
 	}
@@ -521,17 +485,17 @@ func (o *Operations) SetEnabled(ctx context.Context, id uuid.UUID, enabled bool)
 }
 
 func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.UpdateOAuthProviderInput) (*models.ProjectOAuthProviders, error) {
-	row, err := o.Providers.GetByID(ctx, payload.OAuthProviderID)
+	row, err := o.DB.GetProjectOAuthProvider(ctx, payload.OAuthProviderID)
 	if err != nil {
 		return nil, err
 	}
-	err = o.requireProjectAdmin(ctx, row.ProjectID)
+	err = o.Authz.CheckProject(ctx, row.ProjectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
 
 	if payload.ClientID != nil {
-		row, err = o.Providers.UpdateClientID(ctx, payload.OAuthProviderID, *payload.ClientID)
+		row, err = o.DB.UpdateProjectOAuthProviderClientID(ctx, sqlc.UpdateProjectOAuthProviderClientIDParams{ID: payload.OAuthProviderID, ClientID: *payload.ClientID})
 		if err != nil {
 			return nil, err
 		}
@@ -542,13 +506,19 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 			telemetry.Log().ErrorContext(ctx, "encrypt oauth client secret", telemetry.Err(err))
 			return nil, err
 		}
-		row, err = o.Providers.UpdateClientSecret(ctx, payload.OAuthProviderID, encryptedSecret)
+		row, err = o.DB.UpdateProjectOAuthProviderClientSecret(ctx, sqlc.UpdateProjectOAuthProviderClientSecretParams{
+			ID:                    payload.OAuthProviderID,
+			EncryptedClientSecret: encryptedSecret,
+		})
 		if err != nil {
 			return nil, err
 		}
 	}
 	if payload.CallbackURL != nil {
-		row, err = o.Providers.UpdateCallbackURL(ctx, payload.OAuthProviderID, *payload.CallbackURL)
+		row, err = o.DB.UpdateProjectOAuthProviderCallbackURL(ctx, sqlc.UpdateProjectOAuthProviderCallbackURLParams{
+			ID:          payload.OAuthProviderID,
+			CallbackUrl: *payload.CallbackURL,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -571,13 +541,13 @@ func (o *Operations) createLoginState(ctx context.Context, provider string, proj
 	if err != nil {
 		return "", err
 	}
-	_, err = o.LoginStates.CreateState(ctx, models.OAuthLoginState{
+	_, err = o.DB.CreateOAuthLoginState(ctx, sqlc.CreateOAuthLoginStateParams{
 		State:       token,
 		Provider:    models.OAuthProvider(provider),
 		ProjectID:   projectID,
+		ExpiresAt:   time.Now().Add(oauthStateTTL),
 		TosVersion:  tosVersion,
 		LinkActorID: linkActorID,
-		ExpiresAt:   time.Now().Add(oauthStateTTL),
 	})
 	if err != nil {
 		return "", err
@@ -594,147 +564,84 @@ func newStateToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// updateExistingIdentity refreshes the stored provider tokens of an already
-// linked identity and returns its actor. Allowed even when the provider is
-// disabled — the user already has an account. The project keeps the update
-// scoped: only the identity row whose actor lives in that project is touched.
-func (o *Operations) updateExistingIdentity(
-	ctx context.Context,
-	provider string,
-	info *oauth.UserInfo,
-	identity *models.ActorExternalIdentities,
-	encryptedAccess string,
-	encryptedRefresh *string,
-	tokenExpiresAt *time.Time,
-	projectID *uuid.UUID,
-) (*models.Actor, error) {
-	actor, err := o.Actors.GetByID(ctx, identity.ActorID)
+// signInExisting refreshes the stored provider tokens of an already linked
+// identity and returns its actor, coming back when it was deactivated.
+// Allowed even when the provider is disabled: the user already has an account.
+func (o *Operations) signInExisting(ctx context.Context, account *providerAccount, actorID uuid.UUID, projectID *uuid.UUID) (*models.Actor, error) {
+	actor, err := o.DB.GetActorByID(ctx, actorID)
 	if err != nil {
 		return nil, err
 	}
-	tokenUpdate := models.ActorExternalIdentities{
-		Provider:              models.OAuthProvider(provider),
-		Subject:               info.SubString(),
-		EncryptedAccessToken:  &encryptedAccess,
-		EncryptedRefreshToken: encryptedRefresh,
-		TokenExpiresAt:        tokenExpiresAt,
+	if accounts.Gone(actor) {
+		return nil, errs.ErrInvalidCredentials
 	}
-	if actor.DeactivatedAt != nil {
-		err = o.reactivateOAuthActor(ctx, actor, tokenUpdate, projectID)
-		if err != nil {
-			return nil, err
-		}
+	if actor.DeactivatedAt == nil {
+		err = o.updateTokens(ctx, account, projectID)
 	} else {
-		_, err = o.External.UpdateTokens(ctx, tokenUpdate, projectID)
-		if err != nil {
-			return nil, err
-		}
-	}
-	// An existing identity signing in is continued use: after a version's
-	// effective date the first login records the ledger row (no-op inside
-	// the notice window or when already accepted). Never blocks the login.
-	o.stampTosUse(ctx, actor)
-	return actor, nil
-}
-
-func (o *Operations) reactivateOAuthActor(
-	ctx context.Context,
-	actor *models.Actor,
-	tokenUpdate models.ActorExternalIdentities,
-	projectID *uuid.UUID,
-) error {
-	if time.Since(*actor.DeactivatedAt) >= models.AccountDeactivationGraceWindow {
-		return errs.ErrInvalidCredentials
-	}
-	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Actors.Reactivate(ctx, actor.ID)
-		if err != nil {
-			return err
-		}
-		if actor.ProjectID == nil {
-			err = o.Projects.ReactivatePersonalByOwner(ctx, actor.ID)
+		err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			err := accounts.Reactivate(ctx, o.DB, actor)
 			if err != nil {
 				return err
 			}
+			return o.updateTokens(ctx, account, projectID)
+		})
+		if err == nil {
+			accounts.Reactivated(ctx, actor)
 		}
-		_, err = o.External.UpdateTokens(ctx, tokenUpdate, projectID)
-		return err
-	})
-	if err != nil {
-		return err
 	}
-	actor.DeactivatedAt = nil
-	httpcache.Purge(ctx, cachetags.Profile(actor.ID), cachetags.ProfilesByHandle)
-	return nil
+	if err != nil {
+		return nil, err
+	}
+	// An existing identity signing in is continued use: after a version's
+	// effective date the first login records the ledger row.
+	o.Tos.StampUse(ctx, actor)
+	return actor, nil
 }
 
-// registerNewIdentity creates the actor and its external identity for a
-// first-time OAuth login. When the flow was started from a project, the new
-// actor is scoped to that project so its tokens carry the project id.
+// signUp creates the actor and its external identity for a first-time OAuth
+// login. When the flow was started from a project, the new actor is scoped to
+// that project so its tokens carry the project id.
 //
 // seenTos is the ToS version current at connect, the one the user agreed
 // to. If an admin published a new version before the callback, the
 // registration is refused with ErrTermsNotAccepted, as at connect, so the
 // front asks for consent again instead of the ledger recording a version
 // the user never saw.
-func (o *Operations) registerNewIdentity(
-	ctx context.Context,
-	provider string,
-	info *oauth.UserInfo,
-	encryptedAccess string,
-	encryptedRefresh *string,
-	tokenExpiresAt *time.Time,
-	projectID *uuid.UUID,
-	seenTos *int,
-) (*models.Actor, error) {
+func (o *Operations) signUp(ctx context.Context, account *providerAccount, projectID *uuid.UUID, seenTos *int) (*models.Actor, error) {
 	// The account, its external identity, and its consent row commit
 	// together: a compliance artifact must never exist without the ledger
 	// entry that proves it. A failure rolls back everything and the
 	// callback surfaces the error — no half-registered actor.
 	var actor *models.Actor
-	var txErr error
 	err := o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		actor, txErr = o.Actors.Register(ctx, models.Actor{
+		var err error
+		actor, err = o.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 			ProjectID:  projectID,
-			AuthMethod: models.AuthMethod(provider),
-			Email:      &info.Email,
+			AuthMethod: models.AuthMethod(account.provider),
+			Email:      &account.info.Email,
 			Type:       models.HumanActorType,
-			// The provider already verified the email (Google/GitHub), so the
-			// account ships verified and never needs the verify link.
 			VerifiedAt: new(time.Now()),
 		})
-		if txErr != nil {
-			return txErr
+		if err != nil {
+			return err
 		}
-		_, txErr = o.External.Create(ctx, models.ActorExternalIdentities{
-			ActorID:               actor.ID,
-			Provider:              models.OAuthProvider(provider),
-			Subject:               info.SubString(),
-			Email:                 &info.Email,
-			EncryptedAccessToken:  &encryptedAccess,
-			EncryptedRefreshToken: encryptedRefresh,
-			TokenExpiresAt:        tokenExpiresAt,
-		})
-		if txErr != nil {
-			return txErr
+		_, err = o.DB.CreateExternalIdentity(ctx, account.identityOf(actor.ID))
+		if err != nil || projectID == nil {
+			return err
 		}
-		if projectID == nil {
-			return nil
-		}
-		var currentTos *models.TermsOfService
-		currentTos, hasTos, tosErr := o.Tos.CurrentTos(ctx, *projectID)
-		if tosErr != nil {
-			return tosErr
+		currentTos, hasTos, err := o.Tos.CurrentTos(ctx, *projectID)
+		if err != nil {
+			return err
 		}
 		if hasTos && (seenTos == nil || *seenTos != currentTos.Version) {
 			return errs.ErrTermsNotAccepted
 		}
-		return o.Tos.BindRegistration(ctx, actor.ID, *projectID, currentTos)
+		return o.Tos.BindRegistration(ctx, actor.ID, currentTos)
 	})
 	if err != nil {
 		return nil, err
 	}
-	o.backfillInvitations(ctx, actor)
+	accounts.Verified(ctx, o.Invitations, actor)
 	return actor, nil
 }
 
@@ -833,27 +740,9 @@ func (o *Operations) fetchGitHubEmail(ctx context.Context, accessToken string) (
 }
 
 func (o *Operations) EnableOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) (*models.ProjectOAuthProviders, error) {
-	return o.SetEnabled(ctx, oauthProviderID, true)
+	return o.setEnabled(ctx, oauthProviderID, true)
 }
 
 func (o *Operations) DisableOAuthProvider(ctx context.Context, oauthProviderID uuid.UUID) (*models.ProjectOAuthProviders, error) {
-	return o.SetEnabled(ctx, oauthProviderID, false)
-}
-
-// GetOAuthCallback finishes a provider login. The provider sends code and
-// state back as query parameters, so a missing one is the caller's error.
-func (o *Operations) GetOAuthCallback(ctx context.Context, provider, code, state string) (*models.UserTokensOutput, error) {
-	if code == "" {
-		return nil, errs.ErrMissingOAuthCode
-	}
-	if state == "" {
-		return nil, errs.ErrMissingOAuthState
-	}
-	return o.Callback(ctx, provider, code, state)
-}
-
-// GetOAuthConnect starts a provider login and returns the provider's URL.
-// Terms count as not accepted unless the caller says so.
-func (o *Operations) GetOAuthConnect(ctx context.Context, provider string, projectID *uuid.UUID, acceptedTos *bool) (string, error) {
-	return o.Connect(ctx, provider, projectID, acceptedTos != nil && *acceptedTos)
+	return o.setEnabled(ctx, oauthProviderID, false)
 }

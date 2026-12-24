@@ -1,3 +1,8 @@
+-- @not_found ErrInvitationNotFound
+
+-- An invitation is to an organization or to a project. A query for a target takes
+-- both ids, one of them null.
+
 -- name: CreateInvitation :one
 INSERT INTO invitations (
     target_kind,
@@ -32,6 +37,7 @@ FROM invitations
 WHERE token_hash = @token_hash;
 
 -- name: GetInvitationPreviewByTokenHash :one
+-- @returns models.InvitationPreview
 SELECT
     i.id,
     i.target_kind,
@@ -54,7 +60,8 @@ WHERE i.token_hash = @token_hash
       OR (i.target_kind = 'project' AND pr.id IS NOT NULL)
   );
 
--- name: ListOrganizationInvitations :many
+-- name: ListInvitations :many
+-- @returns models.Invitation
 SELECT
     id,
     target_kind,
@@ -70,109 +77,50 @@ SELECT
     responded_at,
     accepted_by
 FROM invitations
-WHERE organization_id = @organization_id
+WHERE (organization_id = @organization_id OR project_id = @project_id)
   AND (
       sqlc.narg('status')::text IS NULL
       OR (CASE WHEN status = 'pending' AND expires_at <= NOW() THEN 'expired' ELSE status END) = sqlc.narg('status')::text
   )
 ORDER BY created_at DESC, id DESC;
 
--- name: CountActivePendingOrganizationInvitations :one
+-- name: CountActivePendingInvitations :one
 SELECT COUNT(*)::int
 FROM invitations
-WHERE organization_id = @organization_id
+WHERE (organization_id = @organization_id OR project_id = @project_id)
   AND status = 'pending'
   AND expires_at > NOW();
 
--- name: ExpireStaleOrgEmailInvitations :many
+-- name: ExpireStaleInvitations :many
 UPDATE invitations
 SET status = 'expired'
-WHERE organization_id = @organization_id
+WHERE (organization_id = @organization_id OR project_id = @project_id)
   AND LOWER(email) = LOWER(@email)
   AND status = 'pending'
   AND expires_at <= NOW()
 RETURNING id;
 
--- name: RevokeOrganizationInvitation :one
+-- name: RevokeInvitation :execrows
+-- @not_found ErrInvitationNotPending
 UPDATE invitations
 SET status       = 'revoked',
     responded_at = NOW()
 WHERE id = @id
-  AND organization_id = @organization_id
-  AND status = 'pending'
-  AND expires_at > NOW()
-RETURNING *;
-
--- name: ResendOrganizationInvitation :one
-UPDATE invitations
-SET token_hash = @token_hash,
-    expires_at = @expires_at
-WHERE id = @id
-  AND organization_id = @organization_id
-  AND status = 'pending'
-  AND expires_at > NOW()
-RETURNING *;
-
--- name: ListProjectInvitations :many
-SELECT
-    id,
-    target_kind,
-    organization_id,
-    project_id,
-    email,
-    role,
-    invited_by,
-    (CASE WHEN status = 'pending' AND expires_at <= NOW() THEN 'expired' ELSE status END)::text AS status,
-    token_hash,
-    expires_at,
-    created_at,
-    responded_at,
-    accepted_by
-FROM invitations
-WHERE project_id = @project_id
-  AND (
-      sqlc.narg('status')::text IS NULL
-      OR (CASE WHEN status = 'pending' AND expires_at <= NOW() THEN 'expired' ELSE status END) = sqlc.narg('status')::text
-  )
-ORDER BY created_at DESC, id DESC;
-
--- name: CountActivePendingProjectInvitations :one
-SELECT COUNT(*)::int
-FROM invitations
-WHERE project_id = @project_id
   AND status = 'pending'
   AND expires_at > NOW();
 
--- name: ExpireStaleProjectEmailInvitations :many
-UPDATE invitations
-SET status = 'expired'
-WHERE project_id = @project_id
-  AND LOWER(email) = LOWER(@email)
-  AND status = 'pending'
-  AND expires_at <= NOW()
-RETURNING id;
-
--- name: RevokeProjectInvitation :one
-UPDATE invitations
-SET status       = 'revoked',
-    responded_at = NOW()
-WHERE id = @id
-  AND project_id = @project_id
-  AND status = 'pending'
-  AND expires_at > NOW()
-RETURNING *;
-
--- name: ResendProjectInvitation :one
+-- name: ResendInvitation :one
+-- @not_found ErrInvitationNotPending
 UPDATE invitations
 SET token_hash = @token_hash,
     expires_at = @expires_at
 WHERE id = @id
-  AND project_id = @project_id
   AND status = 'pending'
   AND expires_at > NOW()
 RETURNING *;
 
 -- name: AcceptInvitation :one
+-- @not_found ErrInvitationNotPending
 UPDATE invitations
 SET status       = 'accepted',
     responded_at = NOW(),
@@ -183,6 +131,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: DeclineInvitation :one
+-- @not_found ErrInvitationNotPending
 UPDATE invitations
 SET status       = 'declined',
     responded_at = NOW()
@@ -192,6 +141,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: ListPendingInvitationsForEmail :many
+-- @returns models.PendingInvitationTarget
 SELECT
     i.id,
     i.target_kind,
@@ -217,6 +167,7 @@ WHERE LOWER(i.email) = LOWER(@email)
 ORDER BY i.created_at ASC;
 
 -- name: ExpirePendingInvitations :many
+-- @returns models.ExpiredInvitation
 UPDATE invitations
 SET status = 'expired'
 WHERE status = 'pending'
