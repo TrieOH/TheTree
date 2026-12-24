@@ -405,6 +405,7 @@ x-shared-errors:
   insufficient-role:
     ErrWalletKeyNotAllowed: "a wallet key can't do this; it only works on its own wallet, for payments and sellers"
     ErrWalletKeyCantRefund: "refunds are off for this key; an owner or admin can turn them on"
+    ErrWalletRefundsOff: "refunds by apps are off for this wallet; an owner or admin can turn them on in its settings"
   not-found:
     ErrOAuthStateNotFound: "OAuth state not found; start the connection again"
     ErrWebhookEventNotFound: "webhook event not found"
@@ -464,6 +465,9 @@ x-shared-errors:
     ErrInvalidDefaultDeadline:
       detail: "the default deadline must be at least one minute"
       constraints: [chk_wallets_default_deadline]
+    ErrInvalidCardAttemptLimit:
+      detail: "the card attempt limit must be from 1 to 20"
+      constraints: [chk_wallets_card_attempt_limit]
     ErrInvalidDeliveryStatus:
       detail: "webhook delivery status must be one of: pending, delivered, failed"
       constraints: [chk_webhook_deliveries_status]

@@ -162,7 +162,7 @@ func (o *Operations) checkout(ctx context.Context, payload models.CreateIntentIn
 		return nil, err
 	}
 
-	intent, reused, err := o.openIntent(ctx, models.Intent{
+	intent, reused, err := o.openIntent(ctx, wallet, models.Intent{
 		ID:            uuid.NewV7(),
 		WalletID:      wallet.ID,
 		SellerID:      seller.ID,
@@ -250,10 +250,10 @@ func itemsToKeep(charge *models.Charge, amountCents int64) []models.Item {
 // returned (reused) instead of a second one, which would be charged again.
 // After a failed, rejected, cancelled or refunded one the order can be paid
 // again, always for the same seller and amount.
-func (o *Operations) openIntent(ctx context.Context, intent models.Intent, charge *models.Charge) (_ *models.Intent, reused bool, err error) {
+func (o *Operations) openIntent(ctx context.Context, wallet *models.Wallet, intent models.Intent, charge *models.Charge) (_ *models.Intent, reused bool, err error) {
 	fingerprints := o.attemptFingerprints(&intent, charge)
 	create := func(ctx context.Context) (*models.Intent, error) {
-		err := o.checkCardLimit(ctx, intent.WalletID, fingerprints)
+		err := o.checkCardLimit(ctx, wallet, fingerprints)
 		if err != nil {
 			return nil, err
 		}

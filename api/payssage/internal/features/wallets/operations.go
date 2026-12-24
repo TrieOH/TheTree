@@ -100,30 +100,8 @@ func (o *Operations) ListWallets(ctx context.Context, organizationID *uuid.UUID)
 }
 
 func (o *Operations) SetWalletFee(ctx context.Context, payload models.SetFeeBPSInput) error {
-	wallet, err := o.Wallets.GetByID(ctx, payload.WalletID)
-	if err != nil {
-		return err
-	}
-
-	_, err = o.Authz.Wallet(ctx, wallet.ID, models.OrganizationRoleAdmin)
-	if err != nil {
-		return err
-	}
-
-	if payload.FeeBps > 0 {
-		live := *wallet
-		live.Sandbox = false
-		_, own, err := o.Apps.ForWallet(ctx, &live)
-		if err != nil || !own {
-			return errs.ErrFeeNeedsCollector
-		}
-	}
-	err = o.Wallets.SetFeeBPS(ctx, wallet.ID, payload.FeeBps)
-	if err != nil {
-		return err
-	}
-	audit.Log(ctx, "wallet.fee", slog.String("wallet_id", wallet.ID.String()), slog.Int("from", wallet.FeeBps), slog.Int("to", payload.FeeBps))
-	return nil
+	_, err := o.UpdateWalletSettings(ctx, models.UpdateWalletSettingsInput{WalletID: payload.WalletID, FeeBps: &payload.FeeBps})
+	return err
 }
 
 func (o *Operations) SetWalletSandbox(ctx context.Context, payload models.SetSandboxInput) error {
@@ -185,12 +163,22 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	if err != nil {
 		return nil, err
 	}
-	if payload.DefaultDeadlineMinutes == nil {
-		return o.Wallets.GetByID(ctx, payload.WalletID)
+	before, err := o.Wallets.GetByID(ctx, payload.WalletID)
+	if err != nil {
+		return nil, err
 	}
-	minutes := payload.DefaultDeadlineMinutes
-	if *minutes == 0 {
-		minutes = nil
+	if payload.FeeBps != nil && *payload.FeeBps > 0 {
+		live := *before
+		live.Sandbox = false
+		_, own, err := o.Apps.ForWallet(ctx, &live)
+		if err != nil || !own {
+			return nil, errs.ErrFeeNeedsCollector
+		}
 	}
-	return o.Wallets.SetDefaultDeadline(ctx, payload.WalletID, minutes)
+	after, err := o.Wallets.UpdateSettings(ctx, payload)
+	if err != nil {
+		return nil, err
+	}
+	audit.Log(ctx, "wallet.settings", slog.String("wallet_id", before.ID.String()), slog.Any("from", before), slog.Any("to", after))
+	return after, nil
 }

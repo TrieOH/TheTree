@@ -4,12 +4,7 @@ import (
 	"context"
 	"payssage/errs"
 	"payssage/models"
-	"uuid"
 )
-
-// maxRefusedCards is how many cards can be refused in a day for one order or
-// one buyer. Past that it looks like someone trying stolen cards.
-const maxRefusedCards = 5
 
 // attemptFingerprints name the order and the buyer of a card payment, inside
 // one side of one wallet, so an attack on a wallet never blocks another.
@@ -31,13 +26,14 @@ func (o *Operations) attemptFingerprints(intent *models.Intent, charge *models.C
 	return prints
 }
 
-// checkCardLimit needs a transaction.
-func (o *Operations) checkCardLimit(ctx context.Context, walletID uuid.UUID, fingerprints [][]byte) error {
+// checkCardLimit refuses more cards than the wallet lets be refused in a day:
+// past that it looks like someone trying stolen ones. It needs a transaction.
+func (o *Operations) checkCardLimit(ctx context.Context, wallet *models.Wallet, fingerprints [][]byte) error {
 	if len(fingerprints) == 0 {
 		return nil
 	}
 	// Counted one at a time per wallet, so sending many at once doesn't help.
-	err := o.Intents.LockExternalID(ctx, walletID, "card attempts")
+	err := o.Intents.LockExternalID(ctx, wallet.ID, "card attempts")
 	if err != nil {
 		return err
 	}
@@ -45,7 +41,7 @@ func (o *Operations) checkCardLimit(ctx context.Context, walletID uuid.UUID, fin
 	if err != nil {
 		return err
 	}
-	if refused >= maxRefusedCards {
+	if refused >= wallet.CardAttemptLimit {
 		return errs.ErrTooManyCards
 	}
 	return nil

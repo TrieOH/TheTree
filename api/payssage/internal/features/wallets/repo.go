@@ -37,6 +37,8 @@ func mapWallet(src sqlc.Wallet) models.Wallet {
 		FeeBps:                 src.FeeBps,
 		CreatedAt:              src.CreatedAt,
 		DefaultDeadlineMinutes: src.DefaultDeadlineMinutes,
+		RefundsAllowed:         src.RefundsAllowed,
+		CardAttemptLimit:       src.CardAttemptLimit,
 	}
 }
 
@@ -88,17 +90,12 @@ func (repo *Repo) ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wa
 	return database.Many(sqlcWallets, err, repo.dbe, mapWallet)
 }
 
-func (repo *Repo) SetDefaultDeadline(ctx context.Context, walletID uuid.UUID, minutes *int) (*models.Wallet, error) {
-	sqlcWallet, err := repo.db(ctx).SetWalletDefaultDeadline(ctx, sqlc.SetWalletDefaultDeadlineParams{ID: walletID, DefaultDeadlineMinutes: minutes})
-	return database.One(sqlcWallet, err, repo.dbe, mapWallet)
-}
-
-func (repo *Repo) SetFeeBPS(ctx context.Context, walletID uuid.UUID, feeBPS int) error {
-	err := repo.db(ctx).SetWalletFeeBPS(ctx, sqlc.SetWalletFeeBPSParams{
-		FeeBps: feeBPS,
-		ID:     walletID,
+func (repo *Repo) UpdateSettings(ctx context.Context, settings models.UpdateWalletSettingsInput) (*models.Wallet, error) {
+	sqlcWallet, err := repo.db(ctx).UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
+		ID: settings.WalletID, Name: settings.Name, FeeBps: settings.FeeBps, RefundsAllowed: settings.RefundsAllowed,
+		CardAttemptLimit: settings.CardAttemptLimit, DefaultDeadlineMinutes: settings.DefaultDeadlineMinutes,
 	})
-	return repo.dbe(err)
+	return database.One(sqlcWallet, err, repo.dbe, mapWallet)
 }
 
 func (repo *Repo) SetSandboxState(ctx context.Context, walletID uuid.UUID, state bool) error {

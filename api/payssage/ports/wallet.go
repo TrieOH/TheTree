@@ -18,7 +18,6 @@ type WalletRepo interface {
 	List(ctx context.Context, ownerID uuid.UUID) ([]models.Wallet, error)
 	ListFromOrg(ctx context.Context, orgID uuid.UUID) ([]models.Wallet, error)
 	SetSandboxState(ctx context.Context, walletID uuid.UUID, state bool) error
-	SetFeeBPS(ctx context.Context, walletID uuid.UUID, feeBPS int) error
-	// SetDefaultDeadline takes nil for no default.
-	SetDefaultDeadline(ctx context.Context, walletID uuid.UUID, minutes *int) (*models.Wallet, error)
+	// UpdateSettings changes only what's set.
+	UpdateSettings(ctx context.Context, settings models.UpdateWalletSettingsInput) (*models.Wallet, error)
 }

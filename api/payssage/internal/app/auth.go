@@ -37,7 +37,7 @@ func primitives(idx httpserver.Primitives, keys *wallet_keys.Operations, univent
 			}
 			sum := sha256.Sum256([]byte(raw))
 			if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(univentsKeySHA256)) == 1 {
-				univents.ServeHTTP(w, r)
+				univents.ServeHTTP(w, r.WithContext(authz.WithUniventsKey(r.Context())))
 				return
 			}
 			key, err := keys.Authenticate(r.Context(), raw)

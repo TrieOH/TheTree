@@ -14,8 +14,14 @@ type Wallet struct {
 	FeeBps         int        `json:"fee_bps"`
 	// DefaultDeadlineMinutes is the deadline of payments that don't bring
 	// their own. Nil means none.
-	DefaultDeadlineMinutes *int      `json:"default_deadline_minutes"`
-	CreatedAt              time.Time `json:"created_at"`
+	DefaultDeadlineMinutes *int `json:"default_deadline_minutes"`
+	// RefundsAllowed is the wallet's yes to apps refunding. The key needs its
+	// own.
+	RefundsAllowed bool `json:"refunds_allowed"`
+	// CardAttemptLimit is how many cards can be refused in a day for one order
+	// or one buyer.
+	CardAttemptLimit int       `json:"card_attempt_limit"`
+	CreatedAt        time.Time `json:"created_at"`
 }
 
 func (w *Wallet) OwnedBy(id uuid.UUID) bool {
@@ -30,6 +36,10 @@ type CreateWalletInput struct {
 // UpdateWalletSettingsInput changes only the settings that are set.
 type UpdateWalletSettingsInput struct {
 	WalletID               uuid.UUID
+	Name                   *string
+	FeeBps                 *int
+	RefundsAllowed         *bool
+	CardAttemptLimit       *int
 	DefaultDeadlineMinutes *int // 0 turns it off
 }
 

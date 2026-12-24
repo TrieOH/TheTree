@@ -23,7 +23,16 @@ func New(orgs ports.OrganizationRepo, wallets ports.WalletRepo) *Service {
 	return &Service{orgs: orgs, wallets: wallets}
 }
 
-type keyCtx struct{}
+type (
+	keyCtx         struct{}
+	univentsKeyCtx struct{}
+)
+
+// WithUniventsKey says the caller is Univents' IdentityX key, and not a person,
+// until its rework.
+func WithUniventsKey(ctx context.Context) context.Context {
+	return context.WithValue(ctx, univentsKeyCtx{}, true)
+}
 
 // WithKey makes a wallet key the caller. It has no identity on purpose: every
 // check that asks for a person refuses it.
@@ -63,13 +72,28 @@ func (s *Service) Payments(ctx context.Context, walletID uuid.UUID, minRole liba
 	return err
 }
 
-// Refunds checks a caller who gives money back. A key needs to have been
-// allowed to.
+// Refunds checks a caller who gives money back. An app needs two yeses: the
+// key's and the wallet's.
 func (s *Service) Refunds(ctx context.Context, walletID uuid.UUID) error {
-	if key := Key(ctx); key != nil && !key.CanRefund {
+	err := s.Payments(ctx, walletID, models.OrganizationRoleAdmin)
+	if err != nil {
+		return err
+	}
+	key := Key(ctx)
+	if key != nil && !key.CanRefund {
 		return errs.ErrWalletKeyCantRefund
 	}
-	return s.Payments(ctx, walletID, models.OrganizationRoleAdmin)
+	if key == nil && ctx.Value(univentsKeyCtx{}) == nil {
+		return nil // a person
+	}
+	wallet, err := s.wallets.GetByID(ctx, walletID)
+	if err != nil {
+		return err
+	}
+	if !wallet.RefundsAllowed {
+		return errs.ErrWalletRefundsOff
+	}
+	return nil
 }
 
 // Org resolves the caller from the identity the auth middleware wrote and
