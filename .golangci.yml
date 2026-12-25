@@ -123,6 +123,8 @@ linters:
     - testifylint         # common testify mistakes (require vs assert, error comparisons, etc.)
 
   settings:
+    tagalign:
+      order: [db, json, validate, example]
     depguard:
       rules:
         uuid:
