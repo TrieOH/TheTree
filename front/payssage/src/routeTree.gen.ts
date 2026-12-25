@@ -10,8 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminOrganizationIDRouteImport } from './routes/admin/$organizationID'
 import { Route as AdminCollectorsRouteImport } from './routes/admin/collectors'
@@ -19,6 +22,9 @@ import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AdminTestModeIntentsRouteImport } from './routes/admin/test-mode-intents'
 import { Route as AdminTransactionsRouteImport } from './routes/admin/transactions'
 import { Route as AdminWalletsRouteImport } from './routes/admin/wallets'
+import { Route as AuthForgotRouteImport } from './routes/auth_/forgot'
+import { Route as AuthResetRouteImport } from './routes/auth_/reset'
+import { Route as AuthVerifyRouteImport } from './routes/auth_/verify'
 import { Route as AdminOrganizationIDIndexRouteImport } from './routes/admin/$organizationID/index'
 import { Route as AdminOrganizationIDCollectorsRouteImport } from './routes/admin/$organizationID/collectors'
 import { Route as AdminOrganizationIDMembersRouteImport } from './routes/admin/$organizationID/members'
@@ -37,6 +43,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
@@ -45,6 +56,16 @@ const AdminRoute = AdminRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -81,6 +102,21 @@ const AdminWalletsRoute = AdminWalletsRouteImport.update({
   id: '/wallets',
   path: '/wallets',
   getParentRoute: () => AdminRoute,
+} as any)
+const AuthForgotRoute = AuthForgotRouteImport.update({
+  id: '/auth_/forgot',
+  path: '/auth/forgot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthResetRoute = AuthResetRouteImport.update({
+  id: '/auth_/reset',
+  path: '/auth/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthVerifyRoute = AuthVerifyRouteImport.update({
+  id: '/auth_/verify',
+  path: '/auth/verify',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminOrganizationIDIndexRoute =
   AdminOrganizationIDIndexRouteImport.update({
@@ -155,14 +191,20 @@ const AdminWalletsWalletIDWebhooksRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRouteWithChildren
   '/admin/collectors': typeof AdminCollectorsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/test-mode-intents': typeof AdminTestModeIntentsRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRouteWithChildren
+  '/auth/forgot': typeof AuthForgotRoute
+  '/auth/reset': typeof AuthResetRoute
+  '/auth/verify': typeof AuthVerifyRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/$organizationID/collectors': typeof AdminOrganizationIDCollectorsRoute
   '/admin/$organizationID/members': typeof AdminOrganizationIDMembersRoute
@@ -179,12 +221,18 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/collectors': typeof AdminCollectorsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/test-mode-intents': typeof AdminTestModeIntentsRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRouteWithChildren
+  '/auth/forgot': typeof AuthForgotRoute
+  '/auth/reset': typeof AuthResetRoute
+  '/auth/verify': typeof AuthVerifyRoute
   '/admin': typeof AdminIndexRoute
   '/admin/$organizationID/collectors': typeof AdminOrganizationIDCollectorsRoute
   '/admin/$organizationID/members': typeof AdminOrganizationIDMembersRoute
@@ -201,14 +249,20 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$organizationID': typeof AdminOrganizationIDRouteWithChildren
   '/admin/collectors': typeof AdminCollectorsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/test-mode-intents': typeof AdminTestModeIntentsRoute
   '/admin/transactions': typeof AdminTransactionsRoute
   '/admin/wallets': typeof AdminWalletsRouteWithChildren
+  '/auth_/forgot': typeof AuthForgotRoute
+  '/auth_/reset': typeof AuthResetRoute
+  '/auth_/verify': typeof AuthVerifyRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/$organizationID/collectors': typeof AdminOrganizationIDCollectorsRoute
   '/admin/$organizationID/members': typeof AdminOrganizationIDMembersRoute
@@ -227,14 +281,20 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/admin'
     | '/auth'
+    | '/privacy'
+    | '/terms'
     | '/admin/$organizationID'
     | '/admin/collectors'
     | '/admin/keys'
     | '/admin/test-mode-intents'
     | '/admin/transactions'
     | '/admin/wallets'
+    | '/auth/forgot'
+    | '/auth/reset'
+    | '/auth/verify'
     | '/admin/'
     | '/admin/$organizationID/collectors'
     | '/admin/$organizationID/members'
@@ -251,12 +311,18 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
     | '/auth'
+    | '/privacy'
+    | '/terms'
     | '/admin/collectors'
     | '/admin/keys'
     | '/admin/test-mode-intents'
     | '/admin/transactions'
     | '/admin/wallets'
+    | '/auth/forgot'
+    | '/auth/reset'
+    | '/auth/verify'
     | '/admin'
     | '/admin/$organizationID/collectors'
     | '/admin/$organizationID/members'
@@ -272,14 +338,20 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/admin'
     | '/auth'
+    | '/privacy'
+    | '/terms'
     | '/admin/$organizationID'
     | '/admin/collectors'
     | '/admin/keys'
     | '/admin/test-mode-intents'
     | '/admin/transactions'
     | '/admin/wallets'
+    | '/auth_/forgot'
+    | '/auth_/reset'
+    | '/auth_/verify'
     | '/admin/'
     | '/admin/$organizationID/collectors'
     | '/admin/$organizationID/members'
@@ -297,8 +369,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
+  AuthForgotRoute: typeof AuthForgotRoute
+  AuthResetRoute: typeof AuthResetRoute
+  AuthVerifyRoute: typeof AuthVerifyRoute
   CallbackProviderIndexRoute: typeof CallbackProviderIndexRoute
 }
 
@@ -309,6 +387,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -323,6 +408,20 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -373,6 +472,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/wallets'
       preLoaderRoute: typeof AdminWalletsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/auth_/forgot': {
+      id: '/auth_/forgot'
+      path: '/auth/forgot'
+      fullPath: '/auth/forgot'
+      preLoaderRoute: typeof AuthForgotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth_/reset': {
+      id: '/auth_/reset'
+      path: '/auth/reset'
+      fullPath: '/auth/reset'
+      preLoaderRoute: typeof AuthResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth_/verify': {
+      id: '/auth_/verify'
+      path: '/auth/verify'
+      fullPath: '/auth/verify'
+      preLoaderRoute: typeof AuthVerifyRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/admin/$organizationID/': {
       id: '/admin/$organizationID/'
@@ -536,8 +656,14 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
+  AuthForgotRoute: AuthForgotRoute,
+  AuthResetRoute: AuthResetRoute,
+  AuthVerifyRoute: AuthVerifyRoute,
   CallbackProviderIndexRoute: CallbackProviderIndexRoute,
 }
 export const routeTree = rootRouteImport

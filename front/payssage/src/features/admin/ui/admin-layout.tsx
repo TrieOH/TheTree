@@ -26,6 +26,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const navItems = [
+    { to: "/account", icon: KeyRound, label: "Account", exact: true },
     {
       to: "/admin",
       icon: FolderKanban,

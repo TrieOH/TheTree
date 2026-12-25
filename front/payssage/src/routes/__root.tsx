@@ -6,10 +6,11 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
-import { AuthContextUpdater } from "@trieoh/front-core-react";
+import { AccountGate, AuthContextUpdater } from "@trieoh/front-core-react";
 import type { useAuth } from "@trieoh/identityx-sdk-ts-react";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-react";
 import { env } from "#/env";
+import { accountRequest } from "#/integrations/auth/adapter";
 import { Toaster } from "#/shared/ui/shadcn/sonner";
 import PostHogProvider from "../app/integrations/posthog/provider";
 import TanStackQueryDevtools from "../app/integrations/tanstack-query/devtools";
@@ -72,7 +73,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           >
             <PostHogProvider>
               <AuthContextUpdater>
-                {children}
+                <AccountGate
+                  projectId={env.VITE_TRIEOH_AUTH_PROJECT_ID}
+                  request={accountRequest}
+                >
+                  {children}
+                </AccountGate>
                 <TanStackDevtools
                   config={{
                     position: "bottom-right",
