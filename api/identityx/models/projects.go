@@ -286,12 +286,6 @@ type ListedProjectList struct {
 	NextCursor *uuid.UUID `json:"next_cursor"`
 }
 
-type ListListedProjectsInput struct {
-	Q      *string
-	Cursor *uuid.UUID
-	Limit  *int
-}
-
 // @ Public summary of a project on a profile.
 type PublicProject struct {
 	ID        uuid.UUID `json:"id"`

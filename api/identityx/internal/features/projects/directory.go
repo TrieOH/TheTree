@@ -26,28 +26,28 @@ const (
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // ListListedProjects is one page of the directory, newest first.
-func (o *Operations) ListListedProjects(ctx context.Context, in models.ListListedProjectsInput) (*models.ListedProjectList, error) {
-	limit := defaultDirectoryPage
-	if in.Limit != nil {
-		limit = min(max(*in.Limit, 1), maxDirectoryPage)
+func (o *Operations) ListListedProjects(ctx context.Context, q *string, cursor *uuid.UUID, limit *int) (*models.ListedProjectList, error) {
+	size := defaultDirectoryPage
+	if limit != nil {
+		size = min(max(*limit, 1), maxDirectoryPage)
 	}
-	q := ""
-	if in.Q != nil {
+	search := ""
+	if q != nil {
 		// Postgres takes neither a NUL nor broken UTF-8, and no text has them.
-		q = strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(*in.Q, ""), "\x00", ""))
+		search = strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(*q, ""), "\x00", ""))
 	}
-	if utf8.RuneCountInString(q) > maxDirectorySearch {
+	if utf8.RuneCountInString(search) > maxDirectorySearch {
 		return nil, errs.ErrDirectorySearchTooLong
 	}
 	// One more than asked says whether there is a next page.
-	items, err := o.DB.ListListedProjects(ctx, sqlc.ListListedProjectsParams{Pattern: "%" + likeEscaper.Replace(q) + "%", Before: in.Cursor, Lim: limit + 1})
+	items, err := o.DB.ListListedProjects(ctx, sqlc.ListListedProjectsParams{Pattern: "%" + likeEscaper.Replace(search) + "%", Before: cursor, Lim: size + 1})
 	if err != nil {
 		return nil, err
 	}
 	out := &models.ListedProjectList{Items: items}
-	if len(items) > limit {
-		out.Items = items[:limit]
-		out.NextCursor = &items[limit-1].ID
+	if len(items) > size {
+		out.Items = items[:size]
+		out.NextCursor = &items[size-1].ID
 	}
 	return out, nil
 }
