@@ -69,10 +69,10 @@ type CertEmissionError struct {
 // @ Request body for certification template creation.
 type CreateCertificationTemplateInput struct {
 	EditionID   uuid.UUID                 `json:"-"`
-	Kind        CertificationTemplateKind `json:"kind"        validate:"required,oneof=edition_attendance program_attendance"`
-	Name        string                    `json:"name"        validate:"required,min=2,max=256"`
-	Description *string                   `json:"description"`
-	DesignData  *map[string]any           `json:"design_data"`
+	Kind        CertificationTemplateKind `json:"kind"        validate:"required,oneof=edition_attendance program_attendance" example:"edition_attendance"`
+	Name        string                    `json:"name"        validate:"required,min=2,max=256"                               example:"Edition Attendance Certificate"`
+	Description *string                   `json:"description" example:"Awarded to attendees of the edition."`
+	DesignData  *map[string]any           `json:"design_data" example:"{\"background\": \"#ffffff\"}"`
 }
 
 // @ Request body for certification template updates.

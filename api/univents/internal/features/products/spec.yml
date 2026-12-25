@@ -17,18 +17,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: []
       responses:
-        '200':
-          description: Edition products
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Product'
+        200: !list Product
     post:
       tags: [products]
       operationId: createInitialProduct
@@ -39,28 +28,10 @@ paths:
         must be an owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateInitialProductRequest'
-            example:
-              requires_registration: false
-              vendor_code: TEE-2026
-              variant_vendor_code: TEE-2026-BLACK-M
-              name: Conference T-Shirt
-              description: Black, size M.
-              price: 8900
-              stock: 100
+      requestBody: !body CreateInitialProductRequest
       x-problems: [insufficient-role, not-found, product-code-taken, variant-code-taken]
       responses:
-        '201':
-          description: Product created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        201: !json Product
 
   /editions/{edition_id}/products/{vendor_code}:by-code:
     get:
@@ -83,12 +54,7 @@ paths:
             type: string
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested product
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        200: !json Product
 
   /editions/{edition_id}/variants/{vendor_code}:by-code:
     get:
@@ -111,12 +77,7 @@ paths:
             type: string
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested variant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductVariant'
+        200: !json ProductVariant
 
   /products/{product_id}:
     get:
@@ -136,12 +97,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested product
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        200: !json Product
     patch:
       tags: [products]
       operationId: patchProduct
@@ -157,20 +113,10 @@ paths:
           description: Product ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchProductRequest'
+      requestBody: !body PatchProductRequest
       x-problems: [insufficient-role, not-found, product-code-taken]
       responses:
-        '200':
-          description: Product updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        200: !json Product
     delete:
       tags: [products]
       operationId: deleteProduct
@@ -187,8 +133,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Product deleted
+        204: !empty
 
   /products/{product_id}/variants:
     get:
@@ -208,18 +153,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: []
       responses:
-        '200':
-          description: Product variants
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProductVariant'
+        200: !list ProductVariant
     post:
       tags: [products]
       operationId: createProductVariant
@@ -235,26 +169,10 @@ paths:
           description: Product ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProductVariantRequest'
-            example:
-              vendor_code: TEE-2026-WHITE-L
-              name: Conference T-Shirt (White, L)
-              description: White, size L.
-              price: 8900
-              stock: 50
+      requestBody: !body CreateProductVariantRequest
       x-problems: [insufficient-role, not-found, variant-code-taken]
       responses:
-        '201':
-          description: Variant created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductVariant'
+        201: !json ProductVariant
 
   /variants/{variant_id}:
     patch:
@@ -273,20 +191,10 @@ paths:
           description: Variant ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchProductVariantRequest'
+      requestBody: !body PatchProductVariantRequest
       x-problems: [invalid-gallery-urls, insufficient-role, not-found, variant-code-taken]
       responses:
-        '200':
-          description: Variant updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductVariant'
+        200: !json ProductVariant
     delete:
       tags: [products]
       operationId: deleteProductVariant
@@ -303,8 +211,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Variant deleted
+        204: !empty
 
 components:
   schemas:

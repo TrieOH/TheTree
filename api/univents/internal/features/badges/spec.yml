@@ -18,18 +18,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: []
       responses:
-        '200':
-          description: Edition badge templates
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/BadgeTemplate'
+        200: !list BadgeTemplate
     post:
       tags: [badges]
       operationId: createBadgeTemplate
@@ -43,24 +32,10 @@ paths:
         be an owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateBadgeTemplateRequest'
-            example:
-              name: Standard Badge
-              design_data:
-                background: "#1b2a4a"
+      requestBody: !body CreateBadgeTemplateRequest
       x-problems: [invalid-badge-origin, invalid-design-data, staff-template-with-ticket-type, insufficient-role, not-found, badge-template-scope-taken]
       responses:
-        '201':
-          description: Badge template created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BadgeTemplate'
+        201: !json BadgeTemplate
 
   /badges/{template_id}:
     get:
@@ -83,12 +58,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested badge template
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BadgeTemplate'
+        200: !json BadgeTemplate
     delete:
       tags: [badges]
       operationId: deleteBadgeTemplate
@@ -105,8 +75,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found, badge-template-scope-taken]
       responses:
-        '204':
-          description: Badge template deleted
+        204: !empty
     patch:
       tags: [badges]
       operationId: updateBadgeTemplate
@@ -125,24 +94,10 @@ paths:
           description: Badge template ID.
           schema:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateBadgeTemplateRequest'
-            example:
-              name: Standard Badge v2
-              design_data:
-                background: "#123456"
+      requestBody: !body UpdateBadgeTemplateRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Badge template updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BadgeTemplate'
+        200: !json BadgeTemplate
 
   /users/{user_id}/badges:
     get:
@@ -163,12 +118,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: []
       responses:
-        '200':
-          description: The user's badges grouped by origin
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BadgeProfileGroups'
+        200: !json BadgeProfileGroups
 
   /editions/{edition_id}/badges/emissions:
     get:
@@ -184,18 +134,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Edition badge emissions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/BadgeEditionEmission'
+        200: !list BadgeEditionEmission
 
   /editions/{edition_id}/badges/print:
     get:
@@ -221,18 +160,7 @@ paths:
               $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Badge print payload
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/BadgePrintItem'
+        200: !list BadgePrintItem
 
 components:
   schemas:

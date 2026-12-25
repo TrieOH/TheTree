@@ -60,23 +60,23 @@ type SignatureRequest struct {
 // @ Request body for signature creation.
 type AddSignatureInput struct {
 	EditionID       uuid.UUID     `json:"-"`
-	SignatoryName   string        `json:"signatory_name"    validate:"required,min=2,max=256"`
-	SignatoryTitle  *string       `json:"signatory_title"`
-	SignatoryEmail  *values.Email `json:"signatory_email"`
+	SignatoryName   string        `json:"signatory_name"    validate:"required,min=2,max=256" example:"Jane Doe"`
+	SignatoryTitle  *string       `json:"signatory_title"   example:"Head of Education"`
+	SignatoryEmail  *values.Email `json:"signatory_email"   example:"jane@trieoh.com"`
 	SignatoryUserID *uuid.UUID    `json:"signatory_user_id"`
 	// @ Storage object key or legacy absolute image URL.
-	ImageURL values.Image `json:"image_url" validate:"required"`
+	ImageURL values.Image `json:"image_url" validate:"required" example:"https://cdn.trieoh.com/signatures/jane.png"`
 }
 
 // @ Request body for signature request creation.
 type CreateSignatureRequestInput struct {
 	EditionID       uuid.UUID    `json:"-"`
-	SignatoryName   string       `json:"signatory_name"    validate:"required,min=2,max=256"`
-	SignatoryTitle  *string      `json:"signatory_title"`
-	SignatoryEmail  values.Email `json:"signatory_email"   validate:"required"`
+	SignatoryName   string       `json:"signatory_name"    validate:"required,min=2,max=256" example:"Jane Doe"`
+	SignatoryTitle  *string      `json:"signatory_title"   example:"Head of Education"`
+	SignatoryEmail  values.Email `json:"signatory_email"   validate:"required"               example:"jane@example.com"`
 	SignatoryUserID *uuid.UUID   `json:"signatory_user_id"`
 	// @ Token lifetime in days. Defaults to 7 when omitted.
-	ExpiresInDays *int `json:"expires_in_days" validate:"omitempty,min=1,max=365"`
+	ExpiresInDays *int `json:"expires_in_days" validate:"omitempty,min=1,max=365" example:"14"`
 }
 
 type SignatureRequestClaims struct {

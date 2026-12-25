@@ -28,12 +28,7 @@ paths:
             type: string
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested edition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        200: !json Edition
 
   /events/{event_id}/editions:
     get:
@@ -49,18 +44,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: Public editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
     post:
       tags: [editions]
       operationId: createEdition
@@ -71,25 +55,10 @@ paths:
         public listing until published.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateEditionRequest'
-            example:
-              name: TrieOH Dev Conf 2026
-              slug: "2026"
-              starts_at: '2026-05-04T09:00:00Z'
-              ends_at: '2026-05-06T18:00:00Z'
+      requestBody: !body CreateEditionRequest
       x-problems: [insufficient-role, not-found, edition-overlap, edition-slug-taken]
       responses:
-        '201':
-          description: Edition created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        201: !json Edition
 
   /events/{event_id}/editions/active:
     get:
@@ -104,12 +73,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: The active edition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        200: !json Edition
 
   /events/{event_id}/editions/past:
     get:
@@ -123,18 +87,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: []
       responses:
-        '200':
-          description: Past editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
 
   /events/{event_id}/editions/upcoming:
     get:
@@ -148,18 +101,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: []
       responses:
-        '200':
-          description: Upcoming editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
 
   /events/{event_id}/editions/draft:
     get:
@@ -173,18 +115,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Draft editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
 
   /editions/{edition_id}:
     patch:
@@ -198,20 +129,10 @@ paths:
         actor must be an owner or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchEditionRequest'
+      requestBody: !body PatchEditionRequest
       x-problems: [insufficient-role, not-found, edition-overlap, edition-slug-taken]
       responses:
-        '200':
-          description: Edition updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        200: !json Edition
 
   /editions/{edition_id}/publish:
     post:
@@ -226,8 +147,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [edition-already-published, insufficient-role, not-found]
       responses:
-        '204':
-          description: Edition published
+        204: !empty
 
 components:
   schemas:
