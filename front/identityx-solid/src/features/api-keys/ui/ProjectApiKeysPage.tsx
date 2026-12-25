@@ -38,7 +38,7 @@ export function ProjectApiKeysPage(props: { projectId: string }) {
 
   return (
     <>
-      <Panel query={query}>
+      <Panel query={query} what="API keys">
         {(items) => (
           <Records<APIKey>
             title="API keys"

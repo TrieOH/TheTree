@@ -80,7 +80,7 @@ export function ProjectDomainPage(props: {
   }
 
   return (
-    <Panel query={query}>
+    <Panel query={query} what="the domain">
       {(current) => (
         <div class="flex flex-col gap-5">
           <div class="flex flex-wrap items-center justify-between gap-3">

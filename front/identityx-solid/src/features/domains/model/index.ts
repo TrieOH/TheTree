@@ -16,7 +16,7 @@ export function formatTimestamp(value?: string | null): string | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return undefined;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString("en", {
     dateStyle: "medium",
     timeStyle: "short",
   });
