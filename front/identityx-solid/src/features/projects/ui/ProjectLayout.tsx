@@ -8,6 +8,7 @@ import ArrowLeft from "~icons/lucide/arrow-left";
 import FolderLock from "~icons/lucide/folder-lock";
 import RefreshCw from "~icons/lucide/refresh-cw";
 import { httpStatus } from "@/features/admin/shell/errors";
+import { StatusCard, statusLink } from "@/features/admin/shell/StatusCard";
 import { projectQueryOptions } from "../api";
 
 export function ProjectLayout(props: {
@@ -26,28 +27,22 @@ export function ProjectLayout(props: {
     <Show
       when={!projectQuery().isError || currentProject()}
       fallback={
-        <div
-          role="alert"
-          class="mx-auto my-12 w-full max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-xs"
-        >
-          <span
-            class={`mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-border bg-background ${
-              isNotFound() ? "text-muted-foreground" : "text-warning"
-            }`}
-          >
+        <StatusCard
+          icon={
             <Show
               when={isNotFound()}
-              fallback={<AlertTriangle class="size-5" aria-hidden="true" />}
+              fallback={<AlertTriangle aria-hidden="true" />}
             >
-              <FolderLock class="size-5" aria-hidden="true" />
+              <FolderLock aria-hidden="true" />
             </Show>
-          </span>
-          <h1 class="font-heading text-lg font-semibold tracking-tight">
-            {isNotFound()
+          }
+          missing={isNotFound()}
+          title={
+            isNotFound()
               ? "Project not found or no access"
-              : "Could not load this project"}
-          </h1>
-          <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              : "Could not load this project"
+          }
+          description={
             <Show
               when={isNotFound()}
               fallback="Something went wrong while loading this project. Please try again."
@@ -58,24 +53,26 @@ export function ProjectLayout(props: {
               </code>{" "}
               or you don&apos;t have permission to view it.
             </Show>
-          </p>
-          <div class="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <Link
-              {...workspaceLink(props.organizationId)}
-              class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <ArrowLeft class="size-3.5" aria-hidden="true" />
-              Back to projects
-            </Link>
-            <Button
-              variant="outline"
-              onClick={() => void projectQuery().refetch()}
-            >
-              <RefreshCw class="size-3.5" aria-hidden="true" />
-              Try again
-            </Button>
-          </div>
-        </div>
+          }
+          actions={
+            <>
+              <Link
+                {...workspaceLink(props.organizationId)}
+                class={statusLink}
+              >
+                <ArrowLeft class="size-3.5" aria-hidden="true" />
+                Back to projects
+              </Link>
+              <Button
+                variant="outline"
+                onClick={() => void projectQuery().refetch()}
+              >
+                <RefreshCw class="size-3.5" aria-hidden="true" />
+                Try again
+              </Button>
+            </>
+          }
+        />
       }
     >
       <Show

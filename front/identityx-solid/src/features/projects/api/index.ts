@@ -1,10 +1,15 @@
 import { assertDataResponse } from "@/shared/lib/api-response";
 import {
   getProject,
+  getProjectLegalIdentity,
+  getProjectTransfer,
+  getProjectVerification,
   listActors,
   listProjectMembers,
   listProjects,
+  listProjectUserBans,
 } from "@trieoh/identityx-api";
+import { httpStatus } from "@/features/admin/shell/errors";
 import type {
   Actor,
   Project,
@@ -49,6 +54,60 @@ export function projectsQueryOptions() {
       const result = await listProjects(undefined, { signal });
       assertDataResponse(result);
       return result.data.items;
+    },
+  };
+}
+
+export function projectTransferQueryOptions(projectId: string) {
+  return {
+    queryKey: projectKeys.transfer(projectId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      try {
+        const res = await getProjectTransfer(projectId, { signal });
+        return res.status === 200 ? res.data : null;
+      } catch (err) {
+        if (httpStatus(err) === 404) return null;
+        throw err;
+      }
+    },
+  };
+}
+
+export function projectVerificationQueryOptions(projectId: string) {
+  return {
+    queryKey: projectKeys.verification(projectId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await getProjectVerification(projectId, { signal });
+      return res.status === 200 ? res.data : null;
+    },
+  };
+}
+
+export function projectLegalIdentityQueryOptions(
+  projectId: string,
+  enabled: boolean,
+) {
+  return {
+    queryKey: projectKeys.legalIdentity(projectId),
+    enabled,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      try {
+        const res = await getProjectLegalIdentity(projectId, { signal });
+        return res.status === 200 ? res.data : null;
+      } catch (err) {
+        if (httpStatus(err) === 404 || httpStatus(err) === 403) return null;
+        throw err;
+      }
+    },
+  };
+}
+
+export function projectBansQueryOptions(projectId: string) {
+  return {
+    queryKey: projectKeys.bans(projectId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const res = await listProjectUserBans(projectId, undefined, { signal });
+      return res.status === 200 ? res.data.items : [];
     },
   };
 }

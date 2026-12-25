@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/solid-router";
+import { NotFound } from "@/features/admin/shell/NotFound";
 import { projectQueryOptions } from "@/features/projects/api";
 import { ProjectLayout } from "@/features/projects/ui/ProjectLayout";
 import { workspaceSearch } from "@/shared/lib/workspace-search";
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/admin/projects/$projectID")({
   loader: ({ params, deps }) =>
     warmQuery(appQueryClient, projectQueryOptions(params.projectID, deps.org)),
   component: RouteComponent,
+  notFoundComponent: NotFound,
 });
 
 function RouteComponent() {

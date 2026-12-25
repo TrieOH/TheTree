@@ -44,8 +44,7 @@ export function DeleteProject(props: { project: Project }) {
             Danger zone
           </h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
-            Permanently delete this project and all of its configuration. This
-            cannot be undone.
+            Deleted projects are permanently erased after 30 days.
           </p>
         </div>
         <div class="flex items-center justify-end bg-background/30 px-4 py-3 sm:px-5">
@@ -68,7 +67,7 @@ export function DeleteProject(props: { project: Project }) {
             if (!open) setConfirmDelete(false);
           }}
           title={`Delete "${props.project.name}"?`}
-          description="This permanently deletes the project and cannot be undone."
+          description="This schedules the project for deletion. Deleted projects are erased for good after 30 days."
           footer={
             <>
               <Button

@@ -7,6 +7,7 @@ import {
   type InputLabelProps,
   toast,
 } from "@trieoh/ui-solid";
+import type { JSX } from "@solidjs/web";
 import { createSignal, Show, type ParentProps } from "solid-js";
 import Save from "~icons/lucide/save";
 import { accessInput } from "./AccessFields";
@@ -37,6 +38,7 @@ export function Field(props: {
   required?: boolean;
   max?: number;
   placeholder?: string;
+  hint?: JSX.Element;
 }) {
   return (
     <InputLabel
@@ -45,6 +47,7 @@ export function Field(props: {
       label={props.label}
       type={props.type ?? "text"}
       placeholder={props.placeholder}
+      hint={props.hint}
       value={String(props.initial ?? "")}
       required={props.required}
       maxlength={props.max}
@@ -62,6 +65,8 @@ export function SettingsForm(
     action?: string;
     danger?: boolean;
     disabled?: boolean;
+    /** Quieter action on the left of the footer, like removing what was saved. */
+    secondaryAction?: JSX.Element;
   }>,
 ) {
   const [busy, setBusy] = createSignal(false);
@@ -122,9 +127,12 @@ export function SettingsForm(
           class={
             props.inline
               ? "mt-4 flex justify-end"
-              : "flex items-center justify-end border-t border-border px-4 py-3 sm:px-5"
+              : "flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5"
           }
         >
+          <Show when={props.secondaryAction}>
+            <div class="mr-auto">{props.secondaryAction}</div>
+          </Show>
           <Button
             variant={props.danger ? "destructive" : "default"}
             disabled={busy() || props.disabled}

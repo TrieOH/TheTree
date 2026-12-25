@@ -3,55 +3,43 @@ import { Link } from "@tanstack/solid-router";
 import { CopyButton, Sidebar, cn } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import ArrowLeft from "~icons/lucide/arrow-left";
-import Layers from "~icons/lucide/layers";
-import ShieldCheck from "~icons/lucide/shield-check";
 import { projectItems, projectSections } from "@/features/projects/model/navigation";
 import type { AdminShellState } from "./AdminShell";
 import { prefetchConsoleSection } from "../api/prefetch";
 
-const workspaceItems = [
-  { id: "projects", label: "Projects", icon: Layers },
-  { id: "introspect", label: "Introspect", icon: ShieldCheck },
-];
-
-const workspaceSections = [{ title: "Workspace", items: workspaceItems }];
-
+/** Sections of the open project. */
 export function ConsoleNav(
   props: AdminShellState & {
+    projectId: string;
     drawer?: boolean;
     onNavigate: () => void;
   },
 ) {
   return (
     <Sidebar
-      title="Workspace"
-      ariaLabel={props.project ? "Project navigation" : "Workspace navigation"}
-      sections={props.project ? projectSections : workspaceSections}
+      title="Project"
+      ariaLabel="Project navigation"
+      sections={projectSections}
       activeId={props.activeId}
       onCollapsedChange={props.onNavigate}
       class={cn(
         "w-full [&>header]:hidden [&_nav]:space-y-4 [&_nav]:px-3 [&_nav]:py-4 [&>div]:pb-0 [&_nav_h2]:mb-2 [&_nav_h2]:font-semibold [&_nav_h2]:tracking-widest [&_nav_h2]:uppercase [&_nav>div+div]:border-t [&_nav>div+div]:border-border [&_nav>div+div]:pt-4",
         props.drawer
-          ? "ix-scroll-fade h-auto flex-1 py-3 [&_nav]:space-y-2 [&_nav]:py-0 [&_nav_h2]:mb-1 [&_nav>div+div]:pt-2 [&_nav_a]:min-h-10 overflow-y-auto overscroll-contain border-0 bg-transparent [&_nav]:flex-none [&_nav]:overflow-visible [&_footer]:mt-auto [&_footer]:pb-[max(8px,env(safe-area-inset-bottom))]"
+          ? "ix-scroll-fade h-auto flex-1 py-3 [&_nav]:space-y-2 [&_nav]:pt-3 [&_nav]:pb-0 [&_nav_h2]:mb-1 [&_nav>div+div]:pt-2 [&_nav_a]:min-h-10 overflow-y-auto overscroll-contain border-0 bg-transparent [&_nav]:flex-none [&_nav]:overflow-visible [&_footer]:mt-auto [&_footer]:pb-[max(8px,env(safe-area-inset-bottom))]"
           : "border-border bg-card [&_nav]:ix-scroll-fade",
       )}
       renderItem={(item, p) => {
         const target = () => {
-          const current = item();
-          if (current.id === "introspect") {
-            return { to: "/admin/introspect" as const };
-          }
-          const navItem = projectItems.find((entry) => entry.id === current.id);
-          if (!props.project || !navItem)
-            return workspaceLink(props.organizationId);
+          const navItem = projectItems.find((entry) => entry.id === item().id);
+          if (!navItem) return workspaceLink(props.organizationId);
           return {
             to: navItem.to,
-            params: { projectID: props.project.id },
+            params: { projectID: props.projectId },
             search: { org: props.organizationId },
           };
         };
         const prefetch = () =>
-          prefetchConsoleSection(item().id, props.project?.id);
+          prefetchConsoleSection(item().id, props.projectId);
         return (
           <Link
             {...target()}
@@ -72,16 +60,14 @@ export function ConsoleNav(
         );
       }}
       action={
-        <Show when={props.project}>
-          <Link
-            {...workspaceLink(props.organizationId)}
-            onClick={props.onNavigate}
-            class="flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-          >
-            <ArrowLeft class="size-4" />
-            {props.organizationId ? "Organization projects" : "All projects"}
-          </Link>
-        </Show>
+        <Link
+          {...workspaceLink(props.organizationId)}
+          onClick={props.onNavigate}
+          class="flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+        >
+          <ArrowLeft class="size-4" />
+          {props.organizationId ? "Organization projects" : "All projects"}
+        </Link>
       }
       footer={
         <Show when={props.project}>

@@ -17,9 +17,9 @@ export function ProjectMembersPage(props: { projectId: string }) {
 
   return (
     <>
-      <Panel query={project}>
+      <Panel query={project} what="this project">
         {(current) => (
-          <Panel query={query}>
+          <Panel query={query} what="members">
             {(items) => (
               <Members
                 ownerId={current().owner_id}

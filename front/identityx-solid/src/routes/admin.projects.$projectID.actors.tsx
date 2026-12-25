@@ -1,12 +1,10 @@
 import { createFileRoute } from "@tanstack/solid-router";
-import { projectActorsQueryOptions } from "@/features/projects/api";
+import { loadProjectActors } from "@/features/projects/api/load";
 import { ProjectActorsPage } from "@/features/projects/ui/ProjectActorsPage";
-import { appQueryClient } from "@/shared/lib/query-client";
-import { warmQuery } from "@/shared/lib/route-data";
+import { briefly } from "@/shared/lib/route-data";
 
 export const Route = createFileRoute("/admin/projects/$projectID/actors")({
-  loader: ({ params }) =>
-    warmQuery(appQueryClient, projectActorsQueryOptions(params.projectID)),
+  loader: ({ params }) => briefly(loadProjectActors(params.projectID)),
   component: RouteComponent,
 });
 

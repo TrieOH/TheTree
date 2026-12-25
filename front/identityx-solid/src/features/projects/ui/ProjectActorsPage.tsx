@@ -3,27 +3,25 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Panel } from "@/features/admin/shell/Panel";
 import { projectProfilesBatchQueryOptions } from "@/features/profiles/api/schema";
 import { projectActorsQueryOptions } from "../api";
+import { humanActorIds } from "../model/actor";
 import { Actors } from "./Actors";
 import { CreateActorDialog } from "./CreateActorDialog";
 
 export function ProjectActorsPage(props: { projectId: string }) {
   const [creating, setCreating] = createSignal(false);
   const query = useQuery(() => projectActorsQueryOptions(props.projectId));
-  const humanActorIds = createMemo(() =>
-    (query().data ?? [])
-      .filter((actor) => actor.type === "human")
-      .map((actor) => actor.id),
-  );
+  const people = createMemo(() => humanActorIds(query().data));
   const profilesQuery = useQuery(() => ({
-    ...projectProfilesBatchQueryOptions(props.projectId, humanActorIds()),
-    enabled: humanActorIds().length > 0,
+    ...projectProfilesBatchQueryOptions(props.projectId, people()),
+    enabled: people().length > 0,
   }));
 
   return (
     <>
-      <Panel query={query}>
+      <Panel query={query} what="actors">
         {(items) => (
           <Actors
+            projectId={props.projectId}
             onCreate={() => setCreating(true)}
             items={items()}
             profiles={profilesQuery().data}

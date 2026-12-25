@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/solid-router";
+import { useSignUpDocuments } from "@trieoh/front-core-solid";
 import { ModernAuth, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { buttonVariants, cn, toast } from "@trieoh/ui-solid";
 import ArrowLeft from "~icons/lucide/arrow-left";
@@ -6,6 +7,7 @@ import { createEffect, onCleanup, onSettled } from "solid-js";
 import { Mark } from "@/features/home/Brand";
 import { AuthBackground } from "@/features/auth/ui/Background";
 import { rememberDestination } from "@/features/auth/model/returnTo";
+import { legalUrls } from "@/shared/lib/legal-urls";
 
 export const Route = createFileRoute("/auth/")({ component: AuthPage });
 
@@ -15,6 +17,7 @@ function AuthPage() {
 
   createEffect(() => search().redirect, rememberDestination);
   const { auth, isAuthenticated, isInitializing } = useAuth();
+  const signUp = useSignUpDocuments({ locale: "en", urls: legalUrls });
   let active = true;
   onCleanup(() => {
     active = false;
@@ -77,6 +80,8 @@ function AuthPage() {
         </div>
       }
       initialView={search().view ?? "signin"}
+      legalDocuments={signUp.documents()}
+      onLegalDocumentsChanged={signUp.refresh}
       onSignUpSuccess={() => {
         toast.success("Account created successfully.");
         return Promise.resolve();

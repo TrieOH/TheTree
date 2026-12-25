@@ -4,9 +4,9 @@ import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
   Avatar,
   Button,
+  Checkbox,
   Dialog,
   InputLabel,
-  Switch,
   toast,
 } from "@trieoh/ui-solid";
 import {
@@ -277,20 +277,14 @@ export function ProfileEditorDialog(props: {
           />
           <p class="px-0.5 text-xs text-muted-foreground">{handleHelp}</p>
         </div>
-        <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/40 px-3.5 py-2.5">
-          <div class="space-y-0.5">
-            <p class="text-xs font-medium text-foreground">Public profile</p>
-            <p class="text-xs text-muted-foreground">
-              Allow anyone with your link to view your profile.
-            </p>
-          </div>
-          <Switch
-            aria-label="Public profile"
-            checked={visible()}
-            disabled={saving()}
-            onChange={setVisible}
-          />
-        </div>
+        <Checkbox
+          class="px-3.5 py-3"
+          label="Public profile"
+          description="Allow anyone with your link to view your profile."
+          checked={visible()}
+          disabled={saving()}
+          onChange={setVisible}
+        />
       </form>
     </Dialog>
   );

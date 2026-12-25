@@ -1,23 +1,36 @@
-import { useLocation, useParams, useSearch } from "@tanstack/solid-router";
+import {
+  useLocation,
+  useParams,
+  useRouter,
+  useSearch,
+} from "@tanstack/solid-router";
 import { useQuery } from "@trieoh/front-core-solid";
 import type { Project } from "@trieoh/identityx-api/schemas";
-import { createMemo, type ParentProps } from "solid-js";
+import { createMemo, onSettled, type ParentProps } from "solid-js";
 import { organizationsQueryOptions } from "@/features/organizations/api";
 import {
   projectQueryOptions,
   scopedProjectsQueryOptions,
 } from "@/features/projects/api";
 import { Console } from "./Console";
+import { preloadConsolePages } from "./preload-pages";
 
 export type AdminShellState = {
-  activeId: string;
+  /** Section open inside a project. */
+  activeId?: string;
+  /** Set as soon as the address names a project, before it loads. */
+  projectId?: string;
   project?: Project;
   projects?: Project[];
+  /** The open project or organization is on its way, still without a name. */
+  loading?: boolean;
   organization?: string;
   organizationId?: string;
 };
 
 export function AdminShell(props: ParentProps) {
+  const router = useRouter();
+  onSettled(() => preloadConsolePages(router));
   const params = useParams({ strict: false });
   const search = useSearch({ strict: false });
   const location = useLocation();
@@ -42,26 +55,20 @@ export function AdminShell(props: ParentProps) {
       const section = location().pathname.split("/")[4];
       return {
         activeId: section || "actors",
+        projectId: projectID,
         project: projectQuery().data,
+        loading: projectQuery().isPending,
         projects: projects().data,
         organizationId: orgId,
         organization: orgName,
       };
     }
-    const organizationId = organizationID;
-    const organization = organizations().data?.find(
-      (item) => item.id === organizationId,
-    )?.name;
-    const pathname = location().pathname.replace(/\/$/, "");
     return {
-      activeId:
-        pathname === "/admin/introspect"
-          ? "introspect"
-          : organizationId || pathname === "/admin/projects"
-            ? "projects"
-            : "organizations",
-      organizationId,
-      organization,
+      organizationId: organizationID,
+      loading: Boolean(organizationID) && organizations().isPending,
+      organization: organizations().data?.find(
+        (item) => item.id === organizationID,
+      )?.name,
     };
   });
   return <Console {...state()}>{props.children}</Console>;

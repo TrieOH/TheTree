@@ -1,8 +1,10 @@
+import { Link } from "@tanstack/solid-router";
 import { resolveStorageUrl } from "@trieoh/front-core/storage/url";
 import type { Actor, ActorProfile } from "@trieoh/identityx-api/schemas";
 import { Avatar, Combobox, CopyButton, Popover, cn } from "@trieoh/ui-solid";
 import { createSignal, createMemo, Show } from "solid-js";
 
+import Ban from "~icons/lucide/ban";
 import More from "~icons/lucide/ellipsis";
 import Key from "~icons/lucide/key-round";
 import Lock from "~icons/lucide/lock";
@@ -12,13 +14,7 @@ import { previewButton, serviceIcon } from "@/features/home/PreviewUI";
 
 import { formatShortDate as date } from "@trieoh/shared-utils";
 import { Records } from "@/features/admin/shell/Records";
-
-function name(actor: Actor) {
-  const label = actor.metadata?.name;
-  return typeof label === "string" && label.trim()
-    ? label
-    : actor.email || actor.id;
-}
+import { actorName } from "../model/actor";
 
 const methods: Record<string, string> = {
   password: "Password",
@@ -45,13 +41,14 @@ function MethodIcon(props: { method: string }) {
 }
 
 export function Actors(props: {
+  projectId: string;
   onCreate?: () => void;
   items: Actor[];
   profiles?: Record<string, ActorProfile>;
 }) {
   const [type, setType] = createSignal("");
   const displayName = (actor: Actor) =>
-    props.profiles?.[actor.id]?.handle?.trim() || name(actor);
+    actorName(actor, props.profiles?.[actor.id]);
   const avatarUrl = (actor: Actor) =>
     resolveStorageUrl(props.profiles?.[actor.id]?.pfp_url) || undefined;
   const items = createMemo(() =>
@@ -68,12 +65,12 @@ export function Actors(props: {
       tableClass="max-[681px]:[&_:is(td,th):is(:nth-child(2),:nth-child(4))]:hidden"
       data={items()}
       filterKey={type()}
-      filterFields={[name, "email", "id"]}
+      filterFields={[displayName, "email", "id"]}
       sortFields={[
         {
           key: "id",
           label: "Name",
-          comparator: (a, b) => name(a).localeCompare(name(b)),
+          comparator: (a, b) => displayName(a).localeCompare(displayName(b)),
           ascLabel: "A to Z",
           descLabel: "Z to A",
         },
@@ -175,7 +172,7 @@ export function Actors(props: {
                 <button
                   {...trigger}
                   class={cn(previewButton, "grid w-8 place-items-center")}
-                  aria-label={"Details for " + name(actor)}
+                  aria-label={"Details for " + displayName(actor)}
                 >
                   <More class="size-4" />
                 </button>
@@ -197,6 +194,21 @@ export function Actors(props: {
                 {actor.type} · {formatMethod(actor.auth_method)}
               </p>
               <p>Created {date(actor.created_at)}</p>
+              <Show when={actor.type === "human"}>
+                <Link
+                  to="/admin/projects/$projectID/settings"
+                  params={{ projectID: props.projectId }}
+                  search={(previous) => ({
+                    ...previous,
+                    tab: "bans" as const,
+                    user: actor.id,
+                  })}
+                  class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 pointer-coarse:h-10"
+                >
+                  <Ban class="size-3.5" aria-hidden="true" />
+                  Ban user…
+                </Link>
+              </Show>
             </Popover>
           ),
         },

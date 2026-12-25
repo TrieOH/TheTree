@@ -5,12 +5,14 @@ import {
   useNavigate,
 } from "@tanstack/solid-router";
 import { AdminShell } from "@/features/admin/shell/AdminShell";
+import { NotFound } from "@/features/admin/shell/NotFound";
 import { useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import { createEffect, Show, untrack } from "solid-js";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: `Dashboard - ${import.meta.env.VITE_APP_TITLE || "IdentityX"}` }] }),
   component: Admin,
+  notFoundComponent: NotFound,
 });
 
 function Admin() {

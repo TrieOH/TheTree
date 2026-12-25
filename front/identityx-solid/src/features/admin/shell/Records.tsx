@@ -35,7 +35,8 @@ export function Records<T>(props: {
   emptyTitle?: string;
   tableClass?: string;
   grid?: {
-    leading: () => JSX.Element;
+    /** Card before the first record, like the one that creates a new record. */
+    leading?: () => JSX.Element;
     empty: (clearSearch: () => void) => JSX.Element;
     card: (item: T) => JSX.Element;
   };
@@ -88,7 +89,7 @@ export function Records<T>(props: {
     if (!grid) return renderTable(rows);
     return (
       <>
-        {grid.leading()}
+        {grid.leading?.()}
         <For keyed each={rows}>
           {(item) => <>{grid.card(item)}</>}
         </For>
@@ -134,7 +135,7 @@ export function Records<T>(props: {
         minItemWidth="17.5rem"
         gap="4"
         maxRows={(columns) => (columns === 1 ? 6 : 3)}
-        reservedGridSlots={props.grid ? 1 : 0}
+        reservedGridSlots={props.grid?.leading ? 1 : 0}
         itemLabel={props.title.toLowerCase()}
         renderItems={renderItems}
         emptyState={emptyState()}

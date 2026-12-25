@@ -1,23 +1,18 @@
 import type { QueryObserverResult } from "@tanstack/query-core";
-import { Button, Skeleton } from "@trieoh/ui-solid";
+import { Skeleton } from "@trieoh/ui-solid";
 import { Show, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { PanelError, httpStatus } from "./errors";
+import { LoadError } from "./LoadError";
 
 export function Panel<T>(props: {
   query: Accessor<QueryObserverResult<T, Error>>;
+  /** What it shows, for the error: "Could not load …". */
+  what?: string;
   children: (data: Accessor<T>, reload: () => void) => JSX.Element;
 }) {
   const reload = () => void props.query().refetch();
   const hasData = () => props.query().data !== undefined;
-  const errorMessage = () => {
-    const err = props.query().error;
-    if (httpStatus(err) === 404) return "Not found or no access.";
-    return err instanceof PanelError
-      ? err.message
-      : "Could not load this section.";
-  };
 
   return (
     <div class="relative">
@@ -31,12 +26,11 @@ export function Panel<T>(props: {
       <Show
         when={!props.query().isError || hasData()}
         fallback={
-          <div role="alert">
-            {errorMessage()}{" "}
-            <Button variant="outline" onClick={reload}>
-              Try again
-            </Button>
-          </div>
+          <LoadError
+            what={props.what ?? "this section"}
+            error={props.query().error}
+            onRetry={reload}
+          />
         }
       >
         <Show

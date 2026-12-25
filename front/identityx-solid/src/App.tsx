@@ -10,6 +10,8 @@ import { defaultTokenStore } from "@trieoh/identityx-sdk-ts";
 import { initBrowserTracing } from "@trieoh/front-core/tracing/browser";
 import { AuthProvider } from "@trieoh/identityx-sdk-ts-solid";
 import { appQueryClient } from "./shared/lib/query-client";
+import { RouteError } from "./features/admin/shell/RouteError";
+import { legalUrls } from "./shared/lib/legal-urls";
 import { postHogConfig } from "./shared/lib/posthog";
 import { routeTree } from "./routeTree.gen";
 import "./App.css";
@@ -34,7 +36,11 @@ configureApiClient({ baseURL: "", transport, publicTransport: transport });
 // is used after the cutover.
 if (typeof window !== "undefined") defaultTokenStore.clear();
 
-const router = createRouter({ routeTree, defaultPreload: "intent" });
+const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  defaultErrorComponent: RouteError,
+});
 
 declare module "@tanstack/solid-router" {
   interface Register {
@@ -52,7 +58,10 @@ export default function App() {
         waitSession={false}
       >
         <AuthenticatedPostHogProvider config={postHogConfig}>
-          <AccountGate locale="en">
+          <AccountGate
+            locale="en"
+            legalUrls={legalUrls}
+          >
             <RouterProvider router={router} />
           </AccountGate>
         </AuthenticatedPostHogProvider>
