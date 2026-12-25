@@ -1,6 +1,7 @@
 import {
   currentBlock,
   subscribeBlock,
+  watchLegalDeadlines,
 } from "@trieoh/front-core/auth/bff/client";
 import { BlockedAccount } from "./account-actions";
 import {
@@ -103,7 +104,6 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
   };
   const requireLegal = () => {
     trackPath();
-    setLegalBlocked(true);
     void loadLegalStatus();
   };
 
@@ -138,18 +138,23 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
     return Object.fromEntries(shown.flat());
   }
 
+  let statusRequest = 0;
+  onCleanup(() => {
+    statusRequest++;
+  });
+
   async function loadLegalStatus() {
+    if (!isAuthenticated()) return;
+    const request = ++statusRequest;
     try {
       const res = await getMyLegalDocuments();
       if (res.status === 200) {
         const items = res.data.items ?? [];
-        setLanguages(await shownLanguages(items));
+        if (request !== statusRequest) return;
+        setLegalBlocked(res.data.blocked === true);
         setLegalDocs(items);
-        const due = Date.parse(auth.profile()?.legal_acceptance_due ?? "");
-        setLegalBlocked(
-          Boolean(res.data.blocked) ||
-            (due <= Date.now() && items.some((d) => d.needs_acceptance)),
-        );
+        const shown = await shownLanguages(items);
+        if (request === statusRequest) setLanguages(shown);
       }
     } catch {
       // Ignore if endpoint is unavailable on older API versions.
@@ -157,11 +162,12 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
   }
 
   createEffect(
-    () => isAuthenticated(),
-    (authed) => {
-      if (authed) {
+    () => (isAuthenticated() ? auth.profile()?.id : undefined),
+    (id) => {
+      if (id) {
         void loadLegalStatus();
       } else {
+        statusRequest++;
         setLegalDocs([]);
         setLegalBlocked(false);
       }
@@ -279,19 +285,13 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
   };
 
   createEffect(
-    () => auth.profile()?.legal_acceptance_due ?? pendingDocs()[0]?.deadline,
-    (due) => {
-      if (!due) return;
-      const deadline = Date.parse(due);
-      if (!Number.isFinite(deadline)) return;
-      let timer: ReturnType<typeof setTimeout>;
-      function check() {
-        const remaining = deadline - Date.now();
-        if (remaining <= 0) requireLegal();
-        else timer = setTimeout(check, Math.min(remaining, 2147483647));
-      }
-      check();
-      return () => clearTimeout(timer);
+    () => ({
+      enabled: isAuthenticated() && !block(),
+      due: auth.profile()?.legal_acceptance_due,
+      items: legalDocs(),
+    }),
+    ({ enabled, due, items }) => {
+      if (enabled) return watchLegalDeadlines(due, items, requireLegal);
     },
   );
 

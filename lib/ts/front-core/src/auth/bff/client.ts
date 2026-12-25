@@ -614,3 +614,38 @@ export async function accountAction(request: AccountRequest, close: boolean, dat
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+
+// IdentityX also issues deadlines when enforcement is off. Only the response
+// from /me/legal-documents decides whether the account is blocked.
+export function watchLegalDeadlines(
+  tokenDue: string | undefined,
+  items: readonly { needs_acceptance: boolean; deadline?: string | null }[],
+  reload: () => void,
+) {
+  const now = Date.now();
+  const deadlines = [
+    tokenDue,
+    ...items.filter((item) => item.needs_acceptance).map((item) => item.deadline),
+  ]
+    .map((value) => Date.parse(value ?? ""))
+    .filter((time) => time > now)
+    .sort((a, b) => a - b);
+
+  // The initial status request covers elapsed deadlines. Recheck future
+  // ones even when an older deadline stays in the token after acceptance.
+  let timer: ReturnType<typeof setTimeout>;
+  function schedule() {
+    const next = deadlines[0];
+    if (next === undefined) return;
+    timer = setTimeout(() => {
+      const current = Date.now();
+      if (current >= next) {
+        while ((deadlines[0] ?? Infinity) <= current) deadlines.shift();
+        reload();
+      }
+      schedule();
+    }, Math.min(2_147_483_647, Math.max(0, next - Date.now())));
+  }
+  schedule();
+  return () => clearTimeout(timer);
+}

@@ -16,6 +16,7 @@ import {
   clearBlock,
   currentBlock,
   subscribeBlock,
+  watchLegalDeadlines,
   type AccountRequest,
 } from "@trieoh/front-core/auth/bff/client";
 import { isAnalyticsOptedOut, setAnalyticsOptOut } from "./posthog";
@@ -262,22 +263,19 @@ export function AccountGate({
   const pending = (status.data?.items ?? []).filter(
     (item) => item.needs_acceptance,
   );
-  const deadline = [
-    profile?.legal_acceptance_due,
-    ...pending.map((d) => d.deadline),
-  ]
-    .filter((v): v is string => !!v)
-    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-  const due = deadline ? Date.parse(deadline) : Infinity;
-  const [now, setNow] = useState(Date.now);
+  const deadline =
+    pending
+      .map((d) => d.deadline)
+      .filter((v): v is string => !!v)
+      .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ??
+    profile?.legal_acceptance_due;
+  const tokenDue = profile?.legal_acceptance_due;
+  const items = status.data?.items;
+  const refetch = status.refetch;
   useEffect(() => {
-    if (!Number.isFinite(due) || now >= due) return;
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      Math.min(2147483647, Math.max(0, due - Date.now())),
-    );
-    return () => clearTimeout(timer);
-  }, [now, due]);
+    if (!isAuthenticated || block) return;
+    return watchLegalDeadlines(tokenDue, items ?? [], () => void refetch());
+  }, [isAuthenticated, block, tokenDue, items, refetch]);
   useEffect(() => {
     const reload = () => void status.refetch();
     const requirePassword = () => setRequired(true);
@@ -348,7 +346,7 @@ export function AccountGate({
     );
   if (!isAuthenticated) return children;
   const password = required || profile?.has_password === false;
-  const blocked = password || status.data?.blocked || now >= due;
+  const blocked = password || status.data?.blocked === true;
   async function submit(docs: Status[], passwordValue?: string) {
     setBusy(true);
     setNotice("");
