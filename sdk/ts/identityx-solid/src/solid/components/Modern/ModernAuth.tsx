@@ -1,6 +1,7 @@
 import { createSignal, untrack, type ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Key } from "./Shared/Icons";
+import { Button } from "./Shared/Button";
+import { Key, Loader2 } from "./Shared/Icons";
 import { AuthLayout, type AuthLayoutProps } from "./Shared/AuthLayout";
 import { Heading, LinkButton } from "./Shared/Misc";
 import { AnimatedHeight, ViewTransition } from "./Shared/motion";
@@ -157,16 +158,29 @@ function ModernAuthView(props: ModernAuthProps) {
 
                 {v === "signup" &&
                   (props.legalDocumentsState === "loading" ? (
-                    <p role="status">…</p>
-                  ) : props.legalDocumentsState === "error" ? (
-                    <button
-                      type="button"
-                      onClick={() => void props.onLegalDocumentsChanged?.()}
+                    <p
+                      role="status"
+                      class="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
                     >
-                      {props.locale === "en"
-                        ? "Retry loading legal documents"
-                        : "Tentar carregar os documentos novamente"}
-                    </button>
+                      <Loader2 class="size-4 animate-spin" />
+                      {ui.locale === "en"
+                        ? "Loading legal documents…"
+                        : "Carregando documentos…"}
+                    </p>
+                  ) : props.legalDocumentsState === "error" ? (
+                    <div class="space-y-3 rounded-xl border border-border bg-card p-4 text-center">
+                      <p role="alert" class="text-sm text-muted-foreground">
+                        {ui.locale === "en"
+                          ? "Could not load the legal documents."
+                          : "Não foi possível carregar os documentos."}
+                      </p>
+                      <Button
+                        variant="outline"
+                        onClick={() => void props.onLegalDocumentsChanged?.()}
+                      >
+                        {ui.text.retry}
+                      </Button>
+                    </div>
                   ) : (
                     <ModernSignUp
                       preview={props.preview}

@@ -80,6 +80,7 @@ function AuthPage() {
         </div>
       }
       initialView={search().view ?? "signin"}
+      legalDocumentsState={signUp.state()}
       legalDocuments={signUp.documents()}
       onLegalDocumentsChanged={signUp.refresh}
       onSignUpSuccess={() => {
