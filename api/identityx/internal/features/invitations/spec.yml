@@ -14,8 +14,7 @@ paths:
         in-app action notification is also created.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/InvitationOrganizationID'
+      parameters: !path
       requestBody: !body CreateOrganizationInvitationRequest
       x-problems: [invite-self, already-org-member, invitation-already-pending, invitation-token-conflict, too-many-pending-invitations, insufficient-role, not-found]
       responses:
@@ -32,7 +31,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '#/components/parameters/InvitationOrganizationID'
+        - !path
         - name: status
           in: query
           required: false
@@ -59,9 +58,7 @@ paths:
         in-app notification. Requires an admin or owner of the organization.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/InvitationOrganizationID'
-        - $ref: '#/components/parameters/InvitationID'
+      parameters: !path
       x-problems: [invitation-already-pending, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
         204: !empty
@@ -78,9 +75,7 @@ paths:
         organization.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/InvitationOrganizationID'
-        - $ref: '#/components/parameters/InvitationID'
+      parameters: !path
       x-problems: [invitation-token-conflict, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
         200: !json Invitation
@@ -99,8 +94,7 @@ paths:
         in-app action notification is also created.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       requestBody: !body CreateProjectInvitationRequest
       x-problems: [invite-self, already-project-member, org-member-already-in-project, invitation-already-pending, invitation-token-conflict, too-many-pending-invitations, insufficient-role, not-found]
       responses:
@@ -117,7 +111,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - !path
         - name: status
           in: query
           required: false
@@ -144,9 +138,7 @@ paths:
         notification. Requires an admin or owner of the project.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/InvitationID'
+      parameters: !path
       x-problems: [invitation-already-pending, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
         204: !empty
@@ -163,9 +155,7 @@ paths:
         project.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/InvitationID'
+      parameters: !path
       x-problems: [invitation-token-conflict, invitation-expired, invitation-not-pending, insufficient-role, not-found]
       responses:
         200: !json Invitation
@@ -206,8 +196,7 @@ paths:
         notifies the inviter in-app.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/InvitationID'
+      parameters: !path
       x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
       responses:
         200: !json Invitation
@@ -224,8 +213,7 @@ paths:
         notifies the inviter in-app.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/InvitationID'
+      parameters: !path
       x-problems: [email-not-verified, invitation-already-pending, invitation-expired, invitation-not-pending, not-found]
       responses:
         200: !json Invitation
@@ -247,22 +235,6 @@ paths:
         200: !json Invitation
 
 components:
-  parameters:
-    InvitationOrganizationID:
-      name: organization_id
-      in: path
-      required: true
-      description: Organization ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-    InvitationID:
-      name: invitation_id
-      in: path
-      required: true
-      description: Invitation ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     InvitationTargetKind: { x-go-type: models.InvitationTargetKind }
     InvitationRole: { x-go-type: models.InvitationRole }

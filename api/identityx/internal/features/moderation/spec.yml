@@ -48,8 +48,7 @@ paths:
         expires.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       requestBody: !body BanRequest
       x-problems: [insufficient-role, not-found, not-bannable, already-banned, transfer-already-pending, invitation-already-pending]
       responses:
@@ -66,8 +65,7 @@ paths:
         come back.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, already-banned]
       responses:
         204: !empty
@@ -84,8 +82,7 @@ paths:
         A personal project closed by a ban of its owner has no ban of its own.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Ban
@@ -109,8 +106,7 @@ paths:
         tokens by itself still takes one until it expires.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       requestBody: !body BanRequest
       x-problems: [insufficient-role, not-found, already-banned, transfer-already-pending]
       responses:
@@ -125,8 +121,7 @@ paths:
         owner is told by email and in-app. Its users have to sign in again.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, already-banned]
       responses:
         204: !empty
@@ -142,7 +137,7 @@ paths:
         and admins. A ban outlives a deleted account. To find whose it is,
         look for the person's email with `email`.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - !path
         - $ref: '#/components/parameters/BannedEmail'
       x-problems: [insufficient-role, not-found]
       responses:
@@ -168,9 +163,7 @@ paths:
         IdentityX refuses every session at once, and no refresh works. An app
         that verifies access tokens by itself still takes one until it
         expires, so end the person's session in your app too.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       requestBody: !body BanRequest
       x-problems: [insufficient-role, not-found, not-bannable, already-banned]
       responses:
@@ -183,9 +176,7 @@ paths:
       description: |
         For the project's owner and admins. The person can sign in or sign up
         again, and gets an email. Sessions from before don't come back.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, already-banned]
       responses:
         204: !empty
@@ -201,8 +192,7 @@ paths:
         admins. Who gave a warning only shows to platform admins.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list ProjectWarning
@@ -218,8 +208,7 @@ paths:
         deadline passes.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       requestBody: !body WarnProjectRequest
       x-problems: [insufficient-role, not-found]
       responses:

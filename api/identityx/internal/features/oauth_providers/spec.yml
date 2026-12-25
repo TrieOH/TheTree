@@ -209,8 +209,7 @@ paths:
         Lists the OAuth providers configured for the project, including
         disabled ones and their status. The client secret is never
         returned. Requires a project membership (member or above).
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list OAuthProviderOutput
@@ -224,8 +223,7 @@ paths:
         secret is encrypted at rest and never returned. Requires a project
         admin or owner. Enabling/disabling happens via
         `/oauth-providers/{oauth_provider_id}/enable|disable`.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       requestBody: !body CreateOAuthProviderRequest
       x-problems: [insufficient-role, not-found, oauth-provider-configured]
       responses:
@@ -242,8 +240,7 @@ paths:
         field left out is kept as-is; the secret cannot be read back and is
         only replaced when a new one is sent. Requires a project admin or
         owner.
-      parameters:
-        - $ref: '#/components/parameters/OAuthProviderID'
+      parameters: !path
       requestBody: !body UpdateOAuthProviderRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -256,8 +253,7 @@ paths:
         Hard-deletes the project's OAuth provider configuration. Blocks
         new logins via this provider; already-linked external identities
         remain valid. Requires a project admin or owner.
-      parameters:
-        - $ref: '#/components/parameters/OAuthProviderID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -272,8 +268,7 @@ paths:
         Blocks new logins via this provider for the project. Users who
         already linked an external identity with it can still log in.
         Requires a project admin or owner.
-      parameters:
-        - $ref: '#/components/parameters/OAuthProviderID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json OAuthProviderOutput
@@ -287,8 +282,7 @@ paths:
       description: |
         Re-enables an OAuth provider for the project, allowing new logins
         again. Requires a project admin or owner.
-      parameters:
-        - $ref: '#/components/parameters/OAuthProviderID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json OAuthProviderOutput

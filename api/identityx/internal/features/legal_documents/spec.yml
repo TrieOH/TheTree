@@ -38,8 +38,7 @@ paths:
         `version` back as the version accepted. A new major is already the
         current version before `effective_at`: new sign-ups accept it at once.
       security: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json LegalDocument
@@ -55,8 +54,7 @@ paths:
         Every version ever published, newest first, with what changed in it.
         The text of each is at `/legal-documents/{kind}/versions/{version}`.
       security: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       responses:
         200: !list LegalDocumentVersion
 
@@ -69,9 +67,7 @@ paths:
       summary: Get one version of the platform's document
       description: Returns a published version, current or old, with its Markdown text.
       security: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
-        - $ref: '#/components/parameters/LegalVersion'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json LegalDocument
@@ -86,8 +82,7 @@ paths:
         The records of deleted accounts stay on the list, without an email.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role]
       responses:
         200: !list LegalAcceptance
@@ -105,8 +100,7 @@ paths:
         first record, unchanged.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       requestBody: !body AcceptLegalDocumentRequest
       x-problems: [actor-not-in-project, human-only, not-found, legal-version-outdated, legal-already-accepted]
       responses:
@@ -124,8 +118,7 @@ paths:
         never need to accept, so they aren't in either number.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json LegalStats
@@ -141,8 +134,7 @@ paths:
         export is written to the audit log.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role]
       responses:
         '200':
@@ -168,9 +160,7 @@ paths:
         admins. The next version in the repo has to be a new major.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
-        - $ref: '#/components/parameters/LegalVersion'
+      parameters: !path
       x-problems: [insufficient-role, not-found, legal-document-in-effect, legal-document-withdrawn]
       responses:
         200: !json LegalDocument
@@ -186,8 +176,7 @@ paths:
         `[TEST]` and a banner in the email says it's a test.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, human-only]
       responses:
         204: !empty
@@ -203,8 +192,7 @@ paths:
         organization's owner) accepted the current project agreement, and
         until when they have. For the project's owner and admins. The owner
         accepts it at `POST /legal-documents/project_agreement/acceptances`.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json ProjectAgreement
@@ -225,9 +213,7 @@ paths:
         A privacy policy comes with the project's `data_protection_contact`, a
         name and an email that are public here.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json LegalDocument
@@ -243,9 +229,7 @@ paths:
         Every version ever published, newest first, with what changed in it.
         The text of each is at `/projects/{project_id}/legal-documents/{kind}/versions/{version}`.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       responses:
         200: !list LegalDocumentVersion
     post:
@@ -275,9 +259,7 @@ paths:
 
         A published version never changes, and its text stays public. A major
         can be withdrawn until it takes effect.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       requestBody: !body PublishLegalDocumentRequest
       x-problems: [insufficient-role, human-only, not-found, legal-affected-users-mismatch, legal-document-unchanged, legal-version-taken]
       responses:
@@ -292,10 +274,7 @@ paths:
       summary: Get one version of a project's document
       description: Returns a published version, current or old, with its Markdown text.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
-        - $ref: '#/components/parameters/LegalVersion'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json LegalDocument
@@ -308,9 +287,7 @@ paths:
       description: |
         Who accepted which version, when and how, newest first, for the project's owner and admins.
         The records of deleted accounts stay on the list, without an email.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list LegalAcceptance
@@ -328,9 +305,7 @@ paths:
         first record, unchanged.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       requestBody: !body AcceptLegalDocumentRequest
       x-problems: [actor-not-in-project, human-only, not-found, legal-version-outdated, legal-already-accepted]
       responses:
@@ -353,10 +328,7 @@ paths:
         organization's owner.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
-        - $ref: '#/components/parameters/LegalVersion'
+      parameters: !path
       x-problems: [insufficient-role, human-only, not-found, legal-document-in-effect, legal-document-withdrawn]
       responses:
         200: !json LegalDocument
@@ -369,9 +341,7 @@ paths:
       description: |
         The text in progress, for the project's owner and admins. Each document
         has at most one draft.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json LegalDraft
@@ -385,9 +355,7 @@ paths:
 
         Saving a scheduled draft takes it off its schedule, since what was
         approved for that day changed.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       requestBody: !body SaveLegalDraftRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -398,9 +366,7 @@ paths:
       summary: Delete a project's draft
       description: |
         Deletes the draft, scheduled or not.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -419,9 +385,7 @@ paths:
         publish any more, or the text is already the current version, the
         draft stays, off its schedule, and the project's owner gets an in-app
         notification.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       requestBody: !body ScheduleLegalDraftRequest
       x-problems: [insufficient-role, human-only, not-found, legal-draft-changed, legal-document-unchanged, legal-affected-users-mismatch]
       responses:
@@ -434,9 +398,7 @@ paths:
       summary: Take a project's draft off its schedule
       description: |
         Keeps the draft and drops its day. A draft without one is answered as it is.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json LegalDraft
@@ -452,9 +414,7 @@ paths:
         starts with `[TEST]` and a banner in the email says it's a test.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, human-only, not-found]
       responses:
         204: !empty
@@ -470,9 +430,7 @@ paths:
         through a later major. For the project's owner and
         admins. `active_users` is the number to confirm when publishing a
         major.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json LegalStats
@@ -487,9 +445,7 @@ paths:
         project's owner and admins: `acceptance_id`, `user_id`, `email`,
         `document`, `version`, `language`, `content_hash`, `source`, `accepted_at`. The
         export is written to the audit log.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/LegalDocumentKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         '200':
