@@ -356,18 +356,12 @@ components:
 
     NotBannable:
       x-problem:
-        slug: not-bannable
         status: 409
-        title: Not Bannable
         description: "The account can't be banned here."
-        error: ErrNotBannable
         detail: "only a person's account can be banned, and never a super admin's or your own; a project's user is banned through their project"
     AlreadyBanned:
       x-problem:
-        slug: already-banned
         status: 409
-        title: Already Banned
         description: "There is a ban in effect already."
-        error: ErrAlreadyBanned
         constraints: [uniq_bans_active_project, uniq_bans_active_user]
         detail: "this is banned already; lift the ban first to give another reason"

@@ -170,17 +170,11 @@ components:
 
     BotCheckFailed:
       x-problem:
-        slug: bot-check-failed
         status: 403
-        title: Bot Check Failed
         description: "The bot check's token is missing, used or expired."
-        error: ErrBotCheckFailed
         detail: "send the token of a bot check that was just completed as bot_check_token; each token works once, for a few minutes"
     BotCheckUnavailable:
       x-problem:
-        slug: bot-check-unavailable
         status: 503
-        title: Bot Check Unavailable
         description: "The bot check couldn't be verified right now."
-        error: ErrBotCheckUnavailable
         detail: "the bot check couldn't be verified right now; try again in a moment"

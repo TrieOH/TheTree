@@ -540,11 +540,8 @@ components:
 
     PasswordAlreadySet:
       x-problem:
-        slug: password-already-set
         status: 409
-        title: Password Already Set
         description: "The account already has a password."
-        error: ErrPasswordAlreadySet
         detail: "this account already has a password; change it with POST /auth/change-password instead"
 
     ChangeEmailRequest: { x-go-type: models.ChangeEmailInput }
@@ -558,20 +555,14 @@ components:
     # login, registration and setup
     InvalidCredentials:
       x-problem:
-        slug: invalid-credentials
         status: 401
-        title: Invalid Credentials
         description: "Invalid email or password."
-        error: ErrInvalidCredentials
         detail: "the email or password is wrong; check both and try again, or reset your password"
 
     SetupComplete:
       x-problem:
-        slug: setup-complete
         status: 409
-        title: Setup Complete
         description: "Setup already complete."
-        error: ErrSetupComplete
         detail: "IdentityX is already set up, so setup can't run again; sign in with an existing platform admin instead"
     JWKS:
       type: object

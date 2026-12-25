@@ -116,9 +116,6 @@ components:
     # api keys
     APIKeyExpired:
       x-problem:
-        slug: api-key-expired
         status: 401
-        title: API Key Expired
         description: "Api key expired."
-        error: ErrAPIKeyExpired
         detail: "this API key has expired; create a new key and use it instead"

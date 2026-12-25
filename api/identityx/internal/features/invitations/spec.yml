@@ -354,54 +354,36 @@ components:
 
     InviteSelf:
       x-problem:
-        slug: invite-self
         status: 400
-        title: Invite Self
         description: "You cannot invite yourself."
-        error: ErrInviteSelf
         detail: "you cannot send an invitation to your own email address"
 
     AlreadyOrgMember:
       x-problem:
-        slug: already-org-member
         status: 400
-        title: Already Org Member
         description: "User is already a member of the organization."
-        error: ErrAlreadyOrgMember
         detail: "that person is already a member of the organization"
 
     OrgMemberAlreadyInProject:
       x-problem:
-        slug: org-member-already-in-project
         status: 400
-        title: Org Member Already In Project
         description: "Organization member is already a member of the project."
-        error: ErrOrgMemberAlreadyInProject
         detail: "this person is already a member of the project through its organization; change their organization role instead"
 
     TooManyPendingInvitations:
       x-problem:
-        slug: too-many-pending-invitations
         status: 429
-        title: Too Many Pending Invitations
         description: "Pending invitation limit reached."
-        error: ErrTooManyPendingInvitations
         detail: "this organization or project has reached the maximum number of pending invitations; revoke or wait for existing ones to expire before sending more"
 
     InvitationExpired:
       x-problem:
-        slug: invitation-expired
         status: 410
-        title: Invitation Expired
         description: "The invitation has expired."
-        error: ErrInvitationExpired
         detail: "this invitation has expired; ask an admin to send a new invitation"
 
     InvitationNotPending:
       x-problem:
-        slug: invitation-not-pending
         status: 409
-        title: Invitation Not Pending
         description: "The invitation is no longer pending."
-        error: ErrInvitationNotPending
         detail: "this invitation has already been accepted, declined, or revoked"

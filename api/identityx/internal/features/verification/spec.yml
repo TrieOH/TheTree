@@ -154,9 +154,6 @@ components:
 
     SupportEmailNotSet:
       x-problem:
-        slug: support-email-not-set
         status: 409
-        title: Support Email Not Set
         description: "The project has no support email to confirm."
-        error: ErrSupportEmailNotSet
         detail: "the project has no support email; set one with PATCH /projects/{project_id} first"

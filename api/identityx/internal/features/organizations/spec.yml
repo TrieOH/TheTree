@@ -311,56 +311,39 @@ components:
 
     RemoveSelfFromOrg:
       x-problem:
-        slug: remove-self-from-org
         status: 400
-        title: Remove Self From Org
         description: "Cannot remove yourself from the organization."
-        error: ErrRemoveSelfFromOrg
         detail: "you can't remove yourself from an organization; ask one of its admins or its owner to remove you"
 
     RemoveOrgOwner:
       x-problem:
-        slug: remove-org-owner
         status: 400
-        title: Remove Org Owner
         description: "Cannot remove the owner of the organization."
-        error: ErrRemoveOrgOwner
         detail: "the organization's owner can't be removed; transfer ownership first"
 
     NotOrgMember:
       x-problem:
-        slug: not-org-member
         status: 400
-        title: Not Org Member
         description: "User is not a member of the organization."
-        error: ErrNotOrgMember
         detail: "that person is not a member of the organization, so there is no membership to change or remove"
 
     CannotDemoteOrgOwner:
       x-problem:
-        slug: cannot-demote-org-owner
         status: 400
-        title: Cannot Demote Org Owner
         description: "Cannot demote the primary owner of the organization."
-        error: ErrCannotDemoteOrgOwner
         detail: "the organization's primary owner can't be demoted; transfer ownership first"
 
     OwnerCannotLeaveOrg:
       x-problem:
-        slug: owner-cannot-leave-org
         status: 400
-        title: Owner Cannot Leave Org
         description: "The organization's primary owner cannot leave."
-        error: ErrOwnerCannotLeaveOrg
         detail: "you are the organization's primary owner; transfer ownership before leaving"
 
     OrgHasActiveProjects:
       x-problem:
-        slug: org-has-active-projects
         status: 409
         title: Organization Has Active Projects
         description: "Organization still has active projects."
-        error: ErrOrgHasActiveProjects
         detail: "delete or transfer all active projects in this organization before deleting it"
 
   parameters:

@@ -322,18 +322,13 @@ components:
 
     NotProfileOwner:
       x-problem:
-        slug: not-profile-owner
         status: 403
-        title: Not Profile Owner
         description: "Insufficient permissions."
-        error: ErrNotProfileOwner
         detail: "this is someone else's platform profile, and only its owner may change it"
 
     ProfileSchemaViolation:
       x-problem:
-        slug: profile-schema-violation
         status: 400
-        title: Profile Schema Violation
         description: "The profile breaks its project's profile schema; `errors` names the offending fields."
 
   parameters:

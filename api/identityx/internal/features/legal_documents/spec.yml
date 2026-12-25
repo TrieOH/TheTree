@@ -710,18 +710,12 @@ components:
 
     ActorNotInProject:
       x-problem:
-        slug: actor-not-in-project
         status: 403
-        title: Actor Not In Project
         description: "Actor does not belong to this project."
-        error: ErrActorNotInProject
         detail: "this document isn't the caller's to accept; accept the documents of the project the account belongs to, or the platform's for a platform account"
 
     LegalDocumentUnchanged:
       x-problem:
-        slug: legal-document-unchanged
         status: 409
-        title: Legal Document Unchanged
         description: "The text is the same as the current version's."
-        error: ErrLegalDocumentUnchanged
         detail: "this text is already the current version; nothing was published"

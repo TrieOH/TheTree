@@ -486,11 +486,8 @@ components:
 
     ProjectDetailsRequired:
       x-problem:
-        slug: project-details-required
         status: 400
-        title: Project Details Required
         description: "A project needs a support email, a legal name and a tax id."
-        error: ProjectDetailsRequiredError
         detail: 'a project needs these too: {fields}'
       type: object
       required: [fields]
@@ -513,93 +510,63 @@ components:
 
     InvalidDomain:
       x-problem:
-        slug: invalid-domain
         status: 400
-        title: Invalid Domain
         description: "The domain isn't a hostname IdentityX can verify."
-        error: ErrInvalidDomain
         constraints: [chk_project_domain_token]
         detail: "the domain must be a hostname with at least two labels, like app.example.com; IPs, localhost and wildcards can't be verified"
 
     DomainNotSet:
       x-problem:
-        slug: domain-not-set
         status: 409
-        title: Domain Not Set
         description: "The project has no domain to verify."
-        error: ErrDomainNotSet
         detail: "the project has no domain; set one with PUT /projects/{project_id}/domain first"
 
     DomainNotVerified:
       x-problem:
-        slug: domain-not-verified
         status: 422
-        title: Domain Not Verified
         description: "The domain's challenge record wasn't found."
-        error: ErrDomainNotVerified
         detail: "the challenge TXT record wasn't found; create the record in the project's domain_record and retry, DNS changes can take a few minutes to show up"
 
     DomainLookupFailed:
       x-problem:
-        slug: domain-lookup-failed
         status: 503
-        title: Domain Lookup Failed
         description: "DNS didn't answer the domain check."
-        error: ErrDomainLookupFailed
         detail: "the DNS lookup for the challenge record didn't get an answer; retry in a moment"
 
     RemoveProjectOwner:
       x-problem:
-        slug: remove-project-owner
         status: 400
-        title: Remove Project Owner
         description: "Cannot remove the owner of the project."
-        error: ErrRemoveProjectOwner
         detail: "the project's owner can't be removed; transfer ownership first"
 
     RemoveOrgMemberFromProject:
       x-problem:
-        slug: remove-org-member-from-project
         status: 400
-        title: Remove Org Member From Project
         description: "Cannot remove organization member from project."
-        error: ErrRemoveOrgMemberFromProject
         detail: "this person is a member of the project through its organization; remove them from the organization instead"
 
     CannotDemoteProjectOwner:
       x-problem:
-        slug: cannot-demote-project-owner
         status: 400
-        title: Cannot Demote Project Owner
         description: "Cannot demote the primary owner of the project."
-        error: ErrCannotDemoteProjectOwner
         detail: "the project's primary owner can't be demoted; transfer ownership first"
 
     OwnerCannotLeaveProject:
       x-problem:
-        slug: owner-cannot-leave-project
         status: 400
-        title: Owner Cannot Leave Project
         description: "The project's primary owner cannot leave."
-        error: ErrOwnerCannotLeaveProject
         detail: "you are the project's primary owner; transfer the project before leaving"
 
     NotDirectProjectMember:
       x-problem:
-        slug: not-direct-project-member
         status: 400
-        title: Not Direct Project Member
         description: "Caller only has inherited organization membership in this project."
-        error: ErrNotDirectProjectMember
         detail: "your access to this project comes from its organization; leave the organization instead"
 
     InvalidTransferTarget:
       x-problem:
-        slug: invalid-transfer-target
         status: 400
-        title: Invalid Transfer Target
         description: "Invalid project transfer target."
-        error: ErrInvalidTransferTarget
         detail: "provide exactly one valid target_organization_id or target_actor_id (a platform human actor, or a different organization)"
 
   parameters:
