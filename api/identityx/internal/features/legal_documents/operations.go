@@ -213,17 +213,15 @@ func (o *Operations) PublishProjectLegalDocument(ctx context.Context, caller *mo
 		return nil, err
 	}
 
-	var published *models.LegalDocument
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var reached int
-		published, reached, err = o.publishNext(ctx, project, next, publication{publisher: &caller.Sub.ID})
+	published, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.LegalDocument, error) {
+		published, reached, err := o.publishNext(ctx, project, next, publication{publisher: &caller.Sub.ID})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if in.Change == models.LegalMajor {
-			return confirmAffected(in.AffectedUsers, reached)
+			return published, confirmAffected(in.AffectedUsers, reached)
 		}
-		return nil
+		return published, nil
 	})
 	if err != nil {
 		return nil, err
@@ -475,8 +473,9 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 	if project != nil {
 		projectID = &project.ID
 	}
+	event := audit.Event{Action: models.AuditLegalDocumentWithdrawn, ProjectID: projectID}
 	var doc *models.LegalDocument
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.LockLegalPublishing(ctx, sqlc.LockLegalPublishingParams{Kind: string(kind), ProjectID: projectID})
 		if err != nil {
 			return err
@@ -485,6 +484,7 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 		if err != nil {
 			return err
 		}
+		event.Target = &doc.ID
 		// The answer is the same to who asks twice.
 		if doc.WithdrawnAt != nil {
 			return errs.ErrLegalDocumentWithdrawn
@@ -504,12 +504,7 @@ func (o *Operations) withdraw(ctx context.Context, kind models.LegalDocumentKind
 		if err != nil {
 			return err
 		}
-		err = o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditLegalDocumentWithdrawn, Target: &doc.ID, ProjectID: projectID, After: documentFields(doc),
-		})
-		if err != nil {
-			return err
-		}
+		event.After = documentFields(doc)
 		return o.announceWithdrawal(ctx, doc, project, ids)
 	})
 	if err != nil {

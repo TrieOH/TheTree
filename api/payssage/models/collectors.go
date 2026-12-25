@@ -42,12 +42,12 @@ type CreateCollectorInput struct {
 	WalletID uuid.UUID `json:"-"`
 	// @ `mercadopago` or `stripe`. On Stripe `client_id` is your platform's `ca_...`,
 	// @ and `client_secret` its secret key.
-	Provider     string `json:"provider"      validate:"required"`
-	Name         string `json:"name"          validate:"required,max=100"`
-	ClientID     string `json:"client_id"     validate:"required,max=200"`
-	ClientSecret string `json:"client_secret" validate:"required,max=500"`
+	Provider     string `json:"provider"      validate:"required"         example:"mercadopago"`
+	Name         string `json:"name"          validate:"required,max=100" example:"My shop's app"`
+	ClientID     string `json:"client_id"     validate:"required,max=200" example:"1234567890123456"`
+	ClientSecret string `json:"client_secret" validate:"required,max=500" example:"the app's client secret"`
 	// @ What the provider signs its webhooks with.
-	WebhookSecret string `json:"webhook_secret" validate:"required,max=500"`
+	WebhookSecret string `json:"webhook_secret" validate:"required,max=500" example:"the app's webhook secret"`
 	// @ The app's public key, for card forms. Stripe needs it; MercadoPago gives one
 	// @ per seller.
 	PublicKey *string        `json:"public_key" validate:"omitempty,max=500"`
@@ -68,7 +68,7 @@ type CollectorKeys struct {
 type UpdateCollectorInput struct {
 	CollectorID   uuid.UUID      `json:"-"`
 	Name          *string        `json:"name"           validate:"omitempty,min=1,max=100"`
-	ClientSecret  *string        `json:"client_secret"  validate:"omitempty,min=1,max=500"`
+	ClientSecret  *string        `json:"client_secret"  validate:"omitempty,min=1,max=500" example:"the app's new client secret"`
 	WebhookSecret *string        `json:"webhook_secret" validate:"omitempty,min=1,max=500"`
 	PublicKey     *string        `json:"public_key"     validate:"omitempty,max=500"`
 	Sandbox       *CollectorKeys `json:"sandbox"`

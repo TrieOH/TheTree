@@ -29,7 +29,15 @@ type Subject struct {
 }
 
 func SubjectFromAccessSub(sub AccessSub) Subject {
-	return Subject(sub)
+	return Subject{
+		ID:         sub.ID,
+		ProjectID:  sub.ProjectID,
+		Email:      sub.Email,
+		Type:       sub.Type,
+		VerifiedAt: sub.VerifiedAt,
+		Domain:     sub.Domain,
+		Metadata:   sub.Metadata,
+	}
 }
 
 type Credential struct {
@@ -41,6 +49,50 @@ type Credential struct {
 type Identity struct {
 	Sub  Subject    `json:"subject"`
 	Cred Credential `json:"cred"`
+	// HasPassword is whether the caller has a password. False for services
+	// and machines.
+	HasPassword bool `json:"has_password"`
+	// PasswordSetupRequired is the token's password_setup_required claim.
+	// Read it with NeedsPasswordSetup.
+	PasswordSetupRequired bool `json:"-"`
+	// LegalAcceptanceRequired is whether IdentityX itself is blocking the
+	// person until they accept its legal documents. Only Introspect fills it
+	// in.
+	LegalAcceptanceRequired bool `json:"legal_acceptance_required"`
+	// LegalAcceptanceDue is the token's legal_acceptance_due claim, which
+	// Introspect doesn't have. Read it with LegalAcceptanceOverdue.
+	LegalAcceptanceDue *time.Time `json:"-"`
+}
+
+// IdentityFromClaims is the caller a verified access token stands for.
+func IdentityFromClaims(claims *AccessClaims) *Identity {
+	return &Identity{
+		Sub:                   SubjectFromAccessSub(claims.Sub),
+		Cred:                  Credential{Type: TokenCredentialType},
+		HasPassword:           claims.Sub.Type == HumanActorType && !claims.Sub.PasswordSetupRequired,
+		PasswordSetupRequired: claims.Sub.PasswordSetupRequired,
+		LegalAcceptanceDue:    claims.Sub.LegalAcceptanceDue,
+	}
+}
+
+// NeedsPasswordSetup reports whether the caller is a person who still has to
+// set a password. From a token, it stays true until they refresh their
+// session.
+func (i *Identity) NeedsPasswordSetup() bool {
+	return i.PasswordSetupRequired && i.isPerson()
+}
+
+// LegalAcceptanceOverdue reports whether the caller is a person whose token
+// names a legal deadline that has passed. Check it on every request: a token
+// can be signed before the deadline and used after it. It stays true until
+// they accept and refresh their session, and doesn't know whether IdentityX's
+// own enforcement is on.
+func (i *Identity) LegalAcceptanceOverdue(now time.Time) bool {
+	return i.LegalAcceptanceDue != nil && !now.Before(*i.LegalAcceptanceDue) && i.isPerson()
+}
+
+func (i *Identity) isPerson() bool {
+	return i.Cred.Type == TokenCredentialType && i.Sub.Type == HumanActorType
 }
 
 type contextKey string

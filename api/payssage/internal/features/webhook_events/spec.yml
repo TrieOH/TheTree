@@ -11,7 +11,7 @@ paths:
         Lists the provider webhook events recorded against the wallet.
         The actor must own the wallet.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - name: event_type
           in: query
           required: false
@@ -22,12 +22,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: Wallet webhook events
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EventPage'
+        200: !json EventPage
 
   /webhooks/events/{event_id}:
     get:
@@ -37,21 +32,10 @@ paths:
       description: |
         Fetches a single webhook event (normalized provider event) by ID.
         `payload` is the raw provider payload as received.
-      parameters:
-        - name: event_id
-          in: path
-          required: true
-          description: Webhook event ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested event
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEvent'
+        200: !json WebhookEvent
 
 components:
   schemas:

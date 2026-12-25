@@ -153,8 +153,9 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 	if err != nil {
 		return nil, fmt.Errorf("generate api key: %w", err)
 	}
+	event := audit.Event{Action: models.AuditAPIKeyCreated, ProjectID: &projectID}
 	var created *models.APIKey
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		created, err = o.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 			SubjectID:     subject,
@@ -168,12 +169,9 @@ func (o *Operations) CreateAPIKey(ctx context.Context, caller *models.Identity, 
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action:    models.AuditAPIKeyCreated,
-			Target:    &created.ID,
-			ProjectID: &projectID,
-			After:     audit.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt},
-		})
+		event.Target = &created.ID
+		event.After = audit.Fields{"name": created.Name, "subject_id": created.SubjectID, "expires_at": created.ExpiresAt}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -209,19 +207,16 @@ func (o *Operations) RevokeAPIKey(ctx context.Context, projectID, apiKeyID uuid.
 	if err != nil {
 		return err
 	}
+	event := audit.Event{Action: models.AuditAPIKeyRevoked, Target: &apiKeyID, ProjectID: &projectID}
 	var revoked *models.APIKey
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		revoked, err = o.DB.RevokeProjectApiKey(ctx, sqlc.RevokeProjectApiKeyParams{ID: apiKeyID, ProjectID: &projectID})
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action:    models.AuditAPIKeyRevoked,
-			Target:    &revoked.ID,
-			ProjectID: &projectID,
-			Before:    audit.Fields{"name": revoked.Name, "subject_id": revoked.SubjectID},
-		})
+		event.Before = audit.Fields{"name": revoked.Name, "subject_id": revoked.SubjectID}
+		return nil
 	})
 	if err != nil {
 		return err

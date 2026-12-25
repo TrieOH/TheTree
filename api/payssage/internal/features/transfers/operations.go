@@ -112,7 +112,7 @@ func (o *Operations) admins(ctx context.Context, organizationID uuid.UUID) (admi
 func (o *Operations) offer(ctx context.Context, event audit.Event, offered models.Transfer, receivers []uuid.UUID) (*models.Transfer, error) {
 	offered.ExpiresAt = time.Now().Add(offerTTL)
 	var transfer *models.Transfer
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.ExpireTransfers(ctx) // so an old offer doesn't keep a new one out
 		if err != nil {
 			return err
@@ -126,9 +126,8 @@ func (o *Operations) offer(ctx context.Context, event audit.Event, offered model
 		}
 		created.Name = offered.Name
 		transfer = created
-		return o.Audit.Record(ctx, event)
+		return nil
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +170,7 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 	if err != nil {
 		return err
 	}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.AnswerTransfer(ctx, sqlc.AnswerTransferParams{ID: transferID, Status: models.TransferAccepted})
 		if err != nil {
 			return err
@@ -183,12 +182,8 @@ func (o *Operations) AcceptTransfer(ctx context.Context, caller *idx.Identity, t
 				ID: *transfer.WalletID, OfferedBy: transfer.OfferedBy, ToActor: transfer.ToActorID, ToOrganization: transfer.ToOrganizationID,
 			})
 		}
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return err
 	}

@@ -203,6 +203,10 @@ func (f *orgMemberMgmtFixture) testSoftDelete(t *testing.T) {
 	if !errors.Is(err, errs.ErrOrgHasActiveProjects) {
 		t.Fatalf("DeleteOrganization with active project: want ErrOrgHasActiveProjects, got %v", err)
 	}
+	entries, err := f.db.ListOrganizationAuditEntries(f.ctx, sqlc.ListOrganizationAuditEntriesParams{OrganizationID: f.org.ID, Lim: 1})
+	if err != nil || len(entries) != 1 || entries[0].Action != models.AuditOrganizationDeleted || entries[0].Outcome != models.AuditFailure {
+		t.Fatalf("a refused delete isn't in the audit log: (%+v, %v)", entries, err)
+	}
 
 	orgProjects, err := f.projOps.ListProjects(f.adminCtx, testseed.Caller(f.adminCtx), &f.org.ID)
 	if err != nil || len(orgProjects) != 1 {

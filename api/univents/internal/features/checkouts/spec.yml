@@ -51,46 +51,11 @@ paths:
         One active `pending` purchase per user+edition is enforced by a
         partial unique index — a second checkout returns 409 with the
         existing purchase's id (client-key idempotency is a follow-up).
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateCheckoutRequest'
-            example:
-              payment_method: pix
-              payer:
-                email: buyer@example.com
-                identification_type: CPF
-                identification_number: '12345678900'
-              items:
-                - item_type: ticket
-                  item_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-                  quantity: 1
-                  attendee:
-                    user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-                    email: buyer@example.com
-                    name: Jane Doe
-                - item_type: ticket
-                  item_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-                  quantity: 1
-                  attendee:
-                    user_id: 4fa85f64-5717-4562-b3fc-2c963f66afa6
-                    email: friend@example.com
-                    name: John Doe
-                - item_type: product
-                  item_id: 5fa85f64-5717-4562-b3fc-2c963f66afa6
-                  quantity: 2
+      parameters: !path
+      requestBody: !body CreateCheckoutRequest
       x-problems: [attendee-email-unknown, attendee-user-mismatch, card-token-required, free-ticket-gift, duplicate-product-line, edition-not-published, installments-below-one, invalid-item-type, invalid-payment-method, item-not-in-edition, no-items, no-payment-config, one-ticket-per-person, payment-method-id-required, payment-rejected, quantity-below-one, ticket-needs-attendee, ticket-needs-attendee-email, ticket-quantity, unknown-item, not-found, badge-emitted, items-unavailable, pending-purchase-exists, person-has-ticket, product-line-in-purchase, ticket-held, ticket-unit-in-purchase, ws-token-issued]
       responses:
-        '201':
-          description: Purchase created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CheckoutResult'
+        201: !json CheckoutResult
 
   /checkouts/{purchase_id}:
     get:
@@ -106,21 +71,10 @@ paths:
         purchase's `purchaser_id`; anything else is 404 (no existence leak).
         Strictly a read — the webhook receiver and the expiry worker own all
         status changes.
-      parameters:
-        - name: purchase_id
-          in: path
-          required: true
-          description: Purchase ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: Purchase state with items
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Checkout'
+        200: !json Checkout
 
   /purchases/{purchase_id}/refund:
     post:
@@ -134,16 +88,10 @@ paths:
         until the `payment.refunded` webhook flips it to `refunded`
         (webhook-confirmed, single writer). Full refund only in v1 (no
         amount).
-      parameters:
-        - $ref: '#/components/parameters/PurchaseID'
+      parameters: !path
       x-problems: [free-order-refund, payment-rejected, insufficient-role, not-found, already-refunded, purchase-status]
       responses:
-        '200':
-          description: Refund initiated (purchase still approved until the webhook confirms)
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Purchase'
+        200: !json Purchase
 
   /editions/{edition_id}/purchases:
     get:
@@ -157,22 +105,10 @@ paths:
         `payer_email` identifies who the payment provider will refund;
         attendees are the people the tickets were assigned to (gifted
         tickets show the recipient).
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The edition's purchases
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/EditionPurchase'
+        200: !list EditionPurchase
 
   /editions/{edition_id}/my-ticket:
     get:
@@ -187,18 +123,11 @@ paths:
         Answers 204 when the caller holds no ticket (normal flow: they buy
         fresh). Read-only; never transitions state. The upgrade itself
         is a follow-up — this is only the "what do I hold" read.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [not-found, badge-emitted, ticket-held]
       responses:
-        '200':
-          description: The caller's ticket
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MyTicket'
-        '204':
-          description: The caller holds no ticket for the edition
+        200: !json MyTicket
+        204: !empty
 
   /editions/{edition_id}/attendees/count:
     get:
@@ -212,16 +141,10 @@ paths:
         the edition browsing and store stock reads; unknown editions are
         NOT_FOUND.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The confirmed attendee count
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AttendeeCount'
+        200: !json AttendeeCount
 
 components:
   schemas:
@@ -407,12 +330,3 @@ components:
       required: [purchase_status]
       properties:
         purchase_status: { type: string, description: "The purchase's current status." }
-
-  parameters:
-    PurchaseID:
-      name: purchase_id
-      in: path
-      required: true
-      description: Purchase ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'

@@ -10,22 +10,10 @@ paths:
       description: |
         Lists the webhook endpoints registered on the wallet. The actor
         must own the wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: Wallet webhook endpoints
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/WebhookEndpoint'
+        200: !list WebhookEndpoint
     post:
       tags: [webhooks]
       operationId: createWebhookEndpoint
@@ -40,25 +28,11 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateWebhookEndpointRequest'
-            example:
-              name: Payment events
-              url: https://app.example.com/webhooks/payments
+      parameters: !path
+      requestBody: !body CreateWebhookEndpointRequest
       x-problems: [insufficient-role, not-found, webhook-url-not-allowed, wallet-deleted]
       responses:
-        '201':
-          description: Webhook endpoint created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEndpoint'
+        201: !json WebhookEndpoint
 
   /webhooks/endpoints/{endpoint_id}:
     get:
@@ -68,16 +42,10 @@ paths:
       description: |
         Fetches a single webhook endpoint by ID. The actor must own the
         wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested endpoint
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEndpoint'
+        200: !json WebhookEndpoint
     patch:
       tags: [webhooks]
       operationId: updateWebhookEndpoint
@@ -86,24 +54,11 @@ paths:
         Changes only what the request carries. While an endpoint is paused
         its events wait, and are sent once it's back on. The actor must own
         the wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateWebhookEndpointRequest'
-            example:
-              event_types: ["payment.*", "refund.failed"]
+      parameters: !path
+      requestBody: !body UpdateWebhookEndpointRequest
       x-problems: [insufficient-role, not-found, webhook-url-not-allowed, wallet-deleted]
       responses:
-        '200':
-          description: The endpoint
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEndpoint'
+        200: !json WebhookEndpoint
     delete:
       tags: [webhooks]
       operationId: deleteWebhookEndpoint
@@ -111,12 +66,10 @@ paths:
       description: |
         Deletes a webhook endpoint and stops future deliveries to it. The
         actor must own the wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '204':
-          description: Endpoint deleted
+        204: !empty
 
   /webhooks/endpoints/{endpoint_id}/secret:
     post:
@@ -126,16 +79,10 @@ paths:
       description: |
         The old secret stops at once. What fails until your app has the new
         one is sent again later, signed with it.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The endpoint with its new secret
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEndpoint'
+        200: !json WebhookEndpoint
 
   /webhooks/endpoints/{endpoint_id}/test:
     post:
@@ -145,16 +92,10 @@ paths:
       description: |
         Sends a `test` event to this endpoint only, signed like any other
         and with `sandbox` true. Read the delivery to see how it went.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '201':
-          description: The test's delivery
-          content:
-            application/json:
-              schema:
-                $ref: '../webhook_deliveries/spec.yml#/components/schemas/WebhookDelivery'
+        201: !json WebhookDelivery
 
 components:
   schemas:

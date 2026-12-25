@@ -57,8 +57,8 @@ func (o *Operations) manage(ctx context.Context, programID uuid.UUID) (*models.P
 	return program, err
 }
 
-// PatchProgram updates the program. Left out, the access level, staff_only
-// and the banner keep their values; the description is cleared.
+// PatchProgram updates the program. A field the payload leaves out keeps its
+// value, and one sent as null is cleared.
 func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgramInput) (*models.Program, error) {
 	_, err := o.manage(ctx, payload.ProgramID)
 	if err != nil {
@@ -66,7 +66,8 @@ func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgr
 	}
 	return o.DB.PatchProgram(ctx, sqlc.PatchProgramParams{
 		ID:   payload.ProgramID,
-		Kind: payload.Kind, Name: payload.Name, Description: payload.Description, StaffOnly: payload.StaffOnly,
+		Kind: (*string)(payload.Kind), Name: payload.Name, StaffOnly: payload.StaffOnly,
+		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetMinAccessLevel: payload.MinAccessLevel.Set, MinAccessLevel: (*int)(payload.MinAccessLevel.Value),
 		SetBannerUrl: payload.BannerURL.Set, BannerUrl: (*string)(payload.BannerURL.Value),
 	})
@@ -124,10 +125,9 @@ func (o *Operations) PatchOccurrence(ctx context.Context, payload models.PatchPr
 		return nil, err
 	}
 	return o.DB.PatchProgramOccurrence(ctx, sqlc.PatchProgramOccurrenceParams{
-		StartsAt:    payload.StartsAt,
-		EndsAt:      payload.EndsAt,
-		MaxCapacity: payload.MaxCapacity,
-		ID:          payload.OccurrenceID,
+		ID:       payload.OccurrenceID,
+		StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
+		SetMaxCapacity: payload.MaxCapacity.Set, MaxCapacity: payload.MaxCapacity.Value,
 	})
 }
 
@@ -197,11 +197,10 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 		return nil, errs.ErrRegisterForCheckpoint
 	}
 
-	var part *models.ProgramParticipation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	part, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.ProgramParticipation, error) {
 		occ, err := o.DB.GetProgramOccurrenceByIDForUpdate(ctx, occurrenceID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		registered, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
@@ -209,27 +208,26 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 			RegistrationID: reg.ID,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if registered != nil {
-			return errs.ErrAlreadyRegistered
+			return nil, errs.ErrAlreadyRegistered
 		}
 
 		count, err := o.DB.CountActiveProgramParticipationsByOccurrence(ctx, occurrenceID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if occ.MaxCapacity != nil && count >= int64(*occ.MaxCapacity) {
-			return errs.ErrOccurrenceFull
+			return nil, errs.ErrOccurrenceFull
 		}
 
-		part, err = o.DB.CreateProgramParticipation(ctx, sqlc.CreateProgramParticipationParams{
+		return o.DB.CreateProgramParticipation(ctx, sqlc.CreateProgramParticipationParams{
 			EditionID:      occ.EditionID,
 			OccurrenceID:   occurrenceID,
 			RegistrationID: reg.ID,
 			Status:         models.ProgramParticipationStatusRegistered,
 		})
-		return err
 	})
 	if err != nil {
 		return nil, err

@@ -21,18 +21,7 @@ paths:
             type: boolean
       x-problems: [insufficient-role, not-found, organization-deleted, identity-unavailable]
       responses:
-        '200':
-          description: Wallets owned by the actor
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Wallet'
+        200: !list Wallet
     post:
       tags: [wallets]
       operationId: createWallet
@@ -41,23 +30,10 @@ paths:
         Creates a wallet owned by the authenticated actor, optionally
         scoped to an organization. Wallets are the ownership unit for
         webhook endpoints, sellers, and payment intents.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateWalletRequest'
-            example:
-              name: Main Wallet
-              organization_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      requestBody: !body CreateWalletRequest
       x-problems: [insufficient-role, not-found, org-wallet-name-taken, personal-wallet-taken, organization-deleted]
       responses:
-        '201':
-          description: Wallet created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Wallet'
+        201: !json Wallet
 
   /wallets/{wallet_id}:
     get:
@@ -69,16 +45,10 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested wallet
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Wallet'
+        200: !json Wallet
 
   /wallets/{wallet_id}/fee:
     patch:
@@ -90,20 +60,11 @@ paths:
         1%). A fee above 0 needs a collector of the wallet's own, because the
         provider pays it to the owner of the app. The actor must own the
         wallet.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetFeeBPSRequest'
-            example:
-              fee_bps: 100
+      parameters: !path
+      requestBody: !body SetFeeBPSRequest
       x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken, wallet-deleted]
       responses:
-        '204':
-          description: Fee updated
+        204: !empty
 
   /wallets/{wallet_id}/sandbox:
     get:
@@ -116,16 +77,10 @@ paths:
         open, which sellers have no connection on the other side, and
         whether apps would start charging for real. The actor must own the
         wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
       responses:
-        '200':
-          description: What the switch would do
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SandboxSwitch'
+        200: !json SandboxSwitch
     patch:
       tags: [wallets]
       operationId: setWalletSandbox
@@ -136,20 +91,11 @@ paths:
         are marked `sandbox`. Nothing has to be connected again. Open
         payments finish on the side they were made on. The actor must own
         the wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetSandboxRequest'
-            example:
-              sandbox: true
+      parameters: !path
+      requestBody: !body SetSandboxRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '204':
-          description: Sandbox state updated
+        204: !empty
 
   /wallets/{wallet_id}/settings:
     patch:
@@ -161,25 +107,11 @@ paths:
         request carries, and returns the wallet. A fee above 0 needs a
         collector of the wallet's own. The actor must own the wallet or be an admin of its
         organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateWalletSettingsRequest'
-            example:
-              refunds_allowed: true
-              default_deadline_minutes: 10
+      parameters: !path
+      requestBody: !body UpdateWalletSettingsRequest
       x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken, wallet-deleted]
       responses:
-        '200':
-          description: The wallet with its new settings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Wallet'
+        200: !json Wallet
 
 components:
   schemas:

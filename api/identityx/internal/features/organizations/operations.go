@@ -100,8 +100,9 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Iden
 		return nil, err
 	}
 
+	event := audit.Event{Action: models.AuditOrganizationCreated}
 	var created *models.Organization
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
 			OwnerID:    &org.OwnerID,
 			Name:       org.Name,
@@ -113,18 +114,11 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Iden
 		if err != nil {
 			return err
 		}
-		err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+		event.Target, event.After = &created.ID, orgFields(created)
+		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
 			ActorID:        caller.Sub.ID,
 			OrganizationID: created.ID,
 			Role:           models.OrganizationRoleOwner,
-		})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditOrganizationCreated,
-			Target: &created.ID,
-			After:  orgFields(created),
 		})
 	})
 	if err != nil {
@@ -280,17 +274,14 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *model
 
 // removeMember takes the member's role away and records it, together.
 func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.OrganizationMember) error {
-	return o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{ActorID: member.ActorID, OrganizationID: member.OrganizationID})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action:         action,
-			Target:         &member.ActorID,
-			OrganizationID: &member.OrganizationID,
-			Before:         audit.Fields{"role": member.Role},
-		})
+	event := audit.Event{
+		Action:         action,
+		Target:         &member.ActorID,
+		OrganizationID: &member.OrganizationID,
+		Before:         audit.Fields{"role": member.Role},
+	}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{ActorID: member.ActorID, OrganizationID: member.OrganizationID})
 	})
 }
 
@@ -338,14 +329,12 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, caller *m
 		}
 	}
 
-	var updated *models.OrganizationMember
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		updated, err = o.DB.UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{Role: in.Role, OrganizationID: in.OrganizationID, ActorID: in.ActorID})
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.OrganizationMember, error) {
+		updated, err := o.DB.UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{Role: in.Role, OrganizationID: in.OrganizationID, ActorID: in.ActorID})
 		if err != nil || in.Role == member.Role {
-			return err
+			return updated, err
 		}
-		return o.Audit.Record(ctx, audit.Event{
+		return updated, o.Audit.Record(ctx, audit.Event{
 			Action:         models.AuditOrganizationMemberRoleChanged,
 			Target:         &in.ActorID,
 			OrganizationID: &in.OrganizationID,
@@ -353,10 +342,6 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, caller *m
 			After:          audit.Fields{"role": in.Role},
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return updated, nil
 }
 
 func (o *Operations) LeaveOrganization(ctx context.Context, caller *models.Identity, organizationID uuid.UUID) error {
@@ -404,7 +389,8 @@ func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Iden
 		return err
 	}
 
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	event := audit.Event{Action: models.AuditOrganizationDeleted, Target: &org.ID, Before: orgFields(org)}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		hasActive, err := o.DB.OrganizationHasActiveProjects(ctx, &organizationID)
 		if err != nil {
 			return err
@@ -416,19 +402,6 @@ func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Iden
 		if err != nil {
 			return err
 		}
-		err = o.Transfers.CancelOf(ctx, nil, &organizationID)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditOrganizationDeleted,
-			Target: &org.ID,
-			Before: orgFields(org),
-		})
+		return o.Transfers.CancelOf(ctx, nil, &organizationID)
 	})
-	if err != nil {
-		return err
-	}
-
-	return nil
 }

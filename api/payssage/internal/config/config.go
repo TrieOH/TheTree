@@ -16,6 +16,9 @@ type Config struct {
 	libconfig.CORS
 
 	IdentityX identityx.Config
+	// LegalAcceptanceRequired refuses people who missed the deadline to accept
+	// the terms or the privacy policy. Turn it on together with IdentityX's.
+	LegalAcceptanceRequired bool `env:"LEGAL_ACCEPTANCE_REQUIRED" envDefault:"false"`
 
 	Postgres libconfig.Postgres `envPrefix:"PAYSSAGE_"`
 	Jobs     libconfig.Jobs

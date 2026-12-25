@@ -28,12 +28,7 @@ paths:
             type: string
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested edition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        200: !json Edition
 
   /events/{event_id}/editions:
     get:
@@ -45,22 +40,10 @@ paths:
       description: |
         Lists the published (non-draft) editions of an event. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: Public editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
     post:
       tags: [editions]
       operationId: createEdition
@@ -69,27 +52,11 @@ paths:
         Creates a draft edition (run) of the event. The actor must be an
         owner or admin of the event. Draft editions are invisible to
         public listing until published.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateEditionRequest'
-            example:
-              name: TrieOH Dev Conf 2026
-              slug: "2026"
-              starts_at: '2026-05-04T09:00:00Z'
-              ends_at: '2026-05-06T18:00:00Z'
+      parameters: !path
+      requestBody: !body CreateEditionRequest
       x-problems: [insufficient-role, not-found, edition-overlap, edition-slug-taken]
       responses:
-        '201':
-          description: Edition created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        201: !json Edition
 
   /events/{event_id}/editions/active:
     get:
@@ -100,16 +67,10 @@ paths:
         Fetches the currently running (or next upcoming) published
         edition of the event. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The active edition
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        200: !json Edition
 
   /events/{event_id}/editions/past:
     get:
@@ -119,22 +80,10 @@ paths:
       description: |
         Lists the published editions that already ended. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Past editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
 
   /events/{event_id}/editions/upcoming:
     get:
@@ -144,22 +93,10 @@ paths:
       description: |
         Lists the published editions that have not started yet. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Upcoming editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
 
   /events/{event_id}/editions/draft:
     get:
@@ -169,22 +106,10 @@ paths:
       description: |
         Lists the unpublished (draft) editions of an event. The actor
         must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EventID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Draft editions
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Edition'
+        200: !list Edition
 
   /editions/{edition_id}:
     patch:
@@ -193,25 +118,14 @@ paths:
       x-cache-purge: [Edition(res.id), EventEditions(res.event_id)]
       summary: Update an edition
       description: |
-        Updates edition details (dates, location, branding). An optional
-        field you leave out keeps its value; send `null` to clear it. The
-        actor must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchEditionRequest'
+        Updates edition details (dates, location, branding). A field you
+        leave out keeps its value; send `null` to clear one that can be
+        empty. The actor must be an owner or admin of the event.
+      parameters: !path
+      requestBody: !body PatchEditionRequest
       x-problems: [insufficient-role, not-found, edition-overlap, edition-slug-taken]
       responses:
-        '200':
-          description: Edition updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Edition'
+        200: !json Edition
 
   /editions/{edition_id}/publish:
     post:
@@ -222,12 +136,10 @@ paths:
         Publishes a draft edition, making it publicly visible and open
         for registrations. The actor must be an owner or admin of the
         event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [edition-already-published, insufficient-role, not-found]
       responses:
-        '204':
-          description: Edition published
+        204: !empty
 
 components:
   schemas:

@@ -3,8 +3,7 @@ package models
 import "time"
 
 type Secret struct {
-	// @example DATABASE_URL
-	Name      string    `json:"name"`
+	Name      string    `json:"name"       example:"DATABASE_URL"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// Value is there only when asked for.
 	// @ Only with `values=true`.

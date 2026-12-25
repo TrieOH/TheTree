@@ -41,12 +41,7 @@ paths:
             minimum: 0
       x-problems: [not-found]
       responses:
-        '200':
-          description: Notifications list and unread count
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationList'
+        200: !json NotificationList
 
   /me/notifications/{notification_id}:read:
     post:
@@ -59,16 +54,10 @@ paths:
         belongs to another actor.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/NotificationID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: Updated notification
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Notification'
+        200: !json Notification
 
   /me/notifications:read-all:
     post:
@@ -82,19 +71,9 @@ paths:
         - bearerAuth: []
       x-problems: []
       responses:
-        '204':
-          description: All notifications marked as read
+        204: !empty
 
 components:
-  parameters:
-    NotificationID:
-      name: notification_id
-      in: path
-      required: true
-      description: Notification ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     NotificationCategory: { x-go-type: models.NotificationCategory }
     Notification: { x-go-type: models.Notification }

@@ -94,8 +94,9 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 		return nil, err
 	}
 
+	event := audit.Event{Action: models.AuditProjectCreated}
 	var created *models.Project
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		created, err = o.DB.CreateProject(ctx, sqlc.CreateProjectParams{
 			OrganizationID: project.OrganizationID,
 			OwnerID:        &project.OwnerID,
@@ -117,16 +118,12 @@ func (o *Operations) CreateProject(ctx context.Context, caller *models.Identity,
 			return err
 		}
 
-		after := audit.Fields{
+		event.Target, event.After = &created.ID, audit.Fields{
 			"name": created.Name, "brand_slug": created.BrandSlug,
 			"domain": created.Domain, "owner_id": created.OwnerID,
 		}
 		if in.AgreementVersion != nil {
-			after["agreement_version"] = *in.AgreementVersion
-		}
-		err = o.Audit.Record(ctx, audit.Event{Action: models.AuditProjectCreated, Target: &created.ID, After: after})
-		if err != nil {
-			return err
+			event.After["agreement_version"] = *in.AgreementVersion
 		}
 		err = o.keepDetails(ctx, created, details, consent)
 		if err != nil {
@@ -333,17 +330,14 @@ func (o *Operations) RemoveProjectMember(ctx context.Context, caller *models.Ide
 
 // removeMember takes the member's role away and records it, together.
 func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.ProjectMember) error {
-	return o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: member.ActorID, ProjectID: member.ProjectID})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action:    action,
-			Target:    &member.ActorID,
-			ProjectID: &member.ProjectID,
-			Before:    audit.Fields{"role": member.Role},
-		})
+	event := audit.Event{
+		Action:    action,
+		Target:    &member.ActorID,
+		ProjectID: &member.ProjectID,
+		Before:    audit.Fields{"role": member.Role},
+	}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.RemoveProjectMember(ctx, sqlc.RemoveProjectMemberParams{ActorID: member.ActorID, ProjectID: member.ProjectID})
 	})
 }
 
@@ -394,14 +388,12 @@ func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models
 		}
 	}
 
-	var updated *models.ProjectMember
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		updated, err = o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: in.Role, ProjectID: in.ProjectID, ActorID: in.ActorID})
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.ProjectMember, error) {
+		updated, err := o.DB.UpdateProjectMemberRole(ctx, sqlc.UpdateProjectMemberRoleParams{Role: in.Role, ProjectID: in.ProjectID, ActorID: in.ActorID})
 		if err != nil || in.Role == member.Role {
-			return err
+			return updated, err
 		}
-		return o.Audit.Record(ctx, audit.Event{
+		return updated, o.Audit.Record(ctx, audit.Event{
 			Action:    models.AuditProjectMemberRoleChanged,
 			Target:    &in.ActorID,
 			ProjectID: &in.ProjectID,
@@ -409,10 +401,6 @@ func (o *Operations) UpdateProjectMemberRole(ctx context.Context, caller *models
 			After:     audit.Fields{"role": in.Role},
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return updated, nil
 }
 
 func (o *Operations) LeaveProject(ctx context.Context, caller *models.Identity, projectID uuid.UUID) error {
@@ -527,20 +515,17 @@ func (o *Operations) DeleteProject(ctx context.Context, caller *models.Identity,
 		return libauthz.ErrInsufficientRole
 	}
 
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	event := audit.Event{
+		Action: models.AuditProjectDeleted,
+		Target: &project.ID,
+		Before: audit.Fields{"name": project.Name, "brand_slug": project.BrandSlug, "owner_id": project.OwnerID},
+	}
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.SoftDeleteProject(ctx, projectID)
 		if err != nil {
 			return err
 		}
-		err = o.Transfers.CancelOf(ctx, &projectID, nil)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: models.AuditProjectDeleted,
-			Target: &project.ID,
-			Before: audit.Fields{"name": project.Name, "brand_slug": project.BrandSlug, "owner_id": project.OwnerID},
-		})
+		return o.Transfers.CancelOf(ctx, &projectID, nil)
 	})
 	if err != nil {
 		return err

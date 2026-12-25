@@ -83,8 +83,8 @@ ORDER BY created_at;
 -- name: PatchProduct :one
 UPDATE products
 SET
-    vendor_code           = @vendor_code,
-    requires_registration = @requires_registration,
+    vendor_code           = COALESCE(sqlc.narg('vendor_code'), vendor_code),
+    requires_registration = COALESCE(sqlc.narg('requires_registration'), requires_registration),
     updated_at            = now()
 WHERE id = @id
   AND deleted_at IS NULL
@@ -93,10 +93,10 @@ RETURNING *;
 -- name: PatchProductVariant :one
 UPDATE product_variants
 SET
-    vendor_code  = @vendor_code,
-    name         = @name,
+    vendor_code  = COALESCE(sqlc.narg('vendor_code'), vendor_code),
+    name         = COALESCE(sqlc.narg('name'), name),
     description  = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
-    price        = @price,
+    price        = COALESCE(sqlc.narg('price'), price),
     stock        = CASE WHEN @set_stock::bool THEN sqlc.narg('stock')::int ELSE stock END,
     gallery_urls = @gallery_urls,
     updated_at   = now()

@@ -12,7 +12,7 @@ paths:
         change or delete an entry. Important ones are kept for 5 years, and
         everyday ones for 6 months. For the owner and admins.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - $ref: '#/components/parameters/AuditAction'
         - $ref: '#/components/parameters/AuditTarget'
         - $ref: '../../../api-spec.yml#/components/parameters/Since'
@@ -21,12 +21,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The entries, the newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /organizations/{organization_id}/audit-log:
     get:
@@ -37,7 +32,7 @@ paths:
         The same as a wallet's, for the organization and all its wallets.
         For the owner and admins.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+        - !path
         - $ref: '#/components/parameters/AuditAction'
         - $ref: '#/components/parameters/AuditTarget'
         - $ref: '../../../api-spec.yml#/components/parameters/Since'
@@ -46,12 +41,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The entries, the newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /me/audit-log:
     get:
@@ -69,12 +59,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: []
       responses:
-        '200':
-          description: The entries, the newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
 components:
   parameters:

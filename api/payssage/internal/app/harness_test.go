@@ -52,13 +52,14 @@ type world struct {
 	identityX  func(http.ResponseWriter, uuid.UUID) // answers for it, when set
 	owner      uuid.UUID
 	unverified uuid.UUID // who has an address nobody checked
+	unknown    uuid.UUID // IdentityX has no such account
 	shops      int64
 
 	mu    sync.Mutex
 	hooks []script.Webhook // sent by the fake, not delivered yet
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T, settings ...func(*config.Config)) *world {
 	t.Helper()
 	pool := testdb.Postgres(t, "../../db/migrations")
 	database.UseConstraints(problems.Constraints())
@@ -100,6 +101,9 @@ func newWorld(t *testing.T) *world {
 	mailbox, sender := newMailbox(t)
 	people, address := w.newPeople()
 	cfg.IdentityX = identityx.Config{URL: address, APIKey: "key", ProjectID: uuid.NewV7()}
+	for _, set := range settings {
+		set(&cfg)
+	}
 	w.mail = mailbox
 	mux, handler := httpserver.NewRouter(httpserver.Config{
 		AppName: "payssage", CorsAllowedOrigins: "http://localhost", RateLimit: httpserver.RateLimit{Disabled: true},
@@ -121,13 +125,18 @@ func newWorld(t *testing.T) *world {
 }
 
 // actor signs in whoever the credential names: in these tests a token is just
-// the actor's ID.
+// the actor's ID, after "overdue:" for someone who missed a legal deadline.
 func actor(ctx context.Context, token string) (context.Context, error) {
-	id, err := uuid.Parse(token)
+	raw, overdue := strings.CutPrefix(token, "overdue:")
+	id, err := uuid.Parse(raw)
 	if err != nil {
 		return ctx, &idx.InvalidTokenError{Cause: err}
 	}
-	return idx.WithIdentity(ctx, &idx.Identity{Sub: idx.Subject{ID: id}}), nil
+	caller := &idx.Identity{Sub: idx.Subject{ID: id, Type: idx.HumanActorType}, Cred: idx.Credential{Type: idx.TokenCredentialType}}
+	if overdue {
+		caller.LegalAcceptanceDue = new(time.Now().Add(-time.Minute))
+	}
+	return idx.WithIdentity(ctx, caller), nil
 }
 
 type answer struct {

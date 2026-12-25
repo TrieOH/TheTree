@@ -39,8 +39,8 @@ type Wallet struct {
 
 // @ Request body for wallet creation.
 type CreateWalletInput struct {
-	Name           string     `json:"name"            validate:"required"`
-	OrganizationID *uuid.UUID `json:"organization_id"`
+	Name           string     `json:"name"            validate:"required"                            example:"Main Wallet"`
+	OrganizationID *uuid.UUID `json:"organization_id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 }
 
 // UpdateWalletSettingsInput changes only the settings that are set.
@@ -52,7 +52,7 @@ type UpdateWalletSettingsInput struct {
 	FeeBps *BasisPoints `json:"fee_bps"`
 	// @ Whether apps may refund. Off stops every key at once. People
 	// @ can still refund.
-	RefundsAllowed *bool `json:"refunds_allowed"`
+	RefundsAllowed *bool `json:"refunds_allowed" example:"true"`
 	// @ Whether the wallet takes donations. The wallet takes no cut of
 	// @ them.
 	DonationsAllowed *bool `json:"donations_allowed"`
@@ -65,14 +65,14 @@ type UpdateWalletSettingsInput struct {
 	CardAttemptLimit *int `json:"card_attempt_limit" validate:"omitempty,min=1,max=15"`
 	// @ The deadline of payments that don't bring their own, in
 	// @ minutes, up to 30 days. 0 turns it off.
-	DefaultDeadlineMinutes *int `json:"default_deadline_minutes" validate:"omitempty,min=0,max=43200"` // 0 turns it off
+	DefaultDeadlineMinutes *int `json:"default_deadline_minutes" validate:"omitempty,min=0,max=43200" example:"10"` // 0 turns it off
 }
 
 // @ Request body for setting a wallet fee.
 type SetFeeBPSInput struct {
 	WalletID uuid.UUID `json:"-"`
 	// @ Fee in basis points (100 bps = 1%).
-	FeeBps BasisPoints `json:"fee_bps"`
+	FeeBps BasisPoints `json:"fee_bps" example:"100"`
 }
 
 // SandboxSwitch is what switching a wallet to its other side would do.
@@ -91,5 +91,5 @@ type SandboxSwitch struct {
 // @ Request body for setting sandbox state.
 type SetSandboxInput struct {
 	WalletID uuid.UUID `json:"-"`
-	Sandbox  bool      `json:"sandbox"`
+	Sandbox  bool      `json:"sandbox" example:"true"`
 }

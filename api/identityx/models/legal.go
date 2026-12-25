@@ -255,11 +255,11 @@ type LegalAcceptance struct {
 // version shown, and whether it was ticked.
 // @ One checkbox, as the person left it.
 type DocumentTick struct {
-	Document LegalDocumentKind `json:"document" validate:"required"`
+	Document LegalDocumentKind `json:"document" validate:"required" example:"terms"`
 	// @ The version that was shown, like `2.1`.
-	Version string `json:"version" validate:"required"`
+	Version string `json:"version" validate:"required" example:"1.0"`
 	// @ Whether the person ticked the box themselves.
-	Accepted bool `json:"accepted"`
+	Accepted bool `json:"accepted" example:"true"`
 	// Language is the one that was shown; empty is Portuguese.
 	// @ The language it was shown in, `pt` when left out. One the version
 	// @ doesn't have is refused.

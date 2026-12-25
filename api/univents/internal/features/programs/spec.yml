@@ -13,22 +13,10 @@ paths:
         Lists the programs (schedule items: activities and checkpoints)
         of the edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Edition programs
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Program'
+        200: !list Program
     post:
       tags: [programs]
       operationId: createProgram
@@ -37,28 +25,11 @@ paths:
       description: |
         Creates a program (activity or checkpoint) for the edition. The
         actor must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProgramRequest'
-            example:
-              kind: activity
-              name: Opening Keynote
-              description: Welcome and keynote session.
-              min_access_level: 0
-              staff_only: false
+      parameters: !path
+      requestBody: !body CreateProgramRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Program created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Program'
+        201: !json Program
 
   /programs/{program_id}:
     get:
@@ -69,52 +40,24 @@ paths:
       summary: Get a program
       description: Fetches a single program. Public.
       security: []
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested program
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Program'
+        200: !json Program
     patch:
       tags: [programs]
       operationId: patchProgram
       x-cache-purge: [Program(res.id), EditionPrograms(res.edition_id)]
       summary: Update a program
       description: |
-        Updates program details. An optional field you leave out keeps
-        its value, except `description`, which is cleared; send `null` to
-        clear the others. The actor must be an owner or admin of the
-        event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchProgramRequest'
+        Updates program details. A field you leave out keeps its value;
+        send `null` to clear one that can be empty. The actor must be an
+        owner or admin of the event.
+      parameters: !path
+      requestBody: !body PatchProgramRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Program updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Program'
+        200: !json Program
     delete:
       tags: [programs]
       operationId: deleteProgram
@@ -123,21 +66,10 @@ paths:
       description: |
         Soft-deletes a program and its occurrences. The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The deleted program
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Program'
+        200: !json Program
 
   /programs/{program_id}/occurrences:
     get:
@@ -149,27 +81,10 @@ paths:
       description: |
         Lists the occurrences (dated sessions) of a program. Public.
       security: []
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Program occurrences
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProgramOccurrence'
+        200: !list ProgramOccurrence
     post:
       tags: [programs]
       operationId: createProgramOccurrence
@@ -178,31 +93,11 @@ paths:
       description: |
         Adds a dated occurrence to a program. The actor must be an owner
         or admin of the event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProgramOccurrenceRequest'
-            example:
-              starts_at: '2026-05-04T09:00:00Z'
-              ends_at: '2026-05-04T10:30:00Z'
-              max_capacity: 200
+      parameters: !path
+      requestBody: !body CreateProgramOccurrenceRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Occurrence created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramOccurrence'
+        201: !json ProgramOccurrence
 
   /editions/{edition_id}/occurrences:
     get:
@@ -214,22 +109,10 @@ paths:
       description: |
         Lists all occurrences across the edition's programs. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Edition occurrences
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProgramOccurrence'
+        200: !list ProgramOccurrence
 
   /occurrences/{occurrence_id}:
     get:
@@ -240,51 +123,24 @@ paths:
       summary: Get an occurrence
       description: Fetches a single program occurrence. Public.
       security: []
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested occurrence
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramOccurrence'
+        200: !json ProgramOccurrence
     patch:
       tags: [programs]
       operationId: patchOccurrence
       x-cache-purge: [Occurrence(res.id), ProgramOccurrences(res.program_id), EditionOccurrences(res.edition_id)]
       summary: Update an occurrence
       description: |
-        Updates occurrence times and capacity. Leaving `max_capacity` out
-        makes it unlimited. The actor must be an owner or admin of the
-        event.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchProgramOccurrenceRequest'
+        Updates occurrence times and capacity. A field you leave out
+        keeps its value; send `null` in `max_capacity` to make it
+        unlimited. The actor must be an owner or admin of the event.
+      parameters: !path
+      requestBody: !body PatchProgramOccurrenceRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Occurrence updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramOccurrence'
+        200: !json ProgramOccurrence
     delete:
       tags: [programs]
       operationId: deleteOccurrence
@@ -293,21 +149,10 @@ paths:
       description: |
         Soft-deletes an occurrence. The actor must be an owner or admin
         of the event.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The deleted occurrence
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramOccurrence'
+        200: !json ProgramOccurrence
 
   /occurrences/{occurrence_id}/registration:
     post:
@@ -327,21 +172,10 @@ paths:
         (`uniq_program_participations_active_per_occurrence_attendee`) is
         the concurrency backstop. Registering is always a fresh row: the
         participation ledger is append-only, cancelled rows free the slot.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [register-for-checkpoint, access-level, insufficient-role, ticket-required-for-activity, not-found, already-registered, occurrence-full, occurrence-registration-taken]
       responses:
-        '201':
-          description: The created participation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramParticipation'
+        201: !json ProgramParticipation
     delete:
       tags: [programs]
       operationId: deregisterOccurrence
@@ -353,21 +187,10 @@ paths:
         update only flips rows still in `registered`, so an
         `attended`/`no_show` participation returns 409. Unknown occurrence
         or not signed up is 404.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found, not-registered, occurrence-registration-taken, registration-locked]
       responses:
-        '200':
-          description: The cancelled participation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramParticipation'
+        200: !json ProgramParticipation
 
   /occurrences/{occurrence_id}/participants:
     get:
@@ -379,27 +202,10 @@ paths:
         attendee's name/email from their registration. Any event staff
         (owner/admin/staff) may read it. Cancelled rows are history and are
         never listed — staff mark the people who are coming.
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Occurrence participants
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProgramParticipant'
+        200: !list ProgramParticipant
 
   /occurrences/{occurrence_id}/check-in:
     post:
@@ -419,29 +225,11 @@ paths:
         when that is null.
         Only checkpoint occurrences are accepted — activities keep the
         mark-attended flow (400 otherwise).
-      parameters:
-        - name: occurrence_id
-          in: path
-          required: true
-          description: Occurrence ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CheckInRequest'
-            example:
-              attendee_id: 2e6c6b0e-9c2a-4c1e-8d4f-9e1b7f3a5c2d
+      parameters: !path
+      requestBody: !body CheckInRequest
       x-problems: [check-in-not-checkpoint, access-level, insufficient-role, ticket-required-for-checkpoint, not-found, occurrence-registration-taken, ticket-payment-pending]
       responses:
-        '200':
-          description: The attendance participation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramParticipation'
+        200: !json ProgramParticipation
 
   /participations/{participation_id}/mark-attended:
     post:
@@ -455,21 +243,10 @@ paths:
         a cancelled participation (refunded purchase, or the attendee
         dropped out) is 409 — a cancelled spot cannot be marked attended.
         Once attended, the attendee's own de-registration is locked (409).
-      parameters:
-        - name: participation_id
-          in: path
-          required: true
-          description: Participation ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, occurrence-registration-taken, participation-cancelled]
       responses:
-        '200':
-          description: The updated participation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProgramParticipation'
+        200: !json ProgramParticipation
 
   /editions/{edition_id}/my-participations:
     get:
@@ -483,22 +260,10 @@ paths:
         participations joined with their program and occurrence; cancelled
         rows are ledger history and never shown. `data` is `null` when the
         caller holds no ticket.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The caller's participations, or null without a ticket
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/MyParticipation'
+        200: !list MyParticipation
 
 components:
   schemas:
@@ -513,6 +278,7 @@ components:
       required: [attendee_id]
       properties:
         attendee_id:
+          example: "2e6c6b0e-9c2a-4c1e-8d4f-9e1b7f3a5c2d"
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
     CreateProgramRequest: { x-go-type: models.CreateProgramInput }

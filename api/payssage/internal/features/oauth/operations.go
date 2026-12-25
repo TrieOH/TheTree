@@ -88,7 +88,7 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 	}
 	var outbox events.Outbox
 	event := audit.Event{Action: models.AuditSellerConnected, WalletID: state.WalletID, After: audit.Fields{"provider": app.Provider, "sandbox": app.Sandbox}}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if state.SellerID != nil {
 			connection.ID = *state.SellerID
 			current, err := o.DB.GetSeller(ctx, sqlc.GetSellerParams{ID: connection.ID, Sandbox: connection.Sandbox, CollectorID: connection.CollectorID})
@@ -118,13 +118,8 @@ func (o *Operations) saveSeller(ctx context.Context, app models.ProviderApp, acc
 		if !saved.Ready {
 			what = "signing_up"
 		}
-		err = o.Events.Save(ctx, &outbox, events.Seller(what, saved, state.Reference))
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return o.Events.Save(ctx, &outbox, events.Seller(what, saved, state.Reference))
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return err
 	}
@@ -422,20 +417,15 @@ func (o *Operations) disconnect(ctx context.Context, seller *models.Seller, atPr
 	}
 	var outbox events.Outbox
 	event := audit.Event{Action: models.AuditSellerDisconnected, WalletID: &seller.WalletID, Target: &seller.ID, After: audit.Fields{"provider": seller.Provider, "sandbox": seller.Sandbox}}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.RevokeSeller(ctx, sqlc.RevokeSellerParams{SellerID: seller.ID, Sandbox: seller.Sandbox, CollectorID: seller.CollectorID})
 		if err != nil {
 			return err
 		}
 		gone := *seller
 		gone.Connected = false
-		err = o.Events.Save(ctx, &outbox, events.Seller("disconnected", &gone, ""))
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return o.Events.Save(ctx, &outbox, events.Seller("disconnected", &gone, ""))
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return err
 	}

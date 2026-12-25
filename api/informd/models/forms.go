@@ -63,14 +63,14 @@ type FormMember struct {
 
 // @ Request body for adding a form member.
 type AddFormMemberInput struct {
-	UserID uuid.UUID      `json:"user_id" validate:"required"`
+	UserID uuid.UUID      `json:"user_id" validate:"required"                          example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 	FormID uuid.UUID      `json:"-"`
-	Role   FormMemberRole `json:"role"    validate:"required,oneof=member admin owner"`
+	Role   FormMemberRole `json:"role"    validate:"required,oneof=member admin owner" example:"admin"`
 }
 
 // @ Request body for removing a form member.
 type RemoveFormMemberInput struct {
-	UserID uuid.UUID `json:"user_id" validate:"required"`
+	UserID uuid.UUID `json:"user_id" validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 	FormID uuid.UUID `json:"-"`
 }
 

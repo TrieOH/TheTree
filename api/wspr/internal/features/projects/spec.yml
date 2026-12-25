@@ -10,18 +10,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: The projects
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Project'
+        200: !list Project
     post:
       tags: [projects]
       operationId: createProject
@@ -29,20 +18,10 @@ paths:
       description: Creates a project owned by the caller. Its slug is unique per owner.
       security:
         - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProjectInput'
+      requestBody: !body CreateProjectInput
       x-problems: [project-exists, not-found]
       responses:
-        '201':
-          description: The project
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Project'
+        201: !json Project
 
   /projects/{owner}/{project}/environments:
     get:
@@ -52,23 +31,10 @@ paths:
       description: Lists the environments the caller can reach, with their role on each.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The environments
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Environment'
+        200: !list Environment
     post:
       tags: [projects]
       operationId: createEnvironment
@@ -76,23 +42,11 @@ paths:
       description: Adds an environment to a project the caller owns.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateEnvironmentInput'
+      parameters: !path
+      requestBody: !body CreateEnvironmentInput
       x-problems: [not-found, environment-exists]
       responses:
-        '201':
-          description: The environment
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Environment'
+        201: !json Environment
 
 components:
   schemas:

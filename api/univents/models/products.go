@@ -74,41 +74,41 @@ type ProductVariant struct {
 // @ Request body for creating a product with its first variant.
 type CreateInitialProductInput struct {
 	EditionID            uuid.UUID  `json:"-"`
-	VendorCode           VendorCode `json:"vendor_code"           validate:"required"`
-	VariantVendorCode    VendorCode `json:"variant_vendor_code"   validate:"required"`
-	RequiresRegistration *bool      `json:"requires_registration"`
-	Name                 string     `json:"name"                  validate:"required,min=2"`
-	Description          *string    `json:"description"`
+	VendorCode           VendorCode `json:"vendor_code"           validate:"required"       example:"TEE-2026"`
+	VariantVendorCode    VendorCode `json:"variant_vendor_code"   validate:"required"       example:"TEE-2026-BLACK-M"`
+	RequiresRegistration *bool      `json:"requires_registration" example:"false"`
+	Name                 string     `json:"name"                  validate:"required,min=2" example:"Conference T-Shirt"`
+	Description          *string    `json:"description"           example:"Black, size M."`
 	// @ Price in integer cents.
-	Price Cents `json:"price"`
-	Stock *int  `json:"stock" validate:"omitempty,min=0"`
+	Price Cents `json:"price" example:"8900"`
+	Stock *int  `json:"stock" validate:"omitempty,min=0" example:"100"`
 }
 
 // @ Request body for variant creation.
 type CreateProductVariantInput struct {
 	ProductID   uuid.UUID  `json:"-"`
-	VendorCode  VendorCode `json:"vendor_code" validate:"required"`
-	Name        string     `json:"name"        validate:"required,min=2"`
-	Description *string    `json:"description"`
-	Price       Cents      `json:"price"`
-	Stock       *int       `json:"stock"       validate:"omitempty,min=0"`
+	VendorCode  VendorCode `json:"vendor_code" validate:"required"        example:"TEE-2026-WHITE-L"`
+	Name        string     `json:"name"        validate:"required,min=2"  example:"Conference T-Shirt (White, L)"`
+	Description *string    `json:"description" example:"White, size L."`
+	Price       Cents      `json:"price"       example:"8900"`
+	Stock       *int       `json:"stock"       validate:"omitempty,min=0" example:"50"`
 }
 
 // @ Request body for product updates.
 type PatchProductInput struct {
-	ProductID            uuid.UUID  `json:"-"`
-	VendorCode           VendorCode `json:"vendor_code"           validate:"required"`
-	RequiresRegistration bool       `json:"requires_registration"`
+	ProductID            uuid.UUID   `json:"-"`
+	VendorCode           *VendorCode `json:"vendor_code,omitempty"`
+	RequiresRegistration *bool       `json:"requires_registration,omitempty"`
 }
 
 // @ Request body for variant updates.
 type PatchProductVariantInput struct {
 	VariantID   uuid.UUID           `json:"-"`
-	VendorCode  VendorCode          `json:"vendor_code"  validate:"required"`
-	Name        string              `json:"name"         validate:"required,min=2"`
+	VendorCode  *VendorCode         `json:"vendor_code,omitempty"`
+	Name        *string             `json:"name,omitempty"        validate:"omitempty,min=2"`
 	Description patch.Field[string] `json:"description"`
-	Price       Cents               `json:"price"`
-	Stock       patch.Field[int]    `json:"stock"        validate:"omitempty,min=0"`
+	Price       *Cents              `json:"price,omitempty"`
+	Stock       patch.Field[int]    `json:"stock"                 validate:"omitempty,min=0"`
 	GalleryURLs *[]values.Image     `json:"gallery_urls"` // nil keeps them
 }
 

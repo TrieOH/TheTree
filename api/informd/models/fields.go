@@ -96,12 +96,12 @@ type CreateFieldSelectConfigRequest struct {
 type CreateFieldInput struct {
 	FormID       uuid.UUID       `json:"-"`
 	StepID       uuid.UUID       `json:"-"`
-	Key          string          `json:"key"           validate:"required"`
-	Title        string          `json:"title"         validate:"required"`
-	Description  *string         `json:"description"`
-	PositionHint Position        `json:"position_hint" validate:"required"`
-	Required     bool            `json:"required"`
-	Type         FieldType       `json:"type"          validate:"required"`
+	Key          string          `json:"key"           validate:"required"      example:"full_name"`
+	Title        string          `json:"title"         validate:"required"      example:"Full name"`
+	Description  *string         `json:"description"   example:"As on your ID."`
+	PositionHint Position        `json:"position_hint" validate:"required"      example:"1"`
+	Required     bool            `json:"required"      example:"true"`
+	Type         FieldType       `json:"type"          validate:"required"      example:"string"`
 	Placeholder  *map[string]any `json:"placeholder"`
 	DefaultValue *map[string]any `json:"default_value"`
 	Config       *map[string]any `json:"config"`
@@ -113,13 +113,13 @@ type CreateFieldInput struct {
 // @ `CreateFieldSelectConfigRequest`).
 type EditSelectConfigInput struct {
 	FieldID   uuid.UUID       `json:"-"`
-	Behaviour SelectBehaviour `json:"behaviour"  validate:"required"`
-	ValueType SelectValueType `json:"value_type" validate:"required"`
+	Behaviour SelectBehaviour `json:"behaviour"  validate:"required" example:"dropdown-radio"`
+	ValueType SelectValueType `json:"value_type" validate:"required" example:"string"`
 	// @ The selectable options. Opaque per the API contract (the Go
 	// @ model stores them as JSON); conventionally objects with
 	// @ `label` and `value`, where `value` is a string or number
 	// @ matching `value_type`.
-	Options []map[string]any `json:"options" validate:"required"`
+	Options []map[string]any `json:"options" validate:"required" example:"[{\"label\": \"Option A\", \"value\": \"a\"}, {\"label\": \"Option B\", \"value\": \"b\"}]"`
 }
 
 // @ Entry for bulk field editing.

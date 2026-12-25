@@ -14,22 +14,11 @@ paths:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
       x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
       responses:
-        '200':
-          description: Wallet sellers
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Seller'
+        200: !list Seller
 
   /wallets/{wallet_id}/sellers/{seller_id}:
     patch:
@@ -40,13 +29,7 @@ paths:
         A paused seller takes no new payments, and stays connected. Payments
         already made finish, and can be refunded. The actor must own the
         wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - name: seller_id
-          in: path
-          required: true
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody:
         required: true
         content:
@@ -59,8 +42,7 @@ paths:
                   type: boolean
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '204':
-          description: Changed
+        204: !empty
 
 components:
   schemas:

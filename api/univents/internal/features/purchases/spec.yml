@@ -14,12 +14,7 @@ paths:
         no state transitions.
       x-problems: []
       responses:
-        '200':
-          description: The caller's purchases
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MyPurchases'
+        200: !json MyPurchases
 
 components:
   schemas:

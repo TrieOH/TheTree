@@ -49,7 +49,7 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 	}
 	event := audit.Event{Action: models.AuditCollectorCreated, WalletID: &in.WalletID, After: audit.Fields{"name": in.Name, "provider": in.Provider}}
 	var saved *models.Collector
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		existing, err := o.DB.ListCollectorsByWallet(ctx, in.WalletID)
 		if err != nil {
 			return err
@@ -63,16 +63,11 @@ func (o *Operations) CreateCollector(ctx context.Context, in models.CreateCollec
 			return err
 		}
 		event.Target = &saved.ID
-		if len(existing) > 0 {
-			return o.Audit.Record(ctx, event)
+		if len(existing) == 0 {
+			saved, err = o.enable(ctx, saved)
 		}
-		saved, err = o.enable(ctx, saved)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -163,17 +158,13 @@ func (o *Operations) UpdateCollector(ctx context.Context, in models.UpdateCollec
 		event.After["secrets"] = true // that they changed, and nothing about them
 	}
 	var saved *models.Collector
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		saved, err = o.DB.UpdateCollector(ctx, sqlc.UpdateCollectorParams{
 			ID: collector.ID, Name: collector.Name, Secrets: collector.Secrets, PublicKey: collector.PublicKey,
 			SandboxClientID: collector.SandboxClientID, SandboxPublicKey: collector.SandboxPublicKey, SandboxSecrets: collector.SandboxSecrets,
 		})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -213,14 +204,10 @@ func (o *Operations) EnableCollector(ctx context.Context, collectorID uuid.UUID)
 	}
 	event := audit.Event{Action: models.AuditCollectorEnabled, WalletID: &collector.WalletID, Target: &collector.ID}
 	var enabled *models.Collector
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		enabled, err = o.enable(ctx, collector)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}

@@ -53,9 +53,9 @@ WHERE id = @id
 -- name: PatchEvent :one
 UPDATE events
 SET
-    full_name     = @full_name,
+    full_name     = COALESCE(sqlc.narg('full_name'), full_name),
     acronym       = CASE WHEN @set_acronym::bool THEN sqlc.narg('acronym')::text ELSE acronym END,
-    slug          = @slug,
+    slug          = COALESCE(sqlc.narg('slug'), slug),
     description   = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
     logo_url      = CASE WHEN @set_logo_url::bool THEN sqlc.narg('logo_url')::text ELSE logo_url END,
     banner_url    = CASE WHEN @set_banner_url::bool THEN sqlc.narg('banner_url')::text ELSE banner_url END,

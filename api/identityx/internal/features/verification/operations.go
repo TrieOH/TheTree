@@ -462,13 +462,10 @@ func (o *Operations) changeContact(ctx context.Context, projectID uuid.UUID, con
 		in.Name, in.Email = &contact.Name, &contact.Email
 	}
 	var updated *models.Project
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		updated, err = o.DB.SetDataProtectionContact(ctx, in)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
 	if err != nil {
 		return nil, err

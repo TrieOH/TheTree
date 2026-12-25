@@ -13,22 +13,10 @@ paths:
         Lists the products (merchandise, add-ons) available for the
         edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Edition products
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Product'
+        200: !list Product
     post:
       tags: [products]
       operationId: createInitialProduct
@@ -37,30 +25,11 @@ paths:
       description: |
         Creates a product and its first variant in one call. The actor
         must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateInitialProductRequest'
-            example:
-              requires_registration: false
-              vendor_code: TEE-2026
-              variant_vendor_code: TEE-2026-BLACK-M
-              name: Conference T-Shirt
-              description: Black, size M.
-              price: 8900
-              stock: 100
+      parameters: !path
+      requestBody: !body CreateInitialProductRequest
       x-problems: [insufficient-role, not-found, product-code-taken, variant-code-taken]
       responses:
-        '201':
-          description: Product created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        201: !json Product
 
   /editions/{edition_id}/products/{vendor_code}:by-code:
     get:
@@ -74,7 +43,7 @@ paths:
         by its vendor code within the edition. Public.
       security: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+        - !path
         - name: vendor_code
           in: path
           required: true
@@ -83,12 +52,7 @@ paths:
             type: string
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested product
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        200: !json Product
 
   /editions/{edition_id}/variants/{vendor_code}:by-code:
     get:
@@ -102,7 +66,7 @@ paths:
         variant by its vendor code within the edition. Public.
       security: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+        - !path
         - name: vendor_code
           in: path
           required: true
@@ -111,12 +75,7 @@ paths:
             type: string
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested variant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductVariant'
+        200: !json ProductVariant
 
   /products/{product_id}:
     get:
@@ -127,50 +86,23 @@ paths:
       summary: Get a product
       description: Fetches a single product. Public.
       security: []
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested product
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        200: !json Product
     patch:
       tags: [products]
       operationId: patchProduct
       x-cache-purge: [Product(res.id), EditionProducts(res.edition_id)]
       summary: Update a product
       description: |
-        Updates product details. The actor must be an owner or admin of
-        the event.
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchProductRequest'
+        Updates product details. A field you leave out keeps its value.
+        The actor must be an owner or admin of the event.
+      parameters: !path
+      requestBody: !body PatchProductRequest
       x-problems: [insufficient-role, not-found, product-code-taken]
       responses:
-        '200':
-          description: Product updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Product'
+        200: !json Product
     delete:
       tags: [products]
       operationId: deleteProduct
@@ -178,17 +110,10 @@ paths:
       description: |
         Soft-deletes a product (and its variants). The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Product deleted
+        204: !empty
 
   /products/{product_id}/variants:
     get:
@@ -199,27 +124,10 @@ paths:
       summary: List a product's variants
       description: Lists the variants of a product. Public.
       security: []
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Product variants
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProductVariant'
+        200: !list ProductVariant
     post:
       tags: [products]
       operationId: createProductVariant
@@ -228,33 +136,11 @@ paths:
       description: |
         Adds a variant to an existing product. The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProductVariantRequest'
-            example:
-              vendor_code: TEE-2026-WHITE-L
-              name: Conference T-Shirt (White, L)
-              description: White, size L.
-              price: 8900
-              stock: 50
+      parameters: !path
+      requestBody: !body CreateProductVariantRequest
       x-problems: [insufficient-role, not-found, variant-code-taken]
       responses:
-        '201':
-          description: Variant created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductVariant'
+        201: !json ProductVariant
 
   /variants/{variant_id}:
     patch:
@@ -263,30 +149,15 @@ paths:
       x-cache-purge: [Variant(res.id), Product(res.product_id), EditionProducts(res.edition_id)]
       summary: Update a product variant
       description: |
-        Updates variant details. An optional field you leave out keeps
-        its value; send `null` to clear it, or `[]` for `gallery_urls`.
+        Updates variant details. A field you leave out keeps its value;
+        send `null` to clear one that can be empty, or `[]` for
+        `gallery_urls`.
         The actor must be an owner or admin of the event.
-      parameters:
-        - name: variant_id
-          in: path
-          required: true
-          description: Variant ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchProductVariantRequest'
+      parameters: !path
+      requestBody: !body PatchProductVariantRequest
       x-problems: [invalid-gallery-urls, insufficient-role, not-found, variant-code-taken]
       responses:
-        '200':
-          description: Variant updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProductVariant'
+        200: !json ProductVariant
     delete:
       tags: [products]
       operationId: deleteProductVariant
@@ -294,17 +165,10 @@ paths:
       description: |
         Soft-deletes a variant. The actor must be an owner or admin of
         the event.
-      parameters:
-        - name: variant_id
-          in: path
-          required: true
-          description: Variant ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Variant deleted
+        204: !empty
 
 components:
   schemas:

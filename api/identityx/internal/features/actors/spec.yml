@@ -21,12 +21,7 @@ paths:
         - bearerAuth: []
       x-problems: [human-only, not-found]
       responses:
-        '200':
-          description: Personal data export bundle
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AccountDataExport'
+        200: !json AccountDataExport
 
   /projects/{project_id}/actors:
     get:
@@ -37,22 +32,10 @@ paths:
         Lists the actors registered in the project. The authenticated
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Project actors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !list Actor
     post:
       tags: [actors]
       operationId: createActor
@@ -65,26 +48,11 @@ paths:
         client. The email of a user banned from the project stays taken.
         A `human` needs a place like a sign-up does: a project that isn't
         verified and is full answers 403 sign-ups-closed.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../../../api-spec.yml#/components/schemas/CreateActorRequest'
-            example:
-              auth_method: api_key
-              type: service
-              email: checkout@example.com
+      parameters: !path
+      requestBody: !body CreateActorRequest
       x-problems: [password-only-for-humans, insufficient-role, not-found, email-taken-for-scope, sign-ups-closed]
       responses:
-        '201':
-          description: Actor created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        201: !json Actor
 
   /projects/{project_id}/actors:batch:
     post:
@@ -96,28 +64,11 @@ paths:
         Actors outside the project or not found are omitted from `items`.
         The authenticated actor must be a project backend (API key or
         service/machine actor) or project member. Never public.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchGetActorsRequest'
+      parameters: !path
+      requestBody: !body BatchGetActorsRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Matching project actors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !list Actor
 
   /projects/{project_id}/actors/{actor_id}:
     get:
@@ -128,17 +79,10 @@ paths:
         Fetches a single actor from the project by ID. The authenticated
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       x-problems: [actor-outside-project, insufficient-role, not-found]
       responses:
-        '200':
-          description: The requested actor
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !json Actor
 
   /projects/{project_id}/actors/{actor_email}:by_email:
     get:
@@ -150,17 +94,10 @@ paths:
         actor from the project by email address. The authenticated actor
         must be a user or member of the project (project-scoped service
         accounts included). Never public.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/ActorEmail'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The requested actor
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Actor'
+        200: !json Actor
 components:
   schemas:
     BatchGetActorsRequest:

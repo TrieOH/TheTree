@@ -21,15 +21,15 @@ type Answer struct {
 
 // @ One field answer in a submission.
 type SubmitAnswer struct {
-	FieldID uuid.UUID `json:"field_id" validate:"required"`
+	FieldID uuid.UUID `json:"field_id" validate:"required" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 	// @ The answer value; shape depends on the field type.
-	Answer *map[string]any `json:"answer"`
+	Answer *map[string]any `json:"answer" example:"{\"value\": \"Jane Doe\"}"`
 }
 
 // @ Request body for response submission.
 type SubmitResponseInput struct {
 	FormID uuid.UUID `json:"-"`
 	// @ Responder email, used to identify/merge responses.
-	Email   *values.Email   `json:"email"`
+	Email   *values.Email   `json:"email"   example:"respondent@example.com"`
 	Answers *[]SubmitAnswer `json:"answers" validate:"required"`
 }

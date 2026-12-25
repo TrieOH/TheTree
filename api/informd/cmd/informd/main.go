@@ -24,7 +24,7 @@ func main() {
 			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
 			identityx.Module(cfg.IdentityX),
 		},
-		Build:      app.Build,
+		Build:      app.Build(cfg),
 		Errors:     problems.Mapper(nil),
 		Problems:   problems.Docs,
 		Operations: problems.Operations,

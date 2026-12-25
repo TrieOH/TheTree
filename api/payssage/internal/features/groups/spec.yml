@@ -13,22 +13,10 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The wallet's groups
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Group'
+        200: !list Group
 
   /wallets/{wallet_id}/groups/{group_id}:
     get:
@@ -43,8 +31,7 @@ paths:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/GroupID'
+        - !path
         - name: sandbox
           in: query
           required: false
@@ -52,12 +39,7 @@ paths:
             type: boolean
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The group
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Group'
+        200: !json Group
     put:
       tags: [groups]
       operationId: saveGroup
@@ -68,25 +50,11 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/GroupID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SaveGroupRequest'
-            example:
-              label: Summer festival
+      parameters: !path
+      requestBody: !body SaveGroupRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The group
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Group'
+        200: !json Group
 
 components:
   parameters:
@@ -107,6 +75,7 @@ components:
       required: [label]
       properties:
         label:
+          example: "Summer festival"
           x-oapi-codegen-extra-tags:
             validate: "max=200"
           type: string

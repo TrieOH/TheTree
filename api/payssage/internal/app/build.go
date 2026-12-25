@@ -124,7 +124,7 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 		DB: db, Authz: az, Audit: auditLog, Apps: providerApps, Vault: vault, Events: emitter, Payments: payments,
 	})
 	closing := accounts.New(accounts.Deps{
-		DB: db, IdentityX: &accounts.IdentityX{Config: cfg.IdentityX, HTTP: httpClient}, Audit: auditLog,
+		DB: db, IDX: d.IDX.Client, Audit: auditLog,
 	})
 	deletions := deletion.New(deletion.Deps{DB: db, Authz: az, Audit: auditLog, Jobs: d.Jobs, Sellers: connections})
 	sellerOps := sellers.New(sellers.Deps{DB: db, Apps: providerApps, Vault: vault, Authz: az, Audit: auditLog})
@@ -169,6 +169,10 @@ func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpse
 
 	r.Get("/providers/{provider}/return", connections.Return)
 	auth, err := resolve(primitives(d.IDX.Auth, keys))
+	if err != nil {
+		return err
+	}
+	err = guardLegal(auth, cfg.LegalAcceptanceRequired)
 	if err != nil {
 		return err
 	}

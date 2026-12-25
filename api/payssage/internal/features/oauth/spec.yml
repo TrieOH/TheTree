@@ -16,18 +16,7 @@ paths:
         - apiKeyAuth: []
       x-problems: [unsupported-provider]
       responses:
-        '200':
-          description: The providers
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProviderCapabilities'
+        200: !list ProviderCapabilities
 
   /providers/{provider}/connect:
     post:
@@ -69,26 +58,11 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConnectRequest'
-            example:
-              flow: seller
-              final_redirect_url: https://app.trieoh.com/settings/payments
-              wallet_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      parameters: !path
+      requestBody: !body ConnectRequest
       x-problems: [invalid-flow, seller-flow-needs-wallet, unsupported-provider, insufficient-role, not-found, collector-needed, provider-mismatch, provider-conflict, provider-not-found, provider-rate-limited, provider-rejected, provider-request-failed, provider-unauthorized, provider-unavailable, sandbox-keys-needed, seller-connected, seller-has-another-account, wallet-deleted]
       responses:
-        '200':
-          description: Redirect URL for the provider consent screen
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProviderRedirectURL'
+        200: !json ProviderRedirectURL
 
   /providers/{provider}/callback:
     get:
@@ -103,7 +77,7 @@ paths:
         cannot send an Authorization header.
       security: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+        - !path
         - name: code
           in: query
           required: true
@@ -118,15 +92,7 @@ paths:
             type: string
       x-problems: [invalid-provider, seller-flow-needs-wallet, unsupported-provider, not-found, seller-connected, collector-needed, seller-has-another-account, provider-conflict, provider-not-found, provider-rate-limited, provider-rejected, provider-request-failed, provider-unauthorized, provider-unavailable, sandbox-keys-needed]
       responses:
-        '200':
-          description: |
-            The final redirect URL the browser should be sent to after
-            the OAuth flow completes (returned as a JSON string body;
-            the browser client performs the redirect).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProviderRedirectURL'
+        200: !json ProviderRedirectURL
 
   /providers/{provider}/revoke:
     post:
@@ -138,21 +104,11 @@ paths:
         the provider. Their open payments are cancelled first. One that
         can't be is marked `unfollowed`. The app gets
         `seller.disconnected`.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RevokeRequest'
-            example:
-              flow: seller
-              id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+      parameters: !path
+      requestBody: !body RevokeRequest
       x-problems: [invalid-flow, provider-mismatch, insufficient-role, not-found, seller-connected, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
-        '204':
-          description: Connection revoked
+        204: !empty
 
 components:
   schemas:

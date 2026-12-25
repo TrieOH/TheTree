@@ -15,16 +15,10 @@ paths:
         themselves or callers who share an organization or project with
         them (others receive 404) and are not edge-cached.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Actor profile
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ActorProfile'
+        200: !json ActorProfile
     put:
       tags: [profiles]
       operationId: upsertPlatformProfile
@@ -35,25 +29,11 @@ paths:
         Sets (or replaces) the platform-scoped profile of the given
         actor, validating against the active platform profile schema.
         Requires a platform-level client.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertProfileRequest'
-            example:
-              profile:
-                full_name: Jane Doe
+      parameters: !path
+      requestBody: !body UpsertProfileRequest
       x-problems: [profile-schema-violation, not-profile-owner, not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Profile upserted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ActorProfile'
+        200: !json ActorProfile
 
   /projects/{project_id}/actors/{actor_id}/profile:
     get:
@@ -68,17 +48,10 @@ paths:
         members (including organization members), or service actors in the
         same project (others receive 404) and are not edge-cached.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Actor profile
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ActorProfile'
+        200: !json ActorProfile
     put:
       tags: [profiles]
       operationId: upsertProjectProfile
@@ -89,23 +62,11 @@ paths:
         within the project, validating against the project's active
         profile schema. Project users may update their own profile;
         project admins/owners may update any profile in the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertProfileRequest'
+      parameters: !path
+      requestBody: !body UpsertProfileRequest
       x-problems: [profile-schema-violation, actor-outside-project, insufficient-role, not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Profile upserted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ActorProfile'
+        200: !json ActorProfile
 
   /profiles/by-handle/{handle}:
     get:
@@ -121,16 +82,11 @@ paths:
         authenticated members and are not edge-cached.
       security: []
       parameters:
-        - $ref: '#/components/parameters/ProfileHandle'
+        - !path
         - $ref: '#/components/parameters/OrganizationFilterQuery'
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Resolved actor or organization profile
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HandleProfile'
+        200: !json HandleProfile
 
   /profiles/by-handle/{handle}/projects:
     get:
@@ -146,22 +102,10 @@ paths:
         profiles to their owner (anyone else receives 404), and neither is
         edge-cached.
       security: []
-      parameters:
-        - $ref: '#/components/parameters/ProfileHandle'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The projects on the profile
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/PublicProject'
+        200: !list PublicProject
 
   /profiles/handles/{handle}:available:
     get:
@@ -172,16 +116,10 @@ paths:
         Reports whether a handle is valid, not reserved, and not currently
         claimed by any actor or organization profile. Invalid or reserved
         handles return `available: false` without leaking private owners.
-      parameters:
-        - $ref: '#/components/parameters/ProfileHandle'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Handle availability
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HandleAvailability'
+        200: !json HandleAvailability
 
   /profiles:batch:
     post:
@@ -194,26 +132,10 @@ paths:
         missing profiles, and project-scoped actor IDs are omitted from
         `items`.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchGetProfilesRequest'
+      requestBody: !body BatchGetProfilesRequest
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Matching platform actor profiles
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ActorProfile'
+        200: !list ActorProfile
 
   /profiles/outdated:
     get:
@@ -228,18 +150,7 @@ paths:
         the schema). Requires a platform admin.
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: Outdated platform actor profiles
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ActorProfile'
+        200: !list ActorProfile
 
   /projects/{project_id}/profiles:batch:
     post:
@@ -251,28 +162,11 @@ paths:
         request. Actors without a profile or outside the project are simply
         omitted from `items`. Public read.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchGetProfilesRequest'
+      parameters: !path
+      requestBody: !body BatchGetProfilesRequest
       x-problems: [not-found, handle-taken, actor-profile-exists, organization-profile-exists]
       responses:
-        '200':
-          description: Matching actor profiles
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ActorProfile'
+        200: !list ActorProfile
 
   /projects/{project_id}/profiles/outdated:
     get:
@@ -283,22 +177,10 @@ paths:
         Lists the project's actor profiles that failed to migrate to the
         active project schema version and are flagged as outdated. The
         admin resolves them manually. Requires a project admin.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Outdated project actor profiles
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ActorProfile'
+        200: !list ActorProfile
 
 components:
   schemas:

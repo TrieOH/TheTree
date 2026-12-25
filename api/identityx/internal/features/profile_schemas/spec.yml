@@ -15,12 +15,7 @@ paths:
       security: []
       x-problems: [not-found]
       responses:
-        '200':
-          description: Platform profile schema
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectProfileSchema'
+        200: !json ProjectProfileSchema
     put:
       tags: [profile_schemas]
       operationId: upsertPlatformProfileSchema
@@ -32,27 +27,10 @@ paths:
         profiles. Requires a platform-level client.
       security:
         - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertProfileSchemaRequest'
-            example:
-              schema:
-                type: object
-                properties:
-                  full_name:
-                    type: string
-              active: true
+      requestBody: !body UpsertProfileSchemaRequest
       x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:
-        '200':
-          description: Schema upserted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectProfileSchema'
+        200: !json ProjectProfileSchema
 
   /projects/{project_id}/profile-schema:
     get:
@@ -65,16 +43,10 @@ paths:
         Fetches the JSON Schema used to validate actor profiles within
         the project. Public read.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: Project profile schema
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectProfileSchema'
+        200: !json ProjectProfileSchema
     put:
       tags: [profile_schemas]
       operationId: upsertProjectProfileSchema
@@ -86,22 +58,11 @@ paths:
         project. Requires a platform-level client.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertProfileSchemaRequest'
+      parameters: !path
+      requestBody: !body UpsertProfileSchemaRequest
       x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:
-        '200':
-          description: Schema upserted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectProfileSchema'
+        200: !json ProjectProfileSchema
 
 components:
   schemas:

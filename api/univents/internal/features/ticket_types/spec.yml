@@ -12,22 +12,10 @@ paths:
       description: |
         Lists the ticket types available for the edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
-        '200':
-          description: Edition ticket types
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        200: !list TicketType
     post:
       tags: [ticket_types]
       operationId: createTicketType
@@ -37,28 +25,11 @@ paths:
         Creates a ticket type for the edition (price in cents, optional
         max quantity, access level for gated areas). The actor must be
         an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateTicketTypeRequest'
-            example:
-              name: General Admission
-              description: Standard entry ticket.
-              access_level: 0
-              price_cents: 15000
-              max_quantity: 500
+      parameters: !path
+      requestBody: !body CreateTicketTypeRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Ticket type created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        201: !json TicketType
 
   /ticket-types/{ticket_type_id}:
     get:
@@ -69,51 +40,24 @@ paths:
       summary: Get a ticket type
       description: Fetches a single ticket type. Public.
       security: []
-      parameters:
-        - name: ticket_type_id
-          in: path
-          required: true
-          description: Ticket type ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The requested ticket type
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        200: !json TicketType
     patch:
       tags: [ticket_types]
       operationId: patchTicketType
       x-cache-purge: [TicketType(res.id), EditionTicketTypes(res.edition_id)]
       summary: Update a ticket type
       description: |
-        Updates ticket type details. An optional field you leave out
-        keeps its value; send `null` to clear it. The actor must be an
-        owner or admin of the event.
-      parameters:
-        - name: ticket_type_id
-          in: path
-          required: true
-          description: Ticket type ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchTicketTypeRequest'
+        Updates ticket type details. A field you leave out keeps its
+        value; send `null` to clear one that can be empty. The actor must
+        be an owner or admin of the event.
+      parameters: !path
+      requestBody: !body PatchTicketTypeRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Ticket type updated
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/TicketType'
+        200: !json TicketType
 
 components:
   schemas:

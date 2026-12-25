@@ -112,41 +112,37 @@ type ProgramParticipant struct {
 // @ Request body for program creation.
 type CreateProgramInput struct {
 	EditionID      uuid.UUID    `json:"-"`
-	Kind           ProgramKind  `json:"kind"             validate:"required,oneof=activity checkpoint"`
-	Name           string       `json:"name"             validate:"required,min=2"`
-	Description    *string      `json:"description"`
-	MinAccessLevel *AccessLevel `json:"min_access_level"`
-	StaffOnly      *bool        `json:"staff_only"`
+	Kind           ProgramKind  `json:"kind"             validate:"required,oneof=activity checkpoint" example:"activity"`
+	Name           string       `json:"name"             validate:"required,min=2"                     example:"Opening Keynote"`
+	Description    *string      `json:"description"      example:"Welcome and keynote session."`
+	MinAccessLevel *AccessLevel `json:"min_access_level" example:"0"`
+	StaffOnly      *bool        `json:"staff_only"       example:"false"`
 }
 
 // @ Request body for program updates.
 type PatchProgramInput struct {
-	ProgramID uuid.UUID   `json:"-"`
-	Kind      ProgramKind `json:"kind" validate:"required,oneof=activity checkpoint"`
-	Name      string      `json:"name" validate:"required,min=2"`
-	// Description is cleared when left out: Univents' program form clears it
-	// that way. Once the form sends null, make it a patch.Field.
-	Description    *string                   `json:"description"`
+	ProgramID      uuid.UUID                 `json:"-"`
+	Kind           *ProgramKind              `json:"kind,omitempty"       validate:"omitempty,oneof=activity checkpoint"`
+	Name           *string                   `json:"name,omitempty"       validate:"omitempty,min=2"`
+	Description    patch.Field[string]       `json:"description"`
 	MinAccessLevel patch.Field[AccessLevel]  `json:"min_access_level"`
-	StaffOnly      *bool                     `json:"staff_only"` // nil keeps it
+	StaffOnly      *bool                     `json:"staff_only,omitempty"`
 	BannerURL      patch.Field[values.Image] `json:"banner_url"`
 }
 
 // @ Request body for occurrence creation.
 type CreateProgramOccurrenceInput struct {
 	ProgramID uuid.UUID `json:"-"`
-	StartsAt  time.Time `json:"starts_at" validate:"required"`
-	EndsAt    time.Time `json:"ends_at"   validate:"required"`
+	StartsAt  time.Time `json:"starts_at" validate:"required" example:"2026-05-04T09:00:00Z"`
+	EndsAt    time.Time `json:"ends_at"   validate:"required" example:"2026-05-04T10:30:00Z"`
 	// @ Null = unlimited.
-	MaxCapacity *int `json:"max_capacity"`
+	MaxCapacity *int `json:"max_capacity" example:"200"`
 }
 
 // @ Request body for occurrence updates.
 type PatchProgramOccurrenceInput struct {
-	OccurrenceID uuid.UUID `json:"-"`
-	StartsAt     time.Time `json:"starts_at" validate:"required"`
-	EndsAt       time.Time `json:"ends_at"   validate:"required"`
-	// MaxCapacity is cleared (unlimited) when left out: Univents' session
-	// form clears it that way. Once the form sends null, make it a patch.Field.
-	MaxCapacity *int `json:"max_capacity"`
+	OccurrenceID uuid.UUID        `json:"-"`
+	StartsAt     *time.Time       `json:"starts_at,omitempty"`
+	EndsAt       *time.Time       `json:"ends_at,omitempty"`
+	MaxCapacity  patch.Field[int] `json:"max_capacity"`
 }

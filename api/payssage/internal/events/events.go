@@ -102,22 +102,21 @@ func Waiting(deliveries []models.WebhookDelivery) *Outbox {
 // Test sends a made-up event to one endpoint. It says sandbox, so an app that
 // takes it for a real one hands nothing out.
 func (e *Emitter) Test(ctx context.Context, endpoint *models.WebhookEndpoint) (*models.WebhookDelivery, error) {
-	var delivery *models.WebhookDelivery
-	err := e.DB.WithTx(ctx, func(ctx context.Context) error {
+	delivery, err := e.DB.InTx(ctx, func(ctx context.Context) (*models.WebhookDelivery, error) {
 		event, err := e.create(ctx, models.WebhookEvent{
 			WalletID: endpoint.WalletID, Sandbox: true, Provider: "payssage", ExternalID: uuid.NewV7().String(),
 			EventType: models.WebhookEventTest, Payload: json.RawMessage(`{"hello":"from Payssage"}`),
 		})
 		if err != nil {
-			return Internal("save test event", err)
+			return nil, Internal("save test event", err)
 		}
-		delivery, err = e.DB.CreateWebhookDelivery(ctx, sqlc.CreateWebhookDeliveryParams{
+		delivery, err := e.DB.CreateWebhookDelivery(ctx, sqlc.CreateWebhookDeliveryParams{
 			EndpointID: endpoint.ID, EventID: event.ID, Status: models.WebhookDeliveryStatusPending,
 		})
 		if err != nil {
-			return Internal("save test event", err)
+			return nil, Internal("save test event", err)
 		}
-		return nil
+		return delivery, nil
 	})
 	if err != nil {
 		return nil, err

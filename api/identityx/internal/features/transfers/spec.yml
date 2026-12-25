@@ -15,18 +15,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: The pending transfers, newest first
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OwnershipTransfer'
+        200: !list OwnershipTransfer
 
   /transfers/{transfer_id}:accept:
     post:
@@ -46,22 +35,11 @@ paths:
         transfer can't be completed.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/TransferID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AcceptTransferRequest'
+      parameters: !path
+      requestBody: !body AcceptTransferRequest
       x-problems: [not-found, human-only, transfer-not-pending, legal-acceptance-required, legal-version-outdated, legal-already-accepted, not-org-member, transfer-already-pending, owner-unavailable]
       responses:
-        '200':
-          description: The transfer, accepted
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
 
   /transfers/{transfer_id}:decline:
     post:
@@ -74,16 +52,10 @@ paths:
         Only the person it was offered to may, signed in.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/TransferID'
+      parameters: !path
       x-problems: [not-found, human-only, transfer-not-pending, transfer-already-pending]
       responses:
-        '200':
-          description: The transfer, declined
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
 
   /projects/{project_id}/transfer:
     get:
@@ -92,16 +64,10 @@ paths:
       x-scope: platform-only
       summary: Get a project's pending transfer
       description: For the project's owner and admins. 404 when nothing is pending.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The transfer
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
     delete:
       tags: [transfers]
       operationId: cancelProjectTransfer
@@ -110,12 +76,10 @@ paths:
       description: Only the project's owner may, signed in.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, human-only, not-found, transfer-not-pending, transfer-already-pending]
       responses:
-        '204':
-          description: Cancelled
+        204: !empty
 
   /organizations/{organization_id}/transfer:
     get:
@@ -124,16 +88,10 @@ paths:
       x-scope: platform-only
       summary: Get an organization's pending transfer
       description: For the organization's owner and admins. 404 when nothing is pending.
-      parameters:
-        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The transfer
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OwnershipTransfer'
+        200: !json OwnershipTransfer
     delete:
       tags: [transfers]
       operationId: cancelOrganizationTransfer
@@ -142,23 +100,12 @@ paths:
       description: Only the organization's owner may, signed in.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, human-only, not-found, transfer-not-pending, transfer-already-pending]
       responses:
-        '204':
-          description: Cancelled
+        204: !empty
 
 components:
-  parameters:
-    TransferID:
-      name: transfer_id
-      in: path
-      required: true
-      description: Transfer ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     AcceptTransferRequest:
       type: object

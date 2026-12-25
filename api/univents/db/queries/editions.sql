@@ -40,13 +40,13 @@ WHERE id = @id
 -- name: PatchEdition :one
 UPDATE editions
 SET
-    edition_name           = @edition_name,
-    slug                   = @slug,
+    edition_name           = COALESCE(sqlc.narg('edition_name'), edition_name),
+    slug                   = COALESCE(sqlc.narg('slug'), slug),
     tagline                = CASE WHEN @set_tagline::bool THEN sqlc.narg('tagline')::text ELSE tagline END,
     description            = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
     registration_opens_at  = CASE WHEN @set_registration_opens_at::bool THEN sqlc.narg('registration_opens_at')::timestamptz ELSE registration_opens_at END,
-    starts_at              = @starts_at,
-    ends_at                = @ends_at,
+    starts_at              = COALESCE(sqlc.narg('starts_at'), starts_at),
+    ends_at                = COALESCE(sqlc.narg('ends_at'), ends_at),
     location_name          = CASE WHEN @set_location_name::bool THEN sqlc.narg('location_name')::text ELSE location_name END,
     location_address       = CASE WHEN @set_location_address::bool THEN sqlc.narg('location_address')::text ELSE location_address END,
     logo_url               = CASE WHEN @set_logo_url::bool THEN sqlc.narg('logo_url')::text ELSE logo_url END,

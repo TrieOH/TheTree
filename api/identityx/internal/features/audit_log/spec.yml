@@ -48,12 +48,7 @@ paths:
         - $ref: '#/components/parameters/AuditLimit'
       x-problems: [insufficient-role]
       responses:
-        '200':
-          description: One page of audit entries, newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /organizations/{organization_id}/audit-log:
     get:
@@ -67,7 +62,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+        - !path
         - $ref: '#/components/parameters/AuditActionFilter'
         - $ref: '#/components/parameters/AuditActorFilter'
         - $ref: '#/components/parameters/AuditTargetFilter'
@@ -77,12 +72,7 @@ paths:
         - $ref: '#/components/parameters/AuditLimit'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: One page of audit entries, newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /projects/{project_id}/audit-log:
     get:
@@ -95,7 +85,7 @@ paths:
         IdentityX's admins do to the project, like a ban, shows as done by the
         system. The caller must be an admin or owner of the project.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - !path
         - $ref: '#/components/parameters/AuditActionFilter'
         - $ref: '#/components/parameters/AuditActorFilter'
         - $ref: '#/components/parameters/AuditTargetFilter'
@@ -105,12 +95,7 @@ paths:
         - $ref: '#/components/parameters/AuditLimit'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: One page of audit entries, newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
   /me/audit-log:
     get:
@@ -133,12 +118,7 @@ paths:
         - $ref: '#/components/parameters/AuditLimit'
       x-problems: []
       responses:
-        '200':
-          description: One page of audit entries, newest first
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuditEntryList'
+        200: !json AuditEntryList
 
 components:
   parameters:

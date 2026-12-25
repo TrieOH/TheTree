@@ -83,6 +83,9 @@
 		"REQUIRE_VERIFIED_EMAIL": "true",
 		"IDENTITY_X_URL": "https://api.identityx.trieoh.com",
 		"IDENTITY_X_PROJECT_ID": "01a00284-7b25-7f91-8e29-bdf7b4708fba",
+		// Refuses people who missed the deadline to accept the terms or the
+		// privacy policy (ADR-0031). Turn it on together with IdentityX's.
+		"LEGAL_ACCEPTANCE_REQUIRED": "false",
 		"PAYSSAGE_URL": "https://api.payssage.trieoh.com",
 		"PAYSSAGE_WALLET_ID": "01a00289-1927-7daf-bba1-6e8c36602b76",
 		// The boot check would wake Payssage and IdentityX on every cold start.

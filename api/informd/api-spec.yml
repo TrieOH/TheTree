@@ -108,7 +108,7 @@ externalDocs:
 # for an operation that takes parameters or a body, a validation problem.
 x-before-handler:
   schemes:
-    bearerAuth: [unauthenticated, invalid-token, token-expired]
+    bearerAuth: [unauthenticated, invalid-token, token-expired, legal-acceptance-overdue]
     apiKeyAuth: [unauthenticated, api-keys-not-accepted]
 
 security:
@@ -173,15 +173,6 @@ components:
       name: X-API-KEY
       description: Static IdentityX API key
 
-  parameters:
-    FormID:
-      name: form_id
-      in: path
-      required: true
-      description: Form ID.
-      schema:
-        $ref: '#/components/schemas/UUID'
-
   schemas:
     UUID:
       type: string
@@ -207,6 +198,7 @@ components:
       required: [title]
       properties:
         title:
+          example: "Registration Form"
           x-oapi-codegen-extra-tags:
             validate: "required"
           type: string

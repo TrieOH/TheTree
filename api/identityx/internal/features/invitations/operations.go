@@ -261,20 +261,19 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 		return nil, err
 	}
 
-	var created *models.Invitation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Invitation, error) {
 		// An expired one nobody swept yet would still count as pending.
 		stale, err := o.DB.ExpireStaleInvitations(ctx, sqlc.ExpireStaleInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID, Email: email})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, id := range stale {
 			err = o.resolveNotifications(ctx, t.kind, id, models.InvitationStatusExpired)
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
-		created, err = o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
+		created, err := o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
 			TargetKind:     t.kind,
 			OrganizationID: t.organizationID,
 			ProjectID:      t.projectID,
@@ -285,9 +284,9 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 			ExpiresAt:      o.now().Add(InvitationTTL),
 		})
 		if err != nil || invitee == nil {
-			return err
+			return created, err
 		}
-		return o.notifyInvitee(ctx, invitee.ID, invitationNotificationPayload{
+		return created, o.notifyInvitee(ctx, invitee.ID, invitationNotificationPayload{
 			InvitationID: created.ID,
 			TargetKind:   t.kind,
 			TargetID:     t.id,
@@ -373,36 +372,36 @@ func (o *Operations) enqueueInvitationEmail(ctx context.Context, t target, inv *
 	}
 }
 
-func (o *Operations) ListOrganizationInvitations(ctx context.Context, in models.ListOrganizationInvitationsInput) ([]models.Invitation, error) {
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) ListOrganizationInvitations(ctx context.Context, organizationID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &in.OrganizationID, Status: (*string)(in.Status)})
+	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{OrganizationID: &organizationID, Status: (*string)(status)})
 }
 
-func (o *Operations) ListProjectInvitations(ctx context.Context, in models.ListProjectInvitationsInput) ([]models.Invitation, error) {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) ListProjectInvitations(ctx context.Context, projectID uuid.UUID, status *models.InvitationStatus) ([]models.Invitation, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{ProjectID: &in.ProjectID, Status: (*string)(in.Status)})
+	return o.DB.ListInvitations(ctx, sqlc.ListInvitationsParams{ProjectID: &projectID, Status: (*string)(status)})
 }
 
-func (o *Operations) RevokeOrganizationInvitation(ctx context.Context, in models.RevokeOrganizationInvitationInput) error {
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) RevokeOrganizationInvitation(ctx context.Context, organizationID, invitationID uuid.UUID) error {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return err
 	}
-	return o.revoke(ctx, in.InvitationID, in.OrganizationID)
+	return o.revoke(ctx, invitationID, organizationID)
 }
 
-func (o *Operations) RevokeProjectInvitation(ctx context.Context, in models.RevokeProjectInvitationInput) error {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) RevokeProjectInvitation(ctx context.Context, projectID, invitationID uuid.UUID) error {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return err
 	}
-	return o.revoke(ctx, in.InvitationID, in.ProjectID)
+	return o.revoke(ctx, invitationID, projectID)
 }
 
 func (o *Operations) revoke(ctx context.Context, invitationID, targetID uuid.UUID) error {
@@ -424,20 +423,20 @@ func (o *Operations) revoke(ctx context.Context, invitationID, targetID uuid.UUI
 	return nil
 }
 
-func (o *Operations) ResendOrganizationInvitation(ctx context.Context, caller *models.Identity, in models.ResendOrganizationInvitationInput) (*models.Invitation, error) {
-	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) ResendOrganizationInvitation(ctx context.Context, caller *models.Identity, organizationID, invitationID uuid.UUID) (*models.Invitation, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.resend(ctx, caller, in.InvitationID, in.OrganizationID)
+	return o.resend(ctx, caller, invitationID, organizationID)
 }
 
-func (o *Operations) ResendProjectInvitation(ctx context.Context, caller *models.Identity, in models.ResendProjectInvitationInput) (*models.Invitation, error) {
-	err := o.Authz.CheckProject(ctx, in.ProjectID, models.ProjectRoleAdmin)
+func (o *Operations) ResendProjectInvitation(ctx context.Context, caller *models.Identity, projectID, invitationID uuid.UUID) (*models.Invitation, error) {
+	err := o.Authz.CheckProject(ctx, projectID, models.ProjectRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
-	return o.resend(ctx, caller, in.InvitationID, in.ProjectID)
+	return o.resend(ctx, caller, invitationID, projectID)
 }
 
 // resend emails the invitation again with a new token, so the old link stops
@@ -583,16 +582,14 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 		return nil, err
 	}
 
-	var answered *models.Invitation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		answered, err = write(ctx)
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Invitation, error) {
+		answered, err := write(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		err = o.resolveNotifications(ctx, inv.TargetKind, inv.ID, answered.Status)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		_, err = o.DB.CreateNotification(ctx, sqlc.CreateNotificationParams{
 			ActorID:     inv.InvitedBy,
@@ -601,12 +598,8 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 			Payload:     payload,
 			ReferenceID: &inv.ID,
 		})
-		return err
+		return answered, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return answered, nil
 }
 
 // checkInvitee refuses anybody but the invitation's invitee, with a verified

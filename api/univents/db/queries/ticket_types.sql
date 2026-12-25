@@ -32,10 +32,10 @@ ORDER BY created_at;
 -- name: PatchTicketType :one
 UPDATE ticket_types
 SET
-    name         = @name,
+    name         = COALESCE(sqlc.narg('name'), name),
     description  = CASE WHEN @set_description::bool THEN sqlc.narg('description')::text ELSE description END,
-    access_level = @access_level,
-    price        = @price,
+    access_level = COALESCE(sqlc.narg('access_level'), access_level),
+    price        = COALESCE(sqlc.narg('price'), price),
     max_quantity = CASE WHEN @set_max_quantity::bool THEN sqlc.narg('max_quantity')::int ELSE max_quantity END,
     updated_at   = now()
 WHERE id = @id

@@ -86,16 +86,15 @@ func (d Deps) expirePurchase(ctx context.Context, args ExpirePurchaseArgs) error
 	if err != nil {
 		return err
 	}
-	var expired *models.Purchase
-	err = d.DB.WithTx(ctx, func(ctx context.Context) error {
-		expired, err = d.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+	expired, err := d.DB.InTx(ctx, func(ctx context.Context) (*models.Purchase, error) {
+		expired, err := d.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
 			ID: purchase.ID, FromStatus: models.PurchaseStatusPending, ToStatus: models.PurchaseStatusExpired,
 		})
 		if err != nil || expired == nil {
-			return err
+			return expired, err
 		}
 		_, err = purchasing.Move(ctx, d.DB, items, models.RegistrationStatusExpired, models.ProductPurchaseStatusExpired)
-		return err
+		return expired, err
 	})
 	// The webhook may have settled the purchase meanwhile: then nothing
 	// expired, and nobody is told so.

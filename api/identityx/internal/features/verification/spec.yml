@@ -28,16 +28,10 @@ paths:
         The owner (the organization's, for its projects) gets an in-app
         notification and an email when a grace starts, again 5 days before it
         ends, and when a limited project gets to 40 people.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The checklist
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectVerification'
+        200: !json ProjectVerification
 
   /projects/{project_id}/support-email:send-confirmation:
     post:
@@ -53,12 +47,10 @@ paths:
 
         Nothing is sent when the address is already confirmed. A project can
         send 3 of them, and then one more every 20 minutes.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, support-email-not-set, rate-limited]
       responses:
-        '204':
-          description: Sent, or already confirmed
+        204: !empty
 
   /support-email:confirm:
     post:
@@ -71,16 +63,10 @@ paths:
         it confirmed is still the project's. A link to an address the project
         doesn't have any more answers 400 action-token-invalid.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConfirmSupportEmailRequest'
+      requestBody: !body ConfirmSupportEmailRequest
       x-problems: [action-token-expired, action-token-invalid, action-token-used]
       responses:
-        '204':
-          description: Confirmed
+        204: !empty
 
   /projects/{project_id}/data-protection-contact:
     put:
@@ -99,25 +85,11 @@ paths:
 
         Changing it isn't a new version of the policy. Deleting the project
         deletes it. Requires an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetDataProtectionContactRequest'
-            example:
-              name: Data protection team
-              email: privacy@my-project.example.com
+      parameters: !path
+      requestBody: !body SetDataProtectionContactRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The project with its contact
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !json Project
     delete:
       tags: [projects]
       operationId: removeDataProtectionContact
@@ -127,12 +99,10 @@ paths:
       description: |
         Its privacy policy shows none from then on, and the project isn't
         verified without one. Requires an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Removed
+        204: !empty
 
 components:
   schemas:

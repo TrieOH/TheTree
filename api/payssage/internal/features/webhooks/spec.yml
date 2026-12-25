@@ -17,8 +17,7 @@ paths:
         not retry; bad signatures return an error. Public — providers
         cannot send an Authorization header.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -28,8 +27,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
   /webhooks/{provider}/sandbox:
     post:
@@ -40,8 +38,7 @@ paths:
         The same as `POST /webhooks/{provider}`, for payments made in
         sandbox. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/Provider'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -51,8 +48,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
   /webhooks/collectors/{collector_id}:
     post:
@@ -63,13 +59,7 @@ paths:
         The same as `POST /webhooks/{provider}`, for a client's own app. The
         address says which secret the signature is checked with. Public.
       security: []
-      parameters:
-        - name: collector_id
-          in: path
-          required: true
-          description: Collector ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -79,8 +69,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
   /webhooks/collectors/{collector_id}/sandbox:
     post:
@@ -92,13 +81,7 @@ paths:
         test mode. The
         address says which secret the signature is checked with. Public.
       security: []
-      parameters:
-        - name: collector_id
-          in: path
-          required: true
-          description: Collector ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody:
         required: true
         description: Raw provider event payload.
@@ -108,8 +91,7 @@ paths:
               $ref: '#/components/schemas/ProviderWebhookEvent'
       x-problems: [invalid-request, provider-rejected, webhook-missing-data-id, webhook-payload-invalid, provider-unauthorized, webhook-signature-mismatch, webhook-signature-missing, not-found, provider-not-found, unhandled-webhook-event, unknown-webhook-provider, webhook-intent-not-found, provider-conflict, seller-reconnect-required, webhook-seller-token-missing, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, unsupported-provider, seller-connected, sandbox-keys-needed]
       responses:
-        '204':
-          description: Webhook acknowledged (processed or expected-ignored)
+        204: !empty
 
 components:
   schemas:

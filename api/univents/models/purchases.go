@@ -120,7 +120,7 @@ type CreateCheckoutRequest struct {
 	IssuerID      *string                `json:"issuer_id"`
 	Items         []CheckoutItem         `json:"items"                    validate:"required,min=1"`
 	Payer         *CheckoutPayer         `json:"payer,omitempty"`
-	PaymentMethod *CheckoutPaymentMethod `json:"payment_method,omitempty"`
+	PaymentMethod *CheckoutPaymentMethod `json:"payment_method,omitempty" example:"pix"`
 	// @ From the front's MP tokenization (cards only); pix is derived server-side.
 	PaymentMethodID *string `json:"payment_method_id"`
 }
@@ -131,19 +131,19 @@ type CreateCheckoutRequest struct {
 type CheckoutItem struct {
 	// @ Required on ticket lines (the person the ticket is assigned to).
 	Attendee *CheckoutAttendee `json:"attendee,omitempty"`
-	ItemID   uuid.UUID         `json:"item_id"            validate:"required"`
-	ItemType PurchaseItemType  `json:"item_type"          validate:"required,oneof=ticket product"`
+	ItemID   uuid.UUID         `json:"item_id"            validate:"required"                      example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	ItemType PurchaseItemType  `json:"item_type"          validate:"required,oneof=ticket product" example:"ticket"`
 	// @ Product lines may exceed 1; ticket lines must be 1.
-	Quantity int `json:"quantity" validate:"min=1"`
+	Quantity int `json:"quantity" validate:"min=1" example:"1"`
 }
 
 // @ Payer identity passed through to the provider (MercadoPago requires email +
 // @ CPF/CNPJ identification).
 type CheckoutPayer struct {
-	Email                values.Email `json:"email"                 validate:"required"`
-	IdentificationNumber string       `json:"identification_number" validate:"required"`
+	Email                values.Email `json:"email"                 validate:"required" example:"buyer@example.com"`
+	IdentificationNumber string       `json:"identification_number" validate:"required" example:"12345678900"`
 	// @ e.g. CPF, CNPJ.
-	IdentificationType string `json:"identification_type" validate:"required"`
+	IdentificationType string `json:"identification_type" validate:"required" example:"CPF"`
 }
 
 // @ One person a ticket unit is assigned to — the purchaser themselves or
@@ -155,9 +155,9 @@ type CheckoutPayer struct {
 // @ account exists, otherwise the ticket stays email-only until the
 // @ recipient creates an account under that email.
 type CheckoutAttendee struct {
-	Email  values.Email `json:"email"   validate:"required"`
-	Name   string       `json:"name"    validate:"required"`
-	UserID *uuid.UUID   `json:"user_id"`
+	Email  values.Email `json:"email"   validate:"required"                            example:"buyer@example.com"`
+	Name   string       `json:"name"    validate:"required"                            example:"Jane Doe"`
+	UserID *uuid.UUID   `json:"user_id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
 }
 
 // @ One line of a purchase — a reserved/ordered item; `purchase_items` is the

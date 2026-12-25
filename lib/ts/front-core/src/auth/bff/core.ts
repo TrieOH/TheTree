@@ -148,12 +148,12 @@ function getProfile(
     (!options.allowExpired && claims.exp * 1000 <= Date.now())
   )
     return null;
-  const hasPassword = tokens.has_password ?? (claims.password_setup_required ? false : undefined);
-  return {
-    ...claims.subject,
-    ...(hasPassword === undefined ? {} : { has_password: hasPassword }),
-    ...(claims.legal_acceptance_due ? { legal_acceptance_due: claims.legal_acceptance_due } : {}),
-  };
+  const hasPassword =
+    tokens.has_password ??
+    (claims.subject.password_setup_required ? false : undefined);
+  return hasPassword === undefined
+    ? claims.subject
+    : { ...claims.subject, has_password: hasPassword };
 }
 
 function normalize<T>(response: Response, answer: Answer<T>): ServerProxyResult<T> {

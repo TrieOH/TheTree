@@ -12,22 +12,10 @@ paths:
         override when one exists, otherwise the baked-in default — each
         tagged with its source (`default` or `override`). The
         authenticated actor must be an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Effective email templates
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/EffectiveEmailTemplate'
+        200: !list EffectiveEmailTemplate
 
   /projects/{project_id}/email-templates/{kind}:
     get:
@@ -38,17 +26,10 @@ paths:
         Returns the effective template for one kind — the project's
         override when one exists, otherwise the baked-in default. The
         authenticated actor must be an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/EmailTemplateKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Effective email template
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EffectiveEmailTemplate'
+        200: !json EffectiveEmailTemplate
     put:
       tags: [projects]
       operationId: putEmailTemplate
@@ -61,28 +42,11 @@ paths:
         (the actionable link always comes from IdentityX) and must render;
         violations are rejected with 422-style validation errors. The
         authenticated actor must be an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/EmailTemplateKind'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailTemplateBody'
-            example:
-              subject: Welcome to Acme — confirm your email
-              body: |
-                <p>Hi there!</p>
-                <p><a href="{{.ActionURL}}">Confirm my email</a></p>
+      parameters: !path
+      requestBody: !body EmailTemplateBody
       x-problems: [template-render, insufficient-role, not-found, email-template-exists]
       responses:
-        '200':
-          description: Email template override saved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EffectiveEmailTemplate'
+        200: !json EffectiveEmailTemplate
     delete:
       tags: [projects]
       operationId: deleteEmailTemplate
@@ -92,13 +56,10 @@ paths:
         built-in default. Deleting a kind that has no override is a
         no-op. The authenticated actor must be an admin or owner of the
         project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '#/components/parameters/EmailTemplateKind'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Email template override removed (default restored)
+        204: !empty
 
 components:
   schemas:
@@ -109,6 +70,7 @@ components:
       required: [subject, body]
       properties:
         subject:
+          example: "Welcome to Acme — confirm your email"
           type: string
           minLength: 1
           maxLength: 200
@@ -117,6 +79,7 @@ components:
             as the body (`ActionURL`, `ProjectName`, `Expiry`,
             `ProjectDomain`, `Email`).
         body:
+          example: "<p>Hi there!</p>\n<p><a href=\"{{.ActionURL}}\">Confirm my email</a></p>\n"
           type: string
           minLength: 1
           description: |

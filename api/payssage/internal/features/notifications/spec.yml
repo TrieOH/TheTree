@@ -22,12 +22,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [not-found]
       responses:
-        '200':
-          description: Your notifications
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/NotificationList'
+        200: !json NotificationList
 
   /me/notifications/read:
     post:
@@ -36,24 +31,17 @@ paths:
       summary: Mark all your notifications as read
       x-problems: []
       responses:
-        '204':
-          description: Marked as read
+        204: !empty
 
   /me/notifications/{notification_id}/read:
     post:
       tags: [notifications]
       operationId: readNotification
       summary: Mark a notification as read
-      parameters:
-        - name: notification_id
-          in: path
-          required: true
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '204':
-          description: Marked as read
+        204: !empty
 
 components:
   schemas:

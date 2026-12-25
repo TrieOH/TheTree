@@ -17,18 +17,7 @@ paths:
         - $ref: '#/components/parameters/OrganizationIDQuery'
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Projects the actor belongs to
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !list Project
     post:
       tags: [projects]
       operationId: createProject
@@ -57,27 +46,10 @@ paths:
 
         The name, description, logo and verified domain of a project are
         public, in `/directory/projects`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProjectRequest'
-            example:
-              name: My Project
-              domain: my-project.example.com
-              brand_slug: myproject
-              description: What it does, in a sentence.
-              support_email: help@my-project.example.com
-              agreement_version: "1.0"
+      requestBody: !body CreateProjectRequest
       x-problems: [insufficient-role, not-found, invalid-domain, domain-taken, human-only, project-details-required, legal-acceptance-required, legal-version-outdated, legal-already-accepted, owner-agreement-required, owner-unavailable]
       responses:
-        '201':
-          description: Project created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        201: !json Project
 
   /projects/{project_id}:
     get:
@@ -88,16 +60,10 @@ paths:
       description: |
         Fetches a project by ID. Requires a platform-level actor that is a
         member of the project (directly or through its organization).
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Project
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !json Project
     patch:
       tags: [projects]
       operationId: updateProject
@@ -109,22 +75,11 @@ paths:
         the owner's own choice: only they can change it, signed in, and only
         for a personal project. Another `support_email` has to be confirmed
         again.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateProjectRequest'
+      parameters: !path
+      requestBody: !body UpdateProjectRequest
       x-problems: [insufficient-role, not-found, human-only]
       responses:
-        '200':
-          description: Updated project
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !json Project
     delete:
       tags: [projects]
       operationId: deleteProject
@@ -136,12 +91,10 @@ paths:
         owner. Revokes pending project invitations, cancels a pending
         transfer, releases any verified domain, and deletes the legal name
         and tax id.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, domain-taken, invitation-already-pending, transfer-already-pending]
       responses:
-        '204':
-          description: Project deleted
+        204: !empty
 
   /projects/{project_id}:leave:
     post:
@@ -154,12 +107,10 @@ paths:
         primary owner cannot leave, and members who only inherit access
         through the project's organization must leave the organization
         instead.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [owner-cannot-leave-project, not-direct-project-member, insufficient-role, not-found]
       responses:
-        '204':
-          description: Left project
+        204: !empty
 
   /projects/{project_id}:transfer:
     post:
@@ -183,22 +134,11 @@ paths:
 
         A new owner starts without the last one's tax id and legal name, and
         with `show_on_profile` off.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TransferProjectRequest'
+      parameters: !path
+      requestBody: !body TransferProjectRequest
       x-problems: [invalid-transfer-target, cannot-transfer-to-self, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
       responses:
-        '200':
-          description: Project transferred, or offered to its new owner
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TransferredProject'
+        200: !json TransferredProject
 
   /projects/{project_id}/legal-identity:
     get:
@@ -212,16 +152,10 @@ paths:
         an organization's project, that is the organization's owner.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, human-only, not-found]
       responses:
-        '200':
-          description: The legal identity
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectLegalIdentity'
+        200: !json ProjectLegalIdentity
     put:
       tags: [projects]
       operationId: setProjectLegalIdentity
@@ -232,22 +166,11 @@ paths:
         and only ever shown masked. Only the project's owner may, signed in.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetProjectLegalIdentityRequest'
+      parameters: !path
+      requestBody: !body SetProjectLegalIdentityRequest
       x-problems: [insufficient-role, human-only, not-found]
       responses:
-        '200':
-          description: The legal identity
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectLegalIdentity'
+        200: !json ProjectLegalIdentity
 
   /directory/projects:
     get:
@@ -283,12 +206,7 @@ paths:
             minimum: 1
             maximum: 100
       responses:
-        '200':
-          description: One page of projects
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListedProjectList'
+        200: !json ListedProjectList
 
   /directory/projects/{project_id}:
     get:
@@ -301,16 +219,10 @@ paths:
         What `/directory/projects` shows of one project, with where to read
         its terms and privacy policy.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: The project
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListedProjectPage'
+        200: !json ListedProjectPage
 
   /projects/{project_id}/members:
     get:
@@ -323,22 +235,10 @@ paths:
         member of the project. For an organization's project, the
         organization's members are listed too, with their organization
         role and `inherited` set.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Project members
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/ProjectMember'
+        200: !list ProjectMember
     delete:
       tags: [projects]
       operationId: removeProjectMember
@@ -349,20 +249,11 @@ paths:
         actor must be an admin or owner of the project, directly or
         through its organization. Members of the project's organization
         can't be removed here; remove them from the organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RemoveProjectMemberRequest'
-            example:
-              actor_email: user@example.com
+      parameters: !path
+      requestBody: !body RemoveProjectMemberRequest
       x-problems: [not-project-member, remove-org-member-from-project, remove-project-owner, remove-self-from-project, insufficient-role, not-found]
       responses:
-        '204':
-          description: Project member removed
+        204: !empty
 
   /projects/{project_id}/members/{actor_id}:
     patch:
@@ -375,23 +266,11 @@ paths:
         promoting to `owner` or changing an existing `owner`'s role requires
         an owner. Cannot change your own role or demote the primary project
         owner.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateProjectMemberRoleRequest'
+      parameters: !path
+      requestBody: !body UpdateProjectMemberRoleRequest
       x-problems: [cannot-change-own-role, cannot-demote-project-owner, not-project-member, insufficient-role, not-found]
       responses:
-        '200':
-          description: Updated project member
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/ProjectMember'
+        200: !json ProjectMember
 
   /projects/{project_id}/domain:
     put:
@@ -408,24 +287,11 @@ paths:
         only one holds it verified. The project's `domain_record` is the
         TXT record to create before verifying. The authenticated actor
         must be an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetProjectDomainRequest'
-            example:
-              domain: payssage.trieoh.com
+      parameters: !path
+      requestBody: !body SetProjectDomainRequest
       x-problems: [invalid-domain, domain-taken, insufficient-role, not-found]
       responses:
-        '200':
-          description: The project with its domain and challenge record
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !json Project
     delete:
       tags: [projects]
       operationId: removeProjectDomain
@@ -436,12 +302,10 @@ paths:
         Removes the project's domain and any verification of it. Tokens
         minted afterwards carry no domain. The authenticated actor must be
         an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, domain-taken, invalid-domain]
       responses:
-        '204':
-          description: Domain removed
+        204: !empty
 
   /projects/{project_id}/domain:verify:
     post:
@@ -459,16 +323,10 @@ paths:
         Verified domains are re-checked daily; after 7 days of failed
         checks the domain goes back to unverified. The authenticated
         actor must be an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [domain-not-set, domain-not-verified, domain-taken, domain-lookup-failed, insufficient-role, not-found]
       responses:
-        '200':
-          description: The project with its verified domain
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Project'
+        200: !json Project
 
 components:
   schemas:
@@ -503,6 +361,7 @@ components:
       required: [domain]
       properties:
         domain:
+          example: "payssage.trieoh.com"
           x-oapi-codegen-extra-tags:
             validate: "required"
           type: string

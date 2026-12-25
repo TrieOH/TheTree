@@ -9,24 +9,10 @@ paths:
       description: Lists the keys, revoked ones too. Needs `manage`. The keys themselves are never shown again.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+      parameters: !path
       x-problems: [not-found, insufficient-role]
       responses:
-        '200':
-          description: The service keys
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ServiceKey'
+        200: !list ServiceKey
     post:
       tags: [keys]
       operationId: createServiceKey
@@ -34,24 +20,11 @@ paths:
       description: Creates a key that opens this environment, read only. Needs `manage`. The answer is the only time the key is shown.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateServiceKeyInput'
+      parameters: !path
+      requestBody: !body CreateServiceKeyInput
       x-problems: [not-found, insufficient-role]
       responses:
-        '201':
-          description: The key
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreatedServiceKey'
+        201: !json CreatedServiceKey
 
   /projects/{owner}/{project}/environments/{environment}/keys/{key_id}:
     delete:
@@ -63,22 +36,10 @@ paths:
         running keep their secrets until they restart.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
-        - name: key_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            x-go-type: uuid.UUID
-            x-go-type-import: {path: uuid}
+      parameters: !path
       x-problems: [not-found, insufficient-role]
       responses:
-        '204':
-          description: Revoked
+        204: !empty
 
   /projects/{owner}/{project}/environments/{environment}/revoked-keys/{key_id}:
     delete:
@@ -90,22 +51,10 @@ paths:
         that still works isn't found here: revoke it first.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
-        - name: key_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            x-go-type: uuid.UUID
-            x-go-type-import: {path: uuid}
+      parameters: !path
       x-problems: [not-found, insufficient-role]
       responses:
-        '204':
-          description: Deleted
+        204: !empty
 
   /bundle:
     get:
@@ -119,12 +68,7 @@ paths:
       security:
         - apiKeyAuth: []
       responses:
-        '200':
-          description: The bundle
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Bundle'
+        200: !json Bundle
 
 components:
   schemas:

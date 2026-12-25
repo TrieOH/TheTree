@@ -12,7 +12,7 @@ paths:
         delivery tracks retries: up to 5 attempts before it is marked
         `failed`.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+        - !path
         - name: status
           in: query
           required: false
@@ -24,12 +24,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: Endpoint deliveries
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DeliveryPage'
+        200: !json DeliveryPage
 
   /webhooks/deliveries/{delivery_id}:
     get:
@@ -39,21 +34,10 @@ paths:
       description: |
         Fetches a single delivery attempt, including its current status,
         attempt count, and the last response received from the endpoint.
-      parameters:
-        - name: delivery_id
-          in: path
-          required: true
-          description: Webhook delivery ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested delivery
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookDelivery'
+        200: !json WebhookDelivery
 
   /webhooks/deliveries/{delivery_id}/resend:
     post:
@@ -64,21 +48,10 @@ paths:
         Sends the event to its endpoint again, delivered before or not, with
         the same `event_id`. The actor must own the wallet or be an admin
         of its organization.
-      parameters:
-        - name: delivery_id
-          in: path
-          required: true
-          description: Webhook delivery ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The delivery, pending again
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookDelivery'
+        200: !json WebhookDelivery
 
 components:
   schemas:

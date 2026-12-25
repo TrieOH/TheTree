@@ -14,22 +14,10 @@ paths:
         (base − reserved across pending/approved purchases). `stock` is
         `null` when the item is unlimited. Public, like the ticket list.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [not-found]
       responses:
-        '200':
-          description: Current stock per purchasable item
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/StoreStockItem'
+        200: !list StoreStockItem
 
 components:
   schemas:

@@ -38,19 +38,17 @@ func (o *Operations) SetProjectDomain(ctx context.Context, projectID uuid.UUID, 
 // replaceDomain sets or clears the project's domain and records it,
 // together.
 func (o *Operations) replaceDomain(ctx context.Context, action models.AuditAction, project *models.Project, domain, token *string) (*models.Project, error) {
+	event := audit.Event{
+		Action: action,
+		Target: &project.ID,
+		Before: audit.Fields{"domain": project.Domain, "verified": project.DomainVerifiedAt != nil},
+		After:  audit.Fields{"domain": domain, "verified": false},
+	}
 	var updated *models.Project
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		var err error
 		updated, err = o.DB.SetProjectDomain(ctx, sqlc.SetProjectDomainParams{ID: project.ID, Domain: domain, DomainToken: token})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{
-			Action: action,
-			Target: &project.ID,
-			Before: audit.Fields{"domain": project.Domain, "verified": project.DomainVerifiedAt != nil},
-			After:  audit.Fields{"domain": domain, "verified": false},
-		})
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -108,7 +106,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 	}
 
 	var verified, loser *models.Project
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		holder, err := o.DB.GetVerifiedDomainHolder(ctx, &domain)
 		if err != nil {
 			return err
@@ -134,10 +132,7 @@ func (o *Operations) VerifyProjectDomain(ctx context.Context, projectID uuid.UUI
 			}
 		}
 		verified, err = o.DB.MarkProjectDomainVerified(ctx, sqlc.MarkProjectDomainVerifiedParams{ID: project.ID, Domain: &domain, Now: new(time.Now())})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
 	if err != nil {
 		return nil, err

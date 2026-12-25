@@ -157,28 +157,26 @@ func (o *Operations) PostSetPassword(ctx context.Context, caller *models.Identit
 		return nil, err
 	}
 	accessToken, _ := models.RequireAccessToken(ctx)
-	var out *models.UserTokensOutput
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	out, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.UserTokensOutput, error) {
 		set, err := o.DB.SetActorPasswordHashIfUnset(ctx, sqlc.SetActorPasswordHashIfUnsetParams{ActorID: actor.ID, PasswordHash: &hashed})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if set == 0 {
-			return errs.ErrPasswordAlreadySet
+			return nil, errs.ErrPasswordAlreadySet
 		}
 		docs, err = o.Legal.RecordAcceptances(ctx, actor, docs, models.LegalAcceptedAtSetPassword)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if accessToken != "" {
 			err = o.Tokens.Revoke(ctx, accessToken)
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
 		actor.PasswordHash = &hashed
-		out, err = o.Tokens.Mint(ctx, actor)
-		return err
+		return o.Tokens.Mint(ctx, actor)
 	})
 	if err != nil {
 		return nil, err
@@ -706,17 +704,16 @@ func (o *Operations) PostResetPassword(ctx context.Context, in models.ResetPassw
 	if err != nil {
 		return err
 	}
-	var actor *models.Actor
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	actor, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Actor, error) {
 		err := o.DB.UpdateActorPasswordHash(ctx, sqlc.UpdateActorPasswordHashParams{ActorID: actorID, PasswordHash: &hashed})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		actor, err = o.DB.GetActorByID(ctx, actorID)
+		actor, err := o.DB.GetActorByID(ctx, actorID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		return o.Tokens.EndSessions(ctx, actor, "password_reset")
+		return actor, o.Tokens.EndSessions(ctx, actor, "password_reset")
 	})
 	if err != nil {
 		return err

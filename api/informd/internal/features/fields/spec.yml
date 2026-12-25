@@ -10,23 +10,10 @@ paths:
       description: |
         Lists the fields (questions) of a step in positional order. The
         actor must be a member of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Step fields
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Field'
+        200: !list Field
     post:
       tags: [fields]
       operationId: createField
@@ -35,30 +22,11 @@ paths:
         Adds a field (question) to a step. When `type` is `select`,
         `select_config` is required. The actor must be an admin or owner
         of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateFieldRequest'
-            example:
-              key: full_name
-              title: Full name
-              description: As on your ID.
-              position_hint: 1
-              required: true
-              type: string
+      parameters: !path
+      requestBody: !body CreateFieldRequest
       x-problems: [insufficient-role, not-found, field-key-taken]
       responses:
-        '201':
-          description: Field created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Field'
+        201: !json Field
     put:
       tags: [fields]
       operationId: bulkEditFields
@@ -67,19 +35,11 @@ paths:
         Replaces the full field list of a step in one call — each entry
         carries its `id` (existing fields are updated) plus all field
         attributes. The actor must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BulkEditFieldsRequest'
+      parameters: !path
+      requestBody: !body BulkEditFieldsRequest
       x-problems: [batch-failed, insufficient-role, not-found]
       responses:
-        '204':
-          description: Fields updated
+        204: !empty
 
   /forms/{form_id}/steps/{step_id}/fields/{field_id}/select:
     get:
@@ -90,18 +50,10 @@ paths:
         Fetches the select configuration (behaviour, value type,
         options) of a `select` field. The actor must be a member of the
         form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-        - $ref: '#/components/parameters/FieldID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Select configuration
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/FieldSelectConfig'
+        200: !json FieldSelectConfig
     put:
       tags: [fields]
       operationId: editSelectConfig
@@ -109,32 +61,11 @@ paths:
       description: |
         Updates the select configuration of a `select` field. The actor
         must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-        - $ref: '#/components/parameters/FieldID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EditSelectConfigRequest'
-            example:
-              behaviour: dropdown-radio
-              value_type: string
-              options:
-                - label: Option A
-                  value: a
-                - label: Option B
-                  value: b
+      parameters: !path
+      requestBody: !body EditSelectConfigRequest
       x-problems: [invalid-select-options, insufficient-role, not-found]
       responses:
-        '200':
-          description: Select configuration updated
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/FieldSelectConfig'
+        200: !json FieldSelectConfig
 
   /forms/{form_id}/steps/{step_id}/fields/{field_id}:
     delete:
@@ -144,14 +75,10 @@ paths:
       description: |
         Deletes a field from a step. The actor must be an admin or owner
         of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-        - $ref: '#/components/parameters/FieldID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '204':
-          description: Field deleted
+        204: !empty
 
 components:
   schemas:
@@ -169,20 +96,3 @@ components:
       type: array
       items:
         $ref: '#/components/schemas/UpdateFieldRequest'
-
-  parameters:
-    StepID:
-      name: step_id
-      in: path
-      required: true
-      description: Step ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    FieldID:
-      name: field_id
-      in: path
-      required: true
-      description: Field ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'

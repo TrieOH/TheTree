@@ -10,22 +10,10 @@ paths:
       description: |
         Lists the steps (sections) of a form in positional order. The
         actor must be a member of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: Form steps
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '../../../api-spec.yml#/components/schemas/Step'
+        200: !list Step
     post:
       tags: [steps]
       operationId: createStep
@@ -33,26 +21,11 @@ paths:
       description: |
         Adds a step (section) to the form. The actor must be an admin or
         owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateStepRequest'
-            example:
-              title: Personal Info
-              description: Tell us about yourself.
-              position_hint: 1
+      parameters: !path
+      requestBody: !body CreateStepRequest
       x-problems: [insufficient-role, not-found]
       responses:
-        '201':
-          description: Step created
-          content:
-            application/json:
-              schema:
-                $ref: '../../../api-spec.yml#/components/schemas/Step'
+        201: !json Step
     put:
       tags: [steps]
       operationId: bulkEditSteps
@@ -62,27 +35,11 @@ paths:
         carries its `id` (existing steps are updated) plus title,
         description, and position hint. The actor must be an admin or
         owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BulkEditStepsRequest'
-            example:
-              - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-                title: Personal Info
-                description: Tell us about yourself.
-                position_hint: 1
-              - id: 3fa85f64-5717-4562-b3fc-2c963f66afa7
-                title: Preferences
-                description: Tell us what you like.
-                position_hint: 2
+      parameters: !path
+      requestBody: !body BulkEditStepsRequest
       x-problems: [batch-failed, insufficient-role, not-found]
       responses:
-        '204':
-          description: Steps updated
+        204: !empty
 
 components:
   schemas:

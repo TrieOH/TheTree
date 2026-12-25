@@ -89,9 +89,8 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 		return nil, err
 	}
 
-	var created *models.Field
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		created, err = o.DB.CreateField(ctx, sqlc.CreateFieldParams{
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Field, error) {
+		created, err := o.DB.CreateField(ctx, sqlc.CreateFieldParams{
 			StepID:       field.StepID,
 			Key:          field.Key,
 			Title:        field.Title,
@@ -104,7 +103,7 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 			Config:       field.Config,
 		})
 		if err != nil || req.Type != models.FieldTypeSelect || req.SelectConfig == nil {
-			return err
+			return created, err
 		}
 		options, _ := json.Marshal(req.SelectConfig.Options) // it came as JSON, so it can't fail
 		_, err = o.DB.CreateFieldSelectConfig(ctx, sqlc.CreateFieldSelectConfigParams{
@@ -113,12 +112,8 @@ func (o *Operations) CreateField(ctx context.Context, req models.CreateFieldInpu
 			ValueType: req.SelectConfig.ValueType,
 			Options:   options,
 		})
-		return err
+		return created, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return created, nil
 }
 
 func (o *Operations) DeleteField(ctx context.Context, formID, stepID, fieldID uuid.UUID) error {

@@ -10,20 +10,10 @@ paths:
         Answers a session token for `Authorization: Bearer`. It lasts 7 days.
         Attempts are limited per IP address.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginInput'
+      requestBody: !body LoginInput
       x-problems: [invalid-credentials, rate-limited, not-found]
       responses:
-        '200':
-          description: The session
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
+        200: !json Session
 
   /admin/logout:
     post:
@@ -34,8 +24,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '204':
-          description: Logged out
+        204: !empty
 
   /me:
     get:
@@ -45,12 +34,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: The caller
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Me'
+        200: !json Me
 
 components:
   schemas:

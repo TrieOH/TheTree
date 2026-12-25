@@ -17,8 +17,14 @@ export type JsonValue =
   | { [key: string]: JsonValue };
 
 export interface TokenSubject {
-  legal_acceptance_due?: string;
   has_password?: boolean;
+  /** True while the account has no password; absent otherwise. */
+  password_setup_required?: boolean;
+  /**
+   * When a version of the terms or privacy policy the person hasn't accepted
+   * takes effect (RFC 3339). Absent when there's nothing to accept.
+   */
+  legal_acceptance_due?: string;
   id: string;
   project_id: string | null;
   email: string | null;
@@ -30,8 +36,6 @@ export interface TokenSubject {
 }
 
 export interface TokenClaims {
-  legal_acceptance_due?: string;
-  password_setup_required?: boolean;
   subject: TokenSubject;
   iss: string;
   /** The project ID the token was minted for (the issuer for platform tokens). */

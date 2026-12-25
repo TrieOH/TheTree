@@ -3,6 +3,7 @@ package idx
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -31,19 +32,28 @@ type Config struct {
 }
 
 type Client struct {
+	// http sends the Backend's own API key.
 	http *resty.Client
+	// asCaller sends no credential of its own, for requests made with someone
+	// else's. IdentityX reads an API key before a token, so with ours along it
+	// would answer for the Backend instead.
+	asCaller *resty.Client
 
 	projectID uuid.UUID
 	issuer    string
 	domain    string
 
-	Tokens *TokenService
-	Actors *ActorService
+	Tokens   *TokenService
+	Actors   *ActorService
+	Profiles *ProfileService
 }
 
 func NewClient(cfg Config) (*Client, error) {
-	if cfg.ProjectID == uuid.Nil() || cfg.APIKey == "" {
+	if cfg.ProjectID == uuid.Nil() {
 		return nil, &ConfigError{Field: "ProjectID", Message: "required"}
+	}
+	if cfg.APIKey == "" {
+		return nil, &ConfigError{Field: "APIKey", Message: "required"}
 	}
 
 	if cfg.BaseURL == "" {
@@ -54,13 +64,14 @@ func NewClient(cfg Config) (*Client, error) {
 	// MaxIdleConnsPerHost is 2, which discards idle keep-alive sockets under
 	// concurrent bursts to IdentityX. otelhttp.NewTransport injects traceparent
 	// from the request context so calls join the caller's distributed trace.
-	transport := newPooledTransport()
-	hc := resty.NewWithClient(&http.Client{Transport: otelhttp.NewTransport(transport)}).
-		SetBaseURL(strings.TrimRight(cfg.BaseURL, "/")).
-		SetTimeout(30*time.Second).
-		SetHeader("Accept", "application/json").
-		SetHeader("X-API-Key", cfg.APIKey).
-		SetDebug(cfg.Debug)
+	transport := otelhttp.NewTransport(newPooledTransport())
+	newHTTP := func() *resty.Client {
+		return resty.NewWithClient(&http.Client{Transport: transport}).
+			SetBaseURL(strings.TrimRight(cfg.BaseURL, "/")).
+			SetTimeout(30*time.Second).
+			SetHeader("Accept", "application/json").
+			SetDebug(cfg.Debug)
+	}
 
 	issuer := cfg.Issuer
 	if issuer == "" {
@@ -68,7 +79,8 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 
 	c := &Client{
-		http:      hc,
+		http:      newHTTP().SetHeader("X-API-Key", cfg.APIKey),
+		asCaller:  newHTTP(),
 		projectID: cfg.ProjectID,
 		issuer:    issuer,
 		domain:    cfg.Domain,
@@ -76,11 +88,12 @@ func NewClient(cfg Config) (*Client, error) {
 
 	c.Tokens = &TokenService{client: c, cacheTTL: time.Hour, unknownKeyCooldown: 30 * time.Second}
 	c.Actors = &ActorService{client: c}
+	c.Profiles = &ProfileService{client: c}
 	return c, nil
 }
 
 func (c *Client) Close() error {
-	return c.http.Close()
+	return errors.Join(c.http.Close(), c.asCaller.Close())
 }
 
 // send executes req and decodes a 2xx body into the request's result. Any
@@ -94,6 +107,7 @@ func (c *Client) send(req *resty.Request, method, path string) error {
 	if res.IsStatusFailure() {
 		apiErr := &APIError{}
 		_ = json.Unmarshal(res.Bytes(), apiErr)
+		_ = json.Unmarshal(res.Bytes(), &apiErr.members)
 		apiErr.StatusCode = res.StatusCode()
 		if apiErr.Message == "" {
 			apiErr.Message = apiErr.Title

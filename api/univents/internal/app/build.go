@@ -89,6 +89,10 @@ func Build(cfg config.Config) backend.BuildFunc {
 		if err != nil {
 			return err
 		}
+		err = guardLegal(chains, cfg.LegalAcceptanceRequired)
+		if err != nil {
+			return err
+		}
 		// Capture raw body before strict decoding so Payssage webhook signatures
 		// verify against exact bytes.
 		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))

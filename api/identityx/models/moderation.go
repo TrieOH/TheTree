@@ -136,10 +136,10 @@ type ReportProjectInput struct {
 	// @ The project's id, as its public page has it.
 	ProjectID *uuid.UUID `json:"project_id"`
 	// @ A website or a page of it. Only its host is kept.
-	Website *string      `json:"website" validate:"omitempty,max=2048"`
-	Reason  ReportReason `json:"reason"  validate:"required,oneof=targets_minors scam illegal_content privacy impersonation other"`
+	Website *string      `json:"website" validate:"omitempty,max=2048"                                                             example:"https://shop.example.com"`
+	Reason  ReportReason `json:"reason"  validate:"required,oneof=targets_minors scam illegal_content privacy impersonation other" example:"scam"`
 	// @ What happened, in plain text.
-	Details *string `json:"details" validate:"omitempty,max=4000"`
+	Details *string `json:"details" validate:"omitempty,max=4000" example:"They took my payment and never answered."`
 	// @ Where IdentityX may ask for more. Only its admins see it.
 	ContactEmail *values.Email `json:"contact_email"`
 	// @ The token of the Cloudflare Turnstile widget.

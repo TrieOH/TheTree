@@ -293,6 +293,33 @@ describe("BFF bindings", () => {
 });
 
 describe("Password setup", () => {
+  it("restores password setup and the legal deadline from the token subject", async () => {
+    const deadline = "2027-01-31T03:00:00Z";
+    const upstream = stubIdentityX();
+    upstream.mockResolvedValueOnce(
+      Response.json({
+        ...tokens,
+        access_token: jwt({
+          subject: {
+            id: "actor-1",
+            password_setup_required: true,
+            legal_acceptance_due: deadline,
+          },
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      }),
+    );
+    const login = await call("completeProviderLogin", {
+      provider: "google",
+      code: "code",
+      state: "state",
+    });
+    const cookie = login.headers.get("Set-Cookie")!.split(";")[0];
+    const restored = await call("restore", undefined, cookie);
+    expect(await restored.json()).toMatchObject({
+      profile: { has_password: false, legal_acceptance_due: deadline },
+    });
+  });
   it("replaces the gated OAuth session and keeps both token pairs out of the response", async () => {
     const upstream = stubIdentityX();
     upstream.mockResolvedValueOnce(

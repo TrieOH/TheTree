@@ -25,12 +25,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [not-found, ws-token-issued]
       responses:
-        '200':
-          description: The one-time handshake token and its expiry
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WsToken'
+        200: !json WsToken
 
 components:
   schemas:
