@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"lib/crypto"
 	"wspr/errs"
 	"wspr/internal/authz"
@@ -51,16 +53,15 @@ func (o *Operations) Create(ctx context.Context, handle, email, password string)
 	if err != nil {
 		return nil, err
 	}
-	err = CheckEmail(email)
-	if err != nil {
-		return nil, err
+	address, ok := values.ParseEmail(email)
+	if !ok {
+		return nil, errs.ErrInvalidEmail
 	}
-	email = normalizeEmail(email)
 	hash, err := hashPassword(password)
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateAdmin(ctx, sqlc.CreateAdminParams{Handle: handle, Email: email, PasswordHash: hash})
+	return o.DB.CreateAdmin(ctx, sqlc.CreateAdminParams{Handle: handle, Email: string(address), PasswordHash: hash})
 }
 
 func (o *Operations) ResetPassword(ctx context.Context, password string) error {
@@ -97,7 +98,7 @@ func (o *Operations) Login(ctx context.Context, body models.LoginInput) (*models
 	if err != nil && !errors.Is(err, crypto.ErrMismatch) {
 		return nil, err
 	}
-	if err != nil || normalizeEmail(body.Email) != admin.Email {
+	if err != nil || string(body.Email) != admin.Email {
 		o.limiter.failed()
 		return nil, errs.ErrInvalidCredentials
 	}
@@ -148,7 +149,8 @@ func hashToken(token string) []byte {
 }
 
 func CheckEmail(email string) error {
-	if !strings.Contains(normalizeEmail(email), "@") {
+	_, ok := values.ParseEmail(email)
+	if !ok {
 		return errs.ErrInvalidEmail
 	}
 	return nil
@@ -168,5 +170,3 @@ func hashPassword(password string) (string, error) {
 	}
 	return crypto.Hash(password, crypto.Default)
 }
-
-func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }

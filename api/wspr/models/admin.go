@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -14,7 +16,7 @@ type Admin struct {
 }
 
 type LoginInput struct {
-	Email string `json:"email" validate:"required"`
+	Email values.Email `json:"email" validate:"required"`
 	// @format password
 	Password string `json:"password" validate:"required"`
 }

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/features/organizations"
 	"IdentityX/internal/features/profiles"
@@ -50,7 +52,7 @@ func newOrgCRUDFixture(t *testing.T) *orgCRUDFixture {
 	pfp := "https://cdn.example.com/org.png"
 	visPub := new(models.ProfileVisibilityPublic)
 	created, err := orgOps.CreateOrganization(ownerCtx, testseed.Caller(ownerCtx), models.CreateOrganizationInput{
-		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: &pfp, Visibility: visPub,
+		Name: "TrieOH Labs", Slug: "trieoh-labs", PfpURL: (*values.Image)(&pfp), Visibility: visPub,
 	})
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
@@ -123,7 +125,7 @@ func (f *orgCRUDFixture) testUpdateOrganization(t *testing.T) {
 		t.Fatalf("member want ErrInsufficientRole, got %v", err)
 	}
 	updated, err := f.ops.UpdateOrganization(f.ownerCtx, models.UpdateOrganizationInput{
-		OrganizationID: f.org.ID, Name: &newName, Slug: &newSlug, Visibility: &visPriv, PfpURL: &newPfp,
+		OrganizationID: f.org.ID, Name: &newName, Slug: (*models.Handle)(&newSlug), Visibility: &visPriv, PfpURL: (*values.Image)(&newPfp),
 	})
 	if err != nil {
 		t.Fatalf("UpdateOrganization as owner: %v", err)

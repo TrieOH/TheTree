@@ -68,7 +68,7 @@ func TestCreateOrgProjectRealDB(t *testing.T) {
 	created, err := ops.CreateProject(identCtx, testseed.Caller(identCtx), models.CreateProjectInput{
 		OrganizationID: &org.ID,
 		Name:           "Proj",
-		BrandSlug:      slug,
+		BrandSlug:      models.BrandSlug(slug),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)

@@ -9,6 +9,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/audit"
 	"IdentityX/internal/features/actors"
@@ -248,7 +250,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	assertDeactivatedHidden(t, f, owner.ID, personalProj.ID, handle, toks.AccessToken)
 
 	// Password login within 30 days reactivates actor and restores paused personal project.
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *owner.Email, Password: testLGPDPassword})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*owner.Email), Password: testLGPDPassword})
 	mustNoErr(t, "PostLogin within grace window", err)
 
 	reloaded, err := f.db.GetActorByID(ctx, owner.ID)
@@ -266,7 +268,7 @@ func TestAccountDeactivationReactivationAndPurgeRealDB(t *testing.T) {
 	_, err = f.pool.Exec(ctx, `UPDATE actors SET deactivated_at = NOW() - INTERVAL '31 days' WHERE id = $1`, owner.ID)
 	mustNoErr(t, "backdate deactivated_at", err)
 
-	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: *owner.Email, Password: testLGPDPassword})
+	_, err = f.authnOps.PostLogin(ctx, models.IDXLoginInput{Email: values.Email(*owner.Email), Password: testLGPDPassword})
 	mustErrIs(t, "PostLogin past 30 days", err, errs.ErrInvalidCredentials)
 
 	stillDeactivated, err := f.db.GetActorByID(ctx, owner.ID)

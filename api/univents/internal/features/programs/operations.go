@@ -42,7 +42,7 @@ func (o *Operations) CreateProgram(ctx context.Context, payload models.CreatePro
 		Kind:           payload.Kind,
 		Name:           payload.Name,
 		Description:    payload.Description,
-		MinAccessLevel: payload.MinAccessLevel,
+		MinAccessLevel: (*int)(payload.MinAccessLevel),
 		StaffOnly:      payload.StaffOnly != nil && *payload.StaffOnly,
 	})
 }
@@ -67,8 +67,8 @@ func (o *Operations) PatchProgram(ctx context.Context, payload models.PatchProgr
 	return o.DB.PatchProgram(ctx, sqlc.PatchProgramParams{
 		ID:   payload.ProgramID,
 		Kind: payload.Kind, Name: payload.Name, Description: payload.Description, StaffOnly: payload.StaffOnly,
-		SetMinAccessLevel: payload.MinAccessLevel.Set, MinAccessLevel: payload.MinAccessLevel.Value,
-		SetBannerUrl: payload.BannerURL.Set, BannerUrl: payload.BannerURL.Value,
+		SetMinAccessLevel: payload.MinAccessLevel.Set, MinAccessLevel: (*int)(payload.MinAccessLevel.Value),
+		SetBannerUrl: payload.BannerURL.Set, BannerUrl: (*string)(payload.BannerURL.Value),
 	})
 }
 

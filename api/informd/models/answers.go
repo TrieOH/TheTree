@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -28,6 +30,6 @@ type SubmitAnswer struct {
 type SubmitResponseInput struct {
 	FormID uuid.UUID `json:"-"`
 	// @ Responder email, used to identify/merge responses.
-	Email   *string         `json:"email"   validate:"omitempty,email"`
+	Email   *values.Email   `json:"email"`
 	Answers *[]SubmitAnswer `json:"answers" validate:"required"`
 }

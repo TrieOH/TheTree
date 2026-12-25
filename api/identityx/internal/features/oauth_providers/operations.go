@@ -406,7 +406,7 @@ func (o *Operations) CreateProjectOAuthProvider(ctx context.Context, payload mod
 		Provider:              payload.Provider,
 		ClientID:              payload.ClientID,
 		EncryptedClientSecret: encryptedSecret,
-		CallbackUrl:           payload.CallbackURL,
+		CallbackUrl:           string(payload.CallbackURL),
 	})
 	if err != nil {
 		return nil, err
@@ -612,7 +612,7 @@ func (o *Operations) UpdateOAuthProvider(ctx context.Context, payload models.Upd
 		if payload.CallbackURL != nil {
 			row, err = o.DB.UpdateProjectOAuthProviderCallbackURL(ctx, sqlc.UpdateProjectOAuthProviderCallbackURLParams{
 				ID:          payload.OAuthProviderID,
-				CallbackUrl: *payload.CallbackURL,
+				CallbackUrl: string(*payload.CallbackURL),
 			})
 			if err != nil {
 				return err

@@ -26,11 +26,11 @@ type TicketType struct {
 
 // @ Request body for ticket type creation.
 type CreateTicketTypeInput struct {
-	EditionID   uuid.UUID `json:"-"`
-	Name        string    `json:"name"         validate:"required,min=2"`
-	Description *string   `json:"description"`
-	AccessLevel int       `json:"access_level" validate:"min=0"`
-	PriceCents  int64     `json:"price_cents"  validate:"min=0"`
+	EditionID   uuid.UUID   `json:"-"`
+	Name        string      `json:"name"         validate:"required,min=2"`
+	Description *string     `json:"description"`
+	AccessLevel AccessLevel `json:"access_level"`
+	PriceCents  Cents       `json:"price_cents"`
 	// @ Null = unlimited.
 	MaxQuantity *int `json:"max_quantity"`
 }
@@ -40,7 +40,7 @@ type PatchTicketTypeInput struct {
 	TicketTypeID uuid.UUID           `json:"-"`
 	Name         string              `json:"name"         validate:"required,min=2"`
 	Description  patch.Field[string] `json:"description"`
-	AccessLevel  int                 `json:"access_level" validate:"min=0"`
-	PriceCents   int64               `json:"price_cents"  validate:"min=0"`
+	AccessLevel  AccessLevel         `json:"access_level"`
+	PriceCents   Cents               `json:"price_cents"`
 	MaxQuantity  patch.Field[int]    `json:"max_quantity"`
 }

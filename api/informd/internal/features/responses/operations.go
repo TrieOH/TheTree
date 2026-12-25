@@ -29,13 +29,13 @@ func (o *Operations) SubmitResponse(ctx context.Context, req models.SubmitRespon
 	return o.DB.WithTx(ctx, func(ctx context.Context) error {
 		var responderID *uuid.UUID
 		if req.Email != nil {
-			responder, err := o.responder(ctx, *req.Email)
+			responder, err := o.responder(ctx, string(*req.Email))
 			if err != nil {
 				return err
 			}
 			responderID = &responder.ID
 		}
-		response, err := o.DB.CreateResponse(ctx, sqlc.CreateResponseParams{FormID: form.ID, ResponderID: responderID, Email: req.Email})
+		response, err := o.DB.CreateResponse(ctx, sqlc.CreateResponseParams{FormID: form.ID, ResponderID: responderID, Email: (*string)(req.Email)})
 		if err != nil {
 			return err
 		}

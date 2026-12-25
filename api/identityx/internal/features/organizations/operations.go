@@ -87,8 +87,8 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Iden
 	org := &models.Organization{
 		OwnerID:    caller.Sub.ID,
 		Name:       in.Name,
-		Slug:       in.Slug,
-		PfpURL:     in.PfpURL,
+		Slug:       string(in.Slug),
+		PfpURL:     (*string)(in.PfpURL),
 		Visibility: vis,
 	}
 	err := validator.Validate(org)
@@ -148,7 +148,7 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 	}
 
 	if in.Slug != nil {
-		err = handles.Validate(*in.Slug)
+		err = in.Slug.Validate()
 		if err != nil {
 			return nil, err
 		}
@@ -167,9 +167,9 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 	updated, err := o.DB.UpdateOrganization(ctx, sqlc.UpdateOrganizationParams{
 		Name:       in.Name,
 		ID:         in.OrganizationID,
-		Slug:       in.Slug,
+		Slug:       (*string)(in.Slug),
 		Visibility: (*string)(in.Visibility),
-		PfpUrl:     in.PfpURL,
+		PfpUrl:     (*string)(in.PfpURL),
 	})
 	if err != nil {
 		return nil, err
@@ -209,7 +209,7 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 		Profile:        in.Profile,
 		SchemaVersion:  version,
 		Outdated:       false,
-		PfpUrl:         in.PfpURL,
+		PfpUrl:         (*string)(in.PfpURL),
 	})
 	if err != nil {
 		return nil, err
@@ -246,7 +246,7 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *model
 		return err
 	}
 
-	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: payload.ActorEmail})
+	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: string(payload.ActorEmail)})
 	if err != nil {
 		return err
 	}

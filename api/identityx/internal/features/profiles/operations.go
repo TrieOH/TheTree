@@ -414,7 +414,7 @@ func (o *Operations) UpsertProjectProfile(ctx context.Context, caller *models.Id
 
 func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileInput, projectID *uuid.UUID) (*models.ActorProfile, error) {
 	if payload.Handle != nil {
-		err := handles.Validate(*payload.Handle)
+		err := payload.Handle.Validate()
 		if err != nil {
 			return nil, err
 		}
@@ -437,8 +437,8 @@ func (o *Operations) upsert(ctx context.Context, payload models.UpsertProfileInp
 
 	profile, err := o.DB.UpsertActorProfile(ctx, sqlc.UpsertActorProfileParams{
 		ActorID:       &payload.ActorID,
-		Handle:        payload.Handle,
-		PfpUrl:        payload.PfpURL,
+		Handle:        (*string)(payload.Handle),
+		PfpUrl:        (*string)(payload.PfpURL),
 		Visibility:    (*string)(payload.Visibility),
 		Profile:       payload.Profile,
 		SchemaVersion: version,

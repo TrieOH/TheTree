@@ -132,7 +132,7 @@ func (o *Operations) CreateOrganizationInvitation(ctx context.Context, caller *m
 	if err != nil {
 		return nil, err
 	}
-	email, err := o.inviteeEmail(ctx, caller, in.Email)
+	email, err := o.inviteeEmail(ctx, caller, string(in.Email))
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (o *Operations) CreateProjectInvitation(ctx context.Context, caller *models
 	if err != nil {
 		return nil, err
 	}
-	email, err := o.inviteeEmail(ctx, caller, in.Email)
+	email, err := o.inviteeEmail(ctx, caller, string(in.Email))
 	if err != nil {
 		return nil, err
 	}

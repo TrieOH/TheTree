@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -63,9 +65,9 @@ type OrganizationMember struct {
 // @ Request body for organization creation.
 type CreateOrganizationInput struct {
 	Name string `json:"name" validate:"required,min=3"`
-	Slug string `json:"slug" validate:"required,min=2"`
+	Slug Handle `json:"slug" validate:"required"`
 	// @ Optional profile picture URL.
-	PfpURL *string `json:"pfp_url"`
+	PfpURL *values.Image `json:"pfp_url"`
 	// @ Optional initial visibility (defaults to `private`).
 	Visibility *ProfileVisibility `json:"visibility"`
 }
@@ -74,15 +76,15 @@ type CreateOrganizationInput struct {
 type UpdateOrganizationInput struct {
 	OrganizationID uuid.UUID          `json:"-"`
 	Name           *string            `json:"name"       validate:"omitempty,min=3"`
-	Slug           *string            `json:"slug"       validate:"omitempty,min=2"`
+	Slug           *Handle            `json:"slug"`
 	Visibility     *ProfileVisibility `json:"visibility"`
-	PfpURL         *string            `json:"pfp_url"`
+	PfpURL         *values.Image      `json:"pfp_url"`
 }
 
 // @ Request body for updating an organization's profile document.
 type UpsertOrganizationProfileInput struct {
 	OrganizationID uuid.UUID       `json:"-"`
-	PfpURL         *string         `json:"pfp_url"`
+	PfpURL         *values.Image   `json:"pfp_url"`
 	Profile        json.RawMessage `json:"profile" validate:"required"`
 }
 
@@ -110,8 +112,8 @@ type MyOrganization struct {
 
 // @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     string    `json:"actor_email" validate:"required,email"`
-	OrganizationID uuid.UUID `json:"-"`
+	ActorEmail     values.Email `json:"actor_email" validate:"required"`
+	OrganizationID uuid.UUID    `json:"-"`
 }
 
 // @ Request body for updating an organization member's role.

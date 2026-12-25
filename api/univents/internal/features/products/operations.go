@@ -34,7 +34,7 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 		var err error
 		product, err = o.DB.CreateProduct(ctx, sqlc.CreateProductParams{
 			EditionID:            payload.EditionID,
-			VendorCode:           payload.VendorCode,
+			VendorCode:           string(payload.VendorCode),
 			RequiresRegistration: payload.RequiresRegistration != nil && *payload.RequiresRegistration,
 		})
 		if err != nil {
@@ -43,10 +43,10 @@ func (o *Operations) CreateInitialProduct(ctx context.Context, payload models.Cr
 		_, err = o.DB.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
 			EditionID:   payload.EditionID,
 			ProductID:   product.ID,
-			VendorCode:  payload.VariantVendorCode,
+			VendorCode:  string(payload.VariantVendorCode),
 			Name:        payload.Name,
 			Description: payload.Description,
-			Price:       payload.Price,
+			Price:       int64(payload.Price),
 			Stock:       payload.Stock,
 		})
 		return err
@@ -69,10 +69,10 @@ func (o *Operations) CreateProductVariant(ctx context.Context, payload models.Cr
 	return o.DB.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
 		EditionID:   product.EditionID,
 		ProductID:   product.ID,
-		VendorCode:  payload.VendorCode,
+		VendorCode:  string(payload.VendorCode),
 		Name:        payload.Name,
 		Description: payload.Description,
-		Price:       payload.Price,
+		Price:       int64(payload.Price),
 		Stock:       payload.Stock,
 	})
 }
@@ -141,7 +141,7 @@ func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProdu
 		return nil, err
 	}
 	return o.DB.PatchProduct(ctx, sqlc.PatchProductParams{
-		VendorCode:           payload.VendorCode,
+		VendorCode:           string(payload.VendorCode),
 		RequiresRegistration: payload.RequiresRegistration,
 		ID:                   payload.ProductID,
 	})
@@ -168,7 +168,7 @@ func (o *Operations) PatchProductVariant(ctx context.Context, payload models.Pat
 	}
 	return o.DB.PatchProductVariant(ctx, sqlc.PatchProductVariantParams{
 		ID:         payload.VariantID,
-		VendorCode: payload.VendorCode, Name: payload.Name, Price: payload.Price, GalleryUrls: gallery,
+		VendorCode: string(payload.VendorCode), Name: payload.Name, Price: int64(payload.Price), GalleryUrls: gallery,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetStock: payload.Stock.Set, Stock: payload.Stock.Value,
 	})

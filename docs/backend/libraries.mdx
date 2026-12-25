@@ -42,6 +42,7 @@ These packages boot and serve every backend. [From main to the first request](/d
 | `kit/patch` | A PATCH body: `patch.Field[T]` tells a field left out from one sent as `null` |
 | `kit/cache` | Keeping something in memory for a while (`cache.New`), with one load at a time for each key. It wraps [Otter](https://github.com/maypok86/otter). |
 | `kit/validator` | Validating a domain value in an operation (`validator.Validate`). Its errors are answered as the shared `validation` problem. |
+| `kit/values` | A request field that means the same everywhere: `Email`, `URL`, `Image`, `Password`, `Slug`. Each brings its own rules. |
 | `kit/fielderr` | Pointing an error at the request fields that caused it |
 | `kit/jobs` | Declaring, registering and enqueueing background jobs. `jobs/inprocess` and `jobs/httpjobs` are the carriers. |
 | `kit/httpcache` | `Tag` and `Purge` for responses cached at the edge (`x-cache: shared`) |

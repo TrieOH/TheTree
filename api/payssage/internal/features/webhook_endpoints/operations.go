@@ -36,12 +36,12 @@ func (o *Operations) CreateWebhookEndpoint(ctx context.Context, input models.Cre
 		return nil, err
 	}
 
-	err = o.Trusted.CheckURL(input.URL)
+	err = o.Trusted.CheckURL(string(input.URL))
 	if err != nil {
 		return nil, errs.ErrWebhookURLNotAllowed
 	}
 
-	endpoint := models.WebhookEndpoint{WalletID: input.WalletID, Name: input.Name, URL: input.URL, Secret: newSecret()}
+	endpoint := models.WebhookEndpoint{WalletID: input.WalletID, Name: input.Name, URL: string(input.URL), Secret: newSecret()}
 	if input.EventTypes != nil {
 		endpoint.EventTypes = *input.EventTypes
 	}
@@ -94,11 +94,11 @@ func (o *Operations) UpdateWebhookEndpoint(ctx context.Context, input models.Upd
 		return nil, err
 	}
 	if input.URL != nil {
-		err = o.Trusted.CheckURL(*input.URL)
+		err = o.Trusted.CheckURL(string(*input.URL))
 		if err != nil {
 			return nil, errs.ErrWebhookURLNotAllowed
 		}
-		endpoint.URL = *input.URL
+		endpoint.URL = string(*input.URL)
 	}
 	if input.Name != nil {
 		endpoint.Name = *input.Name

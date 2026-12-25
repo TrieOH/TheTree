@@ -5,6 +5,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"payssage/internal/authz"
 	"payssage/internal/features/webhook_endpoints"
 	"payssage/internal/sqlc"
@@ -58,7 +60,7 @@ func TestWebhookEndpoints_NeedAnAdmin(t *testing.T) {
 
 			calls := map[string]func() error{
 				"create": func() error {
-					_, err := ops.CreateWebhookEndpoint(ctx, models.CreateWebhookEndpointInput{WalletID: walletID, Name: "new-" + name, URL: "https://example.com/new-" + name})
+					_, err := ops.CreateWebhookEndpoint(ctx, models.CreateWebhookEndpointInput{WalletID: walletID, Name: "new-" + name, URL: values.URL("https://example.com/new-" + name)})
 					return err
 				},
 				"list": func() error { _, err := ops.ListWebhookEndpoints(ctx, walletID); return err },

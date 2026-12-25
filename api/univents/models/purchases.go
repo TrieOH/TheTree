@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -138,8 +140,8 @@ type CheckoutItem struct {
 // @ Payer identity passed through to the provider (MercadoPago requires email +
 // @ CPF/CNPJ identification).
 type CheckoutPayer struct {
-	Email                string `json:"email"                 validate:"required,email"`
-	IdentificationNumber string `json:"identification_number" validate:"required"`
+	Email                values.Email `json:"email"                 validate:"required"`
+	IdentificationNumber string       `json:"identification_number" validate:"required"`
 	// @ e.g. CPF, CNPJ.
 	IdentificationType string `json:"identification_type" validate:"required"`
 }
@@ -153,9 +155,9 @@ type CheckoutPayer struct {
 // @ account exists, otherwise the ticket stays email-only until the
 // @ recipient creates an account under that email.
 type CheckoutAttendee struct {
-	Email  string     `json:"email"   validate:"required,email"`
-	Name   string     `json:"name"    validate:"required"`
-	UserID *uuid.UUID `json:"user_id"`
+	Email  values.Email `json:"email"   validate:"required"`
+	Name   string       `json:"name"    validate:"required"`
+	UserID *uuid.UUID   `json:"user_id"`
 }
 
 // @ One line of a purchase — a reserved/ordered item; `purchase_items` is the

@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -55,21 +57,21 @@ type OrganizationMember struct {
 
 // @ Request body for organization creation.
 type CreateOrganizationInput struct {
-	Name string `json:"name" validate:"required"`
-	Slug string `json:"slug" validate:"required"`
+	Name string      `json:"name" validate:"required"`
+	Slug values.Slug `json:"slug" validate:"required"`
 }
 
 // @ Request body for adding an organization member.
 type AddOrganizationMemberInput struct {
-	ActorEmail     string           `json:"actor_email" validate:"required,email"`
+	ActorEmail     values.Email     `json:"actor_email" validate:"required"`
 	Role           OrganizationRole `json:"role"        validate:"required,oneof=member finance admin"`
 	OrganizationID uuid.UUID        `json:"-"`
 }
 
 // @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     string    `json:"actor_email" validate:"required,email"`
-	OrganizationID uuid.UUID `json:"-"`
+	ActorEmail     values.Email `json:"actor_email" validate:"required"`
+	OrganizationID uuid.UUID    `json:"-"`
 }
 
 // Invitation asks whoever has the email address to join an organization.

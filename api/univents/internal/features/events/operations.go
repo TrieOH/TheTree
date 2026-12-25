@@ -43,7 +43,7 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 		return nil, err
 	}
 
-	actor, err := o.Accounts.GetByEmail(ctx, payload.Email)
+	actor, err := o.Accounts.GetByEmail(ctx, string(payload.Email))
 	if errors.Is(err, accounts.ErrNotFound) {
 		return nil, errs.ErrMemberAccountNotFound
 	}
@@ -74,10 +74,10 @@ func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payl
 			OwnerID:      caller.Sub.ID,
 			FullName:     payload.FullName,
 			Acronym:      payload.Acronym,
-			Slug:         payload.Slug,
+			Slug:         string(payload.Slug),
 			Description:  payload.Description,
 			Status:       models.EventStatusDraft,
-			ContactEmail: payload.ContactEmail,
+			ContactEmail: (*string)(payload.ContactEmail),
 		})
 		if err != nil {
 			return err
@@ -147,12 +147,12 @@ func (o *Operations) PatchEvent(ctx context.Context, payload models.PatchEventIn
 	}
 	return o.DB.PatchEvent(ctx, sqlc.PatchEventParams{
 		ID:       payload.EventID,
-		FullName: payload.FullName, Slug: payload.Slug,
+		FullName: payload.FullName, Slug: string(payload.Slug),
 		SetAcronym: payload.Acronym.Set, Acronym: payload.Acronym.Value,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
-		SetLogoUrl: payload.LogoURL.Set, LogoUrl: payload.LogoURL.Value,
-		SetBannerUrl: payload.BannerURL.Set, BannerUrl: payload.BannerURL.Value,
-		SetContactEmail: payload.ContactEmail.Set, ContactEmail: payload.ContactEmail.Value,
+		SetLogoUrl: payload.LogoURL.Set, LogoUrl: (*string)(payload.LogoURL.Value),
+		SetBannerUrl: payload.BannerURL.Set, BannerUrl: (*string)(payload.BannerURL.Value),
+		SetContactEmail: payload.ContactEmail.Set, ContactEmail: (*string)(payload.ContactEmail.Value),
 	})
 }
 

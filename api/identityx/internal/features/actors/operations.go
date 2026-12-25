@@ -54,7 +54,7 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 		return nil, errs.ErrPasswordOnlyForHumans
 	}
 	if payload.Type == models.HumanActorType && payload.Email != nil {
-		err = o.Gate.CheckEmail(ctx, payload.ProjectID, *payload.Email)
+		err = o.Gate.CheckEmail(ctx, payload.ProjectID, string(*payload.Email))
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +63,7 @@ func (o *Operations) CreateActor(ctx context.Context, payload models.CreateActor
 	created, place, err := o.register(ctx, sqlc.RegisterActorParams{
 		ProjectID:  payload.ProjectID,
 		AuthMethod: payload.AuthMethod,
-		Email:      payload.Email,
+		Email:      (*string)(payload.Email),
 		Type:       payload.Type,
 		VerifiedAt: new(time.Now()),
 	})

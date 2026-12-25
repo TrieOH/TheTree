@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -139,7 +141,7 @@ type ReportProjectInput struct {
 	// @ What happened, in plain text.
 	Details *string `json:"details" validate:"omitempty,max=4000"`
 	// @ Where IdentityX may ask for more. Only its admins see it.
-	ContactEmail *string `json:"contact_email" validate:"omitempty,email,max=254"`
+	ContactEmail *values.Email `json:"contact_email"`
 	// @ The token of the Cloudflare Turnstile widget.
 	BotCheckToken *string `json:"bot_check_token" validate:"omitempty,max=2048"`
 }

@@ -32,7 +32,7 @@ func (o *Operations) CreateOrganization(ctx context.Context, caller *idx.Identit
 	event := audit.Event{Action: models.AuditOrganizationCreated, After: audit.Fields{"name": in.Name}}
 	var created *models.Organization
 	err := o.DB.WithTx(ctx, func(ctx context.Context) (err error) {
-		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: in.Slug})
+		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: string(in.Slug)})
 		if err != nil {
 			return err
 		}
@@ -128,7 +128,7 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 	if err != nil {
 		return err
 	}
-	actor, err := o.IDX.Actors.GetByEmail(ctx, payload.ActorEmail)
+	actor, err := o.IDX.Actors.GetByEmail(ctx, string(payload.ActorEmail))
 	if err != nil {
 		return err
 	}

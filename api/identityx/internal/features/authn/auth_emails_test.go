@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/testseed"
 	"IdentityX/models"
@@ -124,7 +126,7 @@ func TestResendVerificationSilentNoOps(t *testing.T) {
 	f := newFixture(t)
 	f.Actor("verified@example.com", testseed.Verified)
 	for name, email := range map[string]string{"unknown email": "user@example.com", "verified actor": "verified@example.com"} {
-		err := f.ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: email})
+		err := f.ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: values.Email(email)})
 		if err != nil {
 			t.Fatalf("%s must be a no-op, got %v", name, err)
 		}
@@ -136,7 +138,7 @@ func TestResendVerificationDispatches(t *testing.T) {
 	f := newFixture(t)
 	actor := f.Actor("user@example.com")
 
-	err := f.ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: *actor.Email})
+	err := f.ops.PostResendVerification(context.Background(), models.ResendVerificationInput{Email: values.Email(*actor.Email)})
 	if err != nil {
 		t.Fatalf("ResendVerification: %v", err)
 	}
@@ -162,7 +164,7 @@ func TestForgotPasswordDispatches(t *testing.T) {
 	f := newFixture(t)
 	actor := f.Actor("user@example.com", testseed.WithHash("some-hash"))
 
-	err := f.ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: *actor.Email})
+	err := f.ops.PostForgotPassword(context.Background(), models.ForgotPasswordInput{Email: values.Email(*actor.Email)})
 	if err != nil {
 		t.Fatalf("ForgotPassword: %v", err)
 	}

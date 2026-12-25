@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
@@ -120,7 +122,7 @@ func TestPostLoginRejectsDeactivatedPastGraceWindow(t *testing.T) {
 	f.Exec(`UPDATE actors SET deactivated_at = $2 WHERE id = $1`, actor.ID, past)
 	f.Exec(`UPDATE projects SET deactivated_at = $2 WHERE id = $1`, project.ID, past)
 
-	_, err := f.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: *actor.Email, Password: testPassword})
+	_, err := f.ops.PostLogin(context.Background(), models.IDXLoginInput{Email: values.Email(*actor.Email), Password: testPassword})
 	if !errors.Is(err, errs.ErrInvalidCredentials) {
 		t.Fatalf("got %v, want ErrInvalidCredentials", err)
 	}

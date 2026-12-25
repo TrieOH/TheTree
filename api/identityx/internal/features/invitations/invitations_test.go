@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/internal/sqlc"
 	"IdentityX/internal/testseed"
@@ -62,14 +64,14 @@ func newGuardFixture(t *testing.T, orgRole models.OrganizationRole, projectRole 
 
 func (f *guardFixture) inviteToOrg(email string, role models.InvitationRole) error {
 	_, err := f.ops.CreateOrganizationInvitation(f.ctx, testseed.Caller(f.ctx), models.CreateOrganizationInvitationInput{
-		OrganizationID: f.org.ID, Email: email, Role: role,
+		OrganizationID: f.org.ID, Email: values.Email(email), Role: role,
 	})
 	return err
 }
 
 func (f *guardFixture) inviteToProject(email string, role models.InvitationRole) error {
 	_, err := f.ops.CreateProjectInvitation(f.ctx, testseed.Caller(f.ctx), models.CreateProjectInvitationInput{
-		ProjectID: f.project.ID, Email: email, Role: role,
+		ProjectID: f.project.ID, Email: values.Email(email), Role: role,
 	})
 	return err
 }

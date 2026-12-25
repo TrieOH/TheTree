@@ -39,7 +39,7 @@ func (o *Operations) CreateEdition(ctx context.Context, caller *idx.Identity, pa
 	return o.DB.CreateEdition(ctx, sqlc.CreateEditionParams{
 		EventID:     payload.EventID,
 		EditionName: payload.Name,
-		Slug:        payload.Slug,
+		Slug:        string(payload.Slug),
 		StartsAt:    payload.StartsAt,
 		EndsAt:      payload.EndsAt,
 		CreatedBy:   caller.Sub.ID,
@@ -95,15 +95,15 @@ func (o *Operations) PatchEdition(ctx context.Context, payload models.PatchEditi
 	}
 	return o.DB.PatchEdition(ctx, sqlc.PatchEditionParams{
 		ID:          payload.EditionID,
-		EditionName: payload.Name, Slug: payload.Slug, StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
+		EditionName: payload.Name, Slug: string(payload.Slug), StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
 		SetTagline: payload.Tagline.Set, Tagline: payload.Tagline.Value,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetRegistrationOpensAt: payload.RegistrationOpensAt.Set, RegistrationOpensAt: payload.RegistrationOpensAt.Value,
 		SetLocationName: payload.LocationName.Set, LocationName: payload.LocationName.Value,
 		SetLocationAddress: payload.LocationDescription.Set, LocationAddress: payload.LocationDescription.Value,
-		SetLogoUrl: payload.LogoURL.Set, LogoUrl: payload.LogoURL.Value,
-		SetBannerUrl: payload.BannerURL.Set, BannerUrl: payload.BannerURL.Value,
-		SetContactEmail: payload.ContactEmail.Set, ContactEmail: payload.ContactEmail.Value,
+		SetLogoUrl: payload.LogoURL.Set, LogoUrl: (*string)(payload.LogoURL.Value),
+		SetBannerUrl: payload.BannerURL.Set, BannerUrl: (*string)(payload.BannerURL.Value),
+		SetContactEmail: payload.ContactEmail.Set, ContactEmail: (*string)(payload.ContactEmail.Value),
 	})
 }
 

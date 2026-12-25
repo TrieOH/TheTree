@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -165,7 +167,7 @@ type CreateActorInput struct {
 	AuthMethod AuthMethod `json:"auth_method" validate:"required,oneof=password api_key"`
 	Type       ActorType  `json:"type"        validate:"required,oneof=human service machine"`
 	// @ Actor's email address.
-	Email *string `json:"email" validate:"omitempty,email"`
+	Email *values.Email `json:"email"`
 }
 
 // AccountDataExport is the LGPD personal data portability bundle returned by

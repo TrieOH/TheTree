@@ -87,7 +87,7 @@ func (f *fixture) user(name string, projectID *uuid.UUID) *models.Actor {
 func (f *fixture) org(t *testing.T, owner *models.Actor, slug string) *models.Organization {
 	t.Helper()
 	ctx := testseed.As(owner)
-	org, err := f.orgs.CreateOrganization(ctx, testseed.Caller(ctx), models.CreateOrganizationInput{Name: "Org " + slug, Slug: slug})
+	org, err := f.orgs.CreateOrganization(ctx, testseed.Caller(ctx), models.CreateOrganizationInput{Name: "Org " + slug, Slug: models.Handle(slug)})
 	must(t, "create org", err)
 	return org
 }
@@ -95,7 +95,7 @@ func (f *fixture) org(t *testing.T, owner *models.Actor, slug string) *models.Or
 func (f *fixture) project(t *testing.T, owner *models.Actor, orgID *uuid.UUID, slug string) *models.Project {
 	t.Helper()
 	ctx := testseed.As(owner)
-	p, err := f.projects.CreateProject(ctx, testseed.Caller(ctx), models.CreateProjectInput{Name: "App " + slug, BrandSlug: slug, OrganizationID: orgID})
+	p, err := f.projects.CreateProject(ctx, testseed.Caller(ctx), models.CreateProjectInput{Name: "App " + slug, BrandSlug: models.BrandSlug(slug), OrganizationID: orgID})
 	must(t, "create project", err)
 	return p
 }

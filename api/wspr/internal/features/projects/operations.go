@@ -23,11 +23,11 @@ func (o *Operations) ListProjects(ctx context.Context, caller authz.Caller) ([]m
 }
 
 func (o *Operations) CreateProject(ctx context.Context, caller authz.Caller, body models.CreateProjectInput) (*models.Project, error) {
-	err := names.CheckSlug(body.Slug)
+	err := names.CheckSlug(string(body.Slug))
 	if err != nil {
 		return nil, err
 	}
-	project, err := o.DB.CreateProject(ctx, sqlc.CreateProjectParams{OwnerID: caller.OwnerID, Slug: body.Slug})
+	project, err := o.DB.CreateProject(ctx, sqlc.CreateProjectParams{OwnerID: caller.OwnerID, Slug: string(body.Slug)})
 	if err != nil {
 		return nil, err
 	}
@@ -48,9 +48,9 @@ func (o *Operations) CreateEnvironment(ctx context.Context, caller authz.Caller,
 	if err != nil {
 		return nil, err
 	}
-	err = names.CheckSlug(body.Slug)
+	err = names.CheckSlug(string(body.Slug))
 	if err != nil {
 		return nil, err
 	}
-	return o.DB.CreateEnvironment(ctx, sqlc.CreateEnvironmentParams{ProjectID: p.ID, Slug: body.Slug})
+	return o.DB.CreateEnvironment(ctx, sqlc.CreateEnvironmentParams{ProjectID: p.ID, Slug: string(body.Slug)})
 }

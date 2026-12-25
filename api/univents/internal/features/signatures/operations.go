@@ -12,6 +12,8 @@ import (
 	"univents/models"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"github.com/TrieOH/ts/kit/email"
 	"github.com/TrieOH/ts/kit/telemetry"
 
@@ -94,9 +96,9 @@ func (o *Operations) CreateSignature(ctx context.Context, caller *idx.Identity, 
 		CreatedBy:       caller.Sub.ID,
 		SignatoryName:   payload.SignatoryName,
 		SignatoryTitle:  payload.SignatoryTitle,
-		SignatoryEmail:  payload.SignatoryEmail,
+		SignatoryEmail:  (*string)(payload.SignatoryEmail),
 		SignatoryUserID: payload.SignatoryUserID,
-		ImageUrl:        payload.ImageURL,
+		ImageUrl:        string(payload.ImageURL),
 	})
 	if err != nil {
 		return nil, err
@@ -123,7 +125,7 @@ func (o *Operations) CreateSignatureRequest(ctx context.Context, caller *idx.Ide
 		CreatedBy:       caller.Sub.ID,
 		SignatoryName:   payload.SignatoryName,
 		SignatoryTitle:  payload.SignatoryTitle,
-		SignatoryEmail:  &payload.SignatoryEmail,
+		SignatoryEmail:  (*string)(&payload.SignatoryEmail),
 		SignatoryUserID: payload.SignatoryUserID,
 		IdempotencyKey:  uuid.New(),
 		ExpiresAt:       expiresAt,
@@ -160,7 +162,7 @@ func (o *Operations) CreateSignatureRequest(ctx context.Context, caller *idx.Ide
 	}
 
 	err = o.Email.Send(ctx, email.Message{
-		To:      []string{payload.SignatoryEmail},
+		To:      []string{string(payload.SignatoryEmail)},
 		Subject: fmt.Sprintf("Signature request for %s — %s", event.FullName, edition.Name),
 		Body:    body,
 		HTML:    true,
@@ -195,7 +197,7 @@ func (o *Operations) DenySignatureRequest(ctx context.Context, token string, rea
 	return o.DB.CancelSignatureRequest(ctx, sqlc.CancelSignatureRequestParams{ID: request.ID, StatusReason: reason})
 }
 
-func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL string) (*models.Signature, error) {
+func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, imageURL values.Image) (*models.Signature, error) {
 	request, err := o.requestOf(ctx, token)
 	if err != nil {
 		return nil, err
@@ -208,7 +210,7 @@ func (o *Operations) FulfillSignatureRequest(ctx context.Context, token string, 
 		SignatoryTitle:  request.SignatoryTitle,
 		SignatoryEmail:  request.SignatoryEmail,
 		SignatoryUserID: request.SignatoryUserID,
-		ImageUrl:        imageURL,
+		ImageUrl:        string(imageURL),
 	})
 	if err != nil {
 		return nil, err
