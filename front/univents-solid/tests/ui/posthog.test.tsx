@@ -1,5 +1,5 @@
-import { render } from "@solidjs/testing-library";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@solidjs/testing-library";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Subject = { id: string; email: string | null };
 
@@ -50,6 +50,8 @@ const provider = (key: string, capturePageview?: boolean | "history_change") =>
   ));
 
 describe("AuthenticatedPostHogProvider", () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     h.identify.mockClear();
     h.reset.mockClear();
@@ -91,12 +93,12 @@ describe("AuthenticatedPostHogProvider", () => {
     expect(h.init).not.toHaveBeenCalled();
   });
 
-  it("identifies the session subject with its email", async () => {
+  it("identifies the session subject by id only, without its email", async () => {
     h.loaded.value = true;
     provider("phc_test");
 
     await vi.waitFor(() =>
-      expect(h.identify).toHaveBeenCalledWith("actor-1", { email: "maria@example.com" }),
+      expect(h.identify).toHaveBeenCalledWith("actor-1"),
     );
   });
 
