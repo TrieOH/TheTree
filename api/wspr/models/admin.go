@@ -27,6 +27,5 @@ type Session struct {
 }
 
 type Me struct {
-	// @example sophia
-	Handle string `json:"handle"`
+	Handle string `json:"handle" example:"sophia"`
 }

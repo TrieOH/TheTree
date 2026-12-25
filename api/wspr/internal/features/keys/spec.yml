@@ -15,18 +15,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
       x-problems: [not-found, insufficient-role]
       responses:
-        '200':
-          description: The service keys
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ServiceKey'
+        200: !list ServiceKey
     post:
       tags: [keys]
       operationId: createServiceKey
@@ -38,20 +27,10 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
         - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateServiceKeyInput'
+      requestBody: !body CreateServiceKeyInput
       x-problems: [not-found, insufficient-role]
       responses:
-        '201':
-          description: The key
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreatedServiceKey'
+        201: !json CreatedServiceKey
 
   /projects/{owner}/{project}/environments/{environment}/keys/{key_id}:
     delete:
@@ -77,8 +56,7 @@ paths:
             x-go-type-import: {path: uuid}
       x-problems: [not-found, insufficient-role]
       responses:
-        '204':
-          description: Revoked
+        204: !empty
 
   /projects/{owner}/{project}/environments/{environment}/revoked-keys/{key_id}:
     delete:
@@ -104,8 +82,7 @@ paths:
             x-go-type-import: {path: uuid}
       x-problems: [not-found, insufficient-role]
       responses:
-        '204':
-          description: Deleted
+        204: !empty
 
   /bundle:
     get:
@@ -119,12 +96,7 @@ paths:
       security:
         - apiKeyAuth: []
       responses:
-        '200':
-          description: The bundle
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Bundle'
+        200: !json Bundle
 
 components:
   schemas:
