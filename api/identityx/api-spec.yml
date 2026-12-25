@@ -238,20 +238,6 @@ components:
       description: Project to scope the operation to. Omit for IdentityX itself.
       schema:
         $ref: '#/components/schemas/UUID'
-    ProjectID:
-      name: project_id
-      in: path
-      required: true
-      description: Project ID.
-      schema:
-        $ref: '#/components/schemas/UUID'
-    ActorID:
-      name: actor_id
-      in: path
-      required: true
-      description: Actor ID.
-      schema:
-        $ref: '#/components/schemas/UUID'
     RefreshToken:
       name: Refresh-Token
       in: header

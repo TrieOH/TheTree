@@ -10,9 +10,7 @@ paths:
       description: |
         Lists the fields (questions) of a step in positional order. The
         actor must be a member of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list Field
@@ -24,9 +22,7 @@ paths:
         Adds a field (question) to a step. When `type` is `select`,
         `select_config` is required. The actor must be an admin or owner
         of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
+      parameters: !path
       requestBody: !body CreateFieldRequest
       x-problems: [insufficient-role, not-found, field-key-taken]
       responses:
@@ -39,9 +35,7 @@ paths:
         Replaces the full field list of a step in one call — each entry
         carries its `id` (existing fields are updated) plus all field
         attributes. The actor must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
+      parameters: !path
       requestBody: !body BulkEditFieldsRequest
       x-problems: [batch-failed, insufficient-role, not-found]
       responses:
@@ -56,10 +50,7 @@ paths:
         Fetches the select configuration (behaviour, value type,
         options) of a `select` field. The actor must be a member of the
         form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-        - $ref: '#/components/parameters/FieldID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json FieldSelectConfig
@@ -70,10 +61,7 @@ paths:
       description: |
         Updates the select configuration of a `select` field. The actor
         must be an admin or owner of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-        - $ref: '#/components/parameters/FieldID'
+      parameters: !path
       requestBody: !body EditSelectConfigRequest
       x-problems: [invalid-select-options, insufficient-role, not-found]
       responses:
@@ -87,10 +75,7 @@ paths:
       description: |
         Deletes a field from a step. The actor must be an admin or owner
         of the form.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/FormID'
-        - $ref: '#/components/parameters/StepID'
-        - $ref: '#/components/parameters/FieldID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -111,20 +96,3 @@ components:
       type: array
       items:
         $ref: '#/components/schemas/UpdateFieldRequest'
-
-  parameters:
-    StepID:
-      name: step_id
-      in: path
-      required: true
-      description: Step ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    FieldID:
-      name: field_id
-      in: path
-      required: true
-      description: Field ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'

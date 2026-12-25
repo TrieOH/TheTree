@@ -67,10 +67,8 @@ func (o *Operations) AddEventMember(ctx context.Context, eventID uuid.UUID, payl
 }
 
 func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payload models.CreateEventInput) (*models.Event, error) {
-	var created *models.Event
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		created, err = o.DB.CreateEvent(ctx, sqlc.CreateEventParams{
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Event, error) {
+		created, err := o.DB.CreateEvent(ctx, sqlc.CreateEventParams{
 			OwnerID:      caller.Sub.ID,
 			FullName:     payload.FullName,
 			Acronym:      payload.Acronym,
@@ -80,15 +78,11 @@ func (o *Operations) CreateEvent(ctx context.Context, caller *idx.Identity, payl
 			ContactEmail: (*string)(payload.ContactEmail),
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		_, err = o.DB.AddEventMember(ctx, sqlc.AddEventMemberParams{EventID: created.ID, UserID: caller.Sub.ID, Role: models.EventMemberRoleOwner})
-		return err
+		return created, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return created, nil
 }
 
 func (o *Operations) DiscontinueEvent(ctx context.Context, eventID uuid.UUID) error {

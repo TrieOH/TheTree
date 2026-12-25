@@ -28,8 +28,7 @@ paths:
         The owner (the organization's, for its projects) gets an in-app
         notification and an email when a grace starts, again 5 days before it
         ends, and when a limited project gets to 40 people.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json ProjectVerification
@@ -48,8 +47,7 @@ paths:
 
         Nothing is sent when the address is already confirmed. A project can
         send 3 of them, and then one more every 20 minutes.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, support-email-not-set, rate-limited]
       responses:
         204: !empty
@@ -87,8 +85,7 @@ paths:
 
         Changing it isn't a new version of the policy. Deleting the project
         deletes it. Requires an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       requestBody: !body SetDataProtectionContactRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -102,8 +99,7 @@ paths:
       description: |
         Its privacy policy shows none from then on, and the project isn't
         verified without one. Requires an admin or owner of the project.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty

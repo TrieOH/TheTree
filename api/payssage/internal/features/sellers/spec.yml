@@ -14,7 +14,7 @@ paths:
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
       x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
       responses:
@@ -29,13 +29,7 @@ paths:
         A paused seller takes no new payments, and stays connected. Payments
         already made finish, and can be refunded. The actor must own the
         wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - name: seller_id
-          in: path
-          required: true
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody:
         required: true
         content:

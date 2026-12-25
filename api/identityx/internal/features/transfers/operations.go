@@ -77,17 +77,16 @@ func (o *Operations) StartProject(ctx context.Context, project *models.Project, 
 		return &models.TransferredProject{Project: *project, PendingTransfer: offered}, nil
 	}
 
-	var moved *models.Project
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	moved, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Project, error) {
 		err := o.CancelOf(ctx, &project.ID, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		moved, err = o.moveProject(ctx, project, toOrgID, newOwnerID, nil)
+		moved, err := o.moveProject(ctx, project, toOrgID, newOwnerID, nil)
 		if err != nil || owner == newOwnerID {
-			return err
+			return moved, err
 		}
-		return o.Legal.TellNewOwner(ctx, newOwnerID)
+		return moved, o.Legal.TellNewOwner(ctx, newOwnerID)
 	})
 	if err != nil {
 		return nil, err
@@ -123,14 +122,12 @@ func (o *Operations) StartOrganization(ctx context.Context, org *models.Organiza
 		return &models.TransferredOrganization{Organization: *org, PendingTransfer: offered}, nil
 	}
 
-	var moved *models.Organization
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		moved, err = o.moveOrganization(ctx, org, newOwnerID, nil)
+	moved, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Organization, error) {
+		moved, err := o.moveOrganization(ctx, org, newOwnerID, nil)
 		if err != nil || !hasProjects {
-			return err
+			return moved, err
 		}
-		return o.Legal.TellNewOwner(ctx, newOwnerID)
+		return moved, o.Legal.TellNewOwner(ctx, newOwnerID)
 	})
 	if err != nil {
 		return nil, err
@@ -155,8 +152,11 @@ func (o *Operations) CheckNewOwner(ctx context.Context, ownerID uuid.UUID) error
 
 func (o *Operations) offer(ctx context.Context, in sqlc.CreateOwnershipTransferParams) (*models.OwnershipTransfer, error) {
 	in.ExpiresAt = time.Now().Add(TransferTTL)
+	event := new(transferEvent(&models.OwnershipTransfer{
+		ProjectID: in.ProjectID, OrganizationID: in.OrganizationID, ToOrganizationID: in.ToOrganizationID, ToOwnerID: in.ToOwnerID,
+	}, models.AuditProjectTransferOffered, models.AuditOrganizationTransferOffered))
 	var offered *models.OwnershipTransfer
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
 		// One nobody answered must not stand in the way until the daily
 		// cleanup.
 		err := ExpirePending(ctx, o.DB)
@@ -168,10 +168,6 @@ func (o *Operations) offer(ctx context.Context, in sqlc.CreateOwnershipTransferP
 			return err
 		}
 		offered, err = o.DB.GetOwnershipTransfer(ctx, id)
-		if err != nil {
-			return err
-		}
-		err = o.Audit.Record(ctx, transferEvent(offered, models.AuditProjectTransferOffered, models.AuditOrganizationTransferOffered))
 		if err != nil {
 			return err
 		}
@@ -427,12 +423,9 @@ func (o *Operations) DeclineTransfer(ctx context.Context, caller *models.Identit
 	if err != nil {
 		return nil, err
 	}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	event := new(transferEvent(t, models.AuditProjectTransferDeclined, models.AuditOrganizationTransferDeclined))
+	err = o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
 		err := o.close(ctx, t, models.TransferDeclined)
-		if err != nil {
-			return err
-		}
-		err = o.Audit.Record(ctx, transferEvent(t, models.AuditProjectTransferDeclined, models.AuditOrganizationTransferDeclined))
 		if err != nil {
 			return err
 		}
@@ -500,12 +493,9 @@ func (o *Operations) cancel(ctx context.Context, projectID, organizationID *uuid
 	if err != nil {
 		return err
 	}
-	return o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.close(ctx, t, models.TransferCancelled)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, transferEvent(t, models.AuditProjectTransferCancelled, models.AuditOrganizationTransferCancelled))
+	event := new(transferEvent(t, models.AuditProjectTransferCancelled, models.AuditOrganizationTransferCancelled))
+	return o.Audit.Change(ctx, o.DB, event, func(ctx context.Context) error {
+		return o.close(ctx, t, models.TransferCancelled)
 	})
 }
 

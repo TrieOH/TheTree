@@ -218,8 +218,11 @@ func TestTransferWaitsForTheNewOwnerRealDB(t *testing.T) {
 	if len(f.notified(t, f.ana, models.NotificationTransferAccepted)) != 1 {
 		t.Error("the old owner wasn't told")
 	}
-	if n := f.count(t, `SELECT COUNT(*) FROM audit_log WHERE action IN ('project.transfer_offered', 'project.transferred') AND target_id = $1`, f.project.ID); n != 2 {
+	if n := f.count(t, `SELECT COUNT(*) FROM audit_log WHERE action IN ('project.transfer_offered', 'project.transferred') AND outcome = 'success' AND target_id = $1`, f.project.ID); n != 2 {
 		t.Errorf("%d audit entries", n)
+	}
+	if n := f.count(t, `SELECT COUNT(*) FROM audit_log WHERE action = 'project.transfer_offered' AND outcome = 'failure' AND target_id = $1`, f.project.ID); n != 1 {
+		t.Errorf("%d entries of the refused second offer", n)
 	}
 	_, err = f.transfers.AcceptTransfer(as(f.bia), testseed.Caller(as(f.bia)), offered.ID, new(version), nil)
 	wantErr(t, "again", err, errs.ErrTransferNotPending)

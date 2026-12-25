@@ -14,8 +14,7 @@ paths:
         them across emissions and print payloads.
       security: []
       x-cache: shared
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list BadgeTemplate
@@ -30,8 +29,7 @@ paths:
         "staff" for the edition's staff-only design (ticket_type_id must
         be absent); at most one staff template per edition. The actor must
         be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       requestBody: !body CreateBadgeTemplateRequest
       x-problems: [invalid-badge-origin, invalid-design-data, staff-template-with-ticket-type, insufficient-role, not-found, badge-template-scope-taken]
       responses:
@@ -49,13 +47,7 @@ paths:
         emissions.
       security: []
       x-cache: shared
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Badge template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json BadgeTemplate
@@ -66,13 +58,7 @@ paths:
       description: |
         Deletes a badge template. The actor must be an owner or admin of
         the event.
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Badge template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, badge-template-scope-taken]
       responses:
         204: !empty
@@ -87,13 +73,7 @@ paths:
         and recreating it. Designs are read live, so emissions re-render
         automatically; no emails are sent. The actor must be an owner or
         admin of the event.
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Badge template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body UpdateBadgeTemplateRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -109,13 +89,7 @@ paths:
         staff), each split into current and past editions. Public —
         badges are meant to be shown on profiles.
       security: []
-      parameters:
-        - name: user_id
-          in: path
-          required: true
-          description: User (actor) ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: []
       responses:
         200: !json BadgeProfileGroups
@@ -130,8 +104,7 @@ paths:
         for browsing. Holder names are derived by the front from
         IdentityX profiles. The actor must be an owner or admin of the
         event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list BadgeEditionEmission
@@ -149,7 +122,7 @@ paths:
         derived by the front from IdentityX profiles. The actor must be
         an owner or admin of the event.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+        - !path
         - name: emission_ids
           in: query
           required: false

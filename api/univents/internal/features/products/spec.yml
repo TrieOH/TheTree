@@ -13,8 +13,7 @@ paths:
         Lists the products (merchandise, add-ons) available for the
         edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list Product
@@ -26,8 +25,7 @@ paths:
       description: |
         Creates a product and its first variant in one call. The actor
         must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       requestBody: !body CreateInitialProductRequest
       x-problems: [insufficient-role, not-found, product-code-taken, variant-code-taken]
       responses:
@@ -45,7 +43,7 @@ paths:
         by its vendor code within the edition. Public.
       security: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+        - !path
         - name: vendor_code
           in: path
           required: true
@@ -68,7 +66,7 @@ paths:
         variant by its vendor code within the edition. Public.
       security: []
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+        - !path
         - name: vendor_code
           in: path
           required: true
@@ -88,13 +86,7 @@ paths:
       summary: Get a product
       description: Fetches a single product. Public.
       security: []
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json Product
@@ -106,13 +98,7 @@ paths:
       description: |
         Updates product details. A field you leave out keeps its value.
         The actor must be an owner or admin of the event.
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body PatchProductRequest
       x-problems: [insufficient-role, not-found, product-code-taken]
       responses:
@@ -124,13 +110,7 @@ paths:
       description: |
         Soft-deletes a product (and its variants). The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -144,13 +124,7 @@ paths:
       summary: List a product's variants
       description: Lists the variants of a product. Public.
       security: []
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list ProductVariant
@@ -162,13 +136,7 @@ paths:
       description: |
         Adds a variant to an existing product. The actor must be an
         owner or admin of the event.
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: Product ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body CreateProductVariantRequest
       x-problems: [insufficient-role, not-found, variant-code-taken]
       responses:
@@ -185,13 +153,7 @@ paths:
         send `null` to clear one that can be empty, or `[]` for
         `gallery_urls`.
         The actor must be an owner or admin of the event.
-      parameters:
-        - name: variant_id
-          in: path
-          required: true
-          description: Variant ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body PatchProductVariantRequest
       x-problems: [invalid-gallery-urls, insufficient-role, not-found, variant-code-taken]
       responses:
@@ -203,13 +165,7 @@ paths:
       description: |
         Soft-deletes a variant. The actor must be an owner or admin of
         the event.
-      parameters:
-        - name: variant_id
-          in: path
-          required: true
-          description: Variant ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty

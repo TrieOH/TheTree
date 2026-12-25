@@ -93,14 +93,13 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 		return nil, err
 	}
 
-	var created *models.Namespace
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		created, err = o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{OwnerID: namespace.OwnerID, Name: namespace.Name})
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Namespace, error) {
+		created, err := o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{OwnerID: namespace.OwnerID, Name: namespace.Name})
 		if err != nil {
-			return err
+			return nil, err
 		}
 
-		return o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{
+		return created, o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{
 			UserID:      caller.Sub.ID,
 			NamespaceID: created.ID,
 			Role:        models.NamespaceMemberRoleOwner,
@@ -108,11 +107,6 @@ func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, 
 			AddedBy:     caller.Sub.ID,
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	return created, nil
 }
 
 func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.RemoveNamespaceMemberInput) error {

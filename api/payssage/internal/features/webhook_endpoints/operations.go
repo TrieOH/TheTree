@@ -61,15 +61,14 @@ func (o *Operations) save(ctx context.Context, action models.AuditAction, endpoi
 		"name": endpoint.Name, "paused": endpoint.Paused, "event_types": endpoint.EventTypes,
 	}}
 	var saved *models.WebhookEndpoint
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		written, err := o.write(ctx, endpoint)
 		if err != nil {
 			return err
 		}
 		saved, event.Target = written, &written.ID
-		return o.Audit.Record(ctx, event)
+		return nil
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	return saved, err
 }
 
@@ -157,15 +156,9 @@ func (o *Operations) DeleteWebhookEndpoint(ctx context.Context, endpointID uuid.
 	}
 
 	event := audit.Event{Action: models.AuditEndpointDeleted, WalletID: &endpoint.WalletID, Target: &endpoint.ID, Before: audit.Fields{"name": endpoint.Name}}
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.DeleteWebhookEndpoint(ctx, endpointID)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.DeleteWebhookEndpoint(ctx, endpointID)
 	})
-	o.Audit.FailedIf(ctx, err, event)
-	return err
 }
 
 func (o *Operations) GetWebhookEndpoint(ctx context.Context, endpointID uuid.UUID) (*models.WebhookEndpoint, error) {

@@ -11,8 +11,7 @@ paths:
         Lists the signatures (approved signatory images) of the edition.
         Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list Signature
@@ -24,8 +23,7 @@ paths:
         Registers a signature (signatory name, title, and signature
         image URL) for the edition, for use on certificates. The actor
         must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       requestBody: !body AddSignatureRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -38,13 +36,7 @@ paths:
       summary: Get a signature
       description: Fetches a single signature. Public.
       security: []
-      parameters:
-        - name: signature_id
-          in: path
-          required: true
-          description: Signature ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json Signature
@@ -55,13 +47,7 @@ paths:
       description: |
         Deletes a signature. The actor must be an owner or admin of the
         event.
-      parameters:
-        - name: signature_id
-          in: path
-          required: true
-          description: Signature ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -74,8 +60,7 @@ paths:
       description: |
         Lists the signature requests issued for the edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list SignatureRequest
@@ -89,8 +74,7 @@ paths:
         via the public fulfill/deny endpoints; it expires after
         `expires_in_days` (default 7, max 365). The actor must be an
         owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       requestBody: !body CreateSignatureRequestRequest
       x-problems: [insufficient-role, not-found, idempotency-key-used]
       responses:
@@ -103,13 +87,7 @@ paths:
       summary: Get a signature request
       description: Fetches a single signature request. Public.
       security: []
-      parameters:
-        - name: request_id
-          in: path
-          required: true
-          description: Signature request ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json SignatureRequest
@@ -122,13 +100,7 @@ paths:
       description: |
         Cancels a pending signature request, optionally with a reason.
         The actor must be an owner or admin of the event.
-      parameters:
-        - name: request_id
-          in: path
-          required: true
-          description: Signature request ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body CancelSignatureRequestBody
       x-problems: [insufficient-role, not-found, signature-request-handled, signature-request-not-pending]
       responses:

@@ -87,22 +87,35 @@ type PayssageClient interface {
 
 ## Transactions
 
-An operation that has to write several things together runs them in `WithTx`, a method of the `DB` it already has:
+An operation that has to write several things together runs them in `InTx`, a method of the `DB` it already has. It gives back what the function returns:
 
 ```go
-// api/informd/internal/features/fields/operations.go
-err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-	created, err = o.DB.CreateField(ctx, sqlc.CreateFieldParams{ /* ... */ })
-	if err != nil || req.Type != models.FieldTypeSelect || req.SelectConfig == nil {
-		return err
+// api/informd/internal/features/namespaces/operations.go
+return o.DB.InTx(ctx, func(ctx context.Context) (*models.Namespace, error) {
+	created, err := o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{ /* ... */ })
+	if err != nil {
+		return nil, err
 	}
-	// ...
-	_, err = o.DB.CreateFieldSelectConfig(ctx, sqlc.CreateFieldSelectConfigParams{ /* ... */ })
-	return err
+
+	return created, o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{ /* ... */ })
 })
 ```
 
+When there is nothing to give back, `WithTx` does the same with a function that only returns an error.
+
 The transaction travels on the context, so pass on the `ctx` that `fn` gets. Every query run with it joins the transaction. If `fn` returns an error, everything rolls back. Nested transactions are refused instead of being silently flattened.
+
+A change that goes in the audit log uses `Audit.Change` instead. It opens the transaction, records the event with the change, and records a failed try too:
+
+```go
+// api/payssage/internal/features/sellers/operations.go
+event := audit.Event{Action: models.AuditSellerPaused, WalletID: &walletID, Target: &sellerID, After: audit.Fields{"paused": paused}}
+return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+	return o.DB.PauseSeller(ctx, sqlc.PauseSellerParams{WalletID: walletID, ID: sellerID, Paused: paused})
+})
+```
+
+The function can still fill the event in, like with the ID of what it created.
 
 ## Testing a feature
 

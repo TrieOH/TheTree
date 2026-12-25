@@ -280,29 +280,28 @@ func (o *Operations) confirmRefund(ctx context.Context, intent *models.Intent, r
 // disputes, and tells the app what's new. Everything that reads a payment ends
 // here, so it doesn't matter who learns first.
 func (o *Operations) Settle(ctx context.Context, intent *models.Intent, payload []byte) (*models.Intent, error) {
-	var updated *models.Intent
 	var outbox events.Outbox
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	updated, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Intent, error) {
 		_, err := o.save(ctx, intent) // locks the payment
 		if err != nil {
-			return err
+			return nil, err
 		}
 		err = o.recordRefunds(ctx, intent, &outbox)
 		if err != nil {
-			return events.Internal("record refunds", err)
+			return nil, events.Internal("record refunds", err)
 		}
 		err = o.recordDispute(ctx, intent, &outbox)
 		if err != nil {
-			return events.Internal("record dispute", err)
+			return nil, events.Internal("record dispute", err)
 		}
-		updated, err = o.DB.SumIntentRefunds(ctx, intent.ID)
+		updated, err := o.DB.SumIntentRefunds(ctx, intent.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if updated.TransactionID() == "" && updated.Status.Open() {
-			return nil // nothing happened yet
+			return updated, nil // nothing happened yet
 		}
-		return o.Events.Save(ctx, &outbox, events.Payment(updated, payload))
+		return updated, o.Events.Save(ctx, &outbox, events.Payment(updated, payload))
 	})
 	if err != nil {
 		return nil, err

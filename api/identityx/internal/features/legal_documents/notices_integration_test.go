@@ -611,8 +611,11 @@ func TestDraftsRealDB(t *testing.T) {
 	}
 	must(t, "delete", f.ops.DeleteProjectLegalDraft(as(ctx, admin), f.project.ID, models.LegalTerms))
 	wantErr(t, "delete again", f.ops.DeleteProjectLegalDraft(as(ctx, admin), f.project.ID, models.LegalTerms), database.ErrNotFound)
-	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action LIKE 'legal_draft.%'`); n != 7 {
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action LIKE 'legal_draft.%' AND outcome = 'success'`); n != 7 {
 		t.Errorf("want 7 audit entries (3 saved, 2 scheduled, 1 unscheduled, 1 deleted), got %d", n)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'legal_draft.scheduled' AND outcome = 'failure'`); n != 3 {
+		t.Errorf("want an entry for each of the 3 refused schedules, got %d", n)
 	}
 }
 

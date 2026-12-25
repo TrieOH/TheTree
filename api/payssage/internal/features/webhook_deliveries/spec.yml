@@ -12,7 +12,7 @@ paths:
         delivery tracks retries: up to 5 attempts before it is marked
         `failed`.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
+        - !path
         - name: status
           in: query
           required: false
@@ -34,13 +34,7 @@ paths:
       description: |
         Fetches a single delivery attempt, including its current status,
         attempt count, and the last response received from the endpoint.
-      parameters:
-        - name: delivery_id
-          in: path
-          required: true
-          description: Webhook delivery ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !json WebhookDelivery
@@ -54,13 +48,7 @@ paths:
         Sends the event to its endpoint again, delivered before or not, with
         the same `event_id`. The actor must own the wallet or be an admin
         of its organization.
-      parameters:
-        - name: delivery_id
-          in: path
-          required: true
-          description: Webhook delivery ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !json WebhookDelivery

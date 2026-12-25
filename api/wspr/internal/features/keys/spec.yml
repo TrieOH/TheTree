@@ -9,10 +9,7 @@ paths:
       description: Lists the keys, revoked ones too. Needs `manage`. The keys themselves are never shown again.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+      parameters: !path
       x-problems: [not-found, insufficient-role]
       responses:
         200: !list ServiceKey
@@ -23,10 +20,7 @@ paths:
       description: Creates a key that opens this environment, read only. Needs `manage`. The answer is the only time the key is shown.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
+      parameters: !path
       requestBody: !body CreateServiceKeyInput
       x-problems: [not-found, insufficient-role]
       responses:
@@ -42,18 +36,7 @@ paths:
         running keep their secrets until they restart.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
-        - name: key_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            x-go-type: uuid.UUID
-            x-go-type-import: {path: uuid}
+      parameters: !path
       x-problems: [not-found, insufficient-role]
       responses:
         204: !empty
@@ -68,18 +51,7 @@ paths:
         that still works isn't found here: revoke it first.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
-        - $ref: '../../../api-spec.yml#/components/parameters/EnvironmentSlug'
-        - name: key_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-            x-go-type: uuid.UUID
-            x-go-type-import: {path: uuid}
+      parameters: !path
       x-problems: [not-found, insufficient-role]
       responses:
         204: !empty

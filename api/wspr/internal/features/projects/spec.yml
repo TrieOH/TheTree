@@ -31,9 +31,7 @@ paths:
       description: Lists the environments the caller can reach, with their role on each.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !list Environment
@@ -44,9 +42,7 @@ paths:
       description: Adds an environment to a project the caller owns.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OwnerHandle'
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectSlug'
+      parameters: !path
       requestBody: !body CreateEnvironmentInput
       x-problems: [not-found, environment-exists]
       responses:

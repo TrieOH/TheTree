@@ -44,8 +44,7 @@ paths:
         is a member of the organization (non-members receive 404).
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Organization
@@ -60,8 +59,7 @@ paths:
         URL. Requires an admin or owner of the organization.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       requestBody: !body UpdateOrganizationRequest
       x-problems: [insufficient-role, not-found, org-slug-taken]
       responses:
@@ -80,8 +78,7 @@ paths:
         invitations.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending, transfer-already-pending]
       responses:
         204: !empty
@@ -97,8 +94,7 @@ paths:
         owner cannot leave and must transfer ownership first.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [owner-cannot-leave-org, insufficient-role, not-found]
       responses:
         204: !empty
@@ -121,8 +117,7 @@ paths:
         to accept at `POST /transfers/{transfer_id}:accept`.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       requestBody: !body TransferOrganizationOwnershipRequest
       x-problems: [cannot-transfer-to-self, not-org-member, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
       responses:
@@ -142,8 +137,7 @@ paths:
         owner of the organization.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       requestBody: !body UpsertOrganizationProfileRequest
       x-problems: [profile-schema-violation, insufficient-role, not-found]
       responses:
@@ -160,8 +154,7 @@ paths:
         actor that is a member of the organization.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list OrganizationMember
@@ -176,8 +169,7 @@ paths:
         organization.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
+      parameters: !path
       requestBody: !body RemoveOrganizationMemberRequest
       x-problems: [not-org-member, remove-org-owner, remove-self-from-org, insufficient-role, not-found]
       responses:
@@ -196,9 +188,7 @@ paths:
         organization owner.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
+      parameters: !path
       requestBody: !body UpdateOrganizationMemberRoleRequest
       x-problems: [cannot-change-own-role, cannot-demote-org-owner, not-org-member, insufficient-role, not-found]
       responses:
@@ -255,12 +245,3 @@ components:
         title: Organization Has Active Projects
         description: "Organization still has active projects."
         detail: "delete or transfer all active projects in this organization before deleting it"
-
-  parameters:
-    OrganizationID:
-      name: organization_id
-      in: path
-      required: true
-      description: Organization ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'

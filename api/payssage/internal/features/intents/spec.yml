@@ -51,8 +51,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !json Intent
@@ -69,8 +68,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         200: !json Intent
@@ -83,7 +81,7 @@ paths:
       description: |
         Lists the refunds of all the wallet's payments, the newest first. A refund's items are only in the payment's own list.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - name: status
           in: query
           required: false
@@ -108,7 +106,7 @@ paths:
       description: |
         Lists the disputes of all the wallet's payments, the newest first.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - name: status
           in: query
           required: false
@@ -136,8 +134,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !list TimelineEntry
@@ -151,7 +148,7 @@ paths:
         Lists the payment intents raised against the wallet. The actor
         must own the wallet.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - name: status
           in: query
           required: false
@@ -204,8 +201,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       requestBody: !body CreateIntentRequest
       x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted, seller-paused]
       responses:
@@ -223,9 +219,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/OrderID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !json Intent
@@ -240,9 +234,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/OrderID'
+      parameters: !path
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
         200: !json Intent
@@ -267,9 +259,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-        - $ref: '#/components/parameters/OrderID'
+      parameters: !path
       requestBody: !body RefundRequest
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
@@ -286,8 +276,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !list Refund
@@ -310,8 +299,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       requestBody: !body RefundRequest
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
@@ -328,8 +316,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !list Dispute
@@ -366,8 +353,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      parameters:
-        - $ref: '#/components/parameters/IntentID'
+      parameters: !path
       x-problems: [intent-status, insufficient-role, not-found, test-mode-only, wallet-deleted]
       responses:
         200: !json Intent
@@ -474,10 +460,3 @@ components:
       description: Your own order ID, sent as `external_id` at checkout.
       schema:
         type: string
-    IntentID:
-      name: intent_id
-      in: path
-      required: true
-      description: Payment intent ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'

@@ -15,13 +15,7 @@ paths:
         failures for later inspection via
         `/editions/{edition_id}/certifications/emission-errors`. The
         actor must be an owner or admin of the event.
-      parameters:
-        - name: program_id
-          in: path
-          required: true
-          description: Program ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json ProgramCertEmissionResult
@@ -36,8 +30,7 @@ paths:
       description: |
         Lists the certification templates of the edition. Public.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list CertificationTemplate
@@ -50,8 +43,7 @@ paths:
         Creates a certification template for the edition (`edition_attendance`
         or `program_attendance`; the latter is linked to programs after
         creation). The actor must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       requestBody: !body CreateCertificationTemplateRequest
       x-problems: [invalid-design-data, insufficient-role, not-found]
       responses:
@@ -66,13 +58,7 @@ paths:
       summary: Get a certification template
       description: Fetches a single certification template. Public.
       security: []
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Certification template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json CertificationTemplate
@@ -84,13 +70,7 @@ paths:
       description: |
         Updates a certification template's details and design. The actor
         must be an owner or admin of the event.
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Certification template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body UpdateCertificationTemplateRequest
       x-problems: [invalid-design-data, insufficient-role, not-found]
       responses:
@@ -102,13 +82,7 @@ paths:
       description: |
         Deletes a certification template. The actor must be an owner or
         admin of the event.
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Certification template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         204: !empty
@@ -123,13 +97,7 @@ paths:
         Links a program to a `program_attendance` certification
         template, making the template eligible for that program's
         attendees. The actor must be an owner or admin of the event.
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Certification template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body CertTemplateProgramRequest
       x-problems: [insufficient-role, not-found, certification-program-linked]
       responses:
@@ -142,13 +110,7 @@ paths:
       description: |
         Removes a program link from a certification template. The actor
         must be an owner or admin of the event.
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Certification template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body CertTemplateProgramRequest
       x-problems: [insufficient-role, not-found]
       responses:
@@ -163,13 +125,7 @@ paths:
       description: |
         Lists the program links of a certification template. Public.
       security: []
-      parameters:
-        - name: template_id
-          in: path
-          required: true
-          description: Certification template ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: []
       responses:
         200: !list CertificationTemplateProgram
@@ -203,13 +159,7 @@ paths:
       description: |
         Fetches a single certification (emitted certificate). The actor
         must be the certificate holder or an event member.
-      parameters:
-        - name: cert_id
-          in: path
-          required: true
-          description: Certification ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Certification
@@ -222,8 +172,7 @@ paths:
       description: |
         Lists the certifications emitted for the edition. The actor must
         be an owner, admin, or staff of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list Certification
@@ -248,13 +197,7 @@ paths:
       description: |
         Invalidates an emitted certification with a reason. The actor
         must be an owner or admin of the event.
-      parameters:
-        - name: cert_id
-          in: path
-          required: true
-          description: Certification ID.
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       requestBody: !body InvalidCertReason
       x-problems: [insufficient-role, not-found]
       responses:
@@ -269,8 +212,7 @@ paths:
         Lists the certification emission errors recorded for the
         edition (attendees whose certificates failed to emit). The actor
         must be an owner or admin of the event.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !list CertEmissionError

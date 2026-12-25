@@ -99,8 +99,9 @@ func (o *Operations) ScheduleProjectLegalDraft(ctx context.Context, caller *mode
 	if err != nil || !day.After(time.Now()) {
 		return nil, errs.ErrInvalidLegalPublishDay
 	}
+	event := audit.Event{Action: models.AuditLegalDraftScheduled, ProjectID: &in.ProjectID, After: audit.Fields{"kind": in.Kind}}
 	var scheduled *models.LegalDraft
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		now, err := o.lockVersions(ctx, in.Kind, &in.ProjectID)
 		if err != nil {
 			return err
@@ -119,7 +120,8 @@ func (o *Operations) ScheduleProjectLegalDraft(ctx context.Context, caller *mode
 		if err != nil {
 			return err
 		}
-		return o.Audit.Record(ctx, draftEvent(models.AuditLegalDraftScheduled, scheduled))
+		event = draftEvent(models.AuditLegalDraftScheduled, scheduled)
+		return nil
 	})
 	if err != nil {
 		return nil, err

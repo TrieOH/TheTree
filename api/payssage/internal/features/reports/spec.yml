@@ -12,7 +12,7 @@ paths:
         got and when the provider releases it. It works on a deleted wallet
         until it is erased. For the owner, admins and finance.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
         - $ref: '../../../api-spec.yml#/components/parameters/Since'
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
@@ -42,7 +42,7 @@ paths:
         holds, and how many payments were refunded or disputed. The dates are
         when the payments were made. For the owner, admins and finance.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
         - $ref: '../../../api-spec.yml#/components/parameters/Since'
         - $ref: '../../../api-spec.yml#/components/parameters/Until'
@@ -63,7 +63,7 @@ paths:
       summary: Download what each seller was paid
       description: The same report, as a CSV file.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - !path
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
         - $ref: '../../../api-spec.yml#/components/parameters/Since'
         - $ref: '../../../api-spec.yml#/components/parameters/Until'

@@ -10,8 +10,7 @@ paths:
       description: |
         The client's own provider apps, and which one is on. The actor must
         own the wallet or be an admin of its organization.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         200: !list Collector
@@ -27,8 +26,7 @@ paths:
 
         Copy `redirect_url` and `webhook_url` from the answer into the app,
         on the provider's site. The wallet's first collector is turned on.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       requestBody: !body CreateCollectorRequest
       x-problems: [insufficient-role, not-found, unsupported-provider, collector-credentials, collector-exists, collector-enabled, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode, wallet-deleted]
       responses:
@@ -43,8 +41,7 @@ paths:
         Changes only what the request carries. New secrets are checked at
         the provider first. Its sellers stay connected, because the app is
         the same. For another app, add another collector.
-      parameters:
-        - $ref: '#/components/parameters/CollectorID'
+      parameters: !path
       requestBody: !body UpdateCollectorRequest
       x-problems: [not-found, unsupported-provider, collector-credentials, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode]
       responses:
@@ -59,8 +56,7 @@ paths:
         Sellers belong to the app they connected through. This lists the
         ones that would have to connect again, and counts the open payments,
         which would still finish through the collector they started with.
-      parameters:
-        - $ref: '#/components/parameters/CollectorID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json CollectorSwitch
@@ -72,22 +68,12 @@ paths:
         New payments go through it, and the wallet's other collectors are
         turned off. Payments already made finish, and are refunded, through
         the collector they started with.
-      parameters:
-        - $ref: '#/components/parameters/CollectorID'
+      parameters: !path
       x-problems: [not-found, collector-enabled]
       responses:
         200: !json Collector
 
 components:
-  parameters:
-    CollectorID:
-      name: collector_id
-      in: path
-      required: true
-      description: Collector ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     Collector: { x-go-type: models.Collector }
     CollectorSwitch: { x-go-type: models.CollectorSwitch }

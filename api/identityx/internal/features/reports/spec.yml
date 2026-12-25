@@ -83,8 +83,7 @@ paths:
       description: For platform admins.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportID'
+      parameters: !path
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Report
@@ -98,23 +97,13 @@ paths:
         was when it's left out. To act on the project, warn or ban it.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/ReportID'
+      parameters: !path
       requestBody: !body HandleReportRequest
       x-problems: [insufficient-role, not-found]
       responses:
         200: !json Report
 
 components:
-  parameters:
-    ReportID:
-      name: report_id
-      in: path
-      required: true
-      description: Report ID.
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     ReportReason: { x-go-type: models.ReportReason }
     ReportStatus: { x-go-type: models.ReportStatus }

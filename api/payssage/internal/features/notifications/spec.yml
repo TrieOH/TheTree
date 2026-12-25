@@ -38,12 +38,7 @@ paths:
       tags: [notifications]
       operationId: readNotification
       summary: Mark a notification as read
-      parameters:
-        - name: notification_id
-          in: path
-          required: true
-          schema:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         204: !empty

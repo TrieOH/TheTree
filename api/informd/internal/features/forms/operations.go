@@ -109,9 +109,8 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 		return nil, err
 	}
 
-	var created *models.Form
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		created, err = o.DB.CreateForm(ctx, sqlc.CreateFormParams{
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Form, error) {
+		created, err := o.DB.CreateForm(ctx, sqlc.CreateFormParams{
 			NamespaceID: form.NamespaceID,
 			CreatedBy:   form.CreatedBy,
 			OwnerID:     form.OwnerID,
@@ -119,10 +118,10 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 			Status:      form.Status,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 
-		return o.DB.AddFormMember(ctx, sqlc.AddFormMemberParams{
+		return created, o.DB.AddFormMember(ctx, sqlc.AddFormMemberParams{
 			UserID:  caller.Sub.ID,
 			FormID:  created.ID,
 			Role:    models.FormMemberRoleOwner,
@@ -130,11 +129,6 @@ func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title
 			AddedBy: caller.Sub.ID,
 		})
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	return created, nil
 }
 
 // createNamespaceForm creates a draft form inside a namespace. The

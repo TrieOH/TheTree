@@ -62,7 +62,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
-        - $ref: '../organizations/spec.yml#/components/parameters/OrganizationID'
+        - !path
         - $ref: '#/components/parameters/AuditActionFilter'
         - $ref: '#/components/parameters/AuditActorFilter'
         - $ref: '#/components/parameters/AuditTargetFilter'
@@ -85,7 +85,7 @@ paths:
         IdentityX's admins do to the project, like a ban, shows as done by the
         system. The caller must be an admin or owner of the project.
       parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+        - !path
         - $ref: '#/components/parameters/AuditActionFilter'
         - $ref: '#/components/parameters/AuditActorFilter'
         - $ref: '#/components/parameters/AuditTargetFilter'

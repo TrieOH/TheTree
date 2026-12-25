@@ -261,20 +261,19 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 		return nil, err
 	}
 
-	var created *models.Invitation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	created, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Invitation, error) {
 		// An expired one nobody swept yet would still count as pending.
 		stale, err := o.DB.ExpireStaleInvitations(ctx, sqlc.ExpireStaleInvitationsParams{OrganizationID: t.organizationID, ProjectID: t.projectID, Email: email})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, id := range stale {
 			err = o.resolveNotifications(ctx, t.kind, id, models.InvitationStatusExpired)
 			if err != nil {
-				return err
+				return nil, err
 			}
 		}
-		created, err = o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
+		created, err := o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
 			TargetKind:     t.kind,
 			OrganizationID: t.organizationID,
 			ProjectID:      t.projectID,
@@ -285,9 +284,9 @@ func (o *Operations) invite(ctx context.Context, caller *models.Identity, t targ
 			ExpiresAt:      o.now().Add(InvitationTTL),
 		})
 		if err != nil || invitee == nil {
-			return err
+			return created, err
 		}
-		return o.notifyInvitee(ctx, invitee.ID, invitationNotificationPayload{
+		return created, o.notifyInvitee(ctx, invitee.ID, invitationNotificationPayload{
 			InvitationID: created.ID,
 			TargetKind:   t.kind,
 			TargetID:     t.id,
@@ -583,16 +582,14 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 		return nil, err
 	}
 
-	var answered *models.Invitation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		answered, err = write(ctx)
+	return o.DB.InTx(ctx, func(ctx context.Context) (*models.Invitation, error) {
+		answered, err := write(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		err = o.resolveNotifications(ctx, inv.TargetKind, inv.ID, answered.Status)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		_, err = o.DB.CreateNotification(ctx, sqlc.CreateNotificationParams{
 			ActorID:     inv.InvitedBy,
@@ -601,12 +598,8 @@ func (o *Operations) respond(ctx context.Context, caller *models.Identity, inv *
 			Payload:     payload,
 			ReferenceID: &inv.ID,
 		})
-		return err
+		return answered, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return answered, nil
 }
 
 // checkInvitee refuses anybody but the invitation's invitee, with a verified

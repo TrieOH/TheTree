@@ -43,8 +43,7 @@ paths:
         Fetches the JSON Schema used to validate actor profiles within
         the project. Public read.
       security: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       x-problems: [not-found]
       responses:
         200: !json ProjectProfileSchema
@@ -59,8 +58,7 @@ paths:
         project. Requires a platform-level client.
       security:
         - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      parameters: !path
       requestBody: !body UpsertProfileSchemaRequest
       x-problems: [insufficient-role, not-found, profile-schema-version-exists, project-profile-schema-exists]
       responses:

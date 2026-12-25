@@ -31,22 +31,17 @@ func New(d Deps) *Operations { return &Operations{Deps: d} }
 func (o *Operations) CreateOrganization(ctx context.Context, caller *idx.Identity, in models.CreateOrganizationInput) (*models.Organization, error) {
 	event := audit.Event{Action: models.AuditOrganizationCreated, After: audit.Fields{"name": in.Name}}
 	var created *models.Organization
-	err := o.DB.WithTx(ctx, func(ctx context.Context) (err error) {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) (err error) {
 		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{OwnerID: caller.Sub.ID, Name: in.Name, Slug: string(in.Slug)})
 		if err != nil {
 			return err
 		}
 		event.Target, event.OrganizationID = &created.ID, &created.ID
 
-		err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+		return o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
 			MemberID: caller.Sub.ID, OrganizationID: created.ID, Role: models.OrganizationRoleOwner,
 		})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	if err != nil {
 		return nil, err
 	}
@@ -169,19 +164,13 @@ func (o *Operations) otherMember(ctx context.Context, organizationID, memberID u
 // removeMember also takes back the invitations they sent.
 func (o *Operations) removeMember(ctx context.Context, organizationID, memberID uuid.UUID) error {
 	event := audit.Event{Action: models.AuditMemberRemoved, OrganizationID: &organizationID, Target: &memberID}
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.RevokeInvitationsBy(ctx, sqlc.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 		if err != nil {
 			return err
 		}
-		err = o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{MemberID: memberID, OrganizationID: organizationID})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{MemberID: memberID, OrganizationID: organizationID})
 	})
-	o.Audit.FailedIf(ctx, err, event)
-	return err
 }
 
 func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organizationID, memberID uuid.UUID, role models.OrganizationRole) (*models.OrganizationMember, error) {
@@ -194,7 +183,7 @@ func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organization
 		Before: audit.Fields{"role": before.Role}, After: audit.Fields{"role": role},
 	}
 	var member *models.OrganizationMember
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err = o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		if role != models.OrganizationRoleAdmin {
 			err := o.DB.RevokeInvitationsBy(ctx, sqlc.RevokeInvitationsByParams{OrganizationID: organizationID, InvitedBy: memberID})
 			if err != nil {
@@ -202,12 +191,8 @@ func (o *Operations) SetOrganizationMemberRole(ctx context.Context, organization
 			}
 		}
 		member, err = o.DB.SetOrganizationMemberRole(ctx, sqlc.SetOrganizationMemberRoleParams{MemberID: memberID, OrganizationID: organizationID, Role: role})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return err
 	})
-	o.Audit.FailedIf(ctx, err, event)
 	return member, err
 }
 

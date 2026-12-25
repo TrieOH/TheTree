@@ -11,8 +11,7 @@ paths:
         Offers the ownership of the organization, with its wallets. Nothing
         moves until the member accepts, within 7 days. The old owner stays
         as an admin. Only the owner can offer it.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      parameters: !path
       requestBody:
         required: true
         content:
@@ -42,8 +41,7 @@ paths:
         webhooks and keys. The keys keep working, so nothing stops, but
         whoever knew them still does. The new owners are told to replace
         them.
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      parameters: !path
       requestBody:
         required: true
         content:
@@ -75,8 +73,7 @@ paths:
       tags: [transfers]
       operationId: acceptTransfer
       summary: Accept what you were offered
-      parameters:
-        - $ref: '#/components/parameters/TransferID'
+      parameters: !path
       x-problems: [not-found, personal-wallet-taken, transfer-pending, not-org-member, org-wallet-name-taken]
       responses:
         204: !empty
@@ -86,21 +83,12 @@ paths:
       tags: [transfers]
       operationId: endTransfer
       summary: Decline an offer, or take yours back
-      parameters:
-        - $ref: '#/components/parameters/TransferID'
+      parameters: !path
       x-problems: [not-found, transfer-pending]
       responses:
         204: !empty
 
 components:
-  parameters:
-    TransferID:
-      name: transfer_id
-      in: path
-      required: true
-      schema:
-        $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
   schemas:
     Transfer: { x-go-type: models.Transfer }
 

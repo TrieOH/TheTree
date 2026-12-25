@@ -61,7 +61,7 @@ func (o *Operations) preview(ctx context.Context, actorID uuid.UUID) (*models.Cl
 func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) error {
 	me := caller.Sub.ID
 	event := audit.Event{Action: models.AuditAccountClosed, Target: &me}
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
+	err := o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
 		err := o.DB.LockOwnWallets(ctx, me)
 		if err != nil {
 			return err
@@ -80,14 +80,9 @@ func (o *Operations) CloseAccount(ctx context.Context, caller *idx.Identity) err
 		if len(reasons) > 0 {
 			return &errs.AccountInUseError{Reasons: strings.Join(reasons, "; ")}
 		}
-		err = o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: me, ClosedAt: time.Now()})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, event)
+		return o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: me, ClosedAt: time.Now()})
 	})
 	if err != nil {
-		o.Audit.FailedIf(ctx, err, event)
 		return err
 	}
 	// The browser may leave now, but both sides have to end up the same.
@@ -122,12 +117,9 @@ func (o *Operations) deactivate(ctx context.Context, session string) error {
 }
 
 func (o *Operations) reopen(ctx context.Context, actorID uuid.UUID) error {
-	return o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.ReopenAccount(ctx, actorID)
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{Action: models.AuditAccountReopened, Target: &actorID})
+	event := audit.Event{Action: models.AuditAccountReopened, Target: &actorID}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.ReopenAccount(ctx, actorID)
 	})
 }
 
@@ -198,11 +190,8 @@ func (o *Operations) gone(ctx context.Context, actorID uuid.UUID, at time.Time) 
 		// Its other members still use it, so a person has to look at it.
 		alerts.Raise(ctx, alerts.OwnerGone, slog.String("organization_id", org.ID.String()))
 	}
-	return o.DB.WithTx(ctx, func(ctx context.Context) error {
-		err := o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at})
-		if err != nil {
-			return err
-		}
-		return o.Audit.Record(ctx, audit.Event{Action: models.AuditAccountClosed, Target: &actorID})
+	event := audit.Event{Action: models.AuditAccountClosed, Target: &actorID}
+	return o.Audit.Change(ctx, o.DB, &event, func(ctx context.Context) error {
+		return o.DB.CloseAccount(ctx, sqlc.CloseAccountParams{ActorID: actorID, ClosedAt: at})
 	})
 }

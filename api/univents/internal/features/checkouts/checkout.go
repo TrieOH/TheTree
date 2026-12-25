@@ -143,17 +143,15 @@ func (o *Operations) enqueueExpiry(ctx context.Context, purchase *models.Purchas
 // revert best-effort cancels a pending purchase when intent creation fails,
 // freeing its stock.
 func (o *Operations) revert(ctx context.Context, res *reservation) {
-	var cancelled *models.Purchase
-	err := o.DB.WithTx(ctx, func(ctx context.Context) error {
-		var err error
-		cancelled, err = o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
+	cancelled, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.Purchase, error) {
+		cancelled, err := o.DB.UpdatePurchaseStatusIf(ctx, sqlc.UpdatePurchaseStatusIfParams{
 			ID: res.purchase.ID, FromStatus: models.PurchaseStatusPending, ToStatus: models.PurchaseStatusCancelled,
 		})
 		if err != nil || cancelled == nil {
-			return err
+			return cancelled, err
 		}
 		_, err = purchasing.Move(ctx, o.DB, res.items, models.RegistrationStatusCancelled, models.ProductPurchaseStatusCancelled)
-		return err
+		return cancelled, err
 	})
 	if err != nil {
 		telemetry.Log().ErrorContext(ctx, "checkout: revert failed after intent creation error",

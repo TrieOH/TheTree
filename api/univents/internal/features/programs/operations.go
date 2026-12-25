@@ -197,11 +197,10 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 		return nil, errs.ErrRegisterForCheckpoint
 	}
 
-	var part *models.ProgramParticipation
-	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	part, err := o.DB.InTx(ctx, func(ctx context.Context) (*models.ProgramParticipation, error) {
 		occ, err := o.DB.GetProgramOccurrenceByIDForUpdate(ctx, occurrenceID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		registered, err := o.DB.GetActiveProgramParticipationByOccurrenceAndRegistration(ctx, sqlc.GetActiveProgramParticipationByOccurrenceAndRegistrationParams{
@@ -209,27 +208,26 @@ func (o *Operations) RegisterOccurrence(ctx context.Context, caller *idx.Identit
 			RegistrationID: reg.ID,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if registered != nil {
-			return errs.ErrAlreadyRegistered
+			return nil, errs.ErrAlreadyRegistered
 		}
 
 		count, err := o.DB.CountActiveProgramParticipationsByOccurrence(ctx, occurrenceID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if occ.MaxCapacity != nil && count >= int64(*occ.MaxCapacity) {
-			return errs.ErrOccurrenceFull
+			return nil, errs.ErrOccurrenceFull
 		}
 
-		part, err = o.DB.CreateProgramParticipation(ctx, sqlc.CreateProgramParticipationParams{
+		return o.DB.CreateProgramParticipation(ctx, sqlc.CreateProgramParticipationParams{
 			EditionID:      occ.EditionID,
 			OccurrenceID:   occurrenceID,
 			RegistrationID: reg.ID,
 			Status:         models.ProgramParticipationStatusRegistered,
 		})
-		return err
 	})
 	if err != nil {
 		return nil, err
