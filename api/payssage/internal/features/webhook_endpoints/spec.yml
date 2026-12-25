@@ -164,9 +164,6 @@ components:
 
     WebhookURLNotAllowed:
       x-problem:
-        slug: webhook-url-not-allowed
         status: 400
-        title: Webhook URL Not Allowed
         description: "Webhook URL not allowed."
-        error: ErrWebhookURLNotAllowed
         detail: "the webhook url must use https and point to a public host, not localhost or a private, loopback or link-local address"

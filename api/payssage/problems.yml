@@ -5,29 +5,20 @@ components:
   schemas:
     NoPaymentAtProvider:
       x-problem:
-        slug: no-payment-at-provider
         status: 409
-        title: No Payment At Provider
         description: "The provider has no payment for this intent."
-        error: ErrNoPaymentAtProvider
         detail: "the payment provider has no payment for this intent, so nothing was charged"
     ProviderRequestFailed:
       x-problem:
-        slug: provider-request-failed
         status: 502
-        title: Provider Request Failed
         description: "Payment provider request failed."
         # ErrProviderRequestFailed is a provider call that never got an answer
         # (network, timeout); the transport error is wrapped for the logs.
-        error: ErrProviderRequestFailed
         detail: "the payment provider didn't answer (a network error or a timeout), so nothing changed on its side; retry in a moment"
     UnsupportedProvider:
       x-problem:
-        slug: unsupported-provider
         status: 400
-        title: Unsupported Provider
         description: "Payssage has no payment provider by this name."
-        error: UnsupportedProviderError
         detail: 'unsupported provider {provider}'
       type: object
       required: [provider]
@@ -35,9 +26,7 @@ components:
         provider: { type: string, description: "The provider's name." }
     ProviderUnauthorized:
       x-problem:
-        slug: provider-unauthorized
         status: 401
-        title: Provider Unauthorized
         description: "The payment provider refused Payssage's credentials."
       type: object
       required: [provider, reason]
@@ -46,9 +35,7 @@ components:
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
     ProviderNotFound:
       x-problem:
-        slug: provider-not-found
         status: 404
-        title: Provider Not Found
         description: "The payment provider does not know the resource."
       type: object
       required: [provider, reason]
@@ -57,9 +44,7 @@ components:
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
     ProviderConflict:
       x-problem:
-        slug: provider-conflict
         status: 409
-        title: Provider Conflict
         description: "The payment provider answered with a conflict."
       type: object
       required: [provider, reason]
@@ -68,9 +53,7 @@ components:
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
     ProviderRateLimited:
       x-problem:
-        slug: provider-rate-limited
         status: 429
-        title: Provider Rate Limited
         description: "The payment provider is rate limiting Payssage; retry later."
       type: object
       required: [provider, reason]
@@ -79,9 +62,7 @@ components:
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
     ProviderUnavailable:
       x-problem:
-        slug: provider-unavailable
         status: 502
-        title: Provider Unavailable
         description: "The payment provider failed on its side."
       type: object
       required: [provider, reason]
@@ -90,9 +71,7 @@ components:
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
     ProviderRejected:
       x-problem:
-        slug: provider-rejected
         status: 400
-        title: Provider Rejected
         description: "The payment provider rejected the request."
       type: object
       required: [provider, reason]
@@ -101,47 +80,32 @@ components:
         reason: { type: string, description: "Payssage's reading of the provider's cause, or empty." }
     DisputeExists:
       x-problem:
-        slug: dispute-exists
         status: 409
-        title: Dispute Exists
         description: "This dispute was already recorded."
-        error: ErrDisputeExists
         constraints: [uniq_disputes_provider_id]
         detail: "this dispute was already recorded for the payment"
     NotificationExists:
       x-problem:
-        slug: notification-exists
         status: 409
-        title: Notification Exists
         description: "This person was told already."
-        error: ErrNotificationExists
         constraints: [uniq_notifications_occasion]
         detail: "this person was already told about this"
     RefundInProgress:
       x-problem:
-        slug: refund-in-progress
         status: 409
-        title: Refund In Progress
         description: "Another refund of this payment hasn't finished."
-        error: ErrRefundInProgress
         constraints: [uniq_refunds_pending]
         detail: "another refund of this payment hasn't finished yet; wait for its event, then try again"
     RefundKeyReused:
       x-problem:
-        slug: refund-key-reused
         status: 409
-        title: Refund Key Reused
         description: "The idempotency key belongs to another refund of this payment."
-        error: ErrRefundKeyReused
         constraints: [uniq_refunds_idempotency_key]
         detail: "this idempotency_key was already used for a refund of another amount; use a new key for a new refund"
     RefundTooMuch:
       x-problem:
-        slug: refund-too-much
         status: 409
-        title: Refund Too Much
         description: "The refund is more than what is left of the payment."
-        error: RefundTooMuchError
         detail: 'only {left_cents} cents of this payment are left to refund'
       type: object
       required: [left_cents]
@@ -149,11 +113,8 @@ components:
         left_cents: { type: integer, format: int64, description: "What can still be refunded." }
     RefundItem:
       x-problem:
-        slug: refund-item
         status: 409
-        title: Refund Item
         description: "The payment doesn't have that many of the item left to refund."
-        error: RefundItemError
         detail: 'item {item_id} is not in this payment, or has fewer left to refund than asked'
       type: object
       required: [item_id]
@@ -161,27 +122,18 @@ components:
         item_id: { type: string, format: uuid, description: "The item, by the ID Payssage gave it." }
     NoTransactionToRefund:
       x-problem:
-        slug: no-transaction-to-refund
         status: 409
-        title: No Transaction To Refund
         description: "Intent has no mercadopago transaction to refund."
-        error: ErrNoTransactionToRefund
         detail: "this intent never reached the payment provider, so there is no payment to refund"
     NoTransactionToCancel:
       x-problem:
-        slug: no-transaction-to-cancel
         status: 409
-        title: No Transaction To Cancel
         description: "Intent has no mercadopago transaction to cancel."
-        error: ErrNoTransactionToCancel
         detail: "this intent never reached the payment provider, so there is no payment to cancel"
     IntentStatus:
       x-problem:
-        slug: intent-status
         status: 400
-        title: Intent Status
         description: "The intent's status does not allow the action."
-        error: IntentStatusError
         detail: 'intent cannot be {action} from status "{intent_status}"'
       type: object
       required: [action, intent_status]
@@ -190,7 +142,6 @@ components:
         intent_status: { type: string, description: "The intent's current status." }
     SellerRevokedCheckout:
       x-problem:
-        slug: seller-revoked-checkout
         status: 403
         title: Seller Revoked
         description: "The seller revoked Payssage's access, so it cannot be charged."
@@ -200,9 +151,7 @@ components:
         seller_id: { type: string, format: uuid, description: "The seller." }
     SellerRevoked:
       x-problem:
-        slug: seller-revoked
         status: 409
-        title: Seller Revoked
         description: "The seller revoked Payssage's access, so the payment cannot be refunded or cancelled here; it needs manual handling at the provider."
       type: object
       required: [seller_id]
@@ -210,43 +159,28 @@ components:
         seller_id: { type: string, format: uuid, description: "The seller." }
     CollectorNeeded:
       x-problem:
-        slug: collector-needed
         status: 409
-        title: Collector Needed
         description: "The wallet has no collector, and there is no shared app to use."
-        error: ErrCollectorNeeded
         detail: "this wallet has no provider app to sell through; add a collector to it first"
     FeeNeedsCollector:
       x-problem:
-        slug: fee-needs-collector
         status: 409
-        title: Fee Needs Collector
         description: "A wallet without its own collector can't have a fee."
-        error: ErrFeeNeedsCollector
         detail: "the provider pays the fee to the owner of the app, so this wallet needs its own collector first; without one it can sell with its fee at 0"
     DonationsOff:
       x-problem:
-        slug: donations-off
         status: 409
-        title: Donations Off
         description: "The wallet doesn't take donations."
-        error: ErrDonationsOff
         detail: "this wallet doesn't take donations; an owner or admin can turn them on in its settings"
     SandboxKeysNeeded:
       x-problem:
-        slug: sandbox-keys-needed
         status: 409
-        title: Sandbox Keys Needed
         description: "The wallet is in sandbox, and its collector has no test keys."
-        error: ErrSandboxKeysNeeded
         detail: "this wallet is in sandbox, but its collector has no keys for the provider's test mode; add them to the collector"
     SellerNotConnected:
       x-problem:
-        slug: seller-not-connected
         status: 409
-        title: Seller Not Connected
         description: "The seller has no connection to the app the wallet uses, on the side it is on: real, or sandbox."
-        error: SellerNotConnectedError
         detail: 'seller {seller_id} has no connection for a wallet with sandbox = {sandbox}; connect it first, with its seller_id'
       type: object
       required: [seller_id, sandbox]
@@ -255,11 +189,8 @@ components:
         sandbox: { type: boolean, description: "The side the wallet is on." }
     SellerPaused:
       x-problem:
-        slug: seller-paused
         status: 409
-        title: Seller Paused
         description: "Someone paused the seller's new payments."
-        error: SellerPausedError
         detail: 'seller {seller_id} is paused and takes no new payments; an owner or admin of the wallet can resume it'
       type: object
       required: [seller_id]
@@ -267,11 +198,8 @@ components:
         seller_id: { type: string, format: uuid, description: "The seller." }
     SellerReconnectRequired:
       x-problem:
-        slug: seller-reconnect-required
         status: 409
-        title: Seller Reconnect Required
         description: "The seller's provider access expired and could not be renewed, so the seller must connect again."
-        error: SellerReconnectRequiredError
         detail: 'seller {seller_id} mercadopago access expired and could not be renewed; the seller must connect again'
       type: object
       required: [seller_id]
@@ -279,11 +207,8 @@ components:
         seller_id: { type: string, format: uuid, description: "The seller." }
     SellerProviderMismatch:
       x-problem:
-        slug: seller-provider-mismatch
         status: 409
-        title: Seller Provider Mismatch
         description: "The seller is connected through another payment provider."
-        error: SellerProviderMismatchError
         detail: 'seller {seller_id} is not a mercadopago seller (got "{provider}")'
       type: object
       required: [seller_id, provider]
@@ -293,43 +218,28 @@ components:
 
     WebhookPayloadInvalid:
       x-problem:
-        slug: webhook-payload-invalid
         status: 400
-        title: Webhook Payload Invalid
         description: "Mercadopago webhook: invalid payload."
-        error: ErrWebhookPayloadInvalid
         detail: "the MercadoPago webhook's body isn't the JSON MercadoPago sends, so it was ignored"
     WebhookMissingDataID:
       x-problem:
-        slug: webhook-missing-data-id
         status: 400
-        title: Webhook Missing Data ID
         description: "Mercadopago webhook: missing data.id."
-        error: ErrWebhookMissingDataID
         detail: "the MercadoPago webhook has no data.id, so Payssage can't tell which payment it is about"
     WebhookSignatureMissing:
       x-problem:
-        slug: webhook-signature-missing
         status: 401
-        title: Webhook Signature Missing
         description: "Mercadopago webhook: missing ts or v1 in x-signature header."
-        error: ErrWebhookSignatureMissing
         detail: "the MercadoPago webhook's x-signature header lacks its ts or v1 part, so it can't be verified and was rejected"
     WebhookSignatureMismatch:
       x-problem:
-        slug: webhook-signature-mismatch
         status: 401
-        title: Webhook Signature Mismatch
         description: "Mercadopago webhook: signature mismatch."
-        error: ErrWebhookSignatureMismatch
         detail: "the MercadoPago webhook's signature doesn't match its content and Payssage's secret, so it was rejected as forged or altered"
     UnhandledWebhookEvent:
       x-problem:
-        slug: unhandled-webhook-event
         status: 404
-        title: Unhandled Webhook Event
         description: "Payssage does not handle this webhook event type."
-        error: UnhandledWebhookEventError
         detail: 'mercadopago webhook: unhandled event type "{event_type}"'
       type: object
       required: [event_type]
@@ -337,11 +247,8 @@ components:
         event_type: { type: string, description: "The event type." }
     WebhookIntentNotFound:
       x-problem:
-        slug: webhook-intent-not-found
         status: 404
-        title: Webhook Intent Not Found
         description: "No intent was created for the webhook's payment."
-        error: WebhookIntentNotFoundError
         detail: 'mercadopago webhook: no intent found for payment {payment_id}'
       type: object
       required: [payment_id]
@@ -349,11 +256,8 @@ components:
         payment_id: { type: string, description: "The provider's payment." }
     WebhookSellerTokenMissing:
       x-problem:
-        slug: webhook-seller-token-missing
         status: 409
-        title: Webhook Seller Token Missing
         description: "The intent's seller has no provider access token, so the webhook cannot be resolved."
-        error: WebhookSellerTokenMissingError
         detail: 'seller {seller_id} has no mercadopago access token; cannot resolve webhook for intent {intent_id}'
       type: object
       required: [seller_id, intent_id]
@@ -366,56 +270,38 @@ components:
     # constraints
     OrgWalletNameTaken:
       x-problem:
-        slug: org-wallet-name-taken
         status: 409
-        title: Org Wallet Name Taken
         description: "A wallet with this name already exists in this organization."
-        error: ErrOrgWalletNameTaken
         constraints: [uniq_wallets_org_name]
         detail: "this organization already has a wallet with this name; choose a different name"
     PersonalWalletTaken:
       x-problem:
-        slug: personal-wallet-taken
         status: 409
-        title: Personal Wallet Taken
         description: "A wallet with this name already exists."
-        error: ErrPersonalWalletTaken
         constraints: [uniq_wallets_personal_name]
         detail: "you already have a personal wallet with this name; choose a different name"
     DeliveryExists:
       x-problem:
-        slug: delivery-exists
         status: 409
-        title: Delivery Exists
         description: "A delivery for this event and endpoint already exists."
-        error: ErrDeliveryExists
         constraints: [uniq_webhook_deliveries_event_endpoint]
         detail: "this event was already queued for delivery to this endpoint; it is delivered once"
     WebhookEventExists:
       x-problem:
-        slug: webhook-event-exists
         status: 409
-        title: Webhook Event Exists
         description: "A webhook event for this external id and type already exists for this provider."
-        error: ErrWebhookEventExists
         constraints: [uniq_webhook_events_external_id_type]
         detail: "this provider event was already received, so the duplicate was ignored"
     OrgSlugTaken:
       x-problem:
-        slug: org-slug-taken
         status: 409
-        title: Org Slug Taken
         description: "An organization with this slug already exists."
-        error: ErrOrgSlugTaken
         constraints: [uniq_organizations_slug]
         detail: "another organization already uses this slug, and slugs are unique; choose a different slug"
     SellerConnected:
       x-problem:
-        slug: seller-connected
         status: 409
-        title: Seller Connected
         description: "This seller is already connected to this wallet."
-        error: ErrSellerConnected
         constraints: [uniq_sellers_active, uniq_seller_connections_app]
         detail: "this provider account is already connected to the wallet as a seller; use the existing seller"
 

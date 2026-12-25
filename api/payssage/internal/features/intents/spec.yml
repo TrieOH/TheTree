@@ -544,66 +544,45 @@ components:
 
     InvalidProviderData:
       x-problem:
-        slug: invalid-provider-data
         status: 400
-        title: Invalid Provider Data
         description: "Invalid provider_data."
-        error: ErrInvalidProviderData
         detail: "provider_data couldn't be read as JSON; send it as a JSON object with the provider's fields"
 
     InvalidMetadata:
       x-problem:
-        slug: invalid-metadata
         status: 400
-        title: Invalid Metadata
         description: "Invalid metadata."
-        error: ErrInvalidMetadata
         detail: "metadata couldn't be read; send it as a flat JSON object"
 
     TestModeOnly:
       x-problem:
-        slug: test-mode-only
         status: 503
-        title: Test Mode Only
         description: "Test mode only."
-        error: ErrTestModeOnly
         detail: "this operation exists only for testing, and this Payssage isn't running in test mode"
 
     # providers and intents
     ProviderNotImplemented:
       x-problem:
-        slug: provider-not-implemented
         status: 400
-        title: Provider Not Implemented
         description: "Provider not implemented."
-        error: ErrProviderNotImplemented
         detail: "this payment provider is known to Payssage, but payments through it aren't supported yet; use a seller on a supported provider"
 
     SellerNotInWallet:
       x-problem:
-        slug: seller-not-in-wallet
         status: 400
-        title: Seller Not In Wallet
         description: "Seller does not belong to wallet."
-        error: ErrSellerNotInWallet
         detail: "that seller isn't connected to this wallet; use one of the wallet's sellers, or connect this one to it first"
 
     DeadlineInThePast:
       x-problem:
-        slug: deadline-in-the-past
         status: 400
-        title: Deadline In The Past
         description: "The payment's deadline has already passed."
-        error: ErrDeadlineInThePast
         detail: "expires_at has already passed; send a time in the future"
 
     MethodNotAvailable:
       x-problem:
-        slug: method-not-available
         status: 409
-        title: Method Not Available
         description: "The seller's account can't be paid this way."
-        error: MethodNotAvailableError
         detail: "seller {seller_id} can't be paid by {method}; their methods field says what they take"
       type: object
       required: [seller_id, method]
@@ -613,29 +592,20 @@ components:
 
     NoInstallments:
       x-problem:
-        slug: no-installments
         status: 400
-        title: No Installments
         description: "The provider doesn't take installments."
-        error: ErrNoInstallments
         detail: "this wallet's provider doesn't take installments; charge the card at once"
 
     TooManyCards:
       x-problem:
-        slug: too-many-cards
         status: 429
-        title: Too Many Cards
         description: "Too many cards were refused for this order or this buyer in the last day."
-        error: ErrTooManyCards
         detail: "too many cards were refused for this order or buyer today; offer Pix, or try a card again tomorrow"
 
     ExternalIDInUse:
       x-problem:
-        slug: external-id-in-use
         status: 409
-        title: External ID In Use
         description: "The wallet has an intent with this external_id, for another seller, amount or currency."
-        error: ExternalIDInUseError
         detail: 'intent {intent_id} already uses this external_id with another seller, amount or currency; send a new external_id'
       type: object
       required: [intent_id]

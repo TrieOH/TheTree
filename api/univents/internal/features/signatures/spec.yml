@@ -301,56 +301,38 @@ components:
     # signatures
     InvalidSignatureToken:
       x-problem:
-        slug: invalid-signature-token
         status: 403
-        title: Invalid Signature Token
         description: "Invalid or expired token."
-        error: ErrInvalidSignatureToken
         detail: "this signing link is invalid or has expired; ask the organizer for a new link"
 
     SignatureRequestNotPending:
       x-problem:
-        slug: signature-request-not-pending
         status: 409
-        title: Signature Request Not Pending
         description: "Signature request is no longer pending."
-        error: ErrSignatureRequestNotPending
         detail: "this signature request was already signed or cancelled"
 
     TokenRequestEditionMismatch:
       x-problem:
-        slug: token-request-edition-mismatch
         status: 403
-        title: Token Request Edition Mismatch
         description: "Token does not match request edition."
-        error: ErrTokenRequestEditionMismatch
         detail: "this signing link is for another edition's signature request"
 
     TokenSignatureEditionMismatch:
       x-problem:
-        slug: token-signature-edition-mismatch
         status: 403
-        title: Token Signature Edition Mismatch
         description: "Token does not match signature edition."
-        error: ErrTokenSignatureEditionMismatch
         detail: "this signing link is for another edition's signature"
 
     SignatureRequestHandled:
       x-problem:
-        slug: signature-request-handled
         status: 404
-        title: Signature Request Handled
         description: "Signature request not found or already handled."
-        error: ErrSignatureRequestHandled
         detail: "there is no pending signature request with this id: it doesn't exist, or it was already signed or cancelled"
 
     SignatureRequestCompleted:
       x-problem:
-        slug: signature-request-completed
         status: 404
-        title: Signature Request Completed
         description: "Signature request not found or already completed."
-        error: ErrSignatureRequestCompleted
         detail: "there is no open signature request with this id: it doesn't exist, or it was already completed"
     CancelSignatureRequestBody:
       type: object

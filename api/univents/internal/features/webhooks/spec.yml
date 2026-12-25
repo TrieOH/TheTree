@@ -98,18 +98,12 @@ components:
     # request shapes
     InvalidRequest:
       x-problem:
-        slug: invalid-request
         status: 400
-        title: Invalid Request
         description: "Invalid request."
-        error: ErrInvalidRequest
         detail: "the webhook's raw body wasn't captured, so its signature can't be checked; send the webhook to this endpoint directly, unmodified"
 
     InvalidPayssageWebhookSignature:
       x-problem:
-        slug: invalid-payssage-webhook-signature
         status: 400
-        title: Invalid Payssage Webhook Signature
         description: "Invalid webhook signature."
-        error: ErrInvalidPayssageWebhookSignature
         detail: "the Payssage webhook's signature doesn't match its body and Univents' secret, so it was rejected as forged or altered"

@@ -273,56 +273,38 @@ components:
     # events, editions, templates, payments
     EventNotDraft:
       x-problem:
-        slug: event-not-draft
         status: 400
-        title: Event Not Draft
         description: "Cannot publish non draft event."
-        error: ErrEventNotDraft
         detail: "only a draft event can be published, and this one isn't a draft"
 
     EventNotActive:
       x-problem:
-        slug: event-not-active
         status: 400
-        title: Event Not Active
         description: "Cannot discontinue non active event."
-        error: ErrEventNotActive
         detail: "only an active event can be discontinued, and this one isn't active"
 
     EventSlugTaken:
       x-problem:
-        slug: event-slug-taken
         status: 409
-        title: Event Slug Taken
         description: "Another event already uses this slug."
-        error: ErrEventSlugTaken
         constraints: [idx_events_slug_unique]
         detail: "another event already uses this slug, and slugs are unique; choose a different slug"
 
     RemoveEventOwner:
       x-problem:
-        slug: remove-event-owner
         status: 400
-        title: Remove Event Owner
         description: "Cannot remove owner of the event."
-        error: ErrRemoveEventOwner
         detail: "the event's owner can't be removed from it"
 
     MemberAccountNotFound:
       x-problem:
-        slug: member-account-not-found
         status: 404
-        title: Member Account Not Found
         description: "No Univents account uses this email."
-        error: ErrMemberAccountNotFound
         detail: "no Univents account uses this email; ask the person to sign up first, then add them"
 
     EventMemberExists:
       x-problem:
-        slug: event-member-exists
         status: 409
-        title: Event Member Exists
         description: "The person is already a member of the event."
-        error: ErrEventMemberExists
         constraints: [idx_one_event_member_per_event]
         detail: "this person is already a member of the event; to change their role, update their membership instead of adding them again"

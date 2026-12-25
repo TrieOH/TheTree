@@ -129,19 +129,13 @@ components:
 
     TransferPending:
       x-problem:
-        slug: transfer-pending
         status: 409
-        title: Transfer Pending
         description: "It was already offered to someone."
-        error: ErrTransferPending
         constraints: [uniq_transfers_pending_organization, uniq_transfers_pending_wallet]
         detail: "this was already offered to someone who hasn't answered; take that offer back first"
 
     TransferToSelf:
       x-problem:
-        slug: transfer-to-self
         status: 409
-        title: Transfer To Self
         description: "It already belongs to them."
-        error: ErrTransferToSelf
         detail: "this already belongs to who you are offering it to"

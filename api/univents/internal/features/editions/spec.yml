@@ -237,19 +237,13 @@ components:
 
     EditionAlreadyPublished:
       x-problem:
-        slug: edition-already-published
         status: 400
-        title: Edition Already Published
         description: "Edition is already published."
-        error: ErrEditionAlreadyPublished
         detail: "this edition is already published"
 
     EditionSlugTaken:
       x-problem:
-        slug: edition-slug-taken
         status: 409
-        title: Edition Slug Taken
         description: "Another edition of the event already uses this slug."
-        error: ErrEditionSlugTaken
         constraints: [idx_edition_slug_unique]
         detail: "this event already has an edition with this slug; choose a different slug"

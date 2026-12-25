@@ -251,200 +251,134 @@ components:
     # checkout
     EditionNotPublished:
       x-problem:
-        slug: edition-not-published
         status: 400
-        title: Edition Not Published
         description: "Edition is not published."
-        error: ErrEditionNotPublished
         detail: "this edition isn't published yet, so it can't be bought from or registered for; publish it first"
 
     NoPaymentConfig:
       x-problem:
-        slug: no-payment-config
         status: 400
-        title: No Payment Config
         description: "Event has no payment config."
-        error: ErrNoPaymentConfig
         detail: "this event hasn't connected a payment account, so it can't sell paid items; ask its organizer to connect one"
 
     NoItems:
       x-problem:
-        slug: no-items
         status: 400
-        title: No Items
         description: "Checkout requires at least one item."
-        error: ErrNoItems
         detail: "the cart is empty; add at least one item to check out"
 
     QuantityBelowOne:
       x-problem:
-        slug: quantity-below-one
         status: 400
-        title: Quantity Below One
         description: "Item quantity must be at least 1."
-        error: ErrQuantityBelowOne
         detail: "every item's quantity must be at least 1"
 
     TicketQuantity:
       x-problem:
-        slug: ticket-quantity
         status: 400
-        title: Ticket Quantity
         description: "Ticket lines are one per person (quantity must be 1)."
-        error: ErrTicketQuantity
         detail: "a ticket line is one person's ticket, so its quantity must be 1; add one line per attendee"
 
     TicketNeedsAttendee:
       x-problem:
-        slug: ticket-needs-attendee
         status: 400
-        title: Ticket Needs Attendee
         description: "Ticket lines require an attendee."
-        error: ErrTicketNeedsAttendee
         detail: "every ticket line needs the attendee it is for"
 
     TicketNeedsAttendeeEmail:
       x-problem:
-        slug: ticket-needs-attendee-email
         status: 400
-        title: Ticket Needs Attendee Email
         description: "Ticket lines require an attendee email."
-        error: ErrTicketNeedsAttendeeEmail
         detail: "every ticket line needs its attendee's email"
 
     OneTicketPerPerson:
       x-problem:
-        slug: one-ticket-per-person
         status: 400
-        title: One Ticket Per Person
         description: "Only one ticket per person."
-        error: ErrOneTicketPerPerson
         detail: "the cart has more than one ticket for the same person, and each person holds one ticket per edition"
 
     DuplicateProductLine:
       x-problem:
-        slug: duplicate-product-line
         status: 400
-        title: Duplicate Product Line
         description: "Duplicate product line."
-        error: ErrDuplicateProductLine
         detail: "the cart has the same product twice; merge them into one line with the combined quantity"
 
     InvalidItemType:
       x-problem:
-        slug: invalid-item-type
         status: 400
-        title: Invalid Item Type
         description: "Invalid item_type."
-        error: ErrInvalidItemType
         detail: "item_type must be ticket or product; activities are joined through the free sign-up, not bought"
 
     AttendeeEmailUnknown:
       x-problem:
-        slug: attendee-email-unknown
         status: 400
-        title: Attendee Email Unknown
         description: "Attendee email does not match an account."
-        error: ErrAttendeeEmailUnknown
         detail: "no account uses this attendee email; ask the attendee to sign up first, or check the address"
 
     AttendeeUserMismatch:
       x-problem:
-        slug: attendee-user-mismatch
         status: 400
-        title: Attendee User Mismatch
         description: "Attendee user_id does not match the email."
-        error: ErrAttendeeUserMismatch
         detail: "the attendee's user_id and email belong to different accounts; send one of them, or both for the same account"
 
     FreeTicketGift:
       x-problem:
-        slug: free-ticket-gift
         status: 400
-        title: Free Ticket Gift
         description: "A free ticket is for someone other than the purchaser."
-        error: ErrFreeTicketGift
         detail: "free tickets can't be gifted; each person takes their own free ticket"
 
     CardTokenRequired:
       x-problem:
-        slug: card-token-required
         status: 400
-        title: Card Token Required
         description: "Card_token is required for card payments."
-        error: ErrCardTokenRequired
         detail: "card payments need card_token, the token the payment form creates for the card"
 
     PaymentMethodIDRequired:
       x-problem:
-        slug: payment-method-id-required
         status: 400
-        title: Payment Method ID Required
         description: "Payment_method_id is required for card payments."
-        error: ErrPaymentMethodIDRequired
         detail: "card payments need payment_method_id, the card brand the payment form detected"
 
     InstallmentsBelowOne:
       x-problem:
-        slug: installments-below-one
         status: 400
-        title: Installments Below One
         description: "Installments must be at least 1."
-        error: ErrInstallmentsBelowOne
         detail: "installments must be at least 1"
 
     InvalidPaymentMethod:
       x-problem:
-        slug: invalid-payment-method
         status: 400
-        title: Invalid Payment Method
         description: "Invalid payment_method."
-        error: ErrInvalidPaymentMethod
         detail: "payment_method must be pix, credit_card or debit_card"
 
     UnknownItem:
       x-problem:
-        slug: unknown-item
         status: 400
-        title: Unknown Item
         description: "Unknown item."
-        error: ErrUnknownItem
         detail: "the cart has an item that doesn't exist; reload the store and add it again"
 
     ItemNotInEdition:
       x-problem:
-        slug: item-not-in-edition
         status: 400
-        title: Item Not In Edition
         description: "Item does not belong to this edition."
-        error: ErrItemNotInEdition
         detail: "the cart has an item from another edition; check out each edition's items separately"
 
     PersonHasTicket:
       x-problem:
-        slug: person-has-ticket
         status: 409
-        title: Person Has Ticket
         description: "This person already has a ticket for this edition."
-        error: ErrPersonHasTicket
         detail: "this person already holds a ticket for this edition, so another can't be bought for them"
 
     ItemsUnavailable:
       x-problem:
-        slug: items-unavailable
         status: 409
-        title: Items Unavailable
         description: "Some items are no longer available."
-        error: ErrItemsUnavailable
         detail: "some items sold out or no longer have enough stock while you checked out; update the cart and try again"
 
     PaymentRejected:
       x-problem:
-        slug: payment-rejected
         status: 400
-        title: Payment Rejected
         description: "The payment provider refused the payment."
-        error: PaymentRejectedError
         detail: 'payment failed: {message}'
       type: object
       required: [message]
@@ -454,29 +388,20 @@ components:
     # refunds
     AlreadyRefunded:
       x-problem:
-        slug: already-refunded
         status: 409
-        title: Already Refunded
         description: "Purchase already refunded."
-        error: ErrAlreadyRefunded
         detail: "this purchase was already refunded; there's nothing more to refund"
 
     FreeOrderRefund:
       x-problem:
-        slug: free-order-refund
         status: 400
-        title: Free Order Refund
         description: "Purchase has no payment intent (free order) and cannot be refunded."
-        error: ErrFreeOrderRefund
         detail: "this purchase was free, so there is no payment to refund; cancel the registration instead"
 
     PurchaseStatus:
       x-problem:
-        slug: purchase-status
         status: 409
-        title: Purchase Status
         description: "The purchase's status does not allow a refund."
-        error: PurchaseStatusError
         detail: 'purchase cannot be refunded from status "{purchase_status}"'
       type: object
       required: [purchase_status]

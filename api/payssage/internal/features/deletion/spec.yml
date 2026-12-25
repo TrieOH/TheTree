@@ -103,29 +103,20 @@ components:
 
     WalletDeleted:
       x-problem:
-        slug: wallet-deleted
         status: 409
-        title: Wallet Deleted
         description: "The wallet was deleted, and is off."
-        error: ErrWalletDeleted
         detail: "this wallet was deleted, so nothing works on it; its owner can restore it for 30 days"
 
     OrganizationDeleted:
       x-problem:
-        slug: organization-deleted
         status: 409
-        title: Organization Deleted
         description: "The organization was deleted, and is off."
-        error: ErrOrganizationDeleted
         detail: "this organization was deleted, so nothing works on it; its owner can restore it for 30 days"
 
     PaymentsInProgress:
       x-problem:
-        slug: payments-in-progress
         status: 409
-        title: Payments In Progress
         description: "Payments or refunds haven't finished."
-        error: PaymentsInProgressError
         detail: "{payments} payments and {refunds} refunds haven't finished; wait for them, or cancel the payments, and try again"
       required: [payments, refunds]
       properties:

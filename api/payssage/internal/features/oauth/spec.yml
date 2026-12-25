@@ -165,47 +165,32 @@ components:
     # oauth
     InvalidFlow:
       x-problem:
-        slug: invalid-flow
         status: 400
-        title: Invalid Flow
         description: "Invalid flow."
-        error: ErrInvalidFlow
         detail: "the OAuth flow must be seller; a collector is now created on the wallet, with its own app"
 
     InvalidProvider:
       x-problem:
-        slug: invalid-provider
         status: 400
-        title: Invalid Provider
         description: "Invalid provider."
-        error: ErrInvalidProvider
         detail: "the callback names a payment provider Payssage doesn't support; start the connection again from Payssage"
 
     ProviderMismatch:
       x-problem:
-        slug: provider-mismatch
         status: 400
-        title: Provider Mismatch
         description: "Provider mismatch."
-        error: ErrProviderMismatch
         detail: "the resource was connected through a different provider than the one in the request; use the provider it was connected with"
 
     SellerFlowNeedsWallet:
       x-problem:
-        slug: seller-flow-needs-wallet
         status: 400
-        title: Seller Flow Needs Wallet
         description: "Wallet_id is required for seller flow."
-        error: ErrSellerFlowNeedsWallet
         detail: "connecting a seller needs the wallet to connect it to; send wallet_id"
 
     SellerHasAnotherAccount:
       x-problem:
-        slug: seller-has-another-account
         status: 409
-        title: Seller Has Another Account
         description: "The seller is a different provider account."
-        error: ErrSellerHasAnotherAccount
         detail: "this seller belongs to another account at the provider; connect that account, or leave seller_id out to add a new seller"
     ProviderRedirectURL:
       type: string

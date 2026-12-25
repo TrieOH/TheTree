@@ -528,47 +528,32 @@ components:
     # programs
     TicketRequiredForActivity:
       x-problem:
-        slug: ticket-required-for-activity
         status: 403
-        title: Ticket Required For Activity
         description: "A confirmed ticket is required to register for activities."
-        error: ErrTicketRequiredForActivity
         detail: "registering for activities needs a confirmed ticket for the edition; buy a ticket, or finish paying for it, first"
 
     RegisterForCheckpoint:
       x-problem:
-        slug: register-for-checkpoint
         status: 400
-        title: Register For Checkpoint
         description: "Checkpoints take no registrations."
-        error: ErrRegisterForCheckpoint
         detail: "checkpoints take no registrations; staff check attendees in when they pass"
 
     TicketRequiredForCheckpoint:
       x-problem:
-        slug: ticket-required-for-checkpoint
         status: 403
-        title: Ticket Required For Checkpoint
         description: "A confirmed ticket is required to pass this checkpoint."
-        error: ErrTicketRequiredForCheckpoint
         detail: "passing this checkpoint needs a confirmed ticket for the edition"
 
     TicketPaymentPending:
       x-problem:
-        slug: ticket-payment-pending
         status: 409
-        title: Ticket Payment Pending
         description: "The attendee has a ticket, but its payment isn't confirmed yet."
-        error: ErrTicketPaymentPending
         detail: "this attendee has a ticket, but its payment hasn't been confirmed yet; try again once it is"
 
     AccessLevel:
       x-problem:
-        slug: access-level
         status: 403
-        title: Access Level
         description: "The caller's ticket level does not grant access."
-        error: AccessLevelError
         detail: 'your ticket level does not grant access to this {kind}'
       type: object
       required: [kind]
@@ -577,54 +562,36 @@ components:
 
     AlreadyRegistered:
       x-problem:
-        slug: already-registered
         status: 409
-        title: Already Registered
         description: "You are already registered for this activity."
-        error: ErrAlreadyRegistered
         detail: "you are already registered for this activity session"
 
     OccurrenceFull:
       x-problem:
-        slug: occurrence-full
         status: 409
-        title: Occurrence Full
         description: "This activity occurrence is full."
-        error: ErrOccurrenceFull
         detail: "this activity session is full; pick another session"
 
     NotRegistered:
       x-problem:
-        slug: not-registered
         status: 404
-        title: Not Registered
         description: "You are not registered for this activity."
-        error: ErrNotRegistered
         detail: "you aren't registered for this activity session, so there's no registration to cancel"
 
     RegistrationLocked:
       x-problem:
-        slug: registration-locked
         status: 409
-        title: Registration Locked
         description: "Registration is locked: attendance has been marked."
-        error: ErrRegistrationLocked
         detail: "attendance was already marked for this registration, so it can no longer be changed or cancelled"
 
     CheckInNotCheckpoint:
       x-problem:
-        slug: check-in-not-checkpoint
         status: 400
-        title: Check In Not Checkpoint
         description: "Check-in is only for checkpoint occurrences."
-        error: ErrCheckInNotCheckpoint
         detail: "check-in is only for checkpoint sessions; mark attendance for this one instead"
 
     ParticipationCancelled:
       x-problem:
-        slug: participation-cancelled
         status: 409
-        title: Participation Cancelled
         description: "Cannot mark attendance: participation was cancelled."
-        error: ErrParticipationCancelled
         detail: "this registration was cancelled, so attendance can't be marked for it"

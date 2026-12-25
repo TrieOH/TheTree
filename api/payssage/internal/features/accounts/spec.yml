@@ -39,11 +39,8 @@ components:
 
     AccountInUse:
       x-problem:
-        slug: account-in-use
         status: 409
-        title: Account In Use
         description: "The account can't be closed yet."
-        error: AccountInUseError
         detail: "your account can't be closed yet: {reasons}"
       type: object
       required: [reasons]
@@ -52,11 +49,8 @@ components:
 
     AccountNotClosed:
       x-problem:
-        slug: account-not-closed
         status: 409
-        title: Account Not Closed
         description: "IdentityX refused to close the account. Nothing changed."
-        error: AccountNotClosedError
         detail: "IdentityX didn't close your account, and nothing changed: {reason}"
       type: object
       required: [reason]

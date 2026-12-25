@@ -105,9 +105,6 @@ components:
 
     SellerNotInPlatformWallet:
       x-problem:
-        slug: seller-not-in-platform-wallet
         status: 400
-        title: Seller Not In Platform Wallet
         description: "Seller does not belong to the platform payssage wallet."
-        error: ErrSellerNotInPlatformWallet
         detail: "that payment account isn't connected to Univents' Payssage wallet; connect it through Univents and try again"

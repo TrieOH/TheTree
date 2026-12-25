@@ -39,9 +39,6 @@ components:
 
     FormNotOpenForResponses:
       x-problem:
-        slug: form-not-open-for-responses
         status: 400
-        title: Form Not Open For Responses
         description: "Form is not open for responses."
-        error: ErrFormNotOpenForResponses
         detail: "this form isn't open, so it doesn't accept responses; ask its owner to open it"

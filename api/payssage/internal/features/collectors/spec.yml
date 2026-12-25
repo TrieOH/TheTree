@@ -146,38 +146,26 @@ components:
 
     CollectorKeyMode:
       x-problem:
-        slug: collector-key-mode
         status: 400
-        title: Collector Key Mode
         description: "A test key was sent as a real one, or the other way round."
-        error: ErrCollectorKeyMode
         detail: "a real key (sk_live_) goes in client_secret, and a test key (sk_test_) in sandbox.client_secret; one of them is in the other's place"
 
     CollectorCredentials:
       x-problem:
-        slug: collector-credentials
         status: 400
-        title: Collector Credentials
         description: "The provider refused the app's credentials."
-        error: ErrCollectorCredentials
         detail: "the provider doesn't accept this client ID and secret together; copy both from the app's page again"
 
     CollectorExists:
       x-problem:
-        slug: collector-exists
         status: 409
-        title: Collector Exists
         description: "The wallet already has this app as a collector."
-        error: ErrCollectorExists
         constraints: [uniq_collectors_app]
         detail: "this wallet already has a collector for this app; update that one instead"
 
     CollectorEnabled:
       x-problem:
-        slug: collector-enabled
         status: 409
-        title: Collector Enabled
         description: "Another collector of the wallet was turned on at the same time."
-        error: ErrCollectorEnabled
         constraints: [uniq_collectors_enabled]
         detail: "another collector of this wallet was just turned on; look again before choosing"

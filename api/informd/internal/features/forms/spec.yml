@@ -307,111 +307,75 @@ components:
     # form lifecycle
     OpenNotDraft:
       x-problem:
-        slug: open-not-draft
         status: 400
-        title: Open Not Draft
         description: "Cannot open a form not on draft."
-        error: ErrOpenNotDraft
         detail: "only a draft form can be opened, and this one isn't a draft"
 
     CloseNotOpen:
       x-problem:
-        slug: close-not-open
         status: 400
-        title: Close Not Open
         description: "Cannot close a form not on open."
-        error: ErrCloseNotOpen
         detail: "only an open form can be closed, and this one isn't open"
 
     RedraftNotOpen:
       x-problem:
-        slug: redraft-not-open
         status: 400
-        title: Redraft Not Open
         description: "Cannot redraft a form not on open."
-        error: ErrRedraftNotOpen
         detail: "only an open form can go back to draft, and this one isn't open"
 
     RedraftWithResponses:
       x-problem:
-        slug: redraft-with-responses
         status: 400
-        title: Redraft With Responses
         description: "Cannot redraft a form with responses."
-        error: ErrRedraftWithResponses
         detail: "this form already has responses, so it can't go back to draft: editing it would change what those responses answered; duplicate the form instead"
 
     ArchiveNotClosed:
       x-problem:
-        slug: archive-not-closed
         status: 400
-        title: Archive Not Closed
         description: "Cannot archive a form not on closed."
-        error: ErrArchiveNotClosed
         detail: "only a closed form can be archived; close the form first"
 
     FormNotAnswerable:
       x-problem:
-        slug: form-not-answerable
         status: 403
-        title: Form Not Answerable
         description: "Form is not open for answers."
-        error: ErrFormNotAnswerable
         detail: "this form isn't open, so it can't be answered; ask its owner to open it"
 
     # membership
     AddSelfToForm:
       x-problem:
-        slug: add-self-to-form
         status: 400
-        title: Add Self To Form
         description: "Users can't add themselves to forms."
-        error: ErrAddSelfToForm
         detail: "you can't add yourself to a form; ask one of its admins or its owner to add you"
 
     FormOwnerAlreadyMember:
       x-problem:
-        slug: form-owner-already-member
         status: 400
-        title: Form Owner Already Member
         description: "Owner of the form is already a member of the form."
-        error: ErrFormOwnerAlreadyMember
         detail: "the form's owner is already part of it and can't be added as a member"
 
     AlreadyFormMember:
       x-problem:
-        slug: already-form-member
         status: 400
-        title: Already Form Member
         description: "User is already a member of the form."
-        error: ErrAlreadyFormMember
         detail: "that person is already a member of the form; to change their role, update their membership instead of adding them again"
 
     RemoveSelfFromForm:
       x-problem:
-        slug: remove-self-from-form
         status: 400
-        title: Remove Self From Form
         description: "Users can't remove themselves from forms."
-        error: ErrRemoveSelfFromForm
         detail: "you can't remove yourself from a form; ask one of its admins or its owner to remove you"
 
     RemoveFormOwner:
       x-problem:
-        slug: remove-form-owner
         status: 400
-        title: Remove Form Owner
         description: "Cannot remove owner of the form."
-        error: ErrRemoveFormOwner
         detail: "the form's owner can't be removed; transfer ownership first"
 
     NotFormMember:
       x-problem:
-        slug: not-form-member
         status: 400
-        title: Not Form Member
         description: "User is not a member of the form."
-        error: ErrNotFormMember
         detail: "that person is not a member of the form, so there is no membership to change or remove"
     FormResponseCount:
       type: object

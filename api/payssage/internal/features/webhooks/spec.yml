@@ -116,30 +116,21 @@ components:
     # request shapes
     InvalidRequest:
       x-problem:
-        slug: invalid-request
         status: 400
-        title: Invalid Request
         description: "Invalid request."
-        error: ErrInvalidRequest
         detail: "the webhook's raw body wasn't captured, so it can't be verified; send the webhook to this endpoint directly, unmodified"
 
     # incoming webhooks
     UnknownWebhookProvider:
       x-problem:
-        slug: unknown-webhook-provider
         status: 404
-        title: Unknown Webhook Provider
         description: "Unknown webhook provider."
-        error: ErrUnknownWebhookProvider
         detail: "there is no webhook endpoint for this provider; use the provider name in the URL Payssage gave you"
 
     WebhookNotImplemented:
       x-problem:
-        slug: webhook-not-implemented
         status: 400
-        title: Webhook Not Implemented
         description: "Webhook handling not implemented for this provider."
-        error: ErrWebhookNotImplemented
         detail: "webhooks from this provider aren't handled yet, so this one was ignored"
     ProviderWebhookEvent:
       type: object

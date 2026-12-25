@@ -60,9 +60,6 @@ components:
 
     InvalidCredentials:
       x-problem:
-        slug: invalid-credentials
         status: 401
-        title: Invalid Credentials
         description: The email or the password is wrong.
-        error: ErrInvalidCredentials
         detail: "wrong email or password"

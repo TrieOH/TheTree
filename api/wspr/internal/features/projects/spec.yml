@@ -103,19 +103,13 @@ components:
 
     ProjectExists:
       x-problem:
-        slug: project-exists
         status: 409
-        title: Project Exists
         description: The owner already has a project with this slug.
-        error: ErrProjectExists
         detail: "you already have a project with this slug"
         constraints: [projects_owner_id_slug_key]
     EnvironmentExists:
       x-problem:
-        slug: environment-exists
         status: 409
-        title: Environment Exists
         description: The project already has an environment with this slug.
-        error: ErrEnvironmentExists
         detail: "this project already has an environment with this slug"
         constraints: [environments_project_id_slug_key]
