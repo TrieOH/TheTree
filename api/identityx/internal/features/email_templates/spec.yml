@@ -114,13 +114,7 @@ paths:
 
 components:
   schemas:
-    EmailTemplateKind:
-      x-go-type: models.EmailTemplateKind
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [verify, reset, tos]
-      description: The kind of auth email. `verify`, `reset`, and the ToS-change notice `tos`.
+    EmailTemplateKind: { x-go-type: models.EmailTemplateKind }
 
     EmailTemplateBody:
       type: object
@@ -143,28 +137,7 @@ components:
             actionable link always comes from IdentityX.
       description: Request body for `PUT /projects/{project_id}/email-templates/{kind}`.
 
-    EffectiveEmailTemplate:
-      x-go-type: models.EffectiveEmailTemplate
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [kind, subject, body, source]
-      properties:
-        kind:
-          $ref: '#/components/schemas/EmailTemplateKind'
-        subject:
-          type: string
-          description: Effective subject (override or default).
-        body:
-          type: string
-          description: Effective body (override or default).
-        source:
-          type: string
-          enum: [default, override]
-          description: Whether this is the project's override or the built-in default.
-      description: |
-        The effective template for one kind, as served by the email
-        template endpoints.
+    EffectiveEmailTemplate: { x-go-type: models.EffectiveEmailTemplate }
 
   parameters:
     EmailTemplateKind:

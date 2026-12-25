@@ -49,12 +49,21 @@ type RefreshClaims struct {
 }
 
 type UserTokensOutput struct {
-	AccessToken      string    `json:"access_token"`
-	RefreshToken     string    `json:"refresh_token"`
-	AccessExpiresAt  time.Time `json:"access_expires_at"`
+	// @ Ed25519-signed JWT carrying the actor identity.
+	AccessToken string `json:"access_token"`
+	// @ JWT used to obtain a fresh token pair via /auth/refresh.
+	RefreshToken string `json:"refresh_token"`
+	// @ Expiration timestamp of the access token.
+	AccessExpiresAt time.Time `json:"access_expires_at"`
+	// @ Expiration timestamp of the refresh token.
 	RefreshExpiresAt time.Time `json:"refresh_expires_at"`
-	Domain           string    `json:"domain"`
+	// @ Cookie domain the frontend should bind tokens to.
+	Domain string `json:"domain"`
 	// HasPassword is false for an account that has to set a password
 	// before using other authenticated routes.
+	// @ Whether the account has a password. False for an account that
+	// @ only signs in with an OAuth provider: every other authenticated
+	// @ route answers 403 password-setup-required until it sets one
+	// @ with `POST /auth/set-password`, so show the password prompt.
 	HasPassword bool `json:"has_password"`
 }

@@ -359,70 +359,9 @@ components:
           description: Until when. It has to be in the future.
       description: Request body for a warning.
 
-    BanKind:
-      x-go-type: models.BanKind
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [project, user]
-
-    Ban:
-      x-go-type: models.Ban
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, kind, project_id, project_name, actor_id, email, reason, banned_by, banned_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          $ref: '#/components/schemas/BanKind'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The banned project, or the project whose user is banned. Null for an IdentityX account.
-        project_name:
-          type: [ string, "null" ]
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The banned account, which may be deleted by now. Null for a project.
-        email:
-          type: [ string, "null" ]
-          description: The banned account's email. Null once the account is deleted.
-        reason:
-          type: string
-          description: Plain text. Never render it as HTML.
-        banned_by:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Who banned it. Null when the caller may not know.
-        banned_at:
-          type: string
-          format: date-time
-      description: A ban in effect. Mirrors `models.Ban`.
-
-    ProjectWarning:
-      x-go-type: models.ProjectWarning
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, reason, deadline, warned_by, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        reason:
-          type: string
-          description: Plain text. Never render it as HTML.
-        deadline:
-          type: [ string, "null" ]
-          format: date-time
-        warned_by:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Who gave it. Null when the caller may not know.
-        created_at:
-          type: string
-          format: date-time
-      description: A warning to a project. Mirrors `models.ProjectWarning`.
+    BanKind: { x-go-type: models.BanKind }
+    Ban: { x-go-type: models.Ban }
+    ProjectWarning: { x-go-type: models.ProjectWarning }
 
     NotBannable:
       x-problem:

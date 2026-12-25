@@ -10,6 +10,8 @@ import (
 // AuditAction is what an audit entry records. The spec declares the values
 // (AuditAction in features/audit_log/spec.yml) and internal/audit says how
 // each is kept; a test holds the three together.
+// @ What was done. New values are added over time, so handle an unknown
+// @ one.
 type AuditAction string
 
 const (
@@ -144,23 +146,35 @@ const (
 // AuditEntry is one row of the audit log. Before and After hold only what
 // the action allows (internal/audit), and are nil when there is nothing to
 // compare.
+// @ One audit log entry. It never changes, and it stays after what it
+// @ names is deleted.
 type AuditEntry struct {
-	ID             uuid.UUID        `json:"id"`
-	OccurredAt     time.Time        `json:"occurred_at"`
-	Action         AuditAction      `json:"action"`
-	Important      bool             `json:"important"`
-	Outcome        AuditOutcome     `json:"outcome"`
-	ActorKind      AuditActorKind   `json:"actor_kind"`
-	ActorID        *uuid.UUID       `json:"actor_id"`
-	APIKeyID       *uuid.UUID       `json:"api_key_id"`
-	TargetType     AuditTargetType  `json:"target_type"`
-	TargetID       *uuid.UUID       `json:"target_id"`
-	ProjectID      *uuid.UUID       `json:"project_id"`
-	OrganizationID *uuid.UUID       `json:"organization_id"`
-	IP             *string          `json:"ip"`
-	UserAgent      *string          `json:"user_agent"`
-	Before         *json.RawMessage `json:"before"`
-	After          *json.RawMessage `json:"after"`
+	ID         uuid.UUID   `json:"id"`
+	OccurredAt time.Time   `json:"occurred_at"`
+	Action     AuditAction `json:"action"`
+	// @ Important entries are kept for 5 years, the others for 6 months.
+	Important bool           `json:"important"`
+	Outcome   AuditOutcome   `json:"outcome"`
+	ActorKind AuditActorKind `json:"actor_kind"`
+	// @ Who did it. Null for the system, and for a person nobody could identify (a
+	// @ failed login).
+	ActorID *uuid.UUID `json:"actor_id"`
+	// @ The API key it was done with, when `actor_kind` is `api_key`.
+	APIKeyID       *uuid.UUID      `json:"api_key_id"`
+	TargetType     AuditTargetType `json:"target_type"`
+	TargetID       *uuid.UUID      `json:"target_id"`
+	ProjectID      *uuid.UUID      `json:"project_id"`
+	OrganizationID *uuid.UUID      `json:"organization_id"`
+	// @ The client's address, when it's known.
+	IP *string `json:"ip"`
+	// @ What the client said it was.
+	UserAgent *string `json:"user_agent"`
+	// @ Values before a change, only the ones that changed. A value that isn't stored
+	// @ reads `[redacted]`.
+	Before *json.RawMessage `json:"before"`
+	// @ Values after a change, or the details of an event. A value that isn't stored
+	// @ reads `[redacted]`.
+	After *json.RawMessage `json:"after"`
 }
 
 // LogValue is what the logs may show of an entry that was lost. Neither the IP
@@ -176,9 +190,11 @@ func (e AuditEntry) LogValue() slog.Value {
 }
 
 // AuditEntryList is one page, newest first. NextCursor is nil on the last.
+// @ One page of the audit log.
 type AuditEntryList struct {
-	Items      []AuditEntry `json:"items"`
-	NextCursor *uuid.UUID   `json:"next_cursor"`
+	Items []AuditEntry `json:"items"`
+	// @ Pass it as `cursor` to get the next page; null on the last one.
+	NextCursor *uuid.UUID `json:"next_cursor"`
 }
 
 // AuditFilter is what every view filters and pages by.

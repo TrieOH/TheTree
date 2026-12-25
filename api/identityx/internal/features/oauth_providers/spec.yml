@@ -410,105 +410,11 @@ paths:
 
 components:
   schemas:
-    SupportedOAuthProviders:
-      x-go-type: models.OAuthProvider
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [ "google", "github" ]
-
-    OAuthProviderDiscoveryItem:
-      x-go-type: models.OAuthProviderDiscoveryItem
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [provider]
-      properties:
-        provider:
-          $ref: '#/components/schemas/SupportedOAuthProviders'
-          description: A provider the scope currently accepts logins with.
-
-    OAuthProviderOutput:
-      x-go-type: models.ProjectOAuthProviders
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, provider, client_id, enabled, created_at, updated_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        provider:
-          $ref: '#/components/schemas/SupportedOAuthProviders'
-        client_id:
-          type: string
-          description: The provider-side client ID. The secret is never returned.
-        callback_url:
-          type: string
-          format: uri
-          description: The provider redirect URI this project registered, called back after consent.
-        enabled:
-          type: boolean
-          description: Whether new logins via this provider are accepted.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-      description: Mirrors `models.ProjectOAuthProviders` (secret excluded from the wire representation).
-
-    CreateOAuthProviderRequest:
-      type: object
-      required: [provider, client_id, client_secret, callback_url]
-      properties:
-        provider:
-          $ref: '#/components/schemas/SupportedOAuthProviders'
-        client_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
-          description: The provider-side client ID.
-        client_secret:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
-          description: The provider-side client secret. Encrypted at rest.
-        callback_url:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          format: uri
-          minLength: 1
-          description: |
-            The provider redirect URI this project registered in the
-            provider console. Called back after consent.
-
-    UpdateOAuthProviderRequest:
-      type: object
-      properties:
-        client_id:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1"
-          type: string
-          minLength: 1
-          description: The provider-side client ID. Omitted keeps the stored value.
-        client_secret:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1"
-          type: string
-          minLength: 1
-          description: The provider-side client secret. Omitted keeps the stored value.
-        callback_url:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1"
-          type: string
-          format: uri
-          minLength: 1
-          description: The provider redirect URI. Omitted keeps the stored value.
+    SupportedOAuthProviders: { x-go-type: models.OAuthProvider }
+    OAuthProviderDiscoveryItem: { x-go-type: models.OAuthProviderDiscoveryItem }
+    OAuthProviderOutput: { x-go-type: models.ProjectOAuthProviders }
+    CreateOAuthProviderRequest: { x-go-type: models.CreateOAuthProviderInput }
+    UpdateOAuthProviderRequest: { x-go-type: models.UpdateOAuthProviderInput }
 
     # oauth
     MissingOAuthCode:
@@ -651,20 +557,7 @@ components:
       properties:
         provider: { type: string, description: "The provider's name." }
 
-    LinkedIdentity:
-      x-go-type: models.LinkedIdentity
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [provider, created_at]
-      properties:
-        provider:
-          $ref: '#/components/schemas/SupportedOAuthProviders'
-        created_at:
-          type: string
-          format: date-time
-          description: When the provider was linked.
-      description: An OAuth provider linked to the caller's account. Mirrors `models.LinkedIdentity`.
+    LinkedIdentity: { x-go-type: models.LinkedIdentity }
 
     LinkIdentityRequest:
       type: object

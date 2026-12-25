@@ -159,96 +159,10 @@ components:
           description: The `token` of the link.
       description: Request body for confirming a support email.
 
-    SetDataProtectionContactRequest:
-      type: object
-      required: [name, email]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-          description: A person or a team. Public.
-        email:
-          type: string
-          description: Public.
-      description: Request body for a project's data protection contact.
-
-    ProjectRequirement:
-      x-go-type: models.ProjectRequirement
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [verified_domain, terms, privacy_policy, legal_identity, support_email, data_protection_contact, agreement]
-      description: |
-        - `verified_domain`: its domain is verified.
-        - `terms` and `privacy_policy`: published and not withdrawn. The first
-          version counts right away, before it takes effect.
-        - `legal_identity`: the legal name and CPF or CNPJ of who answers for
-          it.
-        - `support_email`: it has one, and it's confirmed.
-        - `data_protection_contact`: it has one.
-        - `agreement`: its owner stands as `accepted`, `migrated` or `exempt`
-          with the project agreement (`GET /projects/{project_id}/agreement`).
-
-    GraceReason:
-      x-go-type: models.GraceReason
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [existing_project, requirement_lost]
-      description: Why the limit waits.
-
-    ProjectVerification:
-      x-go-type: models.ProjectVerification
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [verified, requirements, grace, users, user_limit, sign_ups_open]
-      properties:
-        verified:
-          type: boolean
-          description: Whether it meets every requirement. A grace doesn't count.
-        requirements:
-          type: array
-          items:
-            type: object
-            x-go-type: models.RequirementStatus
-            x-go-type-import:
-              path: IdentityX/models
-            required: [requirement, met]
-            properties:
-              requirement:
-                $ref: '#/components/schemas/ProjectRequirement'
-              met:
-                type: boolean
-          description: Every requirement, met or not.
-        grace:
-          oneOf:
-            - type: object
-              x-go-type: models.VerificationGrace
-              x-go-type-import:
-                path: IdentityX/models
-              required: [reason, ends_at]
-              properties:
-                reason:
-                  $ref: '#/components/schemas/GraceReason'
-                ends_at:
-                  type: string
-                  format: date-time
-            - type: 'null'
-          description: Null when there is none.
-        users:
-          type: integer
-          description: The people with an account in the project, as the limit counts them.
-        user_limit:
-          type: integer
-          description: How many a project that isn't verified takes.
-        sign_ups_open:
-          type: boolean
-          description: |
-            Whether the limit lets one more person in. A ban or a late
-            agreement closes a project apart from this.
-      description: Where a project stands with verification.
+    SetDataProtectionContactRequest: { x-go-type: models.SetDataProtectionContactInput }
+    ProjectRequirement: { x-go-type: models.ProjectRequirement }
+    GraceReason: { x-go-type: models.GraceReason }
+    ProjectVerification: { x-go-type: models.ProjectVerification }
 
     SupportEmailNotSet:
       x-problem:

@@ -146,58 +146,9 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    ReportReason:
-      x-go-type: models.ReportReason
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [targets_minors, scam, illegal_content, privacy, impersonation, other]
-
-    ReportStatus:
-      x-go-type: models.ReportStatus
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [open, reviewing, resolved, dismissed]
-
-    ReportProjectRequest:
-      type: object
-      required: [reason]
-      properties:
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The project's id, as its public page has it.
-        website:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=2048"
-          type: [ string, "null" ]
-          maxLength: 2048
-          description: A website or a page of it. Only its host is kept.
-        reason:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=targets_minors scam illegal_content privacy impersonation other"
-          $ref: '#/components/schemas/ReportReason'
-        details:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=4000"
-          type: [ string, "null" ]
-          maxLength: 4000
-          description: What happened, in plain text.
-        contact_email:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,email,max=254"
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-          maxLength: 254
-          description: Where IdentityX may ask for more. Only its admins see it.
-        bot_check_token:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=2048"
-          type: [ string, "null" ]
-          maxLength: 2048
-          description: The token of the Cloudflare Turnstile widget.
-      description: Request body for a report. One of `project_id` and `website` is required.
+    ReportReason: { x-go-type: models.ReportReason }
+    ReportStatus: { x-go-type: models.ReportStatus }
+    ReportProjectRequest: { x-go-type: models.ReportProjectInput }
 
     HandleReportRequest:
       type: object
@@ -214,65 +165,8 @@ components:
           maxLength: 4000
       description: Request body for handling a report.
 
-    Report:
-      x-go-type: models.Report
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, project_name, website, reason, details, contact_email, status, note, handled_by, handled_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: |
-            The project named, or the one whose verified domain the website
-            is. Null when the website matched none.
-        project_name:
-          type: [ string, "null" ]
-          description: Null when there is no such project.
-        website:
-          type: [ string, "null" ]
-          description: The host reported.
-        reason:
-          $ref: '#/components/schemas/ReportReason'
-        details:
-          type: string
-          description: Plain text a stranger typed. Never render it as HTML.
-        contact_email:
-          type: [ string, "null" ]
-          description: What the reporter typed. Nothing proves it's theirs.
-        status:
-          $ref: '#/components/schemas/ReportStatus'
-        note:
-          type: string
-          description: What the admins wrote about it, in plain text.
-        handled_by:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Who set the status last. Null while nobody has.
-        handled_at:
-          type: [ string, "null" ]
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-      description: A report about a project. Mirrors `models.Report`.
-
-    ReportList:
-      x-go-type: models.ReportList
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [items, next_cursor]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Report'
-        next_cursor:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Pass it as `cursor` to get the next page; null on the last one.
-      description: One page of reports. Mirrors `models.ReportList`.
+    Report: { x-go-type: models.Report }
+    ReportList: { x-go-type: models.ReportList }
 
     BotCheckFailed:
       x-problem:

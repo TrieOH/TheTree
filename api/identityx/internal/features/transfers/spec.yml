@@ -179,48 +179,7 @@ components:
           description: The language the agreement was shown in, `pt` when left out.
       description: Request body for accepting a transfer.
 
-    OwnershipTransfer:
-      x-go-type: models.OwnershipTransfer
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, organization_id, to_organization_id, name, logo_url, from_owner_id, to_owner_id, status, expires_at, created_at, responded_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The project offered, or null for an organization.
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The organization offered, with its projects, or null for a project.
-        to_organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The organization a project would move to. Null is the new owner's own account.
-        name:
-          type: string
-          description: The project's or organization's name.
-        logo_url:
-          type: [ string, "null" ]
-        from_owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        to_owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          type: string
-          enum: [pending, accepted, declined, cancelled, expired]
-        expires_at:
-          type: string
-          format: date-time
-          description: Until when it can be accepted, 7 days after it was offered.
-        created_at:
-          type: string
-          format: date-time
-        responded_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: When it stopped being pending.
-      description: A project or an organization offered to a new owner.
+    OwnershipTransfer: { x-go-type: models.OwnershipTransfer }
 
     TransferNotPending:
       x-problem:

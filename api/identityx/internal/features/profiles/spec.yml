@@ -317,111 +317,10 @@ paths:
 
 components:
   schemas:
-    ActorProfile:
-      x-go-type: models.ActorProfile
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: An actor's profile payload. Mirrors `models.ActorProfile`.
-      required: [actor_id, profile, schema_version, outdated, updated_at]
-      properties:
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        handle:
-          type: string
-          nullable: true
-          description: Unique handle for the profile. Null when not set.
-        pfp_url:
-          type: string
-          nullable: true
-          description: Profile picture URL, first-class column. Null when not set.
-        visibility:
-          type: string
-          enum: [public, private]
-          description: Whether the profile is publicly visible or private.
-        profile:
-          type: object
-          description: The profile data, validated against the active profile schema.
-          additionalProperties: true
-        schema_version:
-          type: integer
-          description: Profile schema version the profile was validated against.
-        outdated:
-          type: boolean
-          description: Whether the profile failed to migrate to the active schema.
-        updated_at:
-          type: string
-          format: date-time
-
-    HandleProfile:
-      x-go-type: models.HandleProfile
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: A resolved actor or organization profile returned by handle lookup. Mirrors `models.HandleProfile`.
-      required: [kind, visibility, profile, schema_version, outdated, updated_at]
-      properties:
-        kind:
-          type: string
-          enum: [actor, organization]
-          description: Whether this profile belongs to an actor or an organization.
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Set when `kind` is `actor`.
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Set when `kind` is `organization`.
-        name:
-          type: [ string, "null" ]
-          description: Organization display name. Set when `kind` is `organization`.
-        handle:
-          type: [ string, "null" ]
-        pfp_url:
-          type: [ string, "null" ]
-        visibility:
-          type: string
-          enum: [public, private]
-        profile:
-          type: object
-          additionalProperties: true
-        schema_version:
-          type: integer
-        outdated:
-          type: boolean
-        updated_at:
-          type: string
-          format: date-time
-
-    PublicProject:
-      x-go-type: models.PublicProject
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Public summary of a project on a profile. Mirrors `models.PublicProject`.
-      required: [id, name, brand_slug, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        brand_slug:
-          type: string
-        logo_url:
-          type: [ string, "null" ]
-        created_at:
-          type: string
-          format: date-time
-
-    HandleAvailability:
-      x-go-type: models.HandleAvailability
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Result of a handle availability check. Mirrors `models.HandleAvailability`.
-      required: [available]
-      properties:
-        available:
-          type: boolean
+    ActorProfile: { x-go-type: models.ActorProfile }
+    HandleProfile: { x-go-type: models.HandleProfile }
+    PublicProject: { x-go-type: models.PublicProject }
+    HandleAvailability: { x-go-type: models.HandleAvailability }
 
     BatchGetProfilesRequest:
       type: object
@@ -434,41 +333,7 @@ components:
           items:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
-    UpsertProfileRequest:
-      type: object
-      description: Request body for profile upserts.
-      required: [profile]
-      properties:
-        handle:
-          type: string
-          nullable: true
-          description: >
-            Optional unique handle for the profile. Setting a handle that is
-            already in use fails; sending null or omitting the field leaves
-            the handle unchanged.
-        pfp_url:
-          type: string
-          nullable: true
-          description: >
-            Profile picture URL, first-class column. Sending null or omitting
-            the field leaves it unchanged.
-        visibility:
-          x-go-type: '*models.ProfileVisibility'
-          x-go-type-skip-optional-pointer: true
-          x-go-type-import:
-            path: IdentityX/models
-          type: string
-          enum: [public, private]
-          description: >
-            Optional profile visibility (`public` or `private`). When omitted
-            on insert, defaults to `private` for platform actors and `public`
-            for project actors. When omitted on update, preserves the existing
-            visibility.
-        profile:
-          type: object
-          description: Profile data to store, validated against the active schema.
-          additionalProperties: true
-          x-go-type: 'json.RawMessage'
+    UpsertProfileRequest: { x-go-type: models.UpsertProfileInput }
 
     NotProfileOwner:
       x-problem:
