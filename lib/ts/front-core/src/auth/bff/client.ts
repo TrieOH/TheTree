@@ -65,6 +65,13 @@ export const httpBffTransport: BffTransport = {
     ) {
       window.dispatchEvent(new Event("identityx:password-required"));
     }
+    if (
+      typeof window !== "undefined" &&
+      result.code === 403 &&
+      result.error_id === "legal-acceptance-overdue"
+    ) {
+      window.dispatchEvent(new Event("identityx:legal-overdue"));
+    }
     return result;
   },
 };
@@ -241,9 +248,20 @@ export function createBffAuthAdapter(
           }
           : defaultAuth.setup,
         profile: getProfile,
-        setPassword: async (password:string) => {
-          const result=await transport.call<ServerAuthResult>("setPassword",{password});
-          if(result.success) {
+        setPassword: async (
+          password: string,
+          documents?: Array<{
+            document: string;
+            version: string;
+            accepted: boolean;
+            language?: string;
+          }>,
+        ) => {
+          const result = await transport.call<ServerAuthResult>("setPassword", {
+            password,
+            ...(documents?.length ? { documents } : {}),
+          });
+          if (result.success) {
             setProfile(result.profile ?? null);
             setAuthenticated(true);
           }
@@ -262,13 +280,27 @@ export function createBffAuthAdapter(
           return response;
         },
         register: supports("register")
-          ? async (email, password) => {
-            const result = await traceOperation("register", () =>
-              transport.call<ServerAuthResult>("register", { email, password }));
-            const response = authResponse<void>(result);
-            if (result.success) callbacks.onRegister?.(response);
-            return response;
-          }
+          ? async (
+              email,
+              password,
+              documents?: Array<{
+                document: string;
+                version: string;
+                accepted: boolean;
+                language?: string;
+              }>,
+            ) => {
+              const result = await traceOperation("register", () =>
+                transport.call<ServerAuthResult>("register", {
+                  email,
+                  password,
+                  ...(documents?.length ? { documents } : {}),
+                }),
+              );
+              const response = authResponse<void>(result);
+              if (result.success) callbacks.onRegister?.(response);
+              return response;
+            }
           : defaultAuth.register,
         loginWithProvider: supports("loginWithProvider")
           ? async (provider) => {

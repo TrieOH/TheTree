@@ -82,6 +82,32 @@ function proxyRequest(input: unknown): ServerProxyRequest {
  * functions, an HTTP endpoint, a test) dispatches from here instead of
  * redeclaring the operations and their payload shapes.
  */
+function optionalDocuments(
+  input: unknown,
+):
+  | Array<{
+      document: string;
+      version: string;
+      accepted: boolean;
+      language?: string;
+    }>
+  | undefined {
+  const raw = asRecord(input ?? {}).documents;
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new BffInputError("documents must be an array");
+  }
+  return raw.map((item) => {
+    const rec = asRecord(item);
+    return {
+      document: asString(rec, "document"),
+      version: asString(rec, "version"),
+      accepted: Boolean(rec.accepted),
+      ...(typeof rec.language === "string" ? { language: rec.language } : {}),
+    };
+  });
+}
+
 export const bffOperations: Record<
   string,
   (bff: IdentityXBff, input: unknown) => Promise<unknown>
@@ -91,14 +117,15 @@ export const bffOperations: Record<
     const { email, password } = credentials(input);
     return bff.setup(email, password);
   },
-  setPassword: (bff, input) => bff.setPassword(asString(input, "password")),
+  setPassword: (bff, input) =>
+    bff.setPassword(asString(input, "password"), optionalDocuments(input)),
   login: (bff, input) => {
     const { email, password } = credentials(input);
     return bff.login(email, password);
   },
   register: (bff, input) => {
     const { email, password } = credentials(input);
-    return bff.register(email, password);
+    return bff.register(email, password, optionalDocuments(input));
   },
   loginWithProvider: (bff, input) => bff.loginWithProvider(provider(input)),
   completeProviderLogin: (bff, input) =>

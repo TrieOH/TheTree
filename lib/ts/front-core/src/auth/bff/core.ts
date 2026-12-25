@@ -169,14 +169,15 @@ async function readAnswer<T>(response: Response): Promise<Answer<T>> {
     if (response.ok) return { data: body as T };
     const failure = readFailure(body);
     const type = body && typeof body === "object" && "type" in body ? body.type : undefined;
-    const slug = typeof type === "string" ? type.split("/").pop() : undefined;
+    // IdentityX names its problems in `type` ({API_URL}/problems/{slug}) and
+    // sends no `code`.
+    const slug = typeof type === "string" && type.includes("/")
+      ? type.split("/").pop()
+      : undefined;
+    const errorId = slug === "password-setup-required" ? slug : failure.code || slug;
     return {
       ...(failure.message ? { message: failure.message } : {}),
-      ...(slug === "password-setup-required"
-        ? { error_id: "password-setup-required" }
-        : failure.code
-          ? { error_id: failure.code }
-          : {}),
+      ...(errorId ? { error_id: errorId } : {}),
     };
   } catch {
     return { message: response.statusText };
@@ -229,6 +230,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       // Cloudflare sets CF-Connecting-IP on the request the user made.
       const clientIP = config.request().headers.get("CF-Connecting-IP");
       if (binding && clientIP) headers.set("X-Client-IP", clientIP);
+      const userAgent = config.request().headers.get("User-Agent");
+      if (userAgent && !headers.has("User-Agent")) {
+        headers.set("User-Agent", userAgent);
+      }
 
       const response = await (binding ? binding.fetch.bind(binding) : fetch)(url, {
         ...init,
@@ -476,7 +481,15 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       });
     },
 
-    async setPassword(password: string): Promise<ServerAuthResult> {
+    async setPassword(
+      password: string,
+      documents?: Array<{
+        document: string;
+        version: string;
+        accepted: boolean;
+        language?: string;
+      }>,
+    ): Promise<ServerAuthResult> {
       const req = config.request();
       const origin = req.headers.get("Origin");
       if (origin && origin !== new URL(req.url).origin)
@@ -489,7 +502,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           "Content-Type": "application/json",
           Authorization: "Bearer " + resolution.tokens.access_token,
         },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({
+          password,
+          ...(documents?.length ? { documents } : {}),
+        }),
       });
     },
 
@@ -501,14 +517,27 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
       });
     },
 
-    async register(email: string, password: string): Promise<ServerAuthResult> {
+    async register(
+      email: string,
+      password: string,
+      documents?: Array<{
+        document: string;
+        version: string;
+        accepted: boolean;
+        language?: string;
+      }>,
+    ): Promise<ServerAuthResult> {
       const response = await observedFetch(
         "register",
         joinURL(config.identityX.baseURL, `/auth/register${projectQuery()}`),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({
+            email,
+            password,
+            ...(documents?.length ? { documents } : {}),
+          }),
         },
       );
       return normalize(response, await readAnswer(response));
