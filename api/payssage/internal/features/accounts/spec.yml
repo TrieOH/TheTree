@@ -12,12 +12,7 @@ paths:
         when they are erased.
       x-problems: []
       responses:
-        '200':
-          description: What closing does
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Closing'
+        200: !json Closing
     post:
       tags: [accounts]
       operationId: closeAccount
@@ -30,8 +25,7 @@ paths:
         refunds in progress.
       x-problems: [account-in-use, account-not-closed, identity-unavailable]
       responses:
-        '204':
-          description: Closed, and every session ended
+        204: !empty
 
 components:
   schemas:

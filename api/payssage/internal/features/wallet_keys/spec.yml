@@ -15,18 +15,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The wallet's keys
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/WalletKey'
+        200: !list WalletKey
     post:
       tags: [keys]
       operationId: createWalletKey
@@ -39,23 +28,10 @@ paths:
         sandbox. `key` is shown only in this answer.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateWalletKeyRequest'
-            example:
-              name: Shop server
-              can_refund: true
+      requestBody: !body CreateWalletKeyRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '201':
-          description: Key created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CreatedWalletKey'
+        201: !json CreatedWalletKey
 
   /wallets/{wallet_id}/keys/{key_id}:
     patch:
@@ -68,22 +44,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/KeyID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateWalletKeyRequest'
-            example:
-              can_refund: true
+      requestBody: !body UpdateWalletKeyRequest
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The key
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WalletKey'
+        200: !json WalletKey
     delete:
       tags: [keys]
       operationId: revokeWalletKey
@@ -98,8 +62,7 @@ paths:
         - $ref: '#/components/parameters/KeyID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '204':
-          description: Key revoked
+        204: !empty
 
 components:
   parameters:
@@ -120,10 +83,12 @@ components:
       required: [name]
       properties:
         name:
+          example: "Shop server"
           x-oapi-codegen-extra-tags:
             validate: "required,max=100"
           type: string
         can_refund:
+          example: true
           type: boolean
           description: Whether the key may refund. Off when left out.
 
@@ -132,4 +97,5 @@ components:
       required: [can_refund]
       properties:
         can_refund:
+          example: true
           type: boolean

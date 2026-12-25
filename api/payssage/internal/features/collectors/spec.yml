@@ -14,18 +14,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The wallet's collectors
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Collector'
+        200: !list Collector
     post:
       tags: [collectors]
       operationId: createCollector
@@ -40,26 +29,10 @@ paths:
         on the provider's site. The wallet's first collector is turned on.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateCollectorRequest'
-            example:
-              provider: mercadopago
-              name: My shop's app
-              client_id: "1234567890123456"
-              client_secret: the app's client secret
-              webhook_secret: the app's webhook secret
+      requestBody: !body CreateCollectorRequest
       x-problems: [insufficient-role, not-found, unsupported-provider, collector-credentials, collector-exists, collector-enabled, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode, wallet-deleted]
       responses:
-        '201':
-          description: Collector added
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Collector'
+        201: !json Collector
 
   /collectors/{collector_id}:
     patch:
@@ -72,22 +45,10 @@ paths:
         the same. For another app, add another collector.
       parameters:
         - $ref: '#/components/parameters/CollectorID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateCollectorRequest'
-            example:
-              client_secret: the app's new client secret
+      requestBody: !body UpdateCollectorRequest
       x-problems: [not-found, unsupported-provider, collector-credentials, provider-request-failed, provider-rejected, provider-unauthorized, provider-not-found, provider-conflict, provider-rate-limited, provider-unavailable, collector-key-mode]
       responses:
-        '200':
-          description: The collector
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Collector'
+        200: !json Collector
 
   /collectors/{collector_id}/enable:
     get:
@@ -102,12 +63,7 @@ paths:
         - $ref: '#/components/parameters/CollectorID'
       x-problems: [not-found]
       responses:
-        '200':
-          description: What it would do
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CollectorSwitch'
+        200: !json CollectorSwitch
     post:
       tags: [collectors]
       operationId: enableCollector
@@ -120,12 +76,7 @@ paths:
         - $ref: '#/components/parameters/CollectorID'
       x-problems: [not-found, collector-enabled]
       responses:
-        '200':
-          description: The collector
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Collector'
+        200: !json Collector
 
 components:
   parameters:

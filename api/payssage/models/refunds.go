@@ -49,12 +49,12 @@ type RefundItem struct {
 
 // RefundRequest asks for some items, for an amount, or for everything left.
 type RefundRequest struct {
-	AmountCents *int64        `json:"amount_cents" validate:"omitempty,gt=0"`
+	AmountCents *int64        `json:"amount_cents" validate:"omitempty,gt=0"               example:"2500"`
 	Items       *[]RefundItem `json:"items"        validate:"omitempty,min=1,max=500,dive"`
 	// @ Why, for your own records.
-	Reason *string `json:"reason" validate:"omitempty,max=500"`
+	Reason *string `json:"reason" validate:"omitempty,max=500" example:"The buyer gave up one ticket"`
 	// @ Your own name for this refund. Sending it again returns the same refund.
-	IdempotencyKey string `json:"idempotency_key" validate:"required,max=200"`
+	IdempotencyKey string `json:"idempotency_key" validate:"required,max=200" example:"order-1234-refund-1"`
 }
 
 // ProviderRefund is a refund as the provider lists it.

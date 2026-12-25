@@ -54,18 +54,7 @@ paths:
             type: boolean
       x-problems: [insufficient-role, not-found]
       responses:
-        '200':
-          description: The report
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/SellerReport'
+        200: !list SellerReport
 
   /wallets/{wallet_id}/reports/sellers.csv:
     get:

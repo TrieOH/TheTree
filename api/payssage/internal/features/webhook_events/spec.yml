@@ -22,12 +22,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: Wallet webhook events
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EventPage'
+        200: !json EventPage
 
   /webhooks/events/{event_id}:
     get:
@@ -46,12 +41,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested event
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEvent'
+        200: !json WebhookEvent
 
 components:
   schemas:

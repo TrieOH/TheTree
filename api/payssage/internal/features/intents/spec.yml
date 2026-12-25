@@ -39,12 +39,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, organization-deleted]
       responses:
-        '200':
-          description: Intents created by the actor
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IntentPage'
+        200: !json IntentPage
 
   /intents/{intent_id}:
     get:
@@ -60,12 +55,7 @@ paths:
         - $ref: '#/components/parameters/IntentID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested intent
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        200: !json Intent
 
   /intents/{intent_id}/cancel:
     post:
@@ -83,12 +73,7 @@ paths:
         - $ref: '#/components/parameters/IntentID'
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
-        '200':
-          description: Intent cancelled
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        200: !json Intent
 
   /wallets/{wallet_id}/refunds:
     get:
@@ -113,12 +98,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The refunds
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RefundPage'
+        200: !json RefundPage
 
   /wallets/{wallet_id}/disputes:
     get:
@@ -143,12 +123,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The disputes
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DisputePage'
+        200: !json DisputePage
 
   /intents/{intent_id}/timeline:
     get:
@@ -165,18 +140,7 @@ paths:
         - $ref: '#/components/parameters/IntentID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The timeline
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/TimelineEntry'
+        200: !list TimelineEntry
 
   /wallets/{wallet_id}/intents:
     get:
@@ -213,12 +177,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: Wallet intents
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IntentPage'
+        200: !json IntentPage
     post:
       tags: [intents]
       operationId: checkout
@@ -247,31 +206,10 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateIntentRequest'
-            example:
-              seller_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-              currency: BRL
-              amount_cents: 10000
-              external_id: order-1234
-              method: pix
-              buyer:
-                name: Jane Doe
-                email: buyer@example.com
-                document: "12345678909"
-                phone: "+5511999998888"
+      requestBody: !body CreateIntentRequest
       x-problems: [deadline-in-the-past, external-id-in-use, too-many-cards, invalid-metadata, provider-rejected, seller-not-in-wallet, seller-not-connected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, provider-conflict, seller-provider-mismatch, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, fee-needs-collector, method-not-available, no-installments, sandbox-keys-needed, donations-off, wallet-deleted, seller-paused]
       responses:
-        '201':
-          description: Intent created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        201: !json Intent
 
   /wallets/{wallet_id}/orders/{order_id}:
     get:
@@ -290,12 +228,7 @@ paths:
         - $ref: '#/components/parameters/OrderID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested intent
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        200: !json Intent
 
   /wallets/{wallet_id}/orders/{order_id}/cancel:
     post:
@@ -312,12 +245,7 @@ paths:
         - $ref: '#/components/parameters/OrderID'
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-cancel, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
-        '200':
-          description: Intent cancelled
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        200: !json Intent
 
   /wallets/{wallet_id}/orders/{order_id}/refunds:
     post:
@@ -342,24 +270,10 @@ paths:
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/OrderID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefundRequest'
-            example:
-              amount_cents: 2500
-              reason: The buyer gave up one ticket
-              idempotency_key: order-1234-refund-1
+      requestBody: !body RefundRequest
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
-        '201':
-          description: The refund
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Refund'
+        201: !json Refund
 
   /intents/{intent_id}/refunds:
     get:
@@ -376,18 +290,7 @@ paths:
         - $ref: '#/components/parameters/IntentID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The payment's refunds
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Refund'
+        200: !list Refund
     post:
       tags: [intents]
       operationId: createRefund
@@ -409,24 +312,10 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '#/components/parameters/IntentID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefundRequest'
-            example:
-              amount_cents: 2500
-              reason: The buyer gave up one ticket
-              idempotency_key: order-1234-refund-1
+      requestBody: !body RefundRequest
       x-problems: [intent-status, provider-rejected, unsupported-provider, provider-unauthorized, insufficient-role, seller-revoked-checkout, not-found, provider-not-found, no-transaction-to-refund, provider-conflict, seller-reconnect-required, seller-revoked, provider-rate-limited, provider-request-failed, provider-unavailable, refund-in-progress, refund-key-reused, refund-too-much, refund-item, collector-needed, sandbox-keys-needed, wallet-deleted]
       responses:
-        '201':
-          description: The refund
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Refund'
+        201: !json Refund
 
   /intents/{intent_id}/disputes:
     get:
@@ -443,18 +332,7 @@ paths:
         - $ref: '#/components/parameters/IntentID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The payment's disputes
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Dispute'
+        200: !list Dispute
 
   /testmode/intents/create:
     post:
@@ -470,29 +348,10 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HardCreateIntentRequest'
-            example:
-              wallet_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-              seller_id: 3fa85f64-5717-4562-b3fc-2c963f66afa7
-              amount_cents: 5000
-              currency: BRL
-              sandbox: true
-              provider: mercadopago
-              status: succeeded
-              provider_data: {}
+      requestBody: !body HardCreateIntentRequest
       x-problems: [invalid-metadata, invalid-provider-data, insufficient-role, not-found, test-mode-only, wallet-deleted]
       responses:
-        '201':
-          description: Intent created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        201: !json Intent
 
   /testmode/intents/{intent_id}/refund:
     post:
@@ -511,12 +370,7 @@ paths:
         - $ref: '#/components/parameters/IntentID'
       x-problems: [intent-status, insufficient-role, not-found, test-mode-only, wallet-deleted]
       responses:
-        '200':
-          description: Intent refunded (simulated)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Intent'
+        200: !json Intent
 
 components:
   schemas:

@@ -24,12 +24,7 @@ paths:
         - $ref: '../../../api-spec.yml#/components/parameters/Limit'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: Endpoint deliveries
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DeliveryPage'
+        200: !json DeliveryPage
 
   /webhooks/deliveries/{delivery_id}:
     get:
@@ -48,12 +43,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The requested delivery
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookDelivery'
+        200: !json WebhookDelivery
 
   /webhooks/deliveries/{delivery_id}/resend:
     post:
@@ -73,12 +63,7 @@ paths:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
-        '200':
-          description: The delivery, pending again
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookDelivery'
+        200: !json WebhookDelivery
 
 components:
   schemas:

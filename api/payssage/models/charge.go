@@ -31,12 +31,12 @@ type Charge struct {
 // @ Who pays. Passed on to the provider, never saved.
 type Buyer struct {
 	// @ Full name.
-	Name  string       `json:"name,omitempty" validate:"max=200"`
-	Email values.Email `json:"email"          validate:"required"`
+	Name  string       `json:"name,omitempty" validate:"max=200"  example:"Jane Doe"`
+	Email values.Email `json:"email"          validate:"required" example:"buyer@example.com"`
 	// @ CPF or CNPJ, with or without punctuation.
-	Document string `json:"document" validate:"required,max=20"`
+	Document string `json:"document" validate:"required,max=20" example:"12345678909"`
 	// @ Brazilian phone, with area code.
-	Phone   string        `json:"phone,omitempty" validate:"max=30"`
+	Phone   string        `json:"phone,omitempty" validate:"max=30" example:"+5511999998888"`
 	Address *BuyerAddress `json:"address"`
 	// CustomerSince is when the buyer signed up in the app.
 	// @ When the buyer signed up in your app.
