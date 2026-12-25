@@ -1,3 +1,4 @@
+import { withoutTransitions } from "@trieoh/ui-solid";
 import {
   createComponent,
   createContext,
@@ -45,9 +46,12 @@ function getSystemPrefersDark(): boolean {
 
 function applyDOMTheme(isDark: boolean) {
   if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", isDark);
-  document.documentElement.classList.toggle("light", !isDark);
-  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+  const root = document.documentElement;
+  withoutTransitions(() => {
+    root.classList.toggle("dark", isDark);
+    root.classList.toggle("light", !isDark);
+    root.style.colorScheme = isDark ? "dark" : "light";
+  });
 }
 
 export function ThemeProvider(props: ParentProps) {

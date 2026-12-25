@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/solid-router";
+import { useSignUpDocuments } from "@trieoh/front-core-solid";
 import { ModernAuth, useAuth } from "@trieoh/identityx-sdk-ts-solid";
 import {
   readAuthReturnTo,
   storeAuthReturnTo,
 } from "@/features/auths/lib/auth-path";
 import { Schema, createSchema } from "@/shared/lib/effect-schema";
+import { legalUrls } from "@/shared/lib/legal-urls";
 import Logo from "@/shared/ui/Logo";
 import { toast } from "@/shared/ui/toast";
 import { useSessionActions } from "@/features/auths/hooks/use-session-actions";
@@ -30,6 +32,11 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const { auth } = useAuth();
   const { completeLogin } = useSessionActions();
+  const signUp = useSignUpDocuments({
+    locale: "pt",
+    projectId: import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID || undefined,
+    urls: legalUrls,
+  });
 
   const handleLoginSuccess = async () => {
     const defaultDestination = "/profile";
@@ -72,6 +79,8 @@ function AuthPage() {
             />
           </div>
         }
+        legalDocuments={signUp.documents()}
+        onLegalDocumentsChanged={signUp.refresh}
         onLoginSuccess={handleLoginSuccess}
         onSignUpSuccess={handleSignUpSuccess}
         onFailed={handleFailure}

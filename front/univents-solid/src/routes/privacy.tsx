@@ -1,8 +1,10 @@
 import Shield from "~icons/lucide/shield";
 import { createFileRoute } from "@tanstack/solid-router";
+import { useQuery } from "@trieoh/front-core-solid";
+import { getProjectLegalDocument } from "@trieoh/identityx-api";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
-const sections = [
+const fallbackSections = [
   {
     title: "Conta e perfil",
     content:
@@ -31,7 +33,7 @@ const sections = [
   {
     title: "Análise de uso",
     content:
-      "Quando a análise de uso está habilitada, o PostHog registra visualizações de páginas. Se você estiver conectado, a integração associa essas informações ao identificador da conta e ao e-mail, quando disponível. O ambiente de produção está configurado para enviar esses dados à infraestrutura do PostHog nos Estados Unidos.",
+      "Quando a análise de uso está habilitada, o PostHog registra visualizações de páginas após o login, usando apenas o identificador da conta. Você pode desativar essa coleta nas configurações de privacidade.",
   },
   {
     title: "Suporte e solicitações de privacidade",
@@ -40,15 +42,39 @@ const sections = [
   },
 ] as const;
 
-export const Route = createFileRoute("/privacy")({
-  staticData: { publicFooter: true },
-  head: () => ({ meta: [{ title: "Política de Privacidade | Univents" }] }),
-  component: () => (
+function PrivacyRoute() {
+  const projectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID as
+    | string
+    | undefined;
+  const docQuery = useQuery(() => ({
+    queryKey: ["univents-legal", "privacy_policy", projectId] as const,
+    enabled: Boolean(projectId),
+    queryFn: async ({ signal }) => {
+      if (!projectId) return null;
+      try {
+        const res = await getProjectLegalDocument(projectId, "privacy_policy", {
+          signal,
+        });
+        return res.status === 200 ? res.data : null;
+      } catch {
+        return null;
+      }
+    },
+  }));
+
+  return (
     <LegalPage
       icon={<Shield class="size-5" />}
       title="Política de Privacidade"
       description="Veja como o Univents usa informações da sua conta, inscrições e compras para operar a plataforma."
-      sections={sections}
+      sections={fallbackSections}
+      document={docQuery().data}
     />
-  ),
+  );
+}
+
+export const Route = createFileRoute("/privacy")({
+  staticData: { publicFooter: true },
+  head: () => ({ meta: [{ title: "Política de Privacidade | Univents" }] }),
+  component: PrivacyRoute,
 });

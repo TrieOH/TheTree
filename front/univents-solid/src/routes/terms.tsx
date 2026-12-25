@@ -1,8 +1,10 @@
 import FileText from "~icons/lucide/file-text";
 import { createFileRoute } from "@tanstack/solid-router";
+import { useQuery } from "@trieoh/front-core-solid";
+import { getProjectLegalDocument } from "@trieoh/identityx-api";
 import { LegalPage } from "@/widgets/legal/LegalPage";
 
-const sections = [
+const fallbackSections = [
   {
     title: "Uso da plataforma",
     content:
@@ -35,15 +37,39 @@ const sections = [
   },
 ] as const;
 
-export const Route = createFileRoute("/terms")({
-  staticData: { publicFooter: true },
-  head: () => ({ meta: [{ title: "Termos de uso | Univents" }] }),
-  component: () => (
+function TermsRoute() {
+  const projectId = import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID as
+    | string
+    | undefined;
+  const docQuery = useQuery(() => ({
+    queryKey: ["univents-legal", "terms", projectId] as const,
+    enabled: Boolean(projectId),
+    queryFn: async ({ signal }) => {
+      if (!projectId) return null;
+      try {
+        const res = await getProjectLegalDocument(projectId, "terms", {
+          signal,
+        });
+        return res.status === 200 ? res.data : null;
+      } catch {
+        return null;
+      }
+    },
+  }));
+
+  return (
     <LegalPage
       icon={<FileText class="size-5" />}
       title="Termos de uso"
       description="Conheça as condições de uso da plataforma ao navegar, participar de eventos ou realizar uma compra."
-      sections={sections}
+      sections={fallbackSections}
+      document={docQuery().data}
     />
-  ),
+  );
+}
+
+export const Route = createFileRoute("/terms")({
+  staticData: { publicFooter: true },
+  head: () => ({ meta: [{ title: "Termos de uso | Univents" }] }),
+  component: TermsRoute,
 });

@@ -20,6 +20,7 @@ import { onSettled, untrack } from "solid-js";
 import { AuthActionPage } from "@/features/auths/ui/AuthActionPage";
 import { bffTransport } from "@/features/auths/api/bff-client";
 import { ThemeProvider } from "@/shared/lib/theme";
+import { legalUrls } from "@/shared/lib/legal-urls";
 import { appQueryClient } from "@/shared/lib/query-client";
 import { withApiResilience } from "@/shared/lib/resilient-transport";
 import { NotFoundPage, RouteError } from "@/widgets/ui/RouteStatus";
@@ -136,6 +137,8 @@ function AuthenticatedApp() {
   return (
     <AccountGate
       locale="pt"
+      projectId={import.meta.env.VITE_TRIEOH_AUTH_PROJECT_ID || undefined}
+      legalUrls={legalUrls}
       passwordPage={(props) => <AuthActionPage {...props} logoHome={false} />}
     >
       <RouterHost />
