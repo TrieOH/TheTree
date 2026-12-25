@@ -6,11 +6,15 @@ import (
 	"uuid"
 )
 
+// @ A static API key record.
 type APIKey struct {
-	ID            uuid.UUID       `json:"id"`
-	SubjectID     uuid.UUID       `json:"subject_id"`
-	ProjectID     *uuid.UUID      `json:"project_id,omitempty"`
-	Name          string          `json:"name"`
+	ID uuid.UUID `json:"id"`
+	// @ Actor the key is bound to.
+	SubjectID uuid.UUID `json:"subject_id"`
+	// @ Project the key belongs to.
+	ProjectID *uuid.UUID `json:"project_id,omitempty"`
+	Name      string     `json:"name"`
+	// @ Short prefix for identifying the key (e.g. `idx_abc123`).
 	DisplayPrefix string          `json:"display_prefix"`
 	KeyHash       []byte          `json:"-"`
 	Metadata      json.RawMessage `json:"metadata"`
@@ -21,15 +25,10 @@ type APIKey struct {
 	CreatedAt     time.Time       `json:"created_at"`
 }
 
-type CreateAPIKeyInput struct {
-	SubjectID *uuid.UUID `json:"subject_id"`
-	Name      string     `json:"name"`
-	Env       string     `json:"env"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	ProjectID *uuid.UUID
-}
-
+// @ Result of API key creation.
 type CreateAPIKeyResponse struct {
-	Key    *APIKey `json:"key"`
-	RawKey string  `json:"raw_key"`
+	Key *APIKey `json:"key"`
+	// @ The full key, returned exactly once. Store it securely; it
+	// @ cannot be retrieved again.
+	RawKey string `json:"raw_key"`
 }

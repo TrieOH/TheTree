@@ -1,0 +1,21 @@
+Running your app in production, or on any server.
+
+Nobody is there to log in, so a server uses a key. A key opens one environment
+and can only read it.
+
+1. On your computer, create a key for the environment the server needs:
+  wspr create key my-server --project shop --env prod
+
+2. On the server, install wspr and set the key:
+  WSPR_KEY=<key>
+
+3. Start your app there:
+  wspr run -- ./server
+
+That key is the only secret you put on the server.
+
+If a key leaks, put a new one on the server, then turn the old one off:
+  wspr keys revoke my-server --project shop --env prod
+
+Running your own WSPR? The server also has to know its address:
+  wspr docs wspr-server

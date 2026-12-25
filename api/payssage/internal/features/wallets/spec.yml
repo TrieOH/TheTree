@@ -11,11 +11,15 @@ paths:
         Without `organization_id`, lists the wallets owned by the
         authenticated actor. With it, lists the organization's wallets;
         the actor must belong to the organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
-      x-problems: [insufficient-role, not-found]
+        - name: deleted
+          in: query
+          required: false
+          description: List the deleted ones instead, which can be restored for 30 days.
+          schema:
+            type: boolean
+      x-problems: [insufficient-role, not-found, organization-deleted, identity-unavailable]
       responses:
         '200':
           description: Wallets owned by the actor
@@ -37,9 +41,6 @@ paths:
         Creates a wallet owned by the authenticated actor, optionally
         scoped to an organization. Wallets are the ownership unit for
         webhook endpoints, sellers, and payment intents.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -49,7 +50,7 @@ paths:
             example:
               name: Main Wallet
               organization_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [insufficient-role, not-found, org-wallet-name-taken, personal-wallet-taken]
+      x-problems: [insufficient-role, not-found, org-wallet-name-taken, personal-wallet-taken, organization-deleted]
       responses:
         '201':
           description: Wallet created
@@ -70,7 +71,7 @@ paths:
         - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '200':
           description: The requested wallet
@@ -86,10 +87,9 @@ paths:
       summary: Set a wallet's fee
       description: |
         Sets the wallet's marketplace fee in basis points (bps; 100 bps =
-        1%). The authenticated actor must own the wallet.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
+        1%). A fee above 0 needs a collector of the wallet's own, because the
+        provider pays it to the owner of the app. The actor must own the
+        wallet.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -100,22 +100,42 @@ paths:
               $ref: '#/components/schemas/SetFeeBPSRequest'
             example:
               fee_bps: 100
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken, wallet-deleted]
       responses:
         '204':
           description: Fee updated
 
   /wallets/{wallet_id}/sandbox:
+    get:
+      tags: [wallets]
+      operationId: previewSandboxSwitch
+      summary: See what switching a wallet's side would do
+      description: |
+        A wallet is either for real or in sandbox, and can be switched at
+        any time. This says what the switch would do: how many payments are
+        open, which sellers have no connection on the other side, and
+        whether apps would start charging for real. The actor must own the
+        wallet or be an admin of its organization.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
+      responses:
+        '200':
+          description: What the switch would do
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxSwitch'
     patch:
       tags: [wallets]
       operationId: setWalletSandbox
       summary: Set a wallet's sandbox state
       description: |
-        Toggles the wallet's sandbox mode. Sandbox wallets only accept
-        sandbox intents. The authenticated actor must own the wallet.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
+        Switches the wallet between real and sandbox. In sandbox no money
+        moves: payments go to a fake provider, and they and their webhooks
+        are marked `sandbox`. Nothing has to be connected again. Open
+        payments finish on the side they were made on. The actor must own
+        the wallet or be an admin of its organization.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -126,22 +146,21 @@ paths:
               $ref: '#/components/schemas/SetSandboxRequest'
             example:
               sandbox: true
-      x-problems: [insufficient-role, not-found]
+      x-problems: [insufficient-role, not-found, wallet-deleted]
       responses:
         '204':
           description: Sandbox state updated
 
-  /wallets/{wallet_id}/collector:
-    post:
+  /wallets/{wallet_id}/settings:
+    patch:
       tags: [wallets]
-      operationId: bindCollector
-      summary: Bind a collector to a wallet
+      operationId: updateWalletSettings
+      summary: Change a wallet's settings
       description: |
-        Binds the wallet's payment collector (the provider account that
-        receives funds) after an OAuth connect. The actor must own the
-        wallet.
-      security:
-        - bearerAuth: []
+        Everything that can be set on a wallet. Changes only what the
+        request carries, and returns the wallet. A fee above 0 needs a
+        collector of the wallet's own. The actor must own the wallet or be an admin of its
+        organization.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -149,97 +168,24 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BindCollectorRequest'
+              $ref: '#/components/schemas/UpdateWalletSettingsRequest'
             example:
-              collector_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-      x-problems: [insufficient-role, not-resource-owner, not-found]
+              refunds_allowed: true
+              default_deadline_minutes: 10
+      x-problems: [insufficient-role, not-found, fee-needs-collector, org-wallet-name-taken, personal-wallet-taken, wallet-deleted]
       responses:
-        '204':
-          description: Collector bound
-    delete:
-      tags: [wallets]
-      operationId: unbindCollector
-      summary: Unbind a collector from a wallet
-      description: |
-        Unbinds the wallet's payment collector. The actor must own the
-        wallet.
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
-      x-problems: [insufficient-role, not-resource-owner, not-found]
-      responses:
-        '204':
-          description: Collector unbound
+        '200':
+          description: The wallet with its new settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
 
 components:
   schemas:
-    Wallet:
-      x-go-type: models.Wallet
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: A Payssage wallet — ownership unit for intents, sellers, and webhooks. Mirrors `models.Wallet`.
-      required: [id, owner_id, name, sandbox, fee_bps, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        name:
-          type: string
-        sandbox:
-          type: boolean
-          description: Whether the wallet operates in sandbox mode.
-        fee_bps:
-          type: integer
-          description: Marketplace fee in basis points (100 bps = 1%).
-        collector_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Bound collector, if any.
-        created_at:
-          type: string
-          format: date-time
-
-    CreateWalletRequest:
-      type: object
-      description: Request body for wallet creation.
-      required: [name]
-      properties:
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-
-    SetFeeBPSRequest:
-      type: object
-      description: Request body for setting a wallet fee.
-      required: [fee_bps]
-      properties:
-        fee_bps:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: integer
-          description: Fee in basis points (100 bps = 1%).
-
-    BindCollectorRequest:
-      type: object
-      description: Request body for binding a collector to a wallet.
-      required: [collector_id]
-      properties:
-        collector_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-
-    SetSandboxRequest:
-      type: object
-      description: Request body for setting sandbox state.
-      required: [sandbox]
-      properties:
-        sandbox:
-          type: boolean
+    Wallet: { x-go-type: models.Wallet }
+    CreateWalletRequest: { x-go-type: models.CreateWalletInput }
+    UpdateWalletSettingsRequest: { x-go-type: models.UpdateWalletSettingsInput }
+    SetFeeBPSRequest: { x-go-type: models.SetFeeBPSInput }
+    SandboxSwitch: { x-go-type: models.SandboxSwitch }
+    SetSandboxRequest: { x-go-type: models.SetSandboxInput }

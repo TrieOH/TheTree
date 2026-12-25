@@ -1,53 +1,34 @@
-// Package forms is the forms feature: its repo, handlers and operations.
-// Build wires it.
 package forms
 
 import (
 	"Informd/errs"
 	"Informd/internal/authz"
+	"Informd/internal/sqlc"
 	"Informd/models"
-	"Informd/ports"
 	"context"
-	"errors"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
-	Forms      ports.FormsRepo
-	Steps      ports.StepRepo
-	Namespaces ports.NamespaceRepo
-	Fields     ports.FieldsRepo
-	Answers    ports.AnswerRepo
-	Responses  ports.ResponseRepo
-	Responders ports.ResponderRepo
-	Authz      *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded from
-	// boot, no package-level runner.
-	Tx database.TxRunner
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) AddFormMember(ctx context.Context, payload models.AddFormMemberInput) (err error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == payload.UserID {
+func (o *Operations) AddFormMember(ctx context.Context, caller *idx.Identity, payload models.AddFormMemberInput) error {
+	if caller.Sub.ID == payload.UserID {
 		return errs.ErrAddSelfToForm
 	}
 
-	var form *models.Form
-	form, err = o.Forms.GetByID(ctx, payload.FormID)
+	form, err := o.DB.GetFormByID(ctx, payload.FormID)
 	if err != nil {
 		return err
 	}
@@ -55,7 +36,6 @@ func (o *Operations) AddFormMember(ctx context.Context, payload models.AddFormMe
 	if payload.UserID == form.OwnerID {
 		return errs.ErrFormOwnerAlreadyMember
 	}
-	// only an owner grants the owner role
 	minRole := models.FormMemberRoleAdmin
 	if payload.Role == models.FormMemberRoleOwner {
 		minRole = models.FormMemberRoleOwner
@@ -65,27 +45,25 @@ func (o *Operations) AddFormMember(ctx context.Context, payload models.AddFormMe
 		return err
 	}
 
-	_, err = o.Forms.GetMember(ctx, payload.UserID, form.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
+	if err != nil {
 		return err
 	}
-	if err == nil {
+	if member != nil {
 		return errs.ErrAlreadyFormMember
 	}
 
-	newMember := models.FormMember{
+	return o.DB.AddFormMember(ctx, sqlc.AddFormMemberParams{
 		UserID:  payload.UserID,
 		FormID:  payload.FormID,
 		Role:    payload.Role,
 		AddedAt: time.Now(),
-		AddedBy: ident.Sub.ID,
-	}
-
-	return o.Forms.AddMember(ctx, newMember)
+		AddedBy: caller.Sub.ID,
+	})
 }
 
 func (o *Operations) ArchiveForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +77,11 @@ func (o *Operations) ArchiveForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, err
 	}
 
-	return o.Forms.Archive(ctx, formID)
+	return o.DB.ArchiveForm(ctx, formID)
 }
 
 func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,40 +95,39 @@ func (o *Operations) CloseForm(ctx context.Context, formID uuid.UUID) (*models.F
 		return nil, err
 	}
 
-	return o.Forms.Close(ctx, formID)
+	return o.DB.CloseForm(ctx, formID)
 }
 
-// CreateForm creates a draft form of the caller's own, or one inside the
-// namespace when namespaceID is set.
-func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID *uuid.UUID) (*models.Form, error) {
+func (o *Operations) CreateForm(ctx context.Context, caller *idx.Identity, title string, namespaceID *uuid.UUID) (*models.Form, error) {
 	if namespaceID != nil {
 		return o.createNamespaceForm(ctx, title, *namespaceID)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	form := &models.Form{OwnerID: ident.Sub.ID, CreatedBy: ident.Sub.ID, Title: title, Status: models.FormStatusDraft}
-	err = validator.Validate(form)
+	form := &models.Form{OwnerID: caller.Sub.ID, CreatedBy: caller.Sub.ID, Title: title, Status: models.FormStatusDraft}
+	err := validator.Validate(form)
 	if err != nil {
 		return nil, err
 	}
 
 	var created *models.Form
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err = o.Forms.Create(ctx, *form)
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+		created, err = o.DB.CreateForm(ctx, sqlc.CreateFormParams{
+			NamespaceID: form.NamespaceID,
+			CreatedBy:   form.CreatedBy,
+			OwnerID:     form.OwnerID,
+			Name:        form.Title,
+			Status:      form.Status,
+		})
 		if err != nil {
 			return err
 		}
 
-		return o.Forms.AddMember(ctx, models.FormMember{
-			UserID:  ident.Sub.ID,
+		return o.DB.AddFormMember(ctx, sqlc.AddFormMemberParams{
+			UserID:  caller.Sub.ID,
 			FormID:  created.ID,
 			Role:    models.FormMemberRoleOwner,
 			AddedAt: time.Now(),
-			AddedBy: ident.Sub.ID,
+			AddedBy: caller.Sub.ID,
 		})
 	})
 	if err != nil {
@@ -164,7 +141,7 @@ func (o *Operations) CreateForm(ctx context.Context, title string, namespaceID *
 // namespace's owner owns it, and its members reach it through their
 // namespace role, so it gets no member rows.
 func (o *Operations) createNamespaceForm(ctx context.Context, title string, namespaceID uuid.UUID) (*models.Form, error) {
-	namespace, err := o.Namespaces.GetByID(ctx, namespaceID)
+	namespace, err := o.DB.GetNamespaceByID(ctx, namespaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -186,11 +163,17 @@ func (o *Operations) createNamespaceForm(ctx context.Context, title string, name
 		return nil, err
 	}
 
-	return o.Forms.Create(ctx, *form)
+	return o.DB.CreateForm(ctx, sqlc.CreateFormParams{
+		NamespaceID: form.NamespaceID,
+		CreatedBy:   form.CreatedBy,
+		OwnerID:     form.OwnerID,
+		Name:        form.Title,
+		Status:      form.Status,
+	})
 }
 
 func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*models.FormAnswerable, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -199,21 +182,20 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		return nil, errs.ErrFormNotAnswerable
 	}
 
-	steps, err := o.Steps.List(ctx, formID)
+	steps, err := o.DB.ListStepsByFormID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
-	fields, err := o.Fields.ListByFormID(ctx, formID)
+	fields, err := o.DB.ListFieldsByFormID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
 
-	// index fields by step ID
 	fieldsByStep := make(map[uuid.UUID][]models.FieldAnswerable)
 	for _, f := range fields {
 		var selectConfig *models.FieldSelectConfig
 		if f.Type == models.FieldTypeSelect {
-			selectConfig, err = o.Fields.GetSelectConfig(ctx, f.ID)
+			selectConfig, err = o.DB.GetFieldSelectConfig(ctx, f.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -225,7 +207,6 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 		})
 	}
 
-	// assemble steps
 	fullSteps := make([]models.StepAnswerable, len(steps))
 	for i, s := range steps {
 		fullSteps[i] = models.StepAnswerable{
@@ -241,7 +222,7 @@ func (o *Operations) GetAnswerableForm(ctx context.Context, formID uuid.UUID) (*
 }
 
 func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models.FullForm, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -251,40 +232,37 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, err
 	}
 
-	steps, err := o.Steps.List(ctx, formID)
+	steps, err := o.DB.ListStepsByFormID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
-	fields, err := o.Fields.ListByFormID(ctx, formID)
+	fields, err := o.DB.ListFieldsByFormID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
-	answers, err := o.Answers.GetByFormID(ctx, formID)
+	answers, err := o.DB.GetAnswersByFormID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
-	responses, err := o.Responses.ListByForm(ctx, formID)
+	responses, err := o.DB.ListResponsesByForm(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
-	responders, err := o.Responders.GetByFormID(ctx, formID)
+	responders, err := o.DB.GetRespondersByFormID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
 
-	// index responders by ID
 	responderByID := make(map[uuid.UUID]models.Responder, len(responders))
 	for _, r := range responders {
 		responderByID[r.ID] = r
 	}
 
-	// index responses by ID
 	responseByID := make(map[uuid.UUID]models.Response, len(responses))
 	for _, r := range responses {
 		responseByID[r.ID] = r
 	}
 
-	// index answers by field ID
 	answersByField := make(map[uuid.UUID][]models.FullAnswer)
 	for _, a := range answers {
 		email := "anonymous"
@@ -305,7 +283,6 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 		}
 	}
 
-	// index fields by step ID
 	fieldsByStep := make(map[uuid.UUID][]models.FullField)
 	for _, f := range fields {
 		fieldsByStep[f.StepID] = append(fieldsByStep[f.StepID], models.FullField{
@@ -314,7 +291,6 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 		})
 	}
 
-	// assemble steps
 	fullSteps := make([]models.FullStep, len(steps))
 	for i, s := range steps {
 		fullSteps[i] = models.FullStep{
@@ -330,7 +306,7 @@ func (o *Operations) GetFullForm(ctx context.Context, formID uuid.UUID) (*models
 }
 
 func (o *Operations) GetFormResponseCount(ctx context.Context, formID uuid.UUID) (int, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return 0, err
 	}
@@ -340,11 +316,12 @@ func (o *Operations) GetFormResponseCount(ctx context.Context, formID uuid.UUID)
 		return 0, err
 	}
 
-	return o.Forms.ResponsesCount(ctx, formID)
+	n, err := o.DB.CountFormResponses(ctx, formID)
+	return int(n), err
 }
 
 func (o *Operations) ListFormMembers(ctx context.Context, formID uuid.UUID) ([]models.FormMember, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -354,64 +331,35 @@ func (o *Operations) ListFormMembers(ctx context.Context, formID uuid.UUID) ([]m
 		return nil, err
 	}
 
-	members, err := o.Forms.ListDirectMembers(ctx, form.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return members, nil
+	return o.DB.ListDirectFormMembers(ctx, form.ID)
 }
 
-// ListMyForms lists a namespace's forms when namespaceID is set, and
-// otherwise the caller's own; archived forms are left out.
-func (o *Operations) ListMyForms(ctx context.Context, namespaceID *uuid.UUID) (forms []models.Form, err error) {
+func (o *Operations) ListMyForms(ctx context.Context, caller *idx.Identity, namespaceID *uuid.UUID) ([]models.Form, error) {
 	if namespaceID != nil {
-		_, err = o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
+		_, err := o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		return o.Forms.ListFromNamespace(ctx, *namespaceID)
+		return o.DB.ListNamespaceForms(ctx, namespaceID)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	forms, err = o.Forms.ListMine(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return forms, nil
+	return o.DB.ListMyForms(ctx, caller.Sub.ID)
 }
 
-// ListMyArchivedForms lists a namespace's archived forms when namespaceID
-// is set, and otherwise the caller's own.
-func (o *Operations) ListMyArchivedForms(ctx context.Context, namespaceID *uuid.UUID) (forms []models.Form, err error) {
+func (o *Operations) ListMyArchivedForms(ctx context.Context, caller *idx.Identity, namespaceID *uuid.UUID) ([]models.Form, error) {
 	if namespaceID != nil {
-		_, err = o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
+		_, err := o.Authz.Namespace(ctx, *namespaceID, models.NamespaceMemberRoleMember)
 		if err != nil {
 			return nil, err
 		}
-		return o.Forms.ListFromNamespaceArchived(ctx, *namespaceID)
+		return o.DB.ListNamespaceArchivedForms(ctx, namespaceID)
 	}
 
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	forms, err = o.Forms.ListMineArchived(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	return forms, nil
+	return o.DB.ListMyArchivedForms(ctx, caller.Sub.ID)
 }
 
 func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -425,11 +373,11 @@ func (o *Operations) OpenForm(ctx context.Context, formID uuid.UUID) (*models.Fo
 		return nil, err
 	}
 
-	return o.Forms.Open(ctx, formID)
+	return o.DB.OpenForm(ctx, formID)
 }
 
 func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models.Form, error) {
-	form, err := o.Forms.GetByID(ctx, formID)
+	form, err := o.DB.GetFormByID(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +386,7 @@ func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, errs.ErrRedraftNotOpen
 	}
 
-	count, err := o.Forms.ResponsesCount(ctx, formID)
+	count, err := o.DB.CountFormResponses(ctx, formID)
 	if err != nil {
 		return nil, err
 	}
@@ -452,21 +400,15 @@ func (o *Operations) RedraftForm(ctx context.Context, formID uuid.UUID) (*models
 		return nil, err
 	}
 
-	return o.Forms.ReDraft(ctx, formID)
+	return o.DB.DraftForm(ctx, formID)
 }
 
-func (o *Operations) RemoveFormMember(ctx context.Context, payload models.RemoveFormMemberInput) (err error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == payload.UserID {
+func (o *Operations) RemoveFormMember(ctx context.Context, caller *idx.Identity, payload models.RemoveFormMemberInput) error {
+	if caller.Sub.ID == payload.UserID {
 		return errs.ErrRemoveSelfFromForm
 	}
 
-	var form *models.Form
-	form, err = o.Forms.GetByID(ctx, payload.FormID)
+	form, err := o.DB.GetFormByID(ctx, payload.FormID)
 	if err != nil {
 		return err
 	}
@@ -479,15 +421,14 @@ func (o *Operations) RemoveFormMember(ctx context.Context, payload models.Remove
 		return err
 	}
 
-	member, err := o.Forms.GetMember(ctx, payload.UserID, form.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetFormMember(ctx, sqlc.GetFormMemberParams{UserID: payload.UserID, FormID: form.ID})
+	if err != nil {
 		return err
 	}
-	if err != nil {
+	if member == nil {
 		return errs.ErrNotFormMember
 	}
 
-	// only an owner removes another owner
 	if member.Role == models.FormMemberRoleOwner {
 		_, err = o.Authz.Form(ctx, form.ID, models.FormMemberRoleOwner)
 		if err != nil {
@@ -495,5 +436,5 @@ func (o *Operations) RemoveFormMember(ctx context.Context, payload models.Remove
 		}
 	}
 
-	return o.Forms.RemoveMember(ctx, payload.UserID, payload.FormID)
+	return o.DB.RemoveFormMember(ctx, sqlc.RemoveFormMemberParams{UserID: payload.UserID, FormID: payload.FormID})
 }

@@ -23,7 +23,7 @@ products_of() { printf '%s\n' "$@" >"$ENGINE_TMP/l"; engine_products "$ENGINE_TM
 
 # one product
 check "product: api"             "payssage"    "$(scope_of api/payssage/main.go)"
-check "product: website"         "univents-ui" "$(scope_of front/univents/src/x.ts)"
+check "product: website"         "payssage-ui" "$(scope_of front/payssage/src/x.ts)"
 check "product: Solid website"   "univents-ui" "$(scope_of front/univents-solid/src/a.ts)"
 check "product: api + website"   "identityx"   "$(scope_of api/identityx/a.go front/identityx-solid/b.ts)"
 check "product: website + sdk"   "identityx"   "$(scope_of front/identityx-solid/b.ts sdk/ts/identityx-solid/s.ts)"
@@ -34,23 +34,24 @@ check "website + docs + lock"    "identityx-ui" "$(scope_of docs/x.md bun.lock f
 
 # several products
 check "products: apis"           "apis"        "$(scope_of api/payssage/a.go api/identityx/b.go docs/x.md)"
-check "products: websites + lib" "fronts"      "$(scope_of front/univents/a.ts front/payssage/b.ts lib/ts/ui-solid/i.ts)"
+check "products: websites + lib" "fronts"      "$(scope_of front/univents-solid/a.ts front/payssage/b.ts lib/ts/ui-solid/i.ts)"
 check "products: sdks"           "sdks"        "$(scope_of sdk/go/IdentityX/a.go sdk/ts/payssage/p.ts)"
-check "products: api + website"  "root"        "$(scope_of api/payssage/a.go front/univents/b.ts)"
-check "products are listed"      "payssage identityx " "$(products_of api/payssage/a.go docs/x.md front/identityx/b.ts api/payssage/c.go)"
+check "products: api + website"  "root"        "$(scope_of api/payssage/a.go front/univents-solid/b.ts)"
+check "products are listed"      "payssage identityx " "$(products_of api/payssage/a.go docs/x.md front/identityx-solid/b.ts api/payssage/c.go)"
 check "api folder's own files"   "payssage "   "$(products_of api/payssage/a.go api/problems.yml)"
 
 # shared code
 check "lib-go"                   "lib-go"      "$(scope_of lib/go/errx/e.go go.work)"
 check "lib-ts"                   "lib-ts"      "$(scope_of lib/ts/front-core/i.ts lib/ts/ui-solid/b.ts)"
 check "lib go + ts"              "libs"        "$(scope_of lib/go/e.go lib/ts/ui-solid/b.ts)"
+check "a product's command"      "wspr"        "$(scope_of cli/go/wspr/main.go api/wspr/a.go go.work)"
 check "tools-go + infra"         "tools-go"    "$(scope_of tools/go/healthcheck/main.go justfile)"
 check "tools-go + lib-go"        "root"        "$(scope_of tools/go/a.go lib/go/b.go)"
 check "another site"             "trieoh-ui"   "$(scope_of front/trieoh/a.ts docs/x.md)"
 
 # infra, portal, docs, workspace files
 check "infra: .github + docs"    "infra"       "$(scope_of .github/workflows/deploy.yml docs/x.md)"
-check "infra: compose"           "infra"       "$(scope_of compose.yml compose.wspr.yml)"
+check "infra: compose"           "infra"       "$(scope_of compose.yml compose.dev.yml)"
 check "infra: a script"          "infra"       "$(scope_of tools/patch-notes.py)"
 check "e2e"                      "e2e"         "$(scope_of e2e/a.robot docs/x.md)"
 check "e2e + infra"              "infra"       "$(scope_of e2e/a.robot justfile)"
@@ -64,16 +65,23 @@ echo "$t" | grep -q '^go:api/payssage$'      && echo "ok   broad-go hits api"   
 echo "$t" | grep -q '^go:lib/go$'            && echo "ok   broad-go hits lib/go" || { echo "FAIL broad-go lib/go"; fail=1; }
 echo "$t" | grep -q '^ts:'                   && echo "FAIL broad-go leaked ts"   || echo "ok   broad-go has no ts"
 echo "$t" | grep -q '^go:tools/go$'          && echo "ok   broad-go hits tools/go" || { echo "FAIL broad-go tools/go"; fail=1; }
-want=$(ls -d api/*/ sdk/go/*/ lib/go tools/go | wc -l)
+want=$(ls -d api/*/ sdk/go/*/ cli/go/*/ lib/go tools/go | wc -l)
 [ "$(echo "$t" | grep -c '^go:')" -eq "$want" ] && echo "ok   broad-go = every go member" || { echo "FAIL broad-go count: $(echo "$t"|grep -c '^go:')"; fail=1; }
 
 t=$(targets_of bun.lock)
-echo "$t" | grep -q '^ts:front/identityx$'   && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
-echo "$t" | grep -q 'univents-solid'         && { echo "FAIL broad-ts hit univents-solid"; fail=1; } || echo "ok   broad-ts skips univents-solid"
+echo "$t" | grep -q '^ts:front/payssage$'    && echo "ok   broad-ts hits front"  || { echo "FAIL broad-ts front"; fail=1; }
+want=$(ls -d front/*/ lib/ts/*/ sdk/ts/*/ | wc -l)
+[ "$(echo "$t" | grep -c '^ts:')" -eq "$want" ] && echo "ok   broad-ts = every ts member" || { echo "FAIL broad-ts count: $(echo "$t"|grep -c '^ts:')"; fail=1; }
 echo "$t" | grep -q '^go:'                   && { echo "FAIL broad-ts leaked go"; fail=1; } || echo "ok   broad-ts has no go"
 
 t=$(targets_of front/univents-solid/src/a.ts)
 [ "$t" = "ts:front/univents-solid" ]         && echo "ok   solid direct target"  || { echo "FAIL solid: '$t'"; fail=1; }
+
+# the portal builds pages from the spec files, so they check it too
+for f in api/payssage/internal/features/intents/spec.yml api/payssage/problems.yml api/payssage/api-spec.yml api/payssage/models/wallets.go api/problems.yml; do
+    check "portal checked: $f" yes "$(targets_of "$f" | grep -qxF ts:front/portal && echo yes || echo no)"
+done
+check "portal not checked: Go code" no "$(targets_of api/payssage/x.go | grep -qxF ts:front/portal && echo yes || echo no)"
 
 t=$(targets_of api/payssage/x.go lib/ts/ui-solid/y.ts front/univents-solid/z.ts)
 echo "$t" | sort | tr '\n' ' '; echo
@@ -104,7 +112,7 @@ git config core.hooksPath "$repo/.git/hooks"
 printf '#!/bin/sh\nexec sh .husky/commit-msg "$1"\n' >.git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
 touch_all() { for f in "$@"; do mkdir -p "$(dirname "$f")"; echo "$RANDOM$RANDOM" >>"$f"; git add "$f"; done; }
 subject() { git log -1 --format=%s; }
-touch_all api/identityx/a.go api/payssage/a.go front/identityx/a.ts docs/x.md
+touch_all api/identityx/a.go api/payssage/a.go front/identityx-solid/a.ts docs/x.md
 git add -A && git commit -qnm init && git update-ref refs/remotes/origin/main HEAD
 
 touch_all api/payssage/a.go docs/x.md; git commit -qm 'feat: add x' >/dev/null

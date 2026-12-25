@@ -129,7 +129,7 @@ export async function readMetrics(db: D1Database, now = new Date()): Promise<Met
 
   const byWorker = new Map<string, { service: ServiceId; kind: "front" | "api" }>();
   for (const service of SERVICES) {
-    byWorker.set(service.analytics.frontWorker, { service: service.id, kind: "front" });
+    if (service.analytics.frontWorker) byWorker.set(service.analytics.frontWorker, { service: service.id, kind: "front" });
     byWorker.set(service.analytics.apiWorker, { service: service.id, kind: "api" });
   }
   const ms = (us: number | null) => (us === null ? null : us / 1000);

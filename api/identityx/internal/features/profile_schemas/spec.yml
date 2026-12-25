@@ -6,6 +6,7 @@ paths:
     get:
       tags: [profile_schemas]
       operationId: getPlatformProfileSchema
+      x-cache-tags: [PlatformProfileSchema]
       x-cache: shared
       summary: Get the platform-wide profile schema
       description: |
@@ -23,6 +24,7 @@ paths:
     put:
       tags: [profile_schemas]
       operationId: upsertPlatformProfileSchema
+      x-cache-purge: [PlatformProfileSchema, PlatformProfiles, ProfilesByHandle]
       x-scope: platform-only
       summary: Upsert the platform-wide profile schema
       description: |
@@ -56,6 +58,7 @@ paths:
     get:
       tags: [profile_schemas]
       operationId: getProjectProfileSchema
+      x-cache-tags: [ProfileSchema(project_id)]
       x-cache: shared
       summary: Get the project profile schema
       description: |
@@ -75,6 +78,7 @@ paths:
     put:
       tags: [profile_schemas]
       operationId: upsertProjectProfileSchema
+      x-cache-purge: [ProfileSchema(project_id), Profiles(project_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Upsert the project profile schema
       description: |
@@ -101,44 +105,5 @@ paths:
 
 components:
   schemas:
-    ProjectProfileSchema:
-      x-go-type: models.ProjectProfileSchema
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: A profile validation schema. Mirrors `models.ProjectProfileSchema`.
-      required: [schema, version, active, created_at, updated_at]
-      properties:
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project the schema applies to; null = platform-wide default.
-        schema:
-          type: object
-          description: The JSON Schema (draft 2020-12) used to validate profiles.
-          additionalProperties: true
-        version:
-          type: integer
-          description: Monotonically increasing schema version.
-        active:
-          type: boolean
-          description: Whether this schema is the active one for its scope.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-
-    UpsertProfileSchemaRequest:
-      type: object
-      description: Request body for schema upserts.
-      required: [schema, active]
-      properties:
-        schema:
-          type: object
-          description: The JSON Schema to store.
-          additionalProperties: true
-          x-go-type: 'json.RawMessage'
-        active:
-          type: boolean
-          description: Whether the schema should become active immediately.
+    ProjectProfileSchema: { x-go-type: models.ProjectProfileSchema }
+    UpsertProfileSchemaRequest: { x-go-type: models.UpsertProfileSchemaInput }

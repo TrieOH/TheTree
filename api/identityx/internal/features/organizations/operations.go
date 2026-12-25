@@ -1,40 +1,45 @@
-// Package organizations is the organizations feature: its repo, handlers and
-// operations. Build wires it.
 package organizations
 
 import (
 	"IdentityX/errs"
+	"IdentityX/internal/audit"
 	"IdentityX/internal/authz"
-	"IdentityX/internal/cachetags"
+	"IdentityX/internal/features/transfers"
 	"IdentityX/internal/handles"
+	"IdentityX/internal/profileschemas"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"context"
 	"errors"
 	"lib/jsonschema"
 	"uuid"
 
 	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/httpcache"
 	"github.com/TrieOH/ts/kit/validator"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 )
 
 type Deps struct {
-	Actors   ports.ActorRepo
-	Orgs     ports.OrganizationRepo
-	Profiles ports.ProfileRepo
-	Schemas  ports.ProfileSchemaRepo
-	Authz    *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded
-	// from boot, no package-level runner.
-	Tx database.TxRunner
+	DB      *sqlc.DB
+	Schemas *profileschemas.Store
+	Authz   *authz.Service
+	Audit   *audit.Log
+	// Transfers hands the organization to another owner.
+	Transfers *transfers.Operations
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
+
+// orgFields is the organization as the audit log compares it.
+func orgFields(org *models.Organization) audit.Fields {
+	return audit.Fields{
+		"name": org.Name, "slug": org.Slug, "visibility": org.Visibility,
+		"pfp_url": org.PfpURL, "owner_id": org.OwnerID,
+	}
+}
 
 func validateVisibility(v models.ProfileVisibility) error {
 	if v != models.ProfileVisibilityPublic && v != models.ProfileVisibilityPrivate {
@@ -43,15 +48,36 @@ func validateVisibility(v models.ProfileVisibility) error {
 	return nil
 }
 
-func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrganizationInput) (*models.Organization, error) {
-	ident, err := models.RequireIdentity(ctx)
+// requireMember is the actor's membership, or ErrNotOrgMember.
+func (o *Operations) requireMember(ctx context.Context, actorID, orgID uuid.UUID) (*models.OrganizationMember, error) {
+	member, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: actorID, OrganizationID: orgID})
+	if errors.Is(err, database.ErrNotFound) {
+		return nil, errs.ErrNotOrgMember
+	}
+	return member, err
+}
+
+// requirePrimaryOwner lets through only the one owner on the organization
+// itself: members can also have the owner role. It gives the organization.
+func (o *Operations) requirePrimaryOwner(ctx context.Context, caller *models.Identity, orgID uuid.UUID) (*models.Organization, error) {
+	err := o.Authz.CheckOrg(ctx, orgID, models.OrganizationRoleOwner)
 	if err != nil {
 		return nil, err
 	}
+	org, err := o.DB.GetOrganizationByID(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	if caller.Sub.ID != org.OwnerID {
+		return nil, libauthz.ErrInsufficientRole
+	}
+	return org, nil
+}
 
+func (o *Operations) CreateOrganization(ctx context.Context, caller *models.Identity, in models.CreateOrganizationInput) (*models.Organization, error) {
 	vis := models.ProfileVisibilityPrivate
 	if in.Visibility != nil {
-		err = validateVisibility(*in.Visibility)
+		err := validateVisibility(*in.Visibility)
 		if err != nil {
 			return nil, err
 		}
@@ -59,13 +85,13 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 	}
 
 	org := &models.Organization{
-		OwnerID:    ident.Sub.ID,
+		OwnerID:    caller.Sub.ID,
 		Name:       in.Name,
-		Slug:       in.Slug,
-		PfpURL:     in.PfpURL,
+		Slug:       string(in.Slug),
+		PfpURL:     (*string)(in.PfpURL),
 		Visibility: vis,
 	}
-	err = validator.Validate(org)
+	err := validator.Validate(org)
 	if err != nil {
 		return nil, err
 	}
@@ -75,24 +101,36 @@ func (o *Operations) CreateOrganization(ctx context.Context, in models.CreateOrg
 	}
 
 	var created *models.Organization
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err = o.Orgs.Create(ctx, *org)
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+		created, err = o.DB.CreateOrganization(ctx, sqlc.CreateOrganizationParams{
+			OwnerID:    &org.OwnerID,
+			Name:       org.Name,
+			Metadata:   org.Metadata,
+			Slug:       org.Slug,
+			PfpUrl:     org.PfpURL,
+			Visibility: org.Visibility,
+		})
 		if err != nil {
 			return err
 		}
-
-		owner := models.OrganizationMember{
-			ActorID:        ident.Sub.ID,
+		err = o.DB.AddOrganizationMember(ctx, sqlc.AddOrganizationMemberParams{
+			ActorID:        caller.Sub.ID,
 			OrganizationID: created.ID,
 			Role:           models.OrganizationRoleOwner,
+		})
+		if err != nil {
+			return err
 		}
-
-		return o.Orgs.AddMember(ctx, owner)
+		return o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditOrganizationCreated,
+			Target: &created.ID,
+			After:  orgFields(created),
+		})
 	})
 	if err != nil {
 		return nil, err
 	}
-	return created, err
+	return created, nil
 }
 
 func (o *Operations) GetOrganization(ctx context.Context, organizationID uuid.UUID) (*models.Organization, error) {
@@ -100,7 +138,7 @@ func (o *Operations) GetOrganization(ctx context.Context, organizationID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	return o.Orgs.GetByID(ctx, organizationID)
+	return o.DB.GetOrganizationByID(ctx, organizationID)
 }
 
 func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrganizationInput) (*models.Organization, error) {
@@ -110,7 +148,7 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 	}
 
 	if in.Slug != nil {
-		err = handles.Validate(*in.Slug)
+		err = in.Slug.Validate()
 		if err != nil {
 			return nil, err
 		}
@@ -122,17 +160,27 @@ func (o *Operations) UpdateOrganization(ctx context.Context, in models.UpdateOrg
 		}
 	}
 
-	var updated *models.Organization
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		var err error
-		updated, err = o.Orgs.Update(ctx, in)
-		return err
+	before, err := o.DB.GetOrganizationByID(ctx, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := o.DB.UpdateOrganization(ctx, sqlc.UpdateOrganizationParams{
+		Name:       in.Name,
+		ID:         in.OrganizationID,
+		Slug:       (*string)(in.Slug),
+		Visibility: (*string)(in.Visibility),
+		PfpUrl:     (*string)(in.PfpURL),
 	})
 	if err != nil {
 		return nil, err
 	}
+	o.Audit.Observe(ctx, audit.Event{
+		Action: models.AuditOrganizationUpdated,
+		Target: &updated.ID,
+		Before: orgFields(before),
+		After:  orgFields(updated),
+	})
 
-	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
 	return updated, nil
 }
 
@@ -143,12 +191,12 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 	}
 
 	schema, err := o.Schemas.Get(ctx, models.ProfileSchemaScopeOrganization, nil)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	if err != nil {
 		return nil, err
 	}
 
 	version := 1
-	if err == nil && schema != nil && schema.Active {
+	if schema != nil && schema.Active {
 		verr := jsonschema.Validate(schema.Schema, in.Profile)
 		if verr != nil {
 			return nil, &errs.ProfileSchemaViolationError{Err: verr}
@@ -156,66 +204,58 @@ func (o *Operations) UpsertOrganizationProfile(ctx context.Context, in models.Up
 		version = schema.Version
 	}
 
-	updated, err := o.Profiles.UpdateOrgProfile(ctx, models.OrganizationProfile{
-		OrganizationID: in.OrganizationID,
-		PfpURL:         in.PfpURL,
+	updated, err := o.DB.UpdateOrganizationProfile(ctx, sqlc.UpdateOrganizationProfileParams{
+		OrganizationID: &in.OrganizationID,
 		Profile:        in.Profile,
 		SchemaVersion:  version,
 		Outdated:       false,
+		PfpUrl:         (*string)(in.PfpURL),
 	})
 	if err != nil {
 		return nil, err
 	}
+	// The profile is a free-form document, so the entry only says it was
+	// written.
+	o.Audit.Observe(ctx, audit.Event{
+		Action: models.AuditOrganizationUpdated,
+		Target: &in.OrganizationID,
+		After:  audit.Fields{"profile": updated.Profile},
+	})
 
-	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID), cachetags.ProfilesByHandle)
 	return updated, nil
 }
 
-func (o *Operations) ListMyOrganizations(ctx context.Context) ([]models.MyOrganization, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return o.Orgs.ListMine(ctx, ident.Sub.ID)
+func (o *Operations) ListMyOrganizations(ctx context.Context, caller *models.Identity) ([]models.MyOrganization, error) {
+	return o.DB.ListMyOrganizations(ctx, caller.Sub.ID)
 }
 
-func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) (members []models.OrganizationMember, err error) {
-	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
+func (o *Operations) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) ([]models.OrganizationMember, error) {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	members, err = o.Orgs.ListMembers(ctx, organizationID)
-	if err != nil {
-		return nil, err
-	}
-
-	return members, nil
+	return o.DB.ListOrganizationMembers(ctx, organizationID)
 }
 
-func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload models.RemoveOrganizationMemberInput) error {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
+func (o *Operations) RemoveOrganizationMember(ctx context.Context, caller *models.Identity, payload models.RemoveOrganizationMemberInput) error {
 	// CheckOrg runs first so non-members and non-existent orgs take the
 	// exact same single-query path and return 404.
-	err = o.Authz.CheckOrg(ctx, payload.OrganizationID, models.OrganizationRoleAdmin)
+	err := o.Authz.CheckOrg(ctx, payload.OrganizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return err
 	}
 
-	actor, err := o.Actors.GetByEmail(ctx, payload.ActorEmail, nil)
+	actor, err := o.DB.GetActorByEmail(ctx, sqlc.GetActorByEmailParams{Email: string(payload.ActorEmail)})
 	if err != nil {
 		return err
 	}
 
-	if ident.Sub.ID == actor.ID {
+	if caller.Sub.ID == actor.ID {
 		return errs.ErrRemoveSelfFromOrg
 	}
 
-	org, err := o.Orgs.GetByID(ctx, payload.OrganizationID)
+	org, err := o.DB.GetOrganizationByID(ctx, payload.OrganizationID)
 	if err != nil {
 		return err
 	}
@@ -223,15 +263,11 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 		return errs.ErrRemoveOrgOwner
 	}
 
-	member, err := o.Orgs.GetMember(ctx, actor.ID, org.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.requireMember(ctx, actor.ID, org.ID)
+	if err != nil {
 		return err
 	}
-	if err != nil {
-		return errs.ErrNotOrgMember
-	}
 
-	// Removing an admin or an owner takes an owner.
 	if member.Role != models.OrganizationRoleMember {
 		err = o.Authz.CheckOrg(ctx, org.ID, models.OrganizationRoleOwner)
 		if err != nil {
@@ -239,7 +275,23 @@ func (o *Operations) RemoveOrganizationMember(ctx context.Context, payload model
 		}
 	}
 
-	return o.Orgs.RemoveMember(ctx, actor.ID, payload.OrganizationID)
+	return o.removeMember(ctx, models.AuditOrganizationMemberRemoved, member)
+}
+
+// removeMember takes the member's role away and records it, together.
+func (o *Operations) removeMember(ctx context.Context, action models.AuditAction, member *models.OrganizationMember) error {
+	return o.DB.WithTx(ctx, func(ctx context.Context) error {
+		err := o.DB.RemoveOrganizationMember(ctx, sqlc.RemoveOrganizationMemberParams{ActorID: member.ActorID, OrganizationID: member.OrganizationID})
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action:         action,
+			Target:         &member.ActorID,
+			OrganizationID: &member.OrganizationID,
+			Before:         audit.Fields{"role": member.Role},
+		})
+	})
 }
 
 func validateOrgRole(role models.OrganizationRole) error {
@@ -251,13 +303,8 @@ func validateOrgRole(role models.OrganizationRole) error {
 	}
 }
 
-func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, in models.UpdateOrganizationMemberRoleInput) (*models.OrganizationMember, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	err = o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
+func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, caller *models.Identity, in models.UpdateOrganizationMemberRoleInput) (*models.OrganizationMember, error) {
+	err := o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -267,11 +314,11 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, in models
 		return nil, err
 	}
 
-	if ident.Sub.ID == in.ActorID {
+	if caller.Sub.ID == in.ActorID {
 		return nil, errs.ErrCannotChangeOwnRole
 	}
 
-	org, err := o.Orgs.GetByID(ctx, in.OrganizationID)
+	org, err := o.DB.GetOrganizationByID(ctx, in.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -279,12 +326,9 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, in models
 		return nil, errs.ErrCannotDemoteOrgOwner
 	}
 
-	member, err := o.Orgs.GetMember(ctx, in.ActorID, in.OrganizationID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
-	}
+	member, err := o.requireMember(ctx, in.ActorID, in.OrganizationID)
 	if err != nil {
-		return nil, errs.ErrNotOrgMember
+		return nil, err
 	}
 
 	if in.Role == models.OrganizationRoleOwner || member.Role == models.OrganizationRoleOwner {
@@ -294,111 +338,97 @@ func (o *Operations) UpdateOrganizationMemberRole(ctx context.Context, in models
 		}
 	}
 
-	return o.Orgs.UpdateMemberRole(ctx, in.ActorID, in.OrganizationID, in.Role)
-}
-
-func (o *Operations) LeaveOrganization(ctx context.Context, organizationID uuid.UUID) error {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
-	if err != nil {
-		return err
-	}
-
-	org, err := o.Orgs.GetByID(ctx, organizationID)
-	if err != nil {
-		return err
-	}
-	if ident.Sub.ID == org.OwnerID {
-		return errs.ErrOwnerCannotLeaveOrg
-	}
-
-	return o.Orgs.RemoveMember(ctx, ident.Sub.ID, organizationID)
-}
-
-func (o *Operations) TransferOrganizationOwnership(ctx context.Context, in models.TransferOrganizationOwnershipInput) (*models.Organization, error) {
-	ident, err := models.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	err = o.Authz.CheckOrg(ctx, in.OrganizationID, models.OrganizationRoleOwner)
-	if err != nil {
-		return nil, err
-	}
-
-	org, err := o.Orgs.GetByID(ctx, in.OrganizationID)
-	if err != nil {
-		return nil, err
-	}
-	if ident.Sub.ID != org.OwnerID {
-		return nil, libauthz.ErrInsufficientRole
-	}
-	if in.NewOwnerID == ident.Sub.ID {
-		return nil, errs.ErrCannotTransferToSelf
-	}
-
-	_, err = o.Orgs.GetMember(ctx, in.NewOwnerID, in.OrganizationID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
-		return nil, err
-	}
-	if err != nil {
-		return nil, errs.ErrNotOrgMember
-	}
-
-	var updated *models.Organization
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		err := o.Orgs.TransferOwnership(ctx, in.OrganizationID, in.NewOwnerID)
-		if err != nil {
+	var updated *models.OrganizationMember
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = o.DB.UpdateOrganizationMemberRole(ctx, sqlc.UpdateOrganizationMemberRoleParams{Role: in.Role, OrganizationID: in.OrganizationID, ActorID: in.ActorID})
+		if err != nil || in.Role == member.Role {
 			return err
 		}
-		updated, err = o.Orgs.GetByID(ctx, in.OrganizationID)
-		return err
+		return o.Audit.Record(ctx, audit.Event{
+			Action:         models.AuditOrganizationMemberRoleChanged,
+			Target:         &in.ActorID,
+			OrganizationID: &in.OrganizationID,
+			Before:         audit.Fields{"role": member.Role},
+			After:          audit.Fields{"role": in.Role},
+		})
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	httpcache.Purge(ctx, cachetags.Org(in.OrganizationID))
 	return updated, nil
 }
 
-func (o *Operations) DeleteOrganization(ctx context.Context, organizationID uuid.UUID) error {
-	ident, err := models.RequireIdentity(ctx)
+func (o *Operations) LeaveOrganization(ctx context.Context, caller *models.Identity, organizationID uuid.UUID) error {
+	err := o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleMember)
 	if err != nil {
 		return err
 	}
 
-	err = o.Authz.CheckOrg(ctx, organizationID, models.OrganizationRoleOwner)
+	org, err := o.DB.GetOrganizationByID(ctx, organizationID)
+	if err != nil {
+		return err
+	}
+	if caller.Sub.ID == org.OwnerID {
+		return errs.ErrOwnerCannotLeaveOrg
+	}
+
+	member, err := o.DB.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: caller.Sub.ID, OrganizationID: organizationID})
+	if err != nil {
+		return err
+	}
+	return o.removeMember(ctx, models.AuditOrganizationMemberLeft, member)
+}
+
+// TransferOrganizationOwnership hands the organization over, or offers it to
+// its new owner when they have the project agreement to accept.
+func (o *Operations) TransferOrganizationOwnership(ctx context.Context, caller *models.Identity, in models.TransferOrganizationOwnershipInput) (*models.TransferredOrganization, error) {
+	org, err := o.requirePrimaryOwner(ctx, caller, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	if in.NewOwnerID == caller.Sub.ID {
+		return nil, errs.ErrCannotTransferToSelf
+	}
+	_, err = o.requireMember(ctx, in.NewOwnerID, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+
+	return o.Transfers.StartOrganization(ctx, org, in.NewOwnerID)
+}
+
+func (o *Operations) DeleteOrganization(ctx context.Context, caller *models.Identity, organizationID uuid.UUID) error {
+	org, err := o.requirePrimaryOwner(ctx, caller, organizationID)
 	if err != nil {
 		return err
 	}
 
-	org, err := o.Orgs.GetByID(ctx, organizationID)
-	if err != nil {
-		return err
-	}
-	if ident.Sub.ID != org.OwnerID {
-		return libauthz.ErrInsufficientRole
-	}
-
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		hasActive, err := o.Orgs.HasActiveProjects(ctx, organizationID)
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+		hasActive, err := o.DB.OrganizationHasActiveProjects(ctx, &organizationID)
 		if err != nil {
 			return err
 		}
 		if hasActive {
 			return errs.ErrOrgHasActiveProjects
 		}
-		return o.Orgs.SoftDelete(ctx, organizationID)
+		err = o.DB.SoftDeleteOrganization(ctx, organizationID)
+		if err != nil {
+			return err
+		}
+		err = o.Transfers.CancelOf(ctx, nil, &organizationID)
+		if err != nil {
+			return err
+		}
+		return o.Audit.Record(ctx, audit.Event{
+			Action: models.AuditOrganizationDeleted,
+			Target: &org.ID,
+			Before: orgFields(org),
+		})
 	})
 	if err != nil {
 		return err
 	}
 
-	httpcache.Purge(ctx, cachetags.Org(organizationID), cachetags.ProfilesByHandle)
 	return nil
 }

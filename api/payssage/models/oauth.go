@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -8,13 +10,12 @@ import (
 type OAuthFlow string
 
 const (
-	OAuthFlowCollector OAuthFlow = "collector"
-	OAuthFlowSeller    OAuthFlow = "seller"
+	OAuthFlowSeller OAuthFlow = "seller"
 )
 
 func (f OAuthFlow) IsValid() bool {
 	switch f {
-	case OAuthFlowCollector, OAuthFlowSeller:
+	case OAuthFlowSeller:
 		return true
 	default:
 		return false
@@ -33,38 +34,37 @@ type OAuthState struct {
 	Provider         string     `json:"provider"`
 	Flow             OAuthFlow  `json:"flow"`
 	FinalRedirectURL string     `json:"final_redirect_url"`
-	CreatedAt        time.Time  `json:"created_at"`
-	ExpiresAt        time.Time  `json:"expires_at"`
+	// Sandbox is the side the connection is made on, and SellerID the seller
+	// it's added to, nil for a new one.
+	Sandbox         bool       `json:"sandbox"`
+	SellerID        *uuid.UUID `json:"seller_id"`
+	CollectorID     *uuid.UUID `json:"collector_id"`
+	Reference       string     `json:"reference"`        // the app's own label
+	ProviderAccount string     `json:"provider_account"` // the one made for a seller signing up
+	CreatedAt       time.Time  `json:"created_at"`
+	ExpiresAt       time.Time  `json:"expires_at"`
 }
 
-type ProviderCredential struct {
-	ID          uuid.UUID
-	WorkspaceID uuid.UUID
-	Provider    string
-	Credentials ProviderCredentialData
-	CreatedAt   time.Time
-	RevokedAt   *time.Time
-}
-
-type ProviderCredentialData struct {
-	AccessToken    string `json:"access_token"`
-	RefreshToken   string `json:"refresh_token,omitempty"`
-	ProviderUserID int    `json:"provider_user_id,omitempty"` // MP seller ID
-	PublicKey      string `json:"public_key,omitempty"`
-	// ExpiresAt is when AccessToken expires (MercadoPago: expires_in).
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-}
-
+// @ Request body for starting a provider OAuth connection.
 type ConnectInput struct {
-	Provider         string
-	Flow             OAuthFlow
-	FinalRedirectURL string
-	WalletID         *uuid.UUID
-	OrganizationID   *uuid.UUID
+	Provider string    `json:"-"`
+	Flow     OAuthFlow `json:"flow" validate:"required"`
+	// @ Where the user lands after the OAuth flow completes.
+	FinalRedirectURL values.URL `json:"final_redirect_url" validate:"required"`
+	WalletID         *uuid.UUID `json:"wallet_id"`
+	// @ A seller of the wallet to add this connection to. Use it to give
+	// @ a seller its sandbox connection, or its real one: the seller
+	// @ keeps its ID. The side is the one the wallet is on.
+	SellerID *uuid.UUID `json:"seller_id"`
+	// @ Your own label for this connection. It comes back in `seller.connected`.
+	Reference *string         `json:"reference" validate:"omitempty,max=200"`
+	Business  *SellerBusiness `json:"business"`
 }
 
+// @ Request body for revoking a provider connection.
 type RevokeInput struct {
-	Flow     OAuthFlow
-	ID       uuid.UUID
-	Provider string
+	Flow OAuthFlow `json:"flow" validate:"required"`
+	// @ Seller ID.
+	ID       uuid.UUID `json:"id" validate:"required"`
+	Provider string    `json:"-"`
 }

@@ -10,16 +10,12 @@ import (
 	"uuid"
 
 	"IdentityX/internal/authz"
-	"IdentityX/internal/features/actors"
 	"IdentityX/internal/features/api_keys"
-	"IdentityX/internal/features/organizations"
-	"IdentityX/internal/features/platform_roles"
-	"IdentityX/internal/features/projects"
 	"IdentityX/internal/sqlc"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/apikeys"
 
-	"github.com/TrieOH/ts/kit/testdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -37,10 +33,10 @@ func (q *apiKeyQueryCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.Trace
 
 func newRealDBAuthEnv(tb testing.TB) (*api_keys.Operations, string, *apiKeyQueryCounter) {
 	tb.Helper()
-	basePool := testdb.Postgres(tb, "../../../db/migrations")
+	w := testseed.New(tb)
 
 	counter := &apiKeyQueryCounter{}
-	cfg := basePool.Config().Copy()
+	cfg := w.Pool.Config().Copy()
 	cfg.ConnConfig.Tracer = counter
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
@@ -49,23 +45,17 @@ func newRealDBAuthEnv(tb testing.TB) (*api_keys.Operations, string, *apiKeyQuery
 	tb.Cleanup(pool.Close)
 
 	ctx := context.Background()
-	q := sqlc.New(pool)
+	db := sqlc.NewDB(pool)
 
-	actorsRepo := actors.NewRepo(q)
-	apiKeysRepo := api_keys.NewRepo(q)
-	projectsRepo := projects.NewRepo(q)
-	orgsRepo := organizations.NewRepo(q)
-	rolesRepo := platform_roles.NewRepo(q)
-
-	email := "svc@acme.test"
-	actor, err := actorsRepo.Register(ctx, models.Actor{
-		Email:        &email,
+	email := new("svc@acme.test")
+	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
 		AuthMethod:   models.PasswordAuthMethod,
 		PasswordHash: new("hash"),
+		Email:        email,
 		Type:         models.HumanActorType,
 	})
 	if err != nil {
-		tb.Fatalf("actorsRepo.Register: %v", err)
+		tb.Fatalf("RegisterActor: %v", err)
 	}
 
 	secret := []byte("benchmark-hmac-secret-32-bytes!!")
@@ -74,23 +64,21 @@ func newRealDBAuthEnv(tb testing.TB) (*api_keys.Operations, string, *apiKeyQuery
 		tb.Fatalf("GenerateAPIKey: %v", err)
 	}
 
-	_, err = apiKeysRepo.Create(ctx, models.APIKey{
+	_, err = w.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 		SubjectID:     actor.ID,
 		Name:          "bench-key",
 		DisplayPrefix: gen.DisplayPrefix,
 		KeyHash:       gen.Hash,
-		CreatedBy:     actor.ID,
+		CreatedBy:     new(actor.ID),
 	})
 	if err != nil {
-		tb.Fatalf("apiKeysRepo.Create: %v", err)
+		tb.Fatalf("CreateApiKey: %v", err)
 	}
 
 	ops := api_keys.New(api_keys.Deps{
 		HmacSecret: secret,
-		Actors:     actorsRepo,
-		APIKeys:    apiKeysRepo,
-		Projects:   projectsRepo,
-		Authz:      authz.New(orgsRepo, projectsRepo, rolesRepo),
+		DB:         db,
+		Authz:      authz.New(db),
 	})
 
 	return ops, gen.Raw, counter
@@ -132,8 +120,75 @@ func TestMeasureAPIKeyAuthenticateRealDB(t *testing.T) {
 	slices.Sort(durs)
 	fmt.Printf("APIKEY_AUTH | n=%d | queries/call=%.2f | avg=%v | p50=%v | p95=%v | p99=%v | ops/s=%.1f\n",
 		n, float64(queries)/float64(n), total/time.Duration(n), durs[n/2], durs[n*95/100], durs[n*99/100], float64(n)/total.Seconds())
-	if queries != int64(n) {
-		t.Fatalf("expected 1 SQL query per Authenticate call (%d total), got %d", n, queries)
+	if queries != 0 {
+		t.Fatalf("expected 0 SQL queries on warm cache (%d calls), got %d", n, queries)
+	}
+}
+
+func TestAPIKeyCacheInvalidatedOnRevokeRealDB(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping real DB cache invalidation test in -short mode")
+	}
+
+	w := testseed.New(t)
+	ctx := context.Background()
+
+	email := new("revoke-cache@acme.test")
+	actor, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+		AuthMethod:   models.PasswordAuthMethod,
+		PasswordHash: new("hash"),
+		Email:        email,
+		Type:         models.HumanActorType,
+	})
+	if err != nil {
+		t.Fatalf("RegisterActor: %v", err)
+	}
+	proj, err := w.DB.CreateProject(ctx, sqlc.CreateProjectParams{
+		OwnerID:   new(actor.ID),
+		Name:      "Cache Project",
+		BrandSlug: "cacheproj",
+		Metadata:  []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+
+	secret := []byte("benchmark-hmac-secret-32-bytes!!")
+	gen, err := apikeys.GenerateAPIKey("cacheproj", "prod", secret)
+	if err != nil {
+		t.Fatalf("GenerateAPIKey: %v", err)
+	}
+	created, err := w.DB.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
+		SubjectID:     actor.ID,
+		ProjectID:     &proj.ID,
+		Name:          "revokable-key",
+		DisplayPrefix: gen.DisplayPrefix,
+		KeyHash:       gen.Hash,
+		CreatedBy:     new(actor.ID),
+	})
+	if err != nil {
+		t.Fatalf("CreateApiKey: %v", err)
+	}
+
+	ops := api_keys.New(api_keys.Deps{
+		HmacSecret: secret,
+		DB:         w.DB,
+		Authz:      w.Authz, Audit: w.Audit,
+	})
+
+	_, err = ops.Authenticate(ctx, gen.Raw)
+	if err != nil {
+		t.Fatalf("initial Authenticate: %v", err)
+	}
+
+	w.ProjectMember(proj, actor, models.ProjectRoleOwner)
+	err = ops.RevokeAPIKey(testseed.As(actor), proj.ID, created.ID)
+	if err != nil {
+		t.Fatalf("RevokeAPIKey: %v", err)
+	}
+	_, err = ops.Authenticate(ctx, gen.Raw)
+	if err == nil {
+		t.Fatalf("expected Authenticate to fail right after its revocation")
 	}
 }
 

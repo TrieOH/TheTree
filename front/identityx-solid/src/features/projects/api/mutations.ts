@@ -133,7 +133,7 @@ export async function deleteProjectDataProtectionContact(projectId: string) {
   appQueryClient.setQueryData<Project>(
     projectKeys.detail(projectId),
     (previous) =>
-      previous ? { ...previous, data_protection_contact: undefined } : previous,
+      previous ? { ...previous, data_protection_contact: null } : previous,
   );
   void appQueryClient.invalidateQueries({
     queryKey: projectKeys.verification(projectId),

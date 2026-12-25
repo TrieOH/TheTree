@@ -1,3 +1,5 @@
+-- @not_found ErrProjectNotFound
+
 -- name: SetProjectDomain :one
 -- A new domain (or none) starts over: unverified, with a fresh token.
 UPDATE projects
@@ -12,6 +14,7 @@ WHERE id = @id
 RETURNING *;
 
 -- name: GetVerifiedDomainHolder :one
+-- @optional
 SELECT *
 FROM projects
 WHERE domain = @domain

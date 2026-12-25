@@ -1,0 +1,16 @@
+Using wspr in scripts and CI.
+
+Where there's no terminal, wspr never asks. It stops with an error when
+something is missing, and it doesn't check before replacing or removing.
+
+Say everything:
+  wspr set PORT=8080 --project shop --env dev
+  wspr set TLS_CERT --project shop --env dev < cert.pem
+
+Results go to stdout and messages to stderr, so you can use what it prints:
+  PORT=$(wspr get PORT)
+  wspr list shop dev --values > .env
+  wspr create key ci --raw
+
+In CI, nobody is logged in. Use a key, like in production:
+  wspr docs production

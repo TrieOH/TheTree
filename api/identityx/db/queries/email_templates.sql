@@ -1,3 +1,5 @@
+-- @not_found ErrEmailTemplateNotFound
+
 -- name: UpsertEmailTemplate :one
 INSERT INTO email_templates (project_id, kind, subject, body)
 VALUES (@project_id, @kind, @subject, @body)
@@ -6,6 +8,7 @@ DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body, updated_at = NOW
 RETURNING *;
 
 -- name: GetEmailTemplateByProjectAndKind :one
+-- @optional
 SELECT *
 FROM email_templates
 WHERE project_id = @project_id

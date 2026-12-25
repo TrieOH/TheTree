@@ -1,0 +1,41 @@
+Running your own WSPR.
+
+You need the wspr-server program, a Postgres database and an https address.
+
+1. Set these variables where wspr-server runs:
+  WSPR_ROOT_KEY             encrypts your secrets: openssl rand -hex 32
+  WSPR_POSTGRES_HOST        where your database is
+  WSPR_POSTGRES_DB          its name
+  WSPR_POSTGRES_USER        its user
+  WSPR_POSTGRES_PASSWORD    its password
+  API_URL                   your address, like https://wspr.example.com
+  CLIENT_IP_HEADER          where your proxy puts the visitor's IP: X-Real-IP
+
+Back up WSPR_ROOT_KEY somewhere else. If you lose it, you lose every secret.
+
+If your database has no TLS, like one on the same machine, add these:
+  WSPR_POSTGRES_SSLMODE            disable
+  WSPR_POSTGRES_CHANNEL_BINDING    disable
+
+2. Create the database's tables. Do it again after every update:
+  wspr-server migrate
+
+3. Make your account:
+  wspr-server admin create
+
+4. Start it:
+  wspr-server
+
+It listens on port 8080, or on PORT if you set it. It speaks plain http, so put
+a proxy like Caddy or nginx in front of it for https.
+
+5. On your computer, add it as a profile:
+  wspr profile add mine https://wspr.example.com
+  wspr login
+
+6. On the servers that run your apps, set two variables:
+  WSPR_URL    your WSPR's address
+  WSPR_KEY    the key from wspr create key
+
+In Docker, run the commands of steps 2 and 3 inside the container:
+  docker exec -it <container> ./wspr-server admin create

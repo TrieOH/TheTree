@@ -30,8 +30,6 @@ func (v *Vault) GenerateKeyPair(keyType string) (*KeyPair, error) {
 	switch keyType {
 	case "signing":
 		return v.generateEd25519()
-	case "encryption":
-		return v.generateRSA()
 	default:
 		return nil, fmt.Errorf("unknown key type: %s", keyType)
 	}
@@ -62,39 +60,6 @@ func (v *Vault) generateEd25519() (*KeyPair, error) {
 		Public:           string(pubPEM),
 		EncryptedPrivate: encryptedPriv,
 		Algorithm:        "Ed25519",
-	}, nil
-}
-
-func (v *Vault) generateRSA() (*KeyPair, error) {
-	priv, err := rsa.GenerateKey(rand.Reader, 4096)
-	if err != nil {
-		return nil, err
-	}
-
-	pubBytes, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
-	if err != nil {
-		return nil, err
-	}
-
-	pubPEM := pem.EncodeToMemory(&pem.Block{
-		Type:  "PUBLIC KEY",
-		Bytes: pubBytes,
-	})
-
-	privBytes, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return nil, err
-	}
-
-	encryptedPriv, err := v.EncryptPrivateKey(privBytes)
-	if err != nil {
-		return nil, err
-	}
-
-	return &KeyPair{
-		Public:           string(pubPEM),
-		EncryptedPrivate: encryptedPriv,
-		Algorithm:        "RSA-4096",
 	}, nil
 }
 
@@ -184,7 +149,6 @@ func PublicKeyToJWKS(keyID string, publicKey string) (map[string]any, error) {
 		n := base64.RawURLEncoding.EncodeToString(key.N.Bytes())
 		e := make([]byte, 4)
 		binary.BigEndian.PutUint32(e, uint32(key.E)) //nolint:gosec
-		// trim leading zeros
 		e = bytes.TrimLeft(e, "\x00")
 		return map[string]any{
 			"kty": "RSA",

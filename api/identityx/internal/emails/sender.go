@@ -12,15 +12,11 @@ import (
 	"github.com/TrieOH/ts/kit/jobs"
 )
 
-// Enqueuer is the background-work seam the Sender depends on: the
-// in-process runner and the HTTP carrier both satisfy it, and tests mock it.
 type Enqueuer = jobs.Enqueuer
 
-// Sender dispatches verify/reset emails: it mints the single-use action
-// token through the ActionTokenManager and enqueues the async email job
-// carrying it. Construction happens once at startup; the TTLs and HMAC
-// secret live in the ActionTokenManager, so the Sender only knows where
-// links point and how to enqueue.
+// Sender dispatches verify, password-reset, and dual-confirmation email-change
+// jobs. For verify/reset it mints the single-use action token through
+// ActionTokenManager before enqueueing.
 type Sender struct {
 	actionTokens *tokens.ActionTokenManager
 	appURL       string
@@ -55,7 +51,7 @@ func (s *Sender) SendEmailChange(ctx context.Context, actor *models.Actor, proje
 		return fmt.Errorf("cannot send email_change email for actor %s: no email address", actor.ID)
 	}
 
-	baseDomain, appName, err := s.resolveBase(ctx, "email_change", project)
+	baseDomain, appName, err := s.resolveBase("email_change", project)
 	if err != nil {
 		return err
 	}
@@ -97,7 +93,7 @@ func (s *Sender) send(
 		return fmt.Errorf("cannot send %s email for actor %s: no email address", kind, actor.ID)
 	}
 
-	baseDomain, projectName, err := s.resolveBase(ctx, string(kind), project)
+	baseDomain, projectName, err := s.resolveBase(string(kind), project)
 	if err != nil {
 		return err
 	}
@@ -131,7 +127,7 @@ func (s *Sender) jobProjectID(actor *models.Actor, project *models.Project) *uui
 // resolveBase picks the link base: the project's domain for project
 // actors, APP_URL for platform actors. A project without a domain is a
 // misconfigured tenant — fail loudly rather than mail broken links.
-func (s *Sender) resolveBase(_ context.Context, kind string, project *models.Project) (baseDomain, projectName string, err error) {
+func (s *Sender) resolveBase(kind string, project *models.Project) (baseDomain, projectName string, err error) {
 	if project == nil {
 		return s.appURL, s.appName, nil
 	}

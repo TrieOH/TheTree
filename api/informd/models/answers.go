@@ -1,59 +1,35 @@
 package models
 
 import (
-	"Informd/internal/sqlc"
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
 )
 
+// @ One answer to a field within a response.
 type Answer struct {
-	ID         uuid.UUID        `json:"id"`
-	ResponseID uuid.UUID        `json:"response_id"`
-	FieldID    *uuid.UUID       `json:"field_id"`
+	ID         uuid.UUID  `json:"id"`
+	ResponseID uuid.UUID  `json:"response_id"`
+	FieldID    *uuid.UUID `json:"field_id"`
+	// @ The answer value; shape depends on the field type.
 	Answer     *json.RawMessage `json:"answer"`
 	AnsweredAt time.Time        `json:"answered_at"`
 	UpdatedAt  *time.Time       `json:"updated_at"`
 }
 
-func ToBatchUpsertAnswersParams(a Answer) sqlc.BatchUpsertAnswersParams {
-	return sqlc.BatchUpsertAnswersParams{
-		ResponseID: a.ResponseID,
-		FieldID:    a.FieldID,
-		Answer:     a.Answer,
-	}
-}
-
-type SubmitAnswerInput struct {
-	FieldID    *uuid.UUID       `json:"field_id"`
-	Answer     *json.RawMessage `json:"answer"`
-	ResponseID uuid.UUID        `json:"response_id"`
-}
-
-func SubmitAnswerInputToAnswer(input SubmitAnswerInput) Answer {
-	return Answer{
-		FieldID:    input.FieldID,
-		Answer:     input.Answer,
-		ResponseID: input.ResponseID,
-	}
-}
-
-// SubmitAnswer is one field answer in a submitResponse request body.
+// @ One field answer in a submission.
 type SubmitAnswer struct {
-	FieldID uuid.UUID       `json:"field_id" validate:"required"`
-	Answer  *map[string]any `json:"answer"`
+	FieldID uuid.UUID `json:"field_id" validate:"required"`
+	// @ The answer value; shape depends on the field type.
+	Answer *map[string]any `json:"answer"`
 }
 
-// SubmitResponseInput is the submitResponse route's input as the request carries
-// it; Operations.SubmitResponse encodes the answers into a SubmitInput.
+// @ Request body for response submission.
 type SubmitResponseInput struct {
-	FormID  uuid.UUID
-	Email   *string
-	Answers *[]SubmitAnswer
-}
-
-type SubmitInput struct {
-	FormID  uuid.UUID           `json:"form_id"`
-	Email   *string             `json:"email"`
-	Answers []SubmitAnswerInput `json:"answers"`
+	FormID uuid.UUID `json:"-"`
+	// @ Responder email, used to identify/merge responses.
+	Email   *values.Email   `json:"email"`
+	Answers *[]SubmitAnswer `json:"answers" validate:"required"`
 }

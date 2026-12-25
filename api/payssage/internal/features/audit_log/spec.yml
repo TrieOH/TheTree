@@ -1,0 +1,98 @@
+# The audit_log feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /wallets/{wallet_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listWalletAuditLog
+      summary: See what happened in a wallet
+      description: |
+        Who did what in the wallet, from where, and if it worked. Nobody can
+        change or delete an entry. Important ones are kept for 5 years, and
+        everyday ones for 6 months. For the owner and admins.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The entries, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /organizations/{organization_id}/audit-log:
+    get:
+      tags: [audit]
+      operationId: listOrganizationAuditLog
+      summary: See what happened in an organization
+      description: |
+        The same as a wallet's, for the organization and all its wallets.
+        For the owner and admins.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The entries, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+  /me/audit-log:
+    get:
+      tags: [audit]
+      operationId: listMyAuditLog
+      summary: See what you did
+      description: |
+        Everything you did in Payssage yourself.
+      parameters:
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditTarget'
+        - $ref: '../../../api-spec.yml#/components/parameters/Since'
+        - $ref: '../../../api-spec.yml#/components/parameters/Until'
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: []
+      responses:
+        '200':
+          description: The entries, the newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntryList'
+
+components:
+  parameters:
+    AuditAction:
+      name: action
+      in: query
+      required: false
+      description: Only this action, like `payment.refunded`.
+      schema:
+        type: string
+    AuditTarget:
+      name: target_id
+      in: query
+      required: false
+      description: Only what was done to this, like one payment.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    AuditEntry: { x-go-type: models.AuditEntry }
+    AuditEntryList: { x-go-type: models.AuditEntryList }

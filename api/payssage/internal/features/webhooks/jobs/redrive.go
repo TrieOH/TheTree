@@ -4,49 +4,38 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"payssage/internal/sqlc"
 	"time"
 
-	"payssage/ports"
-
-	libjobs "github.com/TrieOH/ts/kit/jobs"
 	"github.com/TrieOH/ts/kit/telemetry"
 )
 
-// RedriveWebhookDeliveriesArgs re-enqueues deliveries whose enqueue was
+// RedriveJob re-enqueues deliveries whose enqueue was
 // lost. Dispatch commits the delivery rows first and enqueues after, so a
 // crash or a failed enqueue in between leaves a pending row no job will
 // ever pick up; this periodic sweep finds those and enqueues them again.
-type RedriveWebhookDeliveriesArgs struct{}
-
-func (RedriveWebhookDeliveriesArgs) Kind() string { return "webhook.redrive" }
+const RedriveJob = "webhook.redrive"
 
 const (
 	// redriveAfter is how old an unattempted delivery must be before the
 	// sweep assumes its enqueue was lost; long enough that a delivery whose
 	// job is only queued is not enqueued twice.
 	redriveAfter = 2 * time.Minute
-	// redriveBatch bounds one sweep; the next one picks up the rest.
 	redriveBatch = 100
 )
 
-type RedriveWebhookDeliveriesWorker struct {
-	deliveries ports.WebhookDeliveryRepo
-	enqueuer   libjobs.Enqueuer
-}
-
-func NewRedriveWebhookDeliveriesWorker(deliveries ports.WebhookDeliveryRepo, enqueuer libjobs.Enqueuer) *RedriveWebhookDeliveriesWorker {
-	return &RedriveWebhookDeliveriesWorker{deliveries: deliveries, enqueuer: enqueuer}
-}
-
-func (w *RedriveWebhookDeliveriesWorker) Work(ctx context.Context, _ RedriveWebhookDeliveriesArgs) error {
-	unsent, err := w.deliveries.ListUnsent(ctx, redriveAfter, redriveBatch)
+// Redrive enqueues the unsent deliveries again.
+func (d Deps) Redrive(ctx context.Context) error {
+	unsent, err := d.DB.ListUnsentWebhookDeliveries(ctx, sqlc.ListUnsentWebhookDeliveriesParams{
+		CreatedBefore: time.Now().Add(-redriveAfter), MaxRows: redriveBatch,
+	})
 	if err != nil {
 		return err
 	}
 
 	var errs []error
 	for _, delivery := range unsent {
-		err = w.enqueuer.Enqueue(ctx, DeliverWebhookArgs{DeliveryID: delivery.ID})
+		err = d.Jobs.Enqueue(ctx, DeliverWebhookArgs{DeliveryID: delivery.ID})
 		if err != nil {
 			errs = append(errs, err)
 		}

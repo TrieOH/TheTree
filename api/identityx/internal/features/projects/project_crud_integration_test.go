@@ -7,50 +7,51 @@ import (
 	"testing"
 	"time"
 
-	"IdentityX/internal/authz"
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/internal/features/projects"
 	"IdentityX/internal/keys"
 	"IdentityX/internal/sqlc"
-	"IdentityX/internal/testrepos"
+	"IdentityX/internal/testops"
+	"IdentityX/internal/testseed"
 	"IdentityX/models"
 	"lib/crypto"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
-	"github.com/TrieOH/ts/kit/database"
-	"github.com/TrieOH/ts/kit/testdb"
 )
 
 func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
-	pool := testdb.Postgres(t, "../../../db/migrations")
-	tx := database.NewPGXTxRunner(pool)
+	w := testseed.New(t)
 	ctx := context.Background()
-	q := sqlc.New(pool)
-	r := testrepos.New(q)
 
-	authzSvc := authz.New(r.Organizations, r.Projects, r.PlatformRoles)
-	keysMgr := keys.NewManager(r.CryptoKeys, r.Projects, keys.Config{
+	keysMgr := keys.NewManager(w.DB, keys.Config{
 		KeyLifetime:    168 * time.Hour,
 		RefreshTTL:     7 * time.Hour,
 		RotateInterval: 1 * time.Hour,
-	}, keys.WithKeyGen(func(models.CryptoKeyType) (*crypto.KeyPair, error) {
+	}, keys.WithKeyGen(func() (*crypto.KeyPair, error) {
 		return &crypto.KeyPair{Public: "pub", EncryptedPrivate: "enc", Algorithm: "test"}, nil
 	}))
 	ops := projects.New(projects.Deps{
-		Projects: r.Projects,
-		Orgs:     r.Organizations,
-		Actors:   r.Actors,
-		Keys:     keysMgr,
-		Authz:    authzSvc,
-		Tx:       tx,
+		Legal: testops.Legal(w), DB: w.DB, Transfers: testops.Transfers(w, testops.Legal(w)),
+		Keys:  keysMgr,
+		Authz: w.Authz, Audit: w.Audit,
 	})
 
-	ownerEmail := "proj-owner@trieoh.com"
-	memberEmail := "proj-member@trieoh.com"
-	owner, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &ownerEmail, Type: models.HumanActorType})
+	ownerEmail := new("proj-owner@trieoh.com")
+	memberEmail := new("proj-member@trieoh.com")
+	owner, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+		AuthMethod: models.PasswordAuthMethod,
+		Email:      ownerEmail,
+		Type:       models.HumanActorType,
+	})
 	if err != nil {
 		t.Fatalf("register owner: %v", err)
 	}
-	member, err := r.Actors.Register(ctx, models.Actor{AuthMethod: models.PasswordAuthMethod, Email: &memberEmail, Type: models.HumanActorType})
+	member, err := w.DB.RegisterActor(ctx, sqlc.RegisterActorParams{
+		AuthMethod: models.PasswordAuthMethod,
+		Email:      memberEmail,
+		Type:       models.HumanActorType,
+	})
 	if err != nil {
 		t.Fatalf("register member: %v", err)
 	}
@@ -59,10 +60,10 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 	memberCtx := models.WithIdentity(ctx, &models.Identity{Sub: models.Subject{ID: member.ID, Type: models.HumanActorType}})
 
 	logo1 := "https://cdn.example.com/logo1.png"
-	created, err := ops.CreateProject(ownerCtx, models.CreateProjectInput{
+	created, err := ops.CreateProject(ownerCtx, testseed.Caller(ownerCtx), models.CreateProjectInput{
 		Name:      "Logo Project",
-		BrandSlug: randLettersSlug(),
-		LogoURL:   &logo1,
+		BrandSlug: models.BrandSlug(randLettersSlug()),
+		LogoURL:   (*values.Image)(&logo1),
 	})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
@@ -71,7 +72,7 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 		t.Fatalf("expected logo_url %q, got %v", logo1, created.LogoURL)
 	}
 
-	err = r.Projects.AddMember(ctx, models.ProjectMember{
+	err = w.DB.AddProjectMember(ctx, sqlc.AddProjectMemberParams{
 		ProjectID: created.ID,
 		ActorID:   member.ID,
 		Role:      models.ProjectRoleMember,
@@ -103,7 +104,7 @@ func TestGetAndUpdateProjectWithLogoURLRealDB(t *testing.T) {
 	updated, err := ops.UpdateProject(ownerCtx, models.UpdateProjectInput{
 		ProjectID: created.ID,
 		Name:      &newName,
-		LogoURL:   &logo2,
+		LogoURL:   (*values.Image)(&logo2),
 	})
 	if err != nil {
 		t.Fatalf("UpdateProject as owner: %v", err)

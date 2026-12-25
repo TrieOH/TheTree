@@ -35,10 +35,10 @@ IDX Set Up Platform
 # ── authn ─────────────────────────────────────────────────────────────────
 
 IDX Register
-    [Arguments]    ${email}    ${password}    ${project_id}=${None}    ${accepted_tos}=${None}
+    [Arguments]    ${email}    ${password}    ${project_id}=${None}    ${documents}=${None}
     &{body}=    Create Dictionary    email=${email}    password=${password}
-    IF    $accepted_tos is not None
-        Set To Dictionary    ${body}    accepted_tos=${accepted_tos}
+    IF    $documents is not None
+        Set To Dictionary    ${body}    documents=${documents}
     END
     ${params}=    Project Query    ${project_id}
     ${response}=    POST On Session    idx    /auth/register
@@ -226,6 +226,7 @@ IDX Create Organization Project
     [Arguments]    ${access_token}    ${organization_id}    ${name}    ${brand_slug}    ${domain}=${None}
     ${headers}=    Bearer    ${access_token}
     &{body}=    Create Dictionary    name=${name}    brand_slug=${brand_slug}    organization_id=${organization_id}
+    ...    support_email=help@e2e.trieoh.test    legal_name=E2E Labs    tax_id=52998224725
     IF    $domain is not None
         Set To Dictionary    ${body}    domain=${domain}
     END
@@ -332,41 +333,46 @@ IDX Delete Email Template
     ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
-# ── terms of service ──────────────────────────────────────────────────────
+# ── legal documents ───────────────────────────────────────────────────────
 
 IDX Get Terms
     [Arguments]    ${project_id}
-    ${response}=    GET On Session    idx    /projects/${project_id}/terms-of-service    expected_status=any
+    ${response}=    GET On Session    idx    /projects/${project_id}/legal-documents/terms    expected_status=any
     RETURN    ${response}
 
-IDX Introduce Terms
-    [Arguments]    ${access_token}    ${project_id}    ${content}
-    ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    content=${content}
-    ${response}=    POST On Session    idx    /projects/${project_id}/terms-of-service
-    ...    json=${body}    headers=${headers}    expected_status=any
+IDX Get Terms Version
+    [Arguments]    ${project_id}    ${version}
+    ${response}=    GET On Session    idx    /projects/${project_id}/legal-documents/terms/versions/${version}
+    ...    expected_status=any
     RETURN    ${response}
 
-IDX Update Terms
-    [Arguments]    ${access_token}    ${project_id}    ${content}
+IDX Publish Terms
+    [Arguments]    ${access_token}    ${project_id}    ${change}    ${content}
     ${headers}=    Bearer    ${access_token}
-    &{body}=    Create Dictionary    content=${content}
-    ${response}=    PUT On Session    idx    /projects/${project_id}/terms-of-service
+    &{body}=    Create Dictionary    change=${change}    summary=What changed.    content=${content}
+    ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/versions
     ...    json=${body}    headers=${headers}    expected_status=any
+    # A major is confirmed with how many people it reaches, which the refusal says.
+    IF    $response.status_code == 409 and 'affected_users' in $response.json()
+        Set To Dictionary    ${body}    affected_users=${response.json()}[affected_users]
+        ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/versions
+        ...    json=${body}    headers=${headers}    expected_status=any
+    END
     RETURN    ${response}
 
 IDX List Terms Acceptances
     [Arguments]    ${access_token}    ${project_id}
     ${headers}=    Bearer    ${access_token}
-    ${response}=    GET On Session    idx    /projects/${project_id}/terms-of-service/acceptances
+    ${response}=    GET On Session    idx    /projects/${project_id}/legal-documents/terms/acceptances
     ...    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 IDX Accept Terms
-    [Arguments]    ${access_token}    ${project_id}
+    [Arguments]    ${access_token}    ${project_id}    ${version}
     ${headers}=    Bearer    ${access_token}
-    ${response}=    POST On Session    idx    /projects/${project_id}/terms-of-service/acceptances
-    ...    headers=${headers}    expected_status=any
+    &{body}=    Create Dictionary    version=${version}
+    ${response}=    POST On Session    idx    /projects/${project_id}/legal-documents/terms/acceptances
+    ...    json=${body}    headers=${headers}    expected_status=any
     RETURN    ${response}
 
 # ── profiles ──────────────────────────────────────────────────────────────

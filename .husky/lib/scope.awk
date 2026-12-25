@@ -4,7 +4,7 @@
 # highest tier present names the change, so an infra or docs file next to a
 # product never widens its scope:
 #
-#   6  a product: its API, website, SDKs and generated client   identityx, identityx-ui
+#   6  a product: its API, website, command, SDKs and generated client   identityx, identityx-ui
 #   5  shared code: lib/, tools/go, the other sites             lib-go, trieoh-ui
 #   4  infra: dot-folders, compose files, justfile, tools/, e2e infra, e2e
 #   3  the portal                                               portal-ui
@@ -36,6 +36,9 @@ function classify(f,    p, k, n) {
         n = tolower(p[3]); sub(/-.*/, "", n)
         if (n in is_product) put(6, n, "sdk", "sdk/" p[2] "/" p[3])
         else put(5, "sdks", "", "sdk/" p[2] "/" p[3])
+    } else if (p[1] == "cli" && k > 3) {
+        if (p[3] in is_product) put(6, p[3], "cli", "cli/" p[2] "/" p[3])
+        else put(5, "cli", "", "cli/" p[2] "/" p[3])
     } else if (p[1] == "lib" && p[2] == "go") {
         put(5, "lib-go", "", "lib/go")
     } else if (p[1] == "lib" && p[2] == "ts" && k > 3) {

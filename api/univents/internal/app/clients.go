@@ -5,17 +5,14 @@ import (
 	"fmt"
 	"uuid"
 
-	"lib/objectstorage"
 	"univents/internal/config"
 
 	payssage "sdk/payssage"
 )
 
-// SetupPayssage builds the service-to-service Payssage client. Calls are
-// authenticated with the platform API key, so wallets/sellers are owned by
-// the owner of Univents (the platform identity). The provider OAuth callback
-// URL is Payssage's own concern (D7) — univents' `PAYSSAGE_URL` is
-// server-to-server only.
+// SetupPayssage builds the platform-authenticated Payssage client.
+// PAYSSAGE_URL is server-to-server only; provider OAuth callbacks go directly
+// to Payssage.
 func SetupPayssage(cfg config.Config) *payssage.Client {
 	return payssage.New(payssage.Config{
 		BaseURL: cfg.PayssageURL,
@@ -23,23 +20,12 @@ func SetupPayssage(cfg config.Config) *payssage.Client {
 	})
 }
 
-// VerifyPayssageWallet is the fail-fast boot check for the platform wallet
-// (D6): every event's seller lives on this one precreated wallet, so a wrong
-// or unreachable wallet id means the store cannot work — do not start.
+// VerifyPayssageWallet fails boot if the shared platform wallet is missing or
+// Payssage is unreachable.
 func VerifyPayssageWallet(ctx context.Context, client *payssage.Client, walletID uuid.UUID) error {
 	_, err := client.GetWallet(ctx, walletID)
 	if err != nil {
 		return fmt.Errorf("payssage platform wallet check failed (PAYSSAGE_WALLET_ID): %w", err)
 	}
 	return nil
-}
-
-func SetupObjectStorage(ctx context.Context, cfg config.Config) (*objectstorage.Client, error) {
-	return objectstorage.New(ctx, objectstorage.Config{
-		Endpoint:  cfg.ObjStorageEndpoint,
-		AccessKey: cfg.ObjStorageAccessKey,
-		SecretKey: cfg.ObjStorageSecretKey,
-		UseSSL:    cfg.ObjStorageUseSSL,
-		Region:    cfg.ObjStorageRegion,
-	})
 }

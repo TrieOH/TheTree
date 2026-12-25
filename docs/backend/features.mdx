@@ -1,29 +1,26 @@
 # Features
 
 - **Order:** 5
-- **Summary:** A feature is one folder: its spec, repo, operations and handlers. How it gets its dependencies, shares data and runs transactions.
+- **Summary:** A feature is one folder: its spec, operations and handlers. How it gets its dependencies, shares data and runs transactions.
 
-A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015):
+A backend's code is split by feature, not by layer. Everything about Informd's steps is in `internal/features/steps`, in one Go package (ADR-0015, ADR-0051):
 
 ```
 internal/features/steps/
   spec.yml        the routes this feature serves, and its own schemas and problems
   handlers.gen.go Handlers, NewHandlers: HTTP in and out, written by gluegen
   operations.go   Deps, Operations, New, and every operation
-  repo.go         Repo, NewRepo: the database calls
 ```
 
-Not every feature has all four. Informd's `answers` and `responders` serve no routes of their own, so they only have a repo. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`. A feature's own subpackages, like its jobs, go inside its folder (`features/checkouts/jobs`).
+Its SQL is in `db/queries/steps.sql`. When `operations.go` gets too long, split it by flow, the way Univents' `checkouts` has `reserve.go`, `payment.go` and `checkout.go`.
 
 ## Operations take a Deps struct
 
 ```go
 // api/informd/internal/features/steps/operations.go
 type Deps struct {
-	Forms      ports.FormsRepo
-	Steps      ports.StepRepo
-	Namespaces ports.NamespaceRepo
-	Authz      *authz.Service
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
@@ -31,7 +28,7 @@ type Operations struct{ Deps }
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 ```
 
-`Deps` lists everything the feature needs, as exported fields. `Operations` embeds it, so an operation reads `o.Steps` or `o.Tx` directly. `Build` fills it with a struct literal, so you can see the whole dependency graph in one file.
+`Deps` lists everything the feature needs, as exported fields. `Operations` embeds it, so an operation reads `o.DB` or `o.Authz` directly. `Build` fills it with a struct literal, so you can see the whole dependency graph in one file.
 
 When an operation needs state it works out for itself, like a retry budget or a WebSocket hub, that goes in an unexported field on `Operations`, set in `New`. It doesn't go in `Deps`.
 
@@ -48,95 +45,81 @@ func NewHandlers(ops *Operations) *Handlers { return &Handlers{ops: ops} }
 
 A handler method has the name and signature of the generated operation, like `CreateStep(ctx, openapi.CreateStepRequestObject)`. It copies the request into the operation's input, calls one operation, and wraps the result in a generated response. `just gen` writes these handlers into `handlers.gen.go`. A handler gluegen can't write, like a webhook that needs the raw body, goes in the feature's own `handlers.go`. If you find a rule in a handler, it belongs in the operation.
 
-## Repos end in One or Many
+An operation has the name of its `operationId`, and there's one for each: the handler for `createStep` calls `CreateStep`. An operation that needs to know who is calling takes a `caller`, and the generated handler passes it the identity the auth step stored:
 
 ```go
-// api/informd/internal/features/steps/repo.go
-type Repo struct {
-	q   *sqlc.Queries
-	dbe database.ErrorHandler
-}
-
-var _ ports.StepRepo = (*Repo)(nil)
-
-func NewRepo(q *sqlc.Queries) *Repo {
-	return &Repo{
-		q:   q,
-		dbe: database.NewErrorHandler(errs.ErrStepNotFound),
-	}
-}
-
-func (repo *Repo) List(ctx context.Context, formID uuid.UUID) ([]models.Step, error) {
-	sqlcForm, err := repo.db(ctx).ListStepsByFormID(ctx, formID)
-	return database.Many(sqlcForm, err, repo.dbe, mapStep)
-}
+// api/univents/internal/features/purchases/operations.go
+func (o *Operations) ListMyPurchases(ctx context.Context, caller *idx.Identity) ([]models.PurchaseView, error) {
 ```
 
-A repo method calls one sqlc query and finishes with `database.One` or `database.Many`. Those map the rows to `models` types and send errors through `dbe`. `dbe` turns "no rows" into `ErrStepNotFound`, and a constraint violation into the named error `problems.Constraints()` maps it to. Any other driver error goes up unchanged and is answered as a 500.
+## Queries are called directly
 
-The `var _ ports.StepRepo = (*Repo)(nil)` line makes the build fail if the repo stops satisfying its interface.
+There is no layer between an operation and its queries. `just gen` turns `db/queries/steps.sql` into methods of `sqlc.DB`, and the operation calls them:
+
+```go
+// api/informd/internal/features/steps/operations.go
+return o.DB.ListStepsByFormID(ctx, formID)
+```
+
+The method returns `models` types and named errors. A whole row of `steps` comes back as `models.Step`, field by field by name. A missing row comes back as the error the SQL file names, `ErrStepNotFound`. A broken constraint comes back as the error its problem declares. [Errors](/docs/backend/errors) explains how a query names its errors, and `just ts help queries` lists every annotation.
+
+When a model and its table don't match by name, say so on the model: `db:"edition_name"` names the field's column, and `db:",optional"` lets some queries leave the field out. A field that is another struct of `models` is filled from the same row, like a version kept as its major and minor.
 
 ## Sharing between features
 
-Features don't import each other. Two leaf packages make that possible:
+- **`models/`** holds the domain types, like `models.Step`. Every layer uses them, the API's schemas come from them, and they import nothing from the backend.
+- **Data** isn't owned by one feature: any operation can call any query. Informd's `fields` reads a step with `o.DB.GetStepInForm`.
+- **Operations** are shared by taking the other feature's in `Deps`. Univents' `checkouts` emits a badge through `Badges *badges.Operations`.
+- **Code that isn't a feature itself** goes outside `features/`. Univents' `internal/purchasing` is what checkout, the webhook and the expiry job do alike with a purchase.
 
-- **`models/`** holds the domain types, like `models.Step`. Every layer uses them, and they import nothing from the backend.
-- **`ports/`** holds the repo interfaces, like `ports.StepRepo`. A feature that needs another feature's data asks for the port in its `Deps`. Informd's `steps` reads forms through `ports.FormsRepo` and never imports `forms`.
-
-When a feature needs another feature's *operations*, and not just its data, it declares a small interface for exactly what it calls:
+Declare an interface only for something outside the backend, next to the code that calls it, so a test can stand in for it:
 
 ```go
 // api/univents/internal/features/checkouts/operations.go
-type Badges interface {
-	EmitForConfirmedRegistration(ctx context.Context, registrationID uuid.UUID) (*models.BadgeEmission, error)
+type PayssageClient interface {
+	purchasing.IntentClient
+
+	Checkout(ctx context.Context, walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
+	CancelIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
+	RefundIntent(ctx context.Context, intentID uuid.UUID) (*payssage.Intent, error)
 }
 ```
 
-`Build` passes the badges feature's operations in as `Badges`. That way `checkouts` depends on a single method, not on the badges package.
-
-Code that several features share but that isn't a feature itself goes outside `features/`. Examples are Univents' `internal/notify` and Payssage's `internal/providers`.
-
 ## Transactions
 
-An operation that has to write several things together uses `Tx` from its `Deps`:
+An operation that has to write several things together runs them in `WithTx`, a method of the `DB` it already has:
 
 ```go
 // api/informd/internal/features/fields/operations.go
-err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-	created, err = o.Fields.Create(ctx, *field)
-	if err != nil {
+err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+	created, err = o.DB.CreateField(ctx, sqlc.CreateFieldParams{ /* ... */ })
+	if err != nil || req.Type != models.FieldTypeSelect || req.SelectConfig == nil {
 		return err
 	}
-	if payload.Type == models.FieldTypeSelect && payload.SelectConfig != nil {
-		_, err = o.Fields.CreateSelectConfig(ctx, models.FieldSelectConfig{ /* ... */ })
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	// ...
+	_, err = o.DB.CreateFieldSelectConfig(ctx, sqlc.CreateFieldSelectConfigParams{ /* ... */ })
+	return err
 })
 ```
 
-The transaction travels on the context. Every repo reads its queries through `database.Queries`, which uses the context's transaction when there is one:
-
-```go
-// api/informd/internal/features/steps/repo.go
-func (repo *Repo) db(ctx context.Context) *sqlc.Queries { return database.Queries(ctx, repo.q) }
-```
-
-So the repos don't need to know whether they're inside a transaction. If `fn` returns an error, everything rolls back. Nested transactions are refused instead of being silently flattened.
+The transaction travels on the context, so pass on the `ctx` that `fn` gets. Every query run with it joins the transaction. If `fn` returns an error, everything rolls back. Nested transactions are refused instead of being silently flattened.
 
 ## Testing a feature
 
-Since `Deps` is a plain struct, a unit test fills in only the fields the operation uses, with fakes from `ports`. Use `database.NoTx{}` for `Tx` when there's no database.
-
-Tests that need a real database use `lib/testdb`, which starts a disposable Postgres with the backend's migrations. Univents and IdentityX also have `internal/testrepos`, which builds every repo over one query handle for tests that seed data through several features:
+Tests run the operations on a real Postgres, so they test the SQL too. `ts/kit/testdb` starts one with the backend's migrations, and empties it after each test. In IdentityX and Univents, `internal/testseed` builds on it. It gives a test a world with the DB, and helpers that add the rows it needs:
 
 ```go
-// api/univents/internal/features/checkouts/checkout_db_test.go
-pool := testdb.Postgres(t, "../../../db/migrations")
-// ...
-r := testrepos.New(q)
+// api/univents/internal/features/webhooks/receive_test.go
+w := testseed.New(t)
+order := w.Order(w.Store(), models.PurchaseStatusPending)
+
+receive(t, w, order, "payment.succeeded", nil)
+
+wantStatuses(t, w, order, "approved", "confirmed", "confirmed")
 ```
 
-`testrepos` imports the features, so these tests live in the external test package (`package checkouts_test`). Otherwise the imports would go in a circle.
+- `w.Hook(before)` calls `before` with each query about to run. Return an error to fail that query, or change a row there to test two requests that race.
+- What is outside the backend, like Payssage or the mail server, is a Mockio mock of its interface. Don't write fakes by hand.
+- These tests live in the external test package (`package webhooks_test`), because `testseed` imports some of the features.
+
+`just test` skips the tests that need a database, and `just test-all` runs them all.

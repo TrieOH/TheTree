@@ -76,7 +76,7 @@ Routes require a signed-in caller by default: `api-spec.yml` sets `security` for
 
 ### Add the query
 
-SQL lives in `db/queries/`. sqlc turns each named query into a Go function.
+SQL lives in `db/queries/`. Each named query becomes a Go function.
 
 ```sql
 -- db/queries/projects.sql
@@ -87,22 +87,7 @@ WHERE id = @id
 RETURNING *;
 ```
 
-Run `just ts gen`, and `RenameProject` exists in `internal/sqlc`.
-
-### Add the repo method
-
-The repo is the only code that calls the queries. Add a method to `internal/features/projects/repo.go`:
-
-```go
-func (repo *Repo) Rename(ctx context.Context, id uuid.UUID, name string) (*models.Project, error) {
-	row, err := repo.db(ctx).RenameProject(ctx, sqlc.RenameProjectParams{ID: id, Name: name})
-	return database.One(row, err, repo.dbe, mapProject)
-}
-```
-
-The operations reach the repo through an interface, the port. Add the same method to `ProjectRepo` in `api/identityx/ports/project.go`.
-
-Tests mock the port with Mockio, which builds the mock from the interface, so there's nothing else to update.
+Run `just ts gen`, and `RenameProject` is a method of the DB in `internal/sqlc`. It returns a `models.Project`, because the query returns whole rows of `projects`. When no row matches, it returns `ErrProjectNotFound`, which the file names at its top (`-- @not_found`).
 
 ### Write the logic
 
@@ -115,7 +100,7 @@ func (o *Operations) RenameProject(ctx context.Context, projectID uuid.UUID, nam
 	if err != nil {
 		return nil, err
 	}
-	return o.Projects.Rename(ctx, projectID, name)
+	return o.DB.RenameProject(ctx, sqlc.RenameProjectParams{ID: projectID, Name: name})
 }
 ```
 
@@ -140,11 +125,11 @@ If `ts gen` can't match an operation, it names it and the reason. Then write tha
 
 ### Test it
 
-Unit tests sit next to the code they test and mock the repos with Mockio, never a fake written by hand. `internal/features/authn/register_tos_test.go` is a good one to copy from. Tests that need a real database go in files ending in `_integration_test.go`.
+Tests sit next to the code they test, and run on a real Postgres that starts empty: `testseed.New(t)` gives you one, with helpers to add the rows you need. `internal/features/authn/register_tos_test.go` is a good one to copy from. For something outside the API, like the mail server, use a Mockio mock, never a fake written by hand.
 
 ```sh
-just test identityx       # unit tests
-just test-all identityx   # with the integration tests, needs Docker
+just test identityx       # only what needs no database
+just test-all identityx   # everything, needs Docker
 just lint identityx
 ```
 

@@ -35,7 +35,7 @@ paths:
             example:
               email: admin@trieoh.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete]
+      x-problems: [invalid-credentials, not-found, email-taken-for-scope, setup-complete, password-queue-full, project-agreement-overdue, project-banned, account-banned]
       responses:
         '201':
           description: First account created; token pair issued
@@ -55,10 +55,25 @@ paths:
         IdentityX for authn (pass `project_id`). Returns 201 with an empty
         body — the caller then logs in via `/auth/login`.
 
-        When the target project has terms of service, the registration is
-        rejected unless `accepted_tos` is true — consent under LGPD art. 8
-        must be express. Projects without terms ignore the flag. The
-        acceptance is recorded against the current version.
+        `documents` carries one tick per legal document of the scope (the
+        project's, or the platform's without `project_id`): read each from
+        `/projects/{project_id}/legal-documents/{kind}` or
+        `/legal-documents/{kind}`, and send the version shown. The ticks are
+        recorded with the account. While the platform doesn't require
+        acceptance yet, a missing or unticked document is let through;
+        once it does, that answers 400 legal-acceptance-required. A tick for
+        an older major is always refused with 409 legal-version-outdated.
+
+        A project whose owner is late in accepting the project agreement takes
+        no sign-ups: 403 project-agreement-overdue. Neither does a banned
+        project: 403 project-banned. An email whose owner was banned from the
+        scope answers 409 email-taken-for-scope, like any other taken one, so
+        that a stranger can't tell.
+
+        A project that isn't verified takes a limited number of accounts.
+        Beyond it, every sign-up answers 403 sign-ups-closed, also with an
+        email that has an account. Show that the project takes no new accounts
+        for now, and keep the way to sign in.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectIDQuery'
@@ -71,8 +86,10 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-              accepted_tos: true
-      x-problems: [not-found, email-taken-for-scope, tos-already-accepted]
+              documents:
+                - { document: terms, version: "1.0", accepted: true }
+                - { document: privacy_policy, version: "1.2", accepted: true }
+      x-problems: [not-found, email-taken-for-scope, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full, project-agreement-overdue, project-banned, sign-ups-closed]
       responses:
         '201':
           description: User registered successfully
@@ -171,7 +188,7 @@ paths:
             example:
               token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...  # gitleaks:allow — a truncated JWT header, not a token
               password: S3curePassw0rd!
-      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted]
+      x-problems: [action-token-expired, action-token-invalid, action-token-used, not-found, already-blacklisted, password-queue-full]
       responses:
         '204':
           description: Password reset
@@ -187,6 +204,17 @@ paths:
         `project_id`). Returns an access/refresh token pair. The access
         token is an Ed25519-signed JWT; verify it against
         `/.well-known/jwks.json`.
+
+        While the project's owner is late in accepting the project agreement,
+        right credentials answer 403 project-agreement-overdue. The problem
+        carries a `data_access_token`, a bearer token that only opens
+        `GET /me/export` and `POST /auth/deactivate`, so people can still
+        take their data and leave. A banned project answers 403
+        project-banned in the same way.
+
+        Right credentials of a banned account answer 403 account-banned, with
+        the reason and an address to write to, and no token. It doesn't count
+        as a failed login. Signing in never lifts a ban.
 
         Failed logins are limited. After 10 on the same account from one
         IP address, that address gets one more try every 30 seconds. After
@@ -210,7 +238,7 @@ paths:
             example:
               email: user@example.com
               password: S3curePassw0rd!
-      x-problems: [invalid-credentials, rate-limited, not-found]
+      x-problems: [invalid-credentials, rate-limited, not-found, password-queue-full, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: Login succeeded; token pair issued
@@ -236,7 +264,7 @@ paths:
         a valid bearer token.
       security:
         - bearerAuth: []
-      x-problems: [invalid-access-token, not-found, already-blacklisted, validation]
+      x-problems: [invalid-access-token, already-blacklisted, validation]
       responses:
         '204':
           description: Logged out successfully
@@ -276,7 +304,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ChangePasswordRequest'
-      x-problems: [human-only, no-password-set, invalid-current-password, not-found, already-blacklisted]
+      x-problems: [human-only, no-password-set, invalid-current-password, not-found, already-blacklisted, password-queue-full]
       responses:
         '204':
           description: Password changed and all sessions revoked
@@ -296,6 +324,10 @@ paths:
         pick up the change on their next refresh. An account that already
         has a password is refused with 409; change it with
         `POST /auth/change-password` instead.
+
+        An account created by a social login accepts the scope's legal
+        documents here, in `documents`, as `POST /auth/register` does. Only
+        documents the account hasn't accepted yet need a tick.
       security:
         - bearerAuth: []
       requestBody:
@@ -306,7 +338,10 @@ paths:
               $ref: '#/components/schemas/SetPasswordRequest'
             example:
               password: S3curePassw0rd!
-      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted]
+              documents:
+                - { document: terms, version: "1.0", accepted: true }
+                - { document: privacy_policy, version: "1.2", accepted: true }
+      x-problems: [human-only, password-already-set, invalid-access-token, not-found, already-blacklisted, legal-acceptance-required, legal-version-outdated, legal-already-accepted, password-queue-full, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: Password set; a fresh token pair issued
@@ -382,6 +417,9 @@ paths:
         personal projects, hides the actor's profile, and revokes all active
         sessions. Signing back in within 30 days automatically reactivates
         the account and its paused personal projects.
+
+        Besides an access token, it takes the `data_access_token` of a 403
+        project-agreement-overdue or project-banned.
       security:
         - bearerAuth: []
       requestBody:
@@ -406,10 +444,17 @@ paths:
         Exchanges a refresh token (sent in the `Refresh-Token` header) for
         a fresh access/refresh token pair. Use when the access token is
         about to expire or has expired.
+
+        While the project's owner is late in accepting the project agreement,
+        this answers 403 project-agreement-overdue, as a login does. The
+        refresh token stays good for when they accept.
+
+        A ban of the account or of its project ends the session: its refresh
+        token answers 401 token-revoked, also after the ban is lifted.
       security: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/RefreshToken'
-      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted]
+      x-problems: [invalid-kid, invalid-token, missing-kid, outdated-token, signing-key-retired, signing-key-revoked, token-expired, token-revoked, not-found, already-blacklisted, project-agreement-overdue, project-banned, account-banned]
       responses:
         '200':
           description: New token pair issued
@@ -427,11 +472,9 @@ paths:
         Returns the identity resolved from the current credential — the
         actor (subject) plus the credential type used (JWT token or API
         key). API keys authenticate with their full raw key. `has_password`
-        says whether the account still has to set a password; this route
-        stays open while it does.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
+        says whether the account still has to set a password, and
+        `legal_acceptance_required` whether it's blocked until it accepts the
+        scope's legal documents; this route stays open meanwhile.
       x-problems: [not-found]
       responses:
         '200':
@@ -472,107 +515,12 @@ paths:
 
 components:
   schemas:
-    CredentialRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          description: User's email address.
-          minLength: 3
-          maxLength: 254
-        password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: User's password.
-      description: |
-        Request body for `/auth/setup`, `/auth/register`, and
-        `/auth/login`.
-
-    RegisterRequest:
-      allOf:
-        - $ref: '#/components/schemas/CredentialRequest'
-        - type: object
-          properties:
-            accepted_tos:
-              type: boolean
-              description: |
-                Explicit consent to the project's current terms of service
-                (clickwrap). Required when the target project has terms —
-                LGPD art. 8 requires express consent; a missing flag is a
-                400. Ignored for platform registrations and projects
-                without terms.
-      description: Request body for `/auth/register`.
-
-    VerifyEmailRequest:
-      type: object
-      required: [token]
-      properties:
-        token:
-          type: string
-          minLength: 1
-          description: The HMAC JWT from the verification link.
-      description: Request body for `POST /auth/verify-email`.
-
-    ResendVerificationRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-          description: Email address to (re)send the verification link to.
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project the actor belongs to. Omit for IdentityX itself.
-      description: Request body for `POST /auth/resend-verification`.
-
-    ForgotPasswordRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-          description: Email address to send the reset link to.
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project the actor belongs to. Omit for IdentityX itself.
-      description: Request body for `POST /auth/forgot-password`.
-
-    ResetPasswordRequest:
-      type: object
-      required: [token, password]
-      properties:
-        token:
-          type: string
-          minLength: 1
-          description: The HMAC JWT from the reset link.
-        password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: New password.
-      description: Request body for `POST /auth/reset-password`.
+    CredentialRequest: { x-go-type: models.IDXLoginInput }
+    RegisterRequest: { x-go-type: models.IDXRegisterInput }
+    VerifyEmailRequest: { x-go-type: models.VerifyEmailInput }
+    ResendVerificationRequest: { x-go-type: models.ResendVerificationInput }
+    ForgotPasswordRequest: { x-go-type: models.ForgotPasswordInput }
+    ResetPasswordRequest: { x-go-type: models.ResetPasswordInput }
 
     DeactivateAccountRequest:
       type: object
@@ -587,188 +535,34 @@ components:
             ignored or empty when the caller owns none.
       description: Request body for `POST /auth/deactivate`.
 
-    ChangePasswordRequest:
-      type: object
-      required: [current_password, new_password]
-      properties:
-        current_password:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
-          description: The actor's current password.
-        new_password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: The new password to set.
-      description: Request body for `POST /auth/change-password`.
-
-    SetPasswordRequest:
-      type: object
-      required: [password]
-      properties:
-        password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: The password to set.
-      description: Request body for `POST /auth/set-password`.
+    ChangePasswordRequest: { x-go-type: models.ChangePasswordInput }
+    SetPasswordRequest: { x-go-type: models.SetPasswordInput }
 
     PasswordAlreadySet:
       x-problem:
-        slug: password-already-set
         status: 409
-        title: Password Already Set
         description: "The account already has a password."
-        error: ErrPasswordAlreadySet
         detail: "this account already has a password; change it with POST /auth/change-password instead"
 
-    ChangeEmailRequest:
-      type: object
-      required: [new_email]
-      properties:
-        new_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-          description: The new email address to change to.
-      description: Request body for `POST /auth/change-email`.
-
-    ConfirmEmailChangeRequest:
-      type: object
-      required: [token]
-      properties:
-        token:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
-          description: Confirmation token from either the old-email or new-email link.
-      description: Request body for `POST /auth/change-email:confirm`.
-
-    ConfirmEmailChangeResponse:
-      x-go-type: models.ConfirmEmailChangeOutput
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [completed, old_confirmed, new_confirmed]
-      properties:
-        completed:
-          type: boolean
-          description: True once both the current and new email addresses have confirmed and the account email has been updated.
-        old_confirmed:
-          type: boolean
-          description: True when the current (old) email address has confirmed the change.
-        new_confirmed:
-          type: boolean
-          description: True when the new email address has confirmed the change.
-      description: Response body for `POST /auth/change-email:confirm`. Mirrors `models.ConfirmEmailChangeOutput`.
-
-    Identity:
-      x-go-type: models.Identity
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: |
-        Identity resolved from the current credential (session JWT or API
-        key), returned by `/auth/introspect`. Mirrors `models.Identity`.
-      required: [subject, cred, has_password]
-      properties:
-        subject:
-          $ref: '#/components/schemas/Subject'
-        cred:
-          $ref: '#/components/schemas/Credential'
-        has_password:
-          type: boolean
-          description: |
-            Whether the actor has a password. False for a human that only
-            signs in with an OAuth provider (other authenticated routes then
-            answer 403 password-setup-required until `POST
-            /auth/set-password`) and for service and machine actors.
-
-    Subject:
-      x-go-type: models.Subject
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: The actor this identity resolves to. Mirrors `models.Subject`.
-      required: [id, type]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Unique identifier of the actor.
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project this actor is scoped to, if any.
-        email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-          description: Actor's email address, if applicable for this actor type.
-        type:
-          $ref: '../../../api-spec.yml#/components/schemas/ActorType'
-        verified_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: |
-            When the actor's email was verified (via the verification link
-            or an OAuth provider). Null means unverified; downstream
-            applications decide what to do with it.
-        metadata:
-          type: [ object, "null" ]
-          description: Arbitrary actor metadata, opaque to the API contract.
-          additionalProperties: true
-
-    Credential:
-      x-go-type: models.Credential
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: The credential used to authenticate this request. Mirrors `models.Credential`.
-      required: [type]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: |
-            Identifier of the credential, present for stateful credentials
-            (e.g. API keys). Null for stateless credentials (e.g. JWTs).
-        type:
-          $ref: '#/components/schemas/CredentialType'
-
-    CredentialType:
-      x-go-type: models.CredentialType
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      description: The mechanism used to authenticate this identity.
-      enum: [ token, api_key ]
+    ChangeEmailRequest: { x-go-type: models.ChangeEmailInput }
+    ConfirmEmailChangeRequest: { x-go-type: models.ConfirmEmailChangeInput }
+    ConfirmEmailChangeResponse: { x-go-type: models.ConfirmEmailChangeOutput }
+    Identity: { x-go-type: models.Identity }
+    Subject: { x-go-type: models.Subject }
+    Credential: { x-go-type: models.Credential }
+    CredentialType: { x-go-type: models.CredentialType }
 
     # login, registration and setup
     InvalidCredentials:
       x-problem:
-        slug: invalid-credentials
         status: 401
-        title: Invalid Credentials
         description: "Invalid email or password."
-        error: ErrInvalidCredentials
         detail: "the email or password is wrong; check both and try again, or reset your password"
 
     SetupComplete:
       x-problem:
-        slug: setup-complete
         status: 409
-        title: Setup Complete
         description: "Setup already complete."
-        error: ErrSetupComplete
         detail: "IdentityX is already set up, so setup can't run again; sign in with an existing platform admin instead"
     JWKS:
       type: object

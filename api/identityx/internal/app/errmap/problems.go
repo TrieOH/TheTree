@@ -28,16 +28,12 @@ func Problem(err error) *fp.Problem {
 		violation     *errs.ProfileSchemaViolationError
 	)
 	switch {
-	// oauth
 	case errors.As(err, &notConfigured):
 		return problems.ProviderNotConfigured(notConfigured.Error(), notConfigured.Provider)
-
-	// email templates, terms of service, profiles
 	case errors.As(err, &render):
 		return problems.TemplateRender(render.Error())
 	case errors.As(err, &violation):
 		return problems.ProfileSchemaViolation(violation.Error())
-
 	}
 	return nil
 }

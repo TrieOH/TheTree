@@ -84,11 +84,11 @@ Every constraint and unique index in the schema needs to be named in the spec, s
 
 ## From the code to the database
 
-1. SQL queries live in `db/queries/*.sql`, one file per feature, each query with a `-- name: <Name> :one|:many|:exec` line.
-2. `just gen` runs sqlc, which writes typed Go functions into `internal/sqlc`. That folder is generated and not committed.
-3. Each feature's `repo.go` calls those functions and turns their rows into `models` types. The rest of the code only sees the repo, through its interface in `ports`.
+1. SQL queries live in `db/queries/*.sql`, one file per feature, each query with a `-- name: <Name> :one|:many|:exec` line. Annotations under it, or at the top of the file, name its errors and its model (`-- @not_found ErrActorNotFound`).
+2. `just gen` runs sqlc, which writes typed Go functions into `internal/sqlc`, and the `DB` over them that returns `models` types and named errors. That folder is generated and not committed.
+3. The operations call that `DB`, which they get in their `Deps`.
 
-A repo reads its connection with `database.Queries(ctx, ...)`, which uses the transaction in `ctx` when there is one. To run several writes as one, wrap them in `o.Tx.WithinTx(ctx, func(ctx context.Context) error { ... })`. Every repo call made with that inner `ctx` joins the transaction. Creating a project with its keys, and resetting a password, both work this way.
+The `DB` uses the transaction in `ctx` when there is one, and the pool otherwise. To run several writes as one, wrap them in `o.DB.WithTx(ctx, func(ctx context.Context) error { ... })`. Every query run with that inner `ctx` joins the transaction. Creating a project with its keys, and resetting a password, both work this way.
 
 ## Tables worth knowing
 
@@ -99,12 +99,13 @@ A repo reads its connection with `database.Queries(ctx, ...)`, which uses the tr
 | `actor_profiles` | One profile per actor, with its schema version and an `outdated` flag |
 | `org_members`, `project_members` | Roles in organizations and projects. An organization role also counts in its projects, see [Authorization](/services/identityx/docs/authorization). |
 | `platform_roles` | Roles on IdentityX itself |
-| `crypto_keys` | Every signing and encryption key, sealed with the master key |
+| `crypto_keys` | Every signing key, sealed with the master key |
 | `blacklist_entries` | Ended tokens, and actors whose sessions were all ended |
 | `action_tokens` | One row per email link, so each link works once |
 | `api_keys` | API keys, stored as an HMAC hash and found by their display prefix |
 | `oauth_login_states` | Short-lived state while someone signs in with Google or GitHub |
-| `terms_of_service`, `tos_acceptances` | Each version of a project's terms, and who accepted which |
+| `terms_of_service`, `tos_acceptances` | The current terms of each project and of the platform (`project_id` null), and who accepted which version |
+| `audit_log` | Who did what, and from where. It has no foreign keys, so entries outlive what they name, and a trigger refuses updates ([ADR-0029](/docs/decisions/adr-0029)). |
 
 ## Tests
 

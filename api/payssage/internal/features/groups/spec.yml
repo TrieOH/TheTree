@@ -1,0 +1,112 @@
+# The groups feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /wallets/{wallet_id}/groups:
+    get:
+      tags: [groups]
+      operationId: listGroups
+      summary: List a wallet's groups
+      description: |
+        Lists the wallet's groups, the newest first. A group is what
+        separates one event from another inside a wallet.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '200':
+          description: The wallet's groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Group'
+
+  /wallets/{wallet_id}/groups/{group_id}:
+    get:
+      tags: [groups]
+      operationId: getGroup
+      summary: Get a group and its totals
+      description: |
+        Gets a group by your own ID for it, with its totals per currency.
+        They are for the side the wallet is on, real or sandbox, unless
+        `sandbox` asks for the other.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/GroupID'
+        - name: sandbox
+          in: query
+          required: false
+          schema:
+            type: boolean
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '200':
+          description: The group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+    put:
+      tags: [groups]
+      operationId: saveGroup
+      summary: Create or rename a group
+      description: |
+        Creates the group, or changes the label of the one with this ID. It
+        isn't needed before a payment: a payment can bring its own group.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+        - $ref: '#/components/parameters/GroupID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveGroupRequest'
+            example:
+              label: Summer festival
+      x-problems: [insufficient-role, not-found, wallet-deleted]
+      responses:
+        '200':
+          description: The group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+
+components:
+  parameters:
+    GroupID:
+      name: group_id
+      in: path
+      required: true
+      description: Your own ID for the group, unique inside the wallet.
+      schema:
+        type: string
+
+  schemas:
+    Group: { x-go-type: models.Group }
+    Totals: { x-go-type: models.Totals }
+
+    SaveGroupRequest:
+      type: object
+      required: [label]
+      properties:
+        label:
+          x-oapi-codegen-extra-tags:
+            validate: "max=200"
+          type: string

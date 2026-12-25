@@ -1,0 +1,148 @@
+# How MercadoPago works
+
+- **Order:** 1
+- **Group:** MercadoPago
+- **Summary:** The accounts, tokens, payments, webhooks and refunds behind a split sale, and what MercadoPago's docs leave out.
+
+MercadoPago's docs are spread over several products, and some of what they say is wrong. This page holds what we checked ourselves in December 2026, with fake accounts and with small real sales. To try it, follow [Testing MercadoPago](/services/payssage/docs/mercadopago-testing).
+
+## Words to know
+
+| Word | Meaning |
+| --- | --- |
+| Pix | Brazil's instant bank transfer. The buyer pays by scanning a QR code |
+| CPF | The ID number of a person in Brazil |
+| Intent | One payment attempt in Payssage |
+| Split sale | A sale where the money is divided: most goes to the seller, and a cut goes to us |
+| OAuth | How a seller lets us use their MercadoPago account without giving us their password |
+
+## Account names
+
+A split sale has three accounts. MercadoPago's names for them are not ours.
+
+| Payssage says | MercadoPago's API says | Who it is |
+| --- | --- | --- |
+| Collector | `marketplace_owner` | The account that owns the MercadoPago app. It gets our cut |
+| Seller | `collector` | The account that sells, like an event organizer's. It gets the rest |
+| Buyer | `payer` | Whoever pays |
+
+<Callout type="warning" title="Same word, opposite meaning">In MercadoPago's API, `collector` is the **seller**.</Callout>
+
+## Payments API and Orders API
+
+MercadoPago has two APIs that do the same job. **Payssage uses the Payments API**, the older one.
+
+| | Payments API | Orders API |
+| --- | --- | --- |
+| Create a payment | `POST /v1/payments` | `POST /v1/orders` |
+| Our cut | `application_fee`, works | `marketplace_fee`, ignored |
+| Amounts | Numbers: `45.00` | Text: `"45.00"` |
+| Pix deadline | `date_of_expiration`, a date | `expiration_time`, a duration like `PT10M` |
+| Declined card | `201` with status `rejected` | `402` with the reason in `errors` |
+| Webhook says | The payment's ID | The status, our reference and the refunds |
+
+<Callout type="danger" title="The Orders API drops our cut">We made real sales of R$ 1.00 on both APIs, with a cut of R$ 0.05. The Payments API took our cut. The Orders API never did, and gave no error. With `processing_mode` set to `automatic`, the cut disappears from the order. With `manual`, the paid order still lists it, but the money goes to the seller. Check `charges_details` on the payment, not the order. MercadoPago's own [migration guide](https://www.mercadopago.com.br/developers/en/docs/checkout-api-orders/resources/migrate-payments-to-orders) says the Orders API has no documented way to take a cut yet, and to treat that as a blocker. Move once that guide names one and a real sale pays our cut.</Callout>
+
+## Connect a seller
+
+We charge with the seller's own token. The seller gives it to us through OAuth.
+
+1. Save our redirect URL in the app's advanced settings. It must be public: `localhost` is refused.
+2. Send the seller to `https://auth.mercadopago.com.br/authorization`, with a random `state`.
+3. The seller approves, and MercadoPago sends them back to our redirect URL with a `code` and the `state`. Continue only if the `state` is the one we sent.
+4. Exchange the `code` for the seller's tokens with `POST /oauth/token`. Send the same `redirect_uri` again.
+
+Payssage still sends sellers to the `.com` address, in `build_auth_url.go`. It works, but asks for their country first.
+
+The answer has three things to keep:
+
+- **`access_token`** charges and refunds for the seller. It lasts 180 days, and Payssage renews it a week before it ends.
+- **`refresh_token`** gets a new access token. The previous access token then answers `401` at once, so save the new one straight away.
+- **`public_key`** goes in the card form in the browser.
+
+## Charge
+
+Send an `X-Idempotency-Key` with every payment and refund. If an answer gets lost, repeat the request with the same key. You get the first result back, and nobody is charged twice.
+
+```json
+{
+  "transaction_amount": 50.0,
+  "application_fee": 2.5,
+  "external_reference": "<our intent ID>",
+  "payment_method_id": "pix",
+  "date_of_expiration": "2030-01-31T18:00:00.000-03:00",
+  "payer": {
+    "email": "buyer@example.com",
+    "identification": { "type": "CPF", "number": "<CPF>" }
+  }
+}
+```
+
+For a card, replace `date_of_expiration` with `token` and `installments`, and set `payment_method_id` to the brand, like `master`.
+
+- **Card numbers stay away from our servers.** MercadoPago's form in the browser turns the card into a one-time token.
+- **A card can be held for review.** The status is `in_process`, and the result comes later by webhook. Tell the buyer it is in review, not declined, or they may pay twice. One of our real cards waited 8 seconds and was then declined as `cc_rejected_high_risk`.
+- **A Pix can have a short deadline.** The docs ask for at least 30 minutes, but both APIs accepted 10 minutes in production. Payssage uses 30.
+- **A seller needs a Pix key** registered at MercadoPago to take Pix. Without one, the payment fails with cause code `13253`.
+- **More buyer data helps cards get approved,** says MercadoPago. It asks for details about the buyer and the items, plus a [device ID](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/improve-payment-approval/recommendations) in the `X-meli-session-id` header. Payssage sends the email, the document and the items.
+
+## Webhooks
+
+MercadoPago calls our webhook URL when something changes. Choose the URL and the events in the app's webhook settings.
+
+| Event | Tells us | Payssage today |
+| --- | --- | --- |
+| Pagamentos (Payments) | A payment changed | Handled |
+| Order | An order changed | Ignored |
+| Contestações (Chargebacks) | A buyer disputed a charge | Ignored |
+| Vinculação de aplicações (Application linking) | A seller connected or disconnected | Ignored |
+
+A payment webhook only says "payment 123 changed". Payssage reads the payment to find out what happened, using the seller's token. Once a seller disconnects, there is no token, so later changes are lost to us.
+
+The same webhook can arrive twice. Handle it so that the second time changes nothing.
+
+### Check the signature
+
+MercadoPago signs a short text with the ID in it, not the body. The `x-signature` header looks like `ts=<time>,v1=<signature>`.
+
+1. Take `data.id` from the query string of the request's URL, and make it lowercase.
+2. Build this text: `id:<data.id>;request-id:<x-request-id header>;ts:<ts>;`
+3. Make its HMAC-SHA256 in hex, using the app's webhook secret as the key.
+4. Compare the result with `v1`.
+
+Payment IDs are only digits, so `verify_signature.go` skips the lowercase part. Order IDs look like `ORD01...` and fail without it.
+
+## Refund
+
+| | Payments API | Orders API |
+| --- | --- | --- |
+| Full | `POST /v1/payments/{id}/refunds` with `{}` | `POST /v1/orders/{id}/refund` with no body |
+| Partial | The same, with `{ "amount": 20.0 }` | The same, with `{ "transactions": [{ "id": "<payment ID>", "amount": "20.00" }] }` |
+
+A payment can be refunded in several parts, up to what was paid.
+
+<Callout type="danger" title="An error can still be a refund">The Orders API answered `429 too_many_requests` to two real Pix refunds, and both went through. After any error, read the payment again before you retry, and retry with the same `X-Idempotency-Key`. A new key could pay the buyer twice.</Callout>
+
+<Callout type="warning" title="Our cut goes back too">MercadoPago returns our cut to the seller, in proportion to the refund. On real sales, a full refund returned all of it, and a 40% refund returned R$ 0.02 of R$ 0.05.</Callout>
+
+To see what we really earned, read `charges_details` on `GET /v1/payments/{id}`. This is a refunded sale of R$ 45.00:
+
+```json
+{
+  "name": "third_payment",
+  "type": "fee",
+  "accounts": { "from": "collector", "to": "marketplace_owner" },
+  "amounts": { "original": 2.25, "refunded": 2.25 }
+}
+```
+
+`original` was our cut, and `refunded` is what went back. The older `fee_details` field keeps listing the cut after a refund, as if we still had it.
+
+## Cancel
+
+A payment that is waiting for a Pix, or a card held for review, can be cancelled:
+
+- Payments API: `PUT /v1/payments/{id}` with `{ "status": "cancelled" }`
+- Orders API: `POST /v1/orders/{id}/cancel`. We tried it on a Pix only.
+
+With the Payments API, cancel a Pix when its deadline passes. In test mode, one was still pending 7 minutes after its deadline. The Orders API expired one by itself.

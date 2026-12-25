@@ -1,10 +1,13 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
 
+// @ The mechanism used to authenticate this identity.
 type CredentialType string
 
 const (
@@ -12,70 +15,99 @@ const (
 	APIKeyCredentialType CredentialType = "api_key"
 )
 
+// @ Request body for `/auth/register`.
 type IDXRegisterInput struct {
-	Email    string
-	Password string
-	// AcceptedTos is the explicit clickwrap consent to the project's
-	// current terms. Registration into a project whose terms exist is
-	// rejected without it (LGPD art. 8: consent must be express, not
-	// assumed); projects without terms (v0) ignore it.
-	AcceptedTos bool
-	ProjectID   *uuid.UUID
+	// @ User's email address.
+	Email values.Email `json:"email" validate:"required"`
+	// @ User's password.
+	Password values.Password `json:"password" validate:"required"`
+	// Documents are the checkboxes of the scope's legal documents.
+	// @ The checkboxes of the scope's legal documents, one per document.
+	Documents []DocumentTick `json:"documents,omitempty" validate:"omitempty,max=10"`
+	ProjectID *uuid.UUID     `json:"-"`
 }
 
+// @ Request body for `/auth/setup`, `/auth/register`, and
+// @ `/auth/login`.
 type IDXLoginInput struct {
-	Email     string `json:"email"`
-	Password  string `json:"password"`
-	ProjectID *uuid.UUID
+	// @ User's email address.
+	Email values.Email `json:"email" validate:"required"`
+	// @ User's password.
+	Password  values.Password `json:"password" validate:"required"`
+	ProjectID *uuid.UUID      `json:"-"`
 }
 
-type SetupInput struct {
-	Email    string
-	Password string
-}
-
+// @ Request body for `POST /auth/verify-email`.
 type VerifyEmailInput struct {
-	Token string
+	// @ The HMAC JWT from the verification link.
+	Token string `json:"token" validate:"required"`
 }
 
+// @ Request body for `POST /auth/resend-verification`.
 type ResendVerificationInput struct {
-	Email     string
-	ProjectID *uuid.UUID
+	// @ Email address to (re)send the verification link to.
+	Email values.Email `json:"email" validate:"required"`
+	// @ Project the actor belongs to. Omit for IdentityX itself.
+	ProjectID *uuid.UUID `json:"project_id"`
 }
 
+// @ Request body for `POST /auth/forgot-password`.
 type ForgotPasswordInput struct {
-	Email     string
-	ProjectID *uuid.UUID
+	// @ Email address to send the reset link to.
+	Email values.Email `json:"email" validate:"required"`
+	// @ Project the actor belongs to. Omit for IdentityX itself.
+	ProjectID *uuid.UUID `json:"project_id"`
 }
 
+// @ Request body for `POST /auth/reset-password`.
 type ResetPasswordInput struct {
-	Token    string
-	Password string
+	// @ The HMAC JWT from the reset link.
+	Token string `json:"token" validate:"required"`
+	// @ New password.
+	Password values.Password `json:"password" validate:"required"`
 }
 
 // EmailChangeTTL is how long dual-confirmation email change links stay valid.
 const EmailChangeTTL = 24 * time.Hour
 
+// @ Request body for `POST /auth/change-password`.
 type ChangePasswordInput struct {
-	CurrentPassword string
-	NewPassword     string
+	// @ The actor's current password.
+	CurrentPassword string `json:"current_password" validate:"required"`
+	// @ The new password to set.
+	NewPassword values.Password `json:"new_password" validate:"required"`
 }
 
+// @ Request body for `POST /auth/set-password`.
 type SetPasswordInput struct {
-	Password string
+	// @ The password to set.
+	Password values.Password `json:"password" validate:"required"`
+	// Documents are the checkboxes of the scope's legal documents. Only
+	// what the account hasn't accepted yet needs one.
+	// @ The checkboxes of the scope's legal documents, one per document.
+	Documents []DocumentTick `json:"documents,omitempty" validate:"omitempty,max=10"`
 }
 
+// @ Request body for `POST /auth/change-email`.
 type ChangeEmailInput struct {
-	NewEmail string
+	// @ The new email address to change to.
+	NewEmail values.Email `json:"new_email" validate:"required"`
 }
 
+// @ Request body for `POST /auth/change-email:confirm`.
 type ConfirmEmailChangeInput struct {
-	Token string
+	// @ Confirmation token from either the old-email or new-email link.
+	Token string `json:"token" validate:"required"`
 }
 
+// @ Response body for `POST /auth/change-email:confirm`.
 type ConfirmEmailChangeOutput struct {
-	Completed    bool `json:"completed"`
+	// @ True once both the current and new email addresses have confirmed and the
+	// @ account email has been updated.
+	Completed bool `json:"completed"`
+	// @ True when the current (old) email address has confirmed the change.
 	OldConfirmed bool `json:"old_confirmed"`
+	// @ True when the new email address has confirmed the change.
 	NewConfirmed bool `json:"new_confirmed"`
 }
 

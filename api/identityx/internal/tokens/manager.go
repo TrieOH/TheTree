@@ -1,9 +1,6 @@
-// Package tokens owns the token lifecycle for IdentityX: opening,
-// verifying, minting, rotating, and revoking signed tokens at one
-// interface. The auth middleware (verify), login and OAuth callback
-// (mint), refresh (rotate), and logout (revoke) cross the same seam, so
-// key resolution, blacklist shaping, and entry reasons live in one module
-// instead of being re-derived per caller.
+// Package tokens owns JWT access/refresh tokens (Manager) and single-use HMAC
+// action tokens (ActionTokenManager): minting, verification, rotation, and
+// revocation.
 package tokens
 
 import (
@@ -15,31 +12,27 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"sync"
 	"time"
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
 	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/cache"
 	"github.com/TrieOH/ts/kit/telemetry"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// Config carries the token-policy knobs the Manager needs. Resolved once
-// at construction (wire time), not read from the environment per call.
 type Config struct {
 	Issuer     string
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
-	Vault      *crypto.Vault // opens the signing keys
+	Vault      *crypto.Vault
 }
 
-// Option configures a Manager at construction.
 type Option func(*Manager)
 
 // WithClock overrides the Manager's clock, so tests can pin exact token
@@ -59,72 +52,73 @@ func WithKeys(k KeyEnsurer) Option {
 	return func(m *Manager) { m.keys = k }
 }
 
-// WithTx runs Rotate's writes in one transaction, so a failure part way
-// leaves the old pair as it was. Without it, writes run on their own.
-func WithTx(tx database.TxRunner) Option {
-	return func(m *Manager) { m.tx = tx }
+// LegalDeadlines says when the first legal document an actor hasn't accepted
+// takes effect, nil when there is none.
+type LegalDeadlines interface {
+	AcceptanceDue(ctx context.Context, actor *models.Actor) (*time.Time, error)
 }
 
-// defaultKeyCacheTTL matches the edge JWKS cache window: signing keys only
-// change on rotation/retirement (which immediately calls InvalidateKeyCache),
-// and the TTL caps staleness if a key is mutated out-of-band.
-const defaultKeyCacheTTL = 5 * time.Minute
-
-type cachedSigningKey struct {
-	pubKey    ed25519.PublicKey
-	expiresAt time.Time
+// WithLegalDeadlines stamps access tokens with the legal_acceptance_due claim
+// (ADR-0031). Without it, no token carries one.
+func WithLegalDeadlines(l LegalDeadlines) Option {
+	return func(m *Manager) { m.legal = l }
 }
 
-// WithKeyCacheTTL overrides how long resolved signing keys stay cached in
-// memory. A non-positive duration disables the cache.
-func WithKeyCacheTTL(ttl time.Duration) Option {
-	return func(m *Manager) { m.keyCacheTTL = ttl }
+// SessionGate refuses a session to an account whose project is closed to
+// sign-ins (internal/sessiongate).
+type SessionGate interface {
+	CheckSession(ctx context.Context, actor *models.Actor) error
 }
+
+// WithSessionGate makes Mint ask the gate first, so no way to start or renew
+// a session gets around it. A login asks it earlier too, before it changes
+// the account.
+func WithSessionGate(g SessionGate) Option {
+	return func(m *Manager) { m.gate = g }
+}
+
+const (
+	// keyCacheTTL matches the edge JWKS cache window: signing keys only
+	// change on rotation or retirement, which calls InvalidateKeyCache, and
+	// the TTL caps staleness if a key is changed out of band.
+	keyCacheTTL  = 5 * time.Minute
+	keyCacheSize = 10_000
+)
 
 // Manager owns the token lifecycle. Rotation and revocation are
 // fail-closed: if a blacklist append fails, the operation errors instead
 // of reporting success while the old pair stays alive.
 type Manager struct {
-	cryptoKeys  ports.CryptoKeysRepo
-	blacklist   ports.BlacklistRepo
-	actors      ports.ActorRepo
-	projects    ports.ProjectRepo
+	db          *sqlc.DB
 	cfg         Config
 	now         func() time.Time
-	tx          database.TxRunner
 	keys        KeyEnsurer
-	keyCacheTTL time.Duration
-	keyCacheMu  sync.RWMutex
-	keyCache    map[uuid.UUID]cachedSigningKey
+	legal       LegalDeadlines
+	gate        SessionGate
+	signingKeys *cache.Cache[uuid.UUID, ed25519.PublicKey]
 }
 
-func NewManager(cryptoKeys ports.CryptoKeysRepo, blacklist ports.BlacklistRepo, actors ports.ActorRepo, projects ports.ProjectRepo, cfg Config, opts ...Option) *Manager {
+func NewManager(db *sqlc.DB, cfg Config, opts ...Option) *Manager {
 	m := &Manager{
-		cryptoKeys:  cryptoKeys,
-		blacklist:   blacklist,
-		actors:      actors,
-		projects:    projects,
-		cfg:         cfg,
-		now:         time.Now,
-		tx:          database.NoTx{},
-		keyCacheTTL: defaultKeyCacheTTL,
-		keyCache:    make(map[uuid.UUID]cachedSigningKey),
+		db:  db,
+		cfg: cfg,
+		now: time.Now,
 	}
 	for _, o := range opts {
 		o(m)
 	}
+	m.signingKeys = cache.New[uuid.UUID, ed25519.PublicKey](keyCacheSize, keyCacheTTL, cache.WithClock(func() time.Time { return m.now() }))
 	return m
 }
 
 // InvalidateKeyCache clears cached signing keys so subsequent verifications
 // re-read key status from the database. Call whenever keys rotate or retire.
-func (m *Manager) InvalidateKeyCache() {
-	m.keyCacheMu.Lock()
-	clear(m.keyCache)
-	m.keyCacheMu.Unlock()
-}
+func (m *Manager) InvalidateKeyCache() { m.signingKeys.Clear() }
 
-// verifyParser is immutable and safe for concurrent use across Verify calls.
+// verifyParser disables built-in claims validation so Verify can check exp
+// against m.now() before key lookup (returning ErrTokenExpired instead of
+// ErrSigningKeyRetired for expired tokens) and enforce required fields in
+// requireShape.
 var verifyParser = jwt.NewParser(
 	jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
 	jwt.WithoutClaimsValidation(),
@@ -132,12 +126,7 @@ var verifyParser = jwt.NewParser(
 
 // Verify opens tokenStr, resolves the signing key by kid (revoked keys are
 // rejected), verifies the signature, and rejects blacklisted tokens and
-// tokens signed before their actor's sessions were ended. The parsed
-// claims are populated into claims.
-//
-// Parsing, expiry check, key resolution, signature verification, and kind
-// validation happen in a single jwt.Parser pass so the JWT payload is only
-// decoded once per request.
+// tokens signed before their actor's sessions were ended.
 func (m *Manager) Verify(ctx context.Context, tokenStr string, claims jwt.Claims) error {
 	wrapped := &verifyClaims{Claims: claims}
 	var keyFuncErr error
@@ -259,6 +248,13 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 	ctx, span := telemetry.StartSpan(ctx, "tokens.Mint")
 	defer span.End()
 
+	if m.gate != nil {
+		err := m.gate.CheckSession(ctx, actor)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	now := m.now()
 	activeKeyPair, err := m.signingKey(ctx, actor.ProjectID, now)
 	if err != nil {
@@ -275,7 +271,12 @@ func (m *Manager) Mint(ctx context.Context, actor *models.Actor) (*models.UserTo
 		return nil, err
 	}
 
-	accessPayload, err := m.newAccessToken(*actor, domain, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
+	legalDue, err := m.legalDue(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	accessPayload, err := m.newAccessToken(*actor, domain, legalDue, accessJTI, activeKeyPair.ID, accessExpiresAt, now)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +314,7 @@ var errExpiredSigningKey = errors.New("the scope's signing key has expired and c
 // rotation worker has not run) is rotated on demand first; if that fails,
 // or no key lifecycle is wired, nothing is signed.
 func (m *Manager) signingKey(ctx context.Context, scope *uuid.UUID, now time.Time) (*models.CryptoKey, error) {
-	key, err := m.cryptoKeys.GetActive(ctx, models.SigningCryptoKeyType, scope)
+	key, err := m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
 	if err != nil || !keyExpired(key, now) {
 		return key, err
 	}
@@ -325,7 +326,7 @@ func (m *Manager) signingKey(ctx context.Context, scope *uuid.UUID, now time.Tim
 		return nil, fmt.Errorf("%w: key %s expired at %s: %w", errExpiredSigningKey, key.ID, key.ExpiresAt, err)
 	}
 	// Ensure rotates every expired key, so the scope's active key is fresh.
-	return m.cryptoKeys.GetActive(ctx, models.SigningCryptoKeyType, scope)
+	return m.db.GetActiveCryptoKey(ctx, sqlc.GetActiveCryptoKeyParams{Type: models.SigningCryptoKeyType, ProjectID: scope})
 }
 
 func keyExpired(key *models.CryptoKey, now time.Time) bool {
@@ -353,8 +354,8 @@ func (m *Manager) Rotate(ctx context.Context, refreshToken string) (*models.Acto
 
 	var actor *models.Actor
 	var tokens *models.UserTokensOutput
-	err = m.tx.WithinTx(ctx, func(ctx context.Context) error {
-		_, err := m.blacklist.Append(ctx, m.tokenEntry(refreshClaims, refreshClaims.ID, "refresh"))
+	err = m.db.WithTx(ctx, func(ctx context.Context) error {
+		_, err := m.db.AppendBlacklistEntry(ctx, tokenEntry(refreshClaims, refreshClaims.ID, "refresh"))
 		if err != nil {
 			return err
 		}
@@ -362,15 +363,15 @@ func (m *Manager) Rotate(ctx context.Context, refreshToken string) (*models.Acto
 		// rotation adds it in the same transaction as the refresh token's,
 		// and a logout adds it alone, so either one got here first when it
 		// is already there.
-		claimed, err := m.blacklist.Append(ctx, m.tokenEntry(refreshClaims, refreshClaims.Sub.AccessJTI.String(), "refresh"))
+		claimed, err := m.db.AppendBlacklistEntry(ctx, tokenEntry(refreshClaims, refreshClaims.Sub.AccessJTI.String(), "refresh"))
 		if err != nil {
 			return err
 		}
-		if !claimed {
+		if claimed == 0 {
 			return errs.ErrTokenRevoked
 		}
 
-		actor, err = m.actors.GetByID(ctx, refreshClaims.Sub.ID)
+		actor, err = m.db.GetActorByID(ctx, refreshClaims.Sub.ID)
 		if err != nil {
 			return err
 		}
@@ -405,10 +406,9 @@ func (m *Manager) Revoke(ctx context.Context, accessToken string) error {
 		return err
 	}
 
-	entry := m.tokenEntry(accessClaims, accessClaims.ID, "logout")
-	sessionEnd := accessClaims.IssuedAt.Add(m.cfg.RefreshTTL)
-	entry.ExpiresAt = &sessionEnd
-	_, err = m.blacklist.Append(ctx, entry)
+	entry := tokenEntry(accessClaims, accessClaims.ID, "logout")
+	entry.ExpiresAt = new(accessClaims.IssuedAt.Add(m.cfg.RefreshTTL))
+	_, err = m.db.AppendBlacklistEntry(ctx, entry)
 	return err
 }
 
@@ -417,15 +417,21 @@ func (m *Manager) Revoke(ctx context.Context, accessToken string) error {
 // actor entry does it, kept for a refresh token lifetime, after which every
 // token it covers has expired. Calling it again restarts the entry.
 func (m *Manager) EndSessions(ctx context.Context, actor *models.Actor, reason string) error {
-	expires := m.now().Add(m.cfg.RefreshTTL)
-	return m.blacklist.Put(ctx, models.BlacklistEntry{
+	return m.db.PutBlacklistEntry(ctx, sqlc.PutBlacklistEntryParams{
 		CreatedByActorID: &actor.ID,
 		ProjectID:        actor.ProjectID,
 		Type:             models.BlacklistEntryTypeActor,
 		Target:           actor.ID.String(),
 		Reason:           &reason,
-		ExpiresAt:        &expires,
+		ExpiresAt:        new(m.now().Add(m.cfg.RefreshTTL)),
 	})
+}
+
+// CheckSessionsNotEnded refuses a proof of the account from before its
+// sessions were last ended, for a token this manager didn't sign. A ban of
+// the account refuses it too, but not one of its project.
+func (m *Manager) CheckSessionsNotEnded(ctx context.Context, actorID uuid.UUID, provenAt time.Time) error {
+	return m.checkRevoked(ctx, nil, actorID, provenAt)
 }
 
 // MintAfterSessionEnd mints a pair for an actor whose sessions EndSessions
@@ -447,21 +453,26 @@ func (m *Manager) MintAfterSessionEnd(ctx context.Context, actor *models.Actor) 
 }
 
 // ensureNotRevoked checks token revocation (jti, and access_jti for refresh
-// tokens) and actor-wide session cutoffs (EndSessions) in a single database
-// query. iat holds whole seconds, so the actor cutoff is rounded up: every
+// tokens), actor-wide session cutoffs (EndSessions) and bans in a single
+// database query. iat holds whole seconds, so the actor cutoff is rounded up: every
 // token signed in the cutoff's second is rejected, even a login right after
 // the reset, which must sign in again a second later.
 func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error {
 	actorID, issuedAt := tokenSubject(claims)
-	var tokenTargets []string
+	tokenTargets := []string{tokenJTI(claims)}
 	if rc, ok := claims.(*models.RefreshClaims); ok {
-		tokenTargets = []string{rc.ID, rc.Sub.AccessJTI.String()}
-	} else {
-		tokenTargets = []string{tokenJTI(claims)}
+		tokenTargets = append(tokenTargets, rc.Sub.AccessJTI.String())
 	}
 
+	return m.checkRevoked(ctx, tokenTargets, actorID, issuedAt)
+}
+
+func (m *Manager) checkRevoked(ctx context.Context, tokenTargets []string, actorID uuid.UUID, issuedAt time.Time) error {
 	actorTarget := actorID.String()
-	entries, err := m.blacklist.ListActiveForVerify(ctx, tokenTargets, actorTarget)
+	entries, err := m.db.ListActiveBlacklistEntriesForVerify(ctx, sqlc.ListActiveBlacklistEntriesForVerifyParams{
+		Targets: append(slices.Clone(tokenTargets), actorTarget),
+		ActorID: &actorID,
+	})
 	if err != nil {
 		return err
 	}
@@ -471,6 +482,13 @@ func (m *Manager) ensureNotRevoked(ctx context.Context, claims jwt.Claims) error
 			if slices.Contains(tokenTargets, entry.Target) {
 				return errs.ErrTokenRevoked
 			}
+		case models.BlacklistEntryTypeProject:
+			// The users of a banned project may still take their data and
+			// leave, so this only ends sessions.
+			if tokenTargets == nil {
+				continue
+			}
+			fallthrough
 		case models.BlacklistEntryTypeActor:
 			if entry.Target == actorTarget && !issuedAt.After(entry.CreatedAt.Truncate(time.Second)) {
 				return errs.ErrTokenRevoked
@@ -488,13 +506,13 @@ func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) ([]map[string]
 	defer span.End()
 
 	if projectID != nil {
-		_, err := m.projects.GetByID(ctx, *projectID)
+		_, err := m.db.GetProjectByID(ctx, *projectID)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	keys, err := m.cryptoKeys.GetActiveSigningKeys(ctx, projectID)
+	keys, err := m.db.GetActiveSigningKeys(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -512,31 +530,17 @@ func (m *Manager) JWKS(ctx context.Context, projectID *uuid.UUID) ([]map[string]
 	return jwks, nil
 }
 
-// tokenEntry shapes the blacklist entry that revokes a token. The reason
-// distinguishes rotation ("refresh") from logout ("logout").
-func (m *Manager) tokenEntry(claims any, target, reason string) models.BlacklistEntry {
+// tokenEntry blacklists target, one of the tokens of claims' session, until
+// the token in claims expires.
+func tokenEntry(claims jwt.Claims, target, reason string) sqlc.AppendBlacklistEntryParams {
+	entry := sqlc.AppendBlacklistEntryParams{Type: models.BlacklistEntryTypeToken, Target: target, Reason: &reason}
 	switch c := claims.(type) {
 	case *models.RefreshClaims:
-		return models.BlacklistEntry{
-			CreatedByActorID: &c.Sub.ID,
-			ProjectID:        c.Sub.ProjectID,
-			Type:             models.BlacklistEntryTypeToken,
-			Target:           target,
-			Reason:           &reason,
-			ExpiresAt:        &c.ExpiresAt.Time,
-		}
+		entry.CreatedByActorID, entry.ProjectID, entry.ExpiresAt = &c.Sub.ID, c.Sub.ProjectID, &c.ExpiresAt.Time
 	case *models.AccessClaims:
-		return models.BlacklistEntry{
-			CreatedByActorID: &c.Sub.ID,
-			ProjectID:        c.Sub.ProjectID,
-			Type:             models.BlacklistEntryTypeToken,
-			Target:           target,
-			Reason:           &reason,
-			ExpiresAt:        &c.ExpiresAt.Time,
-		}
-	default:
-		return models.BlacklistEntry{}
+		entry.CreatedByActorID, entry.ProjectID, entry.ExpiresAt = &c.Sub.ID, c.Sub.ProjectID, &c.ExpiresAt.Time
 	}
+	return entry
 }
 
 // keyForToken resolves the signing public key for an already-opened token,
@@ -553,46 +557,32 @@ func (m *Manager) keyForToken(ctx context.Context, token *jwt.Token) (ed25519.Pu
 		return nil, errs.ErrInvalidKID
 	}
 
-	now := m.now()
-	if m.keyCacheTTL > 0 {
-		m.keyCacheMu.RLock()
-		cached, ok := m.keyCache[keyID]
-		m.keyCacheMu.RUnlock()
-		if ok && now.Before(cached.expiresAt) {
-			return cached.pubKey, nil
-		}
-	}
+	return m.signingKeys.Get(ctx, keyID, func(ctx context.Context) (ed25519.PublicKey, error) {
+		return m.loadKey(ctx, keyID)
+	})
+}
 
-	key, err := m.cryptoKeys.GetByID(ctx, keyID)
-	if errors.Is(err, database.ErrNotFound) {
-		return nil, errs.ErrOutdatedToken
-	}
+func (m *Manager) loadKey(ctx context.Context, id uuid.UUID) (ed25519.PublicKey, error) {
+	key, err := m.db.GetCryptoKeyByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if key == nil {
+		return nil, errs.ErrOutdatedToken
 	}
 	// Retired keys no longer verify: one RefreshTTL after rotation every
 	// valid token signed by them has expired, so accepting them would only
 	// widen the surface. Retiring keys still verify — tokens minted under
 	// them are in flight until the grace period ends.
 	switch key.Status {
-	case "revoked":
+	case models.CryptoKeyStatusRevoked:
 		return nil, errs.ErrSigningKeyRevoked
-	case "retired":
+	case models.CryptoKeyStatusRetired:
 		return nil, errs.ErrSigningKeyRetired
 	}
-
 	pubKey, err := crypto.ParseEd25519PublicKey(key.PublicKey)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errs.ErrInvalidToken, err)
-	}
-
-	if m.keyCacheTTL > 0 {
-		m.keyCacheMu.Lock()
-		m.keyCache[keyID] = cachedSigningKey{
-			pubKey:    pubKey,
-			expiresAt: now.Add(m.keyCacheTTL),
-		}
-		m.keyCacheMu.Unlock()
 	}
 	return pubKey, nil
 }
@@ -632,11 +622,24 @@ func (m *Manager) verifiedDomain(ctx context.Context, actor *models.Actor) (*str
 		//nolint:nilnil // platform actors have no project, so no domain: a normal state
 		return nil, nil
 	}
-	project, err := m.projects.GetByID(ctx, *actor.ProjectID)
+	project, err := m.db.GetProjectByID(ctx, *actor.ProjectID)
 	if err != nil {
 		return nil, err
 	}
 	return project.VerifiedDomain(), nil
+}
+
+// legalDue is the actor's legal deadline, for its access token.
+func (m *Manager) legalDue(ctx context.Context, actor *models.Actor) (*time.Time, error) {
+	if m.legal == nil || actor.Type != models.HumanActorType {
+		//nolint:nilnil // nothing is due: a normal state
+		return nil, nil
+	}
+	due, err := m.legal.AcceptanceDue(ctx, actor)
+	if err != nil || due == nil {
+		return nil, err
+	}
+	return new(due.UTC().Truncate(time.Second)), nil
 }
 
 // audience is who a token is for: its project, or IdentityX itself for
@@ -651,7 +654,7 @@ func (m *Manager) audience(projectID *uuid.UUID) jwt.ClaimStrings {
 
 // newAccessToken builds the signing string (header.payload) of an access
 // token for the actor, stamped with the given jti, kid, and lifetime.
-func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
+func (m *Manager) newAccessToken(actor models.Actor, domain *string, legalDue *time.Time, jti, kid uuid.UUID, expiresAt, now time.Time) ([]byte, error) {
 	claims := models.AccessClaims{
 		Sub: models.AccessSub{
 			ID:         actor.ID,
@@ -663,6 +666,7 @@ func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uu
 			// A human with no password is held by the password-setup gate
 			// until it sets one (ADR-0027).
 			PasswordSetupRequired: actor.Type == models.HumanActorType && actor.PasswordHash == nil,
+			LegalAcceptanceDue:    legalDue,
 		},
 		Audience:  m.audience(actor.ProjectID),
 		ExpiresAt: jwt.NewNumericDate(expiresAt),
@@ -671,15 +675,7 @@ func (m *Manager) newAccessToken(actor models.Actor, domain *string, jti, kid uu
 		IssuedAt:  jwt.NewNumericDate(now),
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
-	token.Header["kid"] = kid
-
-	payload, err := token.SigningString()
-	if err != nil {
-		return nil, err
-	}
-
-	return []byte(payload), nil
+	return signingString(claims, kid)
 }
 
 // newRefreshToken builds the signing string of a refresh token anchored to
@@ -697,13 +693,13 @@ func (m *Manager) newRefreshToken(actor *models.Actor, jti, accessJTI, kid uuid.
 		IssuedAt:  jwt.NewNumericDate(now),
 	}
 
+	return signingString(claims, kid)
+}
+
+// signingString is the header.payload of a token signed with the key kid.
+func signingString(claims jwt.Claims, kid uuid.UUID) ([]byte, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	token.Header["kid"] = kid
-
 	payload, err := token.SigningString()
-	if err != nil {
-		return nil, err
-	}
-
-	return []byte(payload), nil
+	return []byte(payload), err
 }

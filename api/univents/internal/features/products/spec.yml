@@ -6,6 +6,7 @@ paths:
     get:
       tags: [products]
       operationId: listEditionProducts
+      x-cache-tags: [EditionProducts(edition_id)]
       x-cache: shared
       summary: List an edition's products
       description: |
@@ -31,12 +32,11 @@ paths:
     post:
       tags: [products]
       operationId: createInitialProduct
+      x-cache-purge: [EditionProducts(res.edition_id)]
       summary: Create a product with its first variant
       description: |
         Creates a product and its first variant in one call. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -66,6 +66,7 @@ paths:
     get:
       tags: [products]
       operationId: getProductByVendorCode
+      x-cache-tags: [Product(res.id), EditionProducts(res.edition_id)]
       x-cache: shared
       summary: Get an edition product by vendor code
       description: |
@@ -93,6 +94,7 @@ paths:
     get:
       tags: [products]
       operationId: getVariantByVendorCode
+      x-cache-tags: [Variant(res.id), Product(res.product_id), EditionProducts(res.edition_id)]
       x-cache: shared
       summary: Get an edition variant by vendor code
       description: |
@@ -120,6 +122,7 @@ paths:
     get:
       tags: [products]
       operationId: getProduct
+      x-cache-tags: [Product(res.id), EditionProducts(res.edition_id)]
       x-cache: shared
       summary: Get a product
       description: Fetches a single product. Public.
@@ -142,12 +145,11 @@ paths:
     patch:
       tags: [products]
       operationId: patchProduct
+      x-cache-purge: [Product(res.id), EditionProducts(res.edition_id)]
       summary: Update a product
       description: |
         Updates product details. The actor must be an owner or admin of
         the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: product_id
           in: path
@@ -176,8 +178,6 @@ paths:
       description: |
         Soft-deletes a product (and its variants). The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: product_id
           in: path
@@ -194,6 +194,7 @@ paths:
     get:
       tags: [products]
       operationId: listProductVariants
+      x-cache-tags: [Product(product_id)]
       x-cache: shared
       summary: List a product's variants
       description: Lists the variants of a product. Public.
@@ -222,12 +223,11 @@ paths:
     post:
       tags: [products]
       operationId: createProductVariant
+      x-cache-purge: [Product(res.product_id), EditionProducts(res.edition_id)]
       summary: Create a product variant
       description: |
         Adds a variant to an existing product. The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: product_id
           in: path
@@ -260,12 +260,12 @@ paths:
     patch:
       tags: [products]
       operationId: patchProductVariant
+      x-cache-purge: [Variant(res.id), Product(res.product_id), EditionProducts(res.edition_id)]
       summary: Update a product variant
       description: |
-        Updates variant details. The actor must be an owner or admin of
-        the event.
-      security:
-        - bearerAuth: []
+        Updates variant details. An optional field you leave out keeps
+        its value; send `null` to clear it, or `[]` for `gallery_urls`.
+        The actor must be an owner or admin of the event.
       parameters:
         - name: variant_id
           in: path
@@ -294,8 +294,6 @@ paths:
       description: |
         Soft-deletes a variant. The actor must be an owner or admin of
         the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: variant_id
           in: path
@@ -310,188 +308,12 @@ paths:
 
 components:
   schemas:
-    Product:
-      x-go-type: models.Product
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A purchasable product for an edition. Mirrors `models.Product`.
-      required: [id, edition_id, vendor_code, requires_registration, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        vendor_code:
-          type: string
-          description: Caller-defined unique product code within the edition.
-        requires_registration:
-          type: boolean
-          description: Whether buying this product requires an event registration.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    ProductVariant:
-      x-go-type: models.ProductVariant
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A variant (size/color/... ) of a product. `price` is integer cents. Mirrors `models.ProductVariant`.
-      required: [id, edition_id, product_id, vendor_code, name, price, gallery_urls, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        product_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        vendor_code:
-          type: string
-        name:
-          type: string
-        description:
-          type: [ string, "null" ]
-        price:
-          type: integer
-          format: int64
-          description: Price in integer cents.
-        stock:
-          type: [ integer, "null" ]
-          description: Remaining stock; null = unlimited.
-        gallery_urls:
-          type: array
-          description: Gallery image URLs (JSON array).
-          items:
-            type: string
-            format: uri
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreateInitialProductRequest:
-      type: object
-      description: Request body for creating a product with its first variant.
-      required: [vendor_code, variant_vendor_code, name, price]
-      properties:
-        requires_registration:
-          type: boolean
-        vendor_code:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 255
-        variant_vendor_code:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 255
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-        description:
-          type: [ string, "null" ]
-        price:
-          x-oapi-codegen-extra-tags:
-            validate: "min=0"
-          type: integer
-          format: int64
-          minimum: 0
-          description: Price in integer cents.
-        stock:
-          type: [ integer, "null" ]
-          minimum: 0
-
-    CreateProductVariantRequest:
-      type: object
-      description: Request body for variant creation.
-      required: [vendor_code, name, price]
-      properties:
-        vendor_code:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 255
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-        description:
-          type: [ string, "null" ]
-        price:
-          x-oapi-codegen-extra-tags:
-            validate: "min=0"
-          type: integer
-          format: int64
-          minimum: 0
-        stock:
-          type: [ integer, "null" ]
-          minimum: 0
-
-    PatchProductRequest:
-      type: object
-      description: Request body for product updates.
-      required: [vendor_code, requires_registration]
-      properties:
-        vendor_code:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 255
-        requires_registration:
-          type: boolean
-
-    PatchProductVariantRequest:
-      type: object
-      description: Request body for variant updates.
-      required: [vendor_code, name, price]
-      properties:
-        vendor_code:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 255
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-        description:
-          type: [ string, "null" ]
-        price:
-          x-oapi-codegen-extra-tags:
-            validate: "min=0"
-          type: integer
-          format: int64
-          minimum: 0
-        stock:
-          type: [ integer, "null" ]
-          minimum: 0
-        gallery_urls:
-          type: array
-          items:
-            type: string
-            format: uri
+    Product: { x-go-type: models.Product }
+    ProductVariant: { x-go-type: models.ProductVariant }
+    CreateInitialProductRequest: { x-go-type: models.CreateInitialProductInput }
+    CreateProductVariantRequest: { x-go-type: models.CreateProductVariantInput }
+    PatchProductRequest: { x-go-type: models.PatchProductInput }
+    PatchProductVariantRequest: { x-go-type: models.PatchProductVariantInput }
 
     InvalidGalleryURLs:
       x-problem:
@@ -499,5 +321,4 @@ components:
         status: 400
         title: Invalid Gallery URLs
         description: "Invalid gallery_urls."
-        error: ErrInvalidGalleryURLs
         detail: "gallery_urls couldn't be read; send it as a list of image URLs"

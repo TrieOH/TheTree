@@ -6,24 +6,43 @@ import (
 	"testing"
 
 	"IdentityX/errs"
-	"IdentityX/models"
-	"IdentityX/ports"
-
-	"github.com/ovechkin-dm/mockio/v2/mock"
+	"IdentityX/internal/testseed"
 )
 
 // Two first setups can both pass the handler's check. The one that takes
 // the lock second must find the first account and create nothing.
 func TestSetupRefusesWhenAnActorAppearedUnderTheLock(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	_ = mock.When(actors.LockSetup(mock.AnyContext())).ThenReturn(nil)
-	_ = mock.When(actors.HasAny(mock.AnyContext())).ThenReturn(true, nil)
+	f := newFixture(t)
+	f.Actor("first@trieoh.com")
 
-	ops := emailOps(t, ctrl, actors, nil)
-	err := ops.Setup(context.Background(), models.SetupInput{Email: "admin@trieoh.com", Password: "S3curePassw0rd!"})
+	err := f.ops.createSuperAdmin(context.Background(), "admin@trieoh.com", testPassword)
 	if !errors.Is(err, errs.ErrSetupComplete) {
 		t.Fatalf("want setup complete, got %v", err)
 	}
-	_, _ = mock.Verify(actors, mock.Never()).Register(mock.AnyContext(), mock.Any[models.Actor]())
+	if n := testseed.Read[int](f.World, `SELECT count(*) FROM actors`); n != 1 {
+		t.Fatalf("there are %d actors, want only the first", n)
+	}
+}
+
+// Of first setups sent at once, one creates the platform's admin.
+func TestConcurrentSetupsCreateOneAdmin(t *testing.T) {
+	f := newFixture(t)
+	const n = 4
+	results := make(chan error, n)
+	for range n {
+		go func() { results <- f.ops.createSuperAdmin(context.Background(), "admin@trieoh.com", testPassword) }()
+	}
+	created := 0
+	for range n {
+		err := <-results
+		switch {
+		case err == nil:
+			created++
+		case !errors.Is(err, errs.ErrSetupComplete):
+			t.Errorf("want setup complete, got %v", err)
+		}
+	}
+	if created != 1 {
+		t.Fatalf("%d setups created an admin, want 1", created)
+	}
 }

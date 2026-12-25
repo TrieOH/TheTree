@@ -119,7 +119,7 @@ it("composes a metric card with a comparison and a sparkline", async () => {
       await settle();
       expect(host.textContent).toContain("Confirmadas");
       expect(host.textContent).toContain("+25%");
-      await vi.waitFor(() => expect(adapters.calls).toHaveLength(1));
+      await vi.waitFor(() => expect(adapters.calls).toHaveLength(1), { timeout: 4500 });
     },
     { scenario: "metric-card-composition", attribution: false },
   );

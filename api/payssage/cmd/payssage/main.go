@@ -8,6 +8,7 @@ import (
 	"payssage/internal/problems"
 
 	"github.com/TrieOH/ts/kit/backend"
+	"github.com/TrieOH/ts/kit/backend/email"
 	"github.com/TrieOH/ts/kit/backend/identityx"
 	"github.com/TrieOH/ts/kit/backend/jobs"
 	"github.com/TrieOH/ts/kit/backend/postgres"
@@ -23,12 +24,16 @@ func main() {
 		Server: cfg.Server,
 		CORS:   cfg.CORS,
 		Modules: []backend.Module{
-			postgres.Module(cfg.Postgres, problems.Constraints()),
-			identityx.Module(cfg.IdentityX, identityx.AcceptAPIKeys()),
+			// The boot asks the database nothing, so it only has to connect.
+			postgres.Module(cfg.Postgres, problems.Constraints(), postgres.SkipPing()),
+			identityx.Module(cfg.IdentityX),
 			jobs.Module(cfg.Jobs),
+			email.Module(cfg.SMTP),
 		},
 		Build:    app.Build(cfg),
 		Errors:   problems.Mapper(errmap.Problem),
 		Problems: problems.Docs,
+		// Generated, so a boot doesn't parse the spec.
+		Operations: problems.Operations,
 	}), "payssage exited with error")
 }

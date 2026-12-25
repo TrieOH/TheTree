@@ -1,0 +1,184 @@
+{
+  "id": "acct_example0002",
+  "object": "account",
+  "business_profile": {
+    "annual_revenue": null,
+    "estimated_worker_count": null,
+    "mcc": "7299",
+    "minority_owned_business_designation": null,
+    "monthly_estimated_revenue": {
+      "amount": 250000,
+      "currency": "brl"
+    },
+    "name": "MP Lab person",
+    "specified_commercial_transactions_act_url": null,
+    "support_address": null,
+    "support_email": null,
+    "support_phone": "+9000000000003",
+    "support_url": null,
+    "url": "https://trieoh.com"
+  },
+  "business_type": "individual",
+  "capabilities": {
+    "card_payments": "active",
+    "pix_payments": "active",
+    "transfers": "active"
+  },
+  "charges_enabled": true,
+  "company": {
+    "name": null
+  },
+  "controller": {
+    "fees": {
+      "payer": "account"
+    },
+    "is_controller": true,
+    "losses": {
+      "payments": "stripe"
+    },
+    "requirement_collection": "stripe",
+    "stripe_dashboard": {
+      "type": "full"
+    },
+    "type": "application"
+  },
+  "country": "BR",
+  "created": 1798065403,
+  "default_currency": "brl",
+  "details_submitted": true,
+  "email": "buyer@example.com",
+  "external_accounts": {
+    "object": "list",
+    "data": [
+      {
+        "id": "ba_example0004",
+        "object": "bank_account",
+        "account": "acct_example0002",
+        "account_holder_name": null,
+        "account_holder_type": null,
+        "account_type": null,
+        "available_payout_methods": [
+          "standard"
+        ],
+        "bank_name": "STRIPE TEST BANK",
+        "country": "BR",
+        "currency": "brl",
+        "default_for_currency": true,
+        "fingerprint": "<fingerprint>",
+        "future_requirements": {
+          "currently_due": [],
+          "errors": [],
+          "past_due": [],
+          "pending_verification": []
+        },
+        "last4": "1234",
+        "metadata": {},
+        "requirements": {
+          "currently_due": [],
+          "errors": [],
+          "past_due": [],
+          "pending_verification": []
+        },
+        "routing_number": "110-0000",
+        "status": "new"
+      }
+    ],
+    "has_more": false,
+    "total_count": 1,
+    "url": "/v1/accounts/acct_example0002/external_accounts"
+  },
+  "future_requirements": {
+    "alternatives": [],
+    "current_deadline": null,
+    "currently_due": [],
+    "disabled_reason": null,
+    "errors": [],
+    "eventually_due": [],
+    "past_due": [],
+    "pending_verification": []
+  },
+  "individual": {
+    "id": "person_example0005",
+    "object": "person",
+    "account": "acct_example0002",
+    "created": 1798066122,
+    "email": "buyer@example.com",
+    "first_name": "Jenny",
+    "last_name": "Rosen",
+    "relationship": {
+      "authorizer": false,
+      "director": false,
+      "executive": false,
+      "legal_guardian": false,
+      "owner": false,
+      "percent_ownership": null,
+      "representative": true,
+      "title": null
+    }
+  },
+  "metadata": {},
+  "payouts_enabled": true,
+  "requirements": {
+    "alternatives": [],
+    "current_deadline": null,
+    "currently_due": [],
+    "disabled_reason": null,
+    "errors": [],
+    "eventually_due": [],
+    "past_due": [],
+    "pending_verification": []
+  },
+  "settings": {
+    "bacs_debit_payments": {
+      "display_name": null,
+      "service_user_number": null
+    },
+    "branding": {
+      "icon": null,
+      "logo": null,
+      "primary_color": null,
+      "secondary_color": null
+    },
+    "card_issuing": {
+      "tos_acceptance": {
+        "date": null,
+        "ip": null
+      }
+    },
+    "card_payments": {
+      "decline_on": {
+        "avs_failure": false,
+        "cvc_failure": false
+      },
+      "statement_descriptor_prefix": "MP LAB PER",
+      "statement_descriptor_prefix_kana": null,
+      "statement_descriptor_prefix_kanji": null
+    },
+    "dashboard": {
+      "display_name": "MP Lab person",
+      "timezone": "Etc/UTC"
+    },
+    "invoices": {
+      "default_account_tax_ids": null,
+      "hosted_payment_method_save": "offer"
+    },
+    "payments": {
+      "statement_descriptor": "MP LAB PERSON",
+      "statement_descriptor_kana": null,
+      "statement_descriptor_kanji": null
+    },
+    "payouts": {
+      "debit_negative_balances": true,
+      "schedule": {
+        "delay_days": 30,
+        "interval": "daily"
+      },
+      "statement_descriptor": null
+    },
+    "sepa_debit_payments": {}
+  },
+  "tos_acceptance": {
+    "date": 1798066265
+  },
+  "type": "standard"
+}

@@ -20,7 +20,7 @@ Repeated failed logins now have to wait before trying again.
 | Field | What goes in it |
 | --- | --- |
 | Date | The day of the release, in Brazil |
-| Tag | The release it is about. An `identityx/` tag is the API, an `identityx-ui/` tag is the website |
+| Tag | The release it is about. An `identityx/` tag is the API, an `identityx-ui/` tag is the website, a `cli/go/wspr/` tag is the command |
 | Type | `new`, `improved`, `fixed` or `breaking` |
 | For | `users`, `developers`, or `users, developers` |
 

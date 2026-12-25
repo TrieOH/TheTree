@@ -1,9 +1,13 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/patch"
 )
 
 type EventStatus string
@@ -14,20 +18,22 @@ const (
 	EventStatusDiscontinued EventStatus = "discontinued"
 )
 
+// @ An event.
 type Event struct {
-	ID                uuid.UUID        `json:"id"`
-	OwnerID           uuid.UUID        `json:"owner_id"`
-	FullName          string           `json:"full_name"`
-	Acronym           *string          `json:"acronym"`
-	Slug              string           `json:"slug"`
-	Description       *string          `json:"description"`
+	ID          uuid.UUID `json:"id"`
+	OwnerID     uuid.UUID `json:"owner_id"`
+	FullName    string    `json:"full_name"`
+	Acronym     *string   `json:"acronym"`
+	Slug        string    `json:"slug"`
+	Description *string   `json:"description"`
+	// @ Styling hints for the event's public pages.
 	Style             *json.RawMessage `json:"style"`
 	Status            EventStatus      `json:"status"`
 	PayssageSellerID  *uuid.UUID       `json:"payssage_seller_id"`
 	PayssagePublicKey *string          `json:"payssage_public_key"`
 	LogoURL           *string          `json:"logo_url"`
 	BannerURL         *string          `json:"banner_url"`
-	ContactEmail      *string          `json:"contact_email"`
+	ContactEmail      *string          `json:"contact_email"       validate:"omitempty,email"`
 	CreatedAt         time.Time        `json:"created_at"`
 	UpdatedAt         *time.Time       `json:"updated_at"`
 	DeletedAt         *time.Time       `json:"deleted_at"`
@@ -56,6 +62,7 @@ func (r EventMemberRole) Rank() int {
 
 func (r EventMemberRole) String() string { return string(r) }
 
+// @ Membership of a user in an event.
 type EventMember struct {
 	ID        uuid.UUID       `json:"id"`
 	EventID   uuid.UUID       `json:"event_id"`
@@ -66,33 +73,35 @@ type EventMember struct {
 	DeletedAt *time.Time      `json:"deleted_at"`
 }
 
+// @ Request body for event creation.
 type CreateEventInput struct {
-	FullName     string  `json:"full_name"     validate:"required,min=2"`
-	Acronym      *string `json:"acronym"`
-	Slug         string  `json:"slug"          validate:"required,min=2"`
-	Description  *string `json:"description"`
-	ContactEmail *string `json:"contact_email"`
+	FullName     string        `json:"full_name"     validate:"required,min=2"`
+	Acronym      *string       `json:"acronym"`
+	Slug         Slug          `json:"slug"          validate:"required"`
+	Description  *string       `json:"description"`
+	ContactEmail *values.Email `json:"contact_email"`
 }
 
+// @ Request body for event updates.
 type PatchEventInput struct {
-	EventID      uuid.UUID
-	FullName     string
-	Acronym      *string
-	Slug         string
-	Description  *string
-	LogoURL      *string
-	BannerURL    *string
-	ContactEmail *string
+	EventID      uuid.UUID                 `json:"-"`
+	FullName     string                    `json:"full_name"     validate:"required,min=2"`
+	Acronym      patch.Field[string]       `json:"acronym"`
+	Slug         Slug                      `json:"slug"          validate:"required"`
+	Description  patch.Field[string]       `json:"description"`
+	LogoURL      patch.Field[values.Image] `json:"logo_url"`
+	BannerURL    patch.Field[values.Image] `json:"banner_url"`
+	ContactEmail patch.Field[values.Email] `json:"contact_email"`
 }
 
+// @ Request body for adding an event member.
 type AddEventMemberInput struct {
-	Email string          `json:"email" validate:"required,email"`
+	Email values.Email    `json:"email" validate:"required"`
 	Role  EventMemberRole `json:"role"  validate:"required,oneof=owner admin staff"`
 }
 
-// ConnectEventPaymentsResult is the connectEventPayments response: the
-// provider consent URL to send the user to, plus the event's wallet id.
+// @ Provider consent URL to send the user to, plus the event's wallet id.
 type ConnectEventPaymentsResult struct {
-	AuthURL  string    `json:"auth_url"`
+	AuthURL  string    `json:"auth_url"  validate:"url"`
 	WalletID uuid.UUID `json:"wallet_id"`
 }

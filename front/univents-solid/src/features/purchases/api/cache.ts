@@ -3,7 +3,10 @@ import type { Checkout, CheckoutResult, MyPurchases } from "@trieoh/univents-api
 import { purchaseKeys } from "./query-keys";
 
 export function syncCreatedCheckoutCache(queryClient: QueryClient, checkout: CheckoutResult) {
-  queryClient.setQueryData<Checkout>(purchaseKeys.detail(checkout.purchase_id), checkout);
+  queryClient.setQueryData<Checkout>(purchaseKeys.detail(checkout.purchase_id), {
+    ...checkout,
+    intent_status: null,
+  });
   queryClient.setQueryData<MyPurchases>(purchaseKeys.mine(), (old) =>
     old ? { ...old, purchases: [checkout, ...old.purchases.filter((item) => item.purchase_id !== checkout.purchase_id)] } : old,
   );

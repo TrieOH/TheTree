@@ -1,11 +1,9 @@
+-- @not_found ErrFieldNotFound
+
 -- name: CreateField :one
 INSERT INTO fields (step_id, key, title, description, position_hint, required, type, placeholder, default_value, config)
 VALUES (@step_id, @key, @title, @description, @position_hint, @required, @type, @placeholder, @default_value, @config)
 RETURNING *;
-
--- name: GetFieldByID :one
-SELECT * FROM fields
-WHERE id = $1;
 
 -- name: GetFieldInStep :one
 SELECT f.* FROM fields f
@@ -26,6 +24,7 @@ WHERE s.form_id = @form_id
 ORDER BY f.position_hint ASC;
 
 -- name: BulkEditFields :batchexec
+-- @item id
 UPDATE fields
 SET key           = @key,
     title         = @title,
@@ -60,7 +59,3 @@ SET behaviour  = @behaviour,
     options    = @options
 WHERE field_id = @field_id
 RETURNING *;
-
--- name: DeleteFieldSelectConfig :exec
-DELETE FROM field_select_config
-WHERE field_id = $1;

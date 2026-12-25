@@ -116,6 +116,8 @@ const mockPrintItem: BadgePrintItem = {
   event_name: "TrieOH Conf",
   edition_name: "Edição 2026",
   ticket_name: "VIP",
+  template_id: null,
+  template_name: null,
   design_data: mockTemplate.design_data,
 };
 

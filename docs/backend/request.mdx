@@ -15,8 +15,7 @@ flowchart TD
   decode --> strict[Strict middleware: operation ID, span, auth, validation]
   strict --> handler[Handler]
   handler --> op[Operation]
-  op --> repo[Repo]
-  repo --> sqlc[sqlc query]
+  op --> db[Generated DB: sqlc query]
 ```
 
 ## 1. The router frame
@@ -57,19 +56,19 @@ Then it runs the request through the harness's strict middleware (`httpserver.St
 | 1 | `operationMiddleware` | Writes the operation ID into the slot |
 | 2 | `TraceMiddleware` | Opens one span named after the operation, like `CreateStep`. Only a 5xx marks it failed, because a 4xx is the caller's mistake. |
 | 3 | `AuthDispatch` | Runs the chain `d.Chains` built from the operation's `security` and `x-scope`. Public operations skip it. An operation with no chain at all fails closed with a 500. |
-| 4 | `ValidateMiddleware` | Checks the body against its `validate` tags |
+| 4 | `ValidateMiddleware` | Normalizes the body's values, then checks them against their `validate` tags and the rules of their types |
 
-## 4. Handler, operation, repo
+## 4. Handler, operation, query
 
 This part is the feature's own code. Each layer has one job:
 
 | Layer | File | Its job |
 | --- | --- | --- |
-| Handler | `handlers.go` | Turn the generated request into the operation's input, and the result into a generated response. No rules. |
-| Operation | `operations.go` | The rules: validation, the access check, transactions, calls to repos and other features |
-| Repo | `repo.go` | Call sqlc, map rows to domain types, turn driver errors into named errors |
+| Handler | `handlers.gen.go` | Turn the generated request into the operation's input, and the result into a generated response. No rules. |
+| Operation | `operations.go` | The rules: validation, the access check, transactions, calls to the queries and to other features |
+| Query | `db/queries/*.sql`, `internal/sqlc` | The SQL, and the generated DB that maps rows to domain types and turns driver errors into named errors |
 
-The handler is the only layer that knows about HTTP types, and the repo is the only one that knows about sqlc types. The operation in between works only with `models`, so you can test it without HTTP or a database. [Features](/docs/backend/features) has more on all three.
+The handler is the only layer that knows about HTTP types. The operation takes and returns `models`, so you can test it without HTTP. [Features](/docs/backend/features) has more on all three.
 
 ## 5. On the way out
 
@@ -94,4 +93,4 @@ POST /forms/{form_id}/steps      <- otelhttp, renamed by route
     `-- pgx queries              <- the database tracer, one span per query
 ```
 
-Repos and operations don't open spans. A manual span is only worth adding for a single step you want to see on its own, like a call to a payment provider.
+Operations don't open spans. A manual span is only worth adding for a single step you want to see on its own, like a call to a payment provider.

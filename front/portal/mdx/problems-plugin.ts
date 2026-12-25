@@ -6,9 +6,10 @@ import { parse } from "yaml";
 // `virtual:problems`: the RFC 9457 problems (ADR-0019) every service shares,
 // from api/problems.yml, and each service's own, from api/<svc>/problems.yml
 // and its features' spec.yml (ADR-0021), read at build time so the pages
-// ship JSON, not a YAML parser.
+// ship JSON, not a YAML parser. A problem writes its slug and title only when
+// its name doesn't say them (ADR-0022), so both come from the bundled specs.
 
-const SERVICES = ["identityx", "payssage", "univents", "informd"] as const;
+const SERVICES = ["identityx", "payssage", "univents", "informd", "wspr"] as const;
 const ID = "virtual:problems";
 const RESOLVED = `\0${ID}`;
 const api = (path: string) => fileURLToPath(new URL(`../../../api/${path}`, import.meta.url));
@@ -46,7 +47,7 @@ interface Property {
 }
 
 interface Schema {
-  "x-problem"?: { slug: string; status: number; title: string; description?: string; detail?: string };
+  "x-problem"?: { slug?: string; status: number; title?: string; description?: string; detail?: string };
   properties?: Record<string, Property>;
 }
 
@@ -61,17 +62,34 @@ function filesOf(svc: (typeof SERVICES)[number]): string[] {
   return [api(`${svc}/problems.yml`), ...specs];
 }
 
-function problemsIn(files: readonly string[]): ProblemDoc[] {
-  const schemas = files.flatMap((file) => {
-    const doc = parse(readFileSync(file, "utf8")) as { components?: { schemas?: Record<string, Schema> } };
-    return Object.values(doc.components?.schemas ?? {});
-  });
-  return schemas
-    .filter((schema) => schema["x-problem"])
-    .map((schema) => ({
-      slug: schema["x-problem"]!.slug,
+const schemasIn = (file: string) =>
+  Object.entries(
+    (parse(readFileSync(file, "utf8")) as { components?: { schemas?: Record<string, Schema> } }).components?.schemas ?? {},
+  );
+
+const bundleOf = (svc: (typeof SERVICES)[number]) => api(`${svc}/api-spec.gen.yml`);
+
+type Names = ReadonlyMap<string, { slug: string; title: string }>;
+
+/** The slug and title of each problem in a service's bundled spec, by its name. */
+function namesOf(svc: (typeof SERVICES)[number]): Names {
+  const file = bundleOf(svc);
+  if (!existsSync(file)) throw new Error(`${svc} has no api-spec.gen.yml: run \`just gen-ts\``);
+  return new Map(
+    schemasIn(file).flatMap(([name, schema]) => {
+      const { slug, title } = schema["x-problem"] ?? {};
+      return slug && title ? [[name.replace(/Problem$/, ""), { slug, title }] as const] : [];
+    }),
+  );
+}
+
+function problemsIn(files: readonly string[], names: Names): ProblemDoc[] {
+  return files
+    .flatMap(schemasIn)
+    .filter(([, schema]) => schema["x-problem"])
+    .map(([name, schema]) => ({
+      ...names.get(name)!,
       status: schema["x-problem"]!.status,
-      title: schema["x-problem"]!.title,
       description: schema["x-problem"]!.description ?? "",
       ...(schema["x-problem"]!.detail ? { detail: schema["x-problem"]!.detail } : {}),
       members: Object.entries(schema.properties ?? {}).map(([name, property]) => ({
@@ -92,10 +110,12 @@ export function problems(): Plugin {
       if (id !== RESOLVED) return undefined;
       const shared = [api("problems.yml")];
       const own = Object.fromEntries(SERVICES.map((svc) => [svc, filesOf(svc)]));
-      for (const file of [...shared, ...Object.values(own).flat()]) this.addWatchFile(file);
+      const bundles = SERVICES.map(bundleOf);
+      for (const file of [...shared, ...Object.values(own).flat(), ...bundles]) this.addWatchFile(file);
+      const names = Object.fromEntries(SERVICES.map((svc) => [svc, namesOf(svc)]));
       const sets: Record<ProblemSet, ProblemDoc[]> = {
-        shared: problemsIn(shared),
-        ...(Object.fromEntries(SERVICES.map((svc) => [svc, problemsIn(own[svc])])) as Record<
+        shared: problemsIn(shared, names[SERVICES[0]]), // every bundle has them
+        ...(Object.fromEntries(SERVICES.map((svc) => [svc, problemsIn(own[svc], names[svc])])) as Record<
           (typeof SERVICES)[number],
           ProblemDoc[]
         >),

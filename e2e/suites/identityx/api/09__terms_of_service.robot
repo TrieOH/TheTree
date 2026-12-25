@@ -1,6 +1,7 @@
 *** Settings ***
-Documentation       A project's terms of service: introduced, versioned, announced
-...                 to its users, and agreed to before anyone signs up (LGPD art. 8-9).
+Documentation       A project's terms of service: published, versioned, announced
+...                 to its users, and accepted with an explicit tick (ADR-0030).
+...                 The privacy policy works the same way.
 Resource            ../../../resources/identityx/steps.resource
 
 
@@ -10,30 +11,37 @@ A project starts without terms
     When someone reads the project's terms
     Then nothing is found
 
-An owner introduces terms as version 1
+An owner publishes the first terms
     Given a signed-in user who owns a project
-    When they introduce the terms "Be nice to each other."
-    Then the terms are at version 1
-    And the terms take effect 30 days after they are announced
+    When they publish the terms "Be nice to each other." as a major
+    Then the terms are at version 1.0
+    And the terms take effect 30 days after they are published
     And the project's terms read "Be nice to each other."
 
-Terms are introduced only once
+The first terms can't be a revision
+    Given a signed-in user who owns a project
+    When they publish the terms "Be nice to each other." as a revision
+    Then the request is rejected as invalid
+
+Publishing the same text again is refused
     Given a signed-in user who owns a project
     And the project has the terms "Be nice to each other."
-    When they introduce the terms "Be nicer."
+    When they publish the terms "Be nice to each other." as a major
     Then the request is rejected as a conflict
 
-Updating the terms bumps the version
+A major starts a new version and the old text stays
     Given a signed-in user who owns a project
     And the project has the terms "Be nice to each other."
-    When they update the terms to "Be nicer to each other."
-    Then the terms are at version 2
+    When they publish the terms "Be nicer to each other." as a major
+    Then the terms are at version 2.0
     And the project's terms read "Be nicer to each other."
+    And version 1.0 of the terms still reads "Be nice to each other."
 
-Terms that do not exist cannot be updated
+A revision keeps the major
     Given a signed-in user who owns a project
-    When they update the terms to "Be nicer."
-    Then nothing is found
+    And the project has the terms "Be nise to each other."
+    When they publish the terms "Be nice to each other." as a revision
+    Then the terms are at version 1.1
 
 Existing users are told about new terms
     Given a signed-in user who owns a project
@@ -59,28 +67,37 @@ Accepting the terms lets a visitor sign up
     Given a signed-in user who owns a project
     And the project has the terms "Be nice to each other."
     And a visitor with a strong password
-    When they sign up to the project accepting the terms
+    When they sign up to the project accepting version 1.0 of the terms
     Then the registration is accepted
-    And their acceptance of version 1 is on record
+    And their acceptance of version 1.0 is on record from sign_up
 
-An existing user accepts updated terms
+Terms that were replaced can't be accepted
     Given a signed-in user who owns a project
-    And a user signed in to that project
     And the project has the terms "Be nice to each other."
-    When they accept the current terms
-    Then the request succeeds
-    And their acceptance of version 1 is on record
+    And the project has the terms "Be nicer to each other."
+    And a visitor with a strong password
+    When they sign up to the project accepting version 1.0 of the terms
+    Then the request is rejected as a conflict
+
+An older revision is recorded as it was shown
+    Given a signed-in user who owns a project
+    And the project has the terms "Be nise to each other."
+    And the project revised the terms to "Be nice to each other."
+    And a visitor with a strong password
+    When they sign up to the project accepting version 1.0 of the terms
+    Then the registration is accepted
+    And their acceptance of version 1.0 is on record from sign_up
 
 Accepting the same terms twice records one acceptance
     Given a signed-in user who owns a project
     And a user signed in to that project
     And the project has the terms "Be nice to each other."
-    When they accept the current terms
-    And they accept the current terms again
+    When they accept version 1.0 of the terms
+    And they accept version 1.0 of the terms
     Then the request succeeds
-    And they have accepted the terms only once
+    And their acceptance of version 1.0 is on record from signed_in
 
-Project users cannot read the consent ledger
+Project users cannot read who accepted
     Given a signed-in user who owns a project
     And a user signed in to that project
     And the project has the terms "Be nice to each other."

@@ -1,5 +1,5 @@
 import { Link, createFileRoute, notFound } from "@tanstack/solid-router";
-import { PageHeader, CopyButton } from "@trieoh/ui-solid";
+import { CopyButton } from "@trieoh/ui-solid";
 import { Show } from "solid-js";
 import { extraDescription, findProblem, setName, statusText, type ProblemSet } from "@/features/problems/model";
 import { ProblemDetails } from "@/features/problems/ui/ProblemDetails";
@@ -20,24 +20,23 @@ function ProblemPage() {
   const problem = () => data().problem;
 
   return (
-    <>
-      <PageHeader title={problem().title}>
-        <div class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-          <StatusPill status={problem().status} />
-          <span>{statusText(problem().status)}</span>
-          <span>·</span>
-          <code class="font-mono text-[13px] text-foreground">{problem().slug}</code>
-          <CopyButton size="sm" copiedLabel="Copied" text={() => problem().slug} label="Copy slug" />
-          <span>·</span>
-          <Link to="/problems/$set" params={{ set: data().set }} class="underline underline-offset-4">
-            {data().set === "shared" ? "Shared problems" : `${setName(data().set)} problems`}
-          </Link>
-        </div>
-      </PageHeader>
+    <div class="mx-auto max-w-[760px] px-4 pb-12 pt-7 sm:px-8">
+      <p class="text-[13px] text-muted-foreground">
+        <Link to="/problems/$set" params={{ set: data().set }} class="hover:text-accent">
+          {data().set === "shared" ? "Error, every API" : `Error, ${setName(data().set)}`}
+        </Link>
+      </p>
+      <h1 class="mb-2 mt-1 font-heading text-[28px] font-semibold leading-tight tracking-[-0.045em] sm:text-[34px]">{problem().title}</h1>
+      <div class="mb-6 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+        <StatusPill status={problem().status} />
+        <span>{statusText(problem().status)}</span>
+        <code class="ml-2 font-mono text-[13px] text-foreground">{problem().slug}</code>
+        <CopyButton size="sm" copiedLabel="Copied" text={() => problem().slug} label="Copy slug" />
+      </div>
       <Show when={extraDescription(problem())}>
         <p class="mb-6">{extraDescription(problem())}</p>
       </Show>
       <ProblemDetails problem={problem()} />
-    </>
+    </div>
   );
 }

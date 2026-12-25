@@ -14,8 +14,8 @@ import (
 )
 
 type Config struct {
-	BaseURL string // Payssage API base URL
-	APIKey  string // IdentityX access API key resolving to the platform/service actor
+	BaseURL string
+	APIKey  string
 }
 
 type Client struct {
@@ -36,13 +36,23 @@ func New(cfg Config) *Client {
 	}
 }
 
-// Close releases the underlying HTTP client's resources.
 func (c *Client) Close() error {
 	return c.http.Close()
 }
 
+type actingUserCtx struct{}
+
+// ActingFor says which of your users the calls made with the context are for.
+// Payssage's audit log keeps it.
+func ActingFor(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, actingUserCtx{}, userID)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
 	req := c.http.R().SetContext(ctx).SetResponseExpectContentType("application/json")
+	if user, ok := ctx.Value(actingUserCtx{}).(string); ok {
+		req.SetHeader("X-Acting-User", user)
+	}
 	if body != nil {
 		req.SetBody(body)
 	}
@@ -71,7 +81,6 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	return nil
 }
 
-// list reads a list payload: `{ "items": [...] }`.
 type list[T any] struct {
 	Items []T `json:"items"`
 }

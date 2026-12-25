@@ -1,0 +1,17 @@
+Your first project, from nothing to a running app.
+
+1. Log in:
+  wspr login
+
+2. Create a project. It asks for its first environment, like dev or prod:
+  wspr create project shop
+
+3. Add your secrets, one by one or from a .env file you already have:
+  wspr set DATABASE_URL
+  wspr import .env
+
+4. Start your app with them:
+  wspr run -- npm run dev
+
+Your app reads them like any environment variable. They're never written to
+a file, and they're gone when the app stops.

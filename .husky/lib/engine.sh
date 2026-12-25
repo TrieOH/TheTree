@@ -47,9 +47,7 @@ engine_split() { engine_scope_awk split "$1"; }
 #
 #   The broad escape hatch (plan §3.7): a workspace-level file can break any
 #   module it affects, so it fans out — but by what it can actually break:
-#     root-go → all Go members · root-ts → all root-workspace TS members.
-#   (front/univents-solid has its own lockfile/workspace — root lock files
-#   don't affect it, so it only checks when directly changed.)
+#     root-go → all Go members · root-ts → all TS members.
 engine_targets() {
     list=$1
     : >"$ENGINE_TMP/targets"
@@ -63,12 +61,12 @@ engine_targets() {
         [ -d lib/go ] && add_target "go:lib/go"
         for d in sdk/go/*/; do [ -d "$d" ] && add_target "go:${d%/}"; done
         [ -d tools/go ] && add_target "go:tools/go"
+        for d in cli/go/*/; do [ -d "$d" ] && add_target "go:${d%/}"; done
     fi
     if grep -Eq '^(bun\.lock|bunfig\.toml|package\.json|patches/.*)$' "$list"; then   # root-ts
         for d in front/*/; do
             d=${d%/}
             [ -d "$d" ] || continue
-            case "$d" in front/univents-solid) continue ;; esac   # independent workspace
             add_target "ts:$d"
         done
         for d in lib/ts/*/; do [ -d "$d" ] && add_target "ts:${d%/}"; done
@@ -78,8 +76,9 @@ engine_targets() {
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         case "$f" in
-            api/*/api-spec.yml|api/*/problems.yml|api/*/internal/features/*/spec.yml)
-                # the spec (with its problems and features' spec.yml) also
+            api/*/api-spec.yml|api/*/problems.yml|api/*/internal/features/*/spec.yml|api/*/models/*.go)
+                # the spec (with its problems, features' spec.yml and the Go
+                # types its schemas come from) also
                 # feeds the orval TS client: check it and every front that
                 # imports it (@trieoh/<svc>-api)
                 rest=${f#api/}; name=${rest%%/*}
@@ -88,7 +87,10 @@ engine_targets() {
                 for d in front/*/; do
                     grep -q "\"@trieoh/$name-api\"" "${d}package.json" 2>/dev/null \
                         && add_target "ts:${d%/}"
-                done ;;
+                done
+                # the portal builds its error and API pages from these files
+                add_target "ts:front/portal" ;;
+            api/problems.yml) add_target "ts:front/portal" ;;
             api/*/cloudflare/*)
                 # the Worker fronting the container is TS, not Go
                 rest=${f#api/}; name=${rest%%/*}
@@ -98,6 +100,11 @@ engine_targets() {
                 [ -d "api/$name" ] && add_target "go:api/$name" ;;
             lib/go/*) [ -d lib/go ] && add_target "go:lib/go" ;;
             tools/go/*) [ -d tools/go ] && add_target "go:tools/go" ;;
+            cli/go/*)
+                rest=${f#cli/go/}; name=${rest%%/*}
+                [ -d "cli/go/$name" ] && add_target "go:cli/go/$name"
+                # its backend has the end-to-end tests, and may share code
+                [ -d "api/$name" ] && add_target "go:api/$name" ;;
             sdk/go/*)
                 rest=${f#sdk/go/}; name=${rest%%/*}
                 [ -d "sdk/go/$name" ] && add_target "go:sdk/go/$name" ;;

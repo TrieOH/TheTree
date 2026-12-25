@@ -1,0 +1,180 @@
+# The reports feature's operations, and the components and problems only they
+# use: what the public reports about a project (ADR-0033). api-spec.yml
+# imports the paths; tools/problemgen bundles everything into
+# api-spec.gen.yml.
+paths:
+  /reports:
+    post:
+      tags: [moderation]
+      operationId: reportProject
+      summary: Report a project
+      description: |
+        For anybody, without signing in. Name the project by `project_id` or
+        by its `website`. The answer is the same whether or not that is a
+        project of IdentityX. The report goes to IdentityX's admins. The
+        project never learns that it was reported, or by whom.
+
+        A report never bans anything by itself. It's deleted after 2 years,
+        with the contact email.
+
+        Each address can send 5 reports, then one more every 10 minutes. When
+        your server makes this call, all your users share its address, so let
+        the browser make it. Once IdentityX has a bot check configured,
+        `bot_check_token` is required.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportProjectRequest'
+            example:
+              website: https://shop.example.com
+              reason: scam
+              details: They took my payment and never answered.
+      x-problems: [rate-limited, invalid-domain, bot-check-failed, bot-check-unavailable]
+      responses:
+        '204':
+          description: Received
+    get:
+      tags: [moderation]
+      operationId: listReports
+      x-scope: platform-only
+      summary: List the reports
+      description: |
+        One page of what was reported, newest first, for platform admins.
+        `details`, `website` and `contact_email` are what a stranger typed:
+        show them as plain text, and don't turn them into links.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only reports in this status.
+          schema:
+            $ref: '#/components/schemas/ReportStatus'
+        - name: reason
+          in: query
+          required: false
+          description: Only reports for this reason.
+          schema:
+            $ref: '#/components/schemas/ReportReason'
+        - name: project_id
+          in: query
+          required: false
+          description: Only reports of this project.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page. Omit for the first.
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+        - name: limit
+          in: query
+          required: false
+          description: Reports per page (default 50, max 200).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      x-problems: [insufficient-role]
+      responses:
+        '200':
+          description: One page of reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportList'
+
+  /reports/{report_id}:
+    get:
+      tags: [moderation]
+      operationId: getReport
+      x-scope: platform-only
+      summary: Get a report
+      description: For platform admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+    patch:
+      tags: [moderation]
+      operationId: handleReport
+      x-scope: platform-only
+      summary: Set a report's status
+      description: |
+        For platform admins. `note` is for the other admins, and stays as it
+        was when it's left out. To act on the project, warn or ban it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandleReportRequest'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+
+components:
+  parameters:
+    ReportID:
+      name: report_id
+      in: path
+      required: true
+      description: Report ID.
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    ReportReason: { x-go-type: models.ReportReason }
+    ReportStatus: { x-go-type: models.ReportStatus }
+    ReportProjectRequest: { x-go-type: models.ReportProjectInput }
+
+    HandleReportRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          x-oapi-codegen-extra-tags:
+            validate: "required,oneof=open reviewing resolved dismissed"
+          $ref: '#/components/schemas/ReportStatus'
+        note:
+          x-oapi-codegen-extra-tags:
+            validate: "omitempty,max=4000"
+          type: [ string, "null" ]
+          maxLength: 4000
+      description: Request body for handling a report.
+
+    Report: { x-go-type: models.Report }
+    ReportList: { x-go-type: models.ReportList }
+
+    BotCheckFailed:
+      x-problem:
+        status: 403
+        description: "The bot check's token is missing, used or expired."
+        detail: "send the token of a bot check that was just completed as bot_check_token; each token works once, for a few minutes"
+    BotCheckUnavailable:
+      x-problem:
+        status: 503
+        description: "The bot check couldn't be verified right now."
+        detail: "the bot check couldn't be verified right now; try again in a moment"

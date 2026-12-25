@@ -134,10 +134,7 @@
     }
   },
   "overrides": {
-    "univents-legacy>solid-js": "1.9.20",
     "payssage>solid-js": "1.9.20",
-    "informd>solid-js": "1.9.20",
-    "identityx-legacy>solid-js": "1.9.20",
     "@tanstack/devtools>solid-js": "1.9.20",
     "@tanstack/devtools-ui>solid-js": "1.9.20",
     "@tanstack/react-devtools>solid-js": "1.9.20",

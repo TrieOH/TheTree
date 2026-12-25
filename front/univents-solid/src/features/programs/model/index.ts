@@ -1,3 +1,4 @@
+import type { Program } from "@trieoh/univents-api/schemas";
 import {
   Schema,
   createSchema,
@@ -86,15 +87,8 @@ export const programSchema = createSchema(
 export type ProgramCreateInput = Infer<typeof programSchema>;
 export type ProgramCreateOutput = Infer<typeof programSchema>;
 
-export type ProgramI = ProgramCreateOutput & {
-  id: string;
-  edition_id: string;
-  created_at: string;
-  updated_at: string | null;
-  deleted_at: string | null;
-  banner_url: string | null;
-  staff_only: boolean;
-};
+// The API has no price: programs are no longer sold. The dialog still reads it.
+export type ProgramI = Program & { price?: number };
 
 export interface OccurrenceI {
   id: string;

@@ -7,6 +7,8 @@ package cachetags
 import (
 	"context"
 	"uuid"
+
+	"IdentityX/models"
 )
 
 type noStoreKey struct{}
@@ -35,14 +37,12 @@ const ProfilesByHandle = "profiles:by-handle"
 // actor, or by handle, whose old URL a handle change must also clear).
 func Profile(actorID uuid.UUID) string { return "profile:" + actorID.String() }
 
-// Profiles is every profile in a scope: a project's, or the platform's
-// when projectID is nil.
-func Profiles(projectID *uuid.UUID) string {
-	if projectID == nil {
-		return "profiles:platform"
-	}
-	return "profiles:" + projectID.String()
-}
+// Profiles is every profile in a project. They migrate to its active schema
+// when they're read, so a change of schema changes them.
+func Profiles(projectID uuid.UUID) string { return "profiles:" + projectID.String() }
+
+// PlatformProfiles is Profiles of the platform.
+const PlatformProfiles = "profiles:platform"
 
 // OAuthProviders is the public OAuth provider discovery list for a scope:
 // a project's, or the platform's when projectID is nil.
@@ -53,17 +53,44 @@ func OAuthProviders(projectID *uuid.UUID) string {
 	return "oauth-providers:" + projectID.String()
 }
 
-// ProfileSchema is the active profile schema for a scope: a project's, or
-// the platform's when projectID is nil.
-func ProfileSchema(projectID *uuid.UUID) string {
-	if projectID == nil {
-		return "profile-schema:platform"
-	}
-	return "profile-schema:" + projectID.String()
-}
+// ProfileSchema is a project's active profile schema.
+func ProfileSchema(projectID uuid.UUID) string { return "profile-schema:" + projectID.String() }
+
+// PlatformProfileSchema is the platform's.
+const PlatformProfileSchema = "profile-schema:platform"
 
 // Org is one organization's public profile and public project list.
 func Org(orgID uuid.UUID) string { return "org:" + orgID.String() }
 
-// ProjectTos is a project's current terms of service document.
-func ProjectTos(projectID uuid.UUID) string { return "tos:" + projectID.String() }
+// Directory is every page of the public directory of projects, a project's
+// own page included. One tag for all: projects change rarely, and a project
+// that appears, changes or goes can be on any page and in any search.
+const Directory = "directory"
+
+// LegalDocument is the current text and the version list of one of a project's
+// legal documents.
+func LegalDocument(projectID uuid.UUID, kind models.LegalDocumentKind) string {
+	return "legal:" + projectID.String() + ":" + string(kind)
+}
+
+func Terms(projectID uuid.UUID) string { return LegalDocument(projectID, models.LegalTerms) }
+
+func PrivacyPolicy(projectID uuid.UUID) string {
+	return LegalDocument(projectID, models.LegalPrivacyPolicy)
+}
+
+// PlatformLegalDocument is LegalDocument of the platform's own.
+func PlatformLegalDocument(kind models.LegalDocumentKind) string {
+	return "legal:platform:" + string(kind)
+}
+
+// PurgeJob is the job that purges tags for a change made outside a request,
+// where httpcache.Purge has no response to write them on. The Worker takes
+// it off the queue itself: the kind and the shape are PurgeJob's in
+// lib/ts/container-budget/src/edge.ts.
+const PurgeJob = "cache.purge"
+
+// PurgeArgs are PurgeJob's.
+type PurgeArgs struct {
+	Tags []string `json:"tags"`
+}

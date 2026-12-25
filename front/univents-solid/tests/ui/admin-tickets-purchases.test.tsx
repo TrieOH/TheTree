@@ -20,6 +20,7 @@ const mockTicket: TicketI = {
   max_quantity: 50,
   created_at: "2026-01-01T12:00:00Z",
   updated_at: null,
+  deleted_at: null,
 };
 
 const mockPurchase: EditionPurchase = {
@@ -31,6 +32,8 @@ const mockPurchase: EditionPurchase = {
   currency: "BRL",
   payment_method: "pix",
   payer_email: "comprador@trieoh.com",
+  payssage_intent_id: null,
+  expires_at: "2026-03-01T14:40:00Z",
   created_at: "2026-03-01T14:30:00Z",
   items: [
     {

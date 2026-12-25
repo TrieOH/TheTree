@@ -25,7 +25,9 @@
 			// The Dockerfile copies the Go workspace, so it builds from the repo root.
 			"image_build_context": "../../..",
 			"instance_type": "lite",
-			"max_instances": 1,
+			// One serves; the second is only a place for the new container to
+			// start during a release. It costs nothing while nothing runs in it.
+			"max_instances": 2,
 			// Colocated with Durable Objects (ENAM) and Neon (us-east-1).
 			"constraints": { "regions": ["ENAM"] }
 		}
@@ -65,8 +67,13 @@
 	// api/univents/.example.env, minus JOBS_URL. Public config lives here,
 	// reviewed with the code.
 	"vars": {
+		// Start TLS with Neon right away: one round trip less per connection.
+		"UNIVENTS_POSTGRES_SSL_NEGOTIATION": "direct",
 		// Keeps the Go heap under the lite instance's 256 MiB (Container only).
 		"GOMEMLIMIT": "200MiB",
+		// Collect garbage less often: the heap is small, and GOMEMLIMIT still
+		// bounds it.
+		"GOGC": "400",
 		"APP_NAME": "univents",
 		"APP_URL": "https://univents.com.br",
 		"API_URL": "https://api.univents.com.br",
@@ -80,10 +87,6 @@
 		"PAYSSAGE_WALLET_ID": "01a00289-1927-7daf-bba1-6e8c36602b76",
 		// The boot check would wake Payssage and IdentityX on every cold start.
 		"PAYSSAGE_VERIFY_WALLET_ON_BOOT": "false",
-		// R2's S3 API for this account; the bucket is "univents".
-		"OBJECT_STORAGE_ENDPOINT": "https://fdc6590fe9b028c608005c515140ff74.r2.cloudflarestorage.com",
-		"OBJECT_STORAGE_USE_SSL": "true",
-		"OBJECT_STORAGE_REGION": "auto",
 		"SMTP_HOST": "smtp.mx.cloudflare.net",
 		"SMTP_PORT": "465",
 		"SMTP_FROM": "univents@trieoh.com",
@@ -97,8 +100,6 @@
 	// Credentials are Worker secrets, set one at a time with
 	// `wrangler secret put NAME` and kept across deploys. Listing them makes
 	// `wrangler types` type them without reading a local .dev.vars/.env.
-	// OBJECT_STORAGE_ACCESS_KEY/_SECRET_KEY are an R2 API token's S3
-	// credentials.
 	"secrets": {
 		"required": [
 			"UNIVENTS_POSTGRES_HOST",
@@ -110,8 +111,6 @@
 			"HMAC_SECRET",
 			"PAYSSAGE_API_KEY",
 			"PAYSSAGE_WEBHOOK_SECRET",
-			"OBJECT_STORAGE_ACCESS_KEY",
-			"OBJECT_STORAGE_SECRET_KEY",
 			"SMTP_USERNAME",
 			"SMTP_PASSWORD",
 			// Authorization=Basic%20<base64(instanceID:token)>, from the stack's OpenTelemetry page.

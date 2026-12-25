@@ -29,7 +29,7 @@ ${OTHER_TOKENS}         ${None}
 
 ${VERIFY_SUBJECT}       Verify your email address
 ${RESET_SUBJECT}        Reset your password
-${TOS_SUBJECT}          Our Terms of Service are changing
+${TOS_SUBJECT}          Changes to our Terms of Service
 
 
 *** Keywords ***

@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the steps (sections) of a form in positional order. The
         actor must be a member of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]
@@ -35,8 +33,6 @@ paths:
       description: |
         Adds a step (section) to the form. The actor must be an admin or
         owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       requestBody:
@@ -66,8 +62,6 @@ paths:
         carries its `id` (existing steps are updated) plus title,
         description, and position hint. The actor must be an admin or
         owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       requestBody:
@@ -92,46 +86,8 @@ paths:
 
 components:
   schemas:
-    CreateStepRequest:
-      type: object
-      description: Request body for step creation.
-      required: [title, position_hint]
-      properties:
-        title:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        description:
-          type: [ string, "null" ]
-        position_hint:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: integer
-          minimum: 1
-
-    UpdateStepRequest:
-      x-go-type: models.UpdateStepRequest
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: Entry for bulk step editing. Mirrors `models.UpdateStepRequest`.
-      required: [id, title, position_hint]
-      properties:
-        id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        title:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        description:
-          type: [ string, "null" ]
-        position_hint:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: integer
-          minimum: 1
+    CreateStepRequest: { x-go-type: models.CreateFormStepInput }
+    UpdateStepRequest: { x-go-type: models.UpdateStepRequest }
     BulkEditStepsRequest:
       type: array
       items:

@@ -1,0 +1,58 @@
+# The accounts feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /me/closing:
+    get:
+      tags: [accounts]
+      operationId: previewClosing
+      summary: See what closing your account does
+      description: |
+        Says what keeps you from closing it, which wallets go with it, and
+        when they are erased.
+      x-problems: []
+      responses:
+        '200':
+          description: What closing does
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Closing'
+    post:
+      tags: [accounts]
+      operationId: closeAccount
+      summary: Close your account
+      description: |
+        Turns your own wallets off and closes your account in IdentityX, in
+        this one call. Signing in again within 30 days brings both back, and
+        after that both are erased. It's refused, with every reason, while
+        you own an organization or a wallet of yours has real payments or
+        refunds in progress.
+      x-problems: [account-in-use, account-not-closed, identity-unavailable]
+      responses:
+        '204':
+          description: Closed, and every session ended
+
+components:
+  schemas:
+    Closing: { x-go-type: models.Closing }
+
+    AccountInUse:
+      x-problem:
+        status: 409
+        description: "The account can't be closed yet."
+        detail: "your account can't be closed yet: {reasons}"
+      type: object
+      required: [reasons]
+      properties:
+        reasons: { type: string, description: "Every reason, separated by semicolons." }
+
+    AccountNotClosed:
+      x-problem:
+        status: 409
+        description: "IdentityX refused to close the account. Nothing changed."
+        detail: "IdentityX didn't close your account, and nothing changed: {reason}"
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, description: "What IdentityX answered." }

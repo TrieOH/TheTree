@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the fields (questions) of a step in positional order. The
         actor must be a member of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
@@ -37,8 +35,6 @@ paths:
         Adds a field (question) to a step. When `type` is `select`,
         `select_config` is required. The actor must be an admin or owner
         of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
@@ -71,8 +67,6 @@ paths:
         Replaces the full field list of a step in one call — each entry
         carries its `id` (existing fields are updated) plus all field
         attributes. The actor must be an admin or owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
@@ -96,8 +90,6 @@ paths:
         Fetches the select configuration (behaviour, value type,
         options) of a `select` field. The actor must be a member of the
         form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
@@ -117,8 +109,6 @@ paths:
       description: |
         Updates the select configuration of a `select` field. The actor
         must be an admin or owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
@@ -154,8 +144,6 @@ paths:
       description: |
         Deletes a field from a step. The actor must be an admin or owner
         of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
         - $ref: '#/components/parameters/StepID'
@@ -167,148 +155,15 @@ paths:
 
 components:
   schemas:
-    CreateFieldRequest:
-      type: object
-      description: Request body for field creation.
-      required: [key, title, position_hint, required, type]
-      properties:
-        key:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        title:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        description:
-          type: [ string, "null" ]
-        position_hint:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: integer
-          minimum: 1
-        required:
-          type: boolean
-        type:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/FieldType'
-        placeholder:
-          type: [ object, "null" ]
-        default_value:
-          type: [ object, "null" ]
-        config:
-          type: [ object, "null" ]
-        select_config:
-          allOf:
-            - $ref: '#/components/schemas/CreateFieldSelectConfigRequest'
-          description: Required when `type` is `select`.
-
-    CreateFieldSelectConfigRequest:
-      x-go-type: models.CreateFieldSelectConfigRequest
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: Select configuration to attach to a new field. Mirrors `models.CreateFieldSelectConfigRequest`.
-      required: [behaviour, value_type, options]
-      properties:
-        behaviour:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/SelectBehaviour'
-        value_type:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/SelectValueType'
-        options:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: array
-          description: |
-            The selectable options. Opaque per the API contract (the Go
-            model stores them as JSON); conventionally objects with
-            `label` and `value`, where `value` is a string or number
-            matching `value_type`.
-          items:
-            type: object
-            additionalProperties: true
-
-    EditSelectConfigRequest:
-      type: object
-      description: Request body for editing a select configuration (same shape as `CreateFieldSelectConfigRequest`).
-      required: [behaviour, value_type, options]
-      properties:
-        behaviour:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/SelectBehaviour'
-        value_type:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/SelectValueType'
-        options:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: array
-          description: |
-            The selectable options. Opaque per the API contract (the Go
-            model stores them as JSON); conventionally objects with
-            `label` and `value`, where `value` is a string or number
-            matching `value_type`.
-          items:
-            type: object
-            additionalProperties: true
-
-    UpdateFieldRequest:
-      x-go-type: models.UpdateFieldRequest
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: Entry for bulk field editing. Mirrors `models.UpdateFieldRequest`.
-      required: [id, key, title, position_hint, required, type]
-      properties:
-        id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        key:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        title:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-        description:
-          type: [ string, "null" ]
-        position_hint:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: integer
-          minimum: 1
-        required:
-          type: boolean
-        type:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/FieldType'
-        placeholder:
-          type: [ object, "null" ]
-        default_value:
-          type: [ object, "null" ]
-        config:
-          type: [ object, "null" ]
-        select_config:
-          allOf:
-            - $ref: '#/components/schemas/CreateFieldSelectConfigRequest'
+    CreateFieldRequest: { x-go-type: models.CreateFieldInput }
+    CreateFieldSelectConfigRequest: { x-go-type: models.CreateFieldSelectConfigRequest }
+    EditSelectConfigRequest: { x-go-type: models.EditSelectConfigInput }
+    UpdateFieldRequest: { x-go-type: models.UpdateFieldRequest }
 
     InvalidSelectOptions:
       x-problem:
-        slug: invalid-select-options
         status: 400
-        title: Invalid Select Options
         description: "Invalid options."
-        error: ErrInvalidSelectOptions
         detail: "the select options couldn't be read; send options as a list of objects shaped like the field's select config"
     BulkEditFieldsRequest:
       type: array

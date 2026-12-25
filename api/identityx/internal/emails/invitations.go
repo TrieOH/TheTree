@@ -1,9 +1,7 @@
 package emails
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
 	"net/url"
 	"strings"
 
@@ -28,7 +26,6 @@ type SendInvitationEmailArgs struct {
 
 func (SendInvitationEmailArgs) Kind() string { return "invitation.send" }
 
-// InvitationData holds the template variables for invitation emails.
 type InvitationData struct {
 	ActionURL     string
 	TargetName    string
@@ -48,8 +45,6 @@ func InvitationURL(appURL, rawToken string) string {
 	return strings.TrimRight(appURL, "/") + "/invite?token=" + url.QueryEscape(rawToken)
 }
 
-// RenderInvitation renders the built-in platform invitation template for the
-// given job args.
 func RenderInvitation(args SendInvitationEmailArgs) (subject, body string, err error) {
 	appName := args.AppName
 	if appName == "" {
@@ -60,17 +55,12 @@ func RenderInvitation(args SendInvitationEmailArgs) (subject, body string, err e
 		expiryDays = 7
 	}
 
-	var rawBody string
-	switch args.TargetKind {
-	case models.InvitationTargetKindProject:
-		rawBody = assets.ProjectInviteEmailBody()
-		subject = fmt.Sprintf("You've been invited to join %s on %s", args.TargetName, appName)
-	default:
-		rawBody = assets.OrgInviteEmailBody()
-		subject = fmt.Sprintf("You've been invited to join %s on %s", args.TargetName, appName)
+	tpl := "org_invite.html"
+	if args.TargetKind == models.InvitationTargetKindProject {
+		tpl = "project_invite.html"
 	}
-
-	data := InvitationData{
+	subject = fmt.Sprintf("You've been invited to join %s on %s", args.TargetName, appName)
+	body, err = assets.Emails.Render(tpl, InvitationData{
 		ActionURL:     InvitationURL(args.AppURL, args.Token),
 		TargetName:    args.TargetName,
 		TargetKind:    string(args.TargetKind),
@@ -80,16 +70,9 @@ func RenderInvitation(args SendInvitationEmailArgs) (subject, body string, err e
 		AppDomain:     DomainHost(args.AppURL),
 		Email:         args.ToEmail,
 		ExpiryDays:    expiryDays,
-	}
-
-	tpl, err := template.New("invitation").Parse(rawBody)
+	})
 	if err != nil {
-		return "", "", fmt.Errorf("parse invitation email template: %w", err)
+		return "", "", fmt.Errorf("render invitation email: %w", err)
 	}
-	var buf bytes.Buffer
-	err = tpl.Execute(&buf, data)
-	if err != nil {
-		return "", "", fmt.Errorf("render invitation email template: %w", err)
-	}
-	return subject, buf.String(), nil
+	return subject, body, nil
 }

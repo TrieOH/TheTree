@@ -1,0 +1,127 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"IdentityX/internal/audit"
+	"IdentityX/internal/features/profiles"
+	"IdentityX/internal/keys"
+	"IdentityX/internal/setup"
+	"IdentityX/internal/sqlc"
+	"IdentityX/models"
+
+	"github.com/TrieOH/ts/kit/database"
+	"github.com/TrieOH/ts/kit/telemetry"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/codes"
+)
+
+// startup is what Build needs from the database before it can serve.
+type startup struct {
+	keys                   keys.Loaded
+	schemasBefore          []models.ProjectProfileSchema // the next two, before this boot wrote them
+	orgSchema              models.ProjectProfileSchema
+	orgProfilesBehind      []models.OrganizationProfile
+	platformSchema         models.ProjectProfileSchema
+	platformProfilesBehind []models.ActorProfile
+	setupDone              bool
+}
+
+// setupState starts from what the batch found, so the first request of a
+// platform that is set up doesn't ask again.
+func (s *startup) setupState(probe func(context.Context) (bool, error)) *setup.State {
+	st := setup.NewState(probe)
+	if s.setupDone {
+		st.MarkComplete()
+	}
+	return st
+}
+
+// recordSchemas records the embedded schemas this boot changed, if any.
+func (s *startup) recordSchemas(ctx context.Context, log *audit.Log) {
+	for _, saved := range []*models.ProjectProfileSchema{&s.orgSchema, &s.platformSchema} {
+		var old *models.ProjectProfileSchema
+		for i := range s.schemasBefore {
+			if s.schemasBefore[i].Scope == saved.Scope {
+				old = &s.schemasBefore[i]
+			}
+		}
+		audit.ProfileSchemaSet(ctx, log, old, saved)
+	}
+}
+
+// The startup batch is the first thing the database is asked, so it is what
+// finds a database that takes a connection but isn't ready yet.
+const (
+	loadAttempts   = 5
+	loadRetryDelay = 2 * time.Second
+)
+
+// loadStartup asks the database for everything at once. The container can run
+// far from it, and every cold start waits for this, so what costs is the
+// number of round trips: this is one, where one query after another was two
+// each. Postgres runs a batch as one transaction, so a failed one can be
+// sent again.
+func loadStartup(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*startup, error) {
+	ctx, span := telemetry.StartSpan(ctx, "boot.load")
+	defer span.End()
+
+	for attempt := 1; ; attempt++ {
+		out, err := loadOnce(ctx, pool, sweepBefore)
+		if err == nil {
+			return out, nil
+		}
+		if attempt == loadAttempts || !databaseUnready(err) {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "load")
+			return nil, fmt.Errorf("load startup data: %w", err)
+		}
+		telemetry.Log().WarnContext(ctx, "startup data not loaded, trying again", slog.Int("attempt", attempt), telemetry.Err(err))
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("load startup data: %w", ctx.Err())
+		case <-time.After(loadRetryDelay):
+		}
+	}
+}
+
+func loadOnce(ctx context.Context, pool *pgxpool.Pool, sweepBefore time.Time) (*startup, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	var out startup
+	db, b := sqlc.NewDB(pool), &pgx.Batch{}
+	db.QueueListProjects(b, &out.keys.Projects)
+	db.QueueListActiveCryptoKeys(b, &out.keys.Active)
+	db.QueueSweepAllRetiringCryptoKeys(b, &sweepBefore, &out.keys.Swept)
+	db.QueueListPlatformProfileSchemas(b, &out.schemasBefore)
+	db.QueueUpsertProfileSchema(b, profiles.OrganizationSchema(), &out.orgSchema)
+	db.QueueListOrgProfilesBehindActive(b, &out.orgProfilesBehind)
+	db.QueueUpsertProfileSchema(b, profiles.PlatformSchema(), &out.platformSchema)
+	db.QueueListPlatformActorProfilesBehindActive(b, &out.platformProfilesBehind)
+	db.QueueHasAnyActor(b, &out.setupDone)
+	err := database.BatchOnce(ctx, pool, b)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// databaseUnready reports whether err is about reaching the database (the
+// network, or Postgres's connection, resource and shutdown classes), not
+// about what was asked. The second kind fails the same way every time.
+func databaseUnready(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok {
+		var schema *database.SchemaError
+		return !errors.As(err, &schema)
+	}
+	return slices.Contains([]string{"08", "53", "57"}, pgErr.Code[:min(2, len(pgErr.Code))])
+}

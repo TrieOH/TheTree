@@ -17,9 +17,7 @@ import { ROUTES } from "./routes";
 // through this entrypoint.
 export { ContainerProxy } from "@cloudflare/containers";
 
-// How many container instances share the traffic. IdentityX keeps no state
-// between requests that matters across instances (the in-memory rate limit
-// is a per-instance backstop), so any instance can serve any request.
+// Pinned to a single Durable Object in enam, colocated with Neon.
 const DO_NAME = "enam-0";
 const DO_LOCATION_HINT: DurableObjectLocationHint = "enam";
 
@@ -44,7 +42,7 @@ const CREATES_PROJECT = /^(\/organizations\/[^/]+)?\/projects$/;
 // Keep these crons and wrangler.jsonc's triggers in step with it.
 const PERIODIC: Record<string, string[]> = {
 	// One daily run, so the cron wakes the container once a day.
-	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "cleanup_invitations", "purge_deactivated_actors", "keys.rotate", "domains.recheck"],
+	"0 3 * * *": ["cleanup_blacklist", "cleanup_action_tokens", "cleanup_invitations", "cleanup_audit_log", "cleanup_legal_acceptances", "cleanup_moderation", "legal_documents.daily", "purge_deactivated_actors", "erase_deleted", "keys.rotate", "domains.recheck", "verifications.check"],
 };
 
 // Reads, with Workers Caching in front (ADR-0020).
@@ -134,7 +132,8 @@ async function jwks(request: Request, env: Env, ctx: ExecutionContext): Promise<
 	return res;
 }
 
-// Drops every stored JWKS copy, so the next fetch reads the rotated keys.
+// Drops every KV JWKS copy; per-colo edge cache entries still expire after
+// JWKS_EDGE_TTL_SECONDS.
 async function forgetJWKS(env: Env): Promise<void> {
 	const { keys } = await env.BUDGET.list({ prefix: JWKS_KV_PREFIX });
 	await Promise.all(keys.map((k) => env.BUDGET.delete(k.name)));

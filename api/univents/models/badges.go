@@ -9,37 +9,45 @@ import (
 // BadgeTemplateOrigin scopes a badge template. nil means the default scope
 // (edition default or per-ticket-type); BadgeTemplateOriginStaff is the
 // edition's staff-only design.
+// @ Badge template scope. null = default (edition default or per ticket
+// @ type); 'staff' = the edition's staff-only design (ticket_type_id is
+// @ null). At most one staff template per edition.
 type BadgeTemplateOrigin string
 
 const BadgeTemplateOriginStaff BadgeTemplateOrigin = "staff"
 
+// @ A badge design template.
 type BadgeTemplate struct {
-	ID           uuid.UUID            `json:"id"`
-	EditionID    uuid.UUID            `json:"edition_id"`
+	ID        uuid.UUID `json:"id"`
+	EditionID uuid.UUID `json:"edition_id"`
+	// @ Ticket type the badge applies to; null = edition default / staff.
 	TicketTypeID *uuid.UUID           `json:"ticket_type_id"`
 	Origin       *BadgeTemplateOrigin `json:"origin"`
 	Name         string               `json:"name"`
-	DesignData   json.RawMessage      `json:"design_data"`
-	CreatedAt    time.Time            `json:"created_at"`
-	UpdatedAt    *time.Time           `json:"updated_at"`
-	DeletedAt    *time.Time           `json:"deleted_at"`
+	// @ Opaque design data consumed by the badge renderer.
+	DesignData json.RawMessage `json:"design_data"`
+	CreatedAt  time.Time       `json:"created_at"`
+	UpdatedAt  *time.Time      `json:"updated_at"`
+	DeletedAt  *time.Time      `json:"deleted_at"`
 }
 
+// @ Request body for badge template creation.
 type CreateBadgeTemplateInput struct {
-	EditionID    uuid.UUID
-	TicketTypeID *uuid.UUID
-	Origin       *BadgeTemplateOrigin
-	Name         string
-	DesignData   json.RawMessage
+	EditionID    uuid.UUID            `json:"-"`
+	TicketTypeID *uuid.UUID           `json:"ticket_type_id"`
+	Origin       *BadgeTemplateOrigin `json:"origin"         validate:"omitempty,oneof=staff"`
+	Name         string               `json:"name"           validate:"required,max=256"`
+	DesignData   map[string]any       `json:"design_data"    validate:"required"`
 }
 
 // UpdateBadgeTemplateInput is the PATCH body: nil fields are left unchanged.
 // ticket_type_id and origin are immutable (scope is set at creation and
 // changed by delete + create) and cannot be patched.
+// @ Request body for badge template update.
 type UpdateBadgeTemplateInput struct {
-	TemplateID uuid.UUID
-	Name       *string
-	DesignData json.RawMessage // nil = unchanged
+	TemplateID uuid.UUID       `json:"-"`
+	Name       *string         `json:"name"        validate:"max=256"`
+	DesignData *map[string]any `json:"design_data"`
 }
 
 type BadgeEmissionOrigin string
@@ -58,8 +66,9 @@ const (
 
 // BadgeEmission is one badge awarded to a person for an edition. The design is
 // never stored on the emission — it is derived at read time from the current
-// badge_templates of the edition (see templateFor). RegistrationID anchors
-// participant emissions (name, ticket, template); staff emissions keep it nil.
+// badge_templates of the edition. RegistrationID anchors participant emissions
+// (name, ticket, template); staff emissions keep it nil.
+// @ One badge awarded to a person for an edition.
 type BadgeEmission struct {
 	ID             uuid.UUID           `json:"id"`
 	EditionID      uuid.UUID           `json:"edition_id"`
@@ -86,21 +95,21 @@ type BadgeEmissionView struct {
 	TicketName   *string
 }
 
+// @ One origin's badges, split into current and past editions.
 type BadgeOriginGroup struct {
 	Current []BadgeProfileBadge `json:"current"`
 	Past    []BadgeProfileBadge `json:"past"`
 }
 
-// BadgeProfileGroups is the public profile grouping: two origens, each split
+// BadgeProfileGroups is the public profile grouping: two origins, each split
 // into current (edition ends_at >= now) and past editions, most current first.
+// @ A user's badges grouped by origin.
 type BadgeProfileGroups struct {
 	Attendant BadgeOriginGroup `json:"attendant"`
 	Staff     BadgeOriginGroup `json:"staff"`
 }
 
-// BadgeProfileBadge is one badge as shown on a profile, self-contained for the
-// front renderer (design + variables). Holder names are derived by the front
-// from IdentityX profiles (getActorProfile) — never exposed here.
+// @ One badge as shown on a profile, self-contained for the front renderer.
 type BadgeProfileBadge struct {
 	EmissionID   uuid.UUID           `json:"emission_id"`
 	EditionID    uuid.UUID           `json:"edition_id"`
@@ -111,11 +120,11 @@ type BadgeProfileBadge struct {
 	TemplateName *string             `json:"template_name"`
 	DesignData   json.RawMessage     `json:"design_data"`
 	TicketName   *string             `json:"ticket_name"`
-	ActionURL    string              `json:"action_url"`
+	// @ The QR payload (profile URL).
+	ActionURL string `json:"action_url"`
 }
 
-// BadgeEditionEmission is an emission as browsed by the edition owner. Holder
-// names are derived by the front from IdentityX profiles — not exposed here.
+// @ An emission as browsed by the edition owner.
 type BadgeEditionEmission struct {
 	ID           uuid.UUID           `json:"id"`
 	UserID       uuid.UUID           `json:"user_id"`
@@ -129,9 +138,7 @@ type BadgeEditionEmission struct {
 	UpdatedAt    *time.Time          `json:"updated_at"`
 }
 
-// BadgePrintItem is the per-emission payload the front renders into the print
-// PDF: the design plus the variables resolved from Univents' own data. Holder
-// names are derived by the front from IdentityX profiles — not exposed here.
+// @ The per-emission print payload.
 type BadgePrintItem struct {
 	EmissionID   uuid.UUID           `json:"emission_id"`
 	UserID       uuid.UUID           `json:"user_id"`

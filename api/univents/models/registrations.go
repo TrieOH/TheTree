@@ -35,12 +35,14 @@ type Registration struct {
 	DeletedAt        *time.Time         `json:"deleted_at"`
 }
 
-// MyTicket is the caller's held ticket for an edition: their own
-// registration (pending or confirmed) plus its ticket type. Powers the
-// "what do I hold" read the front uses to show upgrade options on the more
-// expensive ticket types.
+// MyTicket is the caller's active (pending or confirmed) registration and its
+// ticket type.
+// @ The caller's held ticket for an edition (their own registration).
 type MyTicket struct {
-	RegistrationID uuid.UUID          `json:"registration_id"`
-	TicketType     TicketType         `json:"ticket_type"`
-	Status         RegistrationStatus `json:"status"`
+	RegistrationID uuid.UUID  `json:"registration_id"`
+	TicketType     TicketType `json:"ticket_type"`
+	// @ `pending` = reserved but unpaid; `confirmed` = paid (or a free
+	// @ order). Cancelled/expired registrations are never returned —
+	// @ those do not count as holding a ticket.
+	Status RegistrationStatus `json:"status" validate:"oneof=pending confirmed"`
 }

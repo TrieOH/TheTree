@@ -5,20 +5,14 @@ components:
     # wspr-server admin's errors. No route answers them.
     AdminExists:
       x-problem:
-        slug: admin-exists
         status: 409
-        title: Admin Exists
         description: The install already has its super admin.
-        error: ErrAdminExists
         detail: "this install already has its admin; wspr-server admin reset-password changes the password"
         constraints: [admins_singleton_key, admins_singleton_check]
     HandleTaken:
       x-problem:
-        slug: handle-taken
         status: 409
-        title: Handle Taken
         description: Another owner has this handle.
-        error: ErrHandleTaken
         detail: "this handle is taken; pick another one"
         constraints: [owners_handle_key]
 
@@ -37,7 +31,7 @@ x-shared-errors:
   insufficient-role:
     ErrInsufficientRole: "your role on this environment doesn't allow this"
   validation:
-    ErrInvalidEmail: "the email needs an @"
+    ErrInvalidEmail: "the email must be a valid address, like you@example.com"
     ErrPasswordTooShort: "the password needs at least 12 characters"
     ErrNothingToChange: "there is nothing to set or delete"
     ErrInvalidSecretName: "a secret's name has up to 128 letters, digits and underscores, doesn't start with a digit, and isn't WSPR_KEY"

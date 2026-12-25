@@ -1,3 +1,5 @@
+-- @not_found ErrFormNotFound
+
 -- name: CreateForm :one
 INSERT INTO forms (namespace_id, created_by, owner_id, name, status)
 VALUES ($1, $2, $3, $4, $5)
@@ -8,6 +10,7 @@ SELECT * FROM forms
 WHERE id = $1;
 
 -- name: GetFormMember :one
+-- @optional
 SELECT *
 FROM form_members
 WHERE user_id = $1 AND form_id = $2;
@@ -36,15 +39,6 @@ SELECT *
 FROM forms
 WHERE owner_id = $1
   AND status = 'archived';
-
--- name: ListJoinedForms :many
-SELECT f.*
-FROM form_members fm
-INNER JOIN forms f
-ON fm.form_id = f.id
-WHERE fm.user_id = $1
-  AND f.owner_id != $1
-  AND status != 'archived';
 
 -- name: ListNamespaceForms :many
 SELECT *

@@ -1,0 +1,141 @@
+# The transfers feature's operations, and the components and problems only they
+# use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /organizations/{organization_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerOrganization
+      summary: Offer an organization to one of its members
+      description: |
+        Offers the ownership of the organization, with its wallets. Nothing
+        moves until the member accepts, within 7 days. The old owner stays
+        as an admin. Only the owner can offer it.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [member_id]
+              properties:
+                member_id:
+                  $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self, organization-deleted]
+      responses:
+        '201':
+          description: Offered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+
+  /wallets/{wallet_id}/transfer:
+    post:
+      tags: [transfers]
+      operationId: offerWallet
+      summary: Offer a wallet to an organization or a person
+      description: |
+        Offers the wallet to an organization you are in, or an
+        organization's wallet to one of its members. An admin of the
+        organization, or the member, has to accept within 7 days. Only the
+        owner can offer it.
+
+        Everything goes with the wallet: payments, sellers, collectors,
+        webhooks and keys. The keys keep working, so nothing stops, but
+        whoever knew them still does. The new owners are told to replace
+        them.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two.
+              properties:
+                organization_id:
+                  $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+                member_id:
+                  $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
+      x-problems: [insufficient-role, not-found, not-org-member, transfer-pending, transfer-to-self, organization-deleted, wallet-deleted]
+      responses:
+        '201':
+          description: Offered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+
+  /me/transfers:
+    get:
+      tags: [transfers]
+      operationId: listMyTransfers
+      summary: List open offers
+      description: Lists what you can accept, for yourself or an organization, and what you offered, that nobody answered yet.
+      x-problems: []
+      responses:
+        '200':
+          description: Open offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transfer'
+
+  /me/transfers/{transfer_id}/accept:
+    post:
+      tags: [transfers]
+      operationId: acceptTransfer
+      summary: Accept what you were offered
+      parameters:
+        - $ref: '#/components/parameters/TransferID'
+      x-problems: [not-found, personal-wallet-taken, transfer-pending, not-org-member, org-wallet-name-taken]
+      responses:
+        '204':
+          description: It's yours
+
+  /me/transfers/{transfer_id}:
+    delete:
+      tags: [transfers]
+      operationId: endTransfer
+      summary: Decline an offer, or take yours back
+      parameters:
+        - $ref: '#/components/parameters/TransferID'
+      x-problems: [not-found, transfer-pending]
+      responses:
+        '204':
+          description: Nothing moves
+
+components:
+  parameters:
+    TransferID:
+      name: transfer_id
+      in: path
+      required: true
+      schema:
+        $ref: '../../../api-spec.yml#/components/schemas/UUID'
+
+  schemas:
+    Transfer: { x-go-type: models.Transfer }
+
+    TransferPending:
+      x-problem:
+        status: 409
+        description: "It was already offered to someone."
+        constraints: [uniq_transfers_pending_organization, uniq_transfers_pending_wallet]
+        detail: "this was already offered to someone who hasn't answered; take that offer back first"
+
+    TransferToSelf:
+      x-problem:
+        status: 409
+        description: "It already belongs to them."
+        detail: "this already belongs to who you are offering it to"

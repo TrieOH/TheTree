@@ -15,8 +15,6 @@ paths:
         failures for later inspection via
         `/editions/{edition_id}/certifications/emission-errors`. The
         actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -37,6 +35,7 @@ paths:
     get:
       tags: [certifications]
       operationId: listCertificationTemplates
+      x-cache-tags: [EditionCertTemplates(edition_id)]
       x-cache: shared
       summary: List an edition's certification templates
       description: |
@@ -61,13 +60,12 @@ paths:
     post:
       tags: [certifications]
       operationId: createCertificationTemplate
+      x-cache-purge: [EditionCertTemplates(res.edition_id)]
       summary: Create a certification template
       description: |
         Creates a certification template for the edition (`edition_attendance`
         or `program_attendance`; the latter is linked to programs after
         creation). The actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -95,6 +93,7 @@ paths:
     get:
       tags: [certifications]
       operationId: getCertificationTemplate
+      x-cache-tags: [CertTemplate(res.id), EditionCertTemplates(res.edition_id)]
       x-cache: shared
       summary: Get a certification template
       description: Fetches a single certification template. Public.
@@ -117,12 +116,11 @@ paths:
     put:
       tags: [certifications]
       operationId: updateCertificationTemplate
+      x-cache-purge: [CertTemplate(res.id), EditionCertTemplates(res.edition_id)]
       summary: Update a certification template
       description: |
         Updates a certification template's details and design. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: template_id
           in: path
@@ -151,8 +149,6 @@ paths:
       description: |
         Deletes a certification template. The actor must be an owner or
         admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: template_id
           in: path
@@ -169,13 +165,12 @@ paths:
     post:
       tags: [certifications]
       operationId: linkCertificationTemplate
+      x-cache-purge: [CertTemplateLinks(template_id)]
       summary: Link a program to a certification template
       description: |
         Links a program to a `program_attendance` certification
         template, making the template eligible for that program's
         attendees. The actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: template_id
           in: path
@@ -198,12 +193,11 @@ paths:
     delete:
       tags: [certifications]
       operationId: unlinkCertificationTemplate
+      x-cache-purge: [CertTemplateLinks(template_id)]
       summary: Unlink a program from a certification template
       description: |
         Removes a program link from a certification template. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: template_id
           in: path
@@ -287,8 +281,6 @@ paths:
       description: |
         Fetches a single certification (emitted certificate). The actor
         must be the certificate holder or an event member.
-      security:
-        - bearerAuth: []
       parameters:
         - name: cert_id
           in: path
@@ -313,8 +305,6 @@ paths:
       description: |
         Lists the certifications emitted for the edition. The actor must
         be an owner, admin, or staff of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [insufficient-role, not-found]
@@ -339,8 +329,6 @@ paths:
       summary: List your certifications
       description: |
         Lists the certifications issued to the authenticated actor.
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -360,12 +348,11 @@ paths:
     post:
       tags: [certifications]
       operationId: invalidateCertification
+      x-cache-purge: [Certification(cert_id)]
       summary: Invalidate a certification
       description: |
         Invalidates an emitted certification with a reason. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: cert_id
           in: path
@@ -395,8 +382,6 @@ paths:
         Lists the certification emission errors recorded for the
         edition (attendees whose certificates failed to emit). The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [insufficient-role, not-found]
@@ -416,104 +401,11 @@ paths:
 
 components:
   schemas:
-    CertificationTemplateKind:
-      x-go-type: models.CertificationTemplateKind
-      x-go-type-import:
-        path: univents/models
-      type: string
-      enum: [edition_attendance, program_attendance]
-
-    CertificationTemplate:
-      x-go-type: models.CertificationTemplate
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A certificate design template. Mirrors `models.CertificationTemplate`.
-      required: [id, edition_id, kind, name, design_data, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          $ref: '#/components/schemas/CertificationTemplateKind'
-        name:
-          type: string
-        description:
-          type: [ string, "null" ]
-        design_data:
-          type: object
-          description: Opaque design data consumed by the certificate renderer.
-          additionalProperties: true
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreateCertificationTemplateRequest:
-      type: object
-      description: Request body for certification template creation.
-      required: [kind, name]
-      properties:
-        kind:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=edition_attendance program_attendance"
-          $ref: '#/components/schemas/CertificationTemplateKind'
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 256
-        description:
-          type: [ string, "null" ]
-        design_data:
-          type: object
-          additionalProperties: true
-
-    UpdateCertificationTemplateRequest:
-      type: object
-      description: Request body for certification template updates.
-      required: [kind, name]
-      properties:
-        kind:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=edition_attendance program_attendance"
-          $ref: '#/components/schemas/CertificationTemplateKind'
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 256
-        description:
-          type: [ string, "null" ]
-        design_data:
-          type: object
-          additionalProperties: true
-
-    CertificationTemplateProgram:
-      x-go-type: models.CertificationTemplateProgram
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A program link on a certification template. Mirrors `models.CertificationTemplateProgram`.
-      required: [id, template_id, program_id, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        created_at:
-          type: string
-          format: date-time
+    CertificationTemplateKind: { x-go-type: models.CertificationTemplateKind }
+    CertificationTemplate: { x-go-type: models.CertificationTemplate }
+    CreateCertificationTemplateRequest: { x-go-type: models.CreateCertificationTemplateInput }
+    UpdateCertificationTemplateRequest: { x-go-type: models.UpdateCertificationTemplateInput }
+    CertificationTemplateProgram: { x-go-type: models.CertificationTemplateProgram }
 
     CertTemplateProgramRequest:
       type: object
@@ -525,84 +417,9 @@ components:
             validate: "required"
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
-    Certification:
-      x-go-type: models.Certification
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: An emitted certificate. Mirrors `models.Certification`.
-      required: [id, edition_id, registration_id, user_id, verification_hash, valid, email_sent, issued_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        registration_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Program the certificate was emitted for, when program-scoped.
-        verification_hash:
-          type: string
-          description: Public hash used by the /verify/{hash} endpoint.
-        valid:
-          type: boolean
-          description: Whether the certificate is currently valid.
-        invalid_reason:
-          type: [ string, "null" ]
-        email_sent:
-          type: boolean
-        issued_at:
-          type: string
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    ProgramCertEmissionResult:
-      x-go-type: models.ProgramCertEmissionResult
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: Result of enqueueing a program certification grant job.
-      required: [program_id, queued]
-      properties:
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        queued:
-          type: boolean
-          description: True when the cert grant job was enqueued.
-
-    CertEmissionError:
-      x-go-type: models.CertEmissionError
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A failed certificate emission attempt. Mirrors `models.CertEmissionError`.
-      required: [id, edition_id, user_id, error_message, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        error_message:
-          type: string
-        created_at:
-          type: string
-          format: date-time
+    Certification: { x-go-type: models.Certification }
+    ProgramCertEmissionResult: { x-go-type: models.ProgramCertEmissionResult }
+    CertEmissionError: { x-go-type: models.CertEmissionError }
 
     InvalidCertReason:
       type: object
@@ -614,49 +431,25 @@ components:
             validate: "required"
           type: string
 
-    VerifyCertResponse:
-      x-go-type: models.VerifyCertResponse
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: Result of certificate verification. Mirrors `models.VerifyCertResponse`.
-      required: [valid]
-      properties:
-        valid:
-          type: boolean
-        template_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        cert:
-          allOf:
-            - $ref: '#/components/schemas/Certification'
-          description: The certificate, when found.
+    VerifyCertResponse: { x-go-type: models.VerifyCertResponse }
 
     CertificationProgramLinked:
       x-problem:
-        slug: certification-program-linked
         status: 409
-        title: Certification Program Linked
         description: "The program is already linked to the certificate template."
-        error: ErrCertificationProgramLinked
         constraints: [idx_cert_template_program_unique]
         detail: "this program is already linked to the certificate template, so there is nothing to add"
 
     CertificateAlreadyIssued:
       x-problem:
-        slug: certificate-already-issued
         status: 409
-        title: Certificate Already Issued
         description: "The person already holds this certificate."
-        error: ErrCertificateAlreadyIssued
         constraints: [idx_one_cert_per_registration_per_template, idx_one_cert_per_user_per_program, idx_one_edition_cert_per_registration]
         detail: "this person already holds this certificate, so a second one isn't issued"
 
     VerificationHashTaken:
       x-problem:
-        slug: verification-hash-taken
         status: 409
-        title: Verification Hash Taken
         description: "Another certificate already uses this verification code."
-        error: ErrVerificationHashTaken
         constraints: [idx_certifications_verification_hash]
         detail: "another certificate already uses this verification code; issue the certificate again to get a new code"

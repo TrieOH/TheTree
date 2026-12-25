@@ -6,54 +6,16 @@ import type { CiMetricStat, CiStepStat } from "./model";
 // bookkeeping that takes no time; the actions record ~100 numbers, most of
 // them zero.
 
-/** A step shows when it typically takes this long, or sometimes much longer. */
-const SHOWN_MEDIAN_MS = 2_000;
-const SHOWN_P90_MS = 5_000;
-
-const JOB_ORDER = ["parse", "checks", "publish"];
-
-export interface StepRow extends CiStepStat {
-  /** The step's name without commit pins: `Run useblacksmith/checkout@2b9f…` → `Checkout`. */
-  label: string;
-}
-
-export interface JobTimes {
-  job: string;
-  /** Sum of the steps' medians: roughly how long the job takes. */
-  medianMs: number;
-  steps: StepRow[];
-  /** Steps too quick to list, folded into one line. */
-  hidden: { count: number; medianMs: number };
-}
-
+/** The step's name without commit pins: `Run useblacksmith/checkout@2b9f…` → `Checkout`. */
 export function stepLabel(step: string): string {
   const name = step.replace(/@[0-9a-f]{7,40}\b/, "");
   if (/^(Post )?Run \S*checkout$/.test(name)) return name.startsWith("Post ") ? "Post checkout" : "Checkout";
   return name.replace(/^Run (\S+\/\S+)$/, "$1");
 }
 
-/** One pipeline's steps, by job in run order, with the quick ones folded away. */
-export function jobTimes(steps: readonly CiStepStat[]): JobTimes[] {
-  const byJob = new Map<string, CiStepStat[]>();
-  for (const step of steps) byJob.set(step.job, [...(byJob.get(step.job) ?? []), step]);
-  const rank = (job: string) => (JOB_ORDER.includes(job) ? JOB_ORDER.indexOf(job) : JOB_ORDER.length);
-  return [...byJob.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([job, all]) => {
-      const shown = all.filter((s) => s.medianMs >= SHOWN_MEDIAN_MS || s.p90Ms >= SHOWN_P90_MS);
-      const quick = all.filter((s) => !shown.includes(s));
-      return {
-        job,
-        medianMs: all.reduce((sum, s) => sum + s.medianMs, 0),
-        steps: shown.map((s) => ({ ...s, label: stepLabel(s.step) })),
-        hidden: { count: quick.length, medianMs: quick.reduce((sum, s) => sum + s.medianMs, 0) },
-      };
-    });
-}
-
-/** A step whose last run took at least twice its median and 20 s more. */
+/** A step whose last run took at least twice its median and 20 s more. One that is usually skipped has no usual time. */
 export function isSlowLastRun(step: CiStepStat): boolean {
-  return step.runs >= 5 && step.lastMs >= 2 * step.medianMs && step.lastMs - step.medianMs >= 20_000;
+  return step.runs >= 5 && step.medianMs > 0 && step.lastMs >= 2 * step.medianMs && step.lastMs - step.medianMs >= 20_000;
 }
 
 const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;

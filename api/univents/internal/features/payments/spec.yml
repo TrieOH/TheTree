@@ -13,8 +13,6 @@ paths:
         provider OAuth flow for a seller on that wallet. Returns the provider
         consent URL to send the user to, plus the event's wallet id. The
         actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       requestBody:
@@ -36,14 +34,13 @@ paths:
     post:
       tags: [events]
       operationId: completeEventPayments
+      x-cache-purge: [Event(event_id), Events]
       summary: Persist the connected seller on the event
       description: |
         Persists the seller and provider public key delivered by the OAuth
         callback (seller_id is payssage's credential_id) on the event, after
         verifying the seller belongs to the event's wallet. The actor must be
         an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       requestBody:
@@ -65,13 +62,12 @@ paths:
     delete:
       tags: [events]
       operationId: disconnectEventPayments
+      x-cache-purge: [Event(event_id), Events]
       summary: Disconnect the event's seller (unlink only)
       description: |
         Clears the seller and provider public key from the event. The wallet
         is kept — it is the event's permanent payment container — and can be
         reconnected later. The actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [insufficient-role, not-found]
@@ -91,19 +87,7 @@ components:
             validate: "required"
           type: string
 
-    ConnectEventPaymentsResult:
-      x-go-type: models.ConnectEventPaymentsResult
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: Provider consent URL to send the user to, plus the event's wallet id.
-      required: [auth_url, wallet_id]
-      properties:
-        auth_url:
-          type: string
-          format: uri
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    ConnectEventPaymentsResult: { x-go-type: models.ConnectEventPaymentsResult }
 
     CompleteEventPaymentsRequest:
       type: object
@@ -121,9 +105,6 @@ components:
 
     SellerNotInPlatformWallet:
       x-problem:
-        slug: seller-not-in-platform-wallet
         status: 400
-        title: Seller Not In Platform Wallet
         description: "Seller does not belong to the platform payssage wallet."
-        error: ErrSellerNotInPlatformWallet
         detail: "that payment account isn't connected to Univents' Payssage wallet; connect it through Univents and try again"

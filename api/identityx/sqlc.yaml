@@ -16,6 +16,45 @@ overrides:
       - { db_type: "timestamptz", nullable: true, go_type: { import: "time", type: "Time", pointer: true } }
       - { db_type: "jsonb", nullable: false, go_type: { import: "encoding/json", type: "RawMessage" } }
       - { db_type: "jsonb", nullable: true, go_type: { import: "encoding/json", type: "RawMessage", pointer: true } }
+      - { column: "action_tokens.purpose", go_type: { import: "IdentityX/models", type: "ActionTokenPurpose" } }
+      - { column: "actor_external_identities.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
+      - { column: "actors.auth_method", go_type: { import: "IdentityX/models", type: "AuthMethod" } }
+      - { column: "actors.type", go_type: { import: "IdentityX/models", type: "ActorType" } }
+      - { column: "audit_log.action", go_type: { import: "IdentityX/models", type: "AuditAction" } }
+      - { column: "audit_log.actor_kind", go_type: { import: "IdentityX/models", type: "AuditActorKind" } }
+      - { column: "audit_log.outcome", go_type: { import: "IdentityX/models", type: "AuditOutcome" } }
+      - { column: "audit_log.target_type", go_type: { import: "IdentityX/models", type: "AuditTargetType" } }
+      - { column: "bans.kind", go_type: { import: "IdentityX/models", type: "BanKind" } }
+      - { column: "blacklist_entries.type", go_type: { import: "IdentityX/models", type: "BlacklistEntryType" } }
+      - { column: "crypto_keys.status", go_type: { import: "IdentityX/models", type: "CryptoKeyStatus" } }
+      - { column: "crypto_keys.type", go_type: { import: "IdentityX/models", type: "CryptoKeyType" } }
+      - { column: "email_templates.kind", go_type: { import: "IdentityX/models", type: "EmailTemplateKind" } }
+      - { column: "invitations.role", go_type: { import: "IdentityX/models", type: "InvitationRole" } }
+      - { column: "invitations.status", go_type: { import: "IdentityX/models", type: "InvitationStatus" } }
+      - { column: "invitations.target_kind", go_type: { import: "IdentityX/models", type: "InvitationTargetKind" } }
+      - { column: "legal_acceptances.source", go_type: { import: "IdentityX/models", type: "LegalAcceptanceSource" } }
+      - { column: "legal_acceptances.language", go_type: { import: "IdentityX/models", type: "LegalLanguage" } }
+      - { column: "legal_document_drafts.change", go_type: { import: "IdentityX/models", type: "LegalChange" } }
+      - { column: "legal_document_drafts.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
+      - { column: "legal_document_translations.language", go_type: { import: "IdentityX/models", type: "LegalLanguage" } }
+      - { column: "legal_documents.change", go_type: { import: "IdentityX/models", type: "LegalChange" } }
+      - { column: "legal_documents.kind", go_type: { import: "IdentityX/models", type: "LegalDocumentKind" } }
+      - { column: "legal_notices.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }
+      - { column: "legal_notice_recipients.purpose", go_type: { import: "IdentityX/models", type: "LegalNoticePurpose" } }
+      - { column: "listed_projects.verified_domain", go_type: { type: "string", pointer: true } }
+      - { column: "notifications.category", go_type: { import: "IdentityX/models", type: "NotificationCategory" } }
+      - { column: "oauth_login_states.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
+      - { column: "org_members.role", go_type: { import: "IdentityX/models", type: "OrganizationRole" } }
+      - { column: "ownership_transfers.status", go_type: { import: "IdentityX/models", type: "TransferStatus" } }
+      - { column: "platform_roles.role", go_type: { import: "IdentityX/models", type: "PlatformRole" } }
+      - { column: "project_legal_identities.tax_id_type", go_type: { import: "IdentityX/internal/taxid", type: "Type" } }
+      - { column: "project_members.role", go_type: { import: "IdentityX/models", type: "ProjectRole" } }
+      - { column: "project_oauth_providers.provider", go_type: { import: "IdentityX/models", type: "OAuthProvider" } }
+      - { column: "project_profile_schemas.scope", go_type: { import: "IdentityX/models", type: "ProfileSchemaScope" } }
+      - { column: "project_reports.reason", go_type: { import: "IdentityX/models", type: "ReportReason" } }
+      - { column: "project_reports.status", go_type: { import: "IdentityX/models", type: "ReportStatus" } }
+      - { column: "project_verifications.grace_reason", go_type: { import: "IdentityX/models", type: "GraceReason", pointer: true } }
+      - { column: "profiles.visibility", go_type: { import: "IdentityX/models", type: "ProfileVisibility" } }
 
 sql:
   - engine: "postgresql"
@@ -27,4 +66,14 @@ sql:
         sql_package: "pgx/v5"
         emit_json_tags: true
         emit_pointers_for_null_types: true
+        emit_exported_queries: true # startup sends several in one batch
         out: "internal/sqlc"
+    # DB: the same queries with named errors and models, joining the context's
+    # transaction (ts help queries).
+    codegen:
+      - { plugin: "ts-db", out: "internal/sqlc" }
+
+plugins:
+  - name: "ts-db"
+    process: { cmd: "ts" }
+    env: ["PATH"]

@@ -23,8 +23,6 @@ import (
 	"resty.dev/v3"
 )
 
-// ErrNotPublic is the error for a URL or address that isn't on the public
-// internet.
 var ErrNotPublic = errors.New("address is not public")
 
 // blocked are the ranges that aren't publicly routable beyond what netip's
@@ -107,7 +105,6 @@ func (t Trusted) trustsIP(ip netip.Addr) bool {
 	return false
 }
 
-// allows reports whether the client may connect to ip.
 func (t Trusted) allows(ip netip.Addr) bool { return IsPublic(ip) || t.trustsIP(ip) }
 
 // CheckURL screens a tenant URL before it is saved: it must be https, and

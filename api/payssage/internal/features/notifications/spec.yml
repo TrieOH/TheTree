@@ -1,0 +1,61 @@
+# The notifications feature's operations, and the components and problems only
+# they use. api-spec.yml imports the paths; `ts gen` bundles everything into
+# api-spec.gen.yml.
+paths:
+  /me/notifications:
+    get:
+      tags: [notifications]
+      operationId: listMyNotifications
+      summary: List your notifications
+      description: |
+        Lists what you should know about your wallets, the newest first.
+        The same is sent by email. Who hears about a wallet is in its
+        settings.
+      parameters:
+        - name: unread
+          in: query
+          required: false
+          description: Only the ones not read yet.
+          schema:
+            type: boolean
+        - $ref: '../../../api-spec.yml#/components/parameters/Cursor'
+        - $ref: '../../../api-spec.yml#/components/parameters/Limit'
+      x-problems: [not-found]
+      responses:
+        '200':
+          description: Your notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+
+  /me/notifications/read:
+    post:
+      tags: [notifications]
+      operationId: readAllNotifications
+      summary: Mark all your notifications as read
+      x-problems: []
+      responses:
+        '204':
+          description: Marked as read
+
+  /me/notifications/{notification_id}/read:
+    post:
+      tags: [notifications]
+      operationId: readNotification
+      summary: Mark a notification as read
+      parameters:
+        - name: notification_id
+          in: path
+          required: true
+          schema:
+            $ref: '../../../api-spec.yml#/components/schemas/UUID'
+      x-problems: [not-found]
+      responses:
+        '204':
+          description: Marked as read
+
+components:
+  schemas:
+    Notification: { x-go-type: models.Notification }
+    NotificationList: { x-go-type: models.NotificationList }

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { buildModel, type ApiOperation } from "../../mdx/api-plugin";
 
-const SERVICES = ["identityx", "payssage", "univents", "informd"] as const;
+const SERVICES = ["identityx", "payssage", "univents", "informd", "wspr"] as const;
 const load = (svc: string) =>
   parse(readFileSync(new URL(`../../../../api/${svc}/api-spec.gen.yml`, import.meta.url), "utf8"));
 const operations = (svc: string): ApiOperation[] => buildModel(load(svc)).tags.flatMap((tag) => tag.operations);

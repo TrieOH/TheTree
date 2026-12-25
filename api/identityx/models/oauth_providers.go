@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -8,11 +10,15 @@ import (
 // CreateOAuthProviderInput is the payload for configuring a provider for a
 // project. The secret is encrypted before it touches the database.
 type CreateOAuthProviderInput struct {
-	ProjectID    uuid.UUID     `json:"-"`
-	Provider     OAuthProvider `json:"provider"      validate:"required,oneof=google github"`
-	ClientID     string        `json:"client_id"     validate:"required,min=1"`
-	ClientSecret string        `json:"client_secret" validate:"required,min=1"`
-	CallbackURL  string        `json:"callback_url"  validate:"required,url"`
+	ProjectID uuid.UUID     `json:"-"`
+	Provider  OAuthProvider `json:"provider"`
+	// @ The provider-side client ID.
+	ClientID string `json:"client_id" validate:"required"`
+	// @ The provider-side client secret. Encrypted at rest.
+	ClientSecret string `json:"client_secret" validate:"required"`
+	// @ The provider redirect URI this project registered in the
+	// @ provider console. Called back after consent.
+	CallbackURL values.URL `json:"callback_url" validate:"required"`
 }
 
 // UpdateOAuthProviderInput is the partial payload for editing a provider.
@@ -20,9 +26,12 @@ type CreateOAuthProviderInput struct {
 // untouched.
 type UpdateOAuthProviderInput struct {
 	OAuthProviderID uuid.UUID `json:"-"`
-	ClientID        *string   `json:"client_id"     validate:"omitempty,min=1"`
-	ClientSecret    *string   `json:"client_secret" validate:"omitempty,min=1"`
-	CallbackURL     *string   `json:"callback_url"  validate:"omitempty,url"`
+	// @ The provider-side client ID. Omitted keeps the stored value.
+	ClientID *string `json:"client_id" validate:"omitempty,min=1"`
+	// @ The provider-side client secret. Omitted keeps the stored value.
+	ClientSecret *string `json:"client_secret" validate:"omitempty,min=1"`
+	// @ The provider redirect URI. Omitted keeps the stored value.
+	CallbackURL *values.URL `json:"callback_url"`
 }
 
 // OAuthLoginState is one connect attempt: the opaque state token handed to
@@ -33,9 +42,6 @@ type OAuthLoginState struct {
 	State     string        `json:"-"`
 	Provider  OAuthProvider `json:"provider"`
 	ProjectID *uuid.UUID    `json:"project_id"`
-	// TosVersion is the project's ToS version when the flow started; nil
-	// when there were no terms.
-	TosVersion *int `json:"tos_version"`
 	// LinkActorID is the signed-in actor a link flow binds the provider
 	// account to; nil for a sign-in. The login callback refuses a link
 	// state and the link callback refuses a sign-in state.
@@ -46,13 +52,16 @@ type OAuthLoginState struct {
 
 // LinkedIdentity is one OAuth provider linked to the caller's account, as
 // GET /auth/identities lists it. Provider tokens are never exposed.
+// @ An OAuth provider linked to the caller's account.
 type LinkedIdentity struct {
-	Provider  OAuthProvider `json:"provider"`
-	CreatedAt time.Time     `json:"created_at"`
+	Provider OAuthProvider `json:"provider"`
+	// @ When the provider was linked.
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // OAuthProviderDiscoveryItem is one provider a scope accepts logins with,
-// as GET /oauth/providers lists them.
+// as GET /auth/oauth-providers lists them.
 type OAuthProviderDiscoveryItem struct {
+	// @ A provider the scope currently accepts logins with.
 	Provider OAuthProvider `json:"provider"`
 }

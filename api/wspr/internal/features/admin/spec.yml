@@ -54,35 +54,12 @@ paths:
 
 components:
   schemas:
-    LoginInput:
-      x-go-type: models.LoginInput
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [email, password]
-      properties:
-        email: {type: string}
-        password: {type: string, format: password}
-    Session:
-      x-go-type: models.Session
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [token, expires_at]
-      properties:
-        token: {type: string}
-        expires_at: {type: string, format: date-time}
-    Me:
-      x-go-type: models.Me
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [handle]
-      properties:
-        handle: {type: string, example: sophia}
+    LoginInput: { x-go-type: models.LoginInput }
+    Session: { x-go-type: models.Session }
+    Me: { x-go-type: models.Me }
 
     InvalidCredentials:
       x-problem:
-        slug: invalid-credentials
         status: 401
-        title: Invalid Credentials
         description: The email or the password is wrong.
-        error: ErrInvalidCredentials
         detail: "wrong email or password"

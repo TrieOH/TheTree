@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -11,6 +13,15 @@ const (
 	InvitationTargetKindOrganization InvitationTargetKind = "organization"
 	InvitationTargetKindProject      InvitationTargetKind = "project"
 )
+
+// NotificationKind is the kind of the notification that offers an invitation to
+// a target of kind k.
+func (k InvitationTargetKind) NotificationKind() string {
+	if k == InvitationTargetKindProject {
+		return "project_invitation"
+	}
+	return "org_invitation"
+}
 
 type InvitationRole string
 
@@ -30,12 +41,13 @@ const (
 	InvitationStatusRevoked  InvitationStatus = "revoked"
 )
 
+// @ A membership invitation for an organization or project.
 type Invitation struct {
 	ID             uuid.UUID            `json:"id"`
 	TargetKind     InvitationTargetKind `json:"target_kind"`
 	OrganizationID *uuid.UUID           `json:"organization_id"`
 	ProjectID      *uuid.UUID           `json:"project_id"`
-	Email          string               `json:"email"`
+	Email          string               `json:"email"           validate:"email"`
 	Role           InvitationRole       `json:"role"`
 	InvitedBy      uuid.UUID            `json:"invited_by"`
 	Status         InvitationStatus     `json:"status"`
@@ -46,6 +58,7 @@ type Invitation struct {
 	AcceptedBy     *uuid.UUID           `json:"accepted_by"`
 }
 
+// @ Safe public preview of a pending invitation.
 type InvitationPreview struct {
 	ID            uuid.UUID            `json:"id"`
 	TargetKind    InvitationTargetKind `json:"target_kind"`
@@ -77,10 +90,11 @@ type ExpiredInvitation struct {
 	TargetKind InvitationTargetKind
 }
 
+// @ Request body for creating an organization invitation.
 type CreateOrganizationInvitationInput struct {
-	OrganizationID uuid.UUID
-	Email          string
-	Role           InvitationRole
+	OrganizationID uuid.UUID      `json:"-"`
+	Email          values.Email   `json:"email" validate:"required"`
+	Role           InvitationRole `json:"role"  validate:"required,oneof=member admin owner"`
 }
 
 type ListOrganizationInvitationsInput struct {
@@ -98,10 +112,11 @@ type ResendOrganizationInvitationInput struct {
 	InvitationID   uuid.UUID
 }
 
+// @ Request body for creating a project invitation.
 type CreateProjectInvitationInput struct {
-	ProjectID uuid.UUID
-	Email     string
-	Role      InvitationRole
+	ProjectID uuid.UUID      `json:"-"`
+	Email     values.Email   `json:"email" validate:"required"`
+	Role      InvitationRole `json:"role"  validate:"required,oneof=member admin owner"`
 }
 
 type ListProjectInvitationsInput struct {
@@ -119,6 +134,7 @@ type ResendProjectInvitationInput struct {
 	InvitationID uuid.UUID
 }
 
+// @ Request body for accepting an invitation by raw token.
 type AcceptInvitationByTokenInput struct {
-	Token string
+	Token string `json:"token" validate:"required"`
 }

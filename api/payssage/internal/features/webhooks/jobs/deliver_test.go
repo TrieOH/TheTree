@@ -17,14 +17,14 @@ func TestBuildEnvelope(t *testing.T) {
 	event := &models.WebhookEvent{
 		ID:         uuid.New(),
 		WalletID:   walletID,
-		IntentID:   intentID,
+		IntentID:   &intentID,
 		Provider:   "mercado_pago",
 		ExternalID: "1234567890",
 		EventType:  "payment.succeeded",
 		Payload:    json.RawMessage(`{"id":1234567890,"status":"approved"}`),
 	}
 
-	envelope, err := buildEnvelope(event)
+	envelope, err := buildEnvelope(event, &models.Intent{})
 	if err != nil {
 		t.Fatalf("buildEnvelope: %v", err)
 	}
@@ -72,18 +72,18 @@ func TestBuildEnvelope(t *testing.T) {
 // get POSTed.
 func TestEnvelopeSignatureCoversEnvelopeBytes(t *testing.T) {
 	secret := "test-secret"
-	statusDetail := "high_risk"
+	statusDetail := new("high_risk")
 	event := &models.WebhookEvent{
-		IntentID:     uuid.New(),
+		IntentID:     new(uuid.New()),
 		WalletID:     uuid.New(),
 		Provider:     "mercado_pago",
 		ExternalID:   "42",
 		EventType:    "payment.rejected",
-		StatusDetail: &statusDetail,
+		StatusDetail: statusDetail,
 		Payload:      json.RawMessage(`{"id":42}`),
 	}
 
-	envelope, err := buildEnvelope(event)
+	envelope, err := buildEnvelope(event, &models.Intent{})
 	if err != nil {
 		t.Fatalf("buildEnvelope: %v", err)
 	}

@@ -3,27 +3,45 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
+	"payssage/internal/apps"
+	"payssage/internal/audit"
 	"payssage/internal/authz"
 	"payssage/internal/config"
+	"payssage/internal/events"
+	"payssage/internal/fakes/mercadopago"
+	fakestripe "payssage/internal/fakes/stripe"
+	"payssage/internal/features/accounts"
+	"payssage/internal/features/audit_log"
 	"payssage/internal/features/collectors"
+	"payssage/internal/features/deletion"
+	"payssage/internal/features/groups"
 	"payssage/internal/features/intents"
+	"payssage/internal/features/notifications"
 	"payssage/internal/features/oauth"
 	"payssage/internal/features/orgs"
+	"payssage/internal/features/reports"
+	"payssage/internal/features/sandbox"
 	"payssage/internal/features/sellers"
+	"payssage/internal/features/transfers"
+	"payssage/internal/features/wallet_keys"
 	"payssage/internal/features/wallets"
 	"payssage/internal/features/webhook_deliveries"
 	"payssage/internal/features/webhook_endpoints"
 	"payssage/internal/features/webhook_events"
 	"payssage/internal/features/webhooks"
+	webhookjobs "payssage/internal/features/webhooks/jobs"
 	"payssage/internal/jobs"
 	"payssage/internal/netguard"
+	"payssage/internal/notify"
 	"payssage/internal/openapi"
-	"payssage/internal/providers"
 	"payssage/internal/providers/mercado_pago_provider"
+	"payssage/internal/providers/stripe"
+	"payssage/internal/seal"
 	"payssage/internal/sqlc"
-	"payssage/ports"
+	"payssage/models"
 
 	"github.com/TrieOH/ts/kit/backend"
 	"github.com/TrieOH/ts/kit/httpserver"
@@ -36,91 +54,141 @@ import (
 // webhook deliveries.
 const httpTimeout = 15 * time.Second
 
-// Build wires Payssage on the kit (ADR-0014): the repos, the provider
-// registry, the webhook jobs, each feature's operations (ADR-0015), and the
-// strict server.
+// Build wires Payssage onto the kit (ADR-0014, ADR-0015).
 func Build(cfg config.Config) backend.BuildFunc {
 	return func(_ context.Context, d *backend.Deps, r chi.Router) error {
-		httpClient := resty.New().SetTimeout(httpTimeout)
-		trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
-		if err != nil {
-			return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
-		}
+		return mount(cfg, d, r, d.Chains)
+	}
+}
 
-		q := sqlc.New(d.DB)
-		orgsRepo := orgs.NewRepo(q)
-		walletsRepo := wallets.NewRepo(q)
-		oauthRepo := oauth.NewRepo(q)
-		collectorsRepo := collectors.NewRepo(q)
-		sellersRepo := sellers.NewRepo(q)
-		intentsRepo := intents.NewRepo(q)
-		endpointsRepo := webhook_endpoints.NewRepo(q)
-		deliveriesRepo := webhook_deliveries.NewRepo(q)
-		eventsRepo := webhook_events.NewRepo(q)
-		az := authz.New(orgsRepo, walletsRepo)
+type chains = map[string][]func(http.Handler) http.Handler
 
-		mp := mercado_pago_provider.NewProvider(cfg.MercadoPagoConfig, intentsRepo, collectorsRepo, sellersRepo, walletsRepo, httpClient)
-		// MercadoPago is the only provider and serves all three roles.
-		registry := providers.PaymentProviders{
-			OAuth:    map[providers.AvailableProviders]ports.OAuthProvider{providers.MercadoPagoProvider: mp},
-			Payments: map[providers.AvailableProviders]ports.PaymentAbstractionLayer{providers.MercadoPagoProvider: mp},
-			Webhooks: map[providers.AvailableProviders]ports.WebhookProvider{providers.MercadoPagoProvider: mp},
-		}
+// mount serves every route on r. Tests pass their own resolve, so they serve
+// the same routes.
+func mount(cfg config.Config, d *backend.Deps, r chi.Router, resolve func(httpserver.Primitives) (chains, error)) error {
+	err := cfg.ResolveProviders()
+	if err != nil {
+		return err
+	}
+	db := sqlc.NewDB(d.DB)
+	if cfg.TestMode {
+		r.Mount(config.FakeMercadoPagoPath, http.StripPrefix(config.FakeMercadoPagoPath,
+			mercadopago.New(fakeApp(cfg, cfg.MercadoPagoConfig, "/webhooks/mercadopago"))))
+		r.Mount(config.FakeStripePath, http.StripPrefix(config.FakeStripePath, fakestripe.New(cfg.APIURL+config.FakeStripePath)))
+	}
+	sandboxStore := &sandbox.Store{DB: db}
+	sandboxMP := cfg.SandboxMercadoPago()
+	r.Mount(config.SandboxMercadoPagoPath, http.StripPrefix(config.SandboxMercadoPagoPath,
+		mercadopago.NewOnline(fakeApp(cfg, sandboxMP, "/webhooks/mercadopago/sandbox"), sandboxStore)))
+	vault, err := seal.NewVault(cfg.EncryptionKey)
+	if err != nil {
+		return err
+	}
+	httpClient := resty.New().SetTimeout(httpTimeout)
+	trusted, err := netguard.ParseTrusted(cfg.WebhookTrustedHosts)
+	if err != nil {
+		return fmt.Errorf("WEBHOOK_TRUSTED_HOSTS: %w", err)
+	}
 
-		d.Jobs.Serve(jobs.Registry(jobs.Deps{
-			Deliveries: deliveriesRepo,
-			Events:     eventsRepo,
-			Endpoints:  endpointsRepo,
-			// Tenant URLs get their own client that only reaches public IPs.
-			HTTPClient: trusted.NewClient(httpTimeout),
-			Enqueuer:   d.Jobs,
-		}), jobs.Periodic()...)
+	az := authz.New(db)
+	auditLog := audit.New(db, d.Jobs)
 
-		srv := newServer(
-			collectors.NewHandlers(collectors.New(collectors.Deps{
-				Collectors: collectorsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			intents.NewHandlers(intents.New(intents.Deps{
-				Intents: intentsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Collectors: collectorsRepo,
-				Sellers: sellersRepo, Authz: az, Registry: registry, TestMode: cfg.TestMode,
-			})),
-			oauth.NewHandlers(oauth.New(oauth.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, OAuth: oauthRepo, Collectors: collectorsRepo,
-				Sellers: sellersRepo, Authz: az, Registry: registry,
-			})),
-			orgs.NewHandlers(orgs.New(orgs.Deps{
-				Orgs: orgsRepo, IDX: d.IDX.Client, Authz: az, Tx: d.Tx,
-			})),
-			sellers.NewHandlers(sellers.New(sellers.Deps{
-				Sellers: sellersRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			wallets.NewHandlers(wallets.New(wallets.Deps{
-				Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{
-				Deliveries: deliveriesRepo, Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
-				Endpoints: endpointsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-				Trusted: trusted,
-			})),
-			webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{
-				Events: eventsRepo, Wallets: walletsRepo, Orgs: orgsRepo, Authz: az,
-			})),
-			webhooks.NewHandlers(webhooks.New(webhooks.Deps{
-				Jobs: d.Jobs, Events: eventsRepo, Endpoints: endpointsRepo, Deliveries: deliveriesRepo,
-				Authz: az, Registry: registry, Tx: d.Tx,
-			})),
-		)
+	mpLive := mercado_pago_provider.Settings{APIURL: cfg.MpAPIURL, AuthURL: cfg.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
+	mpFake := mercado_pago_provider.Settings{APIURL: sandboxMP.MpAPIURL, AuthURL: sandboxMP.MpAuthURL, RedirectURL: cfg.MpRedirectURI}
+	stripeSettings := stripe.Settings{
+		APIURL: cfg.StripeAPIURL, ConnectURL: cfg.StripeConnectURL, ReturnURL: cfg.APIURL + "/providers/stripe/return", AnyKey: cfg.TestMode,
+	}
+	providerApps := &apps.Apps{
+		DB: db, Vault: vault,
+		Platform: mercadoPagoApp(cfg.MercadoPagoConfig, false),
+		Sandbox:  mercadoPagoApp(sandboxMP, true),
+		Providers: map[string]func(models.ProviderApp) apps.Provider{
+			apps.MercadoPago: func(app models.ProviderApp) apps.Provider {
+				settings := mpLive
+				if app.Sandbox {
+					settings = mpFake
+				}
+				return mercado_pago_provider.NewProvider(settings, app, db, httpClient, vault)
+			},
+			apps.Stripe: func(app models.ProviderApp) apps.Provider {
+				return stripe.NewProvider(stripeSettings, app, db, httpClient)
+			},
+		},
+	}
 
-		chains, err := d.Chains(d.IDX.Auth)
-		if err != nil {
-			return err
-		}
-		// The raw-request capture runs before the strict server decodes the
-		// body, so the provider webhook receive verifies signatures against
-		// the exact bytes. Only paths under /webhooks/ are captured.
-		openapi.Mount(r, srv, chains, httpserver.CaptureRawBody("/webhooks/"))
-		return nil
+	emitter := &events.Emitter{DB: db, Jobs: d.Jobs}
+	payments := intents.New(intents.Deps{
+		DB: db, Apps: providerApps, Authz: az, Audit: auditLog, TestMode: cfg.TestMode, Events: emitter, Jobs: d.Jobs, Vault: vault,
+	})
+	connections := oauth.New(oauth.Deps{
+		DB: db, Authz: az, Audit: auditLog, Apps: providerApps, Vault: vault, Events: emitter, Payments: payments,
+	})
+	closing := accounts.New(accounts.Deps{
+		DB: db, IdentityX: &accounts.IdentityX{Config: cfg.IdentityX, HTTP: httpClient}, Audit: auditLog,
+	})
+	deletions := deletion.New(deletion.Deps{DB: db, Authz: az, Audit: auditLog, Jobs: d.Jobs, Sellers: connections})
+	sellerOps := sellers.New(sellers.Deps{DB: db, Apps: providerApps, Vault: vault, Authz: az, Audit: auditLog})
+	d.Jobs.Serve(jobs.Registry(jobs.Deps{
+		DB:       db,
+		Webhooks: webhookjobs.Deps{DB: db, HTTPClient: trusted.NewClient(httpTimeout), Jobs: d.Jobs},
+		Payments: payments,
+		Sandbox:  sandboxStore,
+		Notifier: notify.New(notify.Deps{DB: db, IDX: d.IDX.Client, Email: d.Email, Jobs: d.Jobs, AppURL: cfg.AppURL}),
+		Audit:    auditLog,
+		Deletion: deletions,
+		Accounts: closing,
+		Sellers:  sellerOps,
+	}), jobs.Periodic()...)
+
+	keys := wallet_keys.New(wallet_keys.Deps{DB: db, Authz: az, Audit: auditLog, Secret: []byte(cfg.EncryptionKey)})
+	srv := newServer(
+		accounts.NewHandlers(closing),
+		audit_log.NewHandlers(audit_log.New(audit_log.Deps{DB: db, Authz: az})),
+		collectors.NewHandlers(collectors.New(collectors.Deps{
+			DB: db, Authz: az, Apps: providerApps, Vault: vault, Audit: auditLog,
+			APIURL: cfg.APIURL, RedirectURLs: map[string]string{apps.MercadoPago: cfg.MpRedirectURI},
+		})),
+		deletion.NewHandlers(deletions),
+		groups.NewHandlers(groups.New(groups.Deps{DB: db, Authz: az})),
+		intents.NewHandlers(payments),
+		notifications.NewHandlers(notifications.New(notifications.Deps{DB: db})),
+		oauth.NewHandlers(connections),
+		orgs.NewHandlers(orgs.New(orgs.Deps{DB: db, IDX: d.IDX.Client, Authz: az, Audit: auditLog, Jobs: d.Jobs})),
+		reports.NewHandlers(reports.New(reports.Deps{DB: db, Authz: az})),
+		sellers.NewHandlers(sellerOps),
+		transfers.NewHandlers(transfers.New(transfers.Deps{DB: db, Authz: az, Jobs: d.Jobs, Audit: auditLog})),
+		wallet_keys.NewHandlers(keys),
+		wallets.NewHandlers(wallets.New(wallets.Deps{DB: db, Apps: providerApps, Authz: az, Audit: auditLog, Accounts: closing})),
+		webhook_deliveries.NewHandlers(webhook_deliveries.New(webhook_deliveries.Deps{DB: db, Authz: az, Events: emitter, Audit: auditLog})),
+		webhook_endpoints.NewHandlers(webhook_endpoints.New(webhook_endpoints.Deps{
+			DB: db, Authz: az, Trusted: trusted, Events: emitter, Audit: auditLog,
+		})),
+		webhook_events.NewHandlers(webhook_events.New(webhook_events.Deps{DB: db, Authz: az})),
+		webhooks.NewHandlers(webhooks.New(webhooks.Deps{Payments: payments, Sellers: connections, Apps: providerApps})),
+	)
+
+	r.Get("/providers/{provider}/return", connections.Return)
+	auth, err := resolve(primitives(d.IDX.Auth, keys))
+	if err != nil {
+		return err
+	}
+	// Capture raw body before strict-server decoding so webhook handlers see
+	// the exact bytes for signature verification.
+	openapi.Mount(r, srv, auth, httpserver.CaptureRawBody("/webhooks/"))
+	return nil
+}
+
+// fakeApp is the app a fake MercadoPago serves, for the provider that uses c.
+func fakeApp(cfg config.Config, c config.MercadoPagoConfig, webhooks string) mercadopago.App {
+	return mercadopago.App{
+		ClientID: c.MpClientID, ClientSecret: c.MpClientSecret, RedirectURI: c.MpRedirectURI, PublicURL: c.MpAuthURL,
+		WebhookURL: cfg.LocalURL() + webhooks, WebhookSecret: c.MpWebhookSecret,
+	}
+}
+
+func mercadoPagoApp(c config.MercadoPagoConfig, sandbox bool) models.ProviderApp {
+	return models.ProviderApp{
+		Sandbox: sandbox, Provider: apps.MercadoPago, ClientID: c.MpClientID,
+		ClientSecret: c.MpClientSecret, WebhookSecret: c.MpWebhookSecret,
 	}
 }

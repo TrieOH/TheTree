@@ -10,12 +10,12 @@ On Cloudflare, every request to `api.identityx.trieoh.com` reaches the `identity
 
 | Setting | Value | Where |
 | --- | --- | --- |
-| Size | `lite`, 256 MiB, with `GOMEMLIMIT=200MiB` | `cloudflare/wrangler.jsonc` |
-| Instances | 1 | `max_instances`, and `INSTANCES` in `index.ts` |
-| Region | South America (`SAM`) | `constraints.regions` |
+| Size | `lite`, 256 MiB, with `GOMEMLIMIT=200MiB` and `GOGC=400` | `cloudflare/wrangler.jsonc` |
+| Instances | 1 running, plus a free slot for releases | `DO_NAME` in `index.ts`, and `max_instances` |
+| Region | Eastern North America (`ENAM`) | `constraints.regions` |
 | Sleeps after | 2 minutes without requests | `sleepAfter` |
 
-IdentityX keeps no state in memory that another instance would need. To run more instances, raise `max_instances` and `INSTANCES` together.
+Every request goes to one container, so only one runs. During a release the new container starts in the free slot while the old one keeps answering. Then the old one stops, and the Worker holds the requests that arrive meanwhile, usually for a few seconds and at most 30, and sends them to the new one. A free slot costs nothing.
 
 ## What the Worker answers by itself
 
@@ -65,8 +65,8 @@ The tags are named in `internal/cachetags`. The Go side sets `Cache-Tag` and `Ca
 To add a cached read:
 
 1. Mark the route `x-cache: shared` in its `spec.yml`.
-2. In the handler, call `httpcache.Tag` with what the answer holds.
-3. In every write that changes it, call `httpcache.Purge` with the same tags.
+2. Next to it, name what the answer holds in `x-cache-tags`.
+3. Name the same tags in the `x-cache-purge` of every write that changes it. When a write can't tell from its request or its answer which tags those are, its operation calls `httpcache.Purge`.
 
 Only a `200` is cached. A route without `x-cache: shared` is never cached.
 

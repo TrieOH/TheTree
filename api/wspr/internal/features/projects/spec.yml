@@ -96,60 +96,20 @@ paths:
 
 components:
   schemas:
-    Project:
-      x-go-type: models.Project
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [id, owner, slug, created_at]
-      properties:
-        id: {type: string, format: uuid}
-        owner: {type: string, description: The owner's handle., example: sophia}
-        slug: {type: string, example: informd}
-        created_at: {type: string, format: date-time}
-    CreateProjectInput:
-      x-go-type: models.CreateProjectInput
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [slug]
-      properties:
-        slug: {type: string, example: informd}
-    Environment:
-      x-go-type: models.Environment
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [id, slug, version, role, created_at]
-      properties:
-        id: {type: string, format: uuid}
-        slug: {type: string, example: prod}
-        version: {type: integer, format: int64, description: Goes up on every write to the environment.}
-        role:
-          type: string
-          enum: [read, write, manage]
-          description: What the caller may do in it. Each role includes the ones before it.
-        created_at: {type: string, format: date-time}
-    CreateEnvironmentInput:
-      x-go-type: models.CreateEnvironmentInput
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [slug]
-      properties:
-        slug: {type: string, example: prod}
+    Project: { x-go-type: models.Project }
+    CreateProjectInput: { x-go-type: models.CreateProjectInput }
+    Environment: { x-go-type: models.Environment }
+    CreateEnvironmentInput: { x-go-type: models.CreateEnvironmentInput }
 
     ProjectExists:
       x-problem:
-        slug: project-exists
         status: 409
-        title: Project Exists
         description: The owner already has a project with this slug.
-        error: ErrProjectExists
         detail: "you already have a project with this slug"
         constraints: [projects_owner_id_slug_key]
     EnvironmentExists:
       x-problem:
-        slug: environment-exists
         status: 409
-        title: Environment Exists
         description: The project already has an environment with this slug.
-        error: ErrEnvironmentExists
         detail: "this project already has an environment with this slug"
         constraints: [environments_project_id_slug_key]

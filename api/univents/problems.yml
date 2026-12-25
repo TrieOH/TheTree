@@ -5,11 +5,8 @@ components:
   schemas:
     InvalidDesignData:
       x-problem:
-        slug: invalid-design-data
         status: 400
-        title: Invalid Design Data
         description: "Invalid design_data."
-        error: ErrInvalidDesignData
         detail: "design_data couldn't be read; send it as the JSON object the template editor produces"
 
     # not found
@@ -17,110 +14,74 @@ components:
     # constraints
     EditionOverlap:
       x-problem:
-        slug: edition-overlap
         status: 409
-        title: Edition Overlap
         description: "This edition's dates overlap with another edition of the same event."
-        error: ErrEditionOverlap
         constraints: [excl_editions_no_overlap]
         detail: "this edition's dates overlap another edition of the same event; pick dates that don't overlap"
     TicketHeld:
       x-problem:
-        slug: ticket-held
         status: 409
-        title: Ticket Held
         description: "This person already has a ticket for this edition."
-        error: ErrTicketHeld
         constraints: [uniq_registrations_active_per_edition_attendee, uniq_registrations_active_email_per_edition]
         detail: "this person already holds a ticket for this edition, and each person holds one"
     ProductCodeTaken:
       x-problem:
-        slug: product-code-taken
         status: 409
-        title: Product Code Taken
         description: "A product with this vendor code already exists in this edition."
-        error: ErrProductCodeTaken
         constraints: [uniq_products_edition_vendor_code]
         detail: "another product in this edition already uses this vendor code; choose a different code"
     VariantCodeTaken:
       x-problem:
-        slug: variant-code-taken
         status: 409
-        title: Variant Code Taken
         description: "A product variant with this vendor code already exists in this edition."
-        error: ErrVariantCodeTaken
         constraints: [uniq_product_variants_edition_vendor_code]
         detail: "another product variant in this edition already uses this vendor code; choose a different code"
     OccurrenceRegistrationTaken:
       x-problem:
-        slug: occurrence-registration-taken
         status: 409
-        title: Occurrence Registration Taken
         description: "This person is already registered for this activity occurrence."
-        error: ErrOccurrenceRegistrationTaken
         constraints: [uniq_program_participations_active_per_occurrence_attendee]
         detail: "this person is already registered for this session of the activity"
     IdempotencyKeyUsed:
       x-problem:
-        slug: idempotency-key-used
         status: 409
-        title: Idempotency Key Used
         description: "This idempotency key has already been used."
-        error: ErrIdempotencyKeyUsed
         constraints: [uniq_signature_requests_idempotency_key]
         detail: "a signature request with this idempotency key already exists; reuse it, or send a new key for a new request"
     BadgeEmitted:
       x-problem:
-        slug: badge-emitted
         status: 409
-        title: Badge Emitted
         description: "This person already has a badge for this edition and origin."
-        error: ErrBadgeEmitted
         constraints: [uniq_badge_emissions_edition_user_origin]
         detail: "this person already has this badge for this edition; badges are updated in place, not emitted twice"
     BadgeTemplateScopeTaken:
       x-problem:
-        slug: badge-template-scope-taken
         status: 409
-        title: Badge Template Scope Taken
         description: "This edition already has a template for this scope (default, ticket type, or staff)."
-        error: ErrBadgeTemplateScopeTaken
         constraints: [idx_one_badge_template_per_scope]
         detail: "this edition already has a badge template for this scope (the default, this ticket type, or staff); edit that template instead"
     PendingPurchaseExists:
       x-problem:
-        slug: pending-purchase-exists
         status: 409
-        title: Pending Purchase Exists
         description: "This person already has a pending purchase for this edition."
-        error: ErrPendingPurchaseExists
         constraints: [uniq_purchases_pending_per_purchaser_edition]
         detail: "this person already has a pending purchase for this edition; pay for or cancel it before starting another"
     TicketUnitInPurchase:
       x-problem:
-        slug: ticket-unit-in-purchase
         status: 409
-        title: Ticket Unit In Purchase
         description: "This ticket is already in this purchase for this person."
-        error: ErrTicketUnitInPurchase
         constraints: [uniq_purchase_items_ticket_unit]
         detail: "this purchase already has this ticket for this person; each person gets one ticket"
     ProductLineInPurchase:
       x-problem:
-        slug: product-line-in-purchase
         status: 409
-        title: Product Line In Purchase
         description: "This product is already in this purchase."
-        error: ErrProductLineInPurchase
         constraints: [uniq_purchase_items_product_line]
         detail: "this purchase already has a line for this product; change that line's quantity instead"
     WSTokenIssued:
       x-problem:
-        slug: ws-token-issued
         status: 409
-        title: WS Token Issued
         description: "This webhook token has already been issued."
-        error: ErrWSTokenIssued
         constraints: [uniq_ws_tokens_token_hash]
         detail: "this live-updates token was already issued; request a new token"
 

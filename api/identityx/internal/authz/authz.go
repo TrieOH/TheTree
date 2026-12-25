@@ -2,27 +2,22 @@ package authz
 
 import (
 	"context"
-	"errors"
 	"uuid"
 
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-	"IdentityX/ports"
-
-	"github.com/TrieOH/ts/kit/database"
 
 	libauthz "github.com/TrieOH/ts/kit/authz"
 	"github.com/TrieOH/ts/kit/httpserver"
 )
 
 type Service struct {
-	orgs          ports.OrganizationRepo
-	projects      ports.ProjectRepo
-	platformRoles ports.PlatformRolesRepo
+	db *sqlc.DB
 }
 
-func New(orgs ports.OrganizationRepo, projects ports.ProjectRepo, platformRoles ports.PlatformRolesRepo) *Service {
-	return &Service{orgs: orgs, projects: projects, platformRoles: platformRoles}
+func New(db *sqlc.DB) *Service {
+	return &Service{db: db}
 }
 
 // callerID resolves the authenticated actor from the context identity the
@@ -42,8 +37,7 @@ func callerID(ctx context.Context) (uuid.UUID, error) {
 // requirePlatformClient is the "platform-only" scope checker: the caller
 // must be an authenticated platform-level client — human, service, or
 // machine with no project scoping. Project-scoped actors and unauthenticated
-// contexts are rejected. It is the scope half of the Access-check module,
-// enforced by the spec-derived chain, and directly testable as a predicate.
+// contexts are rejected.
 func (s *Service) requirePlatformClient(ctx context.Context) error {
 	ident, err := models.RequireIdentity(ctx)
 	if err != nil {
@@ -58,8 +52,8 @@ func (s *Service) requirePlatformClient(ctx context.Context) error {
 // ScopeCheckers returns the registered scope checkers, keyed by the x-scope
 // value the spec declares per operation. The resolver validates every
 // x-scope an operation declares against this registry and fails boot on a
-// miss. Adding a scope is one spec line plus one entry here — the generic
-// mechanism in lib/httpserver needs no further wiring.
+// miss. Adding a scope is one spec line plus one entry here — kit/httpserver
+// needs no further wiring.
 func (s *Service) ScopeCheckers() map[string]httpserver.ScopeChecker {
 	return map[string]httpserver.ScopeChecker{
 		"platform-only": s.requirePlatformClient,
@@ -83,28 +77,63 @@ func (s *Service) CheckProject(ctx context.Context, projectID uuid.UUID, minRole
 		return err
 	}
 
-	project, err := s.projects.GetByID(ctx, projectID)
+	project, err := s.db.GetProjectByID(ctx, projectID)
 	if err != nil {
 		return err
 	}
 
-	role, err := s.projects.GetRole(ctx, userID, projectID)
-	if err == nil {
-		return libauthz.AtLeast(role, minRole)
-	}
-	if !errors.Is(err, database.ErrNotFound) {
+	member, err := s.db.GetProjectMemberByID(ctx, sqlc.GetProjectMemberByIDParams{ActorID: userID, ProjectID: projectID})
+	if err != nil {
 		return err
 	}
-
-	if project.OrganizationID != nil {
-		orgRole, oerr := s.orgs.GetRole(ctx, userID, *project.OrganizationID)
-		if oerr != nil {
-			return libauthz.DenyIfNotFound(oerr)
-		}
-		return libauthz.AtLeast(models.ProjectRole(orgRole), minRole)
+	if member != nil {
+		return libauthz.AtLeast(member.Role, minRole)
 	}
+	if project.OrganizationID == nil {
+		return libauthz.ErrInsufficientRole
+	}
+	orgMember, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: *project.OrganizationID})
+	if err != nil {
+		return libauthz.DenyIfNotFound(err)
+	}
+	return libauthz.AtLeast(models.ProjectRole(orgMember.Role), minRole)
+}
 
-	return libauthz.DenyIfNotFound(err)
+// ProjectOwner is who owns the project: for an organization's project, the
+// organization's owner.
+func (s *Service) ProjectOwner(ctx context.Context, project *models.Project) (uuid.UUID, error) {
+	if project.OrganizationID == nil {
+		return project.OwnerID, nil
+	}
+	org, err := s.db.GetOrganizationByID(ctx, *project.OrganizationID)
+	if err != nil {
+		return uuid.Nil(), err
+	}
+	return org.OwnerID, nil
+}
+
+// CheckProjectOwner gates what only the project's owner decides, in person:
+// an API key is refused, the owner's own included.
+func (s *Service) CheckProjectOwner(ctx context.Context, projectID uuid.UUID) error {
+	ident, err := models.RequireIdentity(ctx)
+	if err != nil {
+		return err
+	}
+	if ident.Sub.Type != models.HumanActorType || ident.Cred.Type != models.TokenCredentialType {
+		return errs.ErrHumanOnly
+	}
+	project, err := s.db.GetProjectByID(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	owner, err := s.ProjectOwner(ctx, project)
+	if err != nil {
+		return err
+	}
+	if owner != ident.Sub.ID {
+		return libauthz.ErrInsufficientRole
+	}
+	return nil
 }
 
 // CheckOrg gates an organization-scoped operation; the caller is resolved
@@ -117,11 +146,11 @@ func (s *Service) CheckOrg(ctx context.Context, orgID uuid.UUID, minRole models.
 		return err
 	}
 
-	role, err := s.orgs.GetRole(ctx, userID, orgID)
+	member, err := s.db.GetOrganizationMember(ctx, sqlc.GetOrganizationMemberParams{ActorID: userID, OrganizationID: orgID})
 	if err != nil {
 		return err
 	}
-	return libauthz.AtLeast(role, minRole)
+	return libauthz.AtLeast(member.Role, minRole)
 }
 
 // CheckPlatform gates a platform-scoped operation: the caller (resolved
@@ -133,9 +162,12 @@ func (s *Service) CheckPlatform(ctx context.Context, minRole models.PlatformRole
 		return err
 	}
 
-	role, err := s.platformRoles.GetRole(ctx, userID)
+	role, err := s.db.GetPlatformRoleByActor(ctx, userID)
 	if err != nil {
-		return libauthz.DenyIfNotFound(err)
+		return err
 	}
-	return libauthz.AtLeast(role, minRole)
+	if role == nil {
+		return libauthz.ErrInsufficientRole
+	}
+	return libauthz.AtLeast(*role, minRole)
 }

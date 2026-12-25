@@ -198,48 +198,8 @@ components:
       x-go-type-import:
         path: uuid
 
-    FormStatus:
-      x-go-type: models.FormStatus
-      x-go-type-import:
-        path: Informd/models
-      type: string
-      enum: [draft, open, closed, archived]
-
-    Form:
-      x-go-type: models.Form
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: A form. Mirrors `models.Form`.
-      required: [id, owner_id, created_by, title, status, created_at, updated_at]
-      properties:
-        id:
-          $ref: '#/components/schemas/UUID'
-        namespace_id:
-          $ref: '#/components/schemas/NullableUUID'
-        owner_id:
-          $ref: '#/components/schemas/UUID'
-        created_by:
-          $ref: '#/components/schemas/UUID'
-        title:
-          type: string
-        status:
-          $ref: '#/components/schemas/FormStatus'
-        opened_at:
-          type: [ string, "null" ]
-          format: date-time
-        closed_at:
-          type: [ string, "null" ]
-          format: date-time
-        archived_at:
-          type: [ string, "null" ]
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
+    FormStatus: { x-go-type: models.FormStatus }
+    Form: { x-go-type: models.Form }
 
     CreateFormRequest:
       type: object
@@ -254,110 +214,9 @@ components:
           $ref: '#/components/schemas/NullableUUID'
           description: Namespace to create the form in. Omit for a form of your own.
 
-    Step:
-      x-go-type: models.Step
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: A section of a form. Mirrors `models.Step`.
-      required: [id, form_id, title, position_hint]
-      properties:
-        id:
-          $ref: '#/components/schemas/UUID'
-        form_id:
-          $ref: '#/components/schemas/UUID'
-        title:
-          type: string
-        description:
-          type: [ string, "null" ]
-        position_hint:
-          type: integer
-          minimum: 1
-          description: Ordering hint (1-based).
-
-    FieldType:
-      x-go-type: models.FieldType
-      x-go-type-import:
-        path: Informd/models
-      type: string
-      enum: [string, email, int, float, bool, date, time, datetime, select, file, phone, url]
-
-    Field:
-      x-go-type: models.Field
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: A question definition. Mirrors `models.Field`.
-      required: [id, step_id, key, title, position_hint, required, type, created_at, updated_at]
-      properties:
-        id:
-          $ref: '#/components/schemas/UUID'
-        step_id:
-          $ref: '#/components/schemas/UUID'
-        key:
-          type: string
-          description: Stable identifier for the field within the form.
-        title:
-          type: string
-        description:
-          type: [ string, "null" ]
-        position_hint:
-          type: integer
-          minimum: 1
-        required:
-          type: boolean
-        type:
-          $ref: '#/components/schemas/FieldType'
-        placeholder:
-          type: [ object, "null" ]
-          description: Placeholder value, when the field type supports it.
-        default_value:
-          type: [ object, "null" ]
-        config:
-          type: [ object, "null" ]
-          description: Type-specific configuration.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-
-    SelectBehaviour:
-      x-go-type: models.SelectBehaviour
-      x-go-type-import:
-        path: Informd/models
-      type: string
-      enum: [checkbox, radio, dropdown-checkbox, dropdown-radio]
-
-    SelectValueType:
-      x-go-type: models.SelectValueType
-      x-go-type-import:
-        path: Informd/models
-      type: string
-      enum: [string, email, int, float, date, time, datetime, phone, url]
-
-    FieldSelectConfig:
-      x-go-type: models.FieldSelectConfig
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: Select configuration for a `select` field. Mirrors `models.FieldSelectConfig`.
-      required: [field_id, behaviour, value_type, options]
-      properties:
-        field_id:
-          $ref: '#/components/schemas/UUID'
-        behaviour:
-          $ref: '#/components/schemas/SelectBehaviour'
-        value_type:
-          $ref: '#/components/schemas/SelectValueType'
-        options:
-          type: array
-          description: |
-            The selectable options. Opaque per the API contract (the Go
-            model stores them as JSON); conventionally objects with
-            `label` and `value`, where `value` is a string or number
-            matching `value_type`.
-          items:
-            type: object
-            additionalProperties: true
+    Step: { x-go-type: models.Step }
+    FieldType: { x-go-type: models.FieldType }
+    Field: { x-go-type: models.Field }
+    SelectBehaviour: { x-go-type: models.SelectBehaviour }
+    SelectValueType: { x-go-type: models.SelectValueType }
+    FieldSelectConfig: { x-go-type: models.FieldSelectConfig }

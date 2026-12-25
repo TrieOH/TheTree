@@ -20,7 +20,7 @@ The hook goes down this list and stops at the first thing your commit touches:
 
 | You changed | Scope |
 | --- | --- |
-| A product: its API, website, SDKs or generated client | `identityx`, or `identityx-ui` when it's only the website |
+| A product: its API, website, command, SDKs or generated client | `identityx`, or `identityx-ui` when it's only the website |
 | Shared code: `lib/`, `tools/go`, our other sites | `lib-go`, `lib-ts`, `tools-go`, `trieoh-ui` |
 | Infra: `.github`, `.husky`, `compose.yml`, `justfile`, `e2e` | `infra`, `e2e` |
 | The portal | `portal-ui` |
@@ -69,7 +69,7 @@ A tag deploys one thing to production. Someone on the team pushes it on a commit
 | `pages/<dir>/v1.2.3` | Builds a static site and deploys it to Cloudflare Pages |
 | `<sdk>-sdk-ts/v1.2.3` | Runs the checks on a TypeScript SDK. Publishing to npm is by hand. |
 
-A deploy happens only if every check passes. The portal's Delivery page shows each one, with how long every step took.
+A deploy happens only if every check passes. The portal's Shipping page shows each one, with how long every step took.
 
 ### Patch notes
 

@@ -1,12 +1,11 @@
-// Package emails owns the verify/reset email concern end to end: the
-// baked-in default templates, template rendering and mandate validation,
-// the single-use action token lifecycle, and the async send job payload.
+// Package emails owns IdentityX's email templates, rendering and validation,
+// and async send job payloads/dispatchers (verify, password reset, email
+// change, invitations, and ToS updates).
 package emails
 
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"html/template"
 	"strings"
@@ -14,9 +13,8 @@ import (
 
 	"IdentityX/assets"
 	"IdentityX/errs"
+	"IdentityX/internal/sqlc"
 	"IdentityX/models"
-
-	"github.com/TrieOH/ts/kit/database"
 )
 
 // Data are the variables available to every email template.
@@ -26,11 +24,20 @@ type Data struct {
 	Expiry        int
 	ProjectDomain string
 	Email         string
-	// ToS-change notification variables. They are empty on verify/reset
-	// emails and populated on tos ones.
-	TosVersion    int
+	// The variables of a legal document's notice (the tos kind, whichever
+	// the document), empty on verify and reset emails. TosContent is
+	// sanitized HTML, from RenderMarkdown only.
+	DocumentName  string
+	TosVersion    string
+	ChangeSummary string
 	EffectiveDate string
-	TosContent    string
+	TosContent    template.HTML
+	// Reminder is set on the second notice, for who hasn't accepted yet.
+	Reminder bool
+	// ProjectAgreement is set when the document is the project agreement,
+	// which asks something else of who reads it. Only the default template
+	// sees it: projects don't have that document.
+	ProjectAgreement bool
 }
 
 // Template is a resolved email template: the project override when one
@@ -55,7 +62,7 @@ func DefaultSubject(kind models.EmailTemplateKind) string {
 	case models.ResetEmailTemplateKind:
 		return "Reset your password"
 	case models.TosEmailTemplateKind:
-		return "Our Terms of Service are changing"
+		return "{{if .Reminder}}Please accept our {{.DocumentName}}{{else}}Changes to our {{.DocumentName}}{{end}}"
 	default:
 		return ""
 	}
@@ -75,39 +82,32 @@ func Default(kind models.EmailTemplateKind) Template {
 func defaultBody(kind models.EmailTemplateKind) string {
 	switch kind {
 	case models.VerifyEmailTemplateKind:
-		return assets.VerifyEmailBody()
+		return assets.EmailSource("verify.html")
 	case models.ResetEmailTemplateKind:
-		return assets.ResetEmailBody()
+		return assets.EmailSource("reset.html")
 	case models.TosEmailTemplateKind:
-		return assets.TosEmailBody()
+		return assets.EmailSource("tos.html")
 	default:
 		return ""
 	}
 }
 
-// TemplateStore is the subset of the email-template repo the renderer
-// needs: resolve the project override for a kind. ports.EmailTemplateRepo
-// satisfies it.
-type TemplateStore interface {
-	GetByProjectAndKind(ctx context.Context, projectID uuid.UUID, kind models.EmailTemplateKind) (*models.EmailTemplate, error)
-}
-
 // ResolveTemplate returns the effective template for a project+kind:
 // the project's override when present, otherwise the built-in default.
 // projectID nil resolves to the default (platform-level emails).
-func ResolveTemplate(ctx context.Context, store TemplateStore, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
+func ResolveTemplate(ctx context.Context, db *sqlc.DB, projectID *uuid.UUID, kind models.EmailTemplateKind) (Template, error) {
 	if projectID != nil {
-		override, err := store.GetByProjectAndKind(ctx, *projectID, kind)
-		if err == nil {
+		override, err := db.GetEmailTemplateByProjectAndKind(ctx, sqlc.GetEmailTemplateByProjectAndKindParams{ProjectID: *projectID, Kind: kind})
+		if err != nil {
+			return Template{}, err
+		}
+		if override != nil {
 			return Template{
 				Kind:    kind,
 				Subject: override.Subject,
 				Body:    override.Body,
 				Source:  SourceOverride,
 			}, nil
-		}
-		if !errors.Is(err, database.ErrNotFound) {
-			return Template{}, err
 		}
 	}
 	return Default(kind), nil
@@ -151,7 +151,7 @@ const actionURLVariable = "{{.ActionURL}}"
 //
 // The ActionURL mandate is the security-critical piece for action-token
 // emails: the actionable link always comes from IdentityX, never from the
-// project. ToS-change emails carry no action token, so they are exempt.
+// project. Legal notices carry no action token, so they are exempt.
 func Validate(t Template) error {
 	if t.Kind != models.TosEmailTemplateKind && !strings.Contains(t.Body, actionURLVariable) {
 		return errs.ErrTemplateMissingActionURL
@@ -163,8 +163,8 @@ func Validate(t Template) error {
 	return nil
 }
 
-// sentinelData renders a template with realistic values so conditional
-// template logic (e.g. {{if .ProjectName}}) does not hide the ActionURL.
+// sentinelData provides non-empty sample values so Validate exercises
+// conditional branches when rendering.
 func sentinelData() Data {
 	return Data{
 		ActionURL:     "https://example.com/auth/verify?token=__SENTINEL__",
@@ -172,7 +172,9 @@ func sentinelData() Data {
 		Expiry:        10,
 		ProjectDomain: "example.com",
 		Email:         "user@example.com",
-		TosVersion:    2,
+		DocumentName:  "Terms of Service",
+		TosVersion:    "2.0",
+		ChangeSummary: "What changed, in a sentence.",
 		EffectiveDate: "2026-02-01",
 		TosContent:    "The updated terms, in full.",
 	}
@@ -217,18 +219,3 @@ type SendAuthEmailArgs struct {
 }
 
 func (SendAuthEmailArgs) Kind() string { return "auth_email.send" }
-
-// SendTosUpdateArgs is the background job payload for a ToS-change notification:
-// one job per update, and the worker fans out to every human actor of the
-// project. No action token is involved — the email informs and points at
-// the account-termination path, it does not link to a redeemable flow.
-type SendTosUpdateArgs struct {
-	ProjectID     uuid.UUID `json:"project_id"`
-	ProjectName   string    `json:"project_name"`
-	BaseDomain    string    `json:"base_domain"`
-	TosVersion    int       `json:"tos_version"`
-	TosContent    string    `json:"tos_content"`
-	EffectiveDate string    `json:"effective_date"`
-}
-
-func (SendTosUpdateArgs) Kind() string { return "tos_update_email.send" }

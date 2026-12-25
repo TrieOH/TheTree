@@ -31,7 +31,7 @@ The name is the table's name: lowercase and plural, with `_` between words (`lab
 | `internal/features/labels/spec.yml` | Describe the routes |
 | `internal/features/labels/operations.go` | Write the logic |
 
-It also writes the repo (`repo.go`), the `Label` type (`models/labels.go`), the repo interface (`ports/labels.go`), a first query (`db/queries/labels.sql`) and a first test. In an API with a `problems.yml`, it adds `ErrLabelNotFound` there, under the shared `not-found` problem. Then it runs `ts gen`, and the API builds right away.
+It also writes the `Label` type (`models/labels.go`), the file for its queries (`db/queries/labels.sql`) and a first test. In an API with a `problems.yml`, it adds `ErrLabelNotFound` there, under the shared `not-found` problem, and makes it what a missing label answers in the queries. Then it runs `ts gen`, and the API builds right away.
 
 ### Shape the table
 
@@ -52,14 +52,24 @@ CREATE TABLE labels (
 DROP TABLE labels;
 ```
 
-Add the queries the feature needs to `db/queries/labels.sql`. Then apply the migration to your local database and regenerate:
+Add the same columns as fields of `models.Label`. The API's schema comes from that struct, so say there what clients should know: [Types come from Go](/docs/backend/spec-and-codegen#types-come-from-go) shows how. Then add the queries the feature needs to `db/queries/labels.sql`:
+
+```sql
+-- name: GetLabel :one
+SELECT * FROM labels
+WHERE id = @id;
+```
+
+Each one becomes a method of the DB your operations call. `GetLabel` returns a `*models.Label`, or `ErrLabelNotFound` when there is none. `just ts help queries` explains the annotations that change that.
+
+Apply the migration to your local database and regenerate:
 
 ```sh
 just migrate informd
 just ts gen
 ```
 
-Add the new columns to `models.Label` and to the mapping in the repo's `Get`.
+If a model and its rows don't match, `ts gen` names the field and says what to do.
 
 A later change to the table gets its own migration: `just ts add migration add_label_color` writes the next numbered file.
 
@@ -101,15 +111,17 @@ Replace it with the real code, and name the parameter in Go style (`labelID`):
 ```go
 // GetLabel reads one label.
 func (o *Operations) GetLabel(ctx context.Context, labelID int64) (*models.Label, error) {
-	return o.Labels.Get(ctx, labelID)
+	return o.DB.GetLabel(ctx, labelID)
 }
 ```
+
+`just ts gen --fix` writes this body by itself when a query has the operation's name and returns what it returns.
 
 A real route also checks access first, like the projects routes do in [Your first change](/docs/onboarding/first-change).
 
 Delete the `//nolint:revive` comment together with the stub. `just lint` reminds you if it stays.
 
-In `spec.yml`, set the route's `x-problems` to the problems it can answer. `Get` returns `ErrLabelNotFound`, which the shared `not-found` problem answers, so the list is `[not-found]`. Then run `just ts gen` again.
+In `spec.yml`, set the route's `x-problems` to the problems it can answer. `GetLabel` returns `ErrLabelNotFound`, which the shared `not-found` problem answers, so the list is `[not-found]`. Then run `just ts gen` again.
 
 `ts gen` writes the handler when each parameter name matches a request field (`labelID` or `labelId` for `label_id`, `body` for the whole request body). When it can't match one, it names the operation and the reason. Then write that handler yourself in `handlers.go`: a hand-written handler always wins over the generated one.
 
@@ -128,14 +140,13 @@ The problem goes in the feature's `spec.yml`. Run `just ts gen`: it makes the Go
 ### Test and run
 
 ```sh
-just test informd       # unit tests
-just test-all informd   # with the database tests, needs Docker
+just test informd       # only what needs no database
+just test-all informd   # everything, needs Docker
 just lint informd
 just run informd
 ```
 
-- Unit tests for the operations use fake ports. Add them next to `operations_test.go`.
-- Database tests go in a file ending in `_integration_test.go` and use `ts/kit/testdb`. `just test` skips them, so run `just test-all` before you open the pull request.
+- The first test is in `operations_test.go`. It starts the feature on a real Postgres, so your tests run its queries too. `just test` skips them, so run `just test-all` before you open the pull request.
 - Call the route, then open its trace in Grafana: the request's span is `getLabel` (the operationId), with its query underneath it.
 
 ### Open a pull request
@@ -149,5 +160,5 @@ Commit the new files too (`git add api/informd`), then follow the last step of [
 - Every stub is written, and its `//nolint:revive` comment is gone
 - Each route's `x-problems` lists what it can answer (`just ts gen` checks it)
 - Every constraint is named and has a problem
-- The feature uses other features through their ports only, so `Deps` holds ports and services
+- `Deps` holds only what the feature uses, and every query is called (`just lint` checks both)
 - `just ts gen`, `just test-all informd` and `just lint informd` pass

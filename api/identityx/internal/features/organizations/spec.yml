@@ -48,7 +48,7 @@ paths:
             example:
               name: TrieOH Labs
               slug: trieoh-labs
-      x-problems: [not-found, org-slug-taken, handle-taken, actor-profile-exists, organization-profile-exists]
+      x-problems: [not-found, org-slug-taken, actor-profile-exists, organization-profile-exists]
       responses:
         '201':
           description: Organization created
@@ -81,6 +81,7 @@ paths:
     patch:
       tags: [organizations]
       operationId: updateOrganization
+      x-cache-purge: [Org(organization_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Update an organization
       description: |
@@ -96,7 +97,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateOrganizationRequest'
-      x-problems: [insufficient-role, not-found, org-slug-taken, handle-taken]
+      x-problems: [insufficient-role, not-found, org-slug-taken]
       responses:
         '200':
           description: Updated organization
@@ -107,6 +108,7 @@ paths:
     delete:
       tags: [organizations]
       operationId: deleteOrganization
+      x-cache-purge: [Org(organization_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Delete an organization
       description: |
@@ -119,7 +121,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
-      x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending]
+      x-problems: [org-has-active-projects, insufficient-role, not-found, handle-taken, invitation-already-pending, transfer-already-pending]
       responses:
         '204':
           description: Organization deleted
@@ -152,6 +154,12 @@ paths:
         Transfers primary ownership of the organization (and all of its
         active projects) to another existing member. Requires the
         organization's primary owner.
+
+        When the organization has projects, their new owner has to accept the
+        project agreement first, once the platform requires it and one is
+        published. Then nothing changes yet: the answer is the organization
+        as it is, with the `pending_transfer`, and the new owner has 7 days
+        to accept at `POST /transfers/{transfer_id}:accept`.
       security:
         - bearerAuth: []
       parameters:
@@ -162,19 +170,20 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TransferOrganizationOwnershipRequest'
-      x-problems: [cannot-transfer-to-self, not-org-member, insufficient-role, not-found]
+      x-problems: [cannot-transfer-to-self, not-org-member, transfer-already-pending, owner-unavailable, insufficient-role, not-found]
       responses:
         '200':
-          description: Ownership transferred
+          description: Ownership transferred, or offered to the new owner
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Organization'
+                $ref: '#/components/schemas/TransferredOrganization'
 
   /organizations/{organization_id}/profile:
     put:
       tags: [organizations]
       operationId: upsertOrganizationProfile
+      x-cache-purge: [Org(organization_id), ProfilesByHandle]
       x-scope: platform-only
       summary: Upsert an organization's profile
       description: |
@@ -287,277 +296,54 @@ paths:
 
 components:
   schemas:
-    Organization:
-      x-go-type: models.Organization
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: A top-level tenant. Mirrors `models.Organization`.
-      required: [id, owner_id, name, slug, visibility, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Actor that owns the organization.
-        name:
-          type: string
-          minLength: 3
-        slug:
-          type: string
-          minLength: 2
-        pfp_url:
-          type: [ string, "null" ]
-          description: Organization profile picture URL.
-        visibility:
-          type: string
-          enum: [public, private]
-          description: Whether the organization's profile is publicly visible or private to members.
-        metadata:
-          type: [ object, "null" ]
-          additionalProperties: true
-        created_at:
-          type: string
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    MyOrganization:
-      x-go-type: models.MyOrganization
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Summary of an organization the caller belongs to. Mirrors `models.MyOrganization`.
-      required: [id, name, slug, visibility, role]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        slug:
-          type: string
-        pfp_url:
-          type: [ string, "null" ]
-        visibility:
-          type: string
-          enum: [public, private]
-        role:
-          $ref: '#/components/schemas/OrganizationRole'
-
-    OrganizationProfile:
-      x-go-type: models.OrganizationProfile
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: An organization's profile payload. Mirrors `models.OrganizationProfile`.
-      required: [organization_id, visibility, profile, schema_version, outdated, updated_at]
-      properties:
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        handle:
-          type: [ string, "null" ]
-        pfp_url:
-          type: [ string, "null" ]
-        visibility:
-          type: string
-          enum: [public, private]
-        profile:
-          type: object
-          additionalProperties: true
-        schema_version:
-          type: integer
-        outdated:
-          type: boolean
-        updated_at:
-          type: string
-          format: date-time
-
-    CreateOrganizationRequest:
-      type: object
-      description: Request body for organization creation.
-      required: [name, slug]
-      properties:
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=3"
-          type: string
-          minLength: 3
-        slug:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-        pfp_url:
-          type: [ string, "null" ]
-          description: Optional profile picture URL.
-        visibility:
-          x-go-type: '*models.ProfileVisibility'
-          x-go-type-skip-optional-pointer: true
-          x-go-type-import:
-            path: IdentityX/models
-          type: string
-          enum: [public, private]
-          description: Optional initial visibility (defaults to `private`).
-
-    UpdateOrganizationRequest:
-      type: object
-      description: Request body for updating organization metadata.
-      properties:
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=3"
-          type: [ string, "null" ]
-          minLength: 3
-        slug:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=2"
-          type: [ string, "null" ]
-          minLength: 2
-        visibility:
-          x-go-type: '*models.ProfileVisibility'
-          x-go-type-skip-optional-pointer: true
-          x-go-type-import:
-            path: IdentityX/models
-          type: string
-          enum: [public, private]
-        pfp_url:
-          type: [ string, "null" ]
-
-    UpsertOrganizationProfileRequest:
-      type: object
-      description: Request body for updating an organization's profile document.
-      required: [profile]
-      properties:
-        pfp_url:
-          type: [ string, "null" ]
-        profile:
-          type: object
-          additionalProperties: true
-          x-go-type: 'json.RawMessage'
-
-    OrganizationRole:
-      x-go-type: models.OrganizationRole
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [member, admin, owner]
-
-    OrganizationMember:
-      x-go-type: models.OrganizationMember
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Membership of an actor in an organization. Mirrors `models.OrganizationMember`.
-      required: [organization_id, actor_id, role, joined_at]
-      properties:
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        role:
-          $ref: '#/components/schemas/OrganizationRole'
-        metadata:
-          type: [ object, "null" ]
-          additionalProperties: true
-        joined_at:
-          type: string
-          format: date-time
-        email:
-          type: [ string, "null" ]
-          format: email
-          description: Member's email address, if any.
-        handle:
-          type: [ string, "null" ]
-          description: Member's profile handle, if set.
-        pfp_url:
-          type: [ string, "null" ]
-          description: Member's profile picture URL, if set.
-
-    UpdateOrganizationMemberRoleRequest:
-      type: object
-      description: Request body for updating an organization member's role.
-      required: [role]
-      properties:
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '#/components/schemas/OrganizationRole'
-
-    TransferOrganizationOwnershipRequest:
-      type: object
-      description: Request body for transferring organization ownership.
-      required: [new_owner_id]
-      properties:
-        new_owner_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    RemoveOrganizationMemberRequest:
-      type: object
-      description: Request body for removing an organization member.
-      required: [actor_email]
-      properties:
-        actor_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
+    Organization: { x-go-type: models.Organization }
+    TransferredOrganization: { x-go-type: models.TransferredOrganization }
+    MyOrganization: { x-go-type: models.MyOrganization }
+    OrganizationProfile: { x-go-type: models.OrganizationProfile }
+    CreateOrganizationRequest: { x-go-type: models.CreateOrganizationInput }
+    UpdateOrganizationRequest: { x-go-type: models.UpdateOrganizationInput }
+    UpsertOrganizationProfileRequest: { x-go-type: models.UpsertOrganizationProfileInput }
+    OrganizationRole: { x-go-type: models.OrganizationRole }
+    OrganizationMember: { x-go-type: models.OrganizationMember }
+    UpdateOrganizationMemberRoleRequest: { x-go-type: models.UpdateOrganizationMemberRoleInput }
+    TransferOrganizationOwnershipRequest: { x-go-type: models.TransferOrganizationOwnershipInput }
+    RemoveOrganizationMemberRequest: { x-go-type: models.RemoveOrganizationMemberInput }
 
     RemoveSelfFromOrg:
       x-problem:
-        slug: remove-self-from-org
         status: 400
-        title: Remove Self From Org
         description: "Cannot remove yourself from the organization."
-        error: ErrRemoveSelfFromOrg
         detail: "you can't remove yourself from an organization; ask one of its admins or its owner to remove you"
 
     RemoveOrgOwner:
       x-problem:
-        slug: remove-org-owner
         status: 400
-        title: Remove Org Owner
         description: "Cannot remove the owner of the organization."
-        error: ErrRemoveOrgOwner
         detail: "the organization's owner can't be removed; transfer ownership first"
 
     NotOrgMember:
       x-problem:
-        slug: not-org-member
         status: 400
-        title: Not Org Member
         description: "User is not a member of the organization."
-        error: ErrNotOrgMember
         detail: "that person is not a member of the organization, so there is no membership to change or remove"
 
     CannotDemoteOrgOwner:
       x-problem:
-        slug: cannot-demote-org-owner
         status: 400
-        title: Cannot Demote Org Owner
         description: "Cannot demote the primary owner of the organization."
-        error: ErrCannotDemoteOrgOwner
         detail: "the organization's primary owner can't be demoted; transfer ownership first"
 
     OwnerCannotLeaveOrg:
       x-problem:
-        slug: owner-cannot-leave-org
         status: 400
-        title: Owner Cannot Leave Org
         description: "The organization's primary owner cannot leave."
-        error: ErrOwnerCannotLeaveOrg
         detail: "you are the organization's primary owner; transfer ownership before leaving"
 
     OrgHasActiveProjects:
       x-problem:
-        slug: org-has-active-projects
         status: 409
         title: Organization Has Active Projects
         description: "Organization still has active projects."
-        error: ErrOrgHasActiveProjects
         detail: "delete or transfer all active projects in this organization before deleting it"
 
   parameters:

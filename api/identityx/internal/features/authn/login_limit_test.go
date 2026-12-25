@@ -3,19 +3,18 @@ package authn
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	"IdentityX/errs"
 	"IdentityX/models"
-	"IdentityX/ports"
-	"lib/crypto"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/httpserver"
-	"github.com/ovechkin-dm/mockio/v2/mock"
 )
 
 const (
@@ -113,7 +112,7 @@ func TestOnlyFailedLoginsCount(t *testing.T) {
 			}
 		}
 	}
-	if len(l.onAccount.used)+len(l.onAny.used)+len(l.failures) != 0 {
+	if l.onAccount.Len()+l.onAny.Len()+len(l.failures) != 0 {
 		t.Error("logins that didn't fail left something behind")
 	}
 }
@@ -138,10 +137,39 @@ func TestOldFailuresAreSwept(t *testing.T) {
 		for range 50 {
 			login(t, l, stranger, account{email: uuid.New().String()}, errs.ErrInvalidCredentials)
 		}
+		l.report(stranger, victim)
 		time.Sleep(failuresExpire)
 		login(t, l, owner, victim, nil)
-		if n := len(l.onAccount.used) + len(l.onAny.used) + len(l.failures); n != 0 {
+		if n := l.onAccount.Len() + l.onAny.Len() + len(l.failures) + len(l.reported); n != 0 {
 			t.Errorf("%d entries left", n)
+		}
+	})
+}
+
+// Whatever is sent after an address ran out, few refusals are reported.
+func TestFewRefusalsAreReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newLoginLimit()
+		reported := func(acc func() account) (n int) {
+			for range 500 {
+				_, refused := login(t, l, stranger, acc(), errs.ErrInvalidCredentials)
+				if refused && l.report(stranger, acc()) {
+					n++
+				}
+			}
+			return n
+		}
+		same := func() account { return victim }
+		anyone := func() account { return account{email: uuid.New().String()} }
+		if n := reported(same); n != 1 {
+			t.Errorf("reported %d refusals on one account, want 1", n)
+		}
+		if n := reported(anyone); n != 1 {
+			t.Errorf("reported %d refusals across accounts, want 1", n)
+		}
+		time.Sleep(reportEvery)
+		if n := reported(same); n != 1 {
+			t.Errorf("reported %d refusals a while later, want 1", n)
 		}
 	})
 }
@@ -161,28 +189,20 @@ func TestAGivenUpLoginStopsWaiting(t *testing.T) {
 
 // PostLogin itself: a wrong password and an unknown email run out alike.
 func TestPostLoginIsLimited(t *testing.T) {
-	ctrl := mock.NewMockController(t)
-	actor := testActor()
-	hash, err := crypto.Hash("Passw0rd!", crypto.Default)
-	if err != nil {
-		t.Fatal(err)
-	}
-	actor.PasswordHash = &hash
-	actors := mock.Mock[ports.ActorRepo](ctrl)
-	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal(*actor.Email), mock.Any[*uuid.UUID]())).ThenReturn(&actor, nil)
-	mock.When(actors.GetByEmail(mock.AnyContext(), mock.Equal("nobody@trieoh.com"), mock.Any[*uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
-	ops := emailOps(t, ctrl, actors, actionMgr(mock.Mock[ports.ActionTokenRepo](ctrl)))
+	f := newFixture(t)
+	actor := f.Actor("actor@trieoh.com", signsInWith(t, testPassword))
+	ops := f.ops
 
 	for _, email := range []string{*actor.Email, "nobody@trieoh.com"} {
-		in := models.IDXLoginInput{Email: email, Password: "wrong"}
+		in := models.IDXLoginInput{Email: values.Email(email), Password: "wrong"}
 		for i := range 10 {
-			_, err = ops.PostLogin(t.Context(), in)
+			_, err := ops.PostLogin(t.Context(), in)
 			if !errors.Is(err, errs.ErrInvalidCredentials) {
 				t.Fatalf("%s, attempt %d: %v", email, i, err)
 			}
 		}
-		in.Email = " " + email // the same account
-		_, err = ops.PostLogin(t.Context(), in)
+		in.Email = sentEmail(" " + strings.ToUpper(email)) // the same account
+		_, err := ops.PostLogin(t.Context(), in)
 		if !errors.Is(err, httpserver.ErrRateLimited) {
 			t.Errorf("%s, attempt 11: %v, want rate limited", email, err)
 		}
@@ -191,7 +211,8 @@ func TestPostLoginIsLimited(t *testing.T) {
 
 // A project's server names its users' IPs only for logins to that project.
 func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
-	mine, other := uuid.New(), uuid.New()
+	f := newFixture(t)
+	mine, other := f.AProject("mine").ID, &f.AProject("other").ID
 	cases := []struct {
 		name      string
 		key       uuid.UUID // the project of the key the server sent
@@ -199,15 +220,12 @@ func TestLoginsCountByTheUserOfTheProjectsServer(t *testing.T) {
 		separated bool
 	}{
 		{"its own project", mine, &mine, true},
-		{"another project", mine, &other, false},
+		{"another project", mine, other, false},
 		{"IdentityX itself", mine, nil, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctrl := mock.NewMockController(t)
-			actors := mock.Mock[ports.ActorRepo](ctrl)
-			mock.When(actors.GetByEmail(mock.AnyContext(), mock.Any[string](), mock.Any[*uuid.UUID]())).ThenReturn(nil, database.ErrNotFound)
-			ops := New(Deps{Actors: actors, Projects: mock.Mock[ports.ProjectRepo](ctrl)})
+			ops := on(t, f.World).ops // with no login counted yet
 			from := func(ip string) error {
 				ctx := httpserver.WithClient(t.Context(), httpserver.Client{Peer: "192.0.2.1", Project: tc.key.String(), IP: ip})
 				_, err := ops.PostLogin(ctx, models.IDXLoginInput{Email: "victim@trieoh.com", Password: "wrong", ProjectID: tc.project})

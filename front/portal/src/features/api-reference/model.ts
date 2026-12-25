@@ -10,6 +10,7 @@ const MODELS: Record<ServiceId, () => Promise<{ default: ApiModel | null }>> = {
   payssage: () => import("virtual:api/payssage"),
   univents: () => import("virtual:api/univents"),
   informd: () => import("virtual:api/informd"),
+  wspr: () => import("virtual:api/wspr"),
 };
 
 export const loadApi = (service: ServiceId) => MODELS[service]().then((module) => module.default);

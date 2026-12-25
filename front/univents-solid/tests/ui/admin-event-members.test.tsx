@@ -15,6 +15,8 @@ const mockMember: EventMemberWithEmailI = {
   role: "admin",
   email: "maria@example.com",
   created_at: "2026-03-10T12:00:00.000Z",
+  updated_at: null,
+  deleted_at: null,
 };
 
 describe("AdminAddMemberCard", () => {

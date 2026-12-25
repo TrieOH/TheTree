@@ -1,0 +1,159 @@
+# The verification feature's operations, and the components and problems only
+# they use: what a project needs to be verified, the limit on the ones that
+# aren't, and the two contacts it gives (ADR-0034). api-spec.yml imports the
+# paths; tools/problemgen bundles everything into api-spec.gen.yml.
+paths:
+  /projects/{project_id}/verification:
+    get:
+      tags: [projects]
+      operationId: getProjectVerification
+      x-scope: platform-only
+      summary: Get what a project needs to be verified
+      description: |
+        The checklist, for the project's owner and admins. A project is
+        verified while it meets every requirement; nobody has to approve it.
+
+        A project that isn't verified takes up to 50 people. After that, every
+        way to make an account answers 403 sign-ups-closed. Whoever has an
+        account always signs in. Services and machines don't count, a banned
+        or deactivated account does, and a deleted one doesn't.
+
+        The limit waits during a `grace`:
+
+        - `existing_project`: 60 days for the projects from before the limit.
+        - `requirement_lost`: 30 days when a verified project loses a
+          requirement. Meeting it again ends the grace. Losing one again within
+          30 days of that only goes on with what was left of the last grace.
+
+        The owner (the organization's, for its projects) gets an in-app
+        notification and an email when a grace starts, again 5 days before it
+        ends, and when a limited project gets to 40 people.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The checklist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectVerification'
+
+  /projects/{project_id}/support-email:send-confirmation:
+    post:
+      tags: [projects]
+      operationId: sendSupportEmailConfirmation
+      x-scope: platform-only
+      summary: Send the link that confirms a project's support email
+      description: |
+        Emails a link to the project's `support_email`. It works for 48 hours,
+        once, and only while the project keeps that address: with another one
+        there is a new address to confirm. Requires an admin or owner of the
+        project.
+
+        Nothing is sent when the address is already confirmed. A project can
+        send 3 of them, and then one more every 20 minutes.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found, support-email-not-set, rate-limited]
+      responses:
+        '204':
+          description: Sent, or already confirmed
+
+  /support-email:confirm:
+    post:
+      tags: [projects]
+      operationId: confirmSupportEmail
+      summary: Confirm a project's support email
+      description: |
+        Redeems the single-use token of the link in the email. Whoever opens it
+        doesn't need an account. Using a link again succeeds while the address
+        it confirmed is still the project's. A link to an address the project
+        doesn't have any more answers 400 action-token-invalid.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmSupportEmailRequest'
+      x-problems: [action-token-expired, action-token-invalid, action-token-used]
+      responses:
+        '204':
+          description: Confirmed
+
+  /projects/{project_id}/data-protection-contact:
+    put:
+      tags: [projects]
+      operationId: setDataProtectionContact
+      x-cache-purge: [PrivacyPolicy(project_id)]
+      x-scope: platform-only
+      summary: Set a project's data protection contact
+      description: |
+        Whom the project's users ask about their data. **It's public**: the
+        name and the email come with the project's privacy policy, at
+        `GET /projects/{project_id}/legal-documents/privacy_policy` and with
+        each of its versions, for anybody and without signing in. Use an
+        address and a name that can be. Until a privacy policy is published
+        only the project's members see it.
+
+        Changing it isn't a new version of the policy. Deleting the project
+        deletes it. Requires an admin or owner of the project.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetDataProtectionContactRequest'
+            example:
+              name: Data protection team
+              email: privacy@my-project.example.com
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '200':
+          description: The project with its contact
+          content:
+            application/json:
+              schema:
+                $ref: '../../../api-spec.yml#/components/schemas/Project'
+    delete:
+      tags: [projects]
+      operationId: removeDataProtectionContact
+      x-cache-purge: [PrivacyPolicy(project_id)]
+      x-scope: platform-only
+      summary: Remove a project's data protection contact
+      description: |
+        Its privacy policy shows none from then on, and the project isn't
+        verified without one. Requires an admin or owner of the project.
+      parameters:
+        - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
+      x-problems: [insufficient-role, not-found]
+      responses:
+        '204':
+          description: Removed
+
+components:
+  schemas:
+    ConfirmSupportEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          type: string
+          description: The `token` of the link.
+      description: Request body for confirming a support email.
+
+    SetDataProtectionContactRequest: { x-go-type: models.SetDataProtectionContactInput }
+    ProjectRequirement: { x-go-type: models.ProjectRequirement }
+    GraceReason: { x-go-type: models.GraceReason }
+    ProjectVerification: { x-go-type: models.ProjectVerification }
+
+    SupportEmailNotSet:
+      x-problem:
+        status: 409
+        description: "The project has no support email to confirm."
+        detail: "the project has no support email; set one with PATCH /projects/{project_id} first"

@@ -1,67 +1,44 @@
-// Package namespaces is the namespaces feature: its repo, handlers and
-// operations. Build wires it.
 package namespaces
 
 import (
 	"Informd/errs"
 	"Informd/internal/authz"
+	"Informd/internal/sqlc"
 	"Informd/models"
-	"Informd/ports"
 	"context"
-	"errors"
 	"time"
 	"uuid"
 
-	"github.com/TrieOH/ts/kit/database"
 	"github.com/TrieOH/ts/kit/validator"
 
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 )
 
 type Deps struct {
-	Namespaces ports.NamespaceRepo
-	Forms      ports.FormsRepo
-	Steps      ports.StepRepo
-	Fields     ports.FieldsRepo
-	Answers    ports.AnswerRepo
-	Responses  ports.ResponseRepo
-	Responders ports.ResponderRepo
-	Authz      *authz.Service
-	// Tx opens the transactions multi-step writes run in; threaded from
-	// boot, no package-level runner.
-	Tx database.TxRunner
+	DB    *sqlc.DB
+	Authz *authz.Service
 }
 
 type Operations struct{ Deps }
 
 func New(d Deps) *Operations { return &Operations{Deps: d} }
 
-func (o *Operations) ListNamespaceMembers(ctx context.Context, namespaceID uuid.UUID) (members []models.NamespaceMember, err error) {
-	_, err = o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
+func (o *Operations) ListNamespaceMembers(ctx context.Context, namespaceID uuid.UUID) ([]models.NamespaceMember, error) {
+	_, err := o.Authz.Namespace(ctx, namespaceID, models.NamespaceMemberRoleMember)
 	if err != nil {
 		return nil, err
 	}
 
-	members, err = o.Namespaces.ListMembers(ctx, namespaceID)
-	if err != nil {
-		return nil, err
-	}
-
-	return members, nil
+	return o.DB.ListNamespaceMembers(ctx, namespaceID)
 }
 
-func (o *Operations) ListNamespaces(ctx context.Context) (members []models.Namespace, err error) {
-	ident, err := idx.RequireIdentity(ctx)
+func (o *Operations) ListNamespaces(ctx context.Context, caller *idx.Identity) ([]models.Namespace, error) {
+	ownNamespaces, err := o.DB.ListOwnedNamespaces(ctx, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
 
-	ownNamespaces, err := o.Namespaces.ListOwned(ctx, ident.Sub.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	joinedNamespaces, err := o.Namespaces.ListJoined(ctx, ident.Sub.ID)
+	joinedNamespaces, err := o.DB.ListJoinedNamespaces(ctx, caller.Sub.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -69,17 +46,12 @@ func (o *Operations) ListNamespaces(ctx context.Context) (members []models.Names
 	return append(ownNamespaces, joinedNamespaces...), nil
 }
 
-func (o *Operations) AddNamespaceMember(ctx context.Context, payload models.AddNamespaceMemberInput) error {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return err
-	}
-
-	if ident.Sub.ID == payload.UserID {
+func (o *Operations) AddNamespaceMember(ctx context.Context, caller *idx.Identity, payload models.AddNamespaceMemberInput) error {
+	if caller.Sub.ID == payload.UserID {
 		return errs.ErrAddSelfToNamespace
 	}
 
-	namespace, err := o.Namespaces.GetByID(ctx, payload.NamespaceID)
+	namespace, err := o.DB.GetNamespaceByID(ctx, payload.NamespaceID)
 	if err != nil {
 		return err
 	}
@@ -88,7 +60,6 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, payload models.AddN
 		return errs.ErrAddOwnerToNamespace
 	}
 
-	// only an owner grants the owner role
 	minRole := models.NamespaceMemberRoleAdmin
 	if payload.Role == models.NamespaceMemberRoleOwner {
 		minRole = models.NamespaceMemberRoleOwner
@@ -98,54 +69,43 @@ func (o *Operations) AddNamespaceMember(ctx context.Context, payload models.AddN
 		return err
 	}
 
-	_, err = o.Namespaces.GetMember(ctx, payload.UserID, namespace.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: payload.UserID, NamespaceID: namespace.ID})
+	if err != nil {
 		return err
 	}
-	if err == nil {
+	if member != nil {
 		return errs.ErrAlreadyNamespaceMember
 	}
 
-	newMember := models.NamespaceMember{
+	return o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{
 		UserID:      payload.UserID,
 		NamespaceID: payload.NamespaceID,
 		Role:        payload.Role,
 		AddedAt:     time.Now(),
-		AddedBy:     ident.Sub.ID,
-	}
-
-	err = o.Namespaces.AddMember(ctx, newMember)
-	if err != nil {
-		return err
-	}
-	return nil
+		AddedBy:     caller.Sub.ID,
+	})
 }
 
-func (o *Operations) CreateNamespace(ctx context.Context, name string) (*models.Namespace, error) {
-	ident, err := idx.RequireIdentity(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	namespace := &models.Namespace{OwnerID: ident.Sub.ID, Name: name}
-	err = validator.Validate(namespace)
+func (o *Operations) CreateNamespace(ctx context.Context, caller *idx.Identity, name string) (*models.Namespace, error) {
+	namespace := &models.Namespace{OwnerID: caller.Sub.ID, Name: name}
+	err := validator.Validate(namespace)
 	if err != nil {
 		return nil, err
 	}
 
 	var created *models.Namespace
-	err = o.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		created, err = o.Namespaces.Create(ctx, *namespace)
+	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
+		created, err = o.DB.CreateNamespace(ctx, sqlc.CreateNamespaceParams{OwnerID: namespace.OwnerID, Name: namespace.Name})
 		if err != nil {
 			return err
 		}
 
-		return o.Namespaces.AddMember(ctx, models.NamespaceMember{
-			UserID:      ident.Sub.ID,
+		return o.DB.AddNamespaceMember(ctx, sqlc.AddNamespaceMemberParams{
+			UserID:      caller.Sub.ID,
 			NamespaceID: created.ID,
 			Role:        models.NamespaceMemberRoleOwner,
 			AddedAt:     time.Now(),
-			AddedBy:     ident.Sub.ID,
+			AddedBy:     caller.Sub.ID,
 		})
 	})
 	if err != nil {
@@ -156,7 +116,7 @@ func (o *Operations) CreateNamespace(ctx context.Context, name string) (*models.
 }
 
 func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.RemoveNamespaceMemberInput) error {
-	namespace, err := o.Namespaces.GetByID(ctx, payload.NamespaceID)
+	namespace, err := o.DB.GetNamespaceByID(ctx, payload.NamespaceID)
 	if err != nil {
 		return err
 	}
@@ -170,15 +130,14 @@ func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.R
 		return errs.ErrRemoveNamespaceOwner
 	}
 
-	member, err := o.Namespaces.GetMember(ctx, payload.UserID, namespace.ID)
-	if err != nil && !errors.Is(err, database.ErrNotFound) {
+	member, err := o.DB.GetNamespaceMember(ctx, sqlc.GetNamespaceMemberParams{UserID: payload.UserID, NamespaceID: namespace.ID})
+	if err != nil {
 		return err
 	}
-	if err != nil {
+	if member == nil {
 		return errs.ErrNotNamespaceMember
 	}
 
-	// only an owner removes another owner
 	if member.Role == models.NamespaceMemberRoleOwner {
 		_, err = o.Authz.Namespace(ctx, payload.NamespaceID, models.NamespaceMemberRoleOwner)
 		if err != nil {
@@ -186,5 +145,5 @@ func (o *Operations) RemoveNamespaceMember(ctx context.Context, payload models.R
 		}
 	}
 
-	return o.Namespaces.RemoveMember(ctx, payload.UserID, payload.NamespaceID)
+	return o.DB.RemoveNamespaceMember(ctx, sqlc.RemoveNamespaceMemberParams{UserID: payload.UserID, NamespaceID: payload.NamespaceID})
 }
