@@ -1,5 +1,6 @@
 // Providers
 export {
+  isAnalyticsOptedOut, setAnalyticsOptOut,
   AuthenticatedPostHogProvider,
   PostHogProvider,
 } from "./providers/posthog"
@@ -18,3 +19,5 @@ export { requireAuth, requireGuest, requireSetup, requireSetupNotDone } from "./
 
 // Hooks
 export { useAuthActions } from "./hooks/use-auth-actions"
+
+export * from "./providers/account"
