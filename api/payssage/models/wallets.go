@@ -49,7 +49,7 @@ type UpdateWalletSettingsInput struct {
 	WalletID uuid.UUID `json:"-"`
 	Name     *string   `json:"name" validate:"omitempty,min=1,max=100"`
 	// @ The wallet's cut of each new payment, in basis points (100 bps = 1%).
-	FeeBps *int `json:"fee_bps" validate:"omitempty,min=0,max=10000"`
+	FeeBps *BasisPoints `json:"fee_bps"`
 	// @ Whether apps may refund. Off stops every key at once. People
 	// @ can still refund.
 	RefundsAllowed *bool `json:"refunds_allowed"`
@@ -72,7 +72,7 @@ type UpdateWalletSettingsInput struct {
 type SetFeeBPSInput struct {
 	WalletID uuid.UUID `json:"-"`
 	// @ Fee in basis points (100 bps = 1%).
-	FeeBps int `json:"fee_bps" validate:"min=0,max=10000"`
+	FeeBps BasisPoints `json:"fee_bps"`
 }
 
 // SandboxSwitch is what switching a wallet to its other side would do.

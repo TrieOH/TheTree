@@ -75,7 +75,7 @@ func newAccount(b *models.SellerBusiness) url.Values {
 	}
 	kind := map[string]string{"person": "individual", "organization": "company"}[b.Type]
 	for name, value := range map[string]string{
-		"business_type": kind, "email": b.Email, "business_profile[name]": b.Name, "business_profile[url]": b.URL, "business_profile[mcc]": b.Category,
+		"business_type": kind, "email": string(b.Email), "business_profile[name]": b.Name, "business_profile[url]": string(b.URL), "business_profile[mcc]": b.Category,
 	} {
 		if value != "" {
 			params.Set(name, value)

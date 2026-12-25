@@ -18,7 +18,7 @@ func (o *Operations) attemptFingerprints(intent *models.Intent, charge *models.C
 	}
 	prints := [][]byte{
 		o.Vault.Fingerprint(scope, "document", charge.Buyer.DocumentDigits()),
-		o.Vault.Fingerprint(scope, "email", charge.Buyer.Email),
+		o.Vault.Fingerprint(scope, "email", string(charge.Buyer.Email)),
 	}
 	if intent.ExternalID != nil && *intent.ExternalID != "" {
 		prints = append(prints, o.Vault.Fingerprint(scope, "order", *intent.ExternalID))

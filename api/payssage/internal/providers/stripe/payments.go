@@ -93,7 +93,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, c *model
 		params.Set("payment_method", c.Card.Token)
 		params.Set("return_url", p.ReturnURL)
 		if c.Card.ReturnURL != "" {
-			params.Set("return_url", c.Card.ReturnURL)
+			params.Set("return_url", string(c.Card.ReturnURL))
 		}
 		if c.Card.ThreeDSecure {
 			params.Set("payment_method_options[card][request_three_d_secure]", "any")
@@ -115,7 +115,7 @@ func (p *Provider) Checkout(ctx context.Context, intent *models.Intent, c *model
 
 func setPix(params url.Values, intent *models.Intent, buyer *models.Buyer) {
 	params.Set("payment_method_data[type]", "pix")
-	params.Set("payment_method_data[billing_details][email]", buyer.Email)
+	params.Set("payment_method_data[billing_details][email]", string(buyer.Email))
 	params.Set("payment_method_data[billing_details][name]", buyer.Name)
 	params.Set("payment_method_data[billing_details][tax_id]", buyer.DocumentDigits())
 	if intent.ExpiresAt != nil {

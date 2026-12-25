@@ -177,7 +177,7 @@ func (o *Operations) UpdateWalletSettings(ctx context.Context, payload models.Up
 	var after *models.Wallet
 	err = o.DB.WithTx(ctx, func(ctx context.Context) error {
 		after, err = o.DB.UpdateWalletSettings(ctx, sqlc.UpdateWalletSettingsParams{
-			ID: payload.WalletID, Name: payload.Name, FeeBps: payload.FeeBps, RefundsAllowed: payload.RefundsAllowed, DonationsAllowed: payload.DonationsAllowed,
+			ID: payload.WalletID, Name: payload.Name, FeeBps: (*int)(payload.FeeBps), RefundsAllowed: payload.RefundsAllowed, DonationsAllowed: payload.DonationsAllowed,
 			Notify: payload.Notify, CardAttemptLimit: payload.CardAttemptLimit, DefaultDeadlineMinutes: payload.DefaultDeadlineMinutes,
 		})
 		if err != nil {

@@ -351,10 +351,13 @@ components:
       properties:
         email:
           x-oapi-codegen-extra-tags:
-            validate: "required,email,max=254"
-          x-go-type: string
+            validate: "required"
+          x-go-type: values.Email
+          x-go-type-import: { path: github.com/TrieOH/ts/kit/values }
           type: string
           format: email
+          minLength: 3
+          maxLength: 254
         role:
           x-oapi-codegen-extra-tags:
             validate: "required,oneof=member finance admin"

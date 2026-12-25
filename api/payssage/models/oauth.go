@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 )
@@ -48,7 +50,7 @@ type ConnectInput struct {
 	Provider string    `json:"-"`
 	Flow     OAuthFlow `json:"flow" validate:"required"`
 	// @ Where the user lands after the OAuth flow completes.
-	FinalRedirectURL string     `json:"final_redirect_url" validate:"required,url"`
+	FinalRedirectURL values.URL `json:"final_redirect_url" validate:"required"`
 	WalletID         *uuid.UUID `json:"wallet_id"`
 	// @ A seller of the wallet to add this connection to. Use it to give
 	// @ a seller its sandbox connection, or its real one: the seller

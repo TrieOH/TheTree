@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"strings"
 	"time"
 	"uuid"
@@ -29,8 +31,8 @@ type Charge struct {
 // @ Who pays. Passed on to the provider, never saved.
 type Buyer struct {
 	// @ Full name.
-	Name  string `json:"name,omitempty" validate:"max=200"`
-	Email string `json:"email"          validate:"required,email"`
+	Name  string       `json:"name,omitempty" validate:"max=200"`
+	Email values.Email `json:"email"          validate:"required"`
 	// @ CPF or CNPJ, with or without punctuation.
 	Document string `json:"document" validate:"required,max=20"`
 	// @ Brazilian phone, with area code.
@@ -116,7 +118,7 @@ type Card struct {
 	ThreeDSecure bool `json:"three_d_secure,omitempty"`
 	// ReturnURL is where the bank's page sends the buyer back to.
 	// @ Your page for the buyer to come back to from the bank's. Stripe uses it.
-	ReturnURL string `json:"return_url" validate:"omitempty,url"`
+	ReturnURL values.URL `json:"return_url" validate:"omitempty"`
 }
 
 // MercadoPagoExtras is what only MercadoPago asks for.

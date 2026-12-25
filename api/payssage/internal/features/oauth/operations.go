@@ -202,7 +202,7 @@ func (o *Operations) ConnectProvider(ctx context.Context, payload models.Connect
 		OwnerID:          wallet.OwnerID,
 		Provider:         app.Provider,
 		Flow:             payload.Flow,
-		FinalRedirectURL: payload.FinalRedirectURL,
+		FinalRedirectURL: string(payload.FinalRedirectURL),
 		Sandbox:          app.Sandbox,
 		CollectorID:      app.CollectorID,
 		SellerID:         payload.SellerID,

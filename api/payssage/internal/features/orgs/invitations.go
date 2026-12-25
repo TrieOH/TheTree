@@ -11,6 +11,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/TrieOH/ts/kit/values"
+
 	idx "github.com/TrieOH/TheTree/sdk/go/IdentityX"
 	"github.com/TrieOH/ts/kit/backend/identityx"
 )
@@ -23,7 +25,7 @@ const (
 
 // CreateInvitation asks someone to join. It answers the same whether the
 // address has an account or not.
-func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.UUID, email string, role models.OrganizationRole) (*models.Invitation, error) {
+func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.UUID, email values.Email, role models.OrganizationRole) (*models.Invitation, error) {
 	ident, err := o.Authz.Org(ctx, organizationID, models.OrganizationRoleAdmin)
 	if err != nil {
 		return nil, err
@@ -43,7 +45,7 @@ func (o *Operations) CreateInvitation(ctx context.Context, organizationID uuid.U
 			return err
 		}
 		invitation, err = o.DB.CreateInvitation(ctx, sqlc.CreateInvitationParams{
-			OrganizationID: organizationID, Email: strings.ToLower(strings.TrimSpace(email)), Role: role,
+			OrganizationID: organizationID, Email: string(email), Role: role,
 			InvitedBy: ident.Sub.ID, ExpiresAt: time.Now().Add(invitationTTL),
 		})
 		if err != nil {
