@@ -141,7 +141,7 @@ func (o *Operations) PatchProduct(ctx context.Context, payload models.PatchProdu
 		return nil, err
 	}
 	return o.DB.PatchProduct(ctx, sqlc.PatchProductParams{
-		VendorCode:           string(payload.VendorCode),
+		VendorCode:           (*string)(payload.VendorCode),
 		RequiresRegistration: payload.RequiresRegistration,
 		ID:                   payload.ProductID,
 	})
@@ -168,7 +168,7 @@ func (o *Operations) PatchProductVariant(ctx context.Context, payload models.Pat
 	}
 	return o.DB.PatchProductVariant(ctx, sqlc.PatchProductVariantParams{
 		ID:         payload.VariantID,
-		VendorCode: string(payload.VendorCode), Name: payload.Name, Price: int64(payload.Price), GalleryUrls: gallery,
+		VendorCode: (*string)(payload.VendorCode), Name: payload.Name, Price: (*int64)(payload.Price), GalleryUrls: gallery,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetStock: payload.Stock.Set, Stock: payload.Stock.Value,
 	})

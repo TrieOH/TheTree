@@ -96,19 +96,19 @@ type CreateProductVariantInput struct {
 
 // @ Request body for product updates.
 type PatchProductInput struct {
-	ProductID            uuid.UUID  `json:"-"`
-	VendorCode           VendorCode `json:"vendor_code"           validate:"required"`
-	RequiresRegistration bool       `json:"requires_registration"`
+	ProductID            uuid.UUID   `json:"-"`
+	VendorCode           *VendorCode `json:"vendor_code,omitempty"`
+	RequiresRegistration *bool       `json:"requires_registration,omitempty"`
 }
 
 // @ Request body for variant updates.
 type PatchProductVariantInput struct {
 	VariantID   uuid.UUID           `json:"-"`
-	VendorCode  VendorCode          `json:"vendor_code"  validate:"required"`
-	Name        string              `json:"name"         validate:"required,min=2"`
+	VendorCode  *VendorCode         `json:"vendor_code,omitempty"`
+	Name        *string             `json:"name,omitempty"        validate:"omitempty,min=2"`
 	Description patch.Field[string] `json:"description"`
-	Price       Cents               `json:"price"`
-	Stock       patch.Field[int]    `json:"stock"        validate:"omitempty,min=0"`
+	Price       *Cents              `json:"price,omitempty"`
+	Stock       patch.Field[int]    `json:"stock"                 validate:"omitempty,min=0"`
 	GalleryURLs *[]values.Image     `json:"gallery_urls"` // nil keeps them
 }
 

@@ -80,9 +80,9 @@ paths:
       x-cache-purge: [Event(res.id), Events]
       summary: Update an event
       description: |
-        Updates event details. An optional field you leave out keeps its
-        value; send `null` to clear it. The actor must be an owner or
-        admin of the event.
+        Updates event details. A field you leave out keeps its value; send
+        `null` to clear one that can be empty. The actor must be an owner
+        or admin of the event.
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       requestBody: !body PatchEventRequest

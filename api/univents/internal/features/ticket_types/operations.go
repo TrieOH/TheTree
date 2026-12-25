@@ -53,7 +53,7 @@ func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTi
 	}
 	return o.DB.PatchTicketType(ctx, sqlc.PatchTicketTypeParams{
 		ID:   payload.TicketTypeID,
-		Name: payload.Name, AccessLevel: int(payload.AccessLevel), Price: int64(payload.PriceCents),
+		Name: payload.Name, AccessLevel: (*int)(payload.AccessLevel), Price: (*int64)(payload.PriceCents),
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetMaxQuantity: payload.MaxQuantity.Set, MaxQuantity: payload.MaxQuantity.Value,
 	})

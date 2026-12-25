@@ -38,9 +38,9 @@ type CreateTicketTypeInput struct {
 // @ Request body for ticket type updates.
 type PatchTicketTypeInput struct {
 	TicketTypeID uuid.UUID           `json:"-"`
-	Name         string              `json:"name"         validate:"required,min=2"`
+	Name         *string             `json:"name,omitempty"         validate:"omitempty,min=2"`
 	Description  patch.Field[string] `json:"description"`
-	AccessLevel  AccessLevel         `json:"access_level"`
-	PriceCents   Cents               `json:"price_cents"`
+	AccessLevel  *AccessLevel        `json:"access_level,omitempty"`
+	PriceCents   *Cents              `json:"price_cents,omitempty"`
 	MaxQuantity  patch.Field[int]    `json:"max_quantity"`
 }

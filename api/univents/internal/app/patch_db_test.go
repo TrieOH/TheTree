@@ -28,7 +28,19 @@ func decode[T any](t *testing.T, body string) *T {
 	return v
 }
 
-// A PATCH keeps the optional fields it leaves out and clears those sent as
+// instant is a JSON value, or the moment it names: the API answers a time in
+// the server's zone.
+func instant(v any) any {
+	if s, ok := v.(string); ok {
+		at, err := time.Parse(time.RFC3339, s)
+		if err == nil {
+			return at.UTC()
+		}
+	}
+	return v
+}
+
+// A PATCH keeps the fields it leaves out and clears those sent as
 // null, from the JSON body down to the row and back.
 func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 	w := testseed.New(t)
@@ -37,6 +49,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 	ticket := w.Ticket(edition, 0, nil)
 	variant := w.Variant(edition, 0, nil)
 	program := w.Program(edition, models.ProgramKindActivity)
+	occurrence := w.Occurrence(program, nil)
 	ctx := testseed.As(event.OwnerID)
 
 	eventsH := events.NewHandlers(events.New(events.Deps{DB: w.DB, Authz: w.Authz}))
@@ -47,7 +60,7 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 
 	for name, c := range map[string]struct {
 		patch    func(body string) (any, error)
-		required string // the fields every request carries
+		required string // the fields that always have a value
 		optional string // all the optional fields
 		cleared  string // some of them, cleared
 	}{
@@ -84,25 +97,36 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 			optional: `"description":"About","stock":0,"gallery_urls":["https://x.test/1"]`,
 			cleared:  `"stock":null,"gallery_urls":[]`,
 		},
-		// Its description isn't here: left out, it is cleared.
+		"product": {
+			patch: func(body string) (any, error) {
+				return productsH.PatchProduct(ctx, openapi.PatchProductRequestObject{ProductId: variant.ProductID, Body: decode[openapi.PatchProductJSONRequestBody](t, body)})
+			},
+			required: `"vendor_code":"P1"`,
+			optional: `"requires_registration":true`,
+			cleared:  `"requires_registration":false`,
+		},
+		"occurrence": {
+			patch: func(body string) (any, error) {
+				return programsH.PatchOccurrence(ctx, openapi.PatchOccurrenceRequestObject{OccurrenceId: occurrence.ID, Body: decode[openapi.PatchOccurrenceJSONRequestBody](t, body)})
+			},
+			required: `"starts_at":"2027-03-01T13:00:00Z","ends_at":"2027-03-01T14:00:00Z"`,
+			optional: `"max_capacity":30`,
+			cleared:  `"max_capacity":null`,
+		},
 		"program": {
 			patch: func(body string) (any, error) {
 				return programsH.PatchProgram(ctx, openapi.PatchProgramRequestObject{ProgramId: program.ID, Body: decode[openapi.PatchProgramJSONRequestBody](t, body)})
 			},
 			required: `"kind":"activity","name":"Program"`,
-			optional: `"min_access_level":2,"staff_only":true,"banner_url":"https://x.test/b"`,
-			cleared:  `"min_access_level":null,"staff_only":false`,
+			optional: `"description":"About","min_access_level":2,"staff_only":true,"banner_url":"https://x.test/b"`,
+			cleared:  `"description":null,"min_access_level":null,"staff_only":false`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// send patches with fields and checks the answer against want.
-			send := func(fields string, want map[string]any) {
+			// sendOnly patches with body and checks the answer against want.
+			sendOnly := func(body string, want map[string]any) {
 				t.Helper()
-				body := "{" + c.required
-				if fields != "" {
-					body += "," + fields
-				}
-				res, err := c.patch(body + "}")
+				res, err := c.patch(body)
 				if err != nil {
 					t.Fatalf("patch %s: %v", body, err)
 				}
@@ -112,10 +136,19 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 				}
 				got := *decode[map[string]any](t, string(raw))
 				for field, value := range want {
-					if !reflect.DeepEqual(got[field], value) {
-						t.Errorf("after %s}: %s = %v, want %v", body, field, got[field], value)
+					if !reflect.DeepEqual(instant(got[field]), instant(value)) {
+						t.Errorf("after %s: %s = %v, want %v", body, field, got[field], value)
 					}
 				}
+			}
+
+			send := func(fields string, want map[string]any) {
+				t.Helper()
+				body := "{" + c.required
+				if fields != "" {
+					body += "," + fields
+				}
+				sendOnly(body+"}", want)
 			}
 
 			all := *decode[map[string]any](t, "{"+c.optional+"}")
@@ -123,6 +156,18 @@ func TestPatch_KeepsWhatIsLeftOut(t *testing.T) {
 			send("", all)
 			maps.Copy(all, *decode[map[string]any](t, "{"+c.cleared+"}"))
 			send(c.cleared, all)
+
+			// Each field on its own changes, and leaves every other as it is.
+			maps.Copy(all, *decode[map[string]any](t, "{"+c.required+"}"))
+			for field, value := range *decode[map[string]any](t, "{"+c.required+","+c.optional+"}") {
+				one, err := json.Marshal(map[string]any{field: value})
+				if err != nil {
+					t.Fatal(err)
+				}
+				all[field] = value
+				sendOnly(string(one), all)
+			}
+			sendOnly("{}", all)
 		})
 	}
 

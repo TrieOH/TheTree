@@ -95,7 +95,7 @@ func (o *Operations) PatchEdition(ctx context.Context, payload models.PatchEditi
 	}
 	return o.DB.PatchEdition(ctx, sqlc.PatchEditionParams{
 		ID:          payload.EditionID,
-		EditionName: payload.Name, Slug: string(payload.Slug), StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
+		EditionName: payload.Name, Slug: (*string)(payload.Slug), StartsAt: payload.StartsAt, EndsAt: payload.EndsAt,
 		SetTagline: payload.Tagline.Set, Tagline: payload.Tagline.Value,
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetRegistrationOpensAt: payload.RegistrationOpensAt.Set, RegistrationOpensAt: payload.RegistrationOpensAt.Value,

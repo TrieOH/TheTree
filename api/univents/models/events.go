@@ -85,9 +85,9 @@ type CreateEventInput struct {
 // @ Request body for event updates.
 type PatchEventInput struct {
 	EventID      uuid.UUID                 `json:"-"`
-	FullName     string                    `json:"full_name"     validate:"required,min=2"`
+	FullName     *string                   `json:"full_name,omitempty" validate:"omitempty,min=2"`
 	Acronym      patch.Field[string]       `json:"acronym"`
-	Slug         Slug                      `json:"slug"          validate:"required"`
+	Slug         *Slug                     `json:"slug,omitempty"`
 	Description  patch.Field[string]       `json:"description"`
 	LogoURL      patch.Field[values.Image] `json:"logo_url"`
 	BannerURL    patch.Field[values.Image] `json:"banner_url"`

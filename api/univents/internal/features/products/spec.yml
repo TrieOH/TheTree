@@ -104,8 +104,8 @@ paths:
       x-cache-purge: [Product(res.id), EditionProducts(res.edition_id)]
       summary: Update a product
       description: |
-        Updates product details. The actor must be an owner or admin of
-        the event.
+        Updates product details. A field you leave out keeps its value.
+        The actor must be an owner or admin of the event.
       parameters:
         - name: product_id
           in: path
@@ -181,8 +181,9 @@ paths:
       x-cache-purge: [Variant(res.id), Product(res.product_id), EditionProducts(res.edition_id)]
       summary: Update a product variant
       description: |
-        Updates variant details. An optional field you leave out keeps
-        its value; send `null` to clear it, or `[]` for `gallery_urls`.
+        Updates variant details. A field you leave out keeps its value;
+        send `null` to clear one that can be empty, or `[]` for
+        `gallery_urls`.
         The actor must be an owner or admin of the event.
       parameters:
         - name: variant_id
