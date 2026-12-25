@@ -11,6 +11,8 @@ import (
 	"univents/internal/testseed"
 	"univents/models"
 	"uuid"
+
+	"github.com/TrieOH/ts/kit/values"
 )
 
 func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
@@ -48,12 +50,12 @@ func TestMeasureCheckoutAndExpireBatchPerf(t *testing.T) {
 		// 1 self ticket + 4 gift tickets + 5 product variants = 10 items
 		lines = append(lines, ticketLine(ticketIDs[0], &models.CheckoutAttendee{
 			UserID: &purchaserID,
-			Email:  buyerEmail,
+			Email:  values.Email(buyerEmail),
 			Name:   "Buyer",
 		}))
 		for g := 1; g < 5; g++ {
 			lines = append(lines, ticketLine(ticketIDs[g], &models.CheckoutAttendee{
-				Email: fmt.Sprintf("gift-%d-%d@example.com", run, g),
+				Email: values.Email(fmt.Sprintf("gift-%d-%d@example.com", run, g)),
 				Name:  fmt.Sprintf("Gift %d", g),
 			}))
 		}

@@ -26,8 +26,8 @@ func (o *Operations) CreateTicketType(ctx context.Context, payload models.Create
 		EditionID:   payload.EditionID,
 		Name:        payload.Name,
 		Description: payload.Description,
-		AccessLevel: payload.AccessLevel,
-		Price:       payload.PriceCents,
+		AccessLevel: int(payload.AccessLevel),
+		Price:       int64(payload.PriceCents),
 		MaxQuantity: payload.MaxQuantity,
 	})
 }
@@ -53,7 +53,7 @@ func (o *Operations) PatchTicketType(ctx context.Context, payload models.PatchTi
 	}
 	return o.DB.PatchTicketType(ctx, sqlc.PatchTicketTypeParams{
 		ID:   payload.TicketTypeID,
-		Name: payload.Name, AccessLevel: payload.AccessLevel, Price: payload.PriceCents,
+		Name: payload.Name, AccessLevel: int(payload.AccessLevel), Price: int64(payload.PriceCents),
 		SetDescription: payload.Description.Set, Description: payload.Description.Value,
 		SetMaxQuantity: payload.MaxQuantity.Set, MaxQuantity: payload.MaxQuantity.Value,
 	})

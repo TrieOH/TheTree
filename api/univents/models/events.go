@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -29,8 +31,8 @@ type Event struct {
 	Status            EventStatus      `json:"status"`
 	PayssageSellerID  *uuid.UUID       `json:"payssage_seller_id"`
 	PayssagePublicKey *string          `json:"payssage_public_key"`
-	LogoURL           *string          `json:"logo_url"            validate:"omitempty,url"`
-	BannerURL         *string          `json:"banner_url"          validate:"omitempty,url"`
+	LogoURL           *string          `json:"logo_url"`
+	BannerURL         *string          `json:"banner_url"`
 	ContactEmail      *string          `json:"contact_email"       validate:"omitempty,email"`
 	CreatedAt         time.Time        `json:"created_at"`
 	UpdatedAt         *time.Time       `json:"updated_at"`
@@ -73,28 +75,28 @@ type EventMember struct {
 
 // @ Request body for event creation.
 type CreateEventInput struct {
-	FullName     string  `json:"full_name"     validate:"required,min=2"`
-	Acronym      *string `json:"acronym"`
-	Slug         string  `json:"slug"          validate:"required,min=2"`
-	Description  *string `json:"description"`
-	ContactEmail *string `json:"contact_email" validate:"omitempty,email"`
+	FullName     string        `json:"full_name"     validate:"required,min=2"`
+	Acronym      *string       `json:"acronym"`
+	Slug         Slug          `json:"slug"          validate:"required"`
+	Description  *string       `json:"description"`
+	ContactEmail *values.Email `json:"contact_email"`
 }
 
 // @ Request body for event updates.
 type PatchEventInput struct {
-	EventID      uuid.UUID           `json:"-"`
-	FullName     string              `json:"full_name"     validate:"required,min=2"`
-	Acronym      patch.Field[string] `json:"acronym"`
-	Slug         string              `json:"slug"          validate:"required,min=2"`
-	Description  patch.Field[string] `json:"description"`
-	LogoURL      patch.Field[string] `json:"logo_url"      validate:"omitempty,url"`
-	BannerURL    patch.Field[string] `json:"banner_url"    validate:"omitempty,url"`
-	ContactEmail patch.Field[string] `json:"contact_email" validate:"omitempty,email"`
+	EventID      uuid.UUID                 `json:"-"`
+	FullName     string                    `json:"full_name"     validate:"required,min=2"`
+	Acronym      patch.Field[string]       `json:"acronym"`
+	Slug         Slug                      `json:"slug"          validate:"required"`
+	Description  patch.Field[string]       `json:"description"`
+	LogoURL      patch.Field[values.Image] `json:"logo_url"`
+	BannerURL    patch.Field[values.Image] `json:"banner_url"`
+	ContactEmail patch.Field[values.Email] `json:"contact_email"`
 }
 
 // @ Request body for adding an event member.
 type AddEventMemberInput struct {
-	Email string          `json:"email" validate:"required,email"`
+	Email values.Email    `json:"email" validate:"required"`
 	Role  EventMemberRole `json:"role"  validate:"required,oneof=owner admin staff"`
 }
 

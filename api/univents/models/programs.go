@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 
@@ -24,7 +26,7 @@ type Program struct {
 	// @ Minimum ticket access level required; null = open to all.
 	MinAccessLevel *int       `json:"min_access_level"`
 	StaffOnly      bool       `json:"staff_only"`
-	BannerURL      *string    `json:"banner_url"       validate:"omitempty,url"`
+	BannerURL      *string    `json:"banner_url"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      *time.Time `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
@@ -109,12 +111,12 @@ type ProgramParticipant struct {
 
 // @ Request body for program creation.
 type CreateProgramInput struct {
-	EditionID      uuid.UUID   `json:"-"`
-	Kind           ProgramKind `json:"kind"             validate:"required,oneof=activity checkpoint"`
-	Name           string      `json:"name"             validate:"required,min=2"`
-	Description    *string     `json:"description"`
-	MinAccessLevel *int        `json:"min_access_level" validate:"omitempty,min=0"`
-	StaffOnly      *bool       `json:"staff_only"`
+	EditionID      uuid.UUID    `json:"-"`
+	Kind           ProgramKind  `json:"kind"             validate:"required,oneof=activity checkpoint"`
+	Name           string       `json:"name"             validate:"required,min=2"`
+	Description    *string      `json:"description"`
+	MinAccessLevel *AccessLevel `json:"min_access_level"`
+	StaffOnly      *bool        `json:"staff_only"`
 }
 
 // @ Request body for program updates.
@@ -124,10 +126,10 @@ type PatchProgramInput struct {
 	Name      string      `json:"name" validate:"required,min=2"`
 	// Description is cleared when left out: Univents' program form clears it
 	// that way. Once the form sends null, make it a patch.Field.
-	Description    *string             `json:"description"`
-	MinAccessLevel patch.Field[int]    `json:"min_access_level" validate:"omitempty,min=0"`
-	StaffOnly      *bool               `json:"staff_only"` // nil keeps it
-	BannerURL      patch.Field[string] `json:"banner_url"       validate:"omitempty,url"`
+	Description    *string                   `json:"description"`
+	MinAccessLevel patch.Field[AccessLevel]  `json:"min_access_level"`
+	StaffOnly      *bool                     `json:"staff_only"` // nil keeps it
+	BannerURL      patch.Field[values.Image] `json:"banner_url"`
 }
 
 // @ Request body for occurrence creation.

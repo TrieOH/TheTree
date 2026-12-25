@@ -345,9 +345,13 @@ components:
       required: [image_url]
       properties:
         image_url:
+          x-oapi-codegen-extra-tags:
+            validate: "required"
+          x-go-type: values.Image
+          x-go-type-import: { path: github.com/TrieOH/ts/kit/values }
           type: string
-          format: uri
-          description: URL of the uploaded signature image.
+          maxLength: 2048
+          description: Storage key or web address of the uploaded signature image.
     DenySignatureRequestBody:
       type: object
       properties:

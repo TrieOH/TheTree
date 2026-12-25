@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 
@@ -25,7 +27,7 @@ type Signature struct {
 	SignatoryTitle  *string    `json:"signatory_title"`
 	SignatoryEmail  *string    `json:"signatory_email"   validate:"omitempty,email"`
 	SignatoryUserID *uuid.UUID `json:"signatory_user_id"`
-	ImageURL        string     `json:"image_url"         validate:"url"`
+	ImageURL        string     `json:"image_url"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       *time.Time `json:"updated_at"`
 	DeletedAt       *time.Time `json:"deleted_at"`
@@ -57,22 +59,22 @@ type SignatureRequest struct {
 
 // @ Request body for signature creation.
 type AddSignatureInput struct {
-	EditionID       uuid.UUID  `json:"-"`
-	SignatoryName   string     `json:"signatory_name"    validate:"required,min=2,max=256"`
-	SignatoryTitle  *string    `json:"signatory_title"`
-	SignatoryEmail  *string    `json:"signatory_email"   validate:"omitempty,email"`
-	SignatoryUserID *uuid.UUID `json:"signatory_user_id"`
+	EditionID       uuid.UUID     `json:"-"`
+	SignatoryName   string        `json:"signatory_name"    validate:"required,min=2,max=256"`
+	SignatoryTitle  *string       `json:"signatory_title"`
+	SignatoryEmail  *values.Email `json:"signatory_email"`
+	SignatoryUserID *uuid.UUID    `json:"signatory_user_id"`
 	// @ Storage object key or legacy absolute image URL.
-	ImageURL string `json:"image_url" validate:"required"`
+	ImageURL values.Image `json:"image_url" validate:"required"`
 }
 
 // @ Request body for signature request creation.
 type CreateSignatureRequestInput struct {
-	EditionID       uuid.UUID  `json:"-"`
-	SignatoryName   string     `json:"signatory_name"    validate:"required,min=2,max=256"`
-	SignatoryTitle  *string    `json:"signatory_title"`
-	SignatoryEmail  string     `json:"signatory_email"   validate:"required,email"`
-	SignatoryUserID *uuid.UUID `json:"signatory_user_id"`
+	EditionID       uuid.UUID    `json:"-"`
+	SignatoryName   string       `json:"signatory_name"    validate:"required,min=2,max=256"`
+	SignatoryTitle  *string      `json:"signatory_title"`
+	SignatoryEmail  values.Email `json:"signatory_email"   validate:"required"`
+	SignatoryUserID *uuid.UUID   `json:"signatory_user_id"`
 	// @ Token lifetime in days. Defaults to 7 when omitted.
 	ExpiresInDays *int `json:"expires_in_days" validate:"omitempty,min=1,max=365"`
 }

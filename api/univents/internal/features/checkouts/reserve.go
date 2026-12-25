@@ -50,7 +50,7 @@ func (o *Operations) reserve(ctx context.Context, editionID, purchaserID uuid.UU
 			ExpiresAt:     time.Now().UTC().Add(reservationDuration),
 		}
 		if body.Payer != nil && body.Payer.Email != "" {
-			purchase.PayerEmail = &body.Payer.Email
+			purchase.PayerEmail = (*string)(&body.Payer.Email)
 		}
 		for _, line := range res.lines {
 			purchase.TotalCents += int64(line.Quantity) * line.UnitPrice
@@ -198,7 +198,7 @@ func (o *Operations) register(ctx context.Context, res *reservation) ([]models.R
 		}
 		params.TicketTypeIds = append(params.TicketTypeIds, line.ItemID)
 		params.AttendeeUserIds = append(params.AttendeeUserIds, userID)
-		params.AttendeeEmails = append(params.AttendeeEmails, line.Attendee.Email)
+		params.AttendeeEmails = append(params.AttendeeEmails, string(line.Attendee.Email))
 		params.AttendeeNames = append(params.AttendeeNames, line.Attendee.Name)
 	}
 	if len(lines) == 0 {
@@ -258,7 +258,7 @@ func (o *Operations) checkOneTicketPerPerson(ctx context.Context, editionID uuid
 		if pl.Attendee.UserID != nil {
 			userIDs = append(userIDs, *pl.Attendee.UserID)
 		} else {
-			emails = append(emails, pl.Attendee.Email)
+			emails = append(emails, string(pl.Attendee.Email))
 		}
 	}
 

@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"encoding/json"
 	"time"
 	"uuid"
@@ -71,43 +73,43 @@ type ProductVariant struct {
 
 // @ Request body for creating a product with its first variant.
 type CreateInitialProductInput struct {
-	EditionID            uuid.UUID `json:"-"`
-	VendorCode           string    `json:"vendor_code"           validate:"required,min=2,max=255"`
-	VariantVendorCode    string    `json:"variant_vendor_code"   validate:"required,min=2,max=255"`
-	RequiresRegistration *bool     `json:"requires_registration"`
-	Name                 string    `json:"name"                  validate:"required,min=2"`
-	Description          *string   `json:"description"`
+	EditionID            uuid.UUID  `json:"-"`
+	VendorCode           VendorCode `json:"vendor_code"           validate:"required"`
+	VariantVendorCode    VendorCode `json:"variant_vendor_code"   validate:"required"`
+	RequiresRegistration *bool      `json:"requires_registration"`
+	Name                 string     `json:"name"                  validate:"required,min=2"`
+	Description          *string    `json:"description"`
 	// @ Price in integer cents.
-	Price int64 `json:"price" validate:"min=0"`
+	Price Cents `json:"price"`
 	Stock *int  `json:"stock" validate:"omitempty,min=0"`
 }
 
 // @ Request body for variant creation.
 type CreateProductVariantInput struct {
-	ProductID   uuid.UUID `json:"-"`
-	VendorCode  string    `json:"vendor_code" validate:"required,min=2,max=255"`
-	Name        string    `json:"name"        validate:"required,min=2"`
-	Description *string   `json:"description"`
-	Price       int64     `json:"price"       validate:"min=0"`
-	Stock       *int      `json:"stock"       validate:"omitempty,min=0"`
+	ProductID   uuid.UUID  `json:"-"`
+	VendorCode  VendorCode `json:"vendor_code" validate:"required"`
+	Name        string     `json:"name"        validate:"required,min=2"`
+	Description *string    `json:"description"`
+	Price       Cents      `json:"price"`
+	Stock       *int       `json:"stock"       validate:"omitempty,min=0"`
 }
 
 // @ Request body for product updates.
 type PatchProductInput struct {
-	ProductID            uuid.UUID `json:"-"`
-	VendorCode           string    `json:"vendor_code"           validate:"required,min=2,max=255"`
-	RequiresRegistration bool      `json:"requires_registration"`
+	ProductID            uuid.UUID  `json:"-"`
+	VendorCode           VendorCode `json:"vendor_code"           validate:"required"`
+	RequiresRegistration bool       `json:"requires_registration"`
 }
 
 // @ Request body for variant updates.
 type PatchProductVariantInput struct {
 	VariantID   uuid.UUID           `json:"-"`
-	VendorCode  string              `json:"vendor_code"  validate:"required,min=2,max=255"`
+	VendorCode  VendorCode          `json:"vendor_code"  validate:"required"`
 	Name        string              `json:"name"         validate:"required,min=2"`
 	Description patch.Field[string] `json:"description"`
-	Price       int64               `json:"price"        validate:"min=0"`
+	Price       Cents               `json:"price"`
 	Stock       patch.Field[int]    `json:"stock"        validate:"omitempty,min=0"`
-	GalleryURLs *[]string           `json:"gallery_urls"` // nil keeps them
+	GalleryURLs *[]values.Image     `json:"gallery_urls"` // nil keeps them
 }
 
 // StoreStockItem represents an item's stock; a nil Stock means unlimited.

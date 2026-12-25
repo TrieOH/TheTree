@@ -1,6 +1,8 @@
 package models
 
 import (
+	"github.com/TrieOH/ts/kit/values"
+
 	"time"
 	"uuid"
 
@@ -27,8 +29,8 @@ type Edition struct {
 	// @ Venue address.
 	LocationAddress *string `json:"location_description"`
 
-	LogoURL      *string `json:"logo_url"      validate:"omitempty,url"`
-	BannerURL    *string `json:"banner_url"    validate:"omitempty,url"`
+	LogoURL      *string `json:"logo_url"`
+	BannerURL    *string `json:"banner_url"`
 	ContactEmail *string `json:"contact_email" validate:"omitempty,email"`
 
 	CreatedBy uuid.UUID  `json:"created_by"`
@@ -41,24 +43,24 @@ type Edition struct {
 type CreateEditionInput struct {
 	EventID  uuid.UUID `json:"-"`
 	Name     string    `json:"name"      validate:"required,min=2"`
-	Slug     string    `json:"slug"      validate:"required,min=2"`
+	Slug     Slug      `json:"slug"      validate:"required"`
 	StartsAt time.Time `json:"starts_at" validate:"required"`
 	EndsAt   time.Time `json:"ends_at"   validate:"required"`
 }
 
 // @ Request body for edition updates.
 type PatchEditionInput struct {
-	EditionID           uuid.UUID              `json:"-"`
-	Name                string                 `json:"name"                  validate:"required,min=2"`
-	Slug                string                 `json:"slug"                  validate:"required,min=2"`
-	Tagline             patch.Field[string]    `json:"tagline"`
-	Description         patch.Field[string]    `json:"description"`
-	RegistrationOpensAt patch.Field[time.Time] `json:"registration_opens_at"`
-	StartsAt            time.Time              `json:"starts_at"             validate:"required"`
-	EndsAt              time.Time              `json:"ends_at"               validate:"required"`
-	LocationName        patch.Field[string]    `json:"location_name"`
-	LocationDescription patch.Field[string]    `json:"location_description"`
-	LogoURL             patch.Field[string]    `json:"logo_url"              validate:"omitempty,url"`
-	BannerURL           patch.Field[string]    `json:"banner_url"            validate:"omitempty,url"`
-	ContactEmail        patch.Field[string]    `json:"contact_email"         validate:"omitempty,email"`
+	EditionID           uuid.UUID                 `json:"-"`
+	Name                string                    `json:"name"                  validate:"required,min=2"`
+	Slug                Slug                      `json:"slug"                  validate:"required"`
+	Tagline             patch.Field[string]       `json:"tagline"`
+	Description         patch.Field[string]       `json:"description"`
+	RegistrationOpensAt patch.Field[time.Time]    `json:"registration_opens_at"`
+	StartsAt            time.Time                 `json:"starts_at"             validate:"required"`
+	EndsAt              time.Time                 `json:"ends_at"               validate:"required"`
+	LocationName        patch.Field[string]       `json:"location_name"`
+	LocationDescription patch.Field[string]       `json:"location_description"`
+	LogoURL             patch.Field[values.Image] `json:"logo_url"`
+	BannerURL           patch.Field[values.Image] `json:"banner_url"`
+	ContactEmail        patch.Field[values.Email] `json:"contact_email"`
 }

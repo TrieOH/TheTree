@@ -45,7 +45,7 @@ func buildIntentRequest(res *reservation, in models.CreateCheckoutRequest, selle
 		Group:      &payssage.GroupRef{ID: res.purchase.EditionID.String()},
 	}
 	if in.Payer != nil {
-		req.Buyer = &payssage.Buyer{Email: in.Payer.Email, Document: in.Payer.IdentificationNumber}
+		req.Buyer = &payssage.Buyer{Email: string(in.Payer.Email), Document: in.Payer.IdentificationNumber}
 	}
 	if *in.PaymentMethod != models.CheckoutPaymentMethodPix {
 		req.Method = payssage.PaymentMethodCard
