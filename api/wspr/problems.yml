@@ -31,7 +31,7 @@ x-shared-errors:
   insufficient-role:
     ErrInsufficientRole: "your role on this environment doesn't allow this"
   validation:
-    ErrInvalidEmail: "the email needs an @"
+    ErrInvalidEmail: "the email must be a valid address, like you@example.com"
     ErrPasswordTooShort: "the password needs at least 12 characters"
     ErrNothingToChange: "there is nothing to set or delete"
     ErrInvalidSecretName: "a secret's name has up to 128 letters, digits and underscores, doesn't start with a digit, and isn't WSPR_KEY"
