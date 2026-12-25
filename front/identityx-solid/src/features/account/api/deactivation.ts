@@ -21,6 +21,11 @@ export function useDeactivation() {
     organizations().data?.some((org) => org.role === "owner");
   const ready = () => Boolean(organizations().data && personal());
   const failed = () => projects().isError || organizations().isError;
+  const error = () => projects().error ?? organizations().error;
+  function retry() {
+    if (projects().isError) void projects().refetch();
+    if (organizations().isError) void organizations().refetch();
+  }
 
   /** Submits the retyped names of every personal project, in order. */
   async function deactivate(data: FormData) {
@@ -36,5 +41,5 @@ export function useDeactivation() {
     signedOut();
   }
 
-  return { personal, ownsOrganization, ready, failed, deactivate };
+  return { personal, ownsOrganization, ready, failed, error, retry, deactivate };
 }
