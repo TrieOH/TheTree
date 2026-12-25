@@ -91,15 +91,6 @@ type ProgramCertEmissionResult struct {
 	Queued bool `json:"queued"`
 }
 
-type CertifyInput struct {
-	EditionID        uuid.UUID
-	TemplateID       *uuid.UUID
-	RegistrationID   uuid.UUID
-	UserID           uuid.UUID
-	ProgramID        *uuid.UUID
-	VerificationHash string
-}
-
 // @ Result of certificate verification.
 type VerifyCertResponse struct {
 	Valid      bool       `json:"valid"`
