@@ -147,7 +147,7 @@ function getProfile(
     (!options.allowExpired && claims.exp * 1000 <= Date.now())
   )
     return null;
-  const hasPassword = tokens.has_password ?? (claims.password_setup_required ? false : undefined);
+  const hasPassword = tokens.has_password ?? (claims.subject.password_setup_required ? false : undefined);
   return hasPassword === undefined ? claims.subject : { ...claims.subject, has_password: hasPassword };
 }
 

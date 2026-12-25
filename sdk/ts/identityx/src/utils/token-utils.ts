@@ -147,8 +147,8 @@ export function getUserInfo(
   const claims = getTokenClaims(store);
   if (!claims) return null;
 
-  const { subject, password_setup_required } = claims.access_data;
-  return password_setup_required ? { ...subject, has_password: false } : subject;
+  const { subject } = claims.access_data;
+  return subject.password_setup_required ? { ...subject, has_password: false } : subject;
 }
 
 export function decodeJwtExp(token: string): number | null {
