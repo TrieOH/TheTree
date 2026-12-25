@@ -67,7 +67,7 @@ When a model and its table don't match by name, say so on the model: `db:"editio
 
 ## Sharing between features
 
-- **`models/`** holds the domain types, like `models.Step`. Every layer uses them, and they import nothing from the backend.
+- **`models/`** holds the domain types, like `models.Step`. Every layer uses them, the API's schemas come from them, and they import nothing from the backend.
 - **Data** isn't owned by one feature: any operation can call any query. Informd's `fields` reads a step with `o.DB.GetStepInForm`.
 - **Operations** are shared by taking the other feature's in `Deps`. Univents' `checkouts` emits a badge through `Badges *badges.Operations`.
 - **Code that isn't a feature itself** goes outside `features/`. Univents' `internal/purchasing` is what checkout, the webhook and the expiry job do alike with a purchase.

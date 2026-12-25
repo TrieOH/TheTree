@@ -12,9 +12,6 @@ paths:
         override when one exists, otherwise the baked-in default — each
         tagged with its source (`default` or `override`). The
         authenticated actor must be an admin or owner of the project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -41,9 +38,6 @@ paths:
         Returns the effective template for one kind — the project's
         override when one exists, otherwise the baked-in default. The
         authenticated actor must be an admin or owner of the project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/EmailTemplateKind'
@@ -67,9 +61,6 @@ paths:
         (the actionable link always comes from IdentityX) and must render;
         violations are rejected with 422-style validation errors. The
         authenticated actor must be an admin or owner of the project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/EmailTemplateKind'
@@ -101,9 +92,6 @@ paths:
         built-in default. Deleting a kind that has no override is a
         no-op. The authenticated actor must be an admin or owner of the
         project.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/EmailTemplateKind'
@@ -114,13 +102,7 @@ paths:
 
 components:
   schemas:
-    EmailTemplateKind:
-      x-go-type: models.EmailTemplateKind
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [verify, reset, tos]
-      description: The kind of auth email. `verify`, `reset`, and the ToS-change notice `tos`.
+    EmailTemplateKind: { x-go-type: models.EmailTemplateKind }
 
     EmailTemplateBody:
       type: object
@@ -143,28 +125,7 @@ components:
             actionable link always comes from IdentityX.
       description: Request body for `PUT /projects/{project_id}/email-templates/{kind}`.
 
-    EffectiveEmailTemplate:
-      x-go-type: models.EffectiveEmailTemplate
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [kind, subject, body, source]
-      properties:
-        kind:
-          $ref: '#/components/schemas/EmailTemplateKind'
-        subject:
-          type: string
-          description: Effective subject (override or default).
-        body:
-          type: string
-          description: Effective body (override or default).
-        source:
-          type: string
-          enum: [default, override]
-          description: Whether this is the project's override or the built-in default.
-      description: |
-        The effective template for one kind, as served by the email
-        template endpoints.
+    EffectiveEmailTemplate: { x-go-type: models.EffectiveEmailTemplate }
 
   parameters:
     EmailTemplateKind:

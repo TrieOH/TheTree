@@ -30,18 +30,33 @@ const (
 )
 
 // DataProtectionContact is whom a project's users ask about their data.
+// @ Whom a project's users ask about their data. Public with the project's
+// @ privacy policy.
 type DataProtectionContact struct {
+	// @ Plain text. Never render it as HTML.
 	Name  string `json:"name"`
 	Email string `json:"email"`
 }
 
+// @ Request body for a project's data protection contact.
 type SetDataProtectionContactInput struct {
-	ProjectID uuid.UUID
-	Name      string
-	Email     string
+	ProjectID uuid.UUID `json:"-"`
+	// @ A person or a team. Public.
+	Name string `json:"name" validate:"required,max=200"`
+	// @ Public.
+	Email string `json:"email" validate:"required"`
 }
 
 // ProjectRequirement is something a project needs to be verified.
+// @ - `verified_domain`: its domain is verified.
+// @ - `terms` and `privacy_policy`: published and not withdrawn. The first
+// @   version counts right away, before it takes effect.
+// @ - `legal_identity`: the legal name and CPF or CNPJ of who answers for
+// @   it.
+// @ - `support_email`: it has one, and it's confirmed.
+// @ - `data_protection_contact`: it has one.
+// @ - `agreement`: its owner stands as `accepted`, `migrated` or `exempt`
+// @   with the project agreement (`GET /projects/{project_id}/agreement`).
 type ProjectRequirement string
 
 const (
@@ -127,6 +142,7 @@ func (s *ProjectStanding) Missing() []ProjectRequirement {
 // Verified is whether it meets them all.
 func (s *ProjectStanding) Verified() bool { return len(s.Missing()) == 0 }
 
+// @ Why the limit waits.
 type GraceReason string
 
 const (
@@ -250,13 +266,21 @@ type VerificationGrace struct {
 }
 
 // ProjectVerification is the checklist, for a project's owner and admins.
+// @ Where a project stands with verification.
 type ProjectVerification struct {
-	Verified     bool                `json:"verified"`
+	// @ Whether it meets every requirement. A grace doesn't count.
+	Verified bool `json:"verified"`
+	// @ Every requirement, met or not.
 	Requirements []RequirementStatus `json:"requirements"`
-	Grace        *VerificationGrace  `json:"grace"`
-	Users        int                 `json:"users"`
-	UserLimit    int                 `json:"user_limit"`
+	// @ Null when there is none.
+	Grace *VerificationGrace `json:"grace"`
+	// @ The people with an account in the project, as the limit counts them.
+	Users int `json:"users"`
+	// @ How many a project that isn't verified takes.
+	UserLimit int `json:"user_limit"`
 	// SignUpsOpen is whether the limit lets one more person in.
+	// @ Whether the limit lets one more person in. A ban or a late
+	// @ agreement closes a project apart from this.
 	SignUpsOpen bool `json:"sign_ups_open"`
 }
 

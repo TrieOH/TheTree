@@ -188,7 +188,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
               id: "b1",
               metadata: { name: "Leo Martins" },
               type: "human",
-              auth_method: "github_auth",
+              auth_method: "github",
               created_at: "2026-09-01",
             },
             {
@@ -202,7 +202,7 @@ test("IdentityX home, auth and dashboard with the UI library", async (t) => {
               id: "a3",
               metadata: { name: "Ana Kim" },
               type: "human",
-              auth_method: "google_auth",
+              auth_method: "google",
               created_at: "2026-08-03",
             },
             {

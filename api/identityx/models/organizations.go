@@ -6,12 +6,16 @@ import (
 	"uuid"
 )
 
+// @ A top-level tenant.
 type Organization struct {
-	ID         uuid.UUID         `json:"id"`
-	OwnerID    uuid.UUID         `json:"owner_id"   validate:"required"`
-	Name       string            `json:"name"       validate:"required,min=3"`
-	Slug       string            `json:"slug"       validate:"required,min=2"`
-	PfpURL     *string           `json:"pfp_url"`
+	ID uuid.UUID `json:"id"`
+	// @ Actor that owns the organization.
+	OwnerID uuid.UUID `json:"owner_id" validate:"required"`
+	Name    string    `json:"name"     validate:"required,min=3"`
+	Slug    string    `json:"slug"     validate:"required,min=2"`
+	// @ Organization profile picture URL.
+	PfpURL *string `json:"pfp_url"`
+	// @ Whether the organization's profile is publicly visible or private to members.
 	Visibility ProfileVisibility `json:"visibility"`
 	Metadata   *json.RawMessage  `json:"metadata"`
 	CreatedAt  time.Time         `json:"created_at"`
@@ -41,38 +45,48 @@ func (r OrganizationRole) Rank() int {
 
 func (r OrganizationRole) String() string { return string(r) }
 
+// @ Membership of an actor in an organization.
 type OrganizationMember struct {
 	OrganizationID uuid.UUID        `json:"organization_id"`
 	ActorID        uuid.UUID        `json:"actor_id"`
 	Role           OrganizationRole `json:"role"`
 	Metadata       *json.RawMessage `json:"metadata"`
 	JoinedAt       time.Time        `json:"joined_at"`
-	Email          *string          `db:",optional"         json:"email"`
-	Handle         *string          `db:",optional"         json:"handle"`
-	PfpURL         *string          `db:",optional"         json:"pfp_url"`
+	// @ Member's email address, if any.
+	Email *string `db:",optional" json:"email" validate:"omitempty,email"`
+	// @ Member's profile handle, if set.
+	Handle *string `db:",optional" json:"handle"`
+	// @ Member's profile picture URL, if set.
+	PfpURL *string `db:",optional" json:"pfp_url"`
 }
 
+// @ Request body for organization creation.
 type CreateOrganizationInput struct {
-	Name       string             `json:"name"`
-	Slug       string             `json:"slug"`
-	PfpURL     *string            `json:"pfp_url"`
+	Name string `json:"name" validate:"required,min=3"`
+	Slug string `json:"slug" validate:"required,min=2"`
+	// @ Optional profile picture URL.
+	PfpURL *string `json:"pfp_url"`
+	// @ Optional initial visibility (defaults to `private`).
 	Visibility *ProfileVisibility `json:"visibility"`
 }
 
+// @ Request body for updating organization metadata.
 type UpdateOrganizationInput struct {
-	OrganizationID uuid.UUID          `json:"organization_id"`
-	Name           *string            `json:"name"`
-	Slug           *string            `json:"slug"`
+	OrganizationID uuid.UUID          `json:"-"`
+	Name           *string            `json:"name"       validate:"omitempty,min=3"`
+	Slug           *string            `json:"slug"       validate:"omitempty,min=2"`
 	Visibility     *ProfileVisibility `json:"visibility"`
 	PfpURL         *string            `json:"pfp_url"`
 }
 
+// @ Request body for updating an organization's profile document.
 type UpsertOrganizationProfileInput struct {
-	OrganizationID uuid.UUID       `json:"organization_id"`
+	OrganizationID uuid.UUID       `json:"-"`
 	PfpURL         *string         `json:"pfp_url"`
-	Profile        json.RawMessage `json:"profile"`
+	Profile        json.RawMessage `json:"profile" validate:"required"`
 }
 
+// @ An organization's profile payload.
 type OrganizationProfile struct {
 	OrganizationID uuid.UUID         `json:"organization_id"`
 	Handle         *string           `json:"handle"`
@@ -84,6 +98,7 @@ type OrganizationProfile struct {
 	UpdatedAt      time.Time         `json:"updated_at"`
 }
 
+// @ Summary of an organization the caller belongs to.
 type MyOrganization struct {
 	ID         uuid.UUID         `json:"id"`
 	Name       string            `json:"name"`
@@ -93,18 +108,21 @@ type MyOrganization struct {
 	Role       OrganizationRole  `json:"role"`
 }
 
+// @ Request body for removing an organization member.
 type RemoveOrganizationMemberInput struct {
-	ActorEmail     string    `json:"actor_email"`
-	OrganizationID uuid.UUID `json:"organization_id"`
+	ActorEmail     string    `json:"actor_email" validate:"required,email"`
+	OrganizationID uuid.UUID `json:"-"`
 }
 
+// @ Request body for updating an organization member's role.
 type UpdateOrganizationMemberRoleInput struct {
-	OrganizationID uuid.UUID        `json:"organization_id"`
-	ActorID        uuid.UUID        `json:"actor_id"`
-	Role           OrganizationRole `json:"role"`
+	OrganizationID uuid.UUID        `json:"-"`
+	ActorID        uuid.UUID        `json:"-"`
+	Role           OrganizationRole `json:"role" validate:"required,oneof=member admin owner"`
 }
 
+// @ Request body for transferring organization ownership.
 type TransferOrganizationOwnershipInput struct {
-	OrganizationID uuid.UUID `json:"organization_id"`
-	NewOwnerID     uuid.UUID `json:"new_owner_id"`
+	OrganizationID uuid.UUID `json:"-"`
+	NewOwnerID     uuid.UUID `json:"new_owner_id" validate:"required"`
 }

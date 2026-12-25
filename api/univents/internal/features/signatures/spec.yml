@@ -35,8 +35,6 @@ paths:
         Registers a signature (signatory name, title, and signature
         image URL) for the edition, for use on certificates. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -88,8 +86,6 @@ paths:
       description: |
         Deletes a signature. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: signature_id
           in: path
@@ -136,8 +132,6 @@ paths:
         via the public fulfill/deny endpoints; it expires after
         `expires_in_days` (default 7, max 365). The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -191,8 +185,6 @@ paths:
       description: |
         Cancels a pending signature request, optionally with a reason.
         The actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: request_id
           in: path
@@ -300,206 +292,47 @@ paths:
 
 components:
   schemas:
-    Signature:
-      x-go-type: models.Signature
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: An approved signatory image used on certificates. Mirrors `models.Signature`.
-      required: [id, edition_id, created_by, signatory_name, image_url, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        created_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        signatory_name:
-          type: string
-        signatory_title:
-          type: [ string, "null" ]
-        signatory_email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-        signatory_user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        image_url:
-          type: string
-          format: uri
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    AddSignatureRequest:
-      type: object
-      description: Request body for signature creation.
-      required: [signatory_name, image_url]
-      properties:
-        signatory_name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 256
-        signatory_title:
-          type: [ string, "null" ]
-        signatory_email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-        signatory_user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        image_url:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          description: Storage object key or legacy absolute image URL.
-
-    SignatureRequestStatus:
-      x-go-type: models.SignatureRequestStatus
-      x-go-type-import:
-        path: univents/models
-      type: string
-      enum: [pending, completed, expired, cancelled]
-
-    SignatureRequest:
-      x-go-type: models.SignatureRequest
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: |
-        A request for a signatory to approve a signature. Fulfillment and
-        denial are authenticated by the request's token (see top-level
-        docs). Mirrors `models.SignatureRequest`.
-      required: [id, edition_id, created_by, signatory_name, idempotency_key, status, expires_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        created_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        signatory_name:
-          type: string
-        signatory_title:
-          type: [ string, "null" ]
-        signatory_email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-        signatory_user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        idempotency_key:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Key guaranteeing the request is only processed once.
-        status:
-          $ref: '#/components/schemas/SignatureRequestStatus'
-        status_reason:
-          type: [ string, "null" ]
-          description: Reason for denial, when denied.
-        expires_at:
-          type: string
-          format: date-time
-        signature_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Signature produced by fulfillment, once completed.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreateSignatureRequestRequest:
-      type: object
-      description: Request body for signature request creation.
-      required: [signatory_name, signatory_email]
-      properties:
-        signatory_name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-          maxLength: 256
-        signatory_title:
-          type: [ string, "null" ]
-        signatory_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
-        signatory_user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        expires_in_days:
-          type: integer
-          minimum: 1
-          maximum: 365
-          description: Token lifetime in days. Defaults to 7 when omitted.
+    Signature: { x-go-type: models.Signature }
+    AddSignatureRequest: { x-go-type: models.AddSignatureInput }
+    SignatureRequestStatus: { x-go-type: models.SignatureRequestStatus }
+    SignatureRequest: { x-go-type: models.SignatureRequest }
+    CreateSignatureRequestRequest: { x-go-type: models.CreateSignatureRequestInput }
 
     # signatures
     InvalidSignatureToken:
       x-problem:
-        slug: invalid-signature-token
         status: 403
-        title: Invalid Signature Token
         description: "Invalid or expired token."
-        error: ErrInvalidSignatureToken
         detail: "this signing link is invalid or has expired; ask the organizer for a new link"
 
     SignatureRequestNotPending:
       x-problem:
-        slug: signature-request-not-pending
         status: 409
-        title: Signature Request Not Pending
         description: "Signature request is no longer pending."
-        error: ErrSignatureRequestNotPending
         detail: "this signature request was already signed or cancelled"
 
     TokenRequestEditionMismatch:
       x-problem:
-        slug: token-request-edition-mismatch
         status: 403
-        title: Token Request Edition Mismatch
         description: "Token does not match request edition."
-        error: ErrTokenRequestEditionMismatch
         detail: "this signing link is for another edition's signature request"
 
     TokenSignatureEditionMismatch:
       x-problem:
-        slug: token-signature-edition-mismatch
         status: 403
-        title: Token Signature Edition Mismatch
         description: "Token does not match signature edition."
-        error: ErrTokenSignatureEditionMismatch
         detail: "this signing link is for another edition's signature"
 
     SignatureRequestHandled:
       x-problem:
-        slug: signature-request-handled
         status: 404
-        title: Signature Request Handled
         description: "Signature request not found or already handled."
-        error: ErrSignatureRequestHandled
         detail: "there is no pending signature request with this id: it doesn't exist, or it was already signed or cancelled"
 
     SignatureRequestCompleted:
       x-problem:
-        slug: signature-request-completed
         status: 404
-        title: Signature Request Completed
         description: "Signature request not found or already completed."
-        error: ErrSignatureRequestCompleted
         detail: "there is no open signature request with this id: it doesn't exist, or it was already completed"
     CancelSignatureRequestBody:
       type: object

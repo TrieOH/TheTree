@@ -12,7 +12,7 @@ export interface AnswerCreateI extends Omit<SubmitAnswer, "answer"> {
 }
 
 export interface SubmitRequestI extends Omit<SubmitRequest, "answers"> {
-  answers?: AnswerCreateI[];
+  answers: AnswerCreateI[];
 }
 
 export interface AnswerI extends Omit<Answer, "answer"> {

@@ -136,8 +136,8 @@ export interface ProductI {
   vendor_code: string;
   requires_registration: boolean;
   created_at: string;
-  updated_at?: string | null;
-  deleted_at?: string | null;
+  updated_at: string | null;
+  deleted_at: string | null;
 }
 
 export const variantCreateSchema = createSchema(
@@ -175,11 +175,11 @@ export interface VariantI {
   product_id: string;
   vendor_code: string;
   name: string;
-  description?: string | null;
+  description: string | null;
   price: number;
-  stock?: number | null;
+  stock: number | null;
   gallery_urls: string[];
   created_at: string;
-  updated_at?: string | null;
-  deleted_at?: string | null;
+  updated_at: string | null;
+  deleted_at: string | null;
 }

@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the namespaces the authenticated actor is a member of.
         Requires a JWT.
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -33,8 +31,6 @@ paths:
       description: |
         Creates a namespace owned by the authenticated actor. The
         creator becomes the namespace owner.
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -60,8 +56,6 @@ paths:
       description: |
         Lists the members of a namespace. The actor must be a member of
         the namespace.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
       x-problems: [insufficient-role]
@@ -86,8 +80,6 @@ paths:
         Adds an actor (by user ID) to the namespace with the given role.
         The actor must be an admin or owner of the namespace, and an
         owner to grant the `owner` role.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
       requestBody:
@@ -112,8 +104,6 @@ paths:
         be an admin or owner of the namespace, and an owner to remove a
         member with the `owner` role. The namespace's owner can't be
         removed.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
       requestBody:
@@ -131,26 +121,7 @@ paths:
 
 components:
   schemas:
-    Namespace:
-      x-go-type: models.Namespace
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: A tenant grouping for forms. Mirrors `models.Namespace`.
-      required: [id, owner_id, name, created_at, updated_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        owner_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
+    Namespace: { x-go-type: models.Namespace }
 
     CreateNamespaceRequest:
       type: object
@@ -162,100 +133,39 @@ components:
             validate: "required"
           type: string
 
-    NamespaceMemberRole:
-      x-go-type: models.NamespaceMemberRole
-      x-go-type-import:
-        path: Informd/models
-      type: string
-      enum: [member, admin, owner]
-
-    NamespaceMember:
-      x-go-type: models.NamespaceMember
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: Membership of a user in a namespace. Mirrors `models.NamespaceMember`.
-      required: [user_id, namespace_id, role, added_at, added_by]
-      properties:
-        user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        namespace_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        role:
-          $ref: '#/components/schemas/NamespaceMemberRole'
-        added_at:
-          type: string
-          format: date-time
-        added_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    AddNamespaceMemberRequest:
-      type: object
-      description: Request body for adding a namespace member.
-      required: [user_id, role]
-      properties:
-        user_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '#/components/schemas/NamespaceMemberRole'
-
-    RemoveNamespaceMemberRequest:
-      type: object
-      description: Request body for removing a namespace member.
-      required: [user_id]
-      properties:
-        user_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
+    NamespaceMemberRole: { x-go-type: models.NamespaceMemberRole }
+    NamespaceMember: { x-go-type: models.NamespaceMember }
+    AddNamespaceMemberRequest: { x-go-type: models.AddNamespaceMemberInput }
+    RemoveNamespaceMemberRequest: { x-go-type: models.RemoveNamespaceMemberInput }
 
     AddSelfToNamespace:
       x-problem:
-        slug: add-self-to-namespace
         status: 400
-        title: Add Self To Namespace
         description: "Users can't add themselves to namespaces."
-        error: ErrAddSelfToNamespace
         detail: "you can't add yourself to a namespace; ask one of its admins or its owner to add you"
 
     AddOwnerToNamespace:
       x-problem:
-        slug: add-owner-to-namespace
         status: 400
-        title: Add Owner To Namespace
         description: "Owners can't be added to namespaces they own."
-        error: ErrAddOwnerToNamespace
         detail: "the namespace's owner is already part of it and can't be added as a member"
 
     AlreadyNamespaceMember:
       x-problem:
-        slug: already-namespace-member
         status: 400
-        title: Already Namespace Member
         description: "User is already a member of the namespace."
-        error: ErrAlreadyNamespaceMember
         detail: "that person is already a member of the namespace; to change their role, update their membership instead of adding them again"
 
     NotNamespaceMember:
       x-problem:
-        slug: not-namespace-member
         status: 400
-        title: Not Namespace Member
         description: "User is not a member of the namespace."
-        error: ErrNotNamespaceMember
         detail: "that person is not a member of the namespace, so there is no membership to change or remove"
 
     RemoveNamespaceOwner:
       x-problem:
-        slug: remove-namespace-owner
         status: 400
-        title: Remove Namespace Owner
         description: "Cannot remove owner of the namespace."
-        error: ErrRemoveNamespaceOwner
         detail: "the namespace's owner can't be removed from it"
 
   parameters:

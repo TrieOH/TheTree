@@ -8,13 +8,12 @@ import (
 type OAuthFlow string
 
 const (
-	OAuthFlowCollector OAuthFlow = "collector"
-	OAuthFlowSeller    OAuthFlow = "seller"
+	OAuthFlowSeller OAuthFlow = "seller"
 )
 
 func (f OAuthFlow) IsValid() bool {
 	switch f {
-	case OAuthFlowCollector, OAuthFlowSeller:
+	case OAuthFlowSeller:
 		return true
 	default:
 		return false
@@ -44,18 +43,26 @@ type OAuthState struct {
 	ExpiresAt       time.Time  `json:"expires_at"`
 }
 
+// @ Request body for starting a provider OAuth connection.
 type ConnectInput struct {
-	Provider         string
-	Flow             OAuthFlow
-	FinalRedirectURL string
-	WalletID         *uuid.UUID
-	SellerID         *uuid.UUID
-	Reference        *string
-	Business         *SellerBusiness
+	Provider string    `json:"-"`
+	Flow     OAuthFlow `json:"flow" validate:"required"`
+	// @ Where the user lands after the OAuth flow completes.
+	FinalRedirectURL string     `json:"final_redirect_url" validate:"required,url"`
+	WalletID         *uuid.UUID `json:"wallet_id"`
+	// @ A seller of the wallet to add this connection to. Use it to give
+	// @ a seller its sandbox connection, or its real one: the seller
+	// @ keeps its ID. The side is the one the wallet is on.
+	SellerID *uuid.UUID `json:"seller_id"`
+	// @ Your own label for this connection. It comes back in `seller.connected`.
+	Reference *string         `json:"reference" validate:"omitempty,max=200"`
+	Business  *SellerBusiness `json:"business"`
 }
 
+// @ Request body for revoking a provider connection.
 type RevokeInput struct {
-	Flow     OAuthFlow
-	ID       uuid.UUID
-	Provider string
+	Flow OAuthFlow `json:"flow" validate:"required"`
+	// @ Seller ID.
+	ID       uuid.UUID `json:"id" validate:"required"`
+	Provider string    `json:"-"`
 }

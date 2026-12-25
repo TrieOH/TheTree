@@ -22,6 +22,7 @@ vi.mock("@tanstack/solid-router", () => ({
 const mockBadge = {
   emission_id: "em-1",
   edition_id: "ed-1",
+  template_id: null,
   event_name: "TrieOH Conf",
   edition_name: "Edição 2026",
   ticket_name: "VIP",

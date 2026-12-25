@@ -10,8 +10,6 @@ paths:
       description: |
         The client's own provider apps, and which one is on. The actor must
         own the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -40,8 +38,6 @@ paths:
 
         Copy `redirect_url` and `webhook_url` from the answer into the app,
         on the provider's site. The wallet's first collector is turned on.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -74,8 +70,6 @@ paths:
         Changes only what the request carries. New secrets are checked at
         the provider first. Its sellers stay connected, because the app is
         the same. For another app, add another collector.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/CollectorID'
       requestBody:
@@ -104,8 +98,6 @@ paths:
         Sellers belong to the app they connected through. This lists the
         ones that would have to connect again, and counts the open payments,
         which would still finish through the collector they started with.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/CollectorID'
       x-problems: [not-found]
@@ -124,8 +116,6 @@ paths:
         New payments go through it, and the wallet's other collectors are
         turned off. Payments already made finish, and are refunded, through
         the collector they started with.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/CollectorID'
       x-problems: [not-found, collector-enabled]
@@ -148,166 +138,34 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    Collector:
-      x-go-type: models.Collector
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: A client's own app at a provider. Its secrets are never shown.
-      required: [id, wallet_id, provider, name, client_id, enabled, redirect_url, webhook_url, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        provider:
-          type: string
-        name:
-          type: string
-        client_id:
-          type: string
-        enabled:
-          type: boolean
-          description: Whether new payments go through it. One per wallet.
-        redirect_url:
-          type: string
-          description: The redirect address to set in the app, on the provider's site.
-        webhook_url:
-          type: string
-          description: The webhook address to set in the app, on the provider's site.
-        sandbox_webhook_url:
-          type: string
-          description: The same for the provider's test mode. Empty without sandbox keys.
-        public_key:
-          type: string
-        sandbox_client_id:
-          type: string
-        sandbox_public_key:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-
-    CollectorSwitch:
-      x-go-type: models.CollectorSwitch
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [open_payments, sellers_to_reconnect]
-      properties:
-        open_payments:
-          type: integer
-          format: int64
-        sellers_to_reconnect:
-          type: array
-          items:
-            $ref: '../../../api-spec.yml#/components/schemas/UUID'
-
-    CreateCollectorRequest:
-      type: object
-      required: [provider, name, client_id, client_secret, webhook_secret]
-      properties:
-        provider:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          description: "`mercadopago` or `stripe`. On Stripe `client_id` is your platform's `ca_...`, and `client_secret` its secret key."
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=100"
-          type: string
-        client_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=200"
-          type: string
-        client_secret:
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=500"
-          type: string
-        webhook_secret:
-          x-oapi-codegen-extra-tags:
-            validate: "required,max=500"
-          type: string
-          description: What the provider signs its webhooks with.
-        public_key:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=500"
-          type: string
-          description: The app's public key, for card forms. Stripe needs it; MercadoPago gives one per seller.
-        sandbox:
-          $ref: '#/components/schemas/CollectorKeys'
-
-    UpdateCollectorRequest:
-      type: object
-      properties:
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1,max=100"
-          type: string
-        client_secret:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1,max=500"
-          type: string
-        webhook_secret:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,min=1,max=500"
-          type: string
-        public_key:
-          x-oapi-codegen-extra-tags:
-            validate: "omitempty,max=500"
-          type: string
-        sandbox:
-          $ref: '#/components/schemas/CollectorKeys'
-
-    CollectorKeys:
-      x-go-type: models.CollectorKeys
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: |
-        The app's keys for the provider's own test mode, which sandbox
-        wallets use. Stripe needs them. MercadoPago doesn't.
-      required: [client_id, client_secret, webhook_secret]
-      properties:
-        client_id: { type: string }
-        client_secret: { type: string }
-        webhook_secret: { type: string }
-        public_key: { type: string }
+    Collector: { x-go-type: models.Collector }
+    CollectorSwitch: { x-go-type: models.CollectorSwitch }
+    CreateCollectorRequest: { x-go-type: models.CreateCollectorInput }
+    UpdateCollectorRequest: { x-go-type: models.UpdateCollectorInput }
+    CollectorKeys: { x-go-type: models.CollectorKeys }
 
     CollectorKeyMode:
       x-problem:
-        slug: collector-key-mode
         status: 400
-        title: Collector Key Mode
         description: "A test key was sent as a real one, or the other way round."
-        error: ErrCollectorKeyMode
         detail: "a real key (sk_live_) goes in client_secret, and a test key (sk_test_) in sandbox.client_secret; one of them is in the other's place"
 
     CollectorCredentials:
       x-problem:
-        slug: collector-credentials
         status: 400
-        title: Collector Credentials
         description: "The provider refused the app's credentials."
-        error: ErrCollectorCredentials
         detail: "the provider doesn't accept this client ID and secret together; copy both from the app's page again"
 
     CollectorExists:
       x-problem:
-        slug: collector-exists
         status: 409
-        title: Collector Exists
         description: "The wallet already has this app as a collector."
-        error: ErrCollectorExists
         constraints: [uniq_collectors_app]
         detail: "this wallet already has a collector for this app; update that one instead"
 
     CollectorEnabled:
       x-problem:
-        slug: collector-enabled
         status: 409
-        title: Collector Enabled
         description: "Another collector of the wallet was turned on at the same time."
-        error: ErrCollectorEnabled
         constraints: [uniq_collectors_enabled]
         detail: "another collector of this wallet was just turned on; look again before choosing"

@@ -77,7 +77,7 @@ func (o *Operations) CreateEditionCheckout(ctx context.Context, caller *idx.Iden
 		return nil, mapPayssageError(err)
 	}
 
-	qr, qrBase64 := pixQR(intent.ProviderData)
+	qr, qrBase64 := pixQR(intent)
 	res.purchase, err = o.DB.AttachIntentToPurchase(ctx, sqlc.AttachIntentToPurchaseParams{
 		ID:               res.purchase.ID,
 		PayssageSellerID: &intent.SellerID,

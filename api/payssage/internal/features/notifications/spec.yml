@@ -11,8 +11,6 @@ paths:
         Lists what you should know about your wallets, the newest first.
         The same is sent by email. Who hears about a wallet is in its
         settings.
-      security:
-        - bearerAuth: []
       parameters:
         - name: unread
           in: query
@@ -36,8 +34,6 @@ paths:
       tags: [notifications]
       operationId: readAllNotifications
       summary: Mark all your notifications as read
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '204':
@@ -48,8 +44,6 @@ paths:
       tags: [notifications]
       operationId: readNotification
       summary: Mark a notification as read
-      security:
-        - bearerAuth: []
       parameters:
         - name: notification_id
           in: path
@@ -63,55 +57,5 @@ paths:
 
 components:
   schemas:
-    Notification:
-      x-go-type: models.Notification
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [id, actor_id, kind, reference_id, details, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          type: string
-          enum: [seller_disconnected, webhook_failing, dispute_opened, dispute_lost, high_refunds, invitation, invitation_accepted, transfer_offered, transfer_accepted, deleted, replace_keys]
-        reference_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: What it is about - the payment of a dispute, the seller, the webhook endpoint, the invitation, the offer, or what was deleted.
-        details:
-          type: object
-          required: [name]
-          properties:
-            wallet_id:
-              $ref: '../../../api-spec.yml#/components/schemas/UUID'
-            organization_id:
-              $ref: '../../../api-spec.yml#/components/schemas/UUID'
-            name:
-              type: string
-              description: The name of the wallet, or of the organization.
-        read_at:
-          type: [ string, "null" ]
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-
-    NotificationList:
-      x-go-type: models.NotificationList
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      required: [items, unread_count]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Notification'
-        unread_count:
-          type: integer
-          format: int64
-        next_cursor:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Send it as `cursor` for the older ones. Null when there are none.
+    Notification: { x-go-type: models.Notification }
+    NotificationList: { x-go-type: models.NotificationList }

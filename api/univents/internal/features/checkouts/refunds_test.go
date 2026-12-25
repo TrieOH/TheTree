@@ -2,6 +2,7 @@ package checkouts_test
 
 import (
 	"context"
+	payssage "sdk/payssage"
 	"testing"
 	"uuid"
 
@@ -35,6 +36,32 @@ func TestRefundPurchase_OwnerInitiatesRefund(t *testing.T) {
 	}
 	if dbPurchase.Status != models.PurchaseStatusApproved {
 		t.Fatalf("db purchase status = %s, want approved", dbPurchase.Status)
+	}
+}
+
+// TestRefundPurchase_KeyPerAttempt pins what stops a double click from paying
+// back twice, and still lets a refund that failed be tried again.
+func TestRefundPurchase_KeyPerAttempt(t *testing.T) {
+	ops, fs := newOps(t, nil)
+	fx := fs.Store()
+	purchase := fs.Order(fx, models.PurchaseStatusApproved).Purchase
+	ask := func() string {
+		t.Helper()
+		_, err := ops.RefundPurchase(testseed.As(fx.Event.OwnerID), purchase.ID)
+		if err != nil {
+			t.Fatalf("RefundPurchase: %v", err)
+		}
+		return fs.refunded.Last().IdempotencyKey
+	}
+
+	first := ask()
+	fs.refunds = []payssage.Refund{{Status: payssage.RefundStatusPending}}
+	if again := ask(); again != first {
+		t.Errorf("asking twice used the keys %q and %q, want the same one", first, again)
+	}
+	fs.refunds = []payssage.Refund{{Status: payssage.RefundStatusFailed}}
+	if retry := ask(); retry == first {
+		t.Errorf("trying again after a failure reused the key %q, and would get the failed refund back", first)
 	}
 }
 

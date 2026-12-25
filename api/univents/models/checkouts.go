@@ -1,5 +1,8 @@
 package models
 
+// @ How the buyer intends to pay. `pix` has no tokenization;
+// @ `credit_card`/`debit_card` carry a MercadoPago card token from the front's
+// @ SDK tokenization.
 type CheckoutPaymentMethod string
 
 const (

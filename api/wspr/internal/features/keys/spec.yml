@@ -128,39 +128,7 @@ paths:
 
 components:
   schemas:
-    ServiceKey:
-      x-go-type: models.ServiceKey
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [id, name, created_at]
-      properties:
-        id: {type: string, format: uuid}
-        name: {type: string, example: informd}
-        created_at: {type: string, format: date-time}
-        revoked_at: {type: string, format: date-time}
-    CreateServiceKeyInput:
-      x-go-type: models.CreateServiceKeyInput
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [name]
-      properties:
-        name: {type: string, maxLength: 100, description: To tell the keys apart., example: informd}
-    CreatedServiceKey:
-      x-go-type: models.CreatedServiceKey
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [id, name, created_at, key]
-      properties:
-        id: {type: string, format: uuid}
-        name: {type: string, example: informd}
-        created_at: {type: string, format: date-time}
-        key: {type: string, description: The service key. It can't be shown again.}
-    Bundle:
-      x-go-type: models.Bundle
-      x-go-type-import: {path: wspr/models}
-      type: object
-      required: [key_id, version, ciphertext]
-      properties:
-        key_id: {type: string, format: uuid}
-        version: {type: integer, format: int64}
-        ciphertext: {type: string, format: byte, description: "AES-256-GCM, with the nonce in front."}
+    ServiceKey: { x-go-type: models.ServiceKey }
+    CreateServiceKeyInput: { x-go-type: models.CreateServiceKeyInput }
+    CreatedServiceKey: { x-go-type: models.CreatedServiceKey }
+    Bundle: { x-go-type: models.Bundle }

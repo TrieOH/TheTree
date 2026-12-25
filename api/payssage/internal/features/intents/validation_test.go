@@ -12,7 +12,7 @@ import (
 // The intents.currency column is CHAR(3): a bad currency or amount has to
 // stop at validation with a 400, not fail the insert with a 500.
 func TestCreateIntentRequestValidation(t *testing.T) {
-	valid := openapi.CreateIntentRequest{AmountCents: 1000, Currency: "BRL", SellerId: uuid.NewV7()}
+	valid := openapi.CreateIntentRequest{AmountCents: 1000, Currency: "BRL", SellerID: uuid.NewV7()}
 	err := validator.Validate(valid)
 	if err != nil {
 		t.Fatalf("valid request rejected: %v", err)

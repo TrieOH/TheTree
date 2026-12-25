@@ -4,7 +4,9 @@ Pushing a tag deploys to production. Create or push tags only when the user asks
 
 ## Backends
 
-Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal/problems`, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, or SQL queries.
+Generated files (sqlc, bundled `api-spec.gen.yml`, `internal/openapi`, `internal/problems`, orval TS clients, `worker-configuration.d.ts`) are gitignored. Run `just gen` after changing a spec, `problems.yml`, SQL queries, or a type in `models/`.
+
+API types are Go structs in `models/`; the spec only names them (`x-go-type: models.X`). Rules go in `validate` tags, `// @ text` is what clients read. Changing a struct changes the API: check with `just ts contract`. See `docs/backend/spec-and-codegen.mdx`.
 
 Declare errors in the spec, not by hand in Go. See `docs/backend/errors.mdx`.
 

@@ -7,6 +7,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// @ The kind of auth email. `verify`, `reset`, and the ToS-change notice `tos`.
 type EmailTemplateKind string
 
 const (
@@ -46,11 +47,16 @@ type EmailTemplate struct {
 // EffectiveEmailTemplate is a template as served to clients: the project
 // override when one exists, otherwise the built-in default, with Source
 // telling the caller which one it is.
+// @ The effective template for one kind, as served by the email
+// @ template endpoints.
 type EffectiveEmailTemplate struct {
-	Kind    EmailTemplateKind `json:"kind"`
-	Subject string            `json:"subject"`
-	Body    string            `json:"body"`
-	Source  string            `json:"source"` // "default" | "override"
+	Kind EmailTemplateKind `json:"kind"`
+	// @ Effective subject (override or default).
+	Subject string `json:"subject"`
+	// @ Effective body (override or default).
+	Body string `json:"body"`
+	// @ Whether this is the project's override or the built-in default.
+	Source string `json:"source" validate:"oneof=default override"` // "default" | "override"
 }
 
 type ActionTokenPurpose string

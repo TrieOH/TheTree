@@ -179,9 +179,6 @@ paths:
         The project's users with a ban in effect, newest first, for its owner
         and admins. A ban outlives a deleted account. To find whose it is,
         look for the person's email with `email`.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/BannedEmail'
@@ -220,9 +217,6 @@ paths:
         IdentityX refuses every session at once, and no refresh works. An app
         that verifies access tokens by itself still takes one until it
         expires, so end the person's session in your app too.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
@@ -248,9 +242,6 @@ paths:
       description: |
         For the project's owner and admins. The person can sign in or sign up
         again, and gets an email. Sessions from before don't come back.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
@@ -359,85 +350,18 @@ components:
           description: Until when. It has to be in the future.
       description: Request body for a warning.
 
-    BanKind:
-      x-go-type: models.BanKind
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [project, user]
-
-    Ban:
-      x-go-type: models.Ban
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, kind, project_id, project_name, actor_id, email, reason, banned_by, banned_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          $ref: '#/components/schemas/BanKind'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The banned project, or the project whose user is banned. Null for an IdentityX account.
-        project_name:
-          type: [ string, "null" ]
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: The banned account, which may be deleted by now. Null for a project.
-        email:
-          type: [ string, "null" ]
-          description: The banned account's email. Null once the account is deleted.
-        reason:
-          type: string
-          description: Plain text. Never render it as HTML.
-        banned_by:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Who banned it. Null when the caller may not know.
-        banned_at:
-          type: string
-          format: date-time
-      description: A ban in effect. Mirrors `models.Ban`.
-
-    ProjectWarning:
-      x-go-type: models.ProjectWarning
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, reason, deadline, warned_by, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        reason:
-          type: string
-          description: Plain text. Never render it as HTML.
-        deadline:
-          type: [ string, "null" ]
-          format: date-time
-        warned_by:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Who gave it. Null when the caller may not know.
-        created_at:
-          type: string
-          format: date-time
-      description: A warning to a project. Mirrors `models.ProjectWarning`.
+    BanKind: { x-go-type: models.BanKind }
+    Ban: { x-go-type: models.Ban }
+    ProjectWarning: { x-go-type: models.ProjectWarning }
 
     NotBannable:
       x-problem:
-        slug: not-bannable
         status: 409
-        title: Not Bannable
         description: "The account can't be banned here."
-        error: ErrNotBannable
         detail: "only a person's account can be banned, and never a super admin's or your own; a project's user is banned through their project"
     AlreadyBanned:
       x-problem:
-        slug: already-banned
         status: 409
-        title: Already Banned
         description: "There is a ban in effect already."
-        error: ErrAlreadyBanned
         constraints: [uniq_bans_active_project, uniq_bans_active_user]
         detail: "this is banned already; lift the ban first to give another reason"

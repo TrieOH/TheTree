@@ -96,52 +96,6 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    NotificationCategory:
-      x-go-type: models.NotificationCategory
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [info, action, alert]
-
-    Notification:
-      x-go-type: models.Notification
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: An in-app notification. Mirrors `models.Notification`.
-      required: [id, actor_id, kind, category, payload, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          type: string
-        category:
-          $ref: '#/components/schemas/NotificationCategory'
-        payload:
-          type: object
-          additionalProperties: true
-        reference_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        read_at:
-          type: [ string, "null" ]
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-
-    NotificationList:
-      x-go-type: models.NotificationList
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Paginated notifications list with total unread count. Mirrors `models.NotificationList`.
-      required: [items, unread_count]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Notification'
-        unread_count:
-          type: integer
+    NotificationCategory: { x-go-type: models.NotificationCategory }
+    Notification: { x-go-type: models.Notification }
+    NotificationList: { x-go-type: models.NotificationList }

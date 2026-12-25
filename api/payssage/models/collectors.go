@@ -8,6 +8,7 @@ import (
 
 // Collector is a client's own app at a provider. The provider pays the
 // wallet's cut to the app's owner, so sellers have to connect through it.
+// @ A client's own app at a provider. Its secrets are never shown.
 type Collector struct {
 	ID        uuid.UUID       `json:"id"`
 	WalletID  uuid.UUID       `json:"wallet_id"`
@@ -20,11 +21,15 @@ type Collector struct {
 	SandboxClientID  string           `json:"sandbox_client_id"`
 	SandboxPublicKey string           `json:"sandbox_public_key"`
 	SandboxSecrets   *json.RawMessage `json:"-"`
-	Enabled          bool             `json:"enabled"`
-	CreatedAt        time.Time        `json:"created_at"`
+	// @ Whether new payments go through it. One per wallet.
+	Enabled   bool      `json:"enabled"`
+	CreatedAt time.Time `json:"created_at"`
 	// RedirectURL and WebhookURL are what to copy into the provider's app.
-	RedirectURL       string `db:",optional" json:"redirect_url"`
-	WebhookURL        string `db:",optional" json:"webhook_url"`
+	// @ The redirect address to set in the app, on the provider's site.
+	RedirectURL string `db:",optional" json:"redirect_url"`
+	// @ The webhook address to set in the app, on the provider's site.
+	WebhookURL string `db:",optional" json:"webhook_url"`
+	// @ The same for the provider's test mode. Empty without sandbox keys.
 	SandboxWebhookURL string `db:",optional" json:"sandbox_webhook_url"`
 }
 
@@ -34,32 +39,39 @@ type CollectorSecrets struct {
 }
 
 type CreateCollectorInput struct {
-	WalletID      uuid.UUID
-	Provider      string
-	Name          string
-	ClientID      string
-	ClientSecret  string
-	WebhookSecret string
-	PublicKey     *string
-	Sandbox       *CollectorKeys
+	WalletID uuid.UUID `json:"-"`
+	// @ `mercadopago` or `stripe`. On Stripe `client_id` is your platform's `ca_...`,
+	// @ and `client_secret` its secret key.
+	Provider     string `json:"provider"      validate:"required"`
+	Name         string `json:"name"          validate:"required,max=100"`
+	ClientID     string `json:"client_id"     validate:"required,max=200"`
+	ClientSecret string `json:"client_secret" validate:"required,max=500"`
+	// @ What the provider signs its webhooks with.
+	WebhookSecret string `json:"webhook_secret" validate:"required,max=500"`
+	// @ The app's public key, for card forms. Stripe needs it; MercadoPago gives one
+	// @ per seller.
+	PublicKey *string        `json:"public_key" validate:"omitempty,max=500"`
+	Sandbox   *CollectorKeys `json:"sandbox"`
 }
 
 // CollectorKeys are an app's keys for the provider's own test mode.
+// @ The app's keys for the provider's own test mode, which sandbox
+// @ wallets use. Stripe needs them. MercadoPago doesn't.
 type CollectorKeys struct {
-	ClientID      string `json:"client_id"      validate:"required,max=200"`
-	ClientSecret  string `json:"client_secret"  validate:"required,max=500"`
-	WebhookSecret string `json:"webhook_secret" validate:"required,max=500"`
-	PublicKey     string `json:"public_key"     validate:"max=500"`
+	ClientID      string `json:"client_id"            validate:"required,max=200"`
+	ClientSecret  string `json:"client_secret"        validate:"required,max=500"`
+	WebhookSecret string `json:"webhook_secret"       validate:"required,max=500"`
+	PublicKey     string `json:"public_key,omitempty" validate:"max=500"`
 }
 
 // UpdateCollectorInput changes only what is set.
 type UpdateCollectorInput struct {
-	CollectorID   uuid.UUID
-	Name          *string
-	ClientSecret  *string
-	WebhookSecret *string
-	PublicKey     *string
-	Sandbox       *CollectorKeys
+	CollectorID   uuid.UUID      `json:"-"`
+	Name          *string        `json:"name"           validate:"omitempty,min=1,max=100"`
+	ClientSecret  *string        `json:"client_secret"  validate:"omitempty,min=1,max=500"`
+	WebhookSecret *string        `json:"webhook_secret" validate:"omitempty,min=1,max=500"`
+	PublicKey     *string        `json:"public_key"     validate:"omitempty,max=500"`
+	Sandbox       *CollectorKeys `json:"sandbox"`
 }
 
 // CollectorSwitch is what enabling a collector would do.

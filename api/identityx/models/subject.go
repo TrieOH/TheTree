@@ -12,13 +12,21 @@ import (
 
 // Subject is the authenticated actor's identity, derived from an access token's
 // "subject" claim or an API key's actor.
+// @ The actor this identity resolves to.
 type Subject struct {
-	ID         uuid.UUID        `json:"id"`
-	ProjectID  *uuid.UUID       `json:"project_id"`
-	Email      *string          `json:"email"`
-	Type       ActorType        `json:"type"`
-	VerifiedAt *time.Time       `json:"verified_at"`
-	Metadata   *json.RawMessage `json:"metadata"`
+	// @ Unique identifier of the actor.
+	ID uuid.UUID `json:"id"`
+	// @ Project this actor is scoped to, if any.
+	ProjectID *uuid.UUID `json:"project_id"`
+	// @ Actor's email address, if applicable for this actor type.
+	Email *string   `json:"email" validate:"omitempty,email"`
+	Type  ActorType `json:"type"`
+	// @ When the actor's email was verified (via the verification link
+	// @ or an OAuth provider). Null means unverified; downstream
+	// @ applications decide what to do with it.
+	VerifiedAt *time.Time `json:"verified_at"`
+	// @ Arbitrary actor metadata, opaque to the API contract.
+	Metadata *json.RawMessage `json:"metadata"`
 }
 
 func SubjectFromAccessSub(sub *AccessSub) Subject {
@@ -32,18 +40,27 @@ func SubjectFromAccessSub(sub *AccessSub) Subject {
 	}
 }
 
+// @ The credential used to authenticate this request.
 type Credential struct {
+	// @ Identifier of the credential, present for stateful credentials
+	// @ (e.g. API keys). Null for stateless credentials (e.g. JWTs).
 	ID   *uuid.UUID     `json:"id"` // Applicable for stateful credentials like api keys
 	Type CredentialType `json:"type"`
 	Raw  string         `json:"-"`
 }
 
+// @ Identity resolved from the current credential (session JWT or API
+// @ key), returned by `/auth/introspect`.
 type Identity struct {
 	Sub  Subject    `json:"subject"`
 	Cred Credential `json:"cred"`
 	// HasPassword is whether the actor has a password: the inverse of the
 	// token's password_setup_required claim for a JWT, from the actor row
 	// for an API key.
+	// @ Whether the actor has a password. False for a human that only
+	// @ signs in with an OAuth provider (other authenticated routes then
+	// @ answer 403 password-setup-required until `POST
+	// @ /auth/set-password`) and for service and machine actors.
 	HasPassword bool `json:"has_password"`
 	// PasswordSetupRequired is the token's password_setup_required claim:
 	// the password-setup gate holds this caller. False unless a JWT says
@@ -51,6 +68,9 @@ type Identity struct {
 	PasswordSetupRequired bool `json:"-"`
 	// LegalAcceptanceRequired is whether the legal gate holds the caller.
 	// Only introspect fills it in.
+	// @ Whether the account is blocked until it accepts a legal document
+	// @ in effect: other authenticated routes answer 403
+	// @ legal-acceptance-overdue. Always false while enforcement is off.
 	LegalAcceptanceRequired bool `json:"legal_acceptance_required"`
 	// LegalAcceptanceDue is the token's legal_acceptance_due claim.
 	LegalAcceptanceDue *time.Time `json:"-"`

@@ -13,13 +13,12 @@ A problem is declared as a schema with an `x-problem` block, in the spec of the 
 # api/informd/internal/features/fields/spec.yml
 InvalidSelectOptions:
   x-problem:
-    slug: invalid-select-options
     status: 400
-    title: Invalid Select Options
     description: "Invalid options."
-    error: ErrInvalidSelectOptions
     detail: "the select options couldn't be read; send options as a list of objects shaped like the field's select config"
 ```
+
+The name says the rest: the slug `invalid-select-options`, the title `Invalid Select Options` and the Go error `ErrInvalidSelectOptions`. Write a `slug`, a `title` or an `error` only when it differs. The slug is in the URL clients see, so keep the old one when you rename a problem.
 
 `just gen` turns it into a Go error, with the `detail` as its message:
 
@@ -88,10 +87,7 @@ When a problem carries extra members, declare them as properties. The generated 
 # api/payssage/problems.yml
 UnsupportedProvider:
   x-problem:
-    slug: unsupported-provider
     status: 400
-    title: Unsupported Provider
-    error: UnsupportedProviderError
     detail: 'unsupported provider {provider}'
   type: object
   required: [provider]

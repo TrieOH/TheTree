@@ -21,8 +21,10 @@ type Dispute struct {
 	ProviderDisputeID string        `json:"provider_dispute_id"`
 	AmountCents       int64         `json:"amount_cents"`
 	Status            DisputeStatus `json:"status"`
-	Reason            string        `json:"reason"`
-	RespondBy         *time.Time    `json:"respond_by"`
-	CreatedAt         time.Time     `json:"created_at"`
-	UpdatedAt         time.Time     `json:"updated_at"`
+	// @ The provider's own word for it.
+	Reason string `json:"reason"`
+	// @ When the seller has to answer by, if the provider says.
+	RespondBy *time.Time `json:"respond_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }

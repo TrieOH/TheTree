@@ -14,6 +14,7 @@ const (
 	NotificationCategoryAlert  NotificationCategory = "alert"
 )
 
+// @ An in-app notification.
 type Notification struct {
 	ID          uuid.UUID            `json:"id"`
 	ActorID     uuid.UUID            `json:"actor_id"`
@@ -25,6 +26,7 @@ type Notification struct {
 	CreatedAt   time.Time            `json:"created_at"`
 }
 
+// @ Paginated notifications list with total unread count.
 type NotificationList struct {
 	Items       []Notification `json:"items"`
 	UnreadCount int            `json:"unread_count"`

@@ -261,9 +261,6 @@ paths:
         organization's owner) accepted the current project agreement, and
         until when they have. For the project's owner and admins. The owner
         accepts it at `POST /legal-documents/project_agreement/acceptances`.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -357,9 +354,6 @@ paths:
 
         A published version never changes, and its text stays public. A major
         can be withdrawn until it takes effect.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -408,9 +402,6 @@ paths:
       description: |
         Who accepted which version, when and how, newest first, for the project's owner and admins.
         The records of deleted accounts stay on the list, without an email.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -498,9 +489,6 @@ paths:
       description: |
         The text in progress, for the project's owner and admins. Each document
         has at most one draft.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -522,9 +510,6 @@ paths:
 
         Saving a scheduled draft takes it off its schedule, since what was
         approved for that day changed.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -548,9 +533,6 @@ paths:
       summary: Delete a project's draft
       description: |
         Deletes the draft, scheduled or not.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -573,9 +555,6 @@ paths:
         publish any more, or the text is already the current version, the
         draft stays, off its schedule, and the project's owner gets an in-app
         notification.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -601,9 +580,6 @@ paths:
       summary: Take a project's draft off its schedule
       description: |
         Keeps the draft and drops its day. A draft without one is answered as it is.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -646,9 +622,6 @@ paths:
         through a later major. For the project's owner and
         admins. `active_users` is the number to confirm when publishing a
         major.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -671,9 +644,6 @@ paths:
         project's owner and admins: `acceptance_id`, `user_id`, `email`,
         `document`, `version`, `language`, `content_hash`, `source`, `accepted_at`. The
         export is written to the audit log.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/LegalDocumentKind'
@@ -704,273 +674,19 @@ components:
         type: string
 
   schemas:
-    LegalDocumentKind:
-      x-go-type: models.LegalDocumentKind
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [terms, privacy_policy, project_agreement]
-      description: |
-        `terms` is the terms of service. `project_agreement` is the
-        platform's agreement with whoever owns a project; a project has no
-        such document, and nobody accepts it to sign up. Each document has its
-        own versions.
-
-    ProjectAgreement:
-      x-go-type: models.ProjectAgreement
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [state, current_version, deadline, sign_in_blocked]
-      properties:
-        state:
-          type: string
-          enum: [not_published, accepted, migrated, exempt, pending, overdue]
-          description: |
-            `migrated` is a project older than the agreement: it counts as
-            having accepted its first major. `exempt` belongs to a super admin
-            or a service, who never need to accept. `pending` has until
-            `deadline`, and `overdue` is past it.
-        current_version:
-          type: [ string, "null" ]
-          description: The version to show the owner, null while none is published.
-        deadline:
-          type: [ string, "null" ]
-          format: date-time
-          description: Until when the owner has to accept, null when nothing is needed.
-        sign_in_blocked:
-          type: boolean
-          description: |
-            Whether nobody can sign in to the project because of it. Never
-            while enforcement is off.
-      description: A project's standing with the project agreement.
-
-    LegalLanguage:
-      x-go-type: models.LegalLanguage
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [pt, en]
-      description: |
-        A language a document is written in. Every version has `pt`, which is
-        the default and the one that prevails.
-
-    LegalText:
-      x-go-type: models.LegalText
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [language, summary, content, content_hash]
-      properties:
-        language:
-          $ref: '#/components/schemas/LegalLanguage'
-        summary:
-          type: string
-          description: What changed in this version.
-        content:
-          type: string
-          description: The full text, in Markdown. Sanitize it if you render it to HTML.
-        content_hash:
-          type: string
-          description: Hex SHA-256 of this text. The acceptance of who read it carries it too.
-      description: A version's text in one language.
-
-    LegalChange:
-      x-go-type: models.LegalChange
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [major, revision]
-      description: A `major` needs accepting again; a `revision` doesn't.
-
-    PublishLegalDocumentRequest:
-      type: object
-      required: [change, summary, content]
-      properties:
-        change:
-          $ref: '#/components/schemas/LegalChange'
-        summary:
-          type: string
-          minLength: 1
-          maxLength: 1000
-          description: What changed, in a sentence or two. It's public.
-        content:
-          type: string
-          minLength: 1
-          maxLength: 200000
-          description: The full text, in Markdown. HTML in it is not rendered.
-        effective_at:
-          type: string
-          format: date-time
-          description: |
-            When a major takes effect, at least 30 days from now. 30 days
-            when left out. Not for a revision.
-        affected_users:
-          type: integer
-          minimum: 0
-          description: |
-            For a major: the project's active users, as shown to the owner.
-            It's `active_users` in the document's stats.
-      description: Request body for publishing a version. There is no default for `change`.
-
-    SaveLegalDraftRequest:
-      type: object
-      required: [change, content]
-      properties:
-        change:
-          $ref: '#/components/schemas/LegalChange'
-        summary:
-          type: string
-          maxLength: 1000
-          description: What changed. It can wait, but publishing needs it.
-        content:
-          type: string
-          maxLength: 200000
-          description: The full text, in Markdown.
-        effective_at:
-          type: string
-          format: date-time
-          description: |
-            When a major takes effect. 30 days after it's published when left
-            out. Not for a revision.
-      description: Request body for saving a draft.
-
-    ScheduleLegalDraftRequest:
-      type: object
-      required: [publish_on, hash]
-      properties:
-        publish_on:
-          type: string
-          description: The day to publish on, after today in Brasilia, like `2027-01-31`.
-        hash:
-          type: string
-          description: The `hash` of the draft that was read.
-        affected_users:
-          type: integer
-          minimum: 0
-          description: For a major, as when publishing it now.
-      description: Request body for scheduling a draft.
-
-    LegalDraft:
-      x-go-type: models.LegalDraft
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [project_id, kind, change, summary, content, effective_at, publish_on, updated_at, hash]
-      properties:
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          $ref: '#/components/schemas/LegalDocumentKind'
-        change:
-          $ref: '#/components/schemas/LegalChange'
-        summary:
-          type: string
-        content:
-          type: string
-        effective_at:
-          type: [ string, "null" ]
-          format: date-time
-        publish_on:
-          type: [ string, "null" ]
-          description: The day it's scheduled for, like `2027-01-31`, and null when it isn't.
-        updated_at:
-          type: string
-          format: date-time
-        hash:
-          type: string
-          description: Names exactly this draft. Scheduling it sends it back.
-      description: A text in progress. Mirrors `models.LegalDraft`.
-
-    LegalStatus:
-      x-go-type: models.LegalStatus
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [kind, current_version, effective_at, accepted_version, needs_acceptance, deadline]
-      properties:
-        kind:
-          $ref: '#/components/schemas/LegalDocumentKind'
-        current_version:
-          type: string
-          description: The version to show and accept.
-        effective_at:
-          type: string
-          format: date-time
-          description: When the current version takes effect, or did.
-        accepted_version:
-          type: [ string, "null" ]
-          description: The newest version the caller accepted.
-        needs_acceptance:
-          type: boolean
-          description: Whether the caller has to accept the current version. Never for a super admin.
-        deadline:
-          type: [ string, "null" ]
-          format: date-time
-          description: |
-            Until when, and null when nothing is needed. It's earlier than
-            `effective_at` for someone who missed a previous major too.
-      description: Where the caller stands with one document.
-
-    MyLegalDocuments:
-      x-go-type: models.MyLegalDocuments
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [blocked, items]
-      properties:
-        blocked:
-          type: boolean
-          description: Whether other routes refuse the caller until they accept.
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/LegalStatus'
-      description: The caller's status with every published document of their scope.
-
-    LegalVersionStats:
-      x-go-type: models.LegalVersionStats
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [version, change, published_at, effective_at, withdrawn_at, accepted, pending]
-      properties:
-        version:
-          type: string
-        change:
-          $ref: '#/components/schemas/LegalChange'
-        published_at:
-          type: string
-          format: date-time
-        effective_at:
-          type: string
-          format: date-time
-        withdrawn_at:
-          type: [ string, "null" ]
-          format: date-time
-        accepted:
-          type: integer
-          description: Active people who accepted this major or a later one.
-        pending:
-          type: integer
-          description: Active people who didn't. Zero for a withdrawn version.
-      description: One version's numbers.
-
-    LegalStats:
-      x-go-type: models.LegalStats
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [active_users, versions]
-      properties:
-        active_users:
-          type: integer
-          description: The scope's active people right now, whom a new major would reach.
-        versions:
-          type: array
-          items:
-            $ref: '#/components/schemas/LegalVersionStats'
-      description: Who accepted a document, in numbers.
+    LegalDocumentKind: { x-go-type: models.LegalDocumentKind }
+    ProjectAgreement: { x-go-type: models.ProjectAgreement }
+    LegalLanguage: { x-go-type: models.LegalLanguage }
+    LegalText: { x-go-type: models.LegalText }
+    LegalChange: { x-go-type: models.LegalChange }
+    PublishLegalDocumentRequest: { x-go-type: models.PublishLegalDocumentInput }
+    SaveLegalDraftRequest: { x-go-type: models.SaveLegalDraftInput }
+    ScheduleLegalDraftRequest: { x-go-type: models.ScheduleLegalDraftInput }
+    LegalDraft: { x-go-type: models.LegalDraft }
+    LegalStatus: { x-go-type: models.LegalStatus }
+    MyLegalDocuments: { x-go-type: models.MyLegalDocuments }
+    LegalVersionStats: { x-go-type: models.LegalVersionStats }
+    LegalStats: { x-go-type: models.LegalStats }
 
     AcceptLegalDocumentRequest:
       type: object
@@ -986,181 +702,20 @@ components:
             doesn't have is refused.
       description: Request body for accepting a document.
 
-    DocumentTick:
-      x-go-type: models.DocumentTick
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [document, version, accepted]
-      properties:
-        document:
-          $ref: '#/components/schemas/LegalDocumentKind'
-        version:
-          type: string
-          description: The version that was shown, like `2.1`.
-        accepted:
-          type: boolean
-          description: Whether the person ticked the box themselves.
-        language:
-          $ref: '#/components/schemas/LegalLanguage'
-          description: |
-            The language it was shown in, `pt` when left out. One the version
-            doesn't have is refused.
-      description: One checkbox, as the person left it.
-
-    LegalDocumentVersion:
-      x-go-type: models.LegalDocumentVersion
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, withdrawn_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Null for the platform's own documents.
-        kind:
-          $ref: '#/components/schemas/LegalDocumentKind'
-        version:
-          type: string
-          description: "`major.revision`, like `2.1`."
-        change:
-          $ref: '#/components/schemas/LegalChange'
-        summary:
-          type: string
-          description: What changed in this version.
-        content_hash:
-          type: string
-          description: Hex SHA-256 of the text. Acceptances carry it too.
-        effective_at:
-          type: string
-          format: date-time
-          description: When it starts to apply to people who already have an account.
-        published_at:
-          type: string
-          format: date-time
-        withdrawn_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: When the major was taken back before it took effect, and null otherwise.
-      description: A published version, without its text. Mirrors `models.LegalDocumentVersion`.
-
-    LegalDocument:
-      x-go-type: models.LegalDocument
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, project_id, kind, version, change, summary, content_hash, effective_at, published_at, withdrawn_at, content, languages]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Null for the platform's own documents.
-        kind:
-          $ref: '#/components/schemas/LegalDocumentKind'
-        version:
-          type: string
-          description: "`major.revision`, like `2.1`."
-        change:
-          $ref: '#/components/schemas/LegalChange'
-        summary:
-          type: string
-          description: What changed in this version.
-        content_hash:
-          type: string
-          description: Hex SHA-256 of the text. Acceptances carry it too.
-        effective_at:
-          type: string
-          format: date-time
-          description: When it starts to apply to people who already have an account.
-        published_at:
-          type: string
-          format: date-time
-        withdrawn_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: When the major was taken back before it took effect, and null otherwise.
-        content:
-          type: string
-          description: |
-            The full text in Portuguese, in Markdown. Sanitize it if you
-            render it to HTML. `summary` and `content_hash` are of this text.
-        languages:
-          type: array
-          items:
-            $ref: '#/components/schemas/LegalText'
-          description: |
-            The version in each of its languages, Portuguese first. Say which
-            one was shown when it's accepted.
-        data_protection_contact:
-          $ref: '../../../api-spec.yml#/components/schemas/DataProtectionContact'
-          description: |
-            Whom to ask about the project's data, as it is today. Only on a
-            project's privacy policy, in any version, once the project set one.
-            It's public, and not part of the version's text.
-      description: A published version with its text. Mirrors `models.LegalDocument`.
-
-    LegalAcceptanceSource:
-      x-go-type: models.LegalAcceptanceSource
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [sign_up, set_password, signed_in, project_creation, ownership_transfer]
-      description: |
-        Where the box was ticked: while signing up, while setting the first
-        password after a social sign-up, while signed in, while creating a
-        project, or while accepting the ownership of one.
-
-    LegalAcceptance:
-      x-go-type: models.LegalAcceptance
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, actor_id, project_id, kind, version, language, content_hash, source, accepted_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        actor_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        kind:
-          $ref: '#/components/schemas/LegalDocumentKind'
-        version:
-          type: string
-          description: The version accepted, as it was shown.
-        language:
-          $ref: '#/components/schemas/LegalLanguage'
-          description: The language it was read in.
-        content_hash:
-          type: string
-          description: Hex SHA-256 of the text that was accepted.
-        source:
-          $ref: '#/components/schemas/LegalAcceptanceSource'
-        accepted_at:
-          type: string
-          format: date-time
-        actor_email:
-          type: [ string, "null" ]
-          description: Only on the list of acceptances, and absent once the account is deleted.
-      description: The record that someone accepted a version. It never changes.
+    DocumentTick: { x-go-type: models.DocumentTick }
+    LegalDocumentVersion: { x-go-type: models.LegalDocumentVersion }
+    LegalDocument: { x-go-type: models.LegalDocument }
+    LegalAcceptanceSource: { x-go-type: models.LegalAcceptanceSource }
+    LegalAcceptance: { x-go-type: models.LegalAcceptance }
 
     ActorNotInProject:
       x-problem:
-        slug: actor-not-in-project
         status: 403
-        title: Actor Not In Project
         description: "Actor does not belong to this project."
-        error: ErrActorNotInProject
         detail: "this document isn't the caller's to accept; accept the documents of the project the account belongs to, or the platform's for a platform account"
 
     LegalDocumentUnchanged:
       x-problem:
-        slug: legal-document-unchanged
         status: 409
-        title: Legal Document Unchanged
         description: "The text is the same as the current version's."
-        error: ErrLegalDocumentUnchanged
         detail: "this text is already the current version; nothing was published"

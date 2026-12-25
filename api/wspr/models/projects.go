@@ -6,21 +6,27 @@ import (
 )
 
 type Project struct {
-	ID        uuid.UUID `json:"id"`
-	Owner     string    `db:",optional"    json:"owner"`
+	ID uuid.UUID `json:"id"`
+	// @ The owner's handle.
+	// @example sophia
+	Owner string `db:",optional" json:"owner"`
+	// @example informd
 	Slug      string    `json:"slug"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
 type CreateProjectInput struct {
+	// @example informd
 	Slug string `json:"slug" validate:"required"`
 }
 
 type Environment struct {
-	ID   uuid.UUID `json:"id"`
-	Slug string    `json:"slug"`
-	// Version goes up on every write to the environment.
-	Version   int64     `json:"version"`
+	ID uuid.UUID `json:"id"`
+	// @example prod
+	Slug string `json:"slug"`
+	// @ Goes up on every write to the environment.
+	Version int64 `json:"version"`
+	// @ What the caller may do in it. Each role includes the ones before it.
 	Role      Role      `db:",optional"    json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -30,6 +36,7 @@ type Environment struct {
 func (e *Environment) Derive() { e.Role = RoleManage }
 
 type CreateEnvironmentInput struct {
+	// @example prod
 	Slug string `json:"slug" validate:"required"`
 }
 

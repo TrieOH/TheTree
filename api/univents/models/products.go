@@ -8,10 +8,13 @@ import (
 	"github.com/TrieOH/ts/kit/patch"
 )
 
+// @ A purchasable product for an edition.
 type Product struct {
-	ID                   uuid.UUID  `json:"id"`
-	EditionID            uuid.UUID  `json:"edition_id"`
-	VendorCode           string     `json:"vendor_code"`
+	ID        uuid.UUID `json:"id"`
+	EditionID uuid.UUID `json:"edition_id"`
+	// @ Caller-defined unique product code within the edition.
+	VendorCode string `json:"vendor_code"`
+	// @ Whether buying this product requires an event registration.
 	RequiresRegistration bool       `json:"requires_registration"`
 	CreatedAt            time.Time  `json:"created_at"`
 	UpdatedAt            *time.Time `json:"updated_at"`
@@ -46,60 +49,75 @@ type ProductPurchase struct {
 	DeletedAt        *time.Time            `json:"deleted_at"`
 }
 
+// @ A variant (size/color/... ) of a product. `price` is integer cents.
 type ProductVariant struct {
-	ID          uuid.UUID       `json:"id"`
-	EditionID   uuid.UUID       `json:"edition_id"`
-	ProductID   uuid.UUID       `json:"product_id"`
-	VendorCode  string          `json:"vendor_code"`
-	Name        string          `json:"name"`
-	Description *string         `json:"description"`
-	Price       int64           `json:"price"`
-	Stock       *int            `json:"stock"`
+	ID          uuid.UUID `json:"id"`
+	EditionID   uuid.UUID `json:"edition_id"`
+	ProductID   uuid.UUID `json:"product_id"`
+	VendorCode  string    `json:"vendor_code"`
+	Name        string    `json:"name"`
+	Description *string   `json:"description"`
+	// @ Price in integer cents.
+	Price int64 `json:"price"`
+	// @ Remaining stock; null = unlimited.
+	Stock *int `json:"stock"`
+	// @ Gallery image URLs (JSON array).
+	// @type []string
 	GalleryURLs json.RawMessage `json:"gallery_urls"`
 	CreatedAt   time.Time       `json:"created_at"`
 	UpdatedAt   *time.Time      `json:"updated_at"`
 	DeletedAt   *time.Time      `json:"deleted_at"`
 }
 
+// @ Request body for creating a product with its first variant.
 type CreateInitialProductInput struct {
-	EditionID            uuid.UUID `json:"edition_id"`
-	VendorCode           string    `json:"vendor_code"`
-	VariantVendorCode    string    `json:"variant_vendor_code"`
+	EditionID            uuid.UUID `json:"-"`
+	VendorCode           string    `json:"vendor_code"           validate:"required,min=2,max=255"`
+	VariantVendorCode    string    `json:"variant_vendor_code"   validate:"required,min=2,max=255"`
 	RequiresRegistration *bool     `json:"requires_registration"`
-	Name                 string    `json:"name"`
+	Name                 string    `json:"name"                  validate:"required,min=2"`
 	Description          *string   `json:"description"`
-	Price                int64     `json:"price"`
-	Stock                *int      `json:"stock"`
+	// @ Price in integer cents.
+	Price int64 `json:"price" validate:"min=0"`
+	Stock *int  `json:"stock" validate:"omitempty,min=0"`
 }
 
+// @ Request body for variant creation.
 type CreateProductVariantInput struct {
-	ProductID   uuid.UUID `json:"product_id"`
-	VendorCode  string    `json:"vendor_code"`
-	Name        string    `json:"name"`
+	ProductID   uuid.UUID `json:"-"`
+	VendorCode  string    `json:"vendor_code" validate:"required,min=2,max=255"`
+	Name        string    `json:"name"        validate:"required,min=2"`
 	Description *string   `json:"description"`
-	Price       int64     `json:"price"`
-	Stock       *int      `json:"stock"`
+	Price       int64     `json:"price"       validate:"min=0"`
+	Stock       *int      `json:"stock"       validate:"omitempty,min=0"`
 }
 
+// @ Request body for product updates.
 type PatchProductInput struct {
-	ProductID            uuid.UUID
-	VendorCode           string
-	RequiresRegistration bool
+	ProductID            uuid.UUID `json:"-"`
+	VendorCode           string    `json:"vendor_code"           validate:"required,min=2,max=255"`
+	RequiresRegistration bool      `json:"requires_registration"`
 }
 
+// @ Request body for variant updates.
 type PatchProductVariantInput struct {
-	VariantID   uuid.UUID
-	VendorCode  string
-	Name        string
-	Description patch.Field[string]
-	Price       int64
-	Stock       patch.Field[int]
-	GalleryURLs *[]string // nil keeps them
+	VariantID   uuid.UUID           `json:"-"`
+	VendorCode  string              `json:"vendor_code"  validate:"required,min=2,max=255"`
+	Name        string              `json:"name"         validate:"required,min=2"`
+	Description patch.Field[string] `json:"description"`
+	Price       int64               `json:"price"        validate:"min=0"`
+	Stock       patch.Field[int]    `json:"stock"        validate:"omitempty,min=0"`
+	GalleryURLs *[]string           `json:"gallery_urls"` // nil keeps them
 }
 
 // StoreStockItem represents an item's stock; a nil Stock means unlimited.
+// @ One purchasable item's stock position — the REST twin of the SSE
+// @ `snapshot`/`stock` payload. `stock` null = unlimited.
 type StoreStockItem struct {
-	ID       uuid.UUID `json:"id"`
-	ItemType string    `json:"item_type"`
-	Stock    *int      `json:"stock"`
+	ID uuid.UUID `json:"id"`
+	// @ What kind of item a storefront stock position refers to. Program
+	// @ occurrences have a capacity, filled by the free sign-up.
+	ItemType string `json:"item_type" validate:"oneof=ticket product program_occurrence"`
+	// @ Available units (base − reserved); null = unlimited.
+	Stock *int `json:"stock"`
 }

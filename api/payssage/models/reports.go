@@ -25,15 +25,22 @@ type SellerReport struct {
 	// ProviderFeeCents is what the provider took, and NetCents what the seller
 	// keeps after it, the wallet's cut, refunds and lost disputes. Both leave
 	// out NetUnknown payments, which the provider hasn't told about yet.
+	// @ The provider's own fee. It isn't known for the payments in `net_unknown`.
 	ProviderFeeCents int64 `json:"provider_fee_cents"`
-	NetCents         int64 `json:"net_cents"`
-	NetUnknown       int64 `json:"net_unknown"`
-	// ToReleaseCents is what the provider still holds.
-	ToReleaseCents   int64 `json:"to_release_cents"`
+	// @ What the seller keeps, without the payments in `net_unknown`.
+	NetCents int64 `json:"net_cents"`
+	// @ Payments the provider hasn't told the net of yet.
+	NetUnknown int64 `json:"net_unknown"`
+	// @ What the provider still holds.
+	ToReleaseCents int64 `json:"to_release_cents"`
+	// @ Payments with any refund.
 	RefundedPayments int64 `json:"refunded_payments"`
+	// @ Payments with any dispute.
 	DisputedPayments int64 `json:"disputed_payments"`
 	// The rates are parts of all paid payments, from 0 to 1.
-	RefundRate  float64 `db:",optional" json:"refund_rate"`
+	// @ The part of paid payments that had a refund, from 0 to 1.
+	RefundRate float64 `db:",optional" json:"refund_rate"`
+	// @ The part of paid payments that had a dispute, from 0 to 1.
 	DisputeRate float64 `db:",optional" json:"dispute_rate"`
 }
 

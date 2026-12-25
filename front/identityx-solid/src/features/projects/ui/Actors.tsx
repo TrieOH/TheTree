@@ -23,8 +23,8 @@ function name(actor: Actor) {
 const methods = {
   password: "Password",
   api_key: "API key",
-  github_auth: "GitHub",
-  google_auth: "Google",
+  github: "GitHub",
+  google: "Google",
 } as const;
 
 function MethodIcon(props: { method: (typeof methods)[keyof typeof methods] }) {

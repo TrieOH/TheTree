@@ -11,8 +11,6 @@ paths:
         Lists the wallet's keys, revoked ones included, with when each was
         last used (to the hour). The keys themselves are never shown again.
         The actor must own the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -39,8 +37,6 @@ paths:
         `can_refund` is sent. It can never change the fee, webhooks, other
         keys or the organization. The same key works while the wallet is in
         sandbox. `key` is shown only in this answer.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -69,8 +65,6 @@ paths:
       description: |
         Switches refunds on or off for one key. The actor must own the
         wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/KeyID'
@@ -99,8 +93,6 @@ paths:
         stopping the app, create the new one first and revoke the old one
         after. The actor must own the wallet or be an admin of its
         organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/KeyID'
@@ -120,51 +112,8 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    WalletKey:
-      x-go-type: models.WalletKey
-      x-go-type-import:
-        path: payssage/models
-      type: object
-      description: A key that lets an app use one wallet.
-      required: [id, wallet_id, name, prefix, can_refund, created_by, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        wallet_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        prefix:
-          type: string
-          description: The start of the key, to recognize it by.
-        can_refund:
-          type: boolean
-        created_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Who created it. The key doesn't act for them.
-        created_at:
-          type: string
-          format: date-time
-        last_used_at:
-          type: [ string, "null" ]
-          format: date-time
-        revoked_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    CreatedWalletKey:
-      x-go-type: models.CreatedWalletKey
-      x-go-type-import:
-        path: payssage/models
-      description: A new key. `key` is shown only here.
-      allOf:
-        - $ref: '#/components/schemas/WalletKey'
-        - type: object
-          required: [key]
-          properties:
-            key:
-              type: string
-              description: The key itself, to send in `X-API-Key`.
+    WalletKey: { x-go-type: models.WalletKey }
+    CreatedWalletKey: { x-go-type: models.CreatedWalletKey }
 
     CreateWalletKeyRequest:
       type: object

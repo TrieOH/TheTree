@@ -225,11 +225,11 @@ func (f *invDBFixture) testPreviewAndInviterVisibility(t *testing.T, inv *models
 	}
 
 	caller := models.ProfileCaller{ID: &f.invitee.ID}
-	_, err = f.db.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &f.owner.ID, CallerID: caller.ID})
+	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ActorID: &f.owner.ID, CallerID: caller.ID})
 	if err != nil {
 		t.Fatalf("invitee should see inviter private profile while pending: %v", err)
 	}
-	batch, err := f.db.GetPlatformActorProfilesByIDs(ctx, sqlc.GetPlatformActorProfilesByIDsParams{ActorIds: []uuid.UUID{f.owner.ID}, CallerID: caller.ID})
+	batch, err := f.db.ListVisibleActorProfiles(ctx, sqlc.ListVisibleActorProfilesParams{ActorIds: []uuid.UUID{f.owner.ID}, CallerID: caller.ID})
 	if err != nil || len(batch) != 1 {
 		t.Fatalf("batch should include inviter while pending: len=%d err=%v", len(batch), err)
 	}
@@ -285,7 +285,7 @@ func (f *invDBFixture) testDeclineLifecycle(t *testing.T, inv *models.Invitation
 		t.Fatalf("expected invitation_declined notification for inviter, got %+v (err=%v)", ownerNotifs, err)
 	}
 
-	_, err = f.db.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &f.owner.ID, CallerID: &f.invitee.ID})
+	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ActorID: &f.owner.ID, CallerID: &f.invitee.ID})
 	if !errors.Is(err, errs.ErrProfileNotFound) {
 		t.Fatalf("inviter private profile should be hidden after decline, got %v", err)
 	}

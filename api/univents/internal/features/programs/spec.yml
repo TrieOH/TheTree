@@ -37,8 +37,6 @@ paths:
       description: |
         Creates a program (activity or checkpoint) for the edition. The
         actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -96,8 +94,6 @@ paths:
         its value, except `description`, which is cleared; send `null` to
         clear the others. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -127,8 +123,6 @@ paths:
       description: |
         Soft-deletes a program and its occurrences. The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -184,8 +178,6 @@ paths:
       description: |
         Adds a dated occurrence to a program. The actor must be an owner
         or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -272,8 +264,6 @@ paths:
         Updates occurrence times and capacity. Leaving `max_capacity` out
         makes it unlimited. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -303,8 +293,6 @@ paths:
       description: |
         Soft-deletes an occurrence. The actor must be an owner or admin
         of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -339,8 +327,6 @@ paths:
         (`uniq_program_participations_active_per_occurrence_attendee`) is
         the concurrency backstop. Registering is always a fresh row: the
         participation ledger is append-only, cancelled rows free the slot.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -367,8 +353,6 @@ paths:
         update only flips rows still in `registered`, so an
         `attended`/`no_show` participation returns 409. Unknown occurrence
         or not signed up is 404.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -395,8 +379,6 @@ paths:
         attendee's name/email from their registration. Any event staff
         (owner/admin/staff) may read it. Cancelled rows are history and are
         never listed — staff mark the people who are coming.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -437,8 +419,6 @@ paths:
         when that is null.
         Only checkpoint occurrences are accepted — activities keep the
         mark-attended flow (400 otherwise).
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -475,8 +455,6 @@ paths:
         a cancelled participation (refunded purchase, or the attendee
         dropped out) is 409 — a cancelled spot cannot be marked attended.
         Once attended, the attendee's own de-registration is locked (409).
-      security:
-        - bearerAuth: []
       parameters:
         - name: participation_id
           in: path
@@ -505,8 +483,6 @@ paths:
         participations joined with their program and occurrence; cancelled
         rows are ledger history and never shown. `data` is `null` when the
         caller holds no ticket.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [not-found]
@@ -526,48 +502,8 @@ paths:
 
 components:
   schemas:
-    ProgramKind:
-      x-go-type: models.ProgramKind
-      x-go-type-import:
-        path: univents/models
-      type: string
-      enum: [activity, checkpoint]
-
-    Program:
-      x-go-type: models.Program
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A schedule item of an edition. Mirrors `models.Program`.
-      required: [id, edition_id, kind, name, staff_only, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          $ref: '#/components/schemas/ProgramKind'
-        name:
-          type: string
-        description:
-          type: [ string, "null" ]
-        min_access_level:
-          type: [ integer, "null" ]
-          description: Minimum ticket access level required; null = open to all.
-        staff_only:
-          type: boolean
-        banner_url:
-          type: [ string, "null" ]
-          format: uri
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
+    ProgramKind: { x-go-type: models.ProgramKind }
+    Program: { x-go-type: models.Program }
 
     CheckInRequest:
       type: object
@@ -579,274 +515,45 @@ components:
         attendee_id:
           $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
-    CreateProgramRequest:
-      type: object
-      description: Request body for program creation.
-      required: [kind, name]
-      properties:
-        kind:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=activity checkpoint"
-          $ref: '#/components/schemas/ProgramKind'
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-        description:
-          type: [ string, "null" ]
-        min_access_level:
-          type: [ integer, "null" ]
-          minimum: 0
-        staff_only:
-          type: boolean
-
-    PatchProgramRequest:
-      type: object
-      description: Request body for program updates.
-      required: [kind, name]
-      properties:
-        kind:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=activity checkpoint"
-          $ref: '#/components/schemas/ProgramKind'
-        name:
-          x-oapi-codegen-extra-tags:
-            validate: "required,min=2"
-          type: string
-          minLength: 2
-        description:
-          type: [ string, "null" ]
-        min_access_level:
-          x-go-type: patch.Field[int]
-          x-go-type-import:
-            path: github.com/TrieOH/ts/kit/patch
-          x-go-type-skip-optional-pointer: true
-          type: [ integer, "null" ]
-          minimum: 0
-        staff_only:
-          type: boolean
-        banner_url:
-          x-go-type: patch.Field[string]
-          x-go-type-import:
-            path: github.com/TrieOH/ts/kit/patch
-          x-go-type-skip-optional-pointer: true
-          type: [ string, "null" ]
-          format: uri
-
-    ProgramOccurrence:
-      x-go-type: models.ProgramOccurrence
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: A dated session of a program. Mirrors `models.ProgramOccurrence`.
-      required: [id, program_id, edition_id, starts_at, ends_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        program_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        starts_at:
-          type: string
-          format: date-time
-        ends_at:
-          type: string
-          format: date-time
-        max_capacity:
-          type: [ integer, "null" ]
-          description: Maximum attendees; null = unlimited.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        deleted_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    ProgramParticipation:
-      x-go-type: models.ProgramParticipation
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: One person's sign-up for an occurrence. Mirrors `models.ProgramParticipation`.
-      required: [id, edition_id, occurrence_id, registration_id, status, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        occurrence_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        registration_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          $ref: '#/components/schemas/ProgramParticipationStatus'
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    ProgramParticipationStatus:
-      x-go-type: models.ProgramParticipationStatus
-      x-go-type-import:
-        path: univents/models
-      type: string
-      enum: [registered, attended, no_show, cancelled]
-      description: |
-        `registered` = signed up; `attended`/`no_show` = staff marked the
-        outcome (attended locks the attendee's de-registration);
-        `cancelled` = dropped out or the purchase was refunded/expired.
-
-    MyParticipation:
-      x-go-type: models.MyParticipation
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: The caller's live sign-up joined with its program and occurrence. Mirrors `models.MyParticipation`.
-      required: [id, edition_id, occurrence_id, registration_id, status, created_at, program, occurrence]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        edition_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        occurrence_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        registration_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          $ref: '#/components/schemas/ProgramParticipationStatus'
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-        program:
-          $ref: '#/components/schemas/Program'
-        occurrence:
-          $ref: '#/components/schemas/ProgramOccurrence'
-
-    ProgramParticipant:
-      x-go-type: models.ProgramParticipant
-      x-go-type-import:
-        path: univents/models
-      type: object
-      description: One row of the staff attendance surface. Mirrors `models.ProgramParticipant`. `attendee_user_id` is null for attendees who have no IdentityX account yet (email-only gifted tickets).
-      required: [id, occurrence_id, registration_id, status, created_at, attendee_email, attendee_name]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        occurrence_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        registration_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          $ref: '#/components/schemas/ProgramParticipationStatus'
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: |
-            When the status last changed; null when it never did. An
-            `attended` person came in at this time, or at `created_at`
-            when it is null.
-        attendee_user_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        attendee_email:
-          type: string
-          format: email
-        attendee_name:
-          type: string
-
-    CreateProgramOccurrenceRequest:
-      type: object
-      description: Request body for occurrence creation.
-      required: [starts_at, ends_at]
-      properties:
-        starts_at:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          format: date-time
-        ends_at:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          format: date-time
-        max_capacity:
-          type: [ integer, "null" ]
-          description: Null = unlimited.
-
-    PatchProgramOccurrenceRequest:
-      type: object
-      description: Request body for occurrence updates.
-      required: [starts_at, ends_at]
-      properties:
-        starts_at:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          format: date-time
-        ends_at:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          format: date-time
-        max_capacity:
-          type: [ integer, "null" ]
+    CreateProgramRequest: { x-go-type: models.CreateProgramInput }
+    PatchProgramRequest: { x-go-type: models.PatchProgramInput }
+    ProgramOccurrence: { x-go-type: models.ProgramOccurrence }
+    ProgramParticipation: { x-go-type: models.ProgramParticipation }
+    ProgramParticipationStatus: { x-go-type: models.ProgramParticipationStatus }
+    MyParticipation: { x-go-type: models.MyParticipation }
+    ProgramParticipant: { x-go-type: models.ProgramParticipant }
+    CreateProgramOccurrenceRequest: { x-go-type: models.CreateProgramOccurrenceInput }
+    PatchProgramOccurrenceRequest: { x-go-type: models.PatchProgramOccurrenceInput }
 
     # programs
     TicketRequiredForActivity:
       x-problem:
-        slug: ticket-required-for-activity
         status: 403
-        title: Ticket Required For Activity
         description: "A confirmed ticket is required to register for activities."
-        error: ErrTicketRequiredForActivity
         detail: "registering for activities needs a confirmed ticket for the edition; buy a ticket, or finish paying for it, first"
 
     RegisterForCheckpoint:
       x-problem:
-        slug: register-for-checkpoint
         status: 400
-        title: Register For Checkpoint
         description: "Checkpoints take no registrations."
-        error: ErrRegisterForCheckpoint
         detail: "checkpoints take no registrations; staff check attendees in when they pass"
 
     TicketRequiredForCheckpoint:
       x-problem:
-        slug: ticket-required-for-checkpoint
         status: 403
-        title: Ticket Required For Checkpoint
         description: "A confirmed ticket is required to pass this checkpoint."
-        error: ErrTicketRequiredForCheckpoint
         detail: "passing this checkpoint needs a confirmed ticket for the edition"
 
     TicketPaymentPending:
       x-problem:
-        slug: ticket-payment-pending
         status: 409
-        title: Ticket Payment Pending
         description: "The attendee has a ticket, but its payment isn't confirmed yet."
-        error: ErrTicketPaymentPending
         detail: "this attendee has a ticket, but its payment hasn't been confirmed yet; try again once it is"
 
     AccessLevel:
       x-problem:
-        slug: access-level
         status: 403
-        title: Access Level
         description: "The caller's ticket level does not grant access."
-        error: AccessLevelError
         detail: 'your ticket level does not grant access to this {kind}'
       type: object
       required: [kind]
@@ -855,54 +562,36 @@ components:
 
     AlreadyRegistered:
       x-problem:
-        slug: already-registered
         status: 409
-        title: Already Registered
         description: "You are already registered for this activity."
-        error: ErrAlreadyRegistered
         detail: "you are already registered for this activity session"
 
     OccurrenceFull:
       x-problem:
-        slug: occurrence-full
         status: 409
-        title: Occurrence Full
         description: "This activity occurrence is full."
-        error: ErrOccurrenceFull
         detail: "this activity session is full; pick another session"
 
     NotRegistered:
       x-problem:
-        slug: not-registered
         status: 404
-        title: Not Registered
         description: "You are not registered for this activity."
-        error: ErrNotRegistered
         detail: "you aren't registered for this activity session, so there's no registration to cancel"
 
     RegistrationLocked:
       x-problem:
-        slug: registration-locked
         status: 409
-        title: Registration Locked
         description: "Registration is locked: attendance has been marked."
-        error: ErrRegistrationLocked
         detail: "attendance was already marked for this registration, so it can no longer be changed or cancelled"
 
     CheckInNotCheckpoint:
       x-problem:
-        slug: check-in-not-checkpoint
         status: 400
-        title: Check In Not Checkpoint
         description: "Check-in is only for checkpoint occurrences."
-        error: ErrCheckInNotCheckpoint
         detail: "check-in is only for checkpoint sessions; mark attendance for this one instead"
 
     ParticipationCancelled:
       x-problem:
-        slug: participation-cancelled
         status: 409
-        title: Participation Cancelled
         description: "Cannot mark attendance: participation was cancelled."
-        error: ErrParticipationCancelled
         detail: "this registration was cancelled, so attendance can't be marked for it"

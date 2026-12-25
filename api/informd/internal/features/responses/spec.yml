@@ -34,43 +34,11 @@ paths:
 
 components:
   schemas:
-    SubmitRequest:
-      type: object
-      description: Request body for response submission.
-      properties:
-        email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-          description: Responder email, used to identify/merge responses.
-        answers:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: array
-          items:
-            $ref: '#/components/schemas/SubmitAnswer'
-
-    SubmitAnswer:
-      x-go-type: models.SubmitAnswer
-      x-go-type-import:
-        path: Informd/models
-      type: object
-      description: One field answer in a submission. Mirrors `models.SubmitAnswer`.
-      required: [field_id, answer]
-      properties:
-        field_id:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        answer:
-          type: [ object, "null" ]
-          description: The answer value; shape depends on the field type.
+    SubmitRequest: { x-go-type: models.SubmitResponseInput }
+    SubmitAnswer: { x-go-type: models.SubmitAnswer }
 
     FormNotOpenForResponses:
       x-problem:
-        slug: form-not-open-for-responses
         status: 400
-        title: Form Not Open For Responses
         description: "Form is not open for responses."
-        error: ErrFormNotOpenForResponses
         detail: "this form isn't open, so it doesn't accept responses; ask its owner to open it"

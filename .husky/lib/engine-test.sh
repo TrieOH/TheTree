@@ -78,7 +78,7 @@ t=$(targets_of front/univents-solid/src/a.ts)
 [ "$t" = "ts:front/univents-solid" ]         && echo "ok   solid direct target"  || { echo "FAIL solid: '$t'"; fail=1; }
 
 # the portal builds pages from the spec files, so they check it too
-for f in api/payssage/internal/features/intents/spec.yml api/payssage/problems.yml api/payssage/api-spec.yml api/problems.yml; do
+for f in api/payssage/internal/features/intents/spec.yml api/payssage/problems.yml api/payssage/api-spec.yml api/payssage/models/wallets.go api/problems.yml; do
     check "portal checked: $f" yes "$(targets_of "$f" | grep -qxF ts:front/portal && echo yes || echo no)"
 done
 check "portal not checked: Go code" no "$(targets_of api/payssage/x.go | grep -qxF ts:front/portal && echo yes || echo no)"

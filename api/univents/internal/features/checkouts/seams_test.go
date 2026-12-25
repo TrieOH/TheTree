@@ -24,9 +24,10 @@ var walletID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
 type seams struct {
 	*testseed.World
 
-	payssage  checkouts.PayssageClient           // canned Checkout per test
-	cancelled matchers.ArgumentCaptor[uuid.UUID] // CancelIntent (the Tx-2-failure safety net)
-	refunded  matchers.ArgumentCaptor[uuid.UUID] // RefundIntent
+	payssage  checkouts.PayssageClient                        // canned Checkout per test
+	cancelled matchers.ArgumentCaptor[uuid.UUID]              // CancelIntent (the Tx-2-failure safety net)
+	refunds   []payssage.Refund                               // what ListRefunds answers
+	refunded  matchers.ArgumentCaptor[payssage.RefundRequest] // CreateRefund
 }
 
 type checkoutFn = func(walletID uuid.UUID, req payssage.CreateIntentRequest) (*payssage.Intent, error)
@@ -45,7 +46,7 @@ func opsOn(t *testing.T, w *testseed.World, checkout checkoutFn) (*checkouts.Ope
 		World:     w,
 		payssage:  mock.Mock[checkouts.PayssageClient](ctrl),
 		cancelled: mock.Captor[uuid.UUID](),
-		refunded:  mock.Captor[uuid.UUID](),
+		refunded:  mock.Captor[payssage.RefundRequest](),
 	}
 	if checkout != nil {
 		_ = mock.When(s.payssage.Checkout(mock.AnyContext(), mock.Any[uuid.UUID](), mock.Any[payssage.CreateIntentRequest]())).
@@ -57,8 +58,11 @@ func opsOn(t *testing.T, w *testseed.World, checkout checkoutFn) (*checkouts.Ope
 	_ = mock.When(s.payssage.CancelIntent(mock.AnyContext(), s.cancelled.Capture())).ThenAnswer(func(args []any) []any {
 		return []any{&payssage.Intent{ID: args[1].(uuid.UUID), Status: payssage.IntentStatusCancelled}, nil}
 	})
-	_ = mock.When(s.payssage.RefundIntent(mock.AnyContext(), s.refunded.Capture())).ThenAnswer(func(args []any) []any {
-		return []any{&payssage.Intent{ID: args[1].(uuid.UUID), Status: payssage.IntentStatusSucceeded}, nil}
+	_ = mock.When(s.payssage.ListRefunds(mock.AnyContext(), mock.Any[uuid.UUID]())).ThenAnswer(func([]any) []any {
+		return []any{s.refunds, nil}
+	})
+	_ = mock.When(s.payssage.CreateRefund(mock.AnyContext(), mock.Any[uuid.UUID](), s.refunded.Capture())).ThenAnswer(func(args []any) []any {
+		return []any{&payssage.Refund{IntentID: args[1].(uuid.UUID), Status: payssage.RefundStatusPending}, nil}
 	})
 
 	sockets := ws.New(ws.Deps{DB: w.DB, Intents: s.payssage, Notifier: mock.Mock[ws.Notifier](ctrl)})
@@ -82,13 +86,13 @@ func (s *seams) issuedCount() int64 {
 
 // ── Intent builders ────────────────────────────────────────────────────────
 
-// pixIntent returns a pix checkout response with a QR in provider_data.
+// pixIntent returns a pix checkout response with its QR.
 func pixIntent() *payssage.Intent {
 	return &payssage.Intent{
-		ID:           uuid.New(),
-		Status:       payssage.IntentStatusPending,
-		SellerID:     uuid.New(),
-		ProviderData: []byte(`{"pix_qr_code":"000201...","pix_qr_code_base64":"iVBORw0KGgo="}`),
+		ID:       uuid.New(),
+		Status:   payssage.IntentStatusPending,
+		SellerID: uuid.New(),
+		Pix:      &payssage.Pix{QRCode: "000201...", QRCodeBase64: "iVBORw0KGgo="},
 	}
 }
 

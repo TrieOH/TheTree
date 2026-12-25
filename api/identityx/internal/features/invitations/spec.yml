@@ -343,183 +343,47 @@ components:
         $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
   schemas:
-    InvitationTargetKind:
-      x-go-type: models.InvitationTargetKind
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [organization, project]
-
-    InvitationRole:
-      x-go-type: models.InvitationRole
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [member, admin, owner]
-
-    InvitationStatus:
-      x-go-type: models.InvitationStatus
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      enum: [pending, accepted, declined, expired, revoked]
-
-    Invitation:
-      x-go-type: models.Invitation
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: A membership invitation for an organization or project. Mirrors `models.Invitation`.
-      required: [id, target_kind, email, role, invited_by, status, expires_at, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        target_kind:
-          $ref: '#/components/schemas/InvitationTargetKind'
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        email:
-          type: string
-          format: email
-        role:
-          $ref: '#/components/schemas/InvitationRole'
-        invited_by:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        status:
-          $ref: '#/components/schemas/InvitationStatus'
-        expires_at:
-          type: string
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-        responded_at:
-          type: [ string, "null" ]
-          format: date-time
-        accepted_by:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-
-    InvitationPreview:
-      x-go-type: models.InvitationPreview
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Safe public preview of a pending invitation. Mirrors `models.InvitationPreview`.
-      required: [id, target_kind, target_name, role, expires_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        target_kind:
-          $ref: '#/components/schemas/InvitationTargetKind'
-        target_name:
-          type: string
-        target_pfp_url:
-          type: [ string, "null" ]
-        role:
-          $ref: '#/components/schemas/InvitationRole'
-        inviter_handle:
-          type: [ string, "null" ]
-        inviter_pfp_url:
-          type: [ string, "null" ]
-        expires_at:
-          type: string
-          format: date-time
-
-    CreateOrganizationInvitationRequest:
-      type: object
-      description: Request body for creating an organization invitation.
-      required: [email, role]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '#/components/schemas/InvitationRole'
-
-    CreateProjectInvitationRequest:
-      type: object
-      description: Request body for creating a project invitation.
-      required: [email, role]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email"
-          x-go-type: string
-          type: string
-          format: email
-        role:
-          x-oapi-codegen-extra-tags:
-            validate: "required,oneof=member admin owner"
-          $ref: '#/components/schemas/InvitationRole'
-
-    AcceptInvitationByTokenRequest:
-      type: object
-      description: Request body for accepting an invitation by raw token.
-      required: [token]
-      properties:
-        token:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
+    InvitationTargetKind: { x-go-type: models.InvitationTargetKind }
+    InvitationRole: { x-go-type: models.InvitationRole }
+    InvitationStatus: { x-go-type: models.InvitationStatus }
+    Invitation: { x-go-type: models.Invitation }
+    InvitationPreview: { x-go-type: models.InvitationPreview }
+    CreateOrganizationInvitationRequest: { x-go-type: models.CreateOrganizationInvitationInput }
+    CreateProjectInvitationRequest: { x-go-type: models.CreateProjectInvitationInput }
+    AcceptInvitationByTokenRequest: { x-go-type: models.AcceptInvitationByTokenInput }
 
     InviteSelf:
       x-problem:
-        slug: invite-self
         status: 400
-        title: Invite Self
         description: "You cannot invite yourself."
-        error: ErrInviteSelf
         detail: "you cannot send an invitation to your own email address"
 
     AlreadyOrgMember:
       x-problem:
-        slug: already-org-member
         status: 400
-        title: Already Org Member
         description: "User is already a member of the organization."
-        error: ErrAlreadyOrgMember
         detail: "that person is already a member of the organization"
 
     OrgMemberAlreadyInProject:
       x-problem:
-        slug: org-member-already-in-project
         status: 400
-        title: Org Member Already In Project
         description: "Organization member is already a member of the project."
-        error: ErrOrgMemberAlreadyInProject
         detail: "this person is already a member of the project through its organization; change their organization role instead"
 
     TooManyPendingInvitations:
       x-problem:
-        slug: too-many-pending-invitations
         status: 429
-        title: Too Many Pending Invitations
         description: "Pending invitation limit reached."
-        error: ErrTooManyPendingInvitations
         detail: "this organization or project has reached the maximum number of pending invitations; revoke or wait for existing ones to expire before sending more"
 
     InvitationExpired:
       x-problem:
-        slug: invitation-expired
         status: 410
-        title: Invitation Expired
         description: "The invitation has expired."
-        error: ErrInvitationExpired
         detail: "this invitation has expired; ask an admin to send a new invitation"
 
     InvitationNotPending:
       x-problem:
-        slug: invitation-not-pending
         status: 409
-        title: Invitation Not Pending
         description: "The invitation is no longer pending."
-        error: ErrInvitationNotPending
         detail: "this invitation has already been accepted, declined, or revoked"

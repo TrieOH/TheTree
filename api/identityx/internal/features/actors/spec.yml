@@ -37,9 +37,6 @@ paths:
         Lists the actors registered in the project. The authenticated
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       x-problems: [insufficient-role, not-found]
@@ -68,9 +65,6 @@ paths:
         client. The email of a user banned from the project stays taken.
         A `human` needs a place like a sign-up does: a project that isn't
         verified and is full answers 403 sign-ups-closed.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       requestBody:
@@ -102,9 +96,6 @@ paths:
         Actors outside the project or not found are omitted from `items`.
         The authenticated actor must be a project backend (API key or
         service/machine actor) or project member. Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
       requestBody:
@@ -137,9 +128,6 @@ paths:
         Fetches a single actor from the project by ID. The authenticated
         actor must be a user or member of the project (project-scoped
         service accounts included). Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '../../../api-spec.yml#/components/parameters/ActorID'
@@ -162,9 +150,6 @@ paths:
         actor from the project by email address. The authenticated actor
         must be a user or member of the project (project-scoped service
         accounts included). Never public.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/ProjectID'
         - $ref: '#/components/parameters/ActorEmail'
@@ -189,189 +174,13 @@ components:
           items:
             $ref: '../../../api-spec.yml#/components/schemas/UUID'
 
-    AccountDataExport:
-      x-go-type: models.AccountDataExport
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: Sanitized LGPD personal data export for the authenticated human actor.
-      required: [exported_at, actor, external_identities, organizations, projects, legal_acceptances, notifications, audit_log]
-      properties:
-        exported_at:
-          type: string
-          format: date-time
-        actor:
-          $ref: '#/components/schemas/ExportedActor'
-        profile:
-          oneOf:
-            - $ref: '../profiles/spec.yml#/components/schemas/ActorProfile'
-            - type: 'null'
-        external_identities:
-          type: array
-          items:
-            $ref: '#/components/schemas/ExportedExternalIdentity'
-        organizations:
-          type: array
-          items:
-            $ref: '#/components/schemas/ExportedOrganizationMembership'
-        projects:
-          type: array
-          items:
-            $ref: '#/components/schemas/ExportedProjectMembership'
-        legal_acceptances:
-          type: array
-          items:
-            $ref: '#/components/schemas/ExportedLegalAcceptance'
-        notifications:
-          type: array
-          items:
-            $ref: '#/components/schemas/ExportedNotification'
-        audit_log:
-          type: array
-          description: The entries `GET /me/audit-log` lists.
-          items:
-            $ref: '../audit_log/spec.yml#/components/schemas/AuditEntry'
-
-    ExportedActor:
-      x-go-type: models.ExportedActor
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, auth_method, type, created_at, updated_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-        auth_method:
-          type: string
-        type:
-          $ref: '../../../api-spec.yml#/components/schemas/ActorType'
-        verified_at:
-          type: [ string, "null" ]
-          format: date-time
-        last_login_at:
-          type: [ string, "null" ]
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        deactivated_at:
-          type: [ string, "null" ]
-          format: date-time
-
-    ExportedExternalIdentity:
-      x-go-type: models.ExportedExternalIdentity
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [provider, created_at, updated_at]
-      properties:
-        provider:
-          type: string
-        email:
-          type: [ string, "null" ]
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-
-    ExportedOrganizationMembership:
-      x-go-type: models.ExportedOrganizationMembership
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [organization_id, name, slug, role, joined_at]
-      properties:
-        organization_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        slug:
-          type: string
-        role:
-          type: string
-        joined_at:
-          type: string
-          format: date-time
-
-    ExportedProjectMembership:
-      x-go-type: models.ExportedProjectMembership
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [project_id, name, brand_slug, role, joined_at]
-      properties:
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        name:
-          type: string
-        brand_slug:
-          type: string
-        role:
-          type: string
-        joined_at:
-          type: string
-          format: date-time
-
-    ExportedLegalAcceptance:
-      x-go-type: models.ExportedLegalAcceptance
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: One version of a document the account accepted, and how.
-      required: [project_id, kind, version, language, content_hash, source, accepted_at]
-      properties:
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-        kind:
-          $ref: '../legal_documents/spec.yml#/components/schemas/LegalDocumentKind'
-        version:
-          type: string
-          description: The version accepted, like `2.1`.
-        language:
-          $ref: '../legal_documents/spec.yml#/components/schemas/LegalLanguage'
-          description: The language it was read in.
-        content_hash:
-          type: string
-          description: Hex SHA-256 of the text that was accepted.
-        source:
-          $ref: '../legal_documents/spec.yml#/components/schemas/LegalAcceptanceSource'
-        accepted_at:
-          type: string
-          format: date-time
-
-    ExportedNotification:
-      x-go-type: models.ExportedNotification
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [id, kind, category, payload, created_at]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-        kind:
-          type: string
-        category:
-          type: string
-        payload:
-          type: object
-          additionalProperties: true
-        read_at:
-          type: [ string, "null" ]
-          format: date-time
-        created_at:
-          type: string
-          format: date-time
+    AccountDataExport: { x-go-type: models.AccountDataExport }
+    ExportedActor: { x-go-type: models.ExportedActor }
+    ExportedExternalIdentity: { x-go-type: models.ExportedExternalIdentity }
+    ExportedOrganizationMembership: { x-go-type: models.ExportedOrganizationMembership }
+    ExportedProjectMembership: { x-go-type: models.ExportedProjectMembership }
+    ExportedLegalAcceptance: { x-go-type: models.ExportedLegalAcceptance }
+    ExportedNotification: { x-go-type: models.ExportedNotification }
   parameters:
     ActorEmail:
       name: actor_email

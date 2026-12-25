@@ -475,9 +475,6 @@ paths:
         says whether the account still has to set a password, and
         `legal_acceptance_required` whether it's blocked until it accepts the
         scope's legal documents; this route stays open meanwhile.
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
       x-problems: [not-found]
       responses:
         '200':
@@ -518,106 +515,12 @@ paths:
 
 components:
   schemas:
-    CredentialRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          description: User's email address.
-          minLength: 3
-          maxLength: 254
-        password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: User's password.
-      description: |
-        Request body for `/auth/setup`, `/auth/register`, and
-        `/auth/login`.
-
-    RegisterRequest:
-      allOf:
-        - $ref: '#/components/schemas/CredentialRequest'
-        - type: object
-          properties:
-            documents:
-              type: array
-              x-go-type-skip-optional-pointer: true
-              maxItems: 10
-              items:
-                $ref: '../legal_documents/spec.yml#/components/schemas/DocumentTick'
-              description: The checkboxes of the scope's legal documents, one per document.
-      description: Request body for `/auth/register`.
-
-    VerifyEmailRequest:
-      type: object
-      required: [token]
-      properties:
-        token:
-          type: string
-          minLength: 1
-          description: The HMAC JWT from the verification link.
-      description: Request body for `POST /auth/verify-email`.
-
-    ResendVerificationRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-          description: Email address to (re)send the verification link to.
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project the actor belongs to. Omit for IdentityX itself.
-      description: Request body for `POST /auth/resend-verification`.
-
-    ForgotPasswordRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-          description: Email address to send the reset link to.
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project the actor belongs to. Omit for IdentityX itself.
-      description: Request body for `POST /auth/forgot-password`.
-
-    ResetPasswordRequest:
-      type: object
-      required: [token, password]
-      properties:
-        token:
-          type: string
-          minLength: 1
-          description: The HMAC JWT from the reset link.
-        password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: New password.
-      description: Request body for `POST /auth/reset-password`.
+    CredentialRequest: { x-go-type: models.IDXLoginInput }
+    RegisterRequest: { x-go-type: models.IDXRegisterInput }
+    VerifyEmailRequest: { x-go-type: models.VerifyEmailInput }
+    ResendVerificationRequest: { x-go-type: models.ResendVerificationInput }
+    ForgotPasswordRequest: { x-go-type: models.ForgotPasswordInput }
+    ResetPasswordRequest: { x-go-type: models.ResetPasswordInput }
 
     DeactivateAccountRequest:
       type: object
@@ -632,201 +535,34 @@ components:
             ignored or empty when the caller owns none.
       description: Request body for `POST /auth/deactivate`.
 
-    ChangePasswordRequest:
-      type: object
-      required: [current_password, new_password]
-      properties:
-        current_password:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
-          description: The actor's current password.
-        new_password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: The new password to set.
-      description: Request body for `POST /auth/change-password`.
-
-    SetPasswordRequest:
-      type: object
-      required: [password]
-      properties:
-        password:
-          x-oapi-codegen-extra-tags:
-            validate: "required,passwd,min=8,max=72"
-          type: string
-          minLength: 8
-          maxLength: 72
-          description: The password to set.
-        documents:
-          type: array
-          x-go-type-skip-optional-pointer: true
-          maxItems: 10
-          items:
-            $ref: '../legal_documents/spec.yml#/components/schemas/DocumentTick'
-          description: The checkboxes of the scope's legal documents, one per document.
-      description: Request body for `POST /auth/set-password`.
+    ChangePasswordRequest: { x-go-type: models.ChangePasswordInput }
+    SetPasswordRequest: { x-go-type: models.SetPasswordInput }
 
     PasswordAlreadySet:
       x-problem:
-        slug: password-already-set
         status: 409
-        title: Password Already Set
         description: "The account already has a password."
-        error: ErrPasswordAlreadySet
         detail: "this account already has a password; change it with POST /auth/change-password instead"
 
-    ChangeEmailRequest:
-      type: object
-      required: [new_email]
-      properties:
-        new_email:
-          x-oapi-codegen-extra-tags:
-            validate: "required,email,min=3,max=254"
-          x-go-type: string
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-          description: The new email address to change to.
-      description: Request body for `POST /auth/change-email`.
-
-    ConfirmEmailChangeRequest:
-      type: object
-      required: [token]
-      properties:
-        token:
-          x-oapi-codegen-extra-tags:
-            validate: "required"
-          type: string
-          minLength: 1
-          description: Confirmation token from either the old-email or new-email link.
-      description: Request body for `POST /auth/change-email:confirm`.
-
-    ConfirmEmailChangeResponse:
-      x-go-type: models.ConfirmEmailChangeOutput
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      required: [completed, old_confirmed, new_confirmed]
-      properties:
-        completed:
-          type: boolean
-          description: True once both the current and new email addresses have confirmed and the account email has been updated.
-        old_confirmed:
-          type: boolean
-          description: True when the current (old) email address has confirmed the change.
-        new_confirmed:
-          type: boolean
-          description: True when the new email address has confirmed the change.
-      description: Response body for `POST /auth/change-email:confirm`. Mirrors `models.ConfirmEmailChangeOutput`.
-
-    Identity:
-      x-go-type: models.Identity
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: |
-        Identity resolved from the current credential (session JWT or API
-        key), returned by `/auth/introspect`. Mirrors `models.Identity`.
-      required: [subject, cred, has_password, legal_acceptance_required]
-      properties:
-        subject:
-          $ref: '#/components/schemas/Subject'
-        cred:
-          $ref: '#/components/schemas/Credential'
-        has_password:
-          type: boolean
-          description: |
-            Whether the actor has a password. False for a human that only
-            signs in with an OAuth provider (other authenticated routes then
-            answer 403 password-setup-required until `POST
-            /auth/set-password`) and for service and machine actors.
-        legal_acceptance_required:
-          type: boolean
-          description: |
-            Whether the account is blocked until it accepts a legal document
-            in effect: other authenticated routes answer 403
-            legal-acceptance-overdue. Always false while enforcement is off.
-
-    Subject:
-      x-go-type: models.Subject
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: The actor this identity resolves to. Mirrors `models.Subject`.
-      required: [id, type]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/UUID'
-          description: Unique identifier of the actor.
-        project_id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: Project this actor is scoped to, if any.
-        email:
-          x-go-type: string
-          type: [ string, "null" ]
-          format: email
-          description: Actor's email address, if applicable for this actor type.
-        type:
-          $ref: '../../../api-spec.yml#/components/schemas/ActorType'
-        verified_at:
-          type: [ string, "null" ]
-          format: date-time
-          description: |
-            When the actor's email was verified (via the verification link
-            or an OAuth provider). Null means unverified; downstream
-            applications decide what to do with it.
-        metadata:
-          type: [ object, "null" ]
-          description: Arbitrary actor metadata, opaque to the API contract.
-          additionalProperties: true
-
-    Credential:
-      x-go-type: models.Credential
-      x-go-type-import:
-        path: IdentityX/models
-      type: object
-      description: The credential used to authenticate this request. Mirrors `models.Credential`.
-      required: [type]
-      properties:
-        id:
-          $ref: '../../../api-spec.yml#/components/schemas/NullableUUID'
-          description: |
-            Identifier of the credential, present for stateful credentials
-            (e.g. API keys). Null for stateless credentials (e.g. JWTs).
-        type:
-          $ref: '#/components/schemas/CredentialType'
-
-    CredentialType:
-      x-go-type: models.CredentialType
-      x-go-type-import:
-        path: IdentityX/models
-      type: string
-      description: The mechanism used to authenticate this identity.
-      enum: [ token, api_key ]
+    ChangeEmailRequest: { x-go-type: models.ChangeEmailInput }
+    ConfirmEmailChangeRequest: { x-go-type: models.ConfirmEmailChangeInput }
+    ConfirmEmailChangeResponse: { x-go-type: models.ConfirmEmailChangeOutput }
+    Identity: { x-go-type: models.Identity }
+    Subject: { x-go-type: models.Subject }
+    Credential: { x-go-type: models.Credential }
+    CredentialType: { x-go-type: models.CredentialType }
 
     # login, registration and setup
     InvalidCredentials:
       x-problem:
-        slug: invalid-credentials
         status: 401
-        title: Invalid Credentials
         description: "Invalid email or password."
-        error: ErrInvalidCredentials
         detail: "the email or password is wrong; check both and try again, or reset your password"
 
     SetupComplete:
       x-problem:
-        slug: setup-complete
         status: 409
-        title: Setup Complete
         description: "Setup already complete."
-        error: ErrSetupComplete
         detail: "IdentityX is already set up, so setup can't run again; sign in with an existing platform admin instead"
     JWKS:
       type: object

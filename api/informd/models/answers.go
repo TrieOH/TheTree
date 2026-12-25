@@ -6,22 +6,28 @@ import (
 	"uuid"
 )
 
+// @ One answer to a field within a response.
 type Answer struct {
-	ID         uuid.UUID        `json:"id"`
-	ResponseID uuid.UUID        `json:"response_id"`
-	FieldID    *uuid.UUID       `json:"field_id"`
+	ID         uuid.UUID  `json:"id"`
+	ResponseID uuid.UUID  `json:"response_id"`
+	FieldID    *uuid.UUID `json:"field_id"`
+	// @ The answer value; shape depends on the field type.
 	Answer     *json.RawMessage `json:"answer"`
 	AnsweredAt time.Time        `json:"answered_at"`
 	UpdatedAt  *time.Time       `json:"updated_at"`
 }
 
+// @ One field answer in a submission.
 type SubmitAnswer struct {
-	FieldID uuid.UUID       `json:"field_id" validate:"required"`
-	Answer  *map[string]any `json:"answer"`
+	FieldID uuid.UUID `json:"field_id" validate:"required"`
+	// @ The answer value; shape depends on the field type.
+	Answer *map[string]any `json:"answer"`
 }
 
+// @ Request body for response submission.
 type SubmitResponseInput struct {
-	FormID  uuid.UUID
-	Email   *string
-	Answers *[]SubmitAnswer
+	FormID uuid.UUID `json:"-"`
+	// @ Responder email, used to identify/merge responses.
+	Email   *string         `json:"email"   validate:"omitempty,email"`
+	Answers *[]SubmitAnswer `json:"answers" validate:"required"`
 }
