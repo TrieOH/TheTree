@@ -90,3 +90,15 @@ describe("BFF auth adapter", () => {
     });
   });
 });
+
+it("routes project documents and account operations to IdentityX without redirecting app traffic",async()=>{
+  const { createBffProxyFetchers } = await import("@trieoh/front-core/auth/bff/client");
+  const {authFetcher}=createBffProxyFetchers(transport,{routeAccountRequests:true});
+  calls.length=0;
+  for(const path of ["/projects/p/legal-documents/terms","/projects/p/legal-documents/privacy_policy/acceptances","/me/legal-documents","/me/export","/auth/deactivate"]){
+    await authFetcher.get(path);
+    expect(calls.at(-1)?.input).toMatchObject({path,target:"identityx"});
+  }
+  await authFetcher.get("/events");
+  expect(calls.at(-1)?.input).not.toHaveProperty("target");
+});

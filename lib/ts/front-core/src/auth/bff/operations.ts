@@ -41,6 +41,7 @@ function proxyRequest(input: unknown): ServerProxyRequest {
   const record = asRecord(input);
   const request: ServerProxyRequest = { path: asString(input, "path") };
 
+  if (record.dataAccessToken !== undefined) request.dataAccessToken = asString(record, "dataAccessToken");
   if (record.target !== undefined) {
     if (record.target !== "api" && record.target !== "identityx") {
       throw new BffInputError(`Unsupported target "${String(record.target)}"`);
@@ -99,10 +100,11 @@ function optionalDocuments(
   }
   return raw.map((item) => {
     const rec = asRecord(item);
+    if (typeof rec.accepted !== "boolean") throw new BffInputError("accepted must be a boolean");
     return {
       document: asString(rec, "document"),
       version: asString(rec, "version"),
-      accepted: Boolean(rec.accepted),
+      accepted: rec.accepted,
       ...(typeof rec.language === "string" ? { language: rec.language } : {}),
     };
   });

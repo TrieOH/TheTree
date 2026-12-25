@@ -368,3 +368,44 @@ describe("Password setup", () => {
     });
   });
 });
+
+describe("IdentityX account restrictions", () => {
+  it("keeps the problem slug and recovery fields on login and restore", async () => {
+    const upstream = stubIdentityX();
+    const failure = {type:"https://identityx.test/problems/project-banned",data_access_token:"limited",data_access_expires_in:300};
+    upstream.mockResolvedValueOnce(Response.json(failure,{status:403}));
+    const credentials={email:"a@example.test",password:"example"};
+    expect(await (await call("login",credentials)).json()).toMatchObject({error_id:"project-banned",data_access_token:"limited",data_access_expires_in:300});
+    upstream.mockResolvedValueOnce(Response.json({...tokens,access_expires_at:new Date(0).toISOString()}));
+    const login=await call("login",credentials);
+    upstream.mockResolvedValueOnce(Response.json({type:"https://identityx.test/problems/account-banned",reason:"Reason",contact_email:"contact@example.test"},{status:403}));
+    const restored=await call("restore",undefined,login.headers.get("Set-Cookie")!.split(";")[0]);
+    expect(await restored.json()).toMatchObject({isAuthenticated:false,error_id:"account-banned",reason:"Reason",contact_email:"contact@example.test"});
+  });
+  it("only uses a limited token for IdentityX export and deactivation", async () => {
+    const upstream=stubIdentityX();
+    const request={target:"identityx",dataAccessToken:"limited"};
+    for (const [path,method] of [["/me/export","GET"],["/auth/deactivate","POST"]]) {
+      upstream.mockResolvedValueOnce(Response.json({ok:true}));
+      const result=await call("request",{...request,path,method});
+      expect(await result.json()).toMatchObject({success:true});
+      const [url,init]=upstream.mock.calls.at(-1)!;
+      expect(url).toBe("https://identityx.test"+path);
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer limited");
+    }
+    for (const input of [{path:"/me/export",target:"api"},{path:"/me/organizations"},{path:"/auth/deactivate",method:"GET"}]){
+      expect(await (await call("request",{...request,...input})).json()).toMatchObject({code:403});
+    }
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+  it("passes explicit consent and preserves outdated version details", async () => {
+    const upstream=stubIdentityX();
+    const credentials={email:"a@example.test",password:"example"};
+    const doc={document:"terms",version:"1.0",language:"pt",accepted:true};
+    expect((await call("register",{...credentials,documents:[{...doc,accepted:"false"}]})).status).toBe(400);
+    upstream.mockResolvedValueOnce(Response.json({type:"https://identityx.test/problems/legal-version-outdated",current_version:"2.0",document:"terms"},{status:409}));
+    const result=await call("register",{...credentials,documents:[doc]});
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toMatchObject({documents:[doc]});
+    expect(await result.json()).toMatchObject({error_id:"legal-version-outdated",current_version:"2.0",document:"terms"});
+  });
+});

@@ -1,6 +1,7 @@
 import { readFailure } from "@trieoh/api-client/wire";
 import type { AuthTokens, TokenClaims, TokenSubject } from "@trieoh/identityx-sdk-ts";
 import type {
+  IdentityProblem,
   BffIntrospectResponse,
   ServerAuthResult,
   ServerOperationResult,
@@ -97,7 +98,7 @@ async function problemSlug(response: Response): Promise<string | undefined> {
 }
 
 /** What a Backend answered: the payload on success, else the error's code and message. */
-interface Answer<T> {
+interface Answer<T> extends IdentityProblem {
   data?: T;
   message?: string;
   error_id?: string;
@@ -148,16 +149,18 @@ function getProfile(
   )
     return null;
   const hasPassword = tokens.has_password ?? (claims.password_setup_required ? false : undefined);
-  return hasPassword === undefined ? claims.subject : { ...claims.subject, has_password: hasPassword };
+  return {
+    ...claims.subject,
+    ...(hasPassword === undefined ? {} : { has_password: hasPassword }),
+    ...(claims.legal_acceptance_due ? { legal_acceptance_due: claims.legal_acceptance_due } : {}),
+  };
 }
 
 function normalize<T>(response: Response, answer: Answer<T>): ServerProxyResult<T> {
   return {
+    ...answer,
     success: response.ok,
     code: response.status,
-    ...(answer.data === undefined ? {} : { data: answer.data }),
-    ...(answer.message ? { message: answer.message } : {}),
-    ...(answer.error_id ? { error_id: answer.error_id } : {}),
   };
 }
 
@@ -174,8 +177,16 @@ async function readAnswer<T>(response: Response): Promise<Answer<T>> {
     const slug = typeof type === "string" && type.includes("/")
       ? type.split("/").pop()
       : undefined;
-    const errorId = slug === "password-setup-required" ? slug : failure.code || slug;
+    const errorId = slug || failure.code;
+    const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+    const extra: IdentityProblem = {};
+    for (const key of ["reason", "contact_email", "current_version", "document", "data_access_token"] as const) {
+      if (typeof fields[key] === "string") extra[key] = fields[key];
+    }
+    if (typeof fields.data_access_expires_in === "number") extra.data_access_expires_in = fields.data_access_expires_in;
+    if (Array.isArray(fields.documents)) extra.documents = fields.documents.filter((value): value is string => typeof value === "string");
     return {
+      ...extra,
       ...(failure.message ? { message: failure.message } : {}),
       ...(errorId ? { error_id: errorId } : {}),
     };
@@ -607,7 +618,10 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         const profile = getProfile(tokens, { allowExpired: true });
         return { isAuthenticated: !!profile, profile };
       }
-      return { isAuthenticated: false, profile: null };
+      return {
+        ...(resolution.error.code === 403 ? resolution.error : {}),
+        isAuthenticated: false, profile: null,
+      };
     },
 
     async request<T extends SerializableValue = SerializableValue>(
@@ -630,6 +644,12 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         }
       }
 
+      const restricted = input.dataAccessToken;
+      if (restricted && !(input.target === "identityx" &&
+        ((method === "GET" && input.path === "/me/export") ||
+         (method === "POST" && input.path === "/auth/deactivate")))) {
+        return { success: false, code: 403, message: "Invalid data access operation" };
+      }
       const anonymousAuthRequest =
         input.target === "identityx" &&
         method === "POST" &&
@@ -640,16 +660,18 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
           "/auth/reset-password",
           "/auth/change-email:confirm",
         ].includes(input.path);
-      const resolution = anonymousAuthRequest ? undefined : await validTokens();
+      const publicDocument = input.target === "identityx" && method === "GET" &&
+        /^\/(?:projects\/[^/]+\/)?legal-documents\/(?:terms|privacy_policy|project_agreement)$/.test(input.path);
+      const resolution = restricted || anonymousAuthRequest || publicDocument ? undefined : await validTokens();
       if (
         resolution &&
         !resolution.success &&
-        (method !== "GET" || !resolution.sessionInvalid)
+        (method !== "GET" || !resolution.sessionInvalid || resolution.error.code === 403)
       ) {
         return resolution.error;
       }
 
-      const headers = new Headers(input.headers);
+      const headers = restricted ? new Headers({ Authorization: `Bearer ${restricted}` }) : new Headers(input.headers);
       if (resolution?.success) {
         headers.set("Authorization", `Bearer ${resolution.tokens.access_token}`);
       }
@@ -688,7 +710,7 @@ export function createIdentityXBff(config: IdentityXBffConfig) {
         }
         const result = normalize(response, await readAnswer<T>(response));
         if (
-          result.success &&
+          !restricted && result.success &&
           targetBaseURL === config.identityX.baseURL &&
           method === "POST" &&
           ["/auth/change-password", "/auth/deactivate", "/auth/logout-all"].includes(input.path)

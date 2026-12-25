@@ -19,6 +19,7 @@ import {
 } from "../../tracing/browser";
 import { BFF_PATH } from "./constants";
 import type {
+  IdentityProblem,
   BffIntrospectResponse,
   IdentityXTransportLogEvent,
   ProxyHttpMethod,
@@ -58,26 +59,13 @@ export const httpBffTransport: BffTransport = {
       error_id?: string;
       has_password?: boolean;
     };
-    if (
-      typeof window !== "undefined" &&
-      (result.has_password === false ||
-        (result.code === 403 && result.error_id === "password-setup-required"))
-    ) {
-      window.dispatchEvent(new Event("identityx:password-required"));
-    }
-    if (
-      typeof window !== "undefined" &&
-      result.code === 403 &&
-      result.error_id === "legal-acceptance-overdue"
-    ) {
-      window.dispatchEvent(new Event("identityx:legal-overdue"));
-    }
-    return result;
+    return observeIdentityResult(result);
   },
 };
 
 export interface BffClientOptions {
   projectId?: string;
+  routeAccountRequests?: boolean;
   log?: (event: IdentityXTransportLogEvent) => void;
   logSuccesses?: boolean;
 }
@@ -123,6 +111,7 @@ function authResponse<T>(result: ServerAuthResult): ApiResponse<T> {
     };
   }
   return {
+    ...result,
     ...base,
     success: false,
     error_id: result.error_id ?? "IDENTITYX_BFF_ERROR",
@@ -140,6 +129,7 @@ export function proxyResultToApiResponse<T>(result: ServerProxyResult): ApiRespo
   return result.success
     ? { ...base, success: true, data: result.data as T }
     : {
+      ...result,
       ...base,
       success: false,
       error_id: result.error_id ?? "IDENTITYX_BFF_ERROR",
@@ -478,6 +468,7 @@ export function createBffProxyFetchers(
     }
 
     const path = url.split("?", 1)[0] ?? url;
+    const accountRequest = options.routeAccountRequests && isAccountPath(path);
     const normalizedPath = path.replace(
       /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
       "{id}",
@@ -486,7 +477,7 @@ export function createBffProxyFetchers(
     const result = await withSpan(`bff: ${method} ${normalizedPath}`, async () => {
       setActiveSpanAttributes({
         "bff.operation": "apiRequest",
-        "bff.target": "api",
+        "bff.target": accountRequest ? "identityx" : "api",
         "bff.path": path,
         "bff.method": method,
       });
@@ -494,6 +485,7 @@ export function createBffProxyFetchers(
       const traceparent = getTraceparent();
       if (traceparent) headers["traceparent"] = traceparent;
       const response = await transport.call<ServerProxyResult>("request", {
+        ...(accountRequest ? { target: "identityx" as const } : {}),
         path: url,
         method: method as ProxyHttpMethod,
         ...(body === undefined ? {} : { body }),
@@ -525,6 +517,7 @@ export function createBffProxyFetchers(
       (options.log ?? defaultTransportLogger)(event);
     }
     const payload = {
+      ...result,
       module: "server-proxy",
       message: result.message ?? (result.success ? "OK" : "Request failed"),
       timestamp: new Date().toISOString(),
@@ -562,3 +555,62 @@ export type {
   ServerProxyResult,
   ServerSessionSnapshot,
 } from "./types";
+
+export type { IdentityProblem } from "./types";
+
+function isAccountPath(path: string) {
+  return /^\/(?:me\/(?:legal-documents|export)|auth\/deactivate|(?:projects\/[^/]+\/)?legal-documents\/[^/]+(?:\/acceptances)?)$/.test(path);
+}
+
+// Restore can finish before the UI mounts. Keep restricted credentials only in memory.
+let blocked: IdentityProblem | undefined;
+const listeners = new Set<() => void>();
+export const currentBlock = () => blocked;
+export function subscribeBlock(fn: () => void) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+export function clearBlock() {
+  blocked = undefined;
+  listeners.forEach(fn => fn());
+}
+export function observeIdentityResult<T>(result: T): T {
+  if (typeof window === "undefined" || !result) return result;
+  const problem = result as IdentityProblem & {has_password?: boolean};
+  if (problem.has_password === false || problem.error_id === "password-setup-required") {
+    window.dispatchEvent(new Event("identityx:password-required"));
+  }
+  if (problem.error_id === "legal-acceptance-overdue") {
+    window.dispatchEvent(new Event("identityx:legal-overdue"));
+  }
+  if (["account-banned", "project-banned", "project-agreement-overdue", "sign-ups-closed"].includes(problem.error_id ?? "")) {
+    blocked = problem;
+    listeners.forEach(fn => fn());
+  }
+  return result;
+}
+
+export function blockMessage(problem: IdentityProblem, pt = false) {
+  switch (problem.error_id) {
+    case "account-banned": return pt ? "Conta banida" : "Account banned";
+    case "project-banned": return pt ? "Projeto suspenso" : "Project suspended";
+    case "project-agreement-overdue": return pt ? "O proprietário precisa aceitar o acordo do projeto" : "The owner must accept the project agreement";
+    default: return pt ? "Cadastros encerrados" : "Sign-ups closed";
+  }
+}
+
+export type AccountRequest = (input: ServerProxyRequest) => Promise<ServerProxyResult>;
+export async function accountAction(request: AccountRequest, close: boolean, dataAccessToken?: string) {
+  const result = await request({
+    target: "identityx",
+    ...(dataAccessToken ? { dataAccessToken } : {}),
+    ...(close ? { path: "/auth/deactivate", method: "POST", body: {} } : { path: "/me/export", method: "GET" }),
+  });
+  if (!result.success) throw new Error(result.message || "Account request failed");
+  if (close) return;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" }));
+  link.download = "my-data-export.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
