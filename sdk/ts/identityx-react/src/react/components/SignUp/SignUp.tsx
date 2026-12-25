@@ -8,7 +8,11 @@ import {
   type Rule,
 } from "../../../utils/field-validator";
 
+import type { SignUpLegalDocument } from "../Modern/ModernSignUp";
+
 export interface SignUpProps {
+  legalDocuments?: SignUpLegalDocument[];
+  onVersionOutdated?: () => Promise<void> | void;
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   loginRedirect?: (e: MouseEvent<HTMLSpanElement>) => void;
@@ -17,12 +21,15 @@ export interface SignUpProps {
 }
 
 export function SignUp({
+  legalDocuments = [], onVersionOutdated,
   onSuccess,
   onFailed,
   loginRedirect,
   emailRules,
   passwordRules,
 }: SignUpProps) {
+  const [accepted,setAccepted] = useState<Record<string,string>>({});
+  const [notice,setNotice] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -76,9 +83,20 @@ export function SignUp({
       return;
     }
 
+    if (legalDocuments.some(doc => accepted[doc.document] !== doc.version)) {
+      setNotice("Aceite cada documento para continuar.");
+      return;
+    }
     setLoadingSubmit(true);
 
-    const res = await auth.register(email, password);
+    const res = await auth.register(email, password, legalDocuments.map(({document,version,language}) => ({document,version,language,accepted:true})));
+    if (!res.success && (res.error_id === "legal-version-outdated" || res.error_id === "legal-acceptance-required")) {
+      setAccepted({});
+      setNotice("Os documentos foram atualizados. Leia e aceite novamente.");
+      setLoadingSubmit(false);
+      await onVersionOutdated?.();
+      return;
+    }
     if (res.success) {
       if (onSuccess) await onSuccess(res.message);
     } else if (onFailed) await onFailed(res.message, res.trace);
@@ -126,6 +144,10 @@ export function SignUp({
           submitted={submitted}
         />
       </div>
+      {legalDocuments.map(doc => <label key={doc.document}>
+        <input type="checkbox" checked={accepted[doc.document] === doc.version} onChange={e => setAccepted({...accepted,[doc.document]: e.target.checked ? doc.version : ""})}/> Aceito <a className="underline" href={doc.url} target="_blank" rel="noreferrer">{doc.label}</a>
+      </label>)}
+      <p role="alert">{notice}</p>
       <BasicSubmitButton label="Criar Conta" onSubmit={handleSubmit} loading={loadingSubmit} />
       {loginRedirect && <>
         <div className="flex items-center gap-2.5 w-full text-base font-semibold opacity-60">

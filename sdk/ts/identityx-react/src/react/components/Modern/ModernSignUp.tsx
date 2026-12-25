@@ -58,7 +58,7 @@ export function ModernSignUp({
   });
 
   const onSubmit = async (data: SignUpFormValues) => {
-    const missing = legalDocuments.find((d) => !accepted[d.document]);
+    const missing = legalDocuments.find((d) => !accepted[d.document + ":" + d.version]);
     if (missing) {
       setLegalError(`Aceite ${missing.label} para continuar.`);
       return;
@@ -70,7 +70,7 @@ export function ModernSignUp({
         ? legalDocuments.map((d) => ({
             document: d.document,
             version: d.version,
-            accepted: Boolean(accepted[d.document]),
+            accepted: Boolean(accepted[d.document + ":" + d.version]),
             ...(d.language ? { language: d.language } : {}),
           }))
         : undefined;
@@ -82,7 +82,7 @@ export function ModernSignUp({
           if (signInRedirect) signInRedirect();
         }
       } else {
-        if (response.code === 409 && response.message?.toLowerCase().includes("version")) {
+        if (response.error_id === "legal-version-outdated" || response.error_id === "legal-acceptance-required") {
           setAccepted({});
           await onVersionOutdated?.();
           setLegalError("Uma nova versão dos documentos legais foi publicada. Revise e aceite novamente.");
@@ -144,11 +144,11 @@ export function ModernSignUp({
             >
               <input
                 type="checkbox"
-                checked={Boolean(accepted[doc.document])}
+                checked={Boolean(accepted[doc.document + ":" + doc.version])}
                 onChange={(e) => {
                   setAccepted((prev) => ({
                     ...prev,
-                    [doc.document]: e.target.checked,
+                    [doc.document + ":" + doc.version]: e.target.checked,
                   }));
                   setLegalError("");
                 }}

@@ -33,6 +33,7 @@ export interface ModernAuthProps {
   providers?: ("google" | "github")[];
   /** Documents the person has to accept to sign up. */
   legalDocuments?: SignUpLegalDocument[];
+  legalDocumentsState?: "loading" | "error" | "ready";
   /** The API refused the versions sent. Load `legalDocuments` again. */
   onLegalDocumentsChanged?: () => Promise<void> | void;
   backLink?: ParentProps["children"];
@@ -154,16 +155,28 @@ function ModernAuthView(props: ModernAuthProps) {
                   />
                 )}
 
-                {v === "signup" && (
-                  <ModernSignUp
-                    preview={props.preview}
-                    legalDocuments={props.legalDocuments}
-                    onVersionOutdated={props.onLegalDocumentsChanged}
-                    onSuccess={signupSuccess}
-                    onFailed={props.onFailed}
-                    signInRedirect={() => setView("signin")}
-                  />
-                )}
+                {v === "signup" &&
+                  (props.legalDocumentsState === "loading" ? (
+                    <p role="status">…</p>
+                  ) : props.legalDocumentsState === "error" ? (
+                    <button
+                      type="button"
+                      onClick={() => void props.onLegalDocumentsChanged?.()}
+                    >
+                      {props.locale === "en"
+                        ? "Retry loading legal documents"
+                        : "Tentar carregar os documentos novamente"}
+                    </button>
+                  ) : (
+                    <ModernSignUp
+                      preview={props.preview}
+                      legalDocuments={props.legalDocuments}
+                      onVersionOutdated={props.onLegalDocumentsChanged}
+                      onSuccess={signupSuccess}
+                      onFailed={props.onFailed}
+                      signInRedirect={() => setView("signin")}
+                    />
+                  ))}
 
                 {v === "forgot-password" && (
                   <ModernForgotPassword

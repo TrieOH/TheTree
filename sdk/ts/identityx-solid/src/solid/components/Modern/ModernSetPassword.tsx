@@ -34,7 +34,7 @@ export function ModernSetPassword(props: ModernSetPasswordProps) {
     if (password().length > 72) return setError(ui.text.passwordHint);
     if (password() !== confirm()) return setError(ui.text.mismatch);
     const docs = props.legalDocuments ?? [];
-    const missingDoc = docs.find((d) => !accepted()[d.document]);
+    const missingDoc = docs.find((d) => !accepted()[d.document + ":" + d.version]);
     if (missingDoc) {
       return setError(`${ui.text.acceptDocument} ${missingDoc.label}.`);
     }
@@ -45,7 +45,7 @@ export function ModernSetPassword(props: ModernSetPasswordProps) {
         ? docs.map((d) => ({
             document: d.document,
             version: d.version,
-            accepted: Boolean(accepted()[d.document]),
+            accepted: Boolean(accepted()[d.document + ":" + d.version]),
             ...(d.language ? { language: d.language } : {}),
           }))
         : undefined;

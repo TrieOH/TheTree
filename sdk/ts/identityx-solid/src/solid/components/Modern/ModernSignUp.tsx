@@ -60,7 +60,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
     setPasswordError(password().length >= 8 ? "" : ui.text.minPassword);
     setConfirmError(password() === confirm() ? "" : ui.text.mismatch);
     const docs = props.legalDocuments ?? [];
-    const missingDoc = docs.find((d) => !accepted()[d.document]);
+    const missingDoc = docs.find((d) => !accepted()[d.document + ":" + d.version]);
     setLegalError(
       missingDoc ? `${ui.text.acceptDocument} ${missingDoc.label}.` : "",
     );
@@ -79,7 +79,7 @@ export function ModernSignUp(props: ModernSignUpProps) {
         ? docs.map((d) => ({
             document: d.document,
             version: d.version,
-            accepted: Boolean(accepted()[d.document]),
+            accepted: Boolean(accepted()[d.document + ":" + d.version]),
             ...(d.language ? { language: d.language } : {}),
           }))
         : undefined;

@@ -26,8 +26,8 @@ export function LegalConsent(props: {
               variant="plain"
               position="left"
               name={`accept_${doc.document}`}
-              checked={Boolean(props.accepted[doc.document])}
-              onChange={(checked) => props.onToggle(doc.document, checked)}
+              checked={Boolean(props.accepted[doc.document + ":" + doc.version])}
+              onChange={(checked) => props.onToggle(doc.document + ":" + doc.version, checked)}
               class="min-h-9 text-[13px] pointer-coarse:min-h-11"
               label={
                 <span class="font-normal text-muted-foreground">

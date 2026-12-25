@@ -17,6 +17,7 @@ export type JsonValue =
   | { [key: string]: JsonValue };
 
 export interface TokenSubject {
+  legal_acceptance_due?: string;
   has_password?: boolean;
   id: string;
   project_id: string | null;
@@ -29,6 +30,7 @@ export interface TokenSubject {
 }
 
 export interface TokenClaims {
+  legal_acceptance_due?: string;
   password_setup_required?: boolean;
   subject: TokenSubject;
   iss: string;
