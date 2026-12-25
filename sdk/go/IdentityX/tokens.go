@@ -16,6 +16,7 @@ import (
 	"uuid"
 
 	"github.com/golang-jwt/jwt/v5"
+	"resty.dev/v3"
 )
 
 type AccessSub struct {
@@ -26,6 +27,13 @@ type AccessSub struct {
 	VerifiedAt *time.Time      `json:"verified_at"`
 	Domain     *string         `json:"domain,omitempty"`
 	Metadata   json.RawMessage `json:"metadata"`
+	// PasswordSetupRequired is true for a person who had no password when
+	// the token was signed: they only ever signed in with a provider.
+	PasswordSetupRequired bool `json:"password_setup_required,omitempty"`
+	// LegalAcceptanceDue is when a published version of the project's terms
+	// or privacy policy that the person hasn't accepted takes effect. Nil
+	// when there's nothing to accept.
+	LegalAcceptanceDue *time.Time `json:"legal_acceptance_due,omitempty"`
 }
 
 type AccessClaims struct {
@@ -138,8 +146,9 @@ func (s *TokenService) GetJWKS(ctx context.Context, forceRefresh bool) (*JWKS, e
 }
 
 // ValidateToken parses and verifies the signature of a raw JWT string,
-// returning the raw *jwt.Token. Prefer VerifyAccessToken for full claim
-// validation.
+// returning the raw *jwt.Token. It checks the signature and the times, but
+// not the issuer, the audience or the domain, and takes refresh tokens too.
+// To authenticate a caller, use VerifyAccessToken.
 func (s *TokenService) ValidateToken(ctx context.Context, tokenStr string) (*jwt.Token, error) {
 	keyFunc := func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodEd25519); !ok {
@@ -251,6 +260,30 @@ func (s *TokenService) VerifyAccessToken(ctx context.Context, tokenStr string) (
 	}
 
 	return claims, nil
+}
+
+// Introspect asks IdentityX who an access token belongs to. Unlike
+// VerifyAccessToken it knows about logouts, password resets and bans, which
+// make it fail with a 401 (see IsUnauthorized). It costs a request, so keep it
+// for the operations that can't wait for the token to expire.
+func (s *TokenService) Introspect(ctx context.Context, accessToken string) (*Identity, error) {
+	return s.introspect(s.client.asCaller.R().SetContext(ctx).SetAuthToken(accessToken))
+}
+
+// IntrospectAPIKey asks IdentityX who an API key belongs to. An unknown or
+// revoked key fails with a 401 (see IsUnauthorized).
+func (s *TokenService) IntrospectAPIKey(ctx context.Context, apiKey string) (*Identity, error) {
+	return s.introspect(s.client.asCaller.R().SetContext(ctx).SetHeader("X-API-Key", apiKey))
+}
+
+func (s *TokenService) introspect(req *resty.Request) (*Identity, error) {
+	var res Identity
+	err := s.client.send(req.SetResult(&res), http.MethodGet, "/auth/introspect")
+	if err != nil {
+		return nil, err
+	}
+	res.PasswordSetupRequired = !res.HasPassword && res.isPerson()
+	return &res, nil
 }
 
 // keyFor returns the pre-decoded public key for kid from the cached JWKS. A

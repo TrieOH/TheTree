@@ -9,8 +9,10 @@ import (
 
 	libjobs "github.com/TrieOH/ts/kit/jobs"
 
+	"payssage/internal/audit"
 	"payssage/internal/features/accounts"
 	"payssage/internal/features/deletion"
+	"payssage/internal/sqlc"
 	"payssage/models"
 )
 
@@ -112,5 +114,27 @@ func TestClosing_BehindOurBack(t *testing.T) {
 	w.runJob(libjobs.New(accounts.CheckJob, nil))
 	if n := w.count(`SELECT (SELECT count(*) FROM closed_accounts) + (SELECT count(*) FROM wallets WHERE id = $1)`, s.wallet); n != 0 {
 		t.Errorf("%d rows are left", n)
+	}
+}
+
+// An account IdentityX doesn't know isn't a closed one, and doesn't keep the
+// others from being checked.
+func TestClosing_UnknownToIdentityX(t *testing.T) {
+	w := newWorld(t)
+	wallet := w.id(w.call("POST", "/wallets", object{"name": "Main"}))
+	other := uuid.NewV7()
+	w.id(w.callAs(other.String(), "POST", "/wallets", object{"name": "Other"}))
+	w.unknown = w.owner
+	w.closed.Store(other, time.Now())
+
+	people, _ := w.newPeople()
+	db := sqlc.NewDB(w.pool)
+	err := accounts.New(accounts.Deps{DB: db, IDX: people, Audit: audit.New(db, w.jobs)}).Check(t.Context())
+	if err == nil {
+		t.Error("nobody is told that an account is unknown")
+	}
+	w.call("GET", "/wallets/"+wallet, nil).is(http.StatusOK)
+	if n := w.count(`SELECT count(*) FROM closed_accounts WHERE actor_id = $1`, other); n != 1 {
+		t.Error("the closed account was missed")
 	}
 }

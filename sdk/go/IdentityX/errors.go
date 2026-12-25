@@ -1,9 +1,11 @@
 package idx
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -107,6 +109,23 @@ type APIError struct {
 	Type       string `json:"type"`
 	Title      string `json:"title"`
 	Message    string `json:"detail"`
+
+	members map[string]json.RawMessage
+}
+
+// Slug is the problem's short name, like "account-banned": the last part of
+// Type. Empty when the body was not a problem. Several problems share a
+// status, so tell them apart with it.
+func (e *APIError) Slug() string {
+	return e.Type[strings.LastIndexByte(e.Type, '/')+1:]
+}
+
+// Member decodes one of the problem's own members into out, such as the
+// "documents" of legal-acceptance-overdue. It reports whether the problem has
+// that member and it fits out.
+func (e *APIError) Member(name string, out any) bool {
+	raw, ok := e.members[name]
+	return ok && json.Unmarshal(raw, out) == nil
 }
 
 func (e *APIError) Error() string {
