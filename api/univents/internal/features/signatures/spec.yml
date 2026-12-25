@@ -35,8 +35,6 @@ paths:
         Registers a signature (signatory name, title, and signature
         image URL) for the edition, for use on certificates. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -88,8 +86,6 @@ paths:
       description: |
         Deletes a signature. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: signature_id
           in: path
@@ -136,8 +132,6 @@ paths:
         via the public fulfill/deny endpoints; it expires after
         `expires_in_days` (default 7, max 365). The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -191,8 +185,6 @@ paths:
       description: |
         Cancels a pending signature request, optionally with a reason.
         The actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: request_id
           in: path

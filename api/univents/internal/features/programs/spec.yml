@@ -37,8 +37,6 @@ paths:
       description: |
         Creates a program (activity or checkpoint) for the edition. The
         actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -96,8 +94,6 @@ paths:
         its value, except `description`, which is cleared; send `null` to
         clear the others. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -127,8 +123,6 @@ paths:
       description: |
         Soft-deletes a program and its occurrences. The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -184,8 +178,6 @@ paths:
       description: |
         Adds a dated occurrence to a program. The actor must be an owner
         or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: program_id
           in: path
@@ -272,8 +264,6 @@ paths:
         Updates occurrence times and capacity. Leaving `max_capacity` out
         makes it unlimited. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -303,8 +293,6 @@ paths:
       description: |
         Soft-deletes an occurrence. The actor must be an owner or admin
         of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -339,8 +327,6 @@ paths:
         (`uniq_program_participations_active_per_occurrence_attendee`) is
         the concurrency backstop. Registering is always a fresh row: the
         participation ledger is append-only, cancelled rows free the slot.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -367,8 +353,6 @@ paths:
         update only flips rows still in `registered`, so an
         `attended`/`no_show` participation returns 409. Unknown occurrence
         or not signed up is 404.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -395,8 +379,6 @@ paths:
         attendee's name/email from their registration. Any event staff
         (owner/admin/staff) may read it. Cancelled rows are history and are
         never listed — staff mark the people who are coming.
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -437,8 +419,6 @@ paths:
         when that is null.
         Only checkpoint occurrences are accepted — activities keep the
         mark-attended flow (400 otherwise).
-      security:
-        - bearerAuth: []
       parameters:
         - name: occurrence_id
           in: path
@@ -475,8 +455,6 @@ paths:
         a cancelled participation (refunded purchase, or the attendee
         dropped out) is 409 — a cancelled spot cannot be marked attended.
         Once attended, the attendee's own de-registration is locked (409).
-      security:
-        - bearerAuth: []
       parameters:
         - name: participation_id
           in: path
@@ -505,8 +483,6 @@ paths:
         participations joined with their program and occurrence; cancelled
         rows are ledger history and never shown. `data` is `null` when the
         caller holds no ticket.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [not-found]

@@ -11,8 +11,6 @@ paths:
         Lists what you should know about your wallets, the newest first.
         The same is sent by email. Who hears about a wallet is in its
         settings.
-      security:
-        - bearerAuth: []
       parameters:
         - name: unread
           in: query
@@ -36,8 +34,6 @@ paths:
       tags: [notifications]
       operationId: readAllNotifications
       summary: Mark all your notifications as read
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '204':
@@ -48,8 +44,6 @@ paths:
       tags: [notifications]
       operationId: readNotification
       summary: Mark a notification as read
-      security:
-        - bearerAuth: []
       parameters:
         - name: notification_id
           in: path

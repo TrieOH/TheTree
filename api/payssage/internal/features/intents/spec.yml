@@ -12,8 +12,6 @@ paths:
         the authenticated actor. With it, lists the intents raised
         against the organization's wallets; the actor must belong to the
         organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
         - name: status
@@ -99,8 +97,6 @@ paths:
       summary: List a wallet's refunds
       description: |
         Lists the refunds of all the wallet's payments, the newest first. A refund's items are only in the payment's own list.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - name: status
@@ -131,8 +127,6 @@ paths:
       summary: List a wallet's disputes
       description: |
         Lists the disputes of all the wallet's payments, the newest first.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - name: status
@@ -192,8 +186,6 @@ paths:
       description: |
         Lists the payment intents raised against the wallet. The actor
         must own the wallet.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - name: status

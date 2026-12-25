@@ -16,8 +16,6 @@ paths:
         auth for this purchase and nothing more (no refresh dance, no
         scopes). Reconnect = fresh token: the front re-requests before the
         10-minute expiry and re-opens the socket.
-      security:
-        - bearerAuth: []
       parameters:
         - name: purchase_id
           in: query

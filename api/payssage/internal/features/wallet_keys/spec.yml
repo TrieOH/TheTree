@@ -11,8 +11,6 @@ paths:
         Lists the wallet's keys, revoked ones included, with when each was
         last used (to the hour). The keys themselves are never shown again.
         The actor must own the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -39,8 +37,6 @@ paths:
         `can_refund` is sent. It can never change the fee, webhooks, other
         keys or the organization. The same key works while the wallet is in
         sandbox. `key` is shown only in this answer.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -69,8 +65,6 @@ paths:
       description: |
         Switches refunds on or off for one key. The actor must own the
         wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/KeyID'
@@ -99,8 +93,6 @@ paths:
         stopping the app, create the new one first and revoke the old one
         after. The actor must own the wallet or be an admin of its
         organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/KeyID'

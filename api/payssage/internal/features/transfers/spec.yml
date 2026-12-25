@@ -11,8 +11,6 @@ paths:
         Offers the ownership of the organization, with its wallets. Nothing
         moves until the member accepts, within 7 days. The old owner stays
         as an admin. Only the owner can offer it.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       requestBody:
@@ -49,8 +47,6 @@ paths:
         webhooks and keys. The keys keep working, so nothing stops, but
         whoever knew them still does. The new owners are told to replace
         them.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -80,8 +76,6 @@ paths:
       operationId: listMyTransfers
       summary: List open offers
       description: Lists what you can accept, for yourself or an organization, and what you offered, that nobody answered yet.
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -102,8 +96,6 @@ paths:
       tags: [transfers]
       operationId: acceptTransfer
       summary: Accept what you were offered
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TransferID'
       x-problems: [not-found, personal-wallet-taken, transfer-pending, not-org-member, org-wallet-name-taken]
@@ -116,8 +108,6 @@ paths:
       tags: [transfers]
       operationId: endTransfer
       summary: Decline an offer, or take yours back
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TransferID'
       x-problems: [not-found, transfer-pending]

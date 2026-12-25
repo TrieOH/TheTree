@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the provider webhook events recorded against the wallet.
         The actor must own the wallet.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - name: event_type
@@ -39,8 +37,6 @@ paths:
       description: |
         Fetches a single webhook event (normalized provider event) by ID.
         `payload` is the raw provider payload as received.
-      security:
-        - bearerAuth: []
       parameters:
         - name: event_id
           in: path

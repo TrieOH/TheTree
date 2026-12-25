@@ -9,8 +9,6 @@ paths:
       summary: List your organizations
       description: |
         Lists the organizations the authenticated actor belongs to.
-      security:
-        - bearerAuth: []
       parameters:
         - name: deleted
           in: query
@@ -38,8 +36,6 @@ paths:
       summary: Create an organization
       description: |
         Creates an organization owned by the authenticated actor.
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -66,8 +62,6 @@ paths:
       description: |
         Lists the members of an organization. The actor must be a member
         of the organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, organization-deleted]
@@ -92,8 +86,6 @@ paths:
       description: |
         The same as creating an invitation. Nobody is added until they
         accept.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       requestBody:
@@ -117,8 +109,6 @@ paths:
         Removes someone (by email) from the organization, and takes back
         the invitations they sent. The actor must be an admin, or the
         owner to remove an admin.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       requestBody:
@@ -140,8 +130,6 @@ paths:
       operationId: leaveOrganization
       summary: Leave an organization
       description: The owner has to hand it over first.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, owner-cant-leave, organization-deleted]
@@ -154,8 +142,6 @@ paths:
       tags: [orgs]
       operationId: listInvitations
       summary: List an organization's open invitations
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, organization-deleted]
@@ -175,8 +161,6 @@ paths:
         account. Without one, they can accept after signing up with the same
         address. It's good for 7 days. The actor must be an admin or the
         owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       requestBody:
@@ -202,8 +186,6 @@ paths:
       tags: [orgs]
       operationId: revokeInvitation
       summary: Take an invitation back
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/InvitationID'
@@ -218,8 +200,6 @@ paths:
       operationId: listMyInvitations
       summary: List your invitations
       description: Lists the open invitations for your email address, which has to be verified.
-      security:
-        - bearerAuth: []
       x-problems: [email-not-verified]
       responses:
         '200':
@@ -234,8 +214,6 @@ paths:
       tags: [orgs]
       operationId: acceptInvitation
       summary: Join an organization
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [not-found, email-not-verified, invitation-pending]
@@ -248,8 +226,6 @@ paths:
       tags: [orgs]
       operationId: declineInvitation
       summary: Decline an invitation
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/InvitationID'
       x-problems: [not-found, email-not-verified, invitation-pending]
@@ -265,8 +241,6 @@ paths:
       description: |
         The actor must be an admin, or the owner to change an admin. The
         owner only changes when the organization is handed over.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - name: member_id
@@ -301,8 +275,6 @@ paths:
       summary: Get an organization member by ID
       description: |
         Fetches a single organization member row by member ID.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - name: member_id
@@ -328,8 +300,6 @@ paths:
       description: |
         AIP custom method (`:verb` suffix per AIP-136). Fetches a single
         organization member by email address.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/MemberEmail'

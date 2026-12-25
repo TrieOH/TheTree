@@ -11,8 +11,6 @@ paths:
         Without `organization_id`, lists the wallets owned by the
         authenticated actor. With it, lists the organization's wallets;
         the actor must belong to the organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationIDQuery'
         - name: deleted
@@ -43,8 +41,6 @@ paths:
         Creates a wallet owned by the authenticated actor, optionally
         scoped to an organization. Wallets are the ownership unit for
         webhook endpoints, sellers, and payment intents.
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -94,8 +90,6 @@ paths:
         1%). A fee above 0 needs a collector of the wallet's own, because the
         provider pays it to the owner of the app. The actor must own the
         wallet.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -122,8 +116,6 @@ paths:
         open, which sellers have no connection on the other side, and
         whether apps would start charging for real. The actor must own the
         wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, sandbox-keys-needed, wallet-deleted]
@@ -144,8 +136,6 @@ paths:
         are marked `sandbox`. Nothing has to be connected again. Open
         payments finish on the side they were made on. The actor must own
         the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -171,8 +161,6 @@ paths:
         request carries, and returns the wallet. A fee above 0 needs a
         collector of the wallet's own. The actor must own the wallet or be an admin of its
         organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:

@@ -10,8 +10,6 @@ paths:
       description: |
         Says what is erased and when, and what has to finish first. On a
         deleted one, `erased_at` is the real date. Only for the owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found]
@@ -32,8 +30,6 @@ paths:
         is erased except the audit log. Until then its name stays taken and
         its provider connected, so late refunds and disputes are recorded.
         A real payment or refund in progress blocks it. Only for the owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, payments-in-progress, wallet-deleted]
@@ -47,8 +43,6 @@ paths:
       description: |
         Brings everything back as it was, for 30 days after it was
         deleted. Only for the owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found]
@@ -64,8 +58,6 @@ paths:
       description: |
         Says what is erased and when, and what has to finish first. On a
         deleted one, `erased_at` is the real date. Only for the owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]
@@ -85,8 +77,6 @@ paths:
         can restore them for 30 days, and then everything is erased except
         the audit log. A real payment or refund in progress in any of the
         wallets blocks it. Only for the owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found, organization-deleted, payments-in-progress]
@@ -100,8 +90,6 @@ paths:
       description: |
         Brings everything back as it was, its wallets too, for 30 days after it was
         deleted. Only for the owner.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
       x-problems: [insufficient-role, not-found]

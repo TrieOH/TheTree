@@ -12,8 +12,6 @@ paths:
         the forms the authenticated actor owns; with it, the namespace's
         forms, and the actor must be a member of the namespace. Accepts
         JWT or API key.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
       x-problems: [insufficient-role]
@@ -39,8 +37,6 @@ paths:
         `namespace_id`, creates it inside that namespace instead: the
         namespace's owner owns it, and the actor must be an admin of the
         namespace.
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -67,8 +63,6 @@ paths:
         Without `namespace_id`, lists the archived forms owned by the
         authenticated actor; with it, the namespace's archived forms,
         and the actor must be a member of the namespace.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceIDQuery'
       x-problems: [insufficient-role]
@@ -117,8 +111,6 @@ paths:
         Returns the form with its steps, fields, and all submitted
         answers — the editing/analytics view. The actor must be a member
         of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]
@@ -138,8 +130,6 @@ paths:
       description: |
         Lists the members of a form. The actor must be a member of the
         form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]
@@ -164,8 +154,6 @@ paths:
         Adds an actor (by user ID) to the form with the given role. The
         actor must be an admin or owner of the form, and an owner to
         grant the `owner` role.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       requestBody:
@@ -189,8 +177,6 @@ paths:
         Removes an actor (by user ID) from the form. The actor must be
         an admin or owner of the form, and an owner to remove a member
         with the `owner` role. The form's owner can't be removed.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       requestBody:
@@ -214,8 +200,6 @@ paths:
       description: |
         Moves a draft form to `open`, allowing public submissions. The
         actor must be an admin or owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [open-not-draft, insufficient-role, not-found]
@@ -235,8 +219,6 @@ paths:
       description: |
         Moves an open form to `closed`, stopping submissions. The actor
         must be an admin or owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [close-not-open, insufficient-role, not-found]
@@ -256,8 +238,6 @@ paths:
       description: |
         Archives a closed form, moving it out of active listings. The
         actor must be an admin or owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [archive-not-closed, insufficient-role, not-found]
@@ -277,8 +257,6 @@ paths:
       description: |
         Moves an archived (or closed) form back to `draft` for editing.
         The actor must be an admin or owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [redraft-not-open, redraft-with-responses, insufficient-role, not-found]
@@ -298,8 +276,6 @@ paths:
       description: |
         Returns the number of responses submitted to the form. The actor
         must be a member of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]

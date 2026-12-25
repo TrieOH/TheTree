@@ -37,8 +37,6 @@ paths:
         Creates a ticket type for the edition (price in cents, optional
         max quantity, access level for gated areas). The actor must be
         an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -95,8 +93,6 @@ paths:
         Updates ticket type details. An optional field you leave out
         keeps its value; send `null` to clear it. The actor must be an
         owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: ticket_type_id
           in: path

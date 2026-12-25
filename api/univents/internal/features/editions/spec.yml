@@ -69,8 +69,6 @@ paths:
         Creates a draft edition (run) of the event. The actor must be an
         owner or admin of the event. Draft editions are invisible to
         public listing until published.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       requestBody:
@@ -171,8 +169,6 @@ paths:
       description: |
         Lists the unpublished (draft) editions of an event. The actor
         must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [insufficient-role, not-found]
@@ -200,8 +196,6 @@ paths:
         Updates edition details (dates, location, branding). An optional
         field you leave out keeps its value; send `null` to clear it. The
         actor must be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -228,8 +222,6 @@ paths:
         Publishes a draft edition, making it publicly visible and open
         for registrations. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [edition-already-published, insufficient-role, not-found]

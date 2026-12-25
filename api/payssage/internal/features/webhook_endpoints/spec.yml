@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the webhook endpoints registered on the wallet. The actor
         must own the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -70,8 +68,6 @@ paths:
       description: |
         Fetches a single webhook endpoint by ID. The actor must own the
         wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -90,8 +86,6 @@ paths:
         Changes only what the request carries. While an endpoint is paused
         its events wait, and are sent once it's back on. The actor must own
         the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
       requestBody:
@@ -117,8 +111,6 @@ paths:
       description: |
         Deletes a webhook endpoint and stops future deliveries to it. The
         actor must own the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -134,8 +126,6 @@ paths:
       description: |
         The old secret stops at once. What fails until your app has the new
         one is sent again later, signed with it.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -155,8 +145,6 @@ paths:
       description: |
         Sends a `test` event to this endpoint only, signed like any other
         and with `sandbox` true. Read the delivery to see how it went.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
       x-problems: [insufficient-role, not-found, wallet-deleted]

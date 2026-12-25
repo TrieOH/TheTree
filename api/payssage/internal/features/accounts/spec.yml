@@ -10,8 +10,6 @@ paths:
       description: |
         Says what keeps you from closing it, which wallets go with it, and
         when they are erased.
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -30,8 +28,6 @@ paths:
         after that both are erased. It's refused, with every reason, while
         you own an organization or a wallet of yours has real payments or
         refunds in progress.
-      security:
-        - bearerAuth: []
       x-problems: [account-in-use, account-not-closed, identity-unavailable]
       responses:
         '204':

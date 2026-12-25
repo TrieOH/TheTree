@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the steps (sections) of a form in positional order. The
         actor must be a member of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       x-problems: [insufficient-role, not-found]
@@ -35,8 +33,6 @@ paths:
       description: |
         Adds a step (section) to the form. The actor must be an admin or
         owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       requestBody:
@@ -66,8 +62,6 @@ paths:
         carries its `id` (existing steps are updated) plus title,
         description, and position hint. The actor must be an admin or
         owner of the form.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/FormID'
       requestBody:

@@ -10,8 +10,6 @@ paths:
       description: |
         Lists the namespaces the authenticated actor is a member of.
         Requires a JWT.
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -33,8 +31,6 @@ paths:
       description: |
         Creates a namespace owned by the authenticated actor. The
         creator becomes the namespace owner.
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -60,8 +56,6 @@ paths:
       description: |
         Lists the members of a namespace. The actor must be a member of
         the namespace.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
       x-problems: [insufficient-role]
@@ -86,8 +80,6 @@ paths:
         Adds an actor (by user ID) to the namespace with the given role.
         The actor must be an admin or owner of the namespace, and an
         owner to grant the `owner` role.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
       requestBody:
@@ -112,8 +104,6 @@ paths:
         be an admin or owner of the namespace, and an owner to remove a
         member with the `owner` role. The namespace's owner can't be
         removed.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamespaceID'
       requestBody:

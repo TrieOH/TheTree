@@ -11,8 +11,6 @@ paths:
         Lists the delivery attempts made to a webhook endpoint. Each
         delivery tracks retries: up to 5 attempts before it is marked
         `failed`.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EndpointID'
         - name: status
@@ -41,8 +39,6 @@ paths:
       description: |
         Fetches a single delivery attempt, including its current status,
         attempt count, and the last response received from the endpoint.
-      security:
-        - bearerAuth: []
       parameters:
         - name: delivery_id
           in: path
@@ -68,8 +64,6 @@ paths:
         Sends the event to its endpoint again, delivered before or not, with
         the same `event_id`. The actor must own the wallet or be an admin
         of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - name: delivery_id
           in: path

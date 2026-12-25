@@ -11,8 +11,6 @@ paths:
         Every payment, the oldest first, as a CSV file, with what the seller
         got and when the provider releases it. It works on a deleted wallet
         until it is erased. For the owner, admins and finance.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
@@ -43,8 +41,6 @@ paths:
         fee, the wallet's cut, what the seller keeps, what the provider still
         holds, and how many payments were refunded or disputed. The dates are
         when the payments were made. For the owner, admins and finance.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'
@@ -77,8 +73,6 @@ paths:
       operationId: exportSellers
       summary: Download what each seller was paid
       description: The same report, as a CSV file.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '../../../api-spec.yml#/components/parameters/GroupIDQuery'

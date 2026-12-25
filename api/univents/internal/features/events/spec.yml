@@ -34,8 +34,6 @@ paths:
       description: |
         Creates an event owned by the authenticated actor. The creator
         becomes the event owner. New events start in `draft` status.
-      security:
-        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -91,8 +89,6 @@ paths:
       summary: List events you own
       description: |
         Lists the events owned by the authenticated actor.
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -116,8 +112,6 @@ paths:
       description: |
         Lists the events the authenticated actor is a member of (any
         role: owner, admin, or staff).
-      security:
-        - bearerAuth: []
       x-problems: []
       responses:
         '200':
@@ -143,8 +137,6 @@ paths:
         Updates event details. An optional field you leave out keeps its
         value; send `null` to clear it. The actor must be an owner or
         admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       requestBody:
@@ -171,8 +163,6 @@ paths:
       description: |
         Moves the event from `draft` to `active`. Requires an owner or
         admin role.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [event-not-draft, insufficient-role, not-found]
@@ -189,8 +179,6 @@ paths:
       description: |
         Discontinues an active event (status becomes `discontinued`).
         Requires an owner or admin role.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [event-not-active, insufficient-role, not-found]
@@ -206,8 +194,6 @@ paths:
       description: |
         Lists the members of an event with their roles. Requires an
         owner, admin, or staff role.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       x-problems: [insufficient-role, not-found]
@@ -233,8 +219,6 @@ paths:
         authenticated actor must be an owner or admin, and an owner to
         grant the `owner` role. The person needs a Univents account
         first; without one the answer is `member-account-not-found`.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
       requestBody:
@@ -265,8 +249,6 @@ paths:
         actor must be an owner or admin, and an owner to remove a member
         with the `owner` role. The event's owner can't be removed;
         removing someone who isn't a member is a no-op.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EventID'
         - name: user_id

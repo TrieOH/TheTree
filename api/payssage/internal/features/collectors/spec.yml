@@ -10,8 +10,6 @@ paths:
       description: |
         The client's own provider apps, and which one is on. The actor must
         own the wallet or be an admin of its organization.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       x-problems: [insufficient-role, not-found, wallet-deleted]
@@ -40,8 +38,6 @@ paths:
 
         Copy `redirect_url` and `webhook_url` from the answer into the app,
         on the provider's site. The wallet's first collector is turned on.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
       requestBody:
@@ -74,8 +70,6 @@ paths:
         Changes only what the request carries. New secrets are checked at
         the provider first. Its sellers stay connected, because the app is
         the same. For another app, add another collector.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/CollectorID'
       requestBody:
@@ -104,8 +98,6 @@ paths:
         Sellers belong to the app they connected through. This lists the
         ones that would have to connect again, and counts the open payments,
         which would still finish through the collector they started with.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/CollectorID'
       x-problems: [not-found]
@@ -124,8 +116,6 @@ paths:
         New payments go through it, and the wallet's other collectors are
         turned off. Payments already made finish, and are refunded, through
         the collector they started with.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/CollectorID'
       x-problems: [not-found, collector-enabled]

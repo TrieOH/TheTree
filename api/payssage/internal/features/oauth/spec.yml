@@ -138,8 +138,6 @@ paths:
         the provider. Their open payments are cancelled first. One that
         can't be is marked `unfollowed`. The app gets
         `seller.disconnected`.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/Provider'
       requestBody:

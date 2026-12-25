@@ -11,8 +11,6 @@ paths:
         Who did what in the wallet, from where, and if it worked. Nobody can
         change or delete an entry. Important ones are kept for 5 years, and
         everyday ones for 6 months. For the owner and admins.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/WalletID'
         - $ref: '#/components/parameters/AuditAction'
@@ -38,8 +36,6 @@ paths:
       description: |
         The same as a wallet's, for the organization and all its wallets.
         For the owner and admins.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/OrganizationID'
         - $ref: '#/components/parameters/AuditAction'
@@ -64,8 +60,6 @@ paths:
       summary: See what you did
       description: |
         Everything you did in Payssage yourself.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/AuditAction'
         - $ref: '#/components/parameters/AuditTarget'

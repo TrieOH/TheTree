@@ -41,8 +41,6 @@ paths:
         "staff" for the edition's staff-only design (ticket_type_id must
         be absent); at most one staff template per edition. The actor must
         be an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       requestBody:
@@ -98,8 +96,6 @@ paths:
       description: |
         Deletes a badge template. The actor must be an owner or admin of
         the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: template_id
           in: path
@@ -122,8 +118,6 @@ paths:
         and recreating it. Designs are read live, so emissions re-render
         automatically; no emails are sent. The actor must be an owner or
         admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - name: template_id
           in: path
@@ -186,8 +180,6 @@ paths:
         for browsing. Holder names are derived by the front from
         IdentityX profiles. The actor must be an owner or admin of the
         event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
       x-problems: [insufficient-role, not-found]
@@ -217,8 +209,6 @@ paths:
         edition names, ticket name, action URL). Holder names are
         derived by the front from IdentityX profiles. The actor must be
         an owner or admin of the event.
-      security:
-        - bearerAuth: []
       parameters:
         - $ref: '../../../api-spec.yml#/components/parameters/EditionID'
         - name: emission_ids
