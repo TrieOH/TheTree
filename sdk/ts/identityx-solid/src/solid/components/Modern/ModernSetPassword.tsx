@@ -2,8 +2,12 @@ import { createSignal, Show } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { useAuthUI, Button, FormInput, FormError } from "./Shared";
 import { ArrowRight, Loader2, LogOut } from "./Shared/Icons";
+import { LegalConsent, legalDocumentsChanged } from "./Shared/LegalConsent";
+import type { SignUpLegalDocument } from "./ModernSignUp";
 
 export interface ModernSetPasswordProps {
+  legalDocuments?: SignUpLegalDocument[];
+  onVersionOutdated?: () => Promise<void> | void;
   onSuccess?: (message?: string) => Promise<void> | void;
   onFailed?: (message: string, trace?: string[]) => Promise<void> | void;
   /** Shows a sign-out button; called after the session has been closed. */
@@ -19,6 +23,7 @@ export function ModernSetPassword(props: ModernSetPasswordProps) {
   const { auth } = useAuth();
   const [password, setPassword] = createSignal("");
   const [confirm, setConfirm] = createSignal("");
+  const [accepted, setAccepted] = createSignal<Record<string, boolean>>({});
   const [error, setError] = createSignal("");
   const [loading, setLoading] = createSignal(false);
 
@@ -28,12 +33,34 @@ export function ModernSetPassword(props: ModernSetPasswordProps) {
     if (password().length < 8) return setError(ui.text.minPassword);
     if (password().length > 72) return setError(ui.text.passwordHint);
     if (password() !== confirm()) return setError(ui.text.mismatch);
+    const docs = props.legalDocuments ?? [];
+    const missingDoc = docs.find((d) => !accepted()[d.document]);
+    if (missingDoc) {
+      return setError(`${ui.text.acceptDocument} ${missingDoc.label}.`);
+    }
     setError("");
     setLoading(true);
     try {
-      const result = await auth.setPassword(password());
+      const payload = docs.length
+        ? docs.map((d) => ({
+            document: d.document,
+            version: d.version,
+            accepted: Boolean(accepted()[d.document]),
+            ...(d.language ? { language: d.language } : {}),
+          }))
+        : undefined;
+      const result = await auth.setPassword(password(), payload);
       if (result.success) await props.onSuccess?.(result.message);
-      else await props.onFailed?.(result.message, result.trace);
+      else {
+        if (legalDocumentsChanged(result)) {
+          setAccepted({});
+          await props.onVersionOutdated?.();
+          setError(ui.text.documentsUpdated);
+          // Said next to the checkboxes. Without any, the app says why.
+          if (props.legalDocuments?.length) return;
+        }
+        await props.onFailed?.(result.message, result.trace);
+      }
     } catch {
       await props.onFailed?.(ui.text.unexpected);
     } finally {
@@ -70,6 +97,13 @@ export function ModernSetPassword(props: ModernSetPasswordProps) {
           required
           value={confirm()}
           onInput={(e) => setConfirm(e.currentTarget.value)}
+        />
+        <LegalConsent
+          documents={props.legalDocuments}
+          accepted={accepted()}
+          onToggle={(document, checked) =>
+            setAccepted((prev) => ({ ...prev, [document]: checked }))
+          }
         />
       </fieldset>
       <FormError message={error()} />

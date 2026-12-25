@@ -31,7 +31,19 @@ export function toFailure(raw: unknown, status: number): DefaultFailureEnvelope 
   const message = isRecord(raw)
     ? [raw.detail, raw.title].find((m): m is string => typeof m === "string" && m !== "")
     : undefined;
-  return defaultToFailure({ module: "IdentityX", code: status, ...(message ? { message } : {}) }, status);
+  // The problem's slug, from `type` ({API_URL}/problems/{slug}).
+  const slug = isRecord(raw) && typeof raw.type === "string" && raw.type.includes("/")
+    ? raw.type.split("/").pop()
+    : undefined;
+  return defaultToFailure(
+    {
+      module: "IdentityX",
+      code: status,
+      ...(message ? { message } : {}),
+      ...(slug ? { error_id: slug } : {}),
+    },
+    status,
+  );
 }
 
 /** The items of a list payload (`{ items }`). */

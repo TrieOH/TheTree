@@ -11,7 +11,7 @@ import {
   type AuthLocale,
 } from "./Shared/ui";
 import { ModernSignIn } from "./ModernSignIn";
-import { ModernSignUp } from "./ModernSignUp";
+import { ModernSignUp, type SignUpLegalDocument } from "./ModernSignUp";
 import { ModernForgotPassword } from "./ModernForgotPassword";
 
 export type AuthView = "signin" | "signup" | "forgot-password";
@@ -31,6 +31,10 @@ export interface ModernAuthProps {
   onSignUpSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   providers?: ("google" | "github")[];
+  /** Documents the person has to accept to sign up. */
+  legalDocuments?: SignUpLegalDocument[];
+  /** The API refused the versions sent. Load `legalDocuments` again. */
+  onLegalDocumentsChanged?: () => Promise<void> | void;
   backLink?: ParentProps["children"];
   /** `page` pins the back link to the page corner; `form` puts it above the form, aligned with it. */
   backLinkPosition?: "page" | "form";
@@ -153,6 +157,8 @@ function ModernAuthView(props: ModernAuthProps) {
                 {v === "signup" && (
                   <ModernSignUp
                     preview={props.preview}
+                    legalDocuments={props.legalDocuments}
+                    onVersionOutdated={props.onLegalDocumentsChanged}
                     onSuccess={signupSuccess}
                     onFailed={props.onFailed}
                     signInRedirect={() => setView("signin")}

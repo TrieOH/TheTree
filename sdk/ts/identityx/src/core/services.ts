@@ -78,12 +78,25 @@ export const createAuthService = (apiInstance: Api, callbacks?: AuthCallbacks) =
     return res;
   },
 
-  register: async (email: string, password: string) => {
+  register: async (
+    email: string,
+    password: string,
+    documents?: Array<{
+      document: string;
+      version: string;
+      accepted: boolean;
+      language?: string;
+    }>,
+  ) => {
     const options = { requiresAuth: false };
     const url = `/auth/register${env.PROJECT_ID ? `?project_id=${env.PROJECT_ID}` : ""}`;
     if (env.PROJECT_ID) validateProjectKey();
 
-    const res = await apiInstance.post<void>(url, { email, password }, options);
+    const res = await apiInstance.post<void>(
+      url,
+      { email, password, ...(documents?.length ? { documents } : {}) },
+      options,
+    );
     if (res.success) callbacks?.onRegister?.(res);
     return res;
   },
@@ -128,8 +141,19 @@ export const createAuthService = (apiInstance: Api, callbacks?: AuthCallbacks) =
     );
   },
 
-  setPassword: async (password: string) => {
-    const result = await apiInstance.post<AuthTokens>("/auth/set-password", { password });
+  setPassword: async (
+    password: string,
+    documents?: Array<{
+      document: string;
+      version: string;
+      accepted: boolean;
+      language?: string;
+    }>,
+  ) => {
+    const result = await apiInstance.post<AuthTokens>("/auth/set-password", {
+      password,
+      ...(documents?.length ? { documents } : {}),
+    });
     if (result.success) saveAuthSession(result.data, tokensOf(apiInstance));
     return result;
   },

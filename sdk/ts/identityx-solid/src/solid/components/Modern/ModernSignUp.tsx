@@ -3,9 +3,20 @@ import { createSignal } from "solid-js";
 import { useAuth } from "../../AuthProvider";
 import { Button, FormInput, EmailSummary, useAuthUI } from "./Shared";
 import { ArrowRight, Loader2 } from "./Shared/Icons";
+import { LegalConsent, legalDocumentsChanged } from "./Shared/LegalConsent";
+
+export interface SignUpLegalDocument {
+  document: "terms" | "privacy_policy";
+  version: string;
+  label: string;
+  url?: string;
+  language?: string;
+}
 
 export interface ModernSignUpProps {
   preview?: ModernAuthProps["preview"];
+  legalDocuments?: SignUpLegalDocument[];
+  onVersionOutdated?: () => Promise<void> | void;
   onSuccess?: (message?: string) => Promise<void>;
   onFailed?: (message: string, trace?: string[]) => Promise<void>;
   signInRedirect?: () => void;
@@ -29,7 +40,14 @@ export function ModernSignUp(props: ModernSignUpProps) {
   const [emailError, setEmailError] = createSignal("");
   const [passwordError, setPasswordError] = createSignal("");
   const [confirmError, setConfirmError] = createSignal("");
+  const [legalError, setLegalError] = createSignal("");
+  const [accepted, setAccepted] = createSignal<Record<string, boolean>>({});
   const [loading, setLoading] = createSignal(false);
+
+  const toggleDoc = (docKey: string, checked: boolean) => {
+    setAccepted((prev) => ({ ...prev, [docKey]: checked }));
+    setLegalError("");
+  };
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -41,15 +59,42 @@ export function ModernSignUp(props: ModernSignUpProps) {
     }
     setPasswordError(password().length >= 8 ? "" : ui.text.minPassword);
     setConfirmError(password() === confirm() ? "" : ui.text.mismatch);
-    if (!email() || password().length < 8 || password() !== confirm()) {
+    const docs = props.legalDocuments ?? [];
+    const missingDoc = docs.find((d) => !accepted()[d.document]);
+    setLegalError(
+      missingDoc ? `${ui.text.acceptDocument} ${missingDoc.label}.` : "",
+    );
+    if (
+      !email() ||
+      password().length < 8 ||
+      password() !== confirm() ||
+      missingDoc
+    ) {
       return;
     }
     if (props.preview) return props.preview("signup");
     setLoading(true);
     try {
-      const result = await auth.register(email(), password());
+      const payload = docs.length
+        ? docs.map((d) => ({
+            document: d.document,
+            version: d.version,
+            accepted: Boolean(accepted()[d.document]),
+            ...(d.language ? { language: d.language } : {}),
+          }))
+        : undefined;
+      const result = await auth.register(email(), password(), payload);
       if (result.success) await props.onSuccess?.(result.message);
-      else await props.onFailed?.(result.message, result.trace);
+      else {
+        if (legalDocumentsChanged(result)) {
+          setAccepted({});
+          await props.onVersionOutdated?.();
+          setLegalError(ui.text.documentsUpdated);
+          // Said next to the checkboxes. Without any, the app says why.
+          if (props.legalDocuments?.length) return;
+        }
+        await props.onFailed?.(result.message, result.trace);
+      }
     } catch {
       await props.onFailed?.(ui.text.unexpected);
     } finally {
@@ -98,6 +143,12 @@ export function ModernSignUp(props: ModernSignUpProps) {
               onInput={(e) => setConfirm(e.currentTarget.value)}
             />
           </div>
+          <LegalConsent
+            documents={props.legalDocuments}
+            accepted={accepted()}
+            error={legalError()}
+            onToggle={toggleDoc}
+          />
         </>
       )}
       <Button
