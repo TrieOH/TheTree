@@ -104,7 +104,7 @@ export function SignUp({
     setLoadingSubmit(false);
   }
   return (
-    <form className="font-sans flex flex-col w-full max-w-120 min-w-60 max-h-[max(75dvh,32rem)] overflow-hidden gap-5 items-center bg-background text-foreground p-[1.25rem_1.5rem] shadow-[0_0.25rem_0.25rem_0_rgba(0,0,0,0.25)] transition-transform duration-150 ease-in-out rounded-lg">
+    <form className="font-sans flex flex-col w-full max-w-120 min-w-60 max-h-[max(94dvh,32rem)] overflow-hidden gap-5 items-center bg-background text-foreground p-[1.25rem_1.5rem] shadow-[0_0.25rem_0.25rem_0_rgba(0,0,0,0.25)] transition-transform duration-150 ease-in-out rounded-lg">
       <CardAvatar mainText="Crie sua conta" subText="Insira seus dados para começar" />
       <div className="w-full flex flex-col gap-2.5 flex-[1_1_auto] overflow-y-auto mb-2">
         <BasicInputField
@@ -144,10 +144,18 @@ export function SignUp({
           submitted={submitted}
         />
       </div>
-      {legalDocuments.map(doc => <label key={doc.document}>
-        <input type="checkbox" checked={accepted[doc.document] === doc.version} onChange={e => setAccepted({...accepted,[doc.document]: e.target.checked ? doc.version : ""})}/> Aceito <a className="underline" href={doc.url} target="_blank" rel="noreferrer">{doc.label}</a>
-      </label>)}
-      <p role="alert">{notice}</p>
+      {legalDocuments.length > 0 && <div className="flex w-full flex-col gap-2">
+        {legalDocuments.map(doc => <label key={doc.document} className="flex cursor-pointer items-center gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-primary"
+            checked={accepted[doc.document] === doc.version}
+            onChange={e => setAccepted({...accepted,[doc.document]: e.target.checked ? doc.version : ""})}
+          />
+          <span>Aceito <a className="underline underline-offset-4" href={doc.url} target="_blank" rel="noreferrer">{doc.label}</a></span>
+        </label>)}
+      </div>}
+      <p role="alert" className="text-sm text-destructive empty:hidden">{notice}</p>
       <BasicSubmitButton label="Criar Conta" onSubmit={handleSubmit} loading={loadingSubmit} />
       {loginRedirect && <>
         <div className="flex items-center gap-2.5 w-full text-base font-semibold opacity-60">
