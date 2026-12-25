@@ -43,5 +43,7 @@ export type {
   Writable,
 } from "./lib/effect-schema"
 export { AccountGate } from "./providers/account-gate"
-export { legalText, useSignUpDocuments } from "./lib/legal-documents"
+export { fetchLegalDocument, legalText, useSignUpDocuments } from "./lib/legal-documents"
 export type { LegalUrls } from "./lib/legal-documents"
+
+export { AccountActions, LegalPage, EmailAction } from "./providers/account-actions"

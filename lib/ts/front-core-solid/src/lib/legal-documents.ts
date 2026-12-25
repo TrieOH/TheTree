@@ -87,5 +87,6 @@ export function useSignUpDocuments(options: {
     await query().refetch();
   };
 
-  return { documents, refresh };
+  const state = (): "loading" | "error" | "ready" => query().isFetching ? "loading" : query().isError ? "error" : "ready";
+  return { documents, refresh, state };
 }

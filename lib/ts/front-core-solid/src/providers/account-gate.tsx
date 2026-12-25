@@ -1,4 +1,9 @@
 import {
+  currentBlock,
+  subscribeBlock,
+} from "@trieoh/front-core/auth/bff/client";
+import { BlockedAccount } from "./account-actions";
+import {
   acceptPlatformLegalDocument,
   acceptProjectLegalDocument,
   getMyDataExport,
@@ -58,6 +63,8 @@ export interface AccountGateProps {
   projectId?: string;
   /** Same-site pages with the full documents. They stay readable while the app is blocked. */
   legalUrls?: LegalUrls;
+  subscribePath?: (update: () => void) => () => void;
+  publicPath?: (path: string) => boolean;
   /** Wraps the set-password form. Defaults to the SDK's auth layout. */
   passwordPage?: Component<PasswordPageProps>;
   /** The password was saved and the app is unblocked. Optional, e.g. for a toast. */
@@ -70,6 +77,8 @@ export interface AccountGateProps {
 
 export function AccountGate(props: ParentProps<AccountGateProps>) {
   const { auth, isAuthenticated } = useAuth();
+  const [block, setBlock] = createSignal(currentBlock());
+  onCleanup(subscribeBlock(() => setBlock(currentBlock())));
   const [required, setRequired] = createSignal(false);
   const [passwordSet, setPasswordSet] = createSignal(false);
   const [legalDocs, setLegalDocs] = createSignal<LegalStatus[]>([]);
@@ -85,6 +94,8 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
   const [pathname, setPathname] = createSignal(window.location.pathname);
 
   const trackPath = () => setPathname(window.location.pathname);
+
+  if (props.subscribePath) onCleanup(props.subscribePath(trackPath));
 
   const requirePassword = () => {
     setPasswordSet(false);
@@ -134,7 +145,11 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
         const items = res.data.items ?? [];
         setLanguages(await shownLanguages(items));
         setLegalDocs(items);
-        setLegalBlocked(Boolean(res.data.blocked));
+        const due = Date.parse(auth.profile()?.legal_acceptance_due ?? "");
+        setLegalBlocked(
+          Boolean(res.data.blocked) ||
+            (due <= Date.now() && items.some((d) => d.needs_acceptance)),
+        );
       }
     } catch {
       // Ignore if endpoint is unavailable on older API versions.
@@ -155,10 +170,18 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
 
   const legalUrl = (kind: LegalStatus["kind"]) => props.legalUrls?.[kind];
   const readingDocument = () =>
+    props.publicPath?.(pathname()) ||
     Object.values(props.legalUrls ?? {}).includes(
       pathname().replace(/(.)\/$/, "$1"),
     );
-  const pendingDocs = () => legalDocs().filter((d) => d.needs_acceptance);
+  const pendingDocs = () =>
+    legalDocs()
+      .filter((d) => d.needs_acceptance)
+      .sort(
+        (a, b) =>
+          (a.deadline ? Date.parse(a.deadline) : Infinity) -
+          (b.deadline ? Date.parse(b.deadline) : Infinity),
+      );
   const pendingSignUpDocs = () =>
     pendingDocs()
       .filter((d) => d.kind === "terms" || d.kind === "privacy_policy")
@@ -186,6 +209,8 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
       } else {
         await acceptPlatformLegalDocument(doc.kind, body);
       }
+      const refreshed = await auth.refresh();
+      if (!refreshed.success) throw new Error(refreshed.message);
       toast.success(
         props.locale === "pt"
           ? `${legalLabel(doc.kind, props.locale)} aceito.`
@@ -193,6 +218,7 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
       );
       await loadLegalStatus();
     } catch {
+      await loadLegalStatus();
       toast.error(
         props.locale === "pt"
           ? "Não foi possível registrar o aceite. Tente novamente."
@@ -252,6 +278,23 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
     return props.locale === "pt" ? "Aceitar" : "Accept";
   };
 
+  createEffect(
+    () => auth.profile()?.legal_acceptance_due ?? pendingDocs()[0]?.deadline,
+    (due) => {
+      if (!due) return;
+      const deadline = Date.parse(due);
+      if (!Number.isFinite(deadline)) return;
+      let timer: ReturnType<typeof setTimeout>;
+      function check() {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) requireLegal();
+        else timer = setTimeout(check, Math.min(remaining, 2147483647));
+      }
+      check();
+      return () => clearTimeout(timer);
+    },
+  );
+
   const PasswordPage = props.passwordPage ?? DefaultPasswordPage;
   const locale = () => (props.locale === "pt" ? "pt-BR" : "en");
   const needsPassword = () =>
@@ -261,30 +304,41 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
 
   return (
     <Show
-      when={!needsPassword()}
+      when={readingDocument() || (!block() && !needsPassword())}
       fallback={
-        <AuthUIProvider locale={locale()}>
-          <PasswordPageContent
-            page={PasswordPage}
-            legalDocuments={pendingSignUpDocs()}
-            onVersionOutdated={loadLegalStatus}
-            onPasswordSet={() => {
-              setPasswordSet(true);
-              setRequired(false);
-              void loadLegalStatus();
-              props.onPasswordSet?.();
-            }}
-            onSignOut={props.onSignOut}
-            onFailed={props.onFailed}
-          />
-          <Toaster />
-        </AuthUIProvider>
+        <Show
+          when={block()}
+          fallback={
+            <AuthUIProvider locale={locale()}>
+              <PasswordPageContent
+                page={PasswordPage}
+                legalDocuments={pendingSignUpDocs()}
+                onVersionOutdated={loadLegalStatus}
+                onPasswordSet={() => {
+                  setPasswordSet(true);
+                  setRequired(false);
+                  void loadLegalStatus();
+                  props.onPasswordSet?.();
+                }}
+                onSignOut={props.onSignOut}
+                onFailed={props.onFailed}
+              />
+              <Toaster />
+            </AuthUIProvider>
+          }
+        >
+          {(problem) => (
+            <BlockedAccount
+              locale={props.locale}
+              problem={problem()}
+              onSignOut={props.onSignOut}
+            />
+          )}
+        </Show>
       }
     >
       <Show
-        when={
-          !legalBlocked() || pendingDocs().length === 0 || readingDocument()
-        }
+        when={!legalBlocked() || readingDocument()}
         fallback={
           <AuthUIProvider locale={locale()}>
             <AuthLayout>
@@ -303,6 +357,13 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
                   }
                 />
 
+                <Show when={!pendingDocs().length}>
+                  <Button onClick={() => void loadLegalStatus()}>
+                    {props.locale === "pt"
+                      ? "Recarregar documentos"
+                      : "Reload documents"}
+                  </Button>
+                </Show>
                 <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
                   <For each={pendingDocs()}>
                     {(doc) => (
@@ -416,9 +477,7 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
                     disabled={deactivating()}
                     onClick={() => void handleDeactivate()}
                   >
-                    {props.locale === "pt"
-                      ? "Encerrar conta"
-                      : "Close account"}
+                    {props.locale === "pt" ? "Encerrar conta" : "Close account"}
                   </Button>
                 </>
               }
@@ -427,7 +486,11 @@ export function AccountGate(props: ParentProps<AccountGateProps>) {
           </AuthUIProvider>
         }
       >
-        <Show when={isAuthenticated() && pendingDocs().length > 0}>
+        <Show
+          when={
+            isAuthenticated() && !readingDocument() && pendingDocs().length > 0
+          }
+        >
           <section
             aria-label={
               props.locale === "pt"
