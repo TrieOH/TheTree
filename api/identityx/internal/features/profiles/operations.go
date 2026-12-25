@@ -173,11 +173,24 @@ func (o *Operations) CheckHandleAvailability(ctx context.Context, handle string)
 	return &models.HandleAvailability{Available: !exists}, nil
 }
 
+// visible is an actor's profile, if the caller may see it. A nil project is
+// the platform.
+func (o *Operations) visible(ctx context.Context, actorID uuid.UUID, projectID *uuid.UUID) (*models.ActorProfile, error) {
+	caller := callerFromContext(ctx)
+	return o.DB.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{
+		ActorID:         &actorID,
+		ProjectID:       projectID,
+		CallerID:        caller.ID,
+		CallerProjectID: caller.ProjectID,
+		CallerType:      (*string)(caller.Type),
+	})
+}
+
 // GetPlatformProfile returns a platform-scoped actor's profile (project_id is
 // NULL) if visible to the caller. Missing, project-scoped, and unauthorized
 // private profiles all take the same single-query path and return 404.
 func (o *Operations) GetPlatformProfile(ctx context.Context, actorID uuid.UUID) (*models.ActorProfile, error) {
-	profile, err := o.DB.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &actorID, CallerID: callerFromContext(ctx).ID})
+	profile, err := o.visible(ctx, actorID, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -193,14 +206,7 @@ func (o *Operations) GetPlatformProfile(ctx context.Context, actorID uuid.UUID) 
 // caller. Missing, out-of-project, and unauthorized private profiles all take
 // the same single-query path and return 404.
 func (o *Operations) GetProjectProfile(ctx context.Context, actorID, projectID uuid.UUID) (*models.ActorProfile, error) {
-	caller := callerFromContext(ctx)
-	profile, err := o.DB.GetVisibleProjectProfile(ctx, sqlc.GetVisibleProjectProfileParams{
-		ActorID:         &actorID,
-		ProjectID:       &projectID,
-		CallerID:        caller.ID,
-		CallerProjectID: caller.ProjectID,
-		CallerType:      (*string)(caller.Type),
-	})
+	profile, err := o.visible(ctx, actorID, &projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -453,14 +459,7 @@ func (o *Operations) BatchGetPlatformProfiles(ctx context.Context, actorIDs []uu
 	if len(actorIDs) == 0 {
 		return []models.ActorProfile{}, nil
 	}
-	profiles, err := o.DB.GetPlatformActorProfilesByIDs(ctx, sqlc.GetPlatformActorProfilesByIDsParams{
-		ActorIds: xslices.Unique(actorIDs, maxBatch),
-		CallerID: callerFromContext(ctx).ID,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return o.migrateAll(ctx, profiles, nil)
+	return o.visibleAmong(ctx, actorIDs, nil)
 }
 
 // BatchGetProjectProfiles reads up to 200 project-scoped actor profiles in a
@@ -470,10 +469,15 @@ func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid
 	if len(actorIDs) == 0 {
 		return []models.ActorProfile{}, nil
 	}
+	return o.visibleAmong(ctx, actorIDs, &projectID)
+}
+
+// visibleAmong are the profiles of actorIDs that the caller may see.
+func (o *Operations) visibleAmong(ctx context.Context, actorIDs []uuid.UUID, projectID *uuid.UUID) ([]models.ActorProfile, error) {
 	caller := callerFromContext(ctx)
-	profiles, err := o.DB.GetProjectActorProfilesByIDs(ctx, sqlc.GetProjectActorProfilesByIDsParams{
-		ProjectID:       &projectID,
+	profiles, err := o.DB.ListVisibleActorProfiles(ctx, sqlc.ListVisibleActorProfilesParams{
 		ActorIds:        xslices.Unique(actorIDs, maxBatch),
+		ProjectID:       projectID,
 		CallerID:        caller.ID,
 		CallerProjectID: caller.ProjectID,
 		CallerType:      (*string)(caller.Type),
@@ -481,7 +485,7 @@ func (o *Operations) BatchGetProjectProfiles(ctx context.Context, projectID uuid
 	if err != nil {
 		return nil, err
 	}
-	return o.migrateAll(ctx, profiles, &projectID)
+	return o.migrateAll(ctx, profiles, projectID)
 }
 
 func (o *Operations) migrateAll(ctx context.Context, profiles []models.ActorProfile, projectID *uuid.UUID) ([]models.ActorProfile, error) {

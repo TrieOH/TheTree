@@ -163,10 +163,10 @@ func assertDeactivatedHidden(t *testing.T, f *lgpdFixture, ownerID, personalProj
 	_, err := f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: &handle})
 	mustErrIs(t, "GetByHandle while deactivated", err, errs.ErrProfileNotFound)
 
-	_, err = f.db.GetVisiblePlatformProfile(ctx, sqlc.GetVisiblePlatformProfileParams{ActorID: &ownerID})
+	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ActorID: &ownerID})
 	mustErrIs(t, "GetPlatform while deactivated", err, errs.ErrProfileNotFound)
 
-	batch, err := f.db.GetPlatformActorProfilesByIDs(ctx, sqlc.GetPlatformActorProfilesByIDsParams{ActorIds: []uuid.UUID{ownerID}})
+	batch, err := f.db.ListVisibleActorProfiles(ctx, sqlc.ListVisibleActorProfilesParams{ActorIds: []uuid.UUID{ownerID}})
 	mustNoErr(t, "ListPlatformByActorIDs", err)
 	if len(batch) != 0 {
 		t.Fatalf("ListPlatformByActorIDs while deactivated: len=%d, want 0", len(batch))
@@ -421,7 +421,7 @@ func TestProjectActorDeactivationAndLGPDDataExportRealDB(t *testing.T) {
 	mustNoErr(t, "project actor PostDeactivate", f.authnOps.PostDeactivate(projUserCtx, testseed.Caller(projUserCtx), nil))
 	mustErrIs(t, "project actor token after deactivate", f.tokensMgr.Verify(ctx, projToks.AccessToken, &models.AccessClaims{}), errs.ErrTokenRevoked)
 
-	_, err = f.db.GetVisibleProjectProfile(ctx, sqlc.GetVisibleProjectProfileParams{ProjectID: &proj.ID, ActorID: &projUser.ID})
+	_, err = f.db.GetVisibleActorProfile(ctx, sqlc.GetVisibleActorProfileParams{ProjectID: &proj.ID, ActorID: &projUser.ID})
 	mustErrIs(t, "GetProject while deactivated", err, errs.ErrProfileNotFound)
 
 	_, err = f.db.GetProfileByHandle(ctx, sqlc.GetProfileByHandleParams{Handle: puHandle})
